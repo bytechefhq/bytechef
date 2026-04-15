@@ -919,6 +919,8 @@ include("server:ee:libs:platform:platform-notification:platform-notification-rem
 include("server:ee:libs:platform:platform-open-question:platform-open-question-remote-client")
 include("server:ee:libs:platform:platform-open-question:platform-open-question-remote-grpc")
 include("server:ee:libs:platform:platform-open-question:platform-open-question-remote-grpc-proto")
+include("server:ee:libs:platform:platform-resource-grant:platform-resource-grant-api")
+include("server:ee:libs:platform:platform-resource-grant:platform-resource-grant-service")
 include("server:ee:libs:platform:platform-scheduler:platform-scheduler-aws")
 include("server:ee:libs:platform:platform-scheduler:platform-scheduler-impl")
 include("server:ee:libs:platform:platform-scheduler:platform-scheduler-remote-client")

@@ -174,6 +174,11 @@ public class RemoteProjectDeploymentWorkflowServiceClient implements ProjectDepl
     }
 
     @Override
+    public List<ProjectDeploymentWorkflow> getProjectDeploymentWorkflowsByConnectionIds(List<Long> connectionIds) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public boolean isConnectionUsed(long connectionId) {
         BoolResponse boolResponse = getStub().isConnectionUsed(
             IdRequest.newBuilder()
