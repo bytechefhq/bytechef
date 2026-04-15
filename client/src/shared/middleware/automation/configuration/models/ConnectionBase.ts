@@ -114,11 +114,39 @@ export interface ConnectionBase {
      */
     readonly workflowCount?: number;
     /**
+     * Lifecycle state of the connection. ACTIVE is the normal operating state. PENDING_REASSIGNMENT indicates the owner was removed from the workspace and the connection awaits reassignment. REVOKED is terminal and cannot transition back.
+     */
+    readonly status?: ConnectionBaseStatusEnum;
+    /**
+     * Visibility scope controlling which users can see and use a connection. Defaults to WORKSPACE when omitted on create; PRIVATE is also accepted. ORGANIZATION is assigned by organization flows, not by direct client request. CE always stores WORKSPACE and embedded always stores PRIVATE, regardless of the request body.
+     */
+    visibility?: ConnectionBaseVisibilityEnum;
+    /**
      * 
      */
     version?: number;
 }
 
+
+/**
+ * @export
+ */
+export const ConnectionBaseStatusEnum = {
+    Active: 'ACTIVE',
+    PendingReassignment: 'PENDING_REASSIGNMENT',
+    Revoked: 'REVOKED',
+} as const;
+export type ConnectionBaseStatusEnum = typeof ConnectionBaseStatusEnum[keyof typeof ConnectionBaseStatusEnum];
+
+/**
+ * @export
+ */
+export const ConnectionBaseVisibilityEnum = {
+    Private: 'PRIVATE',
+    Workspace: 'WORKSPACE',
+    Organization: 'ORGANIZATION',
+} as const;
+export type ConnectionBaseVisibilityEnum = typeof ConnectionBaseVisibilityEnum[keyof typeof ConnectionBaseVisibilityEnum];
 
 
 /**
@@ -160,6 +188,8 @@ export function ConnectionBaseFromJSONTyped(json: any, ignoreDiscriminator: bool
         'parameters': json['parameters'],
         'tags': json['tags'] == null ? undefined : ((json['tags'] as Array<any>).map(TagFromJSON)),
         'workflowCount': json['workflowCount'] == null ? undefined : json['workflowCount'],
+        'status': json['status'] == null ? undefined : json['status'],
+        'visibility': json['visibility'] == null ? undefined : json['visibility'],
         'version': json['__version'] == null ? undefined : json['__version'],
     };
 }
@@ -168,7 +198,7 @@ export function ConnectionBaseToJSON(json: any): ConnectionBase {
     return ConnectionBaseToJSONTyped(json, false);
 }
 
-export function ConnectionBaseToJSONTyped(value?: Omit<ConnectionBase, 'active'|'authorizationParameters'|'connectionParameters'|'createdBy'|'createdDate'|'id'|'lastModifiedBy'|'lastModifiedDate'|'workflowCount'> | null, ignoreDiscriminator: boolean = false): any {
+export function ConnectionBaseToJSONTyped(value?: Omit<ConnectionBase, 'active'|'authorizationParameters'|'connectionParameters'|'createdBy'|'createdDate'|'id'|'lastModifiedBy'|'lastModifiedDate'|'workflowCount'|'status'> | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }
@@ -184,6 +214,7 @@ export function ConnectionBaseToJSONTyped(value?: Omit<ConnectionBase, 'active'|
         'name': value['name'],
         'parameters': value['parameters'],
         'tags': value['tags'] == null ? undefined : ((value['tags'] as Array<any>).map(TagToJSON)),
+        'visibility': value['visibility'],
         '__version': value['version'],
     };
 }
