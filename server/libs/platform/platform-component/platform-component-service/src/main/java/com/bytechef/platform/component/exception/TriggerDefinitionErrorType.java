@@ -39,6 +39,7 @@ public class TriggerDefinitionErrorType extends AbstractErrorType {
     public static final TriggerDefinitionErrorType TRIGGER_TEST_FAILED = new TriggerDefinitionErrorType(109);
     public static final TriggerDefinitionErrorType WEBHOOK_RESPONSE_FAILED = new TriggerDefinitionErrorType(110);
     public static final TriggerDefinitionErrorType COMPONENT_DISABLED = new TriggerDefinitionErrorType(111);
+    public static final TriggerDefinitionErrorType TRIGGER_DISABLED = new TriggerDefinitionErrorType(112);
 
     private TriggerDefinitionErrorType(int errorKey) {
         super(ActionDefinition.class, errorKey);
