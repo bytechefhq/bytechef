@@ -38,6 +38,7 @@ import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.service.UserServiceImpl;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -69,6 +70,8 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest(classes = AutomationSearchFacadeIntTest.AutomationSearchFacadeIntTestConfiguration.class)
 @Transactional
 class AutomationSearchFacadeIntTest {
+
+    private static final Set<SearchAssetType> ALL_TYPES = EnumSet.allOf(SearchAssetType.class);
 
     private static final String LOGIN = "search-user";
 
@@ -129,7 +132,7 @@ class AutomationSearchFacadeIntTest {
 
         workflowSearchAssetProvider.setResults(List.of(new TestSearchResult(1L, SearchAssetType.WORKFLOW)));
 
-        List<SearchResult<?>> results = automationSearchFacade.search("q", 10);
+        List<SearchResult<?>> results = automationSearchFacade.search("q", 10, ALL_TYPES);
 
         assertThat(workflowSearchAssetProvider.getWorkspaceIds())
             .containsExactlyInAnyOrder(firstWorkspace.getId(), secondWorkspace.getId());
@@ -140,7 +143,7 @@ class AutomationSearchFacadeIntTest {
     void testCallerWithoutWorkspacesGetsNoResults() {
         workflowSearchAssetProvider.setResults(List.of(new TestSearchResult(1L, SearchAssetType.WORKFLOW)));
 
-        List<SearchResult<?>> results = automationSearchFacade.search("q", 10);
+        List<SearchResult<?>> results = automationSearchFacade.search("q", 10, ALL_TYPES);
 
         assertThat(results).isEmpty();
         assertThat(connectionSearchAssetProvider.getWorkspaceIds()).isNull();
@@ -154,12 +157,53 @@ class AutomationSearchFacadeIntTest {
         connectionSearchAssetProvider.setResults(List.of(new TestSearchResult(2L, SearchAssetType.CONNECTION)));
         workflowSearchAssetProvider.setResults(List.of(new TestSearchResult(3L, SearchAssetType.WORKFLOW)));
 
-        List<SearchResult<?>> results = automationSearchFacade.search("q", 10);
+        List<SearchResult<?>> results = automationSearchFacade.search("q", 10, ALL_TYPES);
 
         assertThat(connectionSearchAssetProvider.getWorkspaceIds()).containsExactly(workspace.getId());
         assertThat(workflowSearchAssetProvider.getWorkspaceIds()).containsExactly(workspace.getId());
         assertThat(results).containsExactlyInAnyOrder(
             new TestSearchResult(2L, SearchAssetType.CONNECTION), new TestSearchResult(3L, SearchAssetType.WORKFLOW));
+    }
+
+    @Test
+    void testOnlyRequestedTypeProvidersAreQueried() {
+        Workspace workspace = workspaceRepository.save(new Workspace("typed-search-workspace"));
+
+        connectionSearchAssetProvider.setResults(List.of(new TestSearchResult(2L, SearchAssetType.CONNECTION)));
+        workflowSearchAssetProvider.setResults(List.of(new TestSearchResult(3L, SearchAssetType.WORKFLOW)));
+
+        List<SearchResult<?>> results = automationSearchFacade.search("q", 10, Set.of(SearchAssetType.WORKFLOW));
+
+        assertThat(connectionSearchAssetProvider.getWorkspaceIds()).isNull();
+        assertThat(workflowSearchAssetProvider.getWorkspaceIds()).containsExactly(workspace.getId());
+        assertThat(results).containsExactly(new TestSearchResult(3L, SearchAssetType.WORKFLOW));
+    }
+
+    @Test
+    void testEmptyTypesQueriesNoProvider() {
+        workspaceRepository.save(new Workspace("untyped-search-workspace"));
+
+        connectionSearchAssetProvider.setResults(List.of(new TestSearchResult(2L, SearchAssetType.CONNECTION)));
+
+        List<SearchResult<?>> results = automationSearchFacade.search("q", 10, Set.of());
+
+        assertThat(results).isEmpty();
+        assertThat(connectionSearchAssetProvider.getWorkspaceIds()).isNull();
+        assertThat(workflowSearchAssetProvider.getWorkspaceIds()).isNull();
+    }
+
+    @Test
+    void testTypeWithoutProviderContributesNoResults() {
+        Workspace workspace = workspaceRepository.save(new Workspace("unprovided-search-workspace"));
+
+        workflowSearchAssetProvider.setResults(List.of(new TestSearchResult(3L, SearchAssetType.WORKFLOW)));
+
+        List<SearchResult<?>> results = automationSearchFacade.search(
+            "q", 10, Set.of(SearchAssetType.PROJECT, SearchAssetType.WORKFLOW));
+
+        assertThat(connectionSearchAssetProvider.getWorkspaceIds()).isNull();
+        assertThat(workflowSearchAssetProvider.getWorkspaceIds()).containsExactly(workspace.getId());
+        assertThat(results).containsExactly(new TestSearchResult(3L, SearchAssetType.WORKFLOW));
     }
 
     static class RecordingSearchAssetProvider implements SearchAssetProvider {

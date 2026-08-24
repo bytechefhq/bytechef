@@ -22,7 +22,9 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.search.SearchAssetType;
 import com.bytechef.automation.search.SearchResult;
 import com.bytechef.automation.search.facade.AutomationSearchFacade;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -43,6 +45,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "spring.graphql.schema.locations=classpath*:graphql/**/"
     })
 class AutomationSearchGraphQlControllerIntTest {
+
+    private static final Set<SearchAssetType> ALL_TYPES = EnumSet.allOf(SearchAssetType.class);
 
     private static final String SEARCH_QUERY = """
         query {
@@ -69,7 +73,7 @@ class AutomationSearchGraphQlControllerIntTest {
         List<SearchResult<?>> searchResults = List.of(
             new ConnectionSearchResult(1L, resultName, "description", searchAssetType));
 
-        when(automationSearchFacade.search("invoice", 5)).thenReturn(searchResults);
+        when(automationSearchFacade.search("invoice", 5, ALL_TYPES)).thenReturn(searchResults);
 
         graphQlTester.document(SEARCH_QUERY)
             .execute()
@@ -85,12 +89,12 @@ class AutomationSearchGraphQlControllerIntTest {
             .entity(String.class)
             .isEqualTo(searchAssetType.name());
 
-        verify(automationSearchFacade).search("invoice", 5);
+        verify(automationSearchFacade).search("invoice", 5, ALL_TYPES);
     }
 
     @Test
     void testAutomationSearchUsesDefaultLimit() {
-        when(automationSearchFacade.search("invoice", 100)).thenReturn(List.of());
+        when(automationSearchFacade.search("invoice", 100, ALL_TYPES)).thenReturn(List.of());
 
         graphQlTester.document("""
             query {
@@ -104,10 +108,85 @@ class AutomationSearchGraphQlControllerIntTest {
             .entityList(Object.class)
             .hasSize(0);
 
-        verify(automationSearchFacade).search("invoice", 100);
+        verify(automationSearchFacade).search("invoice", 100, ALL_TYPES);
+    }
+
+    @Test
+    void testAutomationSearchPassesTheRequestedTypes() {
+        when(automationSearchFacade.search("invoice", 100, Set.of(SearchAssetType.WORKFLOW))).thenReturn(List.of());
+
+        graphQlTester.document("""
+            query {
+                automationSearch(query: "invoice", types: [WORKFLOW]) {
+                    id
+                }
+            }
+            """)
+            .execute()
+            .path("automationSearch")
+            .entityList(Object.class)
+            .hasSize(0);
+
+        verify(automationSearchFacade).search("invoice", 100, Set.of(SearchAssetType.WORKFLOW));
+    }
+
+    @Test
+    void testAutomationSearchTreatsEmptyTypesAsEveryType() {
+        when(automationSearchFacade.search("invoice", 100, ALL_TYPES)).thenReturn(List.of());
+
+        graphQlTester.document("""
+            query {
+                automationSearch(query: "invoice", types: []) {
+                    id
+                }
+            }
+            """)
+            .execute()
+            .path("automationSearch")
+            .entityList(Object.class)
+            .hasSize(0);
+
+        verify(automationSearchFacade).search("invoice", 100, ALL_TYPES);
+    }
+
+    @Test
+    void testAutomationSearchReturnsTheProjectWorkflowId() {
+        List<SearchResult<?>> searchResults = List.of(
+            new ProjectSearchResult(1L, "Invoice project", null, 42L),
+            new ProjectSearchResult(2L, "Invoice drafts", null, null));
+
+        when(automationSearchFacade.search("invoice", 100, Set.of(SearchAssetType.PROJECT))).thenReturn(searchResults);
+
+        graphQlTester.document("""
+            query {
+                automationSearch(query: "invoice", types: [PROJECT]) {
+                    id
+                    ... on ProjectSearchResult {
+                        projectWorkflowId
+                    }
+                }
+            }
+            """)
+            .execute()
+            .errors()
+            .verify()
+            .path("automationSearch[0].projectWorkflowId")
+            .entity(String.class)
+            .isEqualTo("42")
+            .path("automationSearch[1].projectWorkflowId")
+            .valueIsNull();
     }
 
     private record ConnectionSearchResult(Long id, String name, String description, SearchAssetType type)
         implements SearchResult<Long> {
+    }
+
+    private record ProjectSearchResult(Long id, String name, String description, Long projectWorkflowId)
+        implements SearchResult<Long> {
+
+        @Override
+        public SearchAssetType type() {
+            return SearchAssetType.PROJECT;
+        }
     }
 }
