@@ -16,8 +16,10 @@
 
 package com.bytechef.automation.search.facade;
 
+import com.bytechef.automation.search.SearchAssetType;
 import com.bytechef.automation.search.SearchResult;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Facade for searching across all automation entities.
@@ -27,11 +29,12 @@ import java.util.List;
 public interface AutomationSearchFacade {
 
     /**
-     * Search across all automation entities matching the given query.
+     * Search across automation entities matching the given query.
      *
      * @param query the search query string
      * @param limit maximum number of results per category
-     * @return list of search results from all categories
+     * @param types the asset types to search; only providers registered for one of these types are queried
+     * @return the matches of every queried provider, at most {@code limit} per provider
      */
-    List<SearchResult<?>> search(String query, int limit);
+    List<SearchResult<?>> search(String query, int limit, Set<SearchAssetType> types);
 }
