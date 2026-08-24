@@ -22,7 +22,11 @@ vi.mock('@/pages/automation/datatables/components/hooks/useDataTables', () => ({
 }));
 
 vi.mock('@/pages/automation/datatables/components/CreateDataTableDialog', () => ({
-    default: () => <button data-testid="create-dialog-trigger">New Table</button>,
+    default: ({claimsCreateIntent}: {claimsCreateIntent?: boolean}) => (
+        <button data-claims-create-intent={String(Boolean(claimsCreateIntent))} data-testid="create-dialog-trigger">
+            New Table
+        </button>
+    ),
 }));
 
 vi.mock('@/pages/automation/datatables/components/DataTableList', () => ({
@@ -142,6 +146,12 @@ describe('DataTables', () => {
             expect(screen.getByTestId('create-dialog-trigger')).toBeInTheDocument();
         });
 
+        it('should let the header create dialog claim the create data table command', () => {
+            renderDataTables();
+
+            expect(screen.getByTestId('create-dialog-trigger')).toHaveAttribute('data-claims-create-intent', 'true');
+        });
+
         it('should render left sidebar nav', () => {
             renderDataTables();
 
@@ -159,6 +169,14 @@ describe('DataTables', () => {
             expect(screen.getByText('How data tables work')).toBeInTheDocument();
             expect(screen.getByTestId('create-dialog-trigger')).toBeInTheDocument();
             expect(screen.queryByTestId('left-sidebar-nav')).not.toBeInTheDocument();
+        });
+
+        it('should let the empty state create dialog claim the create data table command', () => {
+            hoisted.mockUseDataTables.mockReturnValue({...defaultMockReturn, filteredTables: [], tables: []});
+
+            renderDataTables();
+
+            expect(screen.getByTestId('create-dialog-trigger')).toHaveAttribute('data-claims-create-intent', 'true');
         });
 
         it('should render empty state with tag filter message', () => {

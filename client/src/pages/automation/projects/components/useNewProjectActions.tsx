@@ -122,6 +122,7 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
     const headerButton = (
         <ButtonGroup>
             <ProjectDialog
+                claimsCreateIntent={true}
                 onSuccess={handleProjectDialogSuccess}
                 project={undefined}
                 triggerNode={
@@ -146,6 +147,7 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
     const emptyStateButton = (
         <ButtonGroup className="mx-auto" ref={buttonGroupRef}>
             <ProjectDialog
+                claimsCreateIntent={true}
                 onSuccess={handleProjectDialogSuccess}
                 project={undefined}
                 triggerNode={

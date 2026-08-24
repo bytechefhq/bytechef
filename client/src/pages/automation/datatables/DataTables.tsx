@@ -32,7 +32,11 @@ const DataTables = () => {
                 <Header
                     centerTitle={true}
                     position="main"
-                    right={tables.length > 0 && <CreateDataTableDialog trigger={<Button>New Table</Button>} />}
+                    right={
+                        tables.length > 0 && (
+                            <CreateDataTableDialog claimsCreateIntent={true} trigger={<Button>New Table</Button>} />
+                        )
+                    }
                     title={
                         tables.length > 0 ? (
                             <DataTablesFilterTitle allTags={allTags} tagsByTableData={tagsByTableData} />
@@ -68,7 +72,9 @@ const DataTables = () => {
                     />
                 ) : (
                     <EmptyState
-                        actions={<CreateDataTableDialog trigger={<Button>Create Table</Button>} />}
+                        actions={
+                            <CreateDataTableDialog claimsCreateIntent={true} trigger={<Button>Create Table</Button>} />
+                        }
                         description="A data table stores structured rows inside ByteChef, like lookup values, settings or records your workflows have already handled. Workflows can read and write it with no external database to set up."
                         docsLink={{href: DATA_TABLES_DOCUMENTATION_URL, label: 'How data tables work'}}
                         icon={<Table2Icon />}
