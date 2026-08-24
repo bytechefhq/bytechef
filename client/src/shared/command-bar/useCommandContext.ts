@@ -1,0 +1,38 @@
+import {usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
+import {type CommandContextI} from '@/shared/command-bar/types';
+import {resolvePlatformMode} from '@/shared/navigation/platformMode';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {featureFlagsStore, useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
+import {useCallback, useMemo, useRef} from 'react';
+import {useLocation} from 'react-router-dom';
+import {useStore} from 'zustand';
+
+export function useCommandContext(): CommandContextI {
+    const featureFlagsRef = useRef<((featureFlag: string) => boolean) | undefined>(undefined);
+
+    const currentType = usePlatformTypeStore((state) => state.currentType);
+    const edition = useApplicationInfoStore((state) => state.application?.edition);
+    const knowledgeBaseEnabled = useApplicationInfoStore((state) => state.ai.knowledgeBase.enabled);
+    const localFeatureFlags = useApplicationInfoStore((state) => state.featureFlags);
+    const resolvedFeatureFlags = useStore(featureFlagsStore, (state) => state.featureFlags);
+    const featureFlags = useFeatureFlagsStore();
+
+    const {pathname} = useLocation();
+
+    featureFlagsRef.current = featureFlags;
+
+    const isFeatureEnabled = useCallback(
+        (featureFlag: string) =>
+            localFeatureFlags[featureFlag] ??
+            resolvedFeatureFlags[featureFlag] ??
+            featureFlagsRef.current!(featureFlag),
+        [localFeatureFlags, resolvedFeatureFlags]
+    );
+
+    const platformMode = resolvePlatformMode(pathname, currentType);
+
+    return useMemo(
+        () => ({edition, isFeatureEnabled, knowledgeBaseEnabled, pathname, platformMode}),
+        [edition, isFeatureEnabled, knowledgeBaseEnabled, pathname, platformMode]
+    );
+}
