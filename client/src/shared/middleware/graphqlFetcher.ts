@@ -38,14 +38,20 @@ export class GraphQLHttpError extends Error {
 const toGraphQLResponseError = (error: GraphQLResponseErrorBodyI) =>
     new GraphQLResponseError(error.message ?? '', error.extensions);
 
+interface FetcherOptionsI {
+    signal?: AbortSignal;
+}
+
 export function fetcher<TData, TVariables>(
     query: string | {toString(): string},
     variables?: TVariables,
+    options?: FetcherOptionsI,
 ) {
     return async (): Promise<TData> => {
         const res = await fetch(endpointUrl as string, {
             method: 'POST',
             ...fetchParams,
+            signal: options?.signal,
             body: JSON.stringify({query: query.toString(), variables}),
             headers: {
                 ...fetchParams.headers,
