@@ -19,6 +19,7 @@ package com.bytechef.automation.search.facade;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.search.SearchAssetProvider;
+import com.bytechef.automation.search.SearchAssetType;
 import com.bytechef.automation.search.SearchResult;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
@@ -28,6 +29,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -39,6 +42,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
+
+    private static final Logger logger = LoggerFactory.getLogger(AutomationSearchFacadeImpl.class);
 
     private final List<SearchAssetProvider> providers;
     private final UserService userService;
@@ -55,7 +60,7 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
 
     @Override
     @SuppressWarnings("unchecked")
-    public List<SearchResult<?>> search(String query, int limit) {
+    public List<SearchResult<?>> search(String query, int limit, Set<SearchAssetType> types) {
         List<CompletableFuture<List<SearchResult<?>>>> futures = new ArrayList<>();
 
         String currentTenantId = TenantContext.getCurrentTenantId();
@@ -68,7 +73,23 @@ public class AutomationSearchFacadeImpl implements AutomationSearchFacade {
             return List.of();
         }
 
-        for (SearchAssetProvider provider : providers) {
+        List<SearchAssetProvider> requestedProviders = providers.stream()
+            .filter(provider -> types.contains(provider.getAssetType()))
+            .toList();
+
+        if (logger.isDebugEnabled()) {
+            Set<SearchAssetType> providedTypes = requestedProviders.stream()
+                .map(SearchAssetProvider::getAssetType)
+                .collect(Collectors.toSet());
+
+            for (SearchAssetType searchAssetType : types) {
+                if (!providedTypes.contains(searchAssetType)) {
+                    logger.debug("No search asset provider is registered for type {}", searchAssetType);
+                }
+            }
+        }
+
+        for (SearchAssetProvider provider : requestedProviders) {
             CompletableFuture<List<SearchResult<?>>> future = CompletableFuture.supplyAsync(() -> {
                 SecurityContextHolder.setContext(securityContext);
 

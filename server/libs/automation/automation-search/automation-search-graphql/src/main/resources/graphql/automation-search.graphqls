@@ -1,5 +1,10 @@
 extend type Query {
-    automationSearch(query: String!, limit: Int): [SearchResult!]!
+    automationSearch(
+        query: String!
+        limit: Int
+        """The asset types to search. Omitted or empty searches every type."""
+        types: [SearchAssetType!]
+    ): [SearchResult!]!
 }
 
 interface SearchResult {
@@ -26,6 +31,9 @@ type ProjectSearchResult implements SearchResult {
     name: String!
     description: String
     type: SearchAssetType!
+    """The project workflow to open for this project: the one with the lowest id in the project's current version.
+    Null when the project has no workflow."""
+    projectWorkflowId: ID
 }
 
 type WorkflowSearchResult implements SearchResult {

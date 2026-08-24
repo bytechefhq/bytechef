@@ -23,8 +23,11 @@ import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.config.TestOwnerContributors;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
@@ -55,6 +58,9 @@ class ProjectSearchAssetProviderIntTest {
 
     @Autowired
     private ProjectDeploymentFacadeHelper projectDeploymentFacadeHelper;
+
+    @Autowired
+    private ProjectFacade projectFacade;
 
     @Autowired
     private ProjectRepository projectRepository;
@@ -126,6 +132,79 @@ class ProjectSearchAssetProviderIntTest {
         assertThat(projectSearchAssetProvider.search("test project", 10, Set.of(workspace.getId())))
             .extracting(ProjectSearchResult::id)
             .containsExactly(plainProjectId);
+    }
+
+    @Test
+    void testResultCarriesTheProjectWorkflowId() {
+        long projectId = createProjectWithWorkflow(workspace);
+
+        List<ProjectWorkflow> projectWorkflows = projectWorkflowRepository.findAllByProjectId(projectId);
+
+        assertThat(projectWorkflows).hasSize(1);
+
+        ProjectWorkflow projectWorkflow = projectWorkflows.getFirst();
+
+        assertThat(projectSearchAssetProvider.search("test project", 10, Set.of(workspace.getId())))
+            .singleElement()
+            .extracting(ProjectSearchResult::projectWorkflowId)
+            .isEqualTo(projectWorkflow.getId());
+    }
+
+    @Test
+    void testProjectWithoutWorkflowIsFoundWithoutProjectWorkflowId() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        assertThat(projectSearchAssetProvider.search("test project", 10, Set.of(workspace.getId())))
+            .singleElement()
+            .satisfies(projectSearchResult -> {
+                assertThat(projectSearchResult.id()).isEqualTo(projectDTO.id());
+                assertThat(projectSearchResult.projectWorkflowId()).isNull();
+            });
+    }
+
+    @Test
+    void testProjectWithTwoWorkflowsPointsToTheLowestProjectWorkflowId() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflowDTO firstProjectWorkflowDTO = projectDeploymentFacadeHelper.addTestWorkflow(projectDTO);
+        ProjectWorkflowDTO secondProjectWorkflowDTO = projectDeploymentFacadeHelper.addTestWorkflow(projectDTO);
+
+        long lowestProjectWorkflowId = Math.min(
+            firstProjectWorkflowDTO.getProjectWorkflowId(), secondProjectWorkflowDTO.getProjectWorkflowId());
+
+        assertThat(projectSearchAssetProvider.search("test project", 10, Set.of(workspace.getId())))
+            .singleElement()
+            .extracting(ProjectSearchResult::projectWorkflowId)
+            .isEqualTo(lowestProjectWorkflowId);
+    }
+
+    @Test
+    void testProjectWorkflowIdComesFromTheCurrentProjectVersion() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        ProjectWorkflowDTO publishedProjectWorkflowDTO = projectDeploymentFacadeHelper.addTestWorkflow(projectDTO);
+
+        projectFacade.publishProject(projectDTO.id(), "Published for test", false);
+
+        projectWorkflowRepository.deleteById(publishedProjectWorkflowDTO.getProjectWorkflowId());
+
+        ProjectWorkflowDTO currentProjectWorkflowDTO = projectDeploymentFacadeHelper.addTestWorkflow(projectDTO);
+
+        projectDeploymentFacadeHelper.addTestWorkflow(projectDTO);
+
+        List<ProjectWorkflow> previousVersionProjectWorkflows =
+            projectWorkflowRepository.findAllByProjectIdAndProjectVersion(projectDTO.id(), 1);
+
+        assertThat(previousVersionProjectWorkflows)
+            .singleElement()
+            .extracting(ProjectWorkflow::getId)
+            .satisfies(projectWorkflowId -> assertThat(projectWorkflowId)
+                .isLessThan(currentProjectWorkflowDTO.getProjectWorkflowId()));
+
+        assertThat(projectSearchAssetProvider.search("test project", 10, Set.of(workspace.getId())))
+            .singleElement()
+            .extracting(ProjectSearchResult::projectWorkflowId)
+            .isEqualTo(currentProjectWorkflowDTO.getProjectWorkflowId());
     }
 
     private long createProjectWithWorkflow(Workspace projectWorkspace) {

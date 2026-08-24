@@ -17,10 +17,14 @@
 package com.bytechef.automation.search.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.automation.search.SearchAssetType;
 import com.bytechef.automation.search.SearchResult;
 import com.bytechef.automation.search.facade.AutomationSearchFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
@@ -42,9 +46,15 @@ class AutomationSearchGraphQlController {
     }
 
     @QueryMapping(name = "automationSearch")
-    public List<SearchResult<?>> automationSearch(@Argument String query, @Argument Integer limit) {
+    public List<SearchResult<?>> automationSearch(
+        @Argument String query, @Argument @Nullable Integer limit, @Argument @Nullable List<SearchAssetType> types) {
+
         int effectiveLimit = limit != null ? limit : DEFAULT_LIMIT;
 
-        return automationSearchFacade.search(query, effectiveLimit);
+        Set<SearchAssetType> requestedTypes = types == null || types.isEmpty()
+            ? EnumSet.allOf(SearchAssetType.class)
+            : EnumSet.copyOf(types);
+
+        return automationSearchFacade.search(query, effectiveLimit, requestedTypes);
     }
 }

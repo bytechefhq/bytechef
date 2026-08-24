@@ -16,12 +16,18 @@
 
 package com.bytechef.automation.configuration.search;
 
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.search.SearchAssetProvider;
 import com.bytechef.automation.search.SearchAssetType;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -31,23 +37,33 @@ import org.springframework.stereotype.Component;
 class ProjectSearchAssetProvider implements SearchAssetProvider {
 
     private final ProjectService projectService;
+    private final ProjectWorkflowService projectWorkflowService;
 
-    ProjectSearchAssetProvider(ProjectService projectService) {
+    ProjectSearchAssetProvider(ProjectService projectService, ProjectWorkflowService projectWorkflowService) {
         this.projectService = projectService;
+        this.projectWorkflowService = projectWorkflowService;
     }
 
     @Override
     public List<ProjectSearchResult> search(String query, int limit, Set<Long> workspaceIds) {
         String queryLower = query.toLowerCase(Locale.ROOT);
 
-        return projectService.getProjects(false, null, null, null, null, null)
+        List<Project> projects = projectService.getProjects(null, null, null, null, null, null)
             .stream()
             .filter(project -> workspaceIds.contains(project.getWorkspaceId()))
             .filter(
                 project -> containsIgnoreCase(project.getName(), queryLower) ||
                     containsIgnoreCase(project.getDescription(), queryLower))
             .limit(limit)
-            .map(project -> new ProjectSearchResult(project.getId(), project.getName(), project.getDescription()))
+            .toList();
+
+        Map<Long, Long> projectWorkflowIds = getFirstProjectWorkflowIds(projects);
+
+        return projects.stream()
+            .map(
+                project -> new ProjectSearchResult(
+                    project.getId(), project.getName(), project.getDescription(),
+                    projectWorkflowIds.get(project.getId())))
             .toList();
     }
 
@@ -63,5 +79,21 @@ class ProjectSearchAssetProvider implements SearchAssetProvider {
 
         return text.toLowerCase(Locale.ROOT)
             .contains(query);
+    }
+
+    private Map<Long, Long> getFirstProjectWorkflowIds(List<Project> projects) {
+        if (projects.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<Long, Integer> lastProjectVersions = projects.stream()
+            .collect(Collectors.toMap(Project::getId, Project::getLastProjectVersion));
+
+        return projectWorkflowService.getProjectWorkflows(List.copyOf(lastProjectVersions.keySet()))
+            .stream()
+            .filter(
+                projectWorkflow -> Objects.equals(
+                    lastProjectVersions.get(projectWorkflow.getProjectId()), projectWorkflow.getProjectVersion()))
+            .collect(Collectors.toMap(ProjectWorkflow::getProjectId, ProjectWorkflow::getId, Math::min));
     }
 }
