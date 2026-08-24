@@ -89,8 +89,21 @@ vi.mock('@/components/Button/Button', () => ({
 }));
 
 vi.mock('../components/CreateKnowledgeBaseDialog', () => ({
-    default: ({trigger, workspaceId}: {trigger?: React.ReactNode; workspaceId: string}) => (
-        <div data-testid={`create-dialog-${workspaceId}`}>{trigger}</div>
+    default: ({
+        claimsCreateIntent,
+        trigger,
+        workspaceId,
+    }: {
+        claimsCreateIntent?: boolean;
+        trigger?: React.ReactNode;
+        workspaceId: string;
+    }) => (
+        <div
+            data-claims-create-intent={String(Boolean(claimsCreateIntent))}
+            data-testid={`create-dialog-${workspaceId}`}
+        >
+            {trigger}
+        </div>
     ),
 }));
 
@@ -269,6 +282,12 @@ describe('KnowledgeBases', () => {
         expect(screen.getByTestId('create-dialog-1049')).toBeInTheDocument();
     });
 
+    it('lets the header create dialog claim the create knowledge base command', () => {
+        render(<KnowledgeBases />);
+
+        expect(screen.getByTestId('create-dialog-1049')).toHaveAttribute('data-claims-create-intent', 'true');
+    });
+
     it('shows the getting-started guide without the sidebar when there are no knowledge bases', () => {
         hoisted.mockUseKnowledgeBases.mockReturnValue({
             ...defaultMockReturn,
@@ -282,6 +301,7 @@ describe('KnowledgeBases', () => {
         expect(screen.getByText('Turn on an embedding model').closest('li')).not.toHaveAttribute('aria-current');
         expect(screen.getByText('Create a knowledge base').closest('li')).toHaveAttribute('aria-current', 'step');
         expect(screen.getByTestId('create-dialog-1049')).toHaveTextContent('Create Knowledge Base');
+        expect(screen.getByTestId('create-dialog-1049')).toHaveAttribute('data-claims-create-intent', 'true');
         expect(screen.queryByTestId('layout-sidebar-body')).not.toBeInTheDocument();
         expect(screen.getByTestId('header-title')).toHaveTextContent('Knowledge Bases');
     });

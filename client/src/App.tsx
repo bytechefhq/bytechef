@@ -1,3 +1,4 @@
+import CommandBarErrorFallback from '@/components/CommandBar/CommandBarErrorFallback';
 import {SidebarInset, SidebarProvider} from '@/components/ui/sidebar';
 import {Toaster} from '@/components/ui/sonner';
 import useFetchInterceptor from '@/config/useFetchInterceptor';
@@ -10,8 +11,11 @@ import {useCloseProjectsLeftSidebarOnLeave} from '@/pages/automation/project/hoo
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {EMBEDDED_GETTING_STARTED_PATH} from '@/pages/home/constants/platformModes';
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
+import {useCommandBarStore} from '@/shared/command-bar/useCommandBarStore';
+import {useCommandBarWiring} from '@/shared/command-bar/useCommandBarWiring';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {AUTHORITIES, DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import ErrorBoundary from '@/shared/error/ErrorBoundary';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import useEnvironmentHistory from '@/shared/hooks/useEnvironmentHistory';
 import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
@@ -25,9 +29,9 @@ import {AppSidebar} from '@/shared/layout/app-sidebar/AppSidebar';
 import {
     NavigationType,
     automationNavigation,
-    executionsNavigationGroup,
     filterAutomationNavigation,
 } from '@/shared/navigation/automationNavigation';
+import {embeddedNavigation, platformNavigation} from '@/shared/navigation/navigationItems';
 import {resolveShellPlatformMode} from '@/shared/navigation/platformMode';
 import {isStandaloneRoute} from '@/shared/navigation/standaloneRoutes';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -35,87 +39,15 @@ import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {
-    HammerIcon,
-    HistoryIcon,
-    Link2Icon,
-    RocketIcon,
-    SatelliteDishIcon,
-    ServerIcon,
-    Settings2Icon,
-    SlidersHorizontalIcon,
-    SquareIcon,
-    UnplugIcon,
-    UsersIcon,
-    Workflow,
-    ZapIcon,
-} from 'lucide-react';
-import {Suspense, lazy, useEffect, useLayoutEffect, useState} from 'react';
+import {Suspense, lazy, useEffect, useLayoutEffect, useMemo} from 'react';
 import {Outlet, useLocation} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
 
 const CopilotPanel = lazy(() => import('@/shared/components/copilot/CopilotPanel'));
-const GlobalSearchDialog = lazy(() => import('@/components/GlobalSearch/GlobalSearchDialog'));
-
-const embeddedNavigation: NavigationType[] = [
-    {href: EMBEDDED_GETTING_STARTED_PATH, icon: RocketIcon, name: 'Getting Started'},
-    {
-        href: '/embedded/integrations',
-        icon: SquareIcon,
-        name: 'Integrations',
-    },
-    {
-        href: '/embedded/configurations',
-        icon: Settings2Icon,
-        name: 'Integration Configurations',
-    },
-    {
-        href: '/embedded/automations',
-        icon: Workflow,
-        name: 'Automations',
-    },
-    {
-        href: '/embedded/automation-configurations',
-        icon: SlidersHorizontalIcon,
-        name: 'Automation Configurations',
-    },
-    {href: '/embedded/app-events', icon: ZapIcon, name: 'App Events'},
-    {href: '/embedded/mcp-servers', icon: ServerIcon, name: 'MCP Servers'},
-    {
-        href: '/embedded/trigger-subscriptions',
-        icon: SatelliteDishIcon,
-        name: 'Trigger Subscriptions',
-    },
-    {
-        href: '/embedded/connected-users',
-        icon: UsersIcon,
-        name: 'Connected Users',
-    },
-    {
-        group: executionsNavigationGroup,
-        href: '/embedded/workflow-executions',
-        icon: HistoryIcon,
-        name: 'Workflow Executions',
-    },
-    {
-        group: executionsNavigationGroup,
-        href: '/embedded/external-invocations',
-        icon: HammerIcon,
-        name: 'External Invocations',
-    },
-    {href: '/embedded/connections', icon: Link2Icon, name: 'Connections'},
-];
-
-const platformNavigation = [
-    {
-        href: '/platform/connectors',
-        icon: UnplugIcon,
-        name: 'Connectors',
-    },
-];
+const CommandBarDialog = lazy(() => import('@/components/CommandBar/CommandBarDialog'));
 
 function App() {
-    const [searchOpen, setSearchOpen] = useState(false);
+    const commandBarOpen = useCommandBarStore((state) => state.open);
 
     const {ai, billingEnabled, edition} = useApplicationInfoStore(
         useShallow((state) => ({
@@ -192,41 +124,49 @@ function App() {
         isAdmin,
     });
 
-    const filteredAutomationNavigation = filterAutomationNavigation({
-        aiHubEnabled: ai.hub.enabled,
-        apiPlatformEnabled: ff_1023,
-        currentEnvironmentId,
-        edition,
-        gettingStartedVisible: showAutomationGettingStarted,
-        knowledgeBaseEnabled: ai.knowledgeBase.enabled,
-    });
+    const filteredAutomationNavigation = useMemo(
+        () =>
+            filterAutomationNavigation({
+                aiHubEnabled: ai.hub.enabled,
+                apiPlatformEnabled: ff_1023,
+                currentEnvironmentId,
+                edition,
+                gettingStartedVisible: showAutomationGettingStarted,
+                knowledgeBaseEnabled: ai.knowledgeBase.enabled,
+            }),
+        [ai.hub.enabled, ai.knowledgeBase.enabled, currentEnvironmentId, edition, ff_1023, showAutomationGettingStarted]
+    );
 
-    const filteredEmbeddedNavigation = embeddedNavigation.filter((navItem) => {
-        if (navItem.href === EMBEDDED_GETTING_STARTED_PATH) {
-            return showEmbeddedGettingStarted;
-        }
+    const filteredEmbeddedNavigation = useMemo(
+        () =>
+            embeddedNavigation.filter((navItem) => {
+                if (navItem.href === EMBEDDED_GETTING_STARTED_PATH) {
+                    return showEmbeddedGettingStarted;
+                }
 
-        if (currentEnvironmentId !== 0 && navItem.href === '/embedded/integrations') {
-            return false;
-        }
+                if (currentEnvironmentId !== 0 && navItem.href === '/embedded/integrations') {
+                    return false;
+                }
 
-        if (currentEnvironmentId !== DEVELOPMENT_ENVIRONMENT && navItem.href === '/embedded/automations') {
-            return false;
-        }
+                if (currentEnvironmentId !== DEVELOPMENT_ENVIRONMENT && navItem.href === '/embedded/automations') {
+                    return false;
+                }
 
-        if (currentEnvironmentId === DEVELOPMENT_ENVIRONMENT && navItem.href === '/embedded/configurations') {
-            return false;
-        }
+                if (currentEnvironmentId === DEVELOPMENT_ENVIRONMENT && navItem.href === '/embedded/configurations') {
+                    return false;
+                }
 
-        if (
-            currentEnvironmentId === DEVELOPMENT_ENVIRONMENT &&
-            navItem.href === '/embedded/automation-configurations'
-        ) {
-            return false;
-        }
+                if (
+                    currentEnvironmentId === DEVELOPMENT_ENVIRONMENT &&
+                    navItem.href === '/embedded/automation-configurations'
+                ) {
+                    return false;
+                }
 
-        return true;
-    });
+                return true;
+            }),
+        [currentEnvironmentId, showEmbeddedGettingStarted]
+    );
 
     let navigation: NavigationType[] = [];
 
@@ -235,6 +175,12 @@ function App() {
     } else if (platformMode === PlatformType.EMBEDDED) {
         navigation = filteredEmbeddedNavigation;
     }
+
+    useCommandBarWiring({
+        automationNavigation: filteredAutomationNavigation,
+        embeddedNavigation: filteredEmbeddedNavigation,
+        enabled: ff_2396,
+    });
 
     const standaloneRoute = isStandaloneRoute(location.pathname);
 
@@ -286,29 +232,6 @@ function App() {
         }
     }, [currentType, location, setCurrentType]);
 
-    useEffect(() => {
-        if (!ff_2396) {
-            return;
-        }
-
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.defaultPrevented) {
-                return;
-            }
-
-            if ((event.metaKey || event.ctrlKey) && event.key === 'k') {
-                event.preventDefault();
-                setSearchOpen(true);
-            }
-        };
-
-        document.addEventListener('keydown', handleKeyDown);
-
-        return () => {
-            document.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [ff_2396]);
-
     return authenticated ? (
         <div className="flex h-full flex-col">
             {billingEnabled && platformMode === PlatformType.AUTOMATION && <TrialBanner />}
@@ -338,10 +261,12 @@ function App() {
                     </div>
                 </SidebarInset>
 
-                {ff_2396 && searchOpen && (
-                    <Suspense fallback={null}>
-                        <GlobalSearchDialog onOpenChange={setSearchOpen} open={searchOpen} />
-                    </Suspense>
+                {ff_2396 && commandBarOpen && (
+                    <ErrorBoundary fallback={<CommandBarErrorFallback />}>
+                        <Suspense fallback={null}>
+                            <CommandBarDialog />
+                        </Suspense>
+                    </ErrorBoundary>
                 )}
             </SidebarProvider>
 

@@ -1,5 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
+import {useCommandIntentStore} from '@/shared/command-bar/useCommandIntentStore';
 import ConnectionDialog from '@/shared/components/connection/ConnectionDialog';
 import OAuth2Button from '@/shared/components/connection/OAuth2Button';
 import {useMcpServerCatalogQuery} from '@/shared/middleware/graphql';
@@ -175,6 +176,30 @@ describe('ConnectionDialog', () => {
         await user.click(await screen.findByRole('option', {name: 'ActiveCampaign'}));
 
         await waitFor(() => expect(componentLabel).not.toHaveClass('text-destructive'));
+    });
+
+    describe('create connection command', () => {
+        afterEach(() => {
+            useCommandIntentStore.getState().reset();
+        });
+
+        it('opens when it claims the create connection command', () => {
+            useCommandIntentStore.getState().publish('connection.create');
+
+            renderDialog({claimsCreateIntent: true, triggerNode: <button>New</button>});
+
+            expect(screen.getByRole('heading', {name: 'Create Connection'})).toBeInTheDocument();
+            expect(useCommandIntentStore.getState().intent).toBeUndefined();
+        });
+
+        it('stays closed and leaves the command pending when it does not claim it', () => {
+            useCommandIntentStore.getState().publish('connection.create');
+
+            renderDialog({triggerNode: <button>New</button>});
+
+            expect(screen.queryByRole('heading', {name: 'Create Connection'})).not.toBeInTheDocument();
+            expect(useCommandIntentStore.getState().intent?.key).toBe('connection.create');
+        });
     });
 
     // Only the create path was exercised, so the whole edit branch of the header and body went unrun.

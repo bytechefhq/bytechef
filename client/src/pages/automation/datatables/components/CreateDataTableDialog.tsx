@@ -13,11 +13,18 @@ import {Input} from '@/components/Input/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Label} from '@/components/ui/label';
 import useCreateDataTableDialog from '@/pages/automation/datatables/components/hooks/useCreateDataTableDialog';
+import {COMMAND_INTENT_KEYS} from '@/shared/command-bar/types';
+import {useCommandIntent} from '@/shared/command-bar/useCommandIntent';
 import {ColumnType} from '@/shared/middleware/graphql';
 import {Plus, Trash2} from 'lucide-react';
 import {ReactNode} from 'react';
 
-const CreateDataTableDialog = ({trigger}: {trigger?: ReactNode}) => {
+interface CreateDataTableDialogProps {
+    claimsCreateIntent?: boolean;
+    trigger?: ReactNode;
+}
+
+const CreateDataTableDialog = ({claimsCreateIntent = false, trigger}: CreateDataTableDialogProps) => {
     const {
         baseName,
         canSubmit,
@@ -35,6 +42,8 @@ const CreateDataTableDialog = ({trigger}: {trigger?: ReactNode}) => {
         isPending,
         open,
     } = useCreateDataTableDialog();
+
+    useCommandIntent(COMMAND_INTENT_KEYS.dataTableCreate, handleOpen, claimsCreateIntent);
 
     const handleDialogOpenChange = (isOpen: boolean) => {
         if (isOpen) {

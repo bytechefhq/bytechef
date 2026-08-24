@@ -23,6 +23,8 @@ import {Label} from '@/components/ui/label';
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import Properties from '@/pages/platform/workflow-editor/components/properties/Properties';
 import {ConnectionI, WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import {COMMAND_INTENT_KEYS} from '@/shared/command-bar/types';
+import {useCommandIntent} from '@/shared/command-bar/useCommandIntent';
 import EnvironmentBadge from '@/shared/components/EnvironmentBadge';
 import ConnectionParameters from '@/shared/components/connection/ConnectionParameters';
 import {CodePayloadI, TokenPayloadI} from '@/shared/components/connection/oauth2/useOAuth2';
@@ -99,6 +101,7 @@ const PREFILL_RESET_PARAMETER_NAMES = [
 ];
 
 interface ConnectionDialogProps {
+    claimsCreateIntent?: boolean;
     componentDefinition?: ComponentDefinition;
     componentDefinitions: ComponentDefinitionBasic[];
     connection?: ConnectionI | undefined;
@@ -129,6 +132,7 @@ interface ConnectionDialogProps {
 }
 
 const ConnectionDialog = ({
+    claimsCreateIntent = false,
     componentDefinition,
     componentDefinitions,
     connection,
@@ -170,6 +174,8 @@ const ConnectionDialog = ({
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentType = usePlatformTypeStore((state) => state.currentType);
+
+    useCommandIntent(COMMAND_INTENT_KEYS.connectionCreate, () => setIsOpen(true), claimsCreateIntent);
 
     const form = useForm<ConnectionDialogFormProps>({
         defaultValues: {

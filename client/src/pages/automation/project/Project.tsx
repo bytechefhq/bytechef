@@ -5,6 +5,7 @@ import ProjectsLeftSidebar from '@/pages/automation/project/components/projects-
 import {useProject} from '@/pages/automation/project/hooks/useProject';
 import WorkflowEditorLayout from '@/pages/platform/workflow-editor/WorkflowEditorLayout';
 import WorkflowExecutionsTestOutput from '@/pages/platform/workflow-editor/components/WorkflowExecutionsTestOutput';
+import {useRegisterWorkflowEditorCommands} from '@/pages/platform/workflow-editor/hooks/useRegisterWorkflowEditorCommands';
 import {useRun} from '@/pages/platform/workflow-editor/hooks/useRun';
 import useTestRunChatTrigger from '@/pages/platform/workflow-editor/hooks/useTestRunChatTrigger';
 import {WorkflowEditorProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
@@ -58,6 +59,8 @@ const Project = () => {
     const {runDisabled} = useRun();
 
     const chatTrigger = useTestRunChatTrigger(workflow);
+
+    useRegisterWorkflowEditorCommands();
 
     const copilotLayoutShifted = useCopilotLayoutShifted();
 

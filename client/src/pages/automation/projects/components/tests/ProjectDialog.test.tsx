@@ -1,3 +1,4 @@
+import {useCommandIntentStore} from '@/shared/command-bar/useCommandIntentStore';
 import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -43,10 +44,31 @@ beforeEach(() => {
 
 afterEach(() => {
     resetAll();
+    useCommandIntentStore.getState().reset();
     vi.clearAllMocks();
 });
 
 describe('ProjectDialog', () => {
+    describe('create project command', () => {
+        it('opens when it claims the create project command', () => {
+            useCommandIntentStore.getState().publish('project.create');
+
+            render(<ProjectDialog claimsCreateIntent={true} onClose={onClose} triggerNode={<button>New</button>} />);
+
+            expect(screen.getByText('Create Project')).toBeInTheDocument();
+            expect(useCommandIntentStore.getState().intent).toBeUndefined();
+        });
+
+        it('stays closed and leaves the command pending when it does not claim it', () => {
+            useCommandIntentStore.getState().publish('project.create');
+
+            render(<ProjectDialog onClose={onClose} triggerNode={<button>New</button>} />);
+
+            expect(screen.queryByText('Create Project')).not.toBeInTheDocument();
+            expect(useCommandIntentStore.getState().intent?.key).toBe('project.create');
+        });
+    });
+
     describe('create mode', () => {
         it('should render the create title and description', () => {
             render(<ProjectDialog onClose={onClose} />);
