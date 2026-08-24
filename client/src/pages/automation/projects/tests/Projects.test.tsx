@@ -11,7 +11,12 @@ const mockProjectsState = vi.hoisted(() => ({
     captureProjectImported: vi.fn(),
     edition: 'CE',
     navigate: vi.fn(),
-    projectDialogProps: [] as Array<{onSuccess?: (projectId: number | void) => void; triggerNode?: unknown}>,
+    projectDialogProps: [] as Array<{
+        claimsCreateIntent?: boolean;
+        onSuccess?: (projectId: number | void) => void;
+        project?: unknown;
+        triggerNode?: unknown;
+    }>,
     projects: [] as unknown[],
     workflowTemplatesEnabled: true,
 }));
@@ -324,6 +329,25 @@ describe('Projects create menu', () => {
         });
 
         expect(screen.getByTestId('project-list')).toHaveAttribute('data-newly-created-project-id', '7');
+    });
+});
+
+describe('Projects create project command', () => {
+    it('lets only the create dialogs of the list claim the create project command', () => {
+        mockProjectsState.projects = [{id: 1, name: 'Project'}];
+
+        renderProjects();
+
+        const claimingDialogProps = mockProjectsState.projectDialogProps.filter((props) => props.claimsCreateIntent);
+
+        expect(claimingDialogProps.length).toBeGreaterThan(0);
+        expect(claimingDialogProps.every((props) => props.project === undefined)).toBe(true);
+    });
+
+    it('lets the empty state create dialog claim the create project command', () => {
+        renderProjects();
+
+        expect(mockProjectsState.projectDialogProps.some((props) => props.claimsCreateIntent)).toBe(true);
     });
 });
 

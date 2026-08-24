@@ -12,17 +12,24 @@ import {Input} from '@/components/Input/Input';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import useCreateKnowledgeBaseDialog from '@/pages/automation/knowledge-bases/components/hooks/useCreateKnowledgeBaseDialog';
+import {COMMAND_INTENT_KEYS} from '@/shared/command-bar/types';
+import {useCommandIntent} from '@/shared/command-bar/useCommandIntent';
 import {cn} from '@/shared/util/cn-utils';
 import {handleActivationKeyDown} from '@/shared/util/keyboard-utils';
 import {Loader2, X} from 'lucide-react';
 import {ReactNode} from 'react';
 
 interface CreateKnowledgeBaseDialogProps {
+    claimsCreateIntent?: boolean;
     trigger?: ReactNode;
     workspaceId: string;
 }
 
-const CreateKnowledgeBaseDialog = ({trigger, workspaceId}: CreateKnowledgeBaseDialogProps) => {
+const CreateKnowledgeBaseDialog = ({
+    claimsCreateIntent = false,
+    trigger,
+    workspaceId,
+}: CreateKnowledgeBaseDialogProps) => {
     const {
         canSubmit,
         createMutation,
@@ -46,6 +53,8 @@ const CreateKnowledgeBaseDialog = ({trigger, workspaceId}: CreateKnowledgeBaseDi
         setOverlapSize,
         uploading,
     } = useCreateKnowledgeBaseDialog({workspaceId});
+
+    useCommandIntent(COMMAND_INTENT_KEYS.knowledgeBaseCreate, () => setOpen(true), claimsCreateIntent);
 
     return (
         <Dialog onOpenChange={handleOpenChange} open={open}>

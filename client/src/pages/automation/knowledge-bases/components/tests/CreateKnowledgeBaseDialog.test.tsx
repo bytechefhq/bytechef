@@ -1,3 +1,4 @@
+import {useCommandIntentStore} from '@/shared/command-bar/useCommandIntentStore';
 import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -190,5 +191,33 @@ describe('CreateKnowledgeBaseDialog', () => {
         render(<CreateKnowledgeBaseDialog workspaceId="ws-123" />);
 
         expect(hoisted.mockUseCreateKnowledgeBaseDialog).toHaveBeenCalledWith({workspaceId: 'ws-123'});
+    });
+});
+
+describe('CreateKnowledgeBaseDialog command intent claiming', () => {
+    beforeEach(() => {
+        useCommandIntentStore.getState().reset();
+    });
+
+    afterEach(() => {
+        useCommandIntentStore.getState().reset();
+    });
+
+    it('does not claim a pending knowledgeBase.create intent when claimsCreateIntent is false (the default)', () => {
+        useCommandIntentStore.getState().publish('knowledgeBase.create');
+
+        render(<CreateKnowledgeBaseDialog workspaceId="ws-1" />);
+
+        expect(hoisted.setOpen).not.toHaveBeenCalled();
+        expect(useCommandIntentStore.getState().intent).toEqual({key: 'knowledgeBase.create', payload: undefined});
+    });
+
+    it('claims a pending knowledgeBase.create intent when claimsCreateIntent is true', () => {
+        useCommandIntentStore.getState().publish('knowledgeBase.create');
+
+        render(<CreateKnowledgeBaseDialog claimsCreateIntent={true} workspaceId="ws-1" />);
+
+        expect(hoisted.setOpen).toHaveBeenCalledWith(true);
+        expect(useCommandIntentStore.getState().intent).toBeUndefined();
     });
 });

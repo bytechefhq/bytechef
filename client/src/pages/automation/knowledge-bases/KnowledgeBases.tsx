@@ -48,6 +48,7 @@ const KnowledgeBases = () => {
                     right={
                         showKnowledgeBases && (
                             <CreateKnowledgeBaseDialog
+                                claimsCreateIntent={true}
                                 trigger={<Button>New Knowledge Base</Button>}
                                 workspaceId={currentWorkspaceId}
                             />
