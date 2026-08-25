@@ -56,6 +56,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
@@ -97,6 +98,7 @@ import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcesso
 import com.bytechef.task.dispatcher.terminate.TerminateTaskDispatcher;
 import com.bytechef.tenant.TenantContext;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -140,7 +142,8 @@ public class WorkflowTestConfiguration {
         TaskHandlerRegistry taskHandlerRegistry, @Qualifier("testRunExecutor") TaskExecutor testRunExecutor,
         TransientTestWorkflows transientTestWorkflows,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
-        WorkflowTestConfigurationService workflowTestConfigurationService) {
+        WorkflowTestConfigurationService workflowTestConfigurationService,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
         ContextService contextService = executionServiceFactory.createContextService(new InMemoryContextRepository());
         CounterService counterService = executionServiceFactory.createCounterService(new InMemoryCounterRepository());
@@ -181,7 +184,7 @@ public class WorkflowTestConfiguration {
                 testWorkflowService),
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testWorkflowService,
             workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, testRunExecutor,
-            transientTestWorkflows);
+            transientTestWorkflows, workflowVariablesResolverObjectProvider);
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {

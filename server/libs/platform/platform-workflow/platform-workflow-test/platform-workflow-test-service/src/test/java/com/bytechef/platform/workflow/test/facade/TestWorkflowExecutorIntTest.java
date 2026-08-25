@@ -27,8 +27,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
@@ -54,11 +57,13 @@ import com.bytechef.platform.configuration.repository.WorkflowNodeTestOutputRepo
 import com.bytechef.platform.configuration.repository.WorkflowTestConfigurationRepository;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
@@ -104,6 +109,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -156,6 +162,9 @@ class TestWorkflowExecutorIntTest {
 
     @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
+
+    @MockitoBean
+    private WorkflowVariablesResolver workflowVariablesResolver;
 
     @AfterEach
     void afterEach() {
@@ -234,6 +243,38 @@ class TestWorkflowExecutorIntTest {
             });
 
         assertThat(result.triggerExecution()).isNull();
+    }
+
+    @Test
+    void executeSyncSeedsWorkflowVariablesUnderVarsInput() {
+        String workflowId = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {
+                            "name": "echo",
+                            "type": "testComponent/v1/echo",
+                            "parameters": {"inValue": "${vars.region}"}
+                        }
+                    ]
+                }
+                """);
+
+        when(workflowVariablesResolver.resolveForWorkflow(eq(workflowId), anyLong()))
+            .thenReturn(Map.of("region", "eu-west-1"));
+
+        WorkflowTestExecutionDTO result =
+            testWorkflowExecutor.executeSync(workflowId, new HashMap<>(), null, ENVIRONMENT_ID);
+
+        JobDTO jobDTO = result.job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(toObjectMap(jobDTO.inputs()))
+            .containsEntry(JobInputConstants.VARIABLES_INPUT, Map.of("region", "eu-west-1"));
+        assertThat(jobDTO.taskExecutions())
+            .singleElement()
+            .satisfies(taskExecutionDTO -> assertThat(taskExecutionDTO.output())
+                .isEqualTo(Map.of("inValue", "eu-west-1")));
     }
 
     @Test
