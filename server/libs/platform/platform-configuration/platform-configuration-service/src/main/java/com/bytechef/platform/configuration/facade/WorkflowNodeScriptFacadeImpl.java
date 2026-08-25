@@ -68,6 +68,7 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
     private final ConnectionService connectionService;
     private final Evaluator evaluator;
     private final Map<String, RunningScriptTest> runningScriptTests = new ConcurrentHashMap<>();
+    private final WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowNodeTestOutputFacade workflowNodeTestOutputFacade;
     private final WorkflowService workflowService;
@@ -76,13 +77,15 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
     @SuppressFBWarnings("EI")
     public WorkflowNodeScriptFacadeImpl(
         List<ScriptCodeEditorInputProvider> scriptCodeEditorInputProviders, ConnectionService connectionService,
-        Evaluator evaluator, WorkflowNodeOutputFacade workflowNodeOutputFacade,
+        Evaluator evaluator, WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade,
+        WorkflowNodeOutputFacade workflowNodeOutputFacade,
         WorkflowNodeTestOutputFacade workflowNodeTestOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         this.scriptCodeEditorInputProviders = scriptCodeEditorInputProviders;
         this.connectionService = connectionService;
         this.evaluator = evaluator;
+        this.workflowEvaluationInputsFacade = workflowEvaluationInputsFacade;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowNodeTestOutputFacade = workflowNodeTestOutputFacade;
         this.workflowService = workflowService;
@@ -166,8 +169,7 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
             return Map.of();
         }
 
-        Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
-            workflowId, environmentId);
+        Map<String, ?> inputs = workflowEvaluationInputsFacade.getEvaluationInputs(workflowId, environmentId);
 
         Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
             workflowId, workflowNodeName, environmentId);
