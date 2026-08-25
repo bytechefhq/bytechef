@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.variable.domain.Variable;
@@ -71,18 +72,38 @@ class VariableServiceTest {
     }
 
     @Test
-    void testCreateSavesPrefixedKeyAndRejectsDuplicates() {
-        when(propertyService.fetchProperty("variable.API_URL", Property.Scope.WORKSPACE, 7L, 1L))
-            .thenReturn(Optional.empty(), Optional.of(
-                property(5L, "variable.API_URL", "https://api", Property.Scope.WORKSPACE, 7L, 1)));
+    void testCreateStoresPrefixedKeyInWorkspaceScope() {
+        Property property = property(5L, "variable.API_URL", "https://api", Property.Scope.WORKSPACE, 7L, 1);
 
-        Variable created = variableService.create(VariableScope.workspace(7L), 1L, "API_URL", "https://api");
+        when(propertyService.tryCreateProperty(
+            "variable.API_URL", Map.of("value", "https://api"), Property.Scope.WORKSPACE, 7L, 1L))
+                .thenReturn(Optional.of(property));
 
-        verify(propertyService).save(
-            "variable.API_URL", Map.of("value", "https://api"), Property.Scope.WORKSPACE, 7L, 1L);
-        assertThat(created.id()).isEqualTo(5L);
+        Variable variable = variableService.create(VariableScope.workspace(7L), 1L, "API_URL", "https://api");
+
+        assertThat(variable.id()).isEqualTo(5L);
+        assertThat(variable.name()).isEqualTo("API_URL");
+    }
+
+    @Test
+    void testCreateRejectsExistingNameInWorkspaceScope() {
+        when(propertyService.tryCreateProperty(
+            "variable.API_URL", Map.of("value", "x"), Property.Scope.WORKSPACE, 7L, 1L))
+                .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> variableService.create(VariableScope.workspace(7L), 1L, "API_URL", "x"))
+            .asInstanceOf(type(ConfigurationException.class))
+            .extracting(ConfigurationException::getErrorKey)
+            .isEqualTo(VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS.getErrorKey());
+    }
+
+    @Test
+    void testCreateRejectsExistingNameInEmbeddedScope() {
+        when(propertyService.tryCreateProperty(
+            "variable.API_URL", Map.of("value", "x"), Property.Scope.EMBEDDED, null, 2L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> variableService.create(VariableScope.embedded(), 2L, "API_URL", "x"))
             .asInstanceOf(type(ConfigurationException.class))
             .extracting(ConfigurationException::getErrorKey)
             .isEqualTo(VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS.getErrorKey());
@@ -93,26 +114,37 @@ class VariableServiceTest {
         assertThatThrownBy(() -> variableService.create(VariableScope.workspace(7L), 1L, "1bad", "x"))
             .isInstanceOf(ConfigurationException.class);
 
-        verify(propertyService, never()).save(eq("variable.1bad"), eq(Map.of("value", "x")),
-            eq(Property.Scope.WORKSPACE),
-            eq(7L), eq(1L));
+        verifyNoInteractions(propertyService);
     }
 
     @Test
-    void testUpdateRenamesByDeletingOldKeyAndSavingNew() {
-        Property existing = property(5L, "variable.OLD", "a", Property.Scope.WORKSPACE, 7L, 1);
-
+    void testUpdateRenamesByCreatingNewKeyAndDeletingOld() {
         when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.WORKSPACE, 7L, 1L))
-            .thenReturn(List.of(existing));
-        when(propertyService.fetchProperty("variable.NEW", Property.Scope.WORKSPACE, 7L, 1L))
-            .thenReturn(
-                Optional.empty(), Optional.of(property(9L, "variable.NEW", "b", Property.Scope.WORKSPACE, 7L, 1)));
+            .thenReturn(List.of(property(5L, "variable.OLD", "a", Property.Scope.WORKSPACE, 7L, 1)));
+        when(propertyService.tryCreateProperty(
+            "variable.NEW", Map.of("value", "b"), Property.Scope.WORKSPACE, 7L, 1L))
+                .thenReturn(Optional.of(property(9L, "variable.NEW", "b", Property.Scope.WORKSPACE, 7L, 1)));
 
-        Variable updated = variableService.update(VariableScope.workspace(7L), 1L, 5L, "NEW", "b");
+        Variable variable = variableService.update(VariableScope.workspace(7L), 1L, 5L, "NEW", "b");
 
         verify(propertyService).delete("variable.OLD", Property.Scope.WORKSPACE, 7L, 1L);
-        verify(propertyService).save("variable.NEW", Map.of("value", "b"), Property.Scope.WORKSPACE, 7L, 1L);
-        assertThat(updated.name()).isEqualTo("NEW");
+        assertThat(variable.name()).isEqualTo("NEW");
+    }
+
+    @Test
+    void testUpdateKeepsOldKeyWhenNewNameExists() {
+        when(propertyService.getPropertiesByKeyPrefix("variable.", Property.Scope.WORKSPACE, 7L, 1L))
+            .thenReturn(List.of(property(5L, "variable.OLD", "a", Property.Scope.WORKSPACE, 7L, 1)));
+        when(propertyService.tryCreateProperty(
+            "variable.NEW", Map.of("value", "b"), Property.Scope.WORKSPACE, 7L, 1L))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> variableService.update(VariableScope.workspace(7L), 1L, 5L, "NEW", "b"))
+            .asInstanceOf(type(ConfigurationException.class))
+            .extracting(ConfigurationException::getErrorKey)
+            .isEqualTo(VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS.getErrorKey());
+
+        verify(propertyService, never()).delete("variable.OLD", Property.Scope.WORKSPACE, 7L, 1L);
     }
 
     @Test

@@ -97,6 +97,13 @@ public class RemotePropertyServiceClient implements PropertyService {
     }
 
     @Override
+    public Optional<Property> tryCreateProperty(
+        String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void update(String key, boolean enabled, Property.Scope scope, @Nullable Long scopeID) {
         throw new UnsupportedOperationException();
     }
