@@ -51,6 +51,7 @@ import com.bytechef.message.broker.memory.AsyncMessageBroker;
 import com.bytechef.message.event.MessageEvent;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.facade.WorkflowEvaluationInputsFacade;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
@@ -117,12 +118,14 @@ public class WorkflowTestConfiguration {
     AiAgentTestFacade aiAgentTestFacade(
         ActionDefinitionFacade actionDefinitionFacade, Evaluator evaluator, EditorTempFileStorage editorTempFileStorage,
         TestWorkflowExecutor testWorkflowExecutor, TransientTestWorkflows transientTestWorkflows,
+        WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         return new AiAgentTestFacadeImpl(
             actionDefinitionFacade, evaluator, editorTempFileStorage, testWorkflowExecutor, transientTestWorkflows,
-            workflowNodeOutputFacade, workflowService, workflowTestConfigurationService);
+            workflowEvaluationInputsFacade, workflowNodeOutputFacade, workflowService,
+            workflowTestConfigurationService);
     }
 
     @Bean
