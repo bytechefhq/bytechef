@@ -175,6 +175,8 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
         workflowValidatorFacade.validateNoDuplicateNodeNames(jsonDefinition);
         workflowValidatorFacade.validateHasEnabledTrigger(jsonDefinition);
+        workflowValidatorFacade.validateNoReservedInputNames(jsonDefinition);
+        workflowValidatorFacade.validateNoReservedNodeNames(jsonDefinition);
 
         Project project = projectService.getProject(projectId);
 
@@ -672,6 +674,9 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     @Override
     public ProjectWorkflowDTO updateWorkflow(String workflowId, String definition, int version) {
         checkUpdatable(workflowId);
+
+        workflowValidatorFacade.validateNoReservedInputNames(definition);
+        workflowValidatorFacade.validateNoReservedNodeNames(definition);
 
         Workflow currentWorkflow = workflowService.getWorkflow(workflowId);
 
