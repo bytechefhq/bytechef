@@ -55,6 +55,9 @@ public interface PropertyService {
 
     void save(String key, Map<String, ?> value, Scope scope, @Nullable Long scopeId, @Nullable Long environmentId);
 
+    Optional<Property> tryCreateProperty(
+        String key, Map<String, ?> value, Scope scope, @Nullable Long scopeId, @Nullable Long environmentId);
+
     void update(String key, boolean enabled, Scope scope, @Nullable Long scopeId);
 
     void update(String key, boolean enabled, Scope scope, @Nullable Long scopeId, @Nullable Long environmentId);

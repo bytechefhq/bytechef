@@ -46,16 +46,7 @@ public class VariableServiceImpl implements VariableService {
         String key = Variable.KEY_PREFIX + name;
         Property.Scope propertyScope = toPropertyScope(scope);
 
-        if (propertyService.fetchProperty(key, propertyScope, scope.workspaceId(), environmentId)
-            .isPresent()) {
-
-            throw new ConfigurationException(
-                "Variable '" + name + "' already exists", VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS);
-        }
-
-        propertyService.save(key, Map.of(Variable.VALUE_KEY, value), propertyScope, scope.workspaceId(), environmentId);
-
-        return toVariable(fetchSavedProperty(key, propertyScope, scope.workspaceId(), environmentId));
+        return toVariable(createProperty(key, value, propertyScope, scope, environmentId, name));
     }
 
     @Override
@@ -99,20 +90,28 @@ public class VariableServiceImpl implements VariableService {
         String newKey = Variable.KEY_PREFIX + name;
 
         if (!Objects.equals(existing.getKey(), newKey)) {
-            if (propertyService.fetchProperty(newKey, propertyScope, scope.workspaceId(), environmentId)
-                .isPresent()) {
-
-                throw new ConfigurationException(
-                    "Variable '" + name + "' already exists", VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS);
-            }
+            Property property = createProperty(newKey, value, propertyScope, scope, environmentId, name);
 
             propertyService.delete(existing.getKey(), propertyScope, scope.workspaceId(), environmentId);
+
+            return toVariable(property);
         }
 
-        propertyService.save(newKey, Map.of(Variable.VALUE_KEY, value), propertyScope, scope.workspaceId(),
-            environmentId);
+        propertyService.save(
+            newKey, Map.of(Variable.VALUE_KEY, value), propertyScope, scope.workspaceId(), environmentId);
 
         return toVariable(fetchSavedProperty(newKey, propertyScope, scope.workspaceId(), environmentId));
+    }
+
+    private Property createProperty(
+        String key, String value, Property.Scope propertyScope, VariableScope scope, long environmentId,
+        String name) {
+
+        return propertyService
+            .tryCreateProperty(
+                key, Map.of(Variable.VALUE_KEY, value), propertyScope, scope.workspaceId(), environmentId)
+            .orElseThrow(() -> new ConfigurationException(
+                "Variable '" + name + "' already exists", VariableErrorType.VARIABLE_NAME_ALREADY_EXISTS));
     }
 
     private Property getProperty(VariableScope scope, long environmentId, long id) {
