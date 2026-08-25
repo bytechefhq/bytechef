@@ -31,6 +31,7 @@ import com.bytechef.platform.ai.util.ToolCallHolder;
 import com.bytechef.platform.ai.util.ToolCallHolder.ToolCall;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
+import com.bytechef.platform.configuration.facade.WorkflowEvaluationInputsFacade;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.definition.WorkflowNodeType;
@@ -61,6 +62,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
     private final EditorTempFileStorage editorTempFileStorage;
     private final TestWorkflowExecutor testWorkflowExecutor;
     private final TransientTestWorkflows transientTestWorkflows;
+    private final WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
@@ -69,6 +71,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
     public AiAgentTestFacadeImpl(
         ActionDefinitionFacade actionDefinitionFacade, Evaluator evaluator, EditorTempFileStorage editorTempFileStorage,
         TestWorkflowExecutor testWorkflowExecutor, TransientTestWorkflows transientTestWorkflows,
+        WorkflowEvaluationInputsFacade workflowEvaluationInputsFacade,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
@@ -77,6 +80,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
         this.editorTempFileStorage = editorTempFileStorage;
         this.testWorkflowExecutor = testWorkflowExecutor;
         this.transientTestWorkflows = transientTestWorkflows;
+        this.workflowEvaluationInputsFacade = workflowEvaluationInputsFacade;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
@@ -188,8 +192,7 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> getContext(String workflowId, String workflowNodeName, long environmentId) {
-        Map<String, ?> inputs = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
-            workflowId, environmentId);
+        Map<String, ?> inputs = workflowEvaluationInputsFacade.getEvaluationInputs(workflowId, environmentId);
 
         Map<String, ?> outputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
             workflowId, workflowNodeName, environmentId);
