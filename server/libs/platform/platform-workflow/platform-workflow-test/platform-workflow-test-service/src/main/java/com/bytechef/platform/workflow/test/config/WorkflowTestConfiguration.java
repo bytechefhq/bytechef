@@ -56,6 +56,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
@@ -148,7 +149,8 @@ public class WorkflowTestConfiguration {
         TaskHandlerRegistry taskHandlerRegistry, @Qualifier("testRunExecutor") TaskExecutor testRunExecutor,
         TransientTestWorkflows transientTestWorkflows,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
-        WorkflowTestConfigurationService workflowTestConfigurationService) {
+        WorkflowTestConfigurationService workflowTestConfigurationService,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
         ContextService contextService = executionServiceFactory.createContextService(new InMemoryContextRepository());
         CounterService counterService = executionServiceFactory.createCounterService(new InMemoryCounterRepository());
@@ -196,7 +198,7 @@ public class WorkflowTestConfiguration {
                 testWorkflowService),
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testWorkflowService,
             workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, testRunExecutor,
-            transientTestWorkflows);
+            transientTestWorkflows, workflowVariablesResolverObjectProvider);
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {

@@ -41,6 +41,7 @@ import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.file.storage.TempFileStorageImpl;
 import com.bytechef.platform.scheduler.QuartzConnectionRefreshScheduler;
+import com.bytechef.platform.variable.WorkflowVariablesResolver;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacadeImpl;
@@ -143,9 +144,11 @@ public class PlatformWorkflowExecutionRemoteClientIntTestConfiguration {
     @Bean
     PrincipalJobFacade principalJobFacade(
         PrincipalJobService principalJobService, JobFacade jobFacade, JobService jobService,
-        WorkflowService workflowService) {
+        WorkflowService workflowService,
+        ObjectProvider<WorkflowVariablesResolver> workflowVariablesResolverObjectProvider) {
 
-        return new PrincipalJobFacadeImpl(principalJobService, jobFacade, jobService, workflowService);
+        return new PrincipalJobFacadeImpl(
+            principalJobService, jobFacade, jobService, workflowService, workflowVariablesResolverObjectProvider);
     }
 
     @Bean
