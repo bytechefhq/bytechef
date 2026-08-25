@@ -196,6 +196,36 @@ class PropertyServiceIntTest {
         assertThat(propertyRepository.count()).isEqualTo(1);
     }
 
+    @Test
+    void testTryCreatePropertyKeepsTheStoredValue() {
+        Optional<Property> createdPropertyOptional = propertyService.tryCreateProperty(
+            SECRET_KEY, Map.of("secretKey", "stored"), Scope.PLATFORM, null, null);
+        Optional<Property> duplicatePropertyOptional = propertyService.tryCreateProperty(
+            SECRET_KEY, Map.of("secretKey", "new"), Scope.PLATFORM, null, null);
+
+        Property property = propertyService.getProperty(SECRET_KEY, Scope.PLATFORM, null);
+
+        assertThat(createdPropertyOptional).isPresent();
+        assertThat(duplicatePropertyOptional).isEmpty();
+        assertThat(property.get("secretKey")).isEqualTo("stored");
+    }
+
+    @Test
+    void testALostTryCreateRaceKeepsTheStoredValue() {
+        propertyService.save(SECRET_KEY, Map.of("secretKey", "stored"), Scope.PLATFORM, null);
+
+        PropertyService racingPropertyService = createPropertyServiceThatMissesTheStoredPropertyOnce();
+
+        Optional<Property> propertyOptional = racingPropertyService.tryCreateProperty(
+            SECRET_KEY, Map.of("secretKey", "new"), Scope.PLATFORM, null, null);
+
+        Property property = propertyService.getProperty(SECRET_KEY, Scope.PLATFORM, null);
+
+        assertThat(propertyOptional).isEmpty();
+        assertThat(property.get("secretKey")).isEqualTo("stored");
+        assertThat(propertyRepository.count()).isEqualTo(1);
+    }
+
     private PropertyService createPropertyServiceThatMissesTheStoredPropertyOnce() {
         PropertyRepository racingPropertyRepository = mock(
             PropertyRepository.class, delegatesTo(propertyRepository));

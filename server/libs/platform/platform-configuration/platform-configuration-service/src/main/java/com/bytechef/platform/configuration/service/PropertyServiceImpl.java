@@ -150,6 +150,21 @@ public class PropertyServiceImpl implements PropertyService {
     }
 
     @Override
+    public Optional<Property> tryCreateProperty(
+        String key, Map<String, ?> value, Property.Scope scope, @Nullable Long scopeId, @Nullable Long environmentId) {
+
+        Optional<Property> propertyOptional = fetchProperty(key, scope, scopeId, environmentId);
+
+        if (propertyOptional.isPresent()) {
+            return Optional.empty();
+        }
+
+        Property property = createProperty(key, scope, scopeId, environmentId);
+
+        return insertProperty(property, newProperty -> newProperty.setValue(value));
+    }
+
+    @Override
     public void update(String key, boolean enabled, Property.Scope scope, @Nullable Long scopeId) {
         update(key, enabled, scope, scopeId, null);
     }
