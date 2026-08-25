@@ -25,6 +25,7 @@ import com.bytechef.ee.automation.configuration.security.scope.DeploymentPermiss
 import com.bytechef.ee.automation.configuration.security.scope.KnowledgeBasePermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.McpPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ProjectPermissionScopeProvider;
+import com.bytechef.ee.automation.configuration.security.scope.VariablePermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.WorkflowPermissionScopeProvider;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -160,7 +161,8 @@ class PermissionScopeRegistryTest {
                 new AssetFilePermissionScopeProvider(), new DataSyncPermissionScopeProvider(),
                 new DataTablePermissionScopeProvider(), new DeploymentPermissionScopeProvider(),
                 new KnowledgeBasePermissionScopeProvider(), new McpPermissionScopeProvider(),
-                new ProjectPermissionScopeProvider(), new WorkflowPermissionScopeProvider()));
+                new ProjectPermissionScopeProvider(), new VariablePermissionScopeProvider(),
+                new WorkflowPermissionScopeProvider()));
 
         @Test
         void testEveryScopeNamedByAGateIsRegistered() {
