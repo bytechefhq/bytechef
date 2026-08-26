@@ -61,6 +61,7 @@ class PrincipalEnvironmentTest {
         assertThat(PrincipalEnvironment.resolveEffectiveEnvironmentId(DEVELOPMENT_ORDINAL))
             .isEqualTo(PRODUCTION_ORDINAL);
         assertThat(PrincipalEnvironment.resolveEffectiveEnvironmentId(STAGING_ORDINAL)).isEqualTo(PRODUCTION_ORDINAL);
+        assertThat(PrincipalEnvironment.resolveEffectiveEnvironmentId(null)).isEqualTo(PRODUCTION_ORDINAL);
     }
 
     @Test

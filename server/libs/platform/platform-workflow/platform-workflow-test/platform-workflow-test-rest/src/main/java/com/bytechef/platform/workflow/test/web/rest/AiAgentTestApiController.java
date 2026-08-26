@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.test.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.security.web.authentication.PrincipalEnvironment;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
@@ -38,7 +39,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -74,6 +74,9 @@ class AiAgentTestApiController {
         consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter testAiAgent(@RequestBody AiAgentTestRequest aiAgentTestRequest) {
+        long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(
+            aiAgentTestRequest.environmentId());
+
         SseEmitter sseEmitter = createSseEmitter();
 
         AiAgentTestStreamBridge streamBridge = new AiAgentTestStreamBridge(sseEmitter);
@@ -81,7 +84,7 @@ class AiAgentTestApiController {
         try {
             aiAgentTestFacade.startAiAgentTest(
                 aiAgentTestRequest.workflowId(), aiAgentTestRequest.workflowNodeName(),
-                aiAgentTestRequest.environmentId(), aiAgentTestRequest.conversationId(),
+                effectiveEnvironmentId, aiAgentTestRequest.conversationId(),
                 aiAgentTestRequest.message(), aiAgentTestRequest.attachments(), key -> streamBridge,
                 (key, future) -> registerStream(key, streamBridge, future), key -> endStream(key, streamBridge));
         } catch (Exception exception) {
@@ -134,6 +137,8 @@ class AiAgentTestApiController {
     @PostMapping(value = "/ai-agent-tests/{testId}/stop")
     public ResponseEntity<Void> stopAiAgentTest(@PathVariable String testId) {
         if (JobIds.isJobId(testId)) {
+            testWorkflowExecutor.attach(Long.parseLong(testId));
+
             AiAgentTestStreamBridge streamBridge = activeStreamBridges.getIfPresent(
                 TenantCacheKeyUtils.getKey(testId));
 
