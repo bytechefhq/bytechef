@@ -17,6 +17,7 @@
 package com.bytechef.platform.security.web.authentication;
 
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -39,6 +40,10 @@ public final class PrincipalEnvironment {
         }
 
         return apiKeyAuthenticationToken.fetchEnvironmentId();
+    }
+
+    public static @Nullable Long resolveEffectiveEnvironmentId(@Nullable Long requestedEnvironmentId) {
+        return fetchCurrentPrincipalEnvironmentId().orElse(requestedEnvironmentId);
     }
 
     public static long resolveEffectiveEnvironmentId(long requestedEnvironmentId) {
