@@ -271,6 +271,7 @@ describe('TASK_DISPATCHER_CONFIG', () => {
                 )
             ).toEqual({
                 branch: 'branchData',
+                callAiAgent: 'callAiAgentData',
                 condition: 'conditionData',
                 each: 'eachData',
                 'fork-join': 'forkJoinData',
@@ -871,6 +872,79 @@ describe('TASK_DISPATCHER_CONFIG', () => {
                     updatedSubtasks,
                 }).parameters
             ).toEqual({tasks: updatedSubtasks});
+        });
+    });
+
+    describe('graph', () => {
+        const graphConfig = TASK_DISPATCHER_CONFIG.graph;
+
+        it('initializes maxTransitions 100 and empty nodes and transitions', () => {
+            expect(graphConfig.initializeParameters()).toEqual({
+                maxTransitions: 100,
+                nodes: [],
+                transitions: [],
+            });
+        });
+
+        it('reads graphId off the context', () => {
+            expect(graphConfig.getDispatcherId({graphId: 'graph_1', taskDispatcherId: 'graph_1'})).toBe('graph_1');
+        });
+
+        it('parses the graph id from the trailing add-node placeholder', () => {
+            expect(graphConfig.extractContextFromPlaceholder('graph_1-graph-placeholder')).toEqual({
+                taskDispatcherId: 'graph_1',
+            });
+        });
+
+        it('returns an empty array when there are no nodes', () => {
+            const graphTask = makeTask('graph_1', 'graph/v1', {maxTransitions: 100, nodes: [], transitions: []});
+
+            expect(graphConfig.getSubtasks({task: graphTask})).toEqual([]);
+        });
+
+        it('returns the declared nodes in declaration order', () => {
+            const nodes = [makeTask('action_1', 'test/v1/action'), makeTask('action_2', 'test/v1/action')];
+            const graphTask = makeTask('graph_1', 'graph/v1', {maxTransitions: 100, nodes, transitions: []});
+
+            expect(graphConfig.getSubtasks({task: graphTask})).toEqual(nodes);
+        });
+
+        it('replaces the nodes array with the updated subtasks', () => {
+            const graphTask = makeTask('graph_1', 'graph/v1', {
+                maxTransitions: 100,
+                nodes: [makeTask('old_action', 'test/v1/action')],
+                transitions: [],
+            });
+            const updatedSubtasks = [
+                makeTask('new_action_1', 'test/v1/action'),
+                makeTask('new_action_2', 'test/v1/action'),
+            ];
+
+            const updatedTask = graphConfig.updateTaskParameters({task: graphTask, updatedSubtasks});
+
+            expect(updatedTask.parameters?.nodes).toEqual(updatedSubtasks);
+            expect(updatedTask.parameters?.transitions).toEqual([]);
+        });
+    });
+
+    describe('callAiAgent', () => {
+        const callAiAgentConfig = TASK_DISPATCHER_CONFIG.callAiAgent;
+
+        it('reads callAiAgentId off the context', () => {
+            expect(callAiAgentConfig.getDispatcherId({callAiAgentId: 'agent_1', taskDispatcherId: 'agent_1'})).toBe(
+                'agent_1'
+            );
+        });
+
+        it('has no subtasks', () => {
+            expect(callAiAgentConfig.getSubtasks()).toEqual([]);
+        });
+
+        it('parses the dispatcher id from a placeholder', () => {
+            expect(callAiAgentConfig.extractContextFromPlaceholder('agent_1-0')).toEqual({
+                index: 0,
+                taskDispatcherId: 'agent_1',
+            });
         });
     });
 
