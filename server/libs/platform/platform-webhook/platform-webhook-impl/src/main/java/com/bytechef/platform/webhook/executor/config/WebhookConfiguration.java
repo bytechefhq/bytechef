@@ -54,11 +54,13 @@ import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.CallableAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.task.dispatcher.approval.WaitForApprovalTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.BranchTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.completion.BranchTaskCompletionHandler;
+import com.bytechef.task.dispatcher.callaiagent.CallAiAgentTaskDispatcher;
 import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcher;
 import com.bytechef.task.dispatcher.condition.completion.ConditionTaskCompletionHandler;
 import com.bytechef.task.dispatcher.each.EachTaskDispatcher;
@@ -110,7 +112,8 @@ public class WebhookConfiguration {
 
     @Bean
     WebhookWorkflowExecutor webhookExecutor(
-        CacheManager cacheManager, ChildJobPrincipalFactory childJobPrincipalFactory, ContextService contextService,
+        CacheManager cacheManager, ObjectProvider<CallableAiAgentDataSource> callableAiAgentDataSourceProvider,
+        ChildJobPrincipalFactory childJobPrincipalFactory, ContextService contextService,
         CounterService counterService, TaskFileStorage durableTaskFileStorage, Environment environment,
         Evaluator evaluator, ApplicationEventPublisher eventPublisher,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry, PrincipalJobFacade principalJobFacade,
@@ -139,8 +142,9 @@ public class WebhookConfiguration {
                     taskExecutionService, taskFileStorage),
                 getTaskDispatcherAdapterFactories(evaluator), taskDispatcherPreSendProcessors,
                 getTaskDispatcherResolverFactories(
-                    childJobPrincipalFactory, contextService, counterService, coordinatorEventPublisher, evaluator,
-                    jobService, subflowResolver, taskExecutionService, taskFileStorage),
+                    callableAiAgentDataSourceProvider, childJobPrincipalFactory, contextService, counterService,
+                    coordinatorEventPublisher, evaluator, jobService, subflowResolver, taskExecutionService,
+                    taskFileStorage),
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService),
             principalJobFacade, sseStreamBridgeRegistry, triggerSyncExecutor, taskFileStorage,
             triggerDefinitionService, workflowService);
@@ -235,6 +239,7 @@ public class WebhookConfiguration {
     }
 
     List<TaskDispatcherResolverFactory> getTaskDispatcherResolverFactories(
+        ObjectProvider<CallableAiAgentDataSource> callableAiAgentDataSourceProvider,
         ChildJobPrincipalFactory childJobPrincipalFactory, ContextService contextService,
         CounterService counterService, ApplicationEventPublisher eventPublisher,
         Evaluator evaluator, JobService jobService, SubflowResolver subflowResolver,
@@ -245,6 +250,9 @@ public class WebhookConfiguration {
                 eventPublisher, jobService, taskExecutionService, WebhookWorkflowExecutorImpl::suspendingTaskMessage),
             (taskDispatcher) -> new BranchTaskDispatcher(
                 contextService, evaluator, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage),
+            (taskDispatcher) -> new CallAiAgentTaskDispatcher(
+                childJobPrincipalFactory, callableAiAgentDataSourceProvider.getIfAvailable(), jobService,
+                subflowResolver),
             (taskDispatcher) -> new ConditionTaskDispatcher(
                 contextService, evaluator, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage),
             (taskDispatcher) -> new EachTaskDispatcher(
