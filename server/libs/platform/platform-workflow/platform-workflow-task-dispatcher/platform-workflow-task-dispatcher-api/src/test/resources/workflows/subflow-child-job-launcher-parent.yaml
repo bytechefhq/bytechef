@@ -1,0 +1,7 @@
+---
+label: "Child job launcher parent"
+tasks:
+- name: "callChild"
+  type: "subflow/v1"
+  parameters:
+    workflowUuid: "child-job-launcher-child-uuid"
