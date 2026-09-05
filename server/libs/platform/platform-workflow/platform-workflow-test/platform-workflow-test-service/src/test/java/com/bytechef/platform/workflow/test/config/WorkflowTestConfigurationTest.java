@@ -30,6 +30,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -70,9 +71,10 @@ class WorkflowTestConfigurationTest {
     void testEveryTaskDispatcherOnClasspathIsRegistered() {
         Set<String> registeredClassNames = workflowTestConfiguration
             .getTaskDispatcherResolverFactories(
-                mock(ContextService.class), mock(CounterService.class), mock(Evaluator.class),
-                mock(ApplicationEventPublisher.class), mock(JobService.class), mock(SubflowResolver.class),
-                mock(TaskExecutionService.class), mock(TaskFileStorage.class), mock(WorkflowService.class))
+                mock(SubflowAiAgentDataSource.class), mock(ContextService.class), mock(CounterService.class),
+                mock(Evaluator.class), mock(ApplicationEventPublisher.class), mock(JobService.class),
+                mock(SubflowResolver.class), mock(TaskExecutionService.class), mock(TaskFileStorage.class),
+                mock(WorkflowService.class))
             .stream()
             .map(
                 taskDispatcherResolverFactory -> taskDispatcherResolverFactory.createTaskDispatcherResolver(

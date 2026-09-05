@@ -55,6 +55,7 @@ import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTask
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
@@ -251,7 +252,8 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
         Set<String> registeredClassNames = workflowSubflowSyncExecutorConfiguration
             .getTaskDispatcherResolverFactories(
                 mock(ChildJobPrincipalFactory.class), mock(ContextService.class), mock(CounterService.class),
-                mock(ApplicationEventPublisher.class), mock(Evaluator.class), jobService, subflowResolver,
+                mock(ApplicationEventPublisher.class), mock(Evaluator.class), jobService,
+                mock(SubflowAiAgentDataSource.class), subflowResolver,
                 mock(TaskExecutionService.class), mock(TaskFileStorage.class))
             .stream()
             .map(
@@ -321,7 +323,8 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
             applicationProperties, childJobPrincipalFactory, mock(ContextService.class), mock(CounterService.class),
             mock(TaskFileStorage.class), new MockEnvironment(), mock(Evaluator.class),
             mock(ApplicationEventPublisher.class), jobService, principalJobFacadeProvider,
-            sharedApplicationEventListenerProvider, subflowResolver, List.of(), mock(TaskExecutionService.class),
+            sharedApplicationEventListenerProvider, mock(SubflowAiAgentDataSource.class), subflowResolver, List.of(),
+            mock(TaskExecutionService.class),
             mock(TaskHandlerRegistry.class), workflowService);
     }
 

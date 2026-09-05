@@ -1,0 +1,7 @@
+---
+label: "Child job launcher child"
+tasks:
+- name: "reply"
+  type: "var/v1/set"
+  parameters:
+    value: "${message}"

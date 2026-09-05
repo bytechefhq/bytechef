@@ -74,6 +74,7 @@ import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionFa
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionRegistry;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionServiceImpl;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcherDefinitionFactory;
 import com.bytechef.task.dispatcher.loop.LoopTaskDispatcherDefinitionFactory;
@@ -208,6 +209,11 @@ public class TestWorkflowExecutorIntTestConfiguration {
     @Bean(name = "syncWorkerExecutor")
     TaskExecutor syncWorkerExecutor() {
         return new SimpleAsyncTaskExecutor("sync-worker-");
+    }
+
+    @Bean
+    SubflowAiAgentDataSource subflowAiAgentDataSource() {
+        return mock(SubflowAiAgentDataSource.class);
     }
 
     @Bean

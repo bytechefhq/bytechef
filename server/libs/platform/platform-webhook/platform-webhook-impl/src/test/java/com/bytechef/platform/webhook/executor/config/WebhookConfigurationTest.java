@@ -34,6 +34,7 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import java.util.List;
 import java.util.Set;
@@ -97,9 +98,10 @@ class WebhookConfigurationTest {
     void testEveryTaskDispatcherOnClasspathIsRegistered() {
         Set<String> registeredClassNames = webhookConfiguration
             .getTaskDispatcherResolverFactories(
-                mock(ChildJobPrincipalFactory.class), mock(ContextService.class), mock(CounterService.class),
-                mock(ApplicationEventPublisher.class), mock(Evaluator.class), mock(JobService.class),
-                mock(SubflowResolver.class), mock(TaskExecutionService.class), mock(TaskFileStorage.class))
+                mock(SubflowAiAgentDataSource.class), mock(ChildJobPrincipalFactory.class), mock(ContextService.class),
+                mock(CounterService.class), mock(ApplicationEventPublisher.class), mock(Evaluator.class),
+                mock(JobService.class), mock(SubflowResolver.class), mock(TaskExecutionService.class),
+                mock(TaskFileStorage.class))
             .stream()
             .map(
                 taskDispatcherResolverFactory -> taskDispatcherResolverFactory.createTaskDispatcherResolver(

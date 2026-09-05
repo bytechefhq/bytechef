@@ -55,12 +55,14 @@ import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import com.bytechef.task.dispatcher.approval.WaitForApprovalTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.BranchTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.completion.BranchTaskCompletionHandler;
+import com.bytechef.task.dispatcher.callaiagent.CallAiAgentTaskDispatcher;
 import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcher;
 import com.bytechef.task.dispatcher.condition.completion.ConditionTaskCompletionHandler;
 import com.bytechef.task.dispatcher.each.EachTaskDispatcher;
@@ -117,7 +119,8 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         Environment environment, Evaluator evaluator, ApplicationEventPublisher eventPublisher, JobService jobService,
         ObjectProvider<PrincipalJobFacade> principalJobFacadeProvider,
         ObjectProvider<SharedApplicationEventListener> sharedApplicationEventListenerProvider,
-        SubflowResolver subflowResolver, List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors,
+        SubflowAiAgentDataSource subflowAiAgentDataSource, SubflowResolver subflowResolver,
+        List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors,
         TaskExecutionService taskExecutionService, TaskHandlerRegistry taskHandlerRegistry,
         WorkflowService workflowService) {
 
@@ -144,7 +147,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
             getTaskDispatcherPreSendProcessors(jobService, taskDispatcherPreSendProcessors),
             getTaskDispatcherResolverFactories(
                 childJobPrincipalFactory, contextService, counterService, coordinatorEventPublisher, evaluator,
-                jobService, subflowResolver, taskExecutionService, taskFileStorage),
+                jobService, subflowAiAgentDataSource, subflowResolver, taskExecutionService, taskFileStorage),
             taskExecutionService, taskExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService);
 
         return new SubflowSyncExecutor() {
@@ -379,7 +382,8 @@ public class WorkflowSubflowSyncExecutorConfiguration {
     List<TaskDispatcherResolverFactory> getTaskDispatcherResolverFactories(
         ChildJobPrincipalFactory childJobPrincipalFactory, ContextService contextService, CounterService counterService,
         ApplicationEventPublisher eventPublisher, Evaluator evaluator, JobService jobService,
-        SubflowResolver subflowResolver, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
+        SubflowAiAgentDataSource subflowAiAgentDataSource, SubflowResolver subflowResolver,
+        TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
 
         return List.of(
             (taskDispatcher) -> new SyncExecutionSuspendRejectingTaskDispatcher(
@@ -387,6 +391,9 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 WorkflowSubflowSyncExecutorConfiguration::suspendingTaskMessage),
             (taskDispatcher) -> new BranchTaskDispatcher(
                 contextService, evaluator, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage),
+            (taskDispatcher) -> new CallAiAgentTaskDispatcher(
+                childJobPrincipalFactory, subflowAiAgentDataSource, jobService,
+                subflowResolver),
             (taskDispatcher) -> new ConditionTaskDispatcher(
                 contextService, evaluator, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage),
             (taskDispatcher) -> new EachTaskDispatcher(

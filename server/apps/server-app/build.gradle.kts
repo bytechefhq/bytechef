@@ -112,6 +112,7 @@ dependencies {
     implementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-tool"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
+    implementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-tool"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
     implementation(project(":server:libs:automation:automation-connection:automation-connection-tool"))
     implementation(project(":server:libs:automation:automation-data-table:automation-data-table-tool"))
@@ -283,6 +284,7 @@ dependencies {
 
     implementation(project(":server:libs:modules:task-dispatchers:approval"))
     implementation(project(":server:libs:modules:task-dispatchers:branch"))
+    implementation(project(":server:libs:modules:task-dispatchers:call-ai-agent"))
     implementation(project(":server:libs:modules:task-dispatchers:condition"))
     implementation(project(":server:libs:modules:task-dispatchers:each"))
     implementation(project(":server:libs:modules:task-dispatchers:fork-join"))
