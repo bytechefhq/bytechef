@@ -118,16 +118,11 @@ interface ConnectionDialogProps {
     connectionTagsQueryKey: QueryKey;
     connectionsQueryKey: QueryKey;
     description?: string;
+    fixedVisibility?: 'ORGANIZATION';
     initialPrefillValue?: string;
     onClose?: () => void;
     onConnectionCreate?: (connectionId: number, connectionName: string) => void;
     platformType?: PlatformType;
-    /**
-     * Offers the Organization rung in the visibility picker. Opt-in because ORGANIZATION is not reachable through the
-     * ordinary create path -- setConnectionVisibility rejects it outright -- so only a surface whose create mutation
-     * writes an organization connection may show it.
-     */
-    showOrganizationOption?: boolean;
     showSharedOption?: boolean;
     startInCredentialsMode?: boolean;
     title?: string;
@@ -160,11 +155,11 @@ const ConnectionDialog = ({
     connectionTagsQueryKey,
     connectionsQueryKey,
     description,
+    fixedVisibility,
     initialPrefillValue,
     onClose,
     onConnectionCreate,
     platformType,
-    showOrganizationOption,
     showSharedOption,
     startInCredentialsMode,
     title,
@@ -211,8 +206,6 @@ const ConnectionDialog = ({
 
     useCommandIntent(COMMAND_INTENT_KEYS.connectionCreate, () => setIsOpen(true), claimsCreateIntent);
 
-    // No admin check here any more: WORKSPACE is the default every connection is created with, so gating it would
-    // fail every ordinary create. ORGANIZATION, which does require admin, is not offered at creation at all.
     // Compose the shared EE-edition primitive with this dialog's platform-type scope. Keeping the
     // edition check in one hook means a future migration away from EditionType.EE updates the
     // list-page gate (useVisibilityFeatureEnabled) and this dialog simultaneously.
@@ -1001,7 +994,17 @@ const ConnectionDialog = ({
                                         />
                                     )}
 
-                                    {!connection?.id && visibilityFeatureEnabled && (
+                                    {!connection?.id && fixedVisibility && (
+                                        <FormItem className="space-x-2">
+                                            <FormLabel>Visibility</FormLabel>
+
+                                            <FormControl>
+                                                <ConnectionScopeBadge visibility={fixedVisibility} />
+                                            </FormControl>
+                                        </FormItem>
+                                    )}
+
+                                    {!connection?.id && !fixedVisibility && visibilityFeatureEnabled && (
                                         <FormField
                                             control={control}
                                             name="visibility"
@@ -1018,7 +1021,7 @@ const ConnectionDialog = ({
                                                             grantedUserIds={[]}
                                                             onGrantedUserIdsChange={() => undefined}
                                                             onVisibilityChange={field.onChange}
-                                                            showOrganizationOption={showOrganizationOption}
+                                                            showSpecificPeopleOption={false}
                                                             visibility={field.value}
                                                         />
                                                     </FormControl>
