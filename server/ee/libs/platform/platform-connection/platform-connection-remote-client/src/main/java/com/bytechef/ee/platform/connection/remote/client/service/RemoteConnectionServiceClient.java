@@ -218,14 +218,8 @@ public class RemoteConnectionServiceClient implements ConnectionService {
     }
 
     @Override
-    public Connection updateCreatedBy(long id, String newCreatedBy) {
-        UpdateConnectionCreatedByRequest updateConnectionCreatedByRequest =
-            UpdateConnectionCreatedByRequest.newBuilder()
-                .setId(id)
-                .setCreatedBy(newCreatedBy)
-                .build();
-
-        return connectionProtoMapper.toConnection(getStub().updateCreatedBy(updateConnectionCreatedByRequest));
+    public Connection reassignOwner(long id, String newOwnerLogin) {
+        throw new UnsupportedOperationException();
     }
 
     @Override

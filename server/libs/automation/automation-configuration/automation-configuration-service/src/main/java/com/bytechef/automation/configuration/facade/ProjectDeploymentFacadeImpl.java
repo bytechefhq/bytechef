@@ -137,8 +137,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private static final Logger log = LoggerFactory.getLogger(ProjectDeploymentFacadeImpl.class);
     private static final String WORKFLOW_UUID = "workflowUuid";
 
-    private final ApplicationEventPublisher applicationEventPublisher;
-    private final BotGuard botGuard;
+    private static final String CONNECTION_RESOURCE_TYPE = "Connection";
+
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
     private final Evaluator evaluator;
@@ -323,6 +323,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             projectId);
 
         checkConnectionAccess(projectId, projectDeploymentWorkflows, projectDeployment.getEnvironmentId(), List.of());
+        validateConnectionsAccessible(projectDeploymentWorkflows, Set.of());
 
         return createProjectDeployment(projectDeployment, projectDeploymentWorkflows, projectDeploymentDTO.tags());
     }
@@ -850,9 +851,13 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             projectWorkflowService.getProjectWorkflowIds(projectId, projectDeployment.getProjectVersion()),
             projectId);
 
+        List<ProjectDeploymentWorkflow> storedProjectDeploymentWorkflows =
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(storedProjectDeployment.getId());
+
         checkConnectionAccess(
             projectId, projectDeploymentWorkflows, storedProjectDeployment.getEnvironmentId(),
-            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(storedProjectDeployment.getId()));
+            storedProjectDeploymentWorkflows);
+        validateConnectionsAccessible(projectDeploymentWorkflows, getConnectionIds(storedProjectDeploymentWorkflows));
 
         updateProjectDeployment(projectDeployment, projectDeploymentWorkflows, projectDeploymentDTO.tags());
     }
@@ -1222,6 +1227,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         checkConnectionAccess(
             Validate.notNull(projectDeployment.getProjectId(), "projectId"), List.of(projectDeploymentWorkflow),
             projectDeployment.getEnvironmentId(), List.of(oldProjectDeploymentWorkflow));
+        validateConnectionsAccessible(
+            List.of(projectDeploymentWorkflow), getConnectionIds(List.of(oldProjectDeploymentWorkflow)));
 
         validateProjectDeploymentWorkflow(projectDeployment, projectDeploymentWorkflow);
 
@@ -2648,6 +2655,29 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             if (!permissionService.canUseConnectionInWorkflow(connectionId, workflowId, environment)) {
                 throw new AccessDeniedException(
                     "Connection id=%s cannot be used by workflow id=%s".formatted(connectionId, workflowId));
+            }
+        }
+    }
+
+    private static Set<Long> getConnectionIds(List<ProjectDeploymentWorkflow> projectDeploymentWorkflows) {
+        return projectDeploymentWorkflows.stream()
+            .flatMap(projectDeploymentWorkflow -> projectDeploymentWorkflow.getConnections()
+                .stream())
+            .map(ProjectDeploymentWorkflowConnection::getConnectionId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    }
+
+    private void validateConnectionsAccessible(
+        List<ProjectDeploymentWorkflow> projectDeploymentWorkflows, Set<Long> attachedConnectionIds) {
+
+        for (Long connectionId : getConnectionIds(projectDeploymentWorkflows)) {
+            if (attachedConnectionIds.contains(connectionId)) {
+                continue;
+            }
+
+            if (!permissionService.hasResourceScope(connectionId, CONNECTION_RESOURCE_TYPE, "CONNECTION_VIEW")) {
+                throw new AccessDeniedException("Connection id=%s is not accessible".formatted(connectionId));
             }
         }
     }

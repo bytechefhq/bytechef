@@ -1583,6 +1583,24 @@ class PermissionServiceIntTest {
     }
 
     @Test
+    void testIsResourceOwnerAllowsAnOwnerWhoIsStillAWorkspaceMember() {
+        addMember(WorkspaceRole.EDITOR);
+
+        PermissionService resourcePermissionService = createPermissionService(
+            resolver("Connection", ResourceOwner.of(OptionalLong.of(workspaceId), OptionalLong.of(USER_ID))));
+
+        assertThat(resourcePermissionService.isResourceOwner("Connection", 1L)).isTrue();
+    }
+
+    @Test
+    void testIsResourceOwnerDeniesAnOwnerRemovedFromTheWorkspace() {
+        PermissionService resourcePermissionService = createPermissionService(
+            resolver("Connection", ResourceOwner.of(OptionalLong.of(workspaceId), OptionalLong.of(USER_ID))));
+
+        assertThat(resourcePermissionService.isResourceOwner("Connection", 1L)).isFalse();
+    }
+
+    @Test
     void testHasResourceRoleChecksWorkspaceRole() {
         addMember(WorkspaceRole.EDITOR);
 
