@@ -1,5 +1,6 @@
 import {Dialog} from '@/components/Dialog';
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {WorkflowEditorReadOnlyContext} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import {act, render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -228,6 +229,44 @@ describe('PropertyScriptCodeEditorDialogToolbar', () => {
 
                 expect(hoisted.mockHandleCopilotClick).toHaveBeenCalledTimes(1);
             }
+        });
+    });
+
+    describe('read-only mode', () => {
+        const renderToolbar = (readOnly: boolean) =>
+            render(
+                <WorkflowEditorReadOnlyContext.Provider value={readOnly}>
+                    <TooltipProvider>
+                        <Dialog open>
+                            <PropertyScriptCodeEditorDialogToolbar
+                                language="javascript"
+                                onChange={vi.fn()}
+                                workflowId="workflow-1"
+                                workflowNodeName="script_1"
+                            />
+                        </Dialog>
+                    </TooltipProvider>
+                </WorkflowEditorReadOnlyContext.Provider>
+            );
+
+        beforeEach(() => {
+            hoisted.storeState.dirty = true;
+        });
+
+        it('offers Save and Run when the editor is editable', () => {
+            renderToolbar(false);
+
+            expect(screen.getByRole('button', {name: 'Save script'})).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Run script'})).toBeInTheDocument();
+        });
+
+        it('hides Save, Run and the Copilot entry in read-only mode', () => {
+            renderToolbar(true);
+
+            expect(screen.getByText('Edit Script')).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Save script'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Run script'})).not.toBeInTheDocument();
+            expect(screen.getAllByRole('button')).toHaveLength(2);
         });
     });
 });
