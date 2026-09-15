@@ -35,7 +35,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *
  * @author Ivica Cardic
  */
-@SpringBootTest(classes = WorkspacePermissionIntTestConfiguration.class, properties = "bytechef.edition=ee")
+@SpringBootTest(
+    classes = WorkspacePermissionIntTestConfiguration.class,
+    properties = {
+        "bytechef.edition=ee", "spring.liquibase.contexts=mono,dev"
+    })
 class WorkspaceUserAuditMapperIntTest {
 
     private static final long USER_ID = 2L;
