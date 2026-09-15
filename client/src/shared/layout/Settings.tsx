@@ -1,3 +1,4 @@
+import {UNION_ENVIRONMENT_ID, useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -16,7 +17,7 @@ export interface SettingsNavItemI {
     title: string;
 }
 
-const isCurrentHref = (pathname: string, href: string) => {
+export const isNavItemCurrent = (pathname: string, href: string): boolean => {
     if (href.startsWith('/')) {
         return pathname === href || pathname.startsWith(`${href}/`);
     }
@@ -38,23 +39,56 @@ const getSettingsPageKey = (href: string | undefined) => {
     return segmentIndex === -1 ? originalHref : originalHref.slice(segmentIndex + SETTINGS_PATH_SEGMENT.length);
 };
 
+const TENANT_ADMIN_NAV_ITEM_HREFS = new Set([
+    'ai-providers',
+    'ai/memories',
+    'ai/skills',
+    'api-connectors',
+    'audit-events',
+    'billing',
+    'components',
+    'git-configuration',
+    'global-custom-roles',
+    'identity-providers',
+    'notifications',
+    'registered-clients',
+    'users',
+    'workspaces',
+]);
+
 interface SettingsProps {
     sidebarNavItems: SettingsNavItemI[];
     title?: string;
 }
 
-const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
+export const useVisibleSettingsNavItems = (sidebarNavItems: SettingsNavItemI[]): SettingsNavItemI[] => {
     const billingEnabled = useApplicationInfoStore((state) => state.billing.enabled);
     const edition = useApplicationInfoStore((state) => state.application?.edition);
     const aiHubEnabled = useApplicationInfoStore((state) => state.ai.hub.enabled);
     const isFeatureFlagEnabled = useFeatureFlagsStore();
-
+    const apiKeyViewGranted = useHasEmbeddedScope('API_KEY_VIEW');
+    const embeddedMembersViewGranted = useHasEmbeddedScope('EMBEDDED_VIEW', UNION_ENVIRONMENT_ID);
+    const embeddedSettingsManageGranted = useHasEmbeddedScope('EMBEDDED_SETTINGS_MANAGE');
     const tenantAdmin = useIsTenantAdmin();
-
-    const location = useLocation();
 
     const isNavItemVisible = (navItem: SettingsNavItemI) => {
         const pageKey = getSettingsPageKey(navItem.href);
+
+        if (pageKey === 'members' && navItem.href?.startsWith('/embedded/')) {
+            return embeddedMembersViewGranted;
+        }
+
+        if (pageKey === 'api-keys' && navItem.href?.startsWith('/embedded/')) {
+            return apiKeyViewGranted;
+        }
+
+        if (pageKey === 'signing-keys' && navItem.href?.startsWith('/embedded/')) {
+            return embeddedSettingsManageGranted;
+        }
+
+        if (!tenantAdmin && pageKey !== undefined && TENANT_ADMIN_NAV_ITEM_HREFS.has(pageKey)) {
+            return false;
+        }
 
         if (pageKey === 'identity-providers') {
             return isFeatureFlagEnabled('ff-1040');
@@ -75,25 +109,31 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
         return true;
     };
 
-    sidebarNavItems = sidebarNavItems
-        .filter(isNavItemVisible)
-        .map((navItem) => (navItem.items ? {...navItem, items: navItem.items.filter(isNavItemVisible)} : navItem))
-        .filter((navItem) => !navItem.items || navItem.items.length > 0);
-
     const isHeading = (navItem: SettingsNavItemI) => navItem.href === undefined && navItem.items === undefined;
 
-    sidebarNavItems = sidebarNavItems.filter(
-        (navItem, index, visibleNavItems) =>
-            !isHeading(navItem) || (visibleNavItems[index + 1] !== undefined && !isHeading(visibleNavItems[index + 1]))
-    );
+    return sidebarNavItems
+        .filter(isNavItemVisible)
+        .map((navItem) => (navItem.items ? {...navItem, items: navItem.items.filter(isNavItemVisible)} : navItem))
+        .filter((navItem) => !navItem.items || navItem.items.length > 0)
+        .filter(
+            (navItem, index, visibleNavItems) =>
+                !isHeading(navItem) ||
+                (visibleNavItems[index + 1] !== undefined && !isHeading(visibleNavItems[index + 1]))
+        );
+};
+
+const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
+    const location = useLocation();
+
+    const visibleNavItems = useVisibleSettingsNavItems(sidebarNavItems);
 
     const currentNavItem = useMemo(
         () =>
-            sidebarNavItems
+            visibleNavItems
                 .flatMap((navItem) => navItem.items ?? [navItem])
-                .filter((navItem) => navItem.href && isCurrentHref(location.pathname, navItem.href))
+                .filter((navItem) => navItem.href && isNavItemCurrent(location.pathname, navItem.href))
                 .sort((navItem, otherNavItem) => otherNavItem.href!.length - navItem.href!.length)[0],
-        [location.pathname, sidebarNavItems]
+        [location.pathname, visibleNavItems]
     );
 
     const currentNavItemTitle = currentNavItem?.title;
@@ -108,12 +148,12 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
         <LayoutContainer
             leftSidebarBody={
                 <LeftSidebarNav
-                    body={sidebarNavItems.map((navItem) => {
+                    body={visibleNavItems.map((navItem) => {
                         if (navItem.items) {
                             return (
                                 <SettingsNavGroup
                                     badge={navItem.badge}
-                                    isCurrent={(href) => isCurrentHref(location.pathname, href)}
+                                    isCurrent={(href) => isNavItemCurrent(location.pathname, href)}
                                     items={navItem.items as SettingsNavGroupItemI[]}
                                     key={navItem.items.map((groupItem) => groupItem.href).join()}
                                     title={navItem.title}
