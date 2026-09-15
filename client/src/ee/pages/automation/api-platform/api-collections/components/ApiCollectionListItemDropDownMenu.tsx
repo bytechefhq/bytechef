@@ -8,6 +8,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {DownloadIcon, EditIcon, EllipsisVerticalIcon, PlusIcon, RefreshCcwIcon, Trash2Icon} from 'lucide-react';
 
 interface ApiCollectionListItemDropdownMenuProps {
@@ -27,20 +29,37 @@ const ApiCollectionListItemDropDownMenu = ({
     onNewEndpoint,
     onPromoteClick,
 }: ApiCollectionListItemDropdownMenuProps) => {
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canEdit = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_EDIT');
+    const canChangeProjectVersion = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_CREATE');
+    // Delete is ADMIN-tier on the server (ApiCollectionFacadeImpl.deleteApiCollection), so offering it to a member without API_PLATFORM_DELETE means a confirm dialog
+    // that ends in a 403.
+    const canDelete = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_DELETE');
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
+                <Button
+                    aria-label="API Collection actions"
+                    icon={<EllipsisVerticalIcon />}
+                    size="icon"
+                    variant="ghost"
+                />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="end" className="p-0">
-                <DropdownMenuItem className="dropdown-menu-item" onClick={onEditClick}>
-                    <EditIcon /> Edit
-                </DropdownMenuItem>
+                {canEdit && (
+                    <DropdownMenuItem className="dropdown-menu-item" onClick={onEditClick}>
+                        <EditIcon /> Edit
+                    </DropdownMenuItem>
+                )}
 
-                <DropdownMenuItem className="dropdown-menu-item" onClick={onChangeProjectVersionClick}>
-                    <RefreshCcwIcon /> Change Project Version
-                </DropdownMenuItem>
+                {canChangeProjectVersion && (
+                    <DropdownMenuItem className="dropdown-menu-item" onClick={onChangeProjectVersionClick}>
+                        <RefreshCcwIcon /> Change Project Version
+                    </DropdownMenuItem>
+                )}
 
                 <PromoteToEnvironmentMenuItem className="dropdown-menu-item" onClick={onPromoteClick} />
 
@@ -53,21 +72,25 @@ const ApiCollectionListItemDropDownMenu = ({
                     <DownloadIcon /> Download OpenAPI Spec
                 </DropdownMenuItem>
 
-                <DropdownMenuSeparator className="m-0" />
+                {canEdit && (
+                    <DropdownMenuItem className="dropdown-menu-item" onClick={onNewEndpoint}>
+                        <PlusIcon /> New Endpoint
+                    </DropdownMenuItem>
+                )}
 
-                <DropdownMenuItem className="dropdown-menu-item" onClick={onNewEndpoint}>
-                    <PlusIcon /> New Endpoint
-                </DropdownMenuItem>
+                {canDelete && (
+                    <>
+                        <DropdownMenuSeparator className="m-0" />
 
-                <DropdownMenuSeparator className="m-0" />
-
-                <DropdownMenuItem
-                    className="dropdown-menu-item-destructive"
-                    onClick={onDeleteClick}
-                    variant="destructive"
-                >
-                    <Trash2Icon /> Delete
-                </DropdownMenuItem>
+                        <DropdownMenuItem
+                            className="dropdown-menu-item-destructive"
+                            onClick={onDeleteClick}
+                            variant="destructive"
+                        >
+                            <Trash2Icon /> Delete
+                        </DropdownMenuItem>
+                    </>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
