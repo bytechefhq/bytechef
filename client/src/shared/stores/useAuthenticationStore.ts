@@ -8,6 +8,8 @@ import {toast} from 'sonner';
 import {createStore, useStore} from 'zustand';
 import {devtools} from 'zustand/middleware';
 
+import {permissionStore} from './usePermissionStore';
+
 import type {ExtractState} from 'zustand/vanilla';
 
 export interface AuthenticationI {
@@ -106,6 +108,8 @@ export const authenticationStore = createStore<AuthenticationI>()(
                         showLogin: true,
                         authenticated: false,
                     });
+
+                    permissionStore.getState().clearPermissions();
                 },
 
                 getAccount: (): Promise<UserI | undefined> => {
@@ -202,6 +206,8 @@ export const authenticationStore = createStore<AuthenticationI>()(
                                 loginError: true,
                                 showLogin: true,
                             });
+
+                            permissionStore.getState().clearPermissions();
                         }
                     });
                 },
@@ -218,6 +224,8 @@ export const authenticationStore = createStore<AuthenticationI>()(
                             ...initialState,
                             showLogin: true,
                         });
+
+                        permissionStore.getState().clearPermissions();
                     }
 
                     const {getAccount} = get();
@@ -271,6 +279,8 @@ export const authenticationStore = createStore<AuthenticationI>()(
                                 mfaLocked: response.status === 429,
                             });
 
+                            permissionStore.getState().clearPermissions();
+
                             return undefined;
                         }
                     } catch {
@@ -278,6 +288,8 @@ export const authenticationStore = createStore<AuthenticationI>()(
                             loginError: true,
                             mfaLocked: false,
                         });
+
+                        permissionStore.getState().clearPermissions();
 
                         return undefined;
                     }
@@ -287,6 +299,8 @@ export const authenticationStore = createStore<AuthenticationI>()(
                     setAuthenticationState({
                         ...initialState,
                     });
+
+                    permissionStore.getState().clearPermissions();
                 },
             };
         },
