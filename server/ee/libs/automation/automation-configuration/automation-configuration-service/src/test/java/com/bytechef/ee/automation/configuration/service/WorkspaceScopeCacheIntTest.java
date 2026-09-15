@@ -44,8 +44,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * @author Ivica Cardic
  */
-@SpringBootTest(classes = WorkspacePermissionIntTestConfiguration.class, properties = "bytechef.edition=ee")
-class WorkspaceScopeCacheIntTest {
+@SpringBootTest(
+    classes = WorkspacePermissionIntTestConfiguration.class,
+    properties = {
+        "bytechef.edition=ee", "spring.liquibase.contexts=mono,dev"
+    })
+class WorkspaceScopeCacheServiceIntTest {
 
     private static final long USER_ID = 2L;
     private static final String WORKSPACE_SCOPES_CACHE = "workspaceScopes";
