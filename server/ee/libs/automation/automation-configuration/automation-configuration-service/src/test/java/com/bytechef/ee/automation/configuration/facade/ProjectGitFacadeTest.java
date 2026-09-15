@@ -15,9 +15,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.git.GitWorkflowRepository.GitWorkflows;
 import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOperations.GitInfo;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -56,11 +58,12 @@ class ProjectGitFacadeTest {
         mock(ProjectGitConfigurationService.class);
     private final ProjectGitService projectGitService = mock(ProjectGitService.class);
     private final ProjectService projectService = mock(ProjectService.class);
+    private final ProjectWorkflowFacade projectWorkflowFacade = mock(ProjectWorkflowFacade.class);
     private final WorkspaceService workspaceService = mock(WorkspaceService.class);
 
     private final ProjectGitFacadeImpl projectGitFacade = new ProjectGitFacadeImpl(
         gitConfigurationFacade, projectFacade, projectGitConfigurationService, projectGitService, projectService,
-        mock(ProjectWorkflowFacade.class), mock(ProjectWorkflowService.class), mock(WorkflowService.class),
+        projectWorkflowFacade, mock(ProjectWorkflowService.class), mock(WorkflowService.class),
         workspaceService, List.of(projectContentContributor));
 
     @BeforeEach
@@ -103,5 +106,42 @@ class ProjectGitFacadeTest {
         projectGitFacade.pullProjectFromGit(PROJECT_ID);
 
         verify(projectFacade).publishProject(eq(PROJECT_ID), anyString(), eq(false));
+    }
+
+    @Test
+    void testPullPublishesTheProjectOnceForAllWorkflows() {
+        when(projectContentContributor.isProjectContentPublishable(PROJECT_ID)).thenReturn(true);
+
+        givenBranchWorkflows(List.of(workflow("First", "{}"), workflow("Second", "{}"), workflow("Third", "{}")));
+
+        projectGitFacade.pullProjectFromGit(PROJECT_ID);
+
+        verify(projectWorkflowFacade, times(3)).addWorkflow(PROJECT_ID, "{}");
+        verify(projectFacade, times(1)).publishProject(anyLong(), anyString(), anyBoolean());
+    }
+
+    @Test
+    void testPullOfAnEmptyBranchDoesNotPublish() {
+        when(projectContentContributor.isProjectContentPublishable(PROJECT_ID)).thenReturn(true);
+
+        givenBranchWorkflows(List.of());
+
+        projectGitFacade.pullProjectFromGit(PROJECT_ID);
+
+        verify(projectFacade, never()).publishProject(anyLong(), anyString(), anyBoolean());
+    }
+
+    private void givenBranchWorkflows(List<Workflow> workflows) {
+        when(projectGitService.getWorkflows(anyString(), anyString(), anyString(), anyString(), anyList()))
+            .thenReturn(new GitWorkflows(workflows, new GitInfo("abc123", "Update workflows"), Map.of()));
+    }
+
+    private static Workflow workflow(String label, String definition) {
+        Workflow workflow = mock(Workflow.class);
+
+        when(workflow.getLabel()).thenReturn(label);
+        when(workflow.getDefinition()).thenReturn(definition);
+
+        return workflow;
     }
 }
