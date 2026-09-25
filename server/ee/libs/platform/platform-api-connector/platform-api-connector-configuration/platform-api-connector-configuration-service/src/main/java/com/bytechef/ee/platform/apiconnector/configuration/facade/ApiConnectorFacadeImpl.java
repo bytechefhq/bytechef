@@ -11,6 +11,7 @@ import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.ee.platform.apiconnector.configuration.audit.ApiConnectorAuditEvents;
+import com.bytechef.ee.platform.apiconnector.configuration.audit.ApiConnectorAuditMapper;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnector;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorEndpoint;
 import com.bytechef.ee.platform.apiconnector.configuration.domain.ApiConnectorEndpoint.HttpMethod;
@@ -101,6 +102,11 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
     }
 
     @Override
+    @Audited(
+        event = ApiConnectorAuditEvents.API_CONNECTOR_GENERATION_JOB_CANCELLED, mapper = ApiConnectorAuditMapper.class,
+        data = {
+            @AuditData(key = "jobId", value = "#jobId")
+        })
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public boolean cancelGenerationJob(String jobId) {
         return apiConnectorGenerationJobService.requestCancellation(jobId);
@@ -221,6 +227,9 @@ public class ApiConnectorFacadeImpl implements ApiConnectorFacade {
     }
 
     @Override
+    @Audited(event = ApiConnectorAuditEvents.API_CONNECTOR_GENERATION_JOB_STARTED, data = {
+        @AuditData(key = "jobId", value = "#result?.id")
+    })
     @PreAuthorize("hasAuthority(\"" + AuthorityConstants.ADMIN + "\")")
     public ApiConnectorGenerationJob startGenerateFromDocumentationPreview(
         String documentationUrl, @Nullable String userPrompt) {
