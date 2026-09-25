@@ -16,7 +16,7 @@
 
 package com.bytechef.ai.copilot.tool;
 
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister;
+import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -24,13 +24,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Lists a workspace's connections for a component, scoped to the current environment. Serves the copilot
- * {@code listConnectionsForComponent} tool for the in-editor / AI Hub surfaces, which carry a workspace context. The
- * lookup runs inside the calling user's rehydrated security context so workspace authorization is enforced.
- *
  * @author Ivica Cardic
  */
-public class WorkspaceCopilotConnectionLister implements CopilotConnectionLister {
+public class WorkspaceCopilotConnectionLister implements AgentConnectionLister {
 
     private final WorkspaceConnectionFacade workspaceConnectionFacade;
     private final PropertyOptionsResolver propertyOptionsResolver;

@@ -37,6 +37,7 @@ include("server:ee:libs:automation:automation-ai:automation-ai-gateway:automatio
 include("server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-promotion")
 include("server:libs:ai:ai-agent-api")
 include("server:libs:ai:ai-api")
+include("server:libs:ai:ai-tool-api")
 include("server:libs:ai:ai-copilot:ai-copilot-api")
 include("server:libs:ai:ai-copilot:ai-copilot-service")
 include("server:libs:ai:ai-copilot:ai-copilot-tool")

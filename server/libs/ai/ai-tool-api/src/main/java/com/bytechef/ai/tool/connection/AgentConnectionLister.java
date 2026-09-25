@@ -14,23 +14,23 @@
  * limitations under the License.
  */
 
-package com.bytechef.ai.copilot.connection;
+package com.bytechef.ai.tool.connection;
 
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * SPI for listing the connections a copilot caller may use. The {@code listConnectionsForComponent} tool offers them to
+ * SPI for listing the connections an agent caller may use. The {@code listConnectionsForComponent} tool offers them to
  * the LLM before {@code createConnection}, and the scoped connection guard checks model-supplied connection ids against
- * them. Each surface contributes an implementation that {@link #supports(CopilotConnectionRequest) claims} the requests
- * it can serve: the in-editor / AI Hub surface lists the workspace's connections scoped to the current environment; the
- * embedded workflow chat has no workspace and lists the connected user's connections instead. Callers dispatch to the
- * first supporting implementation via {@link #findSupporting(List, CopilotConnectionRequest)}.
+ * them. Each surface contributes an implementation that {@link #supports(AgentConnectionRequest) claims} the requests
+ * it can serve: the in-editor surface lists the workspace's connections scoped to the current environment; the embedded
+ * workflow chat has no workspace and lists the connected user's connections instead. Callers dispatch to the first
+ * supporting implementation via {@link #findSupporting(List, AgentConnectionRequest)}.
  *
  * @author Ivica Cardic
  */
-public interface CopilotConnectionLister {
+public interface AgentConnectionLister {
 
     /**
      * Whether this implementation can serve the given request. The tool dispatches to the first implementation that
@@ -40,7 +40,7 @@ public interface CopilotConnectionLister {
      * @param request the request describing the current chat surface
      * @return {@code true} if this implementation can list connections for the request
      */
-    boolean supports(CopilotConnectionRequest request);
+    boolean supports(AgentConnectionRequest request);
 
     /**
      * Lists the connections available for the request, filtered by its component when one is given. Only called when
@@ -49,10 +49,10 @@ public interface CopilotConnectionLister {
      * @param request the request describing the component, environment, and calling principal
      * @return the matching connections, possibly empty
      */
-    List<CopilotConnection> listConnections(CopilotConnectionRequest request);
+    List<AgentConnection> listConnections(AgentConnectionRequest request);
 
-    static Optional<CopilotConnectionLister> findSupporting(
-        List<CopilotConnectionLister> connectionListers, CopilotConnectionRequest request) {
+    static Optional<AgentConnectionLister> findSupporting(
+        List<AgentConnectionLister> connectionListers, AgentConnectionRequest request) {
 
         return connectionListers.stream()
             .filter(connectionLister -> connectionLister.supports(request))
@@ -73,11 +73,11 @@ public interface CopilotConnectionLister {
      * @param componentName     the component to filter connections by, or {@code null} for every component
      * @param connectionVersion the connection definition version to filter by, or {@code null} to not filter by version
      */
-    record CopilotConnectionRequest(
+    record AgentConnectionRequest(
         @Nullable Long workspaceId, @Nullable Long userId, @Nullable String externalUserId, int environmentId,
         @Nullable String componentName, @Nullable Integer connectionVersion) {
     }
 
-    record CopilotConnection(long id, String name, int environmentId, boolean active) {
+    record AgentConnection(long id, String name, int environmentId, boolean active) {
     }
 }
