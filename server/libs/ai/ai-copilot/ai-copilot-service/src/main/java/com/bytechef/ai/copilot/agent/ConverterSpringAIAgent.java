@@ -46,6 +46,7 @@ import com.agui.core.type.EventType;
 import com.agui.server.EventFactory;
 import com.agui.server.LocalAgent;
 import com.agui.spring.ai.SpringAIAgent;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.util.CopilotToolContextUtils;
 import java.util.List;
 import java.util.Map;

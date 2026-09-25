@@ -22,6 +22,7 @@ import com.agui.json.ObjectMapperFactory;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.agui.server.spring.AgUiService;
+import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ee.embedded.configuration.dto.CopilotChatContextDTO;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
@@ -140,9 +141,11 @@ public class ConnectedUserCopilotApiControllerIntTest {
         assertThat(stateMap).containsEntry("mode", "BUILD");
         assertThat(stateMap).containsEntry("autonomous", false);
         assertThat(stateMap).containsKey(CopilotConstants.STATE_TENANT_ID);
+        assertThat(stateMap).containsEntry(
+            AgentStateConstants.STATE_ENVIRONMENT_ID, (long) Environment.PRODUCTION.ordinal());
         assertThat(stateMap).containsKey(CopilotConstants.STATE_AUTHENTICATION);
         assertThat(stateMap).containsEntry(
-            CopilotConstants.STATE_ENVIRONMENT_ID, (long) Environment.PRODUCTION.ordinal());
+            AgentStateConstants.STATE_ENVIRONMENT_ID, (long) Environment.PRODUCTION.ordinal());
         assertThat(stateMap).containsEntry(CopilotConstants.STATE_SCOPED_PROJECT_ID, 1114L);
         assertThat(stateMap.get(TaskTools.TOOL_CONTEXT_ALLOWED_COMPONENT_NAMES_KEY))
             .isEqualTo(Set.of("slack"));
@@ -193,13 +196,13 @@ public class ConnectedUserCopilotApiControllerIntTest {
     @WithMockUser(username = "ext-user-1")
     public void testCopilotChatKeepsOnlyServerDerivedStateAndThePrompt() throws Exception {
         Map<String, Object> stateMap = runWithClientState(
-            "{\"" + CopilotConstants.STATE_USER_SELECTED_LLM_PROVIDER + "\":\"openai\",\"" +
+            "{\"" + AgentStateConstants.STATE_USER_SELECTED_LLM_PROVIDER + "\":\"openai\",\"" +
                 CopilotConstants.STATE_ADDITIONAL_SYSTEM_PROMPT + "\":\"Prefer Slack.\",\"anything\":true}",
             Set.of("slack"));
 
         assertThat(stateMap.keySet()).containsExactlyInAnyOrder(
             "workflowId", "mode", "autonomous", CopilotConstants.STATE_TENANT_ID,
-            CopilotConstants.STATE_CONVERSATION_SCOPE, CopilotConstants.STATE_ENVIRONMENT_ID,
+            CopilotConstants.STATE_CONVERSATION_SCOPE, AgentStateConstants.STATE_ENVIRONMENT_ID,
             CopilotConstants.STATE_SCOPED_PROJECT_ID,
             CopilotConstants.STATE_AUTHENTICATION, CopilotConstants.STATE_ADDITIONAL_SYSTEM_PROMPT,
             TaskTools.TOOL_CONTEXT_ALLOWED_COMPONENT_NAMES_KEY);
@@ -265,7 +268,7 @@ public class ConnectedUserCopilotApiControllerIntTest {
             .getState();
 
         assertThat(stateMap).containsEntry(
-            CopilotConstants.STATE_ENVIRONMENT_ID, (long) Environment.DEVELOPMENT.ordinal());
+            AgentStateConstants.STATE_ENVIRONMENT_ID, (long) Environment.DEVELOPMENT.ordinal());
     }
 
     @Test
