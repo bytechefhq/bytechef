@@ -627,7 +627,7 @@ const platformSettingsRoutes = {
         },
         {
             element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                     <LazyLoadWrapper>
                         <McpServer />
                     </LazyLoadWrapper>
