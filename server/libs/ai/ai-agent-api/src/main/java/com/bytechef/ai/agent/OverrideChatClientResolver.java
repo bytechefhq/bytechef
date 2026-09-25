@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.ai.copilot.agent;
+package com.bytechef.ai.agent;
 
 import com.agui.core.state.State;
 import org.jspecify.annotations.Nullable;
@@ -22,8 +22,8 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 
 /**
- * Per-request resolver of an override {@link ChatClient} for Copilot agents. Used to swap the LLM at runtime when the
- * client has supplied a user-selected (provider, model) pair via AG-UI state keys, instead of the workspace-default
+ * Per-request resolver of an override {@link ChatClient} for agents. Used to swap the LLM at runtime when the client
+ * has supplied a user-selected (provider, model) pair via AG-UI state keys, instead of the workspace-default
  * {@code @Primary ChatModel} the agent was built against.
  *
  * @author Ivica Cardic
@@ -34,9 +34,11 @@ public interface OverrideChatClientResolver {
     ChatClient resolve(State state);
 
     /**
-     * Resolves the environment-default {@link ChatModel} from the runtime provider catalog, honoring per-provider model
-     * overrides. Returns {@code null} when no catalog is active (CE) or nothing is resolvable — callers fall back to
-     * their startup-configured model.
+     * Resolves the environment-default {@link ChatModel} from the runtime provider catalog, honoring the configured
+     * preferred provider. Returns {@code null} only when no catalog is active (CE); callers then use their
+     * startup-configured model.
+     *
+     * @throws ChatModelUnavailableException if a catalog is active but no chat model is resolvable in the environment
      */
     default @Nullable ChatModel resolveDefaultChatModel(int environmentId) {
         return null;

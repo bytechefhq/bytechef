@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.copilot.tool;
 
+import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.tool.AgentType;
 import com.bytechef.ai.agent.tool.CurrentAgentContext;
 import com.bytechef.ai.agent.tool.CurrentAgentContext.AgentBinding;
@@ -130,6 +131,10 @@ public class ClusterElementAgentToolCallback implements ToolCallback {
                 toolInput == null ? "<null>" : toolInput.substring(0, Math.min(toolInput.length(), 200)));
 
             return toolError("Invalid tool input: " + exception.getMessage());
+        } catch (ChatModelUnavailableException exception) {
+            log.warn("configureClusterElement cannot run its sub-agent: {}", exception.getMessage());
+
+            throw exception;
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(
                 ClusterElementAgentToolCallback.class, "configureClusterElement", exception);
