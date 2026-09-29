@@ -92,7 +92,7 @@ const PropertyScriptCodeEditorDialogRightPanelConnectionsSelect = ({
                     connectionsQueryKey={ConnectionKeys!.connections}
                     onClose={() => setShowNewConnectionDialog(false)}
                     useCreateConnectionMutation={useCreateConnectionMutation}
-                    useGetConnectionTagsQuery={useGetConnectionTagsQuery!}
+                    useGetConnectionTagsQuery={useGetConnectionTagsQuery}
                 />
             )}
         </>
