@@ -102,6 +102,7 @@ const McpServers = lazy(() => import('@/pages/automation/mcp-servers/McpServers'
 const McpServers2 = lazy(() => import('@/pages/automation/mcp-servers2/McpServers2'));
 const Notifications = lazy(() => import('@/pages/settings/platform/notifications/Notifications'));
 const Project = lazy(loadProject);
+const ProjectAgent = lazy(() => import('@/pages/automation/project/ProjectAgent'));
 const ProjectDeployments = lazy(() => import('@/pages/automation/project-deployments/ProjectDeployments'));
 const ProjectDeployments2 = lazy(() => import('@/pages/automation/project-deployments2/ProjectDeployments2'));
 const ProjectTemplate = lazy(() => import('@/pages/automation/template/project-template/ProjectTemplate'));
@@ -769,6 +770,16 @@ export const getRouter = (queryClient: QueryClient) =>
                                             staleTime: 'static',
                                         }),
                                     path: 'projects/:projectId/project-workflows/:projectWorkflowId',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper>
+                                                <ProjectAgent />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'projects/:projectId/agents/:agentId',
                                 },
                                 {
                                     element: (
