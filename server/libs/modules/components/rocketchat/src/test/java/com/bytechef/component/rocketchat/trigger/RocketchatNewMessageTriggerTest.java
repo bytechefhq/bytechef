@@ -19,13 +19,16 @@ package com.bytechef.component.rocketchat.trigger;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ID;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.NAME;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.USERNAME;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.X_USER_ID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.AgentRequestDefinition;
 import com.bytechef.component.definition.Context.ContextFunction;
 import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Context.Http.Body;
@@ -58,7 +61,6 @@ class RocketchatNewMessageTriggerTest {
     private final ArgumentCaptor<String> stringArgumentCaptor = forClass(String.class);
     private final WebhookBody mockedWebhookBody = mock(WebhookBody.class);
     private final Parameters mockedParameters = MockParametersFactory.create(Map.of(ID, "id"));
-    private final Object mockedObject = mock(Object.class);
 
     @Test
     void testWebhookEnable(
@@ -125,13 +127,48 @@ class RocketchatNewMessageTriggerTest {
 
     @Test
     void testWebhookRequest() {
-        when(mockedWebhookBody.getContent())
-            .thenReturn(mockedObject);
+        Map<String, Object> content = getOutgoingWebhookPayload("u-human", false);
 
-        Object result = RocketchatNewMessageTrigger.webhookRequest(
-            null, null, null, null, mockedWebhookBody,
+        assertEquals(content, webhookRequest(content));
+    }
+
+    @Test
+    void testWebhookRequestDeclinesMessagePostedByTheConnectionUser() {
+        assertEquals(List.of(), webhookRequest(getOutgoingWebhookPayload("u-connection", false)));
+    }
+
+    @Test
+    void testWebhookRequestDeclinesBotMessage() {
+        assertEquals(List.of(), webhookRequest(getOutgoingWebhookPayload("u-other-bot", Map.of("i", "bot-id"))));
+    }
+
+    @Test
+    void testDeclaredPathsResolveAgainstARealOutgoingWebhookPayload() {
+        Map<?, ?> output = assertInstanceOf(
+            Map.class, webhookRequest(getOutgoingWebhookPayload("u-human", false)));
+
+        AgentRequestDefinition agentRequestDefinition = RocketchatNewMessageTrigger.TRIGGER_DEFINITION
+            .getAgentRequestDefinition()
+            .orElseThrow();
+
+        assertEquals("GENERAL", output.get(agentRequestDefinition.getConversationIdPath()));
+        assertEquals("Where is my order?", output.get(agentRequestDefinition.getMessagePath()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object webhookRequest(Map<String, Object> content) {
+        when(mockedWebhookBody.getContent(any(TypeReference.class)))
+            .thenReturn(content);
+
+        return RocketchatNewMessageTrigger.webhookRequest(
+            null, MockParametersFactory.create(Map.of(X_USER_ID, "u-connection")), null, null, mockedWebhookBody,
             null, null, null);
+    }
 
-        assertEquals(mockedObject, result);
+    private static Map<String, Object> getOutgoingWebhookPayload(String userId, Object bot) {
+        return Map.of(
+            "token", "webhook-token", "bot", bot, "channel_id", "GENERAL", "channel_name", "general",
+            "message_id", "msg-1", "timestamp", "2026-12-12T10:00:00.000Z", "user_id", userId, "user_name", "ana",
+            "text", "Where is my order?", "siteUrl", "https://acme.rocket.chat");
     }
 }

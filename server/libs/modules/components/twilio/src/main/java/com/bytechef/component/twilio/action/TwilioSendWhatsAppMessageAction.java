@@ -18,6 +18,7 @@ package com.bytechef.component.twilio.action;
 
 import static com.bytechef.component.definition.Authorization.USERNAME;
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.agentReply;
 import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
@@ -29,6 +30,7 @@ import static com.bytechef.component.twilio.constant.TwilioConstants.CONTENT_SID
 import static com.bytechef.component.twilio.constant.TwilioConstants.CONTENT_VARIABLES;
 import static com.bytechef.component.twilio.constant.TwilioConstants.FROM;
 import static com.bytechef.component.twilio.constant.TwilioConstants.MESSAGE_OUTPUT_PROPERTY;
+import static com.bytechef.component.twilio.constant.TwilioConstants.NUMBER;
 import static com.bytechef.component.twilio.constant.TwilioConstants.TO;
 import static com.bytechef.component.twilio.constant.TwilioConstants.USE_TEMPLATE;
 
@@ -92,6 +94,12 @@ public class TwilioSendWhatsAppMessageAction {
                 .required(true))
         .output(outputSchema(MESSAGE_OUTPUT_PROPERTY))
         .help("", "https://docs.bytechef.io/reference/components/twilio_v1#send-whatsapp-message")
+        .agentReply(
+            agentReply()
+                .conversationId(TO)
+                .message(BODY)
+                .channelParameter(NUMBER, FROM)
+                .fixedParameter(USE_TEMPLATE, false))
         .perform(TwilioSendWhatsAppMessageAction::perform);
 
     private TwilioSendWhatsAppMessageAction() {

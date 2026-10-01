@@ -1,0 +1,262 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.component.whatsapp.trigger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.component.definition.ActionDefinition;
+import com.bytechef.component.definition.AgentChannelDefinition;
+import com.bytechef.component.definition.AgentReplyDefinition;
+import com.bytechef.component.definition.AgentRequestDefinition;
+import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.component.definition.OutputDefinition;
+import com.bytechef.component.definition.TriggerDefinition;
+import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
+import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.whatsapp.WhatsAppComponentHandler;
+import com.bytechef.component.whatsapp.action.WhatsAppSendMessageAction;
+import com.bytechef.definition.BaseOutputDefinition.OutputResponse;
+import com.bytechef.definition.BaseProperty;
+import com.bytechef.definition.BaseProperty.BaseObjectProperty;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
+
+/**
+ * @author Ivica Cardic
+ */
+class WhatsAppNewIncomingMessageTriggerAgentChannelTest {
+
+    private static final String MESSAGES = "messages";
+
+    private static final TriggerDefinition TRIGGER_DEFINITION = WhatsAppNewIncomingMessageTrigger.TRIGGER_DEFINITION;
+
+    @Test
+    void testRequestPathsAddressTheFlattenedOutput() {
+        AgentRequestDefinition agentRequestDefinition = getAgentRequestDefinition();
+
+        assertEquals("conversationId", agentRequestDefinition.getConversationIdPath());
+        assertEquals("message", agentRequestDefinition.getMessagePath());
+        assertEquals(Optional.of("attachments"), agentRequestDefinition.getAttachmentsPath());
+        assertTrue(
+            agentRequestDefinition.getUnverifiedPathsReason()
+                .isEmpty(),
+            "the flat paths are validated against the declared output schema");
+
+        for (String path : List.of(
+            agentRequestDefinition.getConversationIdPath(), agentRequestDefinition.getMessagePath())) {
+
+            assertTrue(resolvePath(path).isPresent(), "path '%s' must be declared by the output".formatted(path));
+        }
+    }
+
+    @Test
+    void testDeclaredPathsResolveAgainstARealMetaMessagePayload() {
+        Map<String, Object> message = Map.of(
+            "from", "385915555555", "id", "wamid.HBgLMzg1OTE1NTU1NTU1FQIAEhgg", "timestamp", "1765540000",
+            "type", "text", "text", Map.of("body", "Hi, where is my order?"));
+
+        List<?> requests = webhookRequest(getPayload(Map.of(MESSAGES, List.of(message))));
+
+        assertEquals(1, requests.size());
+
+        Map<?, ?> request = assertInstanceOf(Map.class, requests.getFirst());
+        AgentRequestDefinition agentRequestDefinition = getAgentRequestDefinition();
+
+        assertEquals("385915555555", request.get(agentRequestDefinition.getConversationIdPath()));
+        assertEquals("Hi, where is my order?", request.get(agentRequestDefinition.getMessagePath()));
+        assertEquals(
+            List.of(), request.get(
+                agentRequestDefinition.getAttachmentsPath()
+                    .orElseThrow()));
+    }
+
+    @Test
+    void testStatusAndNonTextEventsDoNotFire() {
+        Map<String, Object> statusValue = Map.of(
+            "statuses", List.of(Map.of("id", "wamid.1", "status", "delivered", "recipient_id", "385915555555")));
+        Map<String, Object> imageValue = Map.of(
+            MESSAGES, List.of(Map.of("from", "385915555555", "type", "image", "image", Map.of("id", "media-1"))));
+
+        assertEquals(List.of(), webhookRequest(getPayload(statusValue)));
+        assertEquals(List.of(), webhookRequest(getPayload(imageValue)));
+    }
+
+    @Test
+    void testSenderNumberStaysOrdinaryConfiguration() {
+        Set<String> triggerPropertyNames = TRIGGER_DEFINITION.getProperties()
+            .stream()
+            .map(BaseProperty::getName)
+            .collect(Collectors.toSet());
+
+        assertTrue(triggerPropertyNames.contains("senderNumber"));
+
+        AgentReplyDefinition agentReplyDefinition = getAgentReplyDefinition();
+
+        assertTrue(
+            agentReplyDefinition.getChannelParameters()
+                .isEmpty(),
+            "the reply takes no parameter from the channel row; it is addressed from the request");
+    }
+
+    @Test
+    void testReplyPropertiesAreDeclaredBySendMessage() {
+        AgentReplyDefinition agentReplyDefinition = getAgentReplyDefinition();
+
+        assertEquals(
+            "to", agentReplyDefinition.getConversationIdProperty()
+                .orElseThrow(
+                    () -> new AssertionError(
+                        "the reply must be addressed: a WhatsApp message goes to a phone number, it is not a response "
+                            + "down an open request")));
+        assertEquals("body", agentReplyDefinition.getMessageProperty());
+        assertTrue(
+            agentReplyDefinition.getAttachmentsProperty()
+                .isEmpty(),
+            "sendMessage declares no attachments property, matching the unbound request half");
+
+        Set<String> propertyNames = WhatsAppSendMessageAction.ACTION_DEFINITION.getProperties()
+            .stream()
+            .map(BaseProperty::getName)
+            .collect(Collectors.toSet());
+
+        assertTrue(propertyNames.contains("to"), "the reply's conversationId property must really be declared");
+        assertTrue(propertyNames.contains("body"), "the reply's message property must really be declared");
+    }
+
+    @Test
+    void testChannelPairsTheTriggerAndTheReplyActionUnderTheStoredKey() {
+        AgentChannelDefinition agentChannelDefinition = getAgentChannelDefinition();
+
+        assertEquals(
+            "whatsapp", agentChannelDefinition.getName(),
+            "the stored channel key is lowercase, unlike the component's own name 'whatsApp'; it must not drift");
+        assertEquals(Optional.of("WhatsApp"), agentChannelDefinition.getTitle());
+        assertEquals(
+            Optional.of("whatsApp"), agentChannelDefinition.getApprovalChannelName(),
+            "approvals reach the user through the component's own whatsApp approval channel element, whose name keeps "
+                + "the capital A");
+
+        TriggerDefinition triggerDefinition = agentChannelDefinition.getTrigger();
+
+        assertEquals(
+            "messageReceived", triggerDefinition.getName(),
+            "the registered trigger is 'messageReceived' despite the class being named after an incoming message");
+
+        ActionDefinition actionDefinition = agentChannelDefinition.getReplyAction()
+            .orElseThrow();
+
+        assertEquals("sendMessage", actionDefinition.getName());
+
+        assertTrue(
+            agentChannelDefinition.getTriggerParameters()
+                .isEmpty(),
+            "no trigger parameter is fixed for this channel");
+    }
+
+    private static AgentChannelDefinition getAgentChannelDefinition() {
+        WhatsAppComponentHandler whatsAppComponentHandler = new WhatsAppComponentHandler();
+
+        ComponentDefinition componentDefinition = whatsAppComponentHandler.getDefinition();
+
+        List<AgentChannelDefinition> agentChannelDefinitions = componentDefinition.getAgentChannels();
+
+        assertEquals(1, agentChannelDefinitions.size(), "the whatsApp component declares exactly one agent channel");
+
+        return agentChannelDefinitions.getFirst();
+    }
+
+    private static AgentReplyDefinition getAgentReplyDefinition() {
+        return WhatsAppSendMessageAction.ACTION_DEFINITION.getAgentReplyDefinition()
+            .orElseThrow(() -> new AssertionError("the reply action must declare an agentReply descriptor"));
+    }
+
+    private static AgentRequestDefinition getAgentRequestDefinition() {
+        return TRIGGER_DEFINITION.getAgentRequestDefinition()
+            .orElseThrow(() -> new AssertionError("the trigger must declare an agentRequest descriptor"));
+    }
+
+    private static Map<String, Object> getPayload(Map<String, Object> value) {
+        return Map.of(
+            "object", "whatsapp_business_account",
+            "entry", List.of(
+                Map.of(
+                    "id", "102290129340398",
+                    "changes", List.of(
+                        Map.of(
+                            "field", "messages",
+                            "value", withMetadata(value))))));
+    }
+
+    private static Map<String, Object> withMetadata(Map<String, Object> value) {
+        Map<String, Object> valueWithMetadata = new HashMap<>(value);
+
+        valueWithMetadata.put("messaging_product", "whatsapp");
+        valueWithMetadata.put(
+            "metadata", Map.of("display_phone_number", "15550783881", "phone_number_id", "106540352242922"));
+
+        return valueWithMetadata;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<?> webhookRequest(Map<String, Object> payload) {
+        WebhookBody webhookBody = mock(WebhookBody.class);
+
+        when(webhookBody.getContent(any(TypeReference.class))).thenReturn(payload);
+
+        Object result = WhatsAppNewIncomingMessageTrigger.webhookRequest(
+            null, null, null, null, webhookBody, null, null, null);
+
+        return assertInstanceOf(List.class, result);
+    }
+
+    private static Optional<BaseProperty> resolvePath(String path) {
+        BaseProperty currentProperty = TRIGGER_DEFINITION.getOutputDefinition()
+            .flatMap(OutputDefinition::getOutputResponse)
+            .map(OutputResponse::getOutputSchema)
+            .orElseThrow(() -> new AssertionError("the trigger must declare a static output schema"));
+
+        for (String segment : path.split("\\.")) {
+            if (!(currentProperty instanceof BaseObjectProperty<?> objectProperty)) {
+                return Optional.empty();
+            }
+
+            Optional<BaseProperty> nextProperty = objectProperty.getProperties()
+                .stream()
+                .filter(property -> segment.equals(property.getName()))
+                .map(BaseProperty.class::cast)
+                .findFirst();
+
+            if (nextProperty.isEmpty()) {
+                return Optional.empty();
+            }
+
+            currentProperty = nextProperty.get();
+        }
+
+        return Optional.of(currentProperty);
+    }
+}
