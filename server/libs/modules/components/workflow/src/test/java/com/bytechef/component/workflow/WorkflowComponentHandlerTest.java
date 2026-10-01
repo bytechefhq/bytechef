@@ -17,12 +17,15 @@
 package com.bytechef.component.workflow;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.CallableAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -30,11 +33,17 @@ import org.junit.jupiter.api.Test;
 public class WorkflowComponentHandlerTest {
 
     @Test
+    @SuppressWarnings("unchecked")
     void testGetComponentDefinition() {
+        ObjectProvider<CallableAiAgentDataSource> callableAgentDataSourceProvider = mock(ObjectProvider.class);
+
+        when(callableAgentDataSourceProvider.getIfAvailable()).thenReturn(mock(CallableAiAgentDataSource.class));
+
         JsonFileAssert.assertEquals(
             "definition/workflow_v1.json",
             new WorkflowComponentHandler(
-                mock(SubflowDataSource.class), mock(SubflowResolver.class), mock(SubflowSyncExecutor.class))
+                mock(SubflowDataSource.class), mock(SubflowResolver.class), mock(SubflowSyncExecutor.class),
+                callableAgentDataSourceProvider)
                     .getDefinition());
     }
 }
