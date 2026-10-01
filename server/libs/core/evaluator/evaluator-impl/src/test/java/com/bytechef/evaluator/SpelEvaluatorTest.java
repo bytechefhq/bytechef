@@ -551,6 +551,25 @@ class SpelEvaluatorTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+        "${name}", "Hello ${name}", "Broken ${", "=1 + 2", "  =upper(", "=T(java.lang.Runtime)", "=literal:${name}",
+        "First line ${name}\nSecond line"
+    })
+    void testLiteralEvaluatesToItsText(String text) {
+        String literal = Evaluator.toLiteral(text);
+
+        assertEquals(
+            text, MapUtils.get(EVALUATOR.evaluate(Map.of("value", literal), Map.of("name", "Joe")), "value"));
+        assertNull(EVALUATOR.findFormulaSyntaxError(literal));
+        assertEquals(List.of(), EVALUATOR.getUnknownFunctionNames(literal));
+    }
+
+    @Test
+    void testToLiteralLeavesPlainTextUnchanged() {
+        assertEquals("Costs $5 = cheap", Evaluator.toLiteral("Costs $5 = cheap"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
         "=${total} *", "=concat(${a}", "=(1 + 2", "=1 +* 2"
     })
     void testFindFormulaSyntaxErrorReportsTheParserMessage(String expression) {

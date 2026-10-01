@@ -33,11 +33,6 @@ public interface WorkflowNodeParameterFacade {
     ParameterResultDTO deleteWorkflowNodeParameter(
         String workflowId, String workflowNodeName, String parameterPath, long environmentId);
 
-    /**
-     * Evaluates an operation's display conditions against a standalone parameter map, with no workflow involved.
-     *
-     * @param parameters the form's current values, which is what the conditions are evaluated against
-     */
     Map<String, Boolean> getDisplayConditions(
         String componentName, int componentVersion, String operationName, OperationType operationType,
         Map<String, ?> parameters);
