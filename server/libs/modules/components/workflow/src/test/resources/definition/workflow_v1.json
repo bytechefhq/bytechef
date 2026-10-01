@@ -1,5 +1,14 @@
 {
   "actions": [ {
+    "agentReplyDefinition": {
+      "attachmentsProperty": null,
+      "channelParameters": { },
+      "conversationIdProperty": null,
+      "fixedParameters": {
+        "outputSchema": "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"}},\"required\":[\"message\"]}"
+      },
+      "messageProperty": "response.message"
+    },
     "batch": false,
     "beforeResume": null,
     "beforeSuspend": null,
@@ -43,7 +52,6 @@
       "required": false,
       "type": "STRING"
     }, {
-      "name": "response",
       "advancedOption": false,
       "description": "The response data to send back to the calling workflow.",
       "displayCondition": null,
@@ -55,12 +63,24 @@
       "header": null,
       "hidden": false,
       "metadata": { },
+      "name": "response",
       "required": true,
       "type": "DYNAMIC_PROPERTIES"
     } ],
     "resumePerform": null,
     "title": "Response to Workflow Call",
     "workflowNodeDescription": null
+  } ],
+  "agentChannels": [ {
+    "approvalChannelName": null,
+    "description": null,
+    "name": "workflowCall",
+    "replyActionName": "responseToWorkflowCall",
+    "title": "Workflow Call",
+    "triggerName": "newWorkflowCall",
+    "triggerParameters": {
+      "inputSchema": "{\"type\":\"object\",\"properties\":{\"conversationId\":{\"type\":\"string\"},\"message\":{\"type\":\"string\"},\"attachments\":{\"type\":\"array\",\"items\":{\"type\":\"object\"}}},\"required\":[\"conversationId\",\"message\"]}"
+    }
   } ],
   "clusterElements": [ {
     "name": "callWorkflow",
@@ -100,7 +120,6 @@
       "required": true,
       "type": "STRING"
     }, {
-      "name": "inputs",
       "advancedOption": false,
       "description": "The input parameters for the sub-workflow.",
       "displayCondition": null,
@@ -112,10 +131,141 @@
       "header": null,
       "hidden": false,
       "metadata": { },
+      "name": "inputs",
       "required": false,
       "type": "DYNAMIC_PROPERTIES"
     } ],
     "title": "Call Workflow",
+    "type": {
+      "name": "TOOLS",
+      "key": "tools",
+      "label": "Tools",
+      "multipleElements": true,
+      "required": false
+    },
+    "workflowNodeDescription": null
+  }, {
+    "name": "callAiAgent",
+    "description": "Calls another (published) agent as an AI agent tool.",
+    "element": { },
+    "help": null,
+    "outputDefinition": null,
+    "processErrorResponse": null,
+    "properties": [ {
+      "advancedOption": false,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "The tool name exposed to the AI model.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": false,
+      "hidden": false,
+      "label": "Name",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "toolName",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "TEXT_AREA",
+      "defaultValue": null,
+      "description": "The tool description exposed to the AI model.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": false,
+      "hidden": false,
+      "label": "Description",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "toolDescription",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "SELECT",
+      "defaultValue": null,
+      "description": "The published agent to call when this tool is invoked.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Agent",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "agentUuid",
+      "options": [ ],
+      "optionsDataSource": {
+        "options": { },
+        "optionsLookupDependsOn": [ ]
+      },
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "TEXT_AREA",
+      "defaultValue": null,
+      "description": "The message sent to the agent.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Message",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "message",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": true,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "TEXT",
+      "defaultValue": null,
+      "description": "Optional memory-thread key passed to the called agent. Left blank, every call starts a new conversation with a freshly generated key.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Conversation ID",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "conversationId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    } ],
+    "title": "Call AI Agent",
     "type": {
       "name": "TOOLS",
       "key": "tools",
@@ -141,6 +291,11 @@
   "tags": [ ],
   "title": "Workflow",
   "triggers": [ {
+    "agentRequestDefinition": {
+      "attachmentsPath": "attachments",
+      "conversationIdPath": "conversationId",
+      "messagePath": "message"
+    },
     "batch": false,
     "deduplicate": null,
     "deprecated": false,
