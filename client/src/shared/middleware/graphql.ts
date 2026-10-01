@@ -1429,18 +1429,19 @@ export type PromoteToEnvironmentMutation = { promoteToEnvironment: { created: bo
 export type AutomationSearchQueryVariables = Exact<{
   query: string;
   limit?: number | null | undefined;
+  types?: Array<Types.SearchAssetType> | Types.SearchAssetType | null | undefined;
 }>;
 
 
 export type AutomationSearchQuery = { automationSearch: Array<
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
-    | { collectionId: string, path: string | null, id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { knowledgeBaseId: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
-    | { projectName: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { projectWorkflowId: string | null, id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { projectId: string, label: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
   > };
 
@@ -8476,22 +8477,18 @@ export const usePromoteToEnvironmentMutation = <
     )};
 
 export const AutomationSearchDocument = new TypedDocumentString(`
-    query automationSearch($query: String!, $limit: Int) {
-  automationSearch(query: $query, limit: $limit) {
+    query automationSearch($query: String!, $limit: Int, $types: [SearchAssetType!]) {
+  automationSearch(query: $query, limit: $limit, types: $types) {
     id
     name
     description
     type
+    ... on ProjectSearchResult {
+      projectWorkflowId
+    }
     ... on WorkflowSearchResult {
       projectId
       label
-    }
-    ... on ProjectDeploymentSearchResult {
-      projectName
-    }
-    ... on ApiEndpointSearchResult {
-      collectionId
-      path
     }
     ... on KnowledgeBaseDocumentSearchResult {
       knowledgeBaseId

@@ -4251,6 +4251,11 @@ export type ProjectSearchResult = SearchResult & {
   description?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
+  /**
+   * The project workflow to open for this project: the one with the lowest id in the project's current version.
+   * Null when the project has no workflow.
+   */
+  projectWorkflowId?: Maybe<Scalars['ID']['output']>;
   type: SearchAssetType;
 };
 
@@ -5072,6 +5077,7 @@ export type QueryAutomationProjectsArgs = {
 export type QueryAutomationSearchArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   query: Scalars['String']['input'];
+  types?: InputMaybe<Array<SearchAssetType>>;
 };
 
 
