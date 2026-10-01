@@ -527,6 +527,7 @@ Type: DYNAMIC_WEBHOOK
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | number | Number | STRING | Number to monitor for new WhatsApp messages. | true |
 | keyword | Keyword | STRING | Keywords are words at the beginning of the message text of the inbound message that are used to filter out specific messages received on a number. | false |
+| simplifiedOutput | Simplified Output | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Emit one event per received text message carrying only the sender as conversationId, the text as message and an empty attachments list, instead of Infobip's raw payload. Messages without text are ignored. | false |
 
 
 #### Output
@@ -540,7 +541,8 @@ The output for this action is dynamic and may vary depending on the input parame
   "name" : "newWhatsappMessage",
   "parameters" : {
     "number" : "",
-    "keyword" : ""
+    "keyword" : "",
+    "simplifiedOutput" : false
   },
   "type" : "infobip/v1/newWhatsappMessage"
 }

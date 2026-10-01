@@ -19,6 +19,7 @@ package com.bytechef.component.telegram.trigger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentCaptor.forClass;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +34,8 @@ import com.bytechef.component.definition.Context.Http.ResponseType;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
+import com.bytechef.component.definition.TypeReference;
+import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.component.test.definition.extension.MockContextSetupExtension;
 import java.util.List;
 import java.util.Map;
@@ -102,8 +105,51 @@ class TelegramNewMessageTriggerTest {
             .thenReturn(mockedObject);
 
         Object result = TelegramNewMessageTrigger.webhookRequest(
-            null, null, null, null, mockedWebhookBody, null, null, null);
+            MockParametersFactory.create(Map.of()), null, null, null, mockedWebhookBody, null, null, null);
 
         assertEquals(mockedObject, result);
+    }
+
+    @Test
+    void testWebhookRequestTextMessagesOnlyPassesTextMessage() {
+        Map<String, Object> content = Map.of(
+            "update_id", 1, "message", Map.of("chat", Map.of("id", 42), "text", "Hello"));
+
+        assertEquals(List.of(content), textMessagesOnlyWebhookRequest(content));
+    }
+
+    @Test
+    void testWebhookRequestTextMessagesOnlyUsesCaptionAsText() {
+        Object result = textMessagesOnlyWebhookRequest(
+            Map.of(
+                "update_id", 1,
+                "message", Map.of("chat", Map.of("id", 42), "caption", "Look at this", "photo", List.of())));
+
+        assertEquals(
+            List.of(
+                Map.of(
+                    "update_id", 1,
+                    "message", Map.of(
+                        "chat", Map.of("id", 42), "caption", "Look at this", "photo", List.of(), "text",
+                        "Look at this"))),
+            result);
+    }
+
+    @Test
+    void testWebhookRequestTextMessagesOnlySkipsMessageWithoutText() {
+        Object result = textMessagesOnlyWebhookRequest(
+            Map.of("update_id", 1, "message", Map.of("chat", Map.of("id", 42), "sticker", Map.of("emoji", "x"))));
+
+        assertEquals(List.of(), result);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object textMessagesOnlyWebhookRequest(Map<String, Object> content) {
+        when(mockedWebhookBody.getContent(any(TypeReference.class)))
+            .thenReturn(content);
+
+        return TelegramNewMessageTrigger.webhookRequest(
+            MockParametersFactory.create(Map.of("textMessagesOnly", true)), null, null, null, mockedWebhookBody, null,
+            null, null);
     }
 }

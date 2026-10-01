@@ -346,6 +346,12 @@ Name: newMessage
 
 Type: DYNAMIC_WEBHOOK
 
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| textMessagesOnly | Text Messages Only | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Ignore messages that carry neither text nor a caption, such as stickers. A message that has only a caption fires with the caption as its text. | false |
+
 
 #### Output
 
@@ -369,6 +375,9 @@ Type: OBJECT
 {
   "label" : "New Message",
   "name" : "newMessage",
+  "parameters" : {
+    "textMessagesOnly" : false
+  },
   "type" : "telegram/v1/newMessage"
 }
 ```
