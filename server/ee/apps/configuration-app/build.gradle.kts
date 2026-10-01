@@ -35,6 +35,7 @@ dependencies {
     implementation(project(":server:libs:automation:automation-getting-started:automation-getting-started-service"))
     implementation(project(":server:libs:automation:automation-task:automation-task-graphql"))
     implementation(project(":server:libs:automation:automation-task:automation-task-service"))
+    implementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-graphql"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-service"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-graphql"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-service"))
