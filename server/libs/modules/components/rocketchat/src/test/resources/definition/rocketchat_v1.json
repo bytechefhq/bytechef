@@ -1028,6 +1028,13 @@
     "title": "Send Direct Message",
     "workflowNodeDescription": null
   }, {
+    "agentReplyDefinition": {
+      "attachmentsProperty": null,
+      "channelParameters": { },
+      "conversationIdProperty": "roomId",
+      "fixedParameters": { },
+      "messageProperty": "text"
+    },
     "batch": false,
     "beforeResume": null,
     "beforeSuspend": null,
@@ -3024,6 +3031,15 @@
     "resumePerform": null,
     "title": "Create Channel",
     "workflowNodeDescription": null
+  } ],
+  "agentChannels": [ {
+    "approvalChannelName": "rocketchat",
+    "description": null,
+    "name": "rocketchat",
+    "replyActionName": "sendChannelMessage",
+    "title": "Rocket.Chat",
+    "triggerName": "newMessage",
+    "triggerParameters": { }
   } ],
   "clusterElements": [ {
     "name": "rocketchat",
@@ -6203,10 +6219,15 @@
   "tags": [ ],
   "title": "Rocket.Chat",
   "triggers": [ {
+    "agentRequestDefinition": {
+      "attachmentsPath": null,
+      "conversationIdPath": "channel_id",
+      "messagePath": "text"
+    },
     "batch": false,
     "deduplicate": null,
     "deprecated": false,
-    "description": "Trigger off whenever a new message is posted to any public channel, private group or direct messages.",
+    "description": "Trigger off whenever a new message is posted to any public channel, private group or direct messages. Messages posted by bots or by the connection's own user are ignored, so an automation never responds to its own reply.",
     "dynamicWebhookRefresh": null,
     "help": {
       "body": "",

@@ -121,7 +121,7 @@ Type: OBJECT
 ### Message Received
 Name: messageReceived
 
-`Triggers when you get a new message from certain number.`
+`Triggers when you get a new text message from certain number. Status updates and messages without text are ignored.`
 
 Type: DYNAMIC_WEBHOOK
 
@@ -143,8 +143,9 @@ Type: OBJECT
 
 |     Name     |     Type     |     Description     |
 |:------------:|:------------:|:-------------------:|
-| object | STRING |  |
-| entry | OBJECT <details> <summary> Properties </summary> &#123;STRING\(id), &#123;&#123;STRING\(messaging_product), &#123;STRING\(display_phone_number), STRING\(phone_number_id)&#125;\(metadata)&#125;\(value), &#123;&#123;STRING\(name)&#125;\(profile), STRING\(wa_id)&#125;\(contacts), &#123;STRING\(from), STRING\(id), STRING\(timestamp), &#123;STRING\(body)&#125;\(text)&#125;\(messages)&#125;\(changes)&#125; </details> |  |
+| conversationId | STRING | Identifier of the conversation the message was posted to. |
+| message | STRING | Text of the message. |
+| attachments | ARRAY <details> <summary> Items </summary> [FILE_ENTRY] </details> | Files that arrived with the message. |
 
 
 

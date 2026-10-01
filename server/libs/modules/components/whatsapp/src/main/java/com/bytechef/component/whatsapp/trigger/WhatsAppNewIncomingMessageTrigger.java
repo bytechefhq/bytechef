@@ -16,8 +16,12 @@
 
 package com.bytechef.component.whatsapp.trigger;
 
+import static com.bytechef.component.definition.AgentChannelDefinition.ATTACHMENTS;
+import static com.bytechef.component.definition.AgentChannelDefinition.CONVERSATION_ID;
+import static com.bytechef.component.definition.AgentChannelDefinition.MESSAGE;
 import static com.bytechef.component.definition.Authorization.ACCESS_TOKEN;
-import static com.bytechef.component.definition.ComponentDsl.object;
+import static com.bytechef.component.definition.ComponentDsl.agentChannelRequest;
+import static com.bytechef.component.definition.ComponentDsl.agentRequest;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
@@ -26,9 +30,11 @@ import static com.bytechef.component.definition.TriggerDefinition.HttpParameters
 import static com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import static com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import static com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.BODY;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.GET_MESSAGE;
-import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.RECEIVE_USER;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.MESSAGES;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.SENDER_NUMBER;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.TEXT;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.Context.Http;
@@ -37,6 +43,8 @@ import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.whatsapp.util.WhatsAppUtils;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -47,45 +55,18 @@ public class WhatsAppNewIncomingMessageTrigger {
 
     public static final ModifiableTriggerDefinition TRIGGER_DEFINITION = trigger("messageReceived")
         .title("Message Received")
-        .description("Triggers when you get a new message from certain number.")
+        .description(
+            "Triggers when you get a new text message from certain number. Status updates and messages without " +
+                "text are ignored.")
         .type(TriggerType.DYNAMIC_WEBHOOK)
         .properties(
             string(SENDER_NUMBER)
                 .label("Sender Number")
                 .description("Type in the number from whom you want to trigger")
                 .required(true))
-        .output(
-            outputSchema(
-                object()
-                    .properties(
-                        string("object"),
-                        object("entry")
-                            .properties(
-                                string("id"),
-                                object("changes")
-                                    .properties(
-                                        object("value")
-                                            .properties(
-                                                string("messaging_product"),
-                                                object("metadata")
-                                                    .properties(
-                                                        string("display_phone_number"),
-                                                        string("phone_number_id"))),
-                                        object("contacts")
-                                            .properties(
-                                                object("profile")
-                                                    .properties(
-                                                        string("name")),
-                                                string("wa_id")),
-                                        object("messages")
-                                            .properties(
-                                                string("from"),
-                                                string("id"),
-                                                string("timestamp"),
-                                                object("text")
-                                                    .properties(
-                                                        string("body"))))))))
+        .output(outputSchema(agentChannelRequest()))
         .help("", "https://docs.bytechef.io/reference/components/whatsapp_v1#message-received")
+        .agentRequest(agentRequest().attachments(ATTACHMENTS))
         .webhookDisable(WhatsAppNewIncomingMessageTrigger::webhookDisable)
         .webhookEnable(WhatsAppNewIncomingMessageTrigger::webhookEnable)
         .webhookRequest(WhatsAppNewIncomingMessageTrigger::webhookRequest);
@@ -99,10 +80,50 @@ public class WhatsAppNewIncomingMessageTrigger {
         Parameters webhookEnableOutput, TriggerContext context) {
 
         if (body == null) {
-            return null;
+            return List.of();
         }
 
-        return body.getContent();
+        Map<String, Object> content = body.getContent(new TypeReference<>() {});
+
+        List<Map<String, Object>> requests = new ArrayList<>();
+
+        for (Object entry : getList(content, "entry")) {
+            for (Object change : getList(entry, "changes")) {
+                Object value = change instanceof Map<?, ?> changeMap ? changeMap.get("value") : null;
+
+                for (Object message : getList(value, MESSAGES)) {
+                    addRequest(requests, message);
+                }
+            }
+        }
+
+        return requests;
+    }
+
+    private static void addRequest(List<Map<String, Object>> requests, Object message) {
+        if (!(message instanceof Map<?, ?> messageMap) || !(messageMap.get(TEXT) instanceof Map<?, ?> textMap)) {
+            return;
+        }
+
+        if (!(textMap.get(BODY) instanceof String text) || text.isBlank()) {
+            return;
+        }
+
+        Map<String, Object> request = new HashMap<>();
+
+        request.put(ATTACHMENTS, List.of());
+        request.put(CONVERSATION_ID, messageMap.get("from"));
+        request.put(MESSAGE, text);
+
+        requests.add(request);
+    }
+
+    private static List<?> getList(Object object, String key) {
+        if (object instanceof Map<?, ?> map && map.get(key) instanceof List<?> list) {
+            return list;
+        }
+
+        return List.of();
     }
 
     protected static WebhookEnableOutput webhookEnable(
@@ -113,7 +134,7 @@ public class WhatsAppNewIncomingMessageTrigger {
         String url = "/webhooks";
 
         Map<?, ?> response = context
-            .http(http -> http.post(url.formatted(server, inputParameters.getRequiredString(RECEIVE_USER))))
+            .http(http -> http.post(url.formatted(server, inputParameters.getRequiredString(SENDER_NUMBER))))
             .body(
                 Http.Body.of(
                     Map.of(

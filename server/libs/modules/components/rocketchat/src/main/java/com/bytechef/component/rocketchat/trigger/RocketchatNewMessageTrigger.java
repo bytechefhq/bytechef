@@ -17,11 +17,17 @@
 package com.bytechef.component.rocketchat.trigger;
 
 import static com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
+import static com.bytechef.component.definition.ComponentDsl.agentRequest;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static com.bytechef.component.definition.Context.Http.responseType;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.BOT;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.CHANNEL_ID;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.ID;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.NAME;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.TEXT;
 import static com.bytechef.component.rocketchat.constant.RocketchatConstants.USERNAME;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.USER_ID;
+import static com.bytechef.component.rocketchat.constant.RocketchatConstants.X_USER_ID;
 
 import com.bytechef.component.definition.Context.Http.Body;
 import com.bytechef.component.definition.Context.Http.ResponseType;
@@ -36,6 +42,7 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TypeReference;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * @author Marija Horvat
@@ -45,10 +52,16 @@ public class RocketchatNewMessageTrigger {
     public static final ModifiableTriggerDefinition TRIGGER_DEFINITION = trigger("newMessage")
         .title("New Message")
         .description(
-            "Trigger off whenever a new message is posted to any public channel, private group or direct messages.")
+            "Trigger off whenever a new message is posted to any public channel, private group or direct messages. " +
+                "Messages posted by bots or by the connection's own user are ignored, so an automation never " +
+                "responds to its own reply.")
         .help("", "https://docs.bytechef.io/reference/components/rocketchat_v1#new-message")
         .type(TriggerType.DYNAMIC_WEBHOOK)
         .output()
+        .agentRequest(
+            agentRequest()
+                .conversationId(CHANNEL_ID)
+                .message(TEXT))
         .webhookDisable(RocketchatNewMessageTrigger::webhookDisable)
         .webhookEnable(RocketchatNewMessageTrigger::webhookEnable)
         .webhookRequest(RocketchatNewMessageTrigger::webhookRequest);
@@ -98,6 +111,20 @@ public class RocketchatNewMessageTrigger {
         Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
         WebhookBody body, WebhookMethod method, Parameters output, TriggerContext context) {
 
-        return body.getContent();
+        Map<String, Object> content = body.getContent(new TypeReference<>() {});
+
+        Object bot = content.get(BOT);
+
+        if (bot != null && !Boolean.FALSE.equals(bot)) {
+            return List.of();
+        }
+
+        Object userId = content.get(USER_ID);
+
+        if (userId != null && Objects.equals(userId, connectionParameters.getString(X_USER_ID))) {
+            return List.of();
+        }
+
+        return content;
     }
 }

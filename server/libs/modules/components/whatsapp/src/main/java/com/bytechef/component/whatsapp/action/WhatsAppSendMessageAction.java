@@ -17,6 +17,7 @@
 package com.bytechef.component.whatsapp.action;
 
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.agentReply;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
@@ -72,6 +73,10 @@ public class WhatsAppSendMessageAction {
                             .properties(
                                 string(ID)))))
         .help("", "https://docs.bytechef.io/reference/components/whatsapp_v1#send-message")
+        .agentReply(
+            agentReply()
+                .conversationId(RECEIVE_USER)
+                .message(BODY))
         .perform(WhatsAppSendMessageAction::perform);
 
     private WhatsAppSendMessageAction() {
