@@ -128,6 +128,17 @@ class WorkflowValidatorInvalidExpressionTest {
     }
 
     @Test
+    void validateWorkflowTasksAcceptsAnyTextInALiteral() {
+        StringBuilder errors = new StringBuilder();
+        StringBuilder warnings = new StringBuilder();
+
+        validate(logText("=literal:Explain ${missing_1.name} and ${"), errors, warnings);
+
+        assertEquals("", errors.toString());
+        assertEquals("", warnings.toString());
+    }
+
+    @Test
     void validateWorkflowTasksAcceptsQuotedKeysWithDotsAndSlashes() {
         StringBuilder errors = new StringBuilder();
         StringBuilder warnings = new StringBuilder();

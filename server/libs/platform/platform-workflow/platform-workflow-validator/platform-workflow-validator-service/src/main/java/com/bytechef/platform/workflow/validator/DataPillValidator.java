@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.validator;
 
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -367,6 +368,10 @@ class DataPillValidator {
         List<String> taskNames, Map<String, String> taskNameToTypeMap, StringBuilder errors, StringBuilder warnings,
         TaskValidationContext context, Map<String, JsonNode> allTasksMap, List<PropertyInfo> taskDefinition,
         JsonNode rootParametersJsonNode) {
+
+        if (Evaluator.isLiteral(text)) {
+            return;
+        }
 
         if (!isValidExpressionSyntax(text)) {
             StringUtils.appendWithNewline(

@@ -28,10 +28,7 @@ import org.springframework.ai.chat.client.advisor.api.Advisor;
 @FunctionalInterface
 public interface RagFunction {
 
-    /**
-     *
-     */
-    ClusterElementType RAG = new ClusterElementType("RAG", "rag", "RAG");
+    ClusterElementType RAG = new ClusterElementType("RAG", "rag", "RAG", true, false);
 
     /**
      * @param inputParameters

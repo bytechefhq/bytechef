@@ -177,6 +177,10 @@ public class SpelEvaluator implements Evaluator {
 
     @Override
     public @Nullable String findFormulaSyntaxError(String expression) {
+        if (Evaluator.isLiteral(expression)) {
+            return null;
+        }
+
         String trimmedExpression = expression.trim();
 
         if (!trimmedExpression.startsWith(FORMULA_PREFIX) || trimmedExpression.equals(FORMULA_PREFIX)) {
@@ -210,6 +214,10 @@ public class SpelEvaluator implements Evaluator {
 
     @Override
     public List<String> getUnknownFunctionNames(String expression) {
+        if (Evaluator.isLiteral(expression)) {
+            return List.of();
+        }
+
         String trimmedExpression = expression.trim();
 
         if (!trimmedExpression.startsWith(FORMULA_PREFIX) || trimmedExpression.equals(FORMULA_PREFIX)) {
@@ -286,6 +294,10 @@ public class SpelEvaluator implements Evaluator {
 
         switch (value) {
             case String string -> {
+                if (Evaluator.isLiteral(string)) {
+                    return string.substring(LITERAL_PREFIX.length());
+                }
+
                 Expression expression;
                 boolean formulaExpression = false;
                 Map<String, DataPillPath> dataPillPaths = new HashMap<>();
@@ -398,16 +410,7 @@ public class SpelEvaluator implements Evaluator {
                             return value;
                         }
 
-                        if (spelEvaluationException.getCause() instanceof AccessException accessException &&
-                            accessException.getCause() instanceof IllegalArgumentException illegalArgumentException) {
-
-                            throw new ExpressionEvaluationException(
-                                illegalArgumentException.getMessage(), illegalArgumentException);
-                        }
-
-                        throw new ExpressionEvaluationException(
-                            "Unevaluatable expression: " + value + " - " + spelEvaluationException.getMessage(),
-                            spelEvaluationException);
+                        throw toExpressionEvaluationException(value, spelEvaluationException);
                     }
                 }
             }
@@ -428,6 +431,20 @@ public class SpelEvaluator implements Evaluator {
         }
 
         return value;
+    }
+
+    private static ExpressionEvaluationException toExpressionEvaluationException(
+        Object value, SpelEvaluationException spelEvaluationException) {
+
+        if (spelEvaluationException.getCause() instanceof AccessException accessException &&
+            accessException.getCause() instanceof IllegalArgumentException illegalArgumentException) {
+
+            return new ExpressionEvaluationException(illegalArgumentException.getMessage(), illegalArgumentException);
+        }
+
+        return new ExpressionEvaluationException(
+            "Unevaluatable expression: " + value + " - " + spelEvaluationException.getMessage(),
+            spelEvaluationException);
     }
 
     private Map<String, @Nullable Object> evaluateInternal(Map<?, ?> map, Map<String, ?> context, boolean lenient) {
