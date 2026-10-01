@@ -17,6 +17,7 @@
 package com.bytechef.component.whatsapp.trigger;
 
 import static com.bytechef.component.definition.Authorization.ACCESS_TOKEN;
+import static com.bytechef.component.definition.ComponentDsl.agentRequest;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
@@ -86,6 +87,15 @@ public class WhatsAppNewIncomingMessageTrigger {
                                                     .properties(
                                                         string("body"))))))))
         .help("", "https://docs.bytechef.io/reference/components/whatsapp_v1#message-received")
+        .agentRequest(
+            agentRequest()
+                .conversationId("entry.changes.value.messages.from")
+                .message("entry.changes.value.messages.text.body")
+                .unverifiedPaths(
+                    "the declared output schema places 'messages' as a sibling of 'value' under 'changes', while "
+                        + "these paths descend through 'value' as Meta's documented payload does; one of the two is "
+                        + "wrong and this repository holds no fixture that says which, so neither may be changed to "
+                        + "make the other validate"))
         .webhookDisable(WhatsAppNewIncomingMessageTrigger::webhookDisable)
         .webhookEnable(WhatsAppNewIncomingMessageTrigger::webhookEnable)
         .webhookRequest(WhatsAppNewIncomingMessageTrigger::webhookRequest);
