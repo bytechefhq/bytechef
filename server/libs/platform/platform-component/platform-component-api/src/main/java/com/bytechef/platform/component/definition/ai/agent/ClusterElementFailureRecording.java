@@ -21,12 +21,12 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRec
 /**
  * @author Ivica Cardic
  */
-final class ClusterElementFailureRecording {
+public final class ClusterElementFailureRecording {
 
     private ClusterElementFailureRecording() {
     }
 
-    static void record(
+    public static void record(
         ClusterElementCallTarget target, String workflowNodeName, String componentName, Throwable throwable) {
 
         ClusterElementCallRecorder recorder = target.recorder();

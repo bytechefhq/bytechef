@@ -75,6 +75,7 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallSco
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallTarget;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementFailureAttributingAdvisor;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementFailureAttributingChatModel;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementFailureRecording;
 import com.bytechef.platform.component.definition.ai.agent.ConversationHistoryReader;
 import com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
@@ -95,12 +96,14 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
+import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.model.ChatModel;
@@ -1036,12 +1039,34 @@ public abstract class AbstractAiAgentChatAction {
 
         advisors.add(toolCallingAdvisor);
 
-        Optional<ClusterElement> ragClusterElement = clusterElementMap.fetchClusterElement(RAG);
+        List<ClusterElement> ragClusterElements = clusterElementMap.getClusterElements(RAG);
 
-        ragClusterElement
+        List<Advisor> ragAdvisors = ragClusterElements.stream()
             .map(clusterElement -> getRagAdvisor(connectionParameters, clusterElement, context))
-            .map(advisor -> attributeFailures(advisor, ragClusterElement, clusterElementCallTarget))
-            .ifPresent(advisors::add);
+            .toList();
+
+        Stream<Advisor> ragAdvisorStream = ragAdvisors.stream();
+
+        boolean combinableRagAdvisors = ragAdvisorStream.allMatch(ragAdvisor -> ragAdvisor instanceof BaseAdvisor);
+
+        if (ragAdvisors.size() > 1 && combinableRagAdvisors) {
+            List<CombinedRagAdvisor.RagAdvisor> combinedRagAdvisors = new ArrayList<>();
+
+            for (int i = 0; i < ragAdvisors.size(); i++) {
+                combinedRagAdvisors.add(
+                    new CombinedRagAdvisor.RagAdvisor(
+                        (BaseAdvisor) ragAdvisors.get(i),
+                        getFailureRecorder(ragClusterElements.get(i), clusterElementCallTarget)));
+            }
+
+            advisors.add(new CombinedRagAdvisor(combinedRagAdvisors));
+        } else {
+            for (int i = 0; i < ragAdvisors.size(); i++) {
+                advisors.add(
+                    attributeFailures(
+                        ragAdvisors.get(i), Optional.of(ragClusterElements.get(i)), clusterElementCallTarget));
+            }
+        }
 
         advisors.add(new ContextLoggerAdvisor(context));
 
@@ -1060,6 +1085,14 @@ public abstract class AbstractAiAgentChatAction {
 
         return new ClusterElementFailureAttributingAdvisor(
             advisor, element.getWorkflowNodeName(), element.getComponentName(), clusterElementCallTarget.get());
+    }
+
+    private static Consumer<RuntimeException> getFailureRecorder(
+        ClusterElement clusterElement, Optional<ClusterElementCallTarget> clusterElementCallTarget) {
+
+        return exception -> clusterElementCallTarget.ifPresent(
+            target -> ClusterElementFailureRecording.record(
+                target, clusterElement.getWorkflowNodeName(), clusterElement.getComponentName(), exception));
     }
 
     private static Advisor getResumedTurnChatMemoryAdvisor(ChatMemoryFunction.Result chatMemoryResult) {
