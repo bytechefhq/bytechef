@@ -81,4 +81,21 @@ describe('useSettingsMenu with the EE project Git API registered', () => {
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projectGitConfigurations', 7]});
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projectGitConfigurations']});
     });
+
+    it('reloads the agents after a pull so the agent page shows the pulled draft', async () => {
+        hoisted.pullProjectFromGit.mockResolvedValue(undefined);
+
+        const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        const resetQueriesSpy = vi.spyOn(queryClient, 'resetQueries');
+
+        const {result} = renderSettingsMenu();
+
+        act(() => {
+            result.current.handlePullProjectFromGitClick();
+        });
+
+        await waitFor(() => expect(resetQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgent']}));
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgents']});
+    });
 });
