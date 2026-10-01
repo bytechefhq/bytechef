@@ -121,6 +121,7 @@ public class ComponentInitOpenApiGenerator {
             enable(SerializationFeature.INDENT_OUTPUT);
             registerModule(new JavaTimeModule());
             registerModule(new Jdk8Module());
+            setMixIns(ComponentDefinitionMixIns.getMixIns());
         }
     };
     private static final String[] COMPONENT_DIR_NAMES = {

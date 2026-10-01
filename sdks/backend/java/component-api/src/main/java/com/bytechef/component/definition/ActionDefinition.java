@@ -43,6 +43,10 @@ import java.util.function.Consumer;
  */
 public interface ActionDefinition {
 
+    default Optional<AgentReplyDefinition> getAgentReplyDefinition() {
+        return Optional.empty();
+    }
+
     /**
      * TODO
      *

@@ -43,6 +43,7 @@ public class JsonFileAssert {
     private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
         .configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
         .configure(SerializationFeature.INDENT_OUTPUT, true)
+        .addMixIns(ComponentDefinitionMixIns.getMixIns())
 //        .changeDefaultVisibility(vc -> vc.with(JsonAutoDetect.Visibility.PUBLIC_ONLY))
         .build();
 
