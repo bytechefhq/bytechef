@@ -17,7 +17,12 @@
 package com.bytechef.component.twilio.trigger;
 
 import static com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
+import static com.bytechef.component.definition.ComponentDsl.agentRequest;
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
+import static com.bytechef.component.twilio.constant.TwilioConstants.BODY;
+import static com.bytechef.component.twilio.constant.TwilioConstants.FROM;
+import static com.bytechef.component.twilio.constant.TwilioConstants.NUMBER;
 
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerContext;
@@ -36,8 +41,18 @@ public class TwilioNewWhatsappMessageTrigger {
         .title("New WhatsApp Message")
         .description("Triggers when a new WhatsApp message is received.")
         .type(TriggerType.STATIC_WEBHOOK)
+        .properties(
+            string(NUMBER)
+                .label("Number")
+                .description("The WhatsApp-enabled Twilio number this channel listens on.")
+                .exampleValue("whatsapp:+15554449999")
+                .required(false))
         .output()
         .help("", "https://docs.bytechef.io/reference/components/twilio_v1#new-whatsapp-message")
+        .agentRequest(
+            agentRequest()
+                .conversationId(FROM)
+                .message(BODY))
         .webhookRequest(TwilioNewWhatsappMessageTrigger::webhookRequest);
 
     private TwilioNewWhatsappMessageTrigger() {

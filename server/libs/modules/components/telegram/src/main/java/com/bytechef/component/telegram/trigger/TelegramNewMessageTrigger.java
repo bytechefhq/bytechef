@@ -16,11 +16,19 @@
 
 package com.bytechef.component.telegram.trigger;
 
+import static com.bytechef.component.definition.ComponentDsl.agentRequest;
+import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
+import static com.bytechef.component.telegram.constant.TelegramConstants.CAPTION;
+import static com.bytechef.component.telegram.constant.TelegramConstants.CHAT;
+import static com.bytechef.component.telegram.constant.TelegramConstants.ID;
+import static com.bytechef.component.telegram.constant.TelegramConstants.MESSAGE;
 import static com.bytechef.component.telegram.constant.TelegramConstants.MESSAGE_OUTPUT_PROPERTIES;
+import static com.bytechef.component.telegram.constant.TelegramConstants.TEXT;
+import static com.bytechef.component.telegram.constant.TelegramConstants.TEXT_MESSAGES_ONLY;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.Context.Http;
@@ -32,7 +40,10 @@ import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
+import com.bytechef.component.definition.TypeReference;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @author Monika Kušter
@@ -45,13 +56,25 @@ public class TelegramNewMessageTrigger {
             "Trigger on new incoming message of any kind: text, photo, sticker, and so on. Incoming message has to " +
                 "be in a group that your bot is member of.")
         .type(TriggerType.DYNAMIC_WEBHOOK)
+        .properties(
+            bool(TEXT_MESSAGES_ONLY)
+                .label("Text Messages Only")
+                .description(
+                    "Ignore messages that carry neither text nor a caption, such as stickers. A message that has " +
+                        "only a caption fires with the caption as its text.")
+                .defaultValue(false)
+                .advancedOption(true))
         .output(
             outputSchema(
                 object()
                     .properties(
                         integer("update_id"),
-                        object("message")
+                        object(MESSAGE)
                             .properties(MESSAGE_OUTPUT_PROPERTIES))))
+        .agentRequest(
+            agentRequest()
+                .conversationId(MESSAGE + "." + CHAT + "." + ID)
+                .message(MESSAGE + "." + TEXT))
         .webhookEnable(TelegramNewMessageTrigger::webhookEnable)
         .webhookDisable(TelegramNewMessageTrigger::webhookDisable)
         .webhookRequest(TelegramNewMessageTrigger::webhookRequest)
@@ -84,6 +107,34 @@ public class TelegramNewMessageTrigger {
         Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
         WebhookBody body, WebhookMethod method, Parameters output, TriggerContext context) {
 
-        return body.getContent();
+        if (!inputParameters.getBoolean(TEXT_MESSAGES_ONLY, false)) {
+            return body.getContent();
+        }
+
+        Map<String, Object> content = body.getContent(new TypeReference<>() {});
+
+        if (!(content.get(MESSAGE) instanceof Map<?, ?> message)) {
+            return List.of();
+        }
+
+        if (message.get(TEXT) instanceof String text && !text.isBlank()) {
+            return List.of(content);
+        }
+
+        if (!(message.get(CAPTION) instanceof String caption) || caption.isBlank()) {
+            return List.of();
+        }
+
+        Map<String, Object> textMessage = new HashMap<>();
+
+        message.forEach((key, value) -> textMessage.put(String.valueOf(key), value));
+
+        textMessage.put(TEXT, caption);
+
+        Map<String, Object> textContent = new HashMap<>(content);
+
+        textContent.put(MESSAGE, textMessage);
+
+        return List.of(textContent);
     }
 }
