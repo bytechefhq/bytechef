@@ -17,6 +17,10 @@ import TagList from '../../../../../shared/components/TagList';
 
 interface ProjectItemProps {
     activeTab?: ProjectListItemTabType;
+    agentCount: number;
+    agentsActions?: ReactNode;
+    agentsContent: ReactNode;
+    defaultTab?: ProjectListItemTabType;
     deploymentsContent: ReactNode;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
     project: Project;
@@ -27,6 +31,10 @@ interface ProjectItemProps {
 
 const ProjectListItem = ({
     activeTab,
+    agentCount,
+    agentsActions,
+    agentsContent,
+    defaultTab = 'workflows',
     deploymentsContent,
     onTabChange,
     project,
@@ -48,7 +56,7 @@ const ProjectListItem = ({
     const deploymentCount = project.developmentDeploymentCount;
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const hasWorkflows = workflowCount > 0;
-    const expandable = hasWorkflows || deploymentCount !== 0;
+    const expandable = hasWorkflows || agentCount > 0 || deploymentCount !== 0 || defaultTab === 'agents';
     const isPublished = !!(project.lastPublishedDate && project.lastProjectVersion);
     const showPublishedBadge = isPublished && !project.unpublishedChanges;
 
@@ -74,9 +82,9 @@ const ProjectListItem = ({
                 return;
             }
 
-            onTabChange(activeTab ? undefined : 'workflows');
+            onTabChange(activeTab ? undefined : defaultTab);
         },
-        [activeTab, deploymentDialogOpen, expandable, onTabChange]
+        [activeTab, defaultTab, deploymentDialogOpen, expandable, onTabChange]
     );
 
     return (
@@ -230,10 +238,21 @@ const ProjectListItem = ({
 
             <CollapsibleContent className="mt-1 mr-3 mb-3 ml-11">
                 <ProjectListItemTabs
-                    actions={tabActions}
-                    activeTab={activeTab ?? 'workflows'}
+                    actions={
+                        activeTab === 'agents' ? (
+                            <div onClick={(event) => event.stopPropagation()} role="presentation">
+                                {agentsActions}
+                            </div>
+                        ) : (
+                            tabActions
+                        )
+                    }
+                    activeTab={activeTab ?? defaultTab}
+                    agentCount={agentCount}
+                    agentsContent={agentsContent}
                     deploymentsContent={deploymentsContent}
                     onTabChange={(tab) => onTabChange(tab)}
+                    workflowCount={workflowCount}
                     workflowsContent={workflowsContent}
                 />
             </CollapsibleContent>

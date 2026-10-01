@@ -47,7 +47,10 @@ const AgentListItem = ({agent}: AgentListItemProps) => {
         onError: (error) => {
             toast.error(error instanceof Error ? error.message : 'Failed to delete the agent.');
         },
-        onSuccess: () => queryClient.invalidateQueries({queryKey: ['aiAgents']}),
+        onSuccess: () => {
+            void queryClient.invalidateQueries({queryKey: ['aiAgents']});
+            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+        },
     });
 
     const publishProjectMutation = usePublishProjectMutation({

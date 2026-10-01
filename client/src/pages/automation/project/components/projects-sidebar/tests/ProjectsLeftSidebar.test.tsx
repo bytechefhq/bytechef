@@ -264,6 +264,16 @@ describe('ProjectsLeftSidebar', () => {
         expect(items).toHaveLength(projects.length);
     });
 
+    it('renders the agents list without wrapping it in another list', async () => {
+        setupQueries({selectedProjectId: 7, workflows: []});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
+
+        const emptyMessage = await screen.findByText('No agents yet.');
+
+        expect(emptyMessage.closest('ul')).toBeNull();
+    });
+
     it('renders WorkflowsListItem for each workflow when a specific project is selected', async () => {
         const workflows = [{id: 'wa'}, {id: 'wb'}, {id: 'wc'}];
         setupQueries({selectedProjectId: 7, workflows});

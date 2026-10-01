@@ -216,6 +216,7 @@ describe('ProjectDeploymentListItem', () => {
         await user.click(screen.getByRole('button', {name: 'Delete'}));
 
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projects']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgentDeployments']});
 
         invalidateQueriesSpy.mockRestore();
     });
@@ -364,6 +365,7 @@ describe('ProjectDeploymentListItem', () => {
         await user.click(await screen.findByText('promote'));
 
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projectDeployments']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgentDeployments']});
 
         invalidateQueriesSpy.mockRestore();
     });
