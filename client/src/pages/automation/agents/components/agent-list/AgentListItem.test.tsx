@@ -1,7 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {AiAgent} from '@/shared/middleware/graphql';
+import {AiAgent, useDeleteAiAgentMutation} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 
@@ -23,7 +23,7 @@ vi.mock('react-router-dom', () => ({
 }));
 
 vi.mock('@/shared/queries/automation/projects.queries', () => ({
-    ProjectKeys: {project: (id: number) => ['projects', id]},
+    ProjectKeys: {project: (id: number) => ['projects', id], projects: ['projects']},
 }));
 
 vi.mock('@/shared/mutations/automation/projects.mutations', () => ({
@@ -158,5 +158,23 @@ describe('AgentListItem', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Confirm Agent Deletion'}));
 
         expect(deleteAgentMutate).toHaveBeenCalledWith({id: '1'});
+    });
+
+    it('refreshes the agents and their deployments after the agent is deleted', () => {
+        const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+        renderItem({});
+
+        const [options] = vi.mocked(useDeleteAiAgentMutation).mock.calls.at(-1)!;
+
+        act(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (options?.onSuccess as any)?.();
+        });
+
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgents']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgentDeployments']});
+
+        invalidateQueriesSpy.mockRestore();
     });
 });
