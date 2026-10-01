@@ -150,6 +150,22 @@ describe('useSettingsMenu', () => {
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['codeWorkflowSource', {projectId: '7'}]});
     });
 
+    it('reloads the agents after a version is restored so the agent page shows the restored draft', async () => {
+        vi.spyOn(queryClient, 'query').mockResolvedValue({...project, projectWorkflowIds: [11, 13]});
+
+        const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        const resetQueriesSpy = vi.spyOn(queryClient, 'resetQueries');
+
+        renderSettingsMenu();
+
+        await act(async () => {
+            await hoisted.restoreProjectVersionOptions.onSuccess(undefined, {id: 7, projectVersion: 1});
+        });
+
+        expect(resetQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgent']});
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['aiAgents']});
+    });
+
     it('closes the node details panel after a version is restored', async () => {
         vi.spyOn(queryClient, 'query').mockResolvedValue({...project, projectWorkflowIds: [11, 13]});
 
