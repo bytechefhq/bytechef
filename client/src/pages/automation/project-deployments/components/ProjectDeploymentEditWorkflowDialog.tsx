@@ -62,6 +62,7 @@ const ProjectDeploymentEditWorkflowDialog = ({
             void queryClient.invalidateQueries({
                 queryKey: ProjectDeploymentKeys.projectDeployments,
             });
+            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
 
             closeDialog();
         },

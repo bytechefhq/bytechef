@@ -67,6 +67,7 @@ const ProjectDeploymentListItem = ({
     const deleteProjectDeploymentMutation = useDeleteProjectDeploymentMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
+            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentTagKeys.projectDeploymentTags});
             void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
         },
@@ -86,6 +87,7 @@ const ProjectDeploymentListItem = ({
             }
 
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
+            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
         },
     });
 
@@ -302,6 +304,7 @@ const ProjectDeploymentListItem = ({
                                 void queryClient.invalidateQueries({
                                     queryKey: ProjectDeploymentKeys.projectDeployments,
                                 });
+                                void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
                             }}
                             resourceType={PromotionResourceType.ProjectDeployment}
                             sourceEnvironmentId={projectDeployment.environmentId}

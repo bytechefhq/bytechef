@@ -308,6 +308,7 @@ const ProjectDeploymentDialog = ({
         void queryClient.invalidateQueries({
             queryKey: ProjectDeploymentKeys.projectDeployments,
         });
+        void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
         void queryClient.invalidateQueries({
             queryKey: ProjectDeploymentTagKeys.projectDeploymentTags,
         });
@@ -356,6 +357,7 @@ const ProjectDeploymentDialog = ({
             void queryClient.invalidateQueries({
                 queryKey: ProjectDeploymentKeys.projectDeployments,
             });
+            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
 
             void new ProjectDeploymentApi()
                 .getProjectDeployment({id: variables.id!})
