@@ -40,7 +40,7 @@ public class ComponentDefinitionTest {
 
         jsonAssertEquals(
             """
-                {"batch":false,"beforeResume":null,"beforeSuspend":null,"beforeTimeoutResume":null,"deprecated":false,"description":"description","help":null,"metadata":{},"name":"name","outputDefinition":null,"properties":[],"title":"title","processErrorResponse":null,"workflowNodeDescription":null,"resumePerform":null,"perform":{}}
+                {"agentReplyDefinition":null,"batch":false,"beforeResume":null,"beforeSuspend":null,"beforeTimeoutResume":null,"deprecated":false,"description":"description","help":null,"metadata":{},"name":"name","outputDefinition":null,"properties":[],"title":"title","processErrorResponse":null,"workflowNodeDescription":null,"resumePerform":null,"perform":{}}
                 """,
             action);
     }
@@ -88,7 +88,7 @@ public class ComponentDefinitionTest {
 
         jsonAssertEquals(
             """
-                {"componentCategories":[],"customAction":false,"customActionHelp":null,"description":"description","icon":"icon","tags":[],"metadata":{},"name":"name","resources":null,"version":1,"title":"title","connection":null,"actions":[],"triggers":[],"unifiedApi":null,"clusterElements":[],"inputs":[]}
+                {"agentChannels":[],"componentCategories":[],"customAction":false,"customActionHelp":null,"description":"description","icon":"icon","tags":[],"metadata":{},"name":"name","resources":null,"version":1,"title":"title","connection":null,"actions":[],"triggers":[],"unifiedApi":null,"clusterElements":[],"inputs":[]}
                 """,
             componentDefinition);
     }

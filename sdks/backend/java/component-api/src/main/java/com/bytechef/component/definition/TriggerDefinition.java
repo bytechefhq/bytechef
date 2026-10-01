@@ -61,6 +61,10 @@ public interface TriggerDefinition {
         PUT,
     }
 
+    default Optional<AgentRequestDefinition> getAgentRequestDefinition() {
+        return Optional.empty();
+    }
+
     /**
      * TODO
      *

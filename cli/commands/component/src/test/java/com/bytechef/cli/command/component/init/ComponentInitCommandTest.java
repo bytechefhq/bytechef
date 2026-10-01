@@ -16,9 +16,11 @@
 
 package com.bytechef.cli.command.component.init;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.cli.CliApplication;
+import com.bytechef.cli.command.component.init.openapi.ComponentInitOpenApiGenerator;
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
@@ -80,6 +82,25 @@ class ComponentInitCommandTest {
         assertTrue(
             Files.exists(actionDir.resolve("PetstoreListPetsAction.java")),
             "ListPets action should be generated");
+    }
+
+    @Test
+    void testInternalComponentDefinitionOmitsUndeclaredFields() throws Exception {
+        URL url = ComponentInitCommandTest.class.getResource("/dependencies/petstore.yaml");
+        String outputPath = tempDir.toAbsolutePath()
+            .toString();
+
+        ComponentInitOpenApiGenerator componentInitOpenApiGenerator = new ComponentInitOpenApiGenerator(
+            "com.bytechef.component", "petstore", 1, true, url.getFile(), outputPath, "../../cli-app/libs");
+
+        componentInitOpenApiGenerator.generate();
+
+        String definition = Files.readString(
+            tempDir.resolve("petstore/src/test/resources/definition/petstore_v1.json"));
+
+        assertTrue(definition.contains("\"actions\""), definition);
+        assertFalse(definition.contains("\"agentChannels\""), definition);
+        assertFalse(definition.contains("\"agentReplyDefinition\""), definition);
     }
 
     @Test
