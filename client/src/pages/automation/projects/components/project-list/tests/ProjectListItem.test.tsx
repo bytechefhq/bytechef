@@ -54,13 +54,20 @@ const project = {
 
 const onTabChange = vi.fn();
 
-const renderProjectListItem = (activeTab?: ProjectListItemTabType, projectOverrides: Partial<Project> = {}) =>
+const renderProjectListItem = (
+    activeTab?: ProjectListItemTabType,
+    projectOverrides: Partial<Project> = {},
+    {agentCount = 0, defaultTab}: {agentCount?: number; defaultTab?: ProjectListItemTabType} = {}
+) =>
     render(
         <MemoryRouter>
             <TooltipProvider>
                 <Collapsible open={!!activeTab}>
                     <ProjectListItem
                         activeTab={activeTab}
+                        agentCount={agentCount}
+                        agentsContent={<div>Agents content</div>}
+                        defaultTab={defaultTab}
                         deploymentsContent={<div>Deployments content</div>}
                         onTabChange={onTabChange}
                         project={{...project, ...projectOverrides}}
@@ -132,6 +139,22 @@ it('offers to expand a project without workflows that still has deployments', ()
     renderProjectListItem(undefined, {projectWorkflowIds: []});
 
     expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
+});
+
+it('offers to expand a project that only has agents', () => {
+    renderProjectListItem(undefined, {developmentDeploymentCount: 0, projectWorkflowIds: []}, {agentCount: 1});
+
+    expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
+});
+
+it('offers to expand an empty project in the agents view so an agent can be created', () => {
+    renderProjectListItem(undefined, {developmentDeploymentCount: 0, projectWorkflowIds: []}, {defaultTab: 'agents'});
+
+    expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Orders_container'));
+
+    expect(onTabChange).toHaveBeenCalledWith('agents');
 });
 
 it('collapses an open row when it is clicked', () => {
