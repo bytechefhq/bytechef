@@ -84,7 +84,8 @@ public class ActionDefinitionServiceTest {
 
         contextFactory = mock(ContextFactory.class);
 
-        actionDefinitionService = new ActionDefinitionServiceImpl(componentDefinitionRegistry, contextFactory);
+        actionDefinitionService =
+            new ActionDefinitionServiceImpl(componentDefinitionRegistry, contextFactory, List.of());
 
         actionContext = mock(ActionContext.class, withSettings().extraInterfaces(LogEntryBufferAware.class));
         actionDefinition = mock(com.bytechef.component.definition.ActionDefinition.class);

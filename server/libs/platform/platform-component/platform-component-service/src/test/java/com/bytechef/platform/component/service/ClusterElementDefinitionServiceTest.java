@@ -99,7 +99,7 @@ class ClusterElementDefinitionServiceTest {
     @BeforeEach
     void setUp() {
         clusterElementDefinitionService = new ClusterElementDefinitionServiceImpl(
-            componentDefinitionRegistry, contextFactory, mock());
+            componentDefinitionRegistry, contextFactory, List.of(), mock());
     }
 
     @Test
