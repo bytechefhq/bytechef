@@ -30,6 +30,7 @@ import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -44,7 +45,7 @@ class ActionDefinitionServicePolyglotPerformTest {
     private final ComponentDefinitionRegistry componentDefinitionRegistry = mock(ComponentDefinitionRegistry.class);
     private final ContextFactory contextFactory = mock(ContextFactory.class);
     private final ActionDefinitionServiceImpl actionDefinitionService = new ActionDefinitionServiceImpl(
-        componentDefinitionRegistry, contextFactory);
+        componentDefinitionRegistry, contextFactory, List.of());
 
     @Test
     void testExecutePerformForPolyglotForwardsExtensionsToMultipleConnectionsPerform() {
