@@ -178,6 +178,7 @@ class AuditDataContractTest {
         Map.entry("ProjectDeploymentPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ProjectDeploymentPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("ProjectTagFacadeImpl.updateProjectTags", TAGS),
+        Map.entry("ProjectWorkflowFacadeImpl.saveWorkflowTestConnection", WORKFLOW_INPUTS),
         Map.entry("TriggerSubscriptionFacadeImpl.deleteConnectedUserTriggerSubscriptions", RECORDED_BY_CALLER),
         Map.entry("TriggerSubscriptionFacadeImpl.disableConnectedUserTriggerSubscriptions", RECORDED_BY_CALLER),
         Map.entry("WorkspaceApiKeyFacadeImpl.create", DELEGATES),
