@@ -25,7 +25,6 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
-import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import java.lang.reflect.Field;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -50,7 +49,7 @@ final class McpServerSubAgentConfigurationTest {
     void testMcpServerBuildSubAgentChatClientIsBuilt() {
         assertThatNoException().isThrownBy(
             () -> configuration.mcpServerBuildSubAgentChatClient(
-                mock(ChatModel.class), mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class)));
+                mock(ChatModel.class), mock(McpProjectWorkflowFacade.class)));
     }
 
     @Test
@@ -58,7 +57,7 @@ final class McpServerSubAgentConfigurationTest {
         ChatClient fixedChatClient = mock(ChatClient.class);
 
         AgentToolChatClientFactory factory = configuration.mcpServerBuildSubAgentChatClientFactory(
-            fixedChatClient, mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class));
+            fixedChatClient, mock(McpProjectWorkflowFacade.class));
 
         assertThat(factory.get(null)).isSameAs(fixedChatClient);
     }
@@ -74,7 +73,7 @@ final class McpServerSubAgentConfigurationTest {
             .thenReturn(new ChatResponse(List.of(new Generation(new AssistantMessage("configured")))));
 
         AgentToolChatClientFactory factory = configuration.mcpServerBuildSubAgentChatClientFactory(
-            fixedChatClient, mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class));
+            fixedChatClient, mock(McpProjectWorkflowFacade.class));
 
         ChatClient chatClient = factory.get(candidateChatModel);
 

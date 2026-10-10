@@ -22,7 +22,6 @@ import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.HashMap;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -117,29 +116,8 @@ public class UpdateMcpProjectWorkflowParametersToolCallback implements ToolCallb
                 return ToolErrors.toolError(jsonMapper, "toolName must not be blank when supplied");
             }
 
-            McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowFacade.getMcpProjectWorkflow(
-                mcpProjectWorkflowId);
-
-            Map<String, Object> mergedParameters = new HashMap<>(mcpProjectWorkflow.getParameters());
-
-            if (toolName != null) {
-                mergedParameters.put(ToolConstants.TOOL_NAME, toolName);
-            }
-
-            String toolDescription = input.toolDescription();
-
-            if (toolDescription != null) {
-                mergedParameters.put(ToolConstants.TOOL_DESCRIPTION, toolDescription);
-            }
-
-            Map<String, Object> inputParameters = input.parameters();
-
-            if (inputParameters != null) {
-                mergedParameters.putAll(inputParameters);
-            }
-
             McpProjectWorkflow updatedMcpProjectWorkflow = mcpProjectWorkflowFacade.updateMcpProjectWorkflowParameters(
-                mcpProjectWorkflowId, mergedParameters);
+                mcpProjectWorkflowId, toolName, input.toolDescription(), input.parameters());
 
             Map<String, ?> updatedParameters = updatedMcpProjectWorkflow.getParameters();
 

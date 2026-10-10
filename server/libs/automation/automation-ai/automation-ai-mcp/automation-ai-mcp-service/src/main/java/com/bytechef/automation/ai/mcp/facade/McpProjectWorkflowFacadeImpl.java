@@ -21,6 +21,7 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.mcp.audit.McpProjectAuditEvents;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.dto.McpProjectWorkflowSummaryDTO;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.util.McpWorkflowUtils;
@@ -28,9 +29,16 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.commons.util.MapUtils;
+import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.component.constant.WorkflowConstants;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -107,36 +115,6 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_VIEW')")
-    @Transactional(readOnly = true)
-    public McpProjectWorkflow getMcpProjectWorkflow(long mcpProjectWorkflowId) {
-        return fetchMcpProjectWorkflow(mcpProjectWorkflowId);
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_VIEW')")
-    @Transactional(readOnly = true)
-    public Workflow getMcpProjectWorkflowWorkflow(long mcpProjectWorkflowId) {
-        McpProjectWorkflow mcpProjectWorkflow = fetchMcpProjectWorkflow(mcpProjectWorkflowId);
-
-        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowService
-            .getProjectDeploymentWorkflow(mcpProjectWorkflow.getProjectDeploymentWorkflowId());
-
-        return workflowService.getWorkflow(projectDeploymentWorkflow.getWorkflowId());
-    }
-
-    @Override
-    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
-    @Transactional(readOnly = true)
-    public List<McpProjectWorkflow> getMcpServerMcpProjectWorkflows(long mcpServerId) {
-        return mcpProjectService.getMcpServerMcpProjects(mcpServerId)
-            .stream()
-            .flatMap(mcpProject -> mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(mcpProject.getId())
-                .stream())
-            .toList();
-    }
-
-    @Override
     @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_VIEW')")
     @Transactional(readOnly = true)
     public List<ProjectWorkflow> getToolEligibleProjectVersionWorkflows(long projectId, int projectVersion) {
@@ -178,14 +156,6 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_EDIT')")
-    public McpProjectWorkflow updateMcpProjectWorkflowParameters(
-        long mcpProjectWorkflowId, Map<String, ?> parameters) {
-
-        return mcpProjectWorkflowService.updateParameters(mcpProjectWorkflowId, parameters);
-    }
-
-    @Override
     @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_EDIT') and " +
         "(#mcpProjectId == null or hasPermission(#mcpProjectId, 'McpProject', 'MCP_EDIT'))")
     public McpProjectWorkflow updateMcpProjectWorkflow(
@@ -204,14 +174,6 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
         validateProjectDeploymentWorkflow(targetMcpProjectId, targetProjectDeploymentWorkflowId);
 
         return mcpProjectWorkflowService.update(mcpProjectWorkflowId, mcpProjectId, projectDeploymentWorkflowId);
-    }
-
-    private McpProjectWorkflow fetchMcpProjectWorkflow(long mcpProjectWorkflowId) {
-        Optional<McpProjectWorkflow> mcpProjectWorkflowOptional = mcpProjectWorkflowService.fetchMcpProjectWorkflow(
-            mcpProjectWorkflowId);
-
-        return mcpProjectWorkflowOptional.orElseThrow(
-            () -> new IllegalArgumentException("McpProjectWorkflow not found with id: " + mcpProjectWorkflowId));
     }
 
     private void validateProjectDeploymentWorkflow(
@@ -243,5 +205,85 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
         if (!owned) {
             throw new IllegalArgumentException(INVALID_PROJECT_DEPLOYMENT_WORKFLOW);
         }
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
+    @Transactional(readOnly = true)
+    public List<McpProjectWorkflowSummaryDTO> getMcpServerMcpProjectWorkflows(long mcpServerId) {
+        List<McpProjectWorkflowSummaryDTO> mcpProjectWorkflowSummaryDTOs = new ArrayList<>();
+
+        for (McpProject mcpProject : mcpProjectService.getMcpServerMcpProjects(mcpServerId)) {
+            for (McpProjectWorkflow mcpProjectWorkflow : mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(
+                mcpProject.getId())) {
+
+                mcpProjectWorkflowSummaryDTOs.add(toMcpProjectWorkflowSummaryDTO(mcpProject, mcpProjectWorkflow));
+            }
+        }
+
+        return mcpProjectWorkflowSummaryDTOs;
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_EDIT')")
+    public McpProjectWorkflow updateMcpProjectWorkflowParameters(
+        long mcpProjectWorkflowId, @Nullable String toolName, @Nullable String toolDescription,
+        @Nullable Map<String, Object> parameters) {
+
+        McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowService.fetchMcpProjectWorkflow(mcpProjectWorkflowId)
+            .orElseThrow(
+                () -> new IllegalArgumentException("McpProjectWorkflow not found: " + mcpProjectWorkflowId));
+
+        Map<String, Object> mergedParameters = new HashMap<>(mcpProjectWorkflow.getParameters());
+
+        if (toolName != null) {
+            mergedParameters.put(ToolConstants.TOOL_NAME, toolName);
+        }
+
+        if (toolDescription != null) {
+            mergedParameters.put(ToolConstants.TOOL_DESCRIPTION, toolDescription);
+        }
+
+        if (parameters != null) {
+            mergedParameters.putAll(parameters);
+        }
+
+        return mcpProjectWorkflowService.updateParameters(mcpProjectWorkflowId, mergedParameters);
+    }
+
+    private McpProjectWorkflowSummaryDTO toMcpProjectWorkflowSummaryDTO(
+        McpProject mcpProject, McpProjectWorkflow mcpProjectWorkflow) {
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowService
+            .getProjectDeploymentWorkflow(mcpProjectWorkflow.getProjectDeploymentWorkflowId());
+
+        Workflow workflow = workflowService.getWorkflow(projectDeploymentWorkflow.getWorkflowId());
+
+        WorkflowTrigger callableTrigger = getMcpToolCallableTrigger(workflow);
+
+        String inputSchema = callableTrigger == null
+            ? null
+            : MapUtils.getString(callableTrigger.getParameters(), WorkflowConstants.INPUT_SCHEMA);
+
+        Map<String, ?> parameters = mcpProjectWorkflow.getParameters();
+
+        return new McpProjectWorkflowSummaryDTO(
+            mcpProject.getId(), mcpProjectWorkflow.getId(), workflow.getId(), workflow.getLabel(),
+            callableTrigger != null, MapUtils.getString(parameters, ToolConstants.TOOL_NAME),
+            MapUtils.getString(parameters, ToolConstants.TOOL_DESCRIPTION), parameters, inputSchema);
+    }
+
+    private static @Nullable WorkflowTrigger getMcpToolCallableTrigger(Workflow workflow) {
+        for (WorkflowTrigger workflowTrigger : WorkflowTrigger.ofEnabled(workflow)) {
+            WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
+
+            if (Objects.equals(workflowNodeType.name(), WorkflowConstants.WORKFLOW) &&
+                Objects.equals(workflowNodeType.operation(), WorkflowConstants.NEW_WORKFLOW_CALL)) {
+
+                return workflowTrigger;
+            }
+        }
+
+        return null;
     }
 }

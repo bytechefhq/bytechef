@@ -17,22 +17,8 @@
 package com.bytechef.automation.ai.mcp.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
-import com.bytechef.atlas.configuration.domain.Workflow;
-import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
-import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
-import com.bytechef.commons.util.MapUtils;
-import com.bytechef.platform.ai.tool.constant.ToolConstants;
-import com.bytechef.platform.component.constant.WorkflowConstants;
-import com.bytechef.platform.configuration.domain.WorkflowTrigger;
-import com.bytechef.platform.definition.WorkflowNodeType;
-import com.bytechef.platform.mcp.domain.McpServer;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -67,15 +53,11 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
         }""";
 
     private final McpProjectWorkflowFacade mcpProjectWorkflowFacade;
-    private final WorkspaceMcpServerFacade workspaceMcpServerFacade;
     private final JsonMapper jsonMapper = new JsonMapper();
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public ListMcpProjectWorkflowsToolCallback(
-        McpProjectWorkflowFacade mcpProjectWorkflowFacade, WorkspaceMcpServerFacade workspaceMcpServerFacade) {
-
+    public ListMcpProjectWorkflowsToolCallback(McpProjectWorkflowFacade mcpProjectWorkflowFacade) {
         this.mcpProjectWorkflowFacade = mcpProjectWorkflowFacade;
-        this.workspaceMcpServerFacade = workspaceMcpServerFacade;
     }
 
     @Override
@@ -103,29 +85,7 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
                 return ToolErrors.toolError(jsonMapper, "mcpServerId is required");
             }
 
-            AutomationToolInvocationContext context = AutomationToolInvocationContext.fromToolContext(toolContext);
-
-            Long workspaceId = context == null ? null : context.workspaceId();
-
-            if (workspaceId == null) {
-                return ToolErrors.toolError(
-                    jsonMapper, "Workspace context unavailable — open this chat from the AI Hub of a workspace.");
-            }
-
-            if (!isWorkspaceMcpServer(workspaceId, mcpServerId)) {
-                return ToolErrors.toolError(
-                    jsonMapper, "MCP server " + mcpServerId + " not found in the current workspace");
-            }
-
-            List<McpProjectWorkflowSummary> summaries = new ArrayList<>();
-
-            for (McpProjectWorkflow mcpProjectWorkflow : mcpProjectWorkflowFacade.getMcpServerMcpProjectWorkflows(
-                mcpServerId)) {
-
-                summaries.add(toSummary(mcpProjectWorkflow));
-            }
-
-            return jsonMapper.writeValueAsString(summaries);
+            return jsonMapper.writeValueAsString(mcpProjectWorkflowFacade.getMcpServerMcpProjectWorkflows(mcpServerId));
         } catch (JacksonException exception) {
             return ToolErrors.toolError(jsonMapper, "Invalid tool input: " + exception.getMessage());
         } catch (IllegalArgumentException exception) {
@@ -136,53 +96,6 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
         }
     }
 
-    private boolean isWorkspaceMcpServer(long workspaceId, long mcpServerId) {
-        List<McpServer> workspaceMcpServers = workspaceMcpServerFacade.getWorkspaceMcpServers(workspaceId);
-
-        return workspaceMcpServers.stream()
-            .anyMatch(mcpServer -> Objects.equals(mcpServer.getId(), mcpServerId));
-    }
-
-    private McpProjectWorkflowSummary toSummary(McpProjectWorkflow mcpProjectWorkflow) {
-        Workflow workflow = mcpProjectWorkflowFacade.getMcpProjectWorkflowWorkflow(mcpProjectWorkflow.getId());
-
-        WorkflowTrigger callableTrigger = getMcpToolCallableTrigger(workflow);
-
-        String inputSchema = callableTrigger == null
-            ? null
-            : MapUtils.getString(callableTrigger.getParameters(), WorkflowConstants.INPUT_SCHEMA);
-
-        Map<String, ?> parameters = mcpProjectWorkflow.getParameters();
-
-        return new McpProjectWorkflowSummary(
-            mcpProjectWorkflow.getMcpProjectId(), mcpProjectWorkflow.getId(), workflow.getId(), workflow.getLabel(),
-            callableTrigger != null, MapUtils.getString(parameters, ToolConstants.TOOL_NAME),
-            MapUtils.getString(parameters, ToolConstants.TOOL_DESCRIPTION), parameters, inputSchema);
-    }
-
-    private static @Nullable WorkflowTrigger getMcpToolCallableTrigger(Workflow workflow) {
-        for (WorkflowTrigger workflowTrigger : WorkflowTrigger.ofEnabled(workflow)) {
-            WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
-
-            if (Objects.equals(workflowNodeType.name(), WorkflowConstants.WORKFLOW) &&
-                Objects.equals(workflowNodeType.operation(), WorkflowConstants.NEW_WORKFLOW_CALL)) {
-
-                return workflowTrigger;
-            }
-        }
-
-        return null;
-    }
-
     public record ListMcpProjectWorkflowsInput(@Nullable Long mcpServerId) {
-    }
-
-    @SuppressFBWarnings({
-        "EI_EXPOSE_REP", "EI_EXPOSE_REP2"
-    })
-    public record McpProjectWorkflowSummary(
-        Long mcpProjectId, Long mcpProjectWorkflowId, String workflowId, @Nullable String workflowLabel,
-        boolean toolCallable, @Nullable String toolName, @Nullable String toolDescription,
-        Map<String, ?> parameters, @Nullable String inputSchema) {
     }
 }
