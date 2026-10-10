@@ -17,10 +17,8 @@
 package com.bytechef.automation.ai.mcp.tool.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,7 +29,6 @@ import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.platform.mcp.domain.McpServer;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -51,7 +48,6 @@ class McpServerMcpContributorConfigurationTest {
     class McpServerCrudContributorTest {
 
         private final McpProjectWorkflowFacade mcpProjectWorkflowFacade = mock(McpProjectWorkflowFacade.class);
-        private final WorkspaceMcpServerFacade workspaceMcpServerFacade = mock(WorkspaceMcpServerFacade.class);
 
         @Test
         void testListMcpProjectWorkflowsAcceptsWorkspaceId() {
@@ -62,24 +58,7 @@ class McpServerMcpContributorConfigurationTest {
         }
 
         @Test
-        void testListMcpProjectWorkflowsRejectsAnMcpServerOutsideTheResolvedWorkspace() {
-            McpServer workspaceMcpServer = mock(McpServer.class);
-
-            when(workspaceMcpServer.getId()).thenReturn(6L);
-            when(workspaceMcpServerFacade.getWorkspaceMcpServers(7L)).thenReturn(List.of(workspaceMcpServer));
-
-            String result = getListMcpProjectWorkflowsToolCallback().call("{\"mcpServerId\": 5, \"workspaceId\": 7}");
-
-            assertThat(result).contains("MCP server 5 not found in the current workspace");
-            verify(mcpProjectWorkflowFacade, never()).getMcpServerMcpProjectWorkflows(anyLong());
-        }
-
-        @Test
-        void testListMcpProjectWorkflowsListsAnMcpServerOfTheResolvedWorkspace() {
-            McpServer workspaceMcpServer = mock(McpServer.class);
-
-            when(workspaceMcpServer.getId()).thenReturn(5L);
-            when(workspaceMcpServerFacade.getWorkspaceMcpServers(7L)).thenReturn(List.of(workspaceMcpServer));
+        void testListMcpProjectWorkflowsListsThroughTheFacadeWithTheGivenWorkspace() {
             when(mcpProjectWorkflowFacade.getMcpServerMcpProjectWorkflows(5L)).thenReturn(List.of());
 
             String result = getListMcpProjectWorkflowsToolCallback().call("{\"mcpServerId\": 5, \"workspaceId\": 7}");
@@ -91,7 +70,7 @@ class McpServerMcpContributorConfigurationTest {
         @SuppressWarnings("unchecked")
         private ToolCallback getListMcpProjectWorkflowsToolCallback() {
             McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = new McpServerToolCallbacksFactory(
-                mock(McpProjectFacade.class), mcpProjectWorkflowFacade, workspaceMcpServerFacade);
+                mock(McpProjectFacade.class), mcpProjectWorkflowFacade, mock(WorkspaceMcpServerFacade.class));
 
             ObjectProvider<McpServerToolCallbacksFactory> provider = mock(ObjectProvider.class);
 

@@ -19,7 +19,6 @@ package com.bytechef.automation.ai.mcp.tool;
 import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
-import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -45,23 +44,22 @@ public class McpServerSubAgentConfiguration {
 
     @Bean
     @ConditionalOnBean({
-        McpProjectWorkflowFacade.class, WorkspaceMcpServerFacade.class
+        McpProjectWorkflowFacade.class
     })
     ChatClient mcpServerBuildSubAgentChatClient(
-        ChatModel chatModel, McpProjectWorkflowFacade mcpProjectWorkflowFacade,
-        WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+        ChatModel chatModel, McpProjectWorkflowFacade mcpProjectWorkflowFacade) {
 
         return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(readPrompt(promptResource))
             .defaultTools(
-                new ListMcpProjectWorkflowsToolCallback(mcpProjectWorkflowFacade, workspaceMcpServerFacade),
+                new ListMcpProjectWorkflowsToolCallback(mcpProjectWorkflowFacade),
                 new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowFacade))
             .build();
     }
 
     @Bean
     @ConditionalOnBean({
-        McpProjectWorkflowFacade.class, WorkspaceMcpServerFacade.class
+        McpProjectWorkflowFacade.class
     })
     AgentToolChatClientFactory mcpServerBuildSubAgentChatClientFactory(
         @Qualifier("mcpServerBuildSubAgentChatClient") ChatClient mcpServerBuildSubAgentChatClient) {
@@ -70,9 +68,7 @@ public class McpServerSubAgentConfiguration {
     }
 
     private String readPrompt(Resource resource) {
-        try {
-            InputStream inputStream = resource.getInputStream();
-
+        try (InputStream inputStream = resource.getInputStream()) {
             return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException exception) {
             throw new IllegalStateException(

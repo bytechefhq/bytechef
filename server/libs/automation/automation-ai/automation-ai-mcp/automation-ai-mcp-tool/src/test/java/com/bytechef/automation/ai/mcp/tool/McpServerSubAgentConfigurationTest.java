@@ -22,7 +22,6 @@ import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
-import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
@@ -41,7 +40,7 @@ final class McpServerSubAgentConfigurationTest {
     void testMcpServerBuildSubAgentChatClientIsBuilt() {
         assertThatNoException().isThrownBy(
             () -> configuration.mcpServerBuildSubAgentChatClient(
-                mock(ChatModel.class), mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class)));
+                mock(ChatModel.class), mock(McpProjectWorkflowFacade.class)));
     }
 
     @Test

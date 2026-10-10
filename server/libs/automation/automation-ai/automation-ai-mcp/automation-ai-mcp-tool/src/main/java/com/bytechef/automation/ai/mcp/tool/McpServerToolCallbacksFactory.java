@@ -47,7 +47,7 @@ public class McpServerToolCallbacksFactory {
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
         toolCallbacks.add(new ListMcpServersToolCallback(workspaceMcpServerFacade));
-        toolCallbacks.add(new ListMcpProjectWorkflowsToolCallback(mcpProjectWorkflowFacade, workspaceMcpServerFacade));
+        toolCallbacks.add(new ListMcpProjectWorkflowsToolCallback(mcpProjectWorkflowFacade));
 
         return toolCallbacks;
     }
