@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.tool.ClusterElementTools;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
+import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
@@ -45,7 +46,8 @@ class ProjectMcpContributorConfigurationTest {
     void testContributesTheToolsOfEveryPresentToolBean() {
         List<String> toolNames = getToolNames(createContributor(true));
 
-        assertThat(toolNames).contains("listProjects", "getWorkflow", "getComponent", "listTaskDispatchers");
+        assertThat(toolNames).contains("listProjects", "getWorkflow", "getComponent", "listTaskDispatchers",
+            "listWorkspaces");
     }
 
     @Test
@@ -64,6 +66,7 @@ class ProjectMcpContributorConfigurationTest {
             beanFactory.registerSingleton("taskDispatcherTools", mock(TaskDispatcherTools.class));
             beanFactory.registerSingleton("scriptTools", mock(ScriptTools.class));
             beanFactory.registerSingleton("clusterElementTools", mock(ClusterElementTools.class));
+            beanFactory.registerSingleton("workspaceTools", mock(WorkspaceTools.class));
         }
 
         return configuration.projectMcpContributor(
@@ -73,7 +76,8 @@ class ProjectMcpContributorConfigurationTest {
             beanFactory.getBeanProvider(TaskTools.class),
             beanFactory.getBeanProvider(TaskDispatcherTools.class),
             beanFactory.getBeanProvider(ScriptTools.class),
-            beanFactory.getBeanProvider(ClusterElementTools.class));
+            beanFactory.getBeanProvider(ClusterElementTools.class),
+            beanFactory.getBeanProvider(WorkspaceTools.class));
     }
 
     private static List<String> getToolNames(McpServerToolCallbackContributor contributor) {

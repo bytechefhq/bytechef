@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
@@ -28,17 +29,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class AutomationWorkspaceScopedToolCallbackFactory implements WorkspaceScopedToolCallbackFactory {
 
-    private final ObjectProvider<WorkspaceScopeResolver> workspaceScopeResolverProvider;
+    private final ObjectProvider<WorkspaceFacade> workspaceFacadeProvider;
 
     @SuppressFBWarnings("EI")
-    public AutomationWorkspaceScopedToolCallbackFactory(
-        ObjectProvider<WorkspaceScopeResolver> workspaceScopeResolverProvider) {
-
-        this.workspaceScopeResolverProvider = workspaceScopeResolverProvider;
+    public AutomationWorkspaceScopedToolCallbackFactory(ObjectProvider<WorkspaceFacade> workspaceFacadeProvider) {
+        this.workspaceFacadeProvider = workspaceFacadeProvider;
     }
 
     @Override
     public ToolCallback create(ToolCallback delegate) {
-        return new WorkspaceScopedSubAgentToolCallback(delegate, workspaceScopeResolverProvider.getObject());
+        return new WorkspaceScopedSubAgentToolCallback(delegate, workspaceFacadeProvider.getObject());
     }
 }
