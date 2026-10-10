@@ -67,19 +67,11 @@ public class ManagementMcpServerConfiguration {
             listMcpProjectWorkflows(mcpServerId) shows each attached workflow's current mapping state. \
             configureMcpServer never creates the server, attaches workflows to it, or enables it — those are \
             the flat tools above.
-            listMcpServers, createMcpServer and listMcpProjectWorkflows additionally accept an optional \
-            workspaceId (and environment) since MCP servers are workspace-scoped: omit it when the account \
-            has exactly one \
-            workspace, otherwise retry with an explicit workspaceId from the workspace_required error's \
-            'workspaces' field.
-            The project, workflow and script tools (listProjects, searchProjects, getProject, createProject, \
-            listWorkflows, searchWorkflows, getWorkflow, createProjectWorkflow, updateWorkflow, \
-            updateScriptComponentCode, updateWorkflowRootProperties, updateClusterElementTask and the rest) \
-            likewise act within a single workspace and accept an \
-            optional workspaceId: they only list projects and workflows of that workspace and reject a project \
-            or workflow id that belongs to another one.
-            Most tools require workspace context: if a tool returns a workspace_required error, retry with one \
-            of the workspaceId values listed in its 'workspaces' field.""";
+            Tools that work within a workspace (listProjects, searchProjects, createProject, \
+            searchWorkflows without a projectId, and the MCP server, deployment and knowledge-base tools) take \
+            a workspaceId, and several also take an environment (DEVELOPMENT, STAGING or PRODUCTION, default \
+            DEVELOPMENT). Call listWorkspaces first to find the workspace id. Tools that take a project or \
+            workflow id act on that object directly.""";
 
     private final List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors;
 

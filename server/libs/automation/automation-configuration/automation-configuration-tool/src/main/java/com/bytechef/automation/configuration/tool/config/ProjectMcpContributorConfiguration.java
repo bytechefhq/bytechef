@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.tool.ClusterElementTools;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
+import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
@@ -47,7 +48,8 @@ public class ProjectMcpContributorConfiguration {
         ObjectProvider<ComponentTools> componentToolsProvider, ObjectProvider<TaskTools> taskToolsProvider,
         ObjectProvider<TaskDispatcherTools> taskDispatcherToolsProvider,
         ObjectProvider<ScriptTools> scriptToolsProvider,
-        ObjectProvider<ClusterElementTools> clusterElementToolsProvider) {
+        ObjectProvider<ClusterElementTools> clusterElementToolsProvider,
+        ObjectProvider<WorkspaceTools> workspaceToolsProvider) {
 
         return () -> {
             List<Object> tools = new ArrayList<>();
@@ -59,6 +61,7 @@ public class ProjectMcpContributorConfiguration {
             taskDispatcherToolsProvider.ifAvailable(tools::add);
             scriptToolsProvider.ifAvailable(tools::add);
             clusterElementToolsProvider.ifAvailable(tools::add);
+            workspaceToolsProvider.ifAvailable(tools::add);
 
             if (tools.isEmpty()) {
                 return List.of();

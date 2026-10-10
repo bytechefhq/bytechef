@@ -20,8 +20,8 @@ import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
-import com.bytechef.automation.ai.tool.WorkspaceScopeResolver;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.platform.ai.skill.tool.SkillsTools;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,8 +39,8 @@ public class CopilotAgentMcpContributorConfiguration {
 
     @Bean
     McpServerToolCallbackContributor copilotAgentToolCallbackContributor(
-        ObjectProvider<SkillsTools> skillsToolsProvider,
-        AgentToolCatalog agentToolCatalog, WorkspaceScopeResolver workspaceScopeResolver) {
+        ObjectProvider<SkillsTools> skillsToolsProvider, AgentToolCatalog agentToolCatalog,
+        WorkspaceFacade workspaceFacade) {
 
         return () -> {
             List<ToolCallback> toolCallbacks = new ArrayList<>();
@@ -51,8 +51,8 @@ public class CopilotAgentMcpContributorConfiguration {
             toolCallbacks.addAll(
                 agentToolCatalog.getByScope(
                     AgentToolScope.MANAGEMENT_MCP, AgentToolVariant.BUILD, (chatClient, definition) -> chatClient,
-                    (toolCallback, definition) -> new WorkspaceScopedSubAgentToolCallback(
-                        toolCallback, workspaceScopeResolver)));
+                    (toolCallback, definition) -> new WorkspaceScopedSubAgentToolCallback(toolCallback,
+                        workspaceFacade)));
 
             return toolCallbacks;
         };
