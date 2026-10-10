@@ -82,6 +82,7 @@ class AuditDataContractTest {
     private static final String CHUNK_DATA = "knowledge base chunks are document data and are not recorded";
     private static final String DEFINITION_EDIT = "workflow definition edit";
     private static final String DELEGATES = "delegates to an audited method";
+    private static final String OUTPUT_PREVIEW = "computes a task output without saving it";
     private static final String TAGS = "tag assignment";
     private static final String PROMOTION_PREVIEW = "read-only promotion preview";
     private static final String RECORDED_BY_CALLER = "called only from audited methods";
@@ -179,6 +180,7 @@ class AuditDataContractTest {
         Map.entry("ProjectDeploymentPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("ProjectTagFacadeImpl.updateProjectTags", TAGS),
         Map.entry("ProjectWorkflowFacadeImpl.saveWorkflowTestConnection", WORKFLOW_INPUTS),
+        Map.entry("TaskDispatcherDefinitionFacadeImpl.executeOutput", OUTPUT_PREVIEW),
         Map.entry("TriggerSubscriptionFacadeImpl.deleteConnectedUserTriggerSubscriptions", RECORDED_BY_CALLER),
         Map.entry("TriggerSubscriptionFacadeImpl.disableConnectedUserTriggerSubscriptions", RECORDED_BY_CALLER),
         Map.entry("WorkspaceApiKeyFacadeImpl.create", DELEGATES),

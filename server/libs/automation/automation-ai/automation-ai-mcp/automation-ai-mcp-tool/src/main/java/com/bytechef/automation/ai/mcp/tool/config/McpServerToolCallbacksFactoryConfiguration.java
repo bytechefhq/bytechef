@@ -38,7 +38,6 @@ public class McpServerToolCallbacksFactoryConfiguration {
         McpProjectFacade mcpProjectFacade, McpProjectWorkflowFacade mcpProjectWorkflowFacade,
         WorkspaceMcpServerFacade workspaceMcpServerFacade) {
 
-        return new McpServerToolCallbacksFactory(
-            mcpProjectFacade, mcpProjectWorkflowFacade, workspaceMcpServerFacade);
+        return new McpServerToolCallbacksFactory(mcpProjectFacade, mcpProjectWorkflowFacade, workspaceMcpServerFacade);
     }
 }
