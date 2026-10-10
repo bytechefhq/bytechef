@@ -22,7 +22,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.tool.context.AgentToolInvocationContext;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -116,6 +116,64 @@ class ListConnectionsForComponentToolCallbackTest {
         assertThat(node.get("connections")
             .get(0)
             .has("active")).isFalse();
+    }
+
+    @Test
+    void testCanonicalizesComponentNameCasingBeforeListingConnections() throws Exception {
+        ComponentDefinitionService componentDefinitionService = mock(ComponentDefinitionService.class);
+        ConnectionDefinitionService connectionDefinitionService = mock(ConnectionDefinitionService.class);
+        WorkspaceConnectionFacade workspaceConnectionFacade = mock(WorkspaceConnectionFacade.class);
+        UserService userService = mock(UserService.class);
+
+        ComponentDefinition openAi = mock(ComponentDefinition.class);
+
+        when(openAi.getName()).thenReturn("openAi");
+        when(componentDefinitionService.fetchComponentDefinition("openai", null)).thenReturn(Optional.of(openAi));
+        when(connectionDefinitionService.getConnectionDefinition("openAi", 1)).thenReturn(buildConnectionDefinition(1));
+
+        User user = mock(User.class);
+
+        when(user.getLogin()).thenReturn("user@localhost.com");
+        when(user.getAuthorityIds()).thenReturn(List.of());
+        when(userService.fetchUser(10L)).thenReturn(Optional.of(user));
+
+        ConnectionDTO connectionDTO = ConnectionDTO.builder()
+            .id(1051L)
+            .name("OpenAI")
+            .componentName("openAi")
+            .connectionVersion(1)
+            .environmentId(0)
+            .active(true)
+            .build();
+
+        when(workspaceConnectionFacade.getConnections(eq(1L), eq("openAi"), eq(1), eq(0L), eq(null)))
+            .thenReturn(List.of(connectionDTO));
+
+        PropertyOptionsResolver resolver =
+            new PropertyOptionsResolver(new SecurityContextRehydrator(userService, mock(AuthorityService.class)));
+
+        ListConnectionsForComponentToolCallback callback = new ListConnectionsForComponentToolCallback(
+            componentDefinitionService, connectionDefinitionService, mock(ToolStateVisibilityMetrics.class),
+            List.of(new WorkspaceCopilotConnectionLister(workspaceConnectionFacade, resolver)));
+
+        ToolContext toolContext = new ToolContext(
+            new AgentToolInvocationContext(1L, 10L, 0L, "thread-1", null).toToolContext());
+
+        String result = callback.call("{\"componentName\":\"openai\"}", toolContext);
+
+        JsonNode node = jsonMapper.readTree(result);
+
+        assertThat(node.has("error")).isFalse();
+        assertThat(node.get("componentName")
+            .asText()).isEqualTo("openAi");
+        assertThat(node.get("resolvedFromComponentName")
+            .asText()).isEqualTo("openai");
+        assertThat(node.get("connections")
+            .size()).isEqualTo(1);
+        assertThat(node.get("connections")
+            .get(0)
+            .get("id")
+            .asLong()).isEqualTo(1051L);
     }
 
     @Test

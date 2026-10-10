@@ -17,11 +17,11 @@
 package com.bytechef.ai.copilot.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister;
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister.CopilotConnection;
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister.CopilotConnectionRequest;
-import com.bytechef.ai.copilot.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.copilot.tool.util.ComponentSlugUtils;
+import com.bytechef.ai.tool.connection.AgentConnectionLister;
+import com.bytechef.ai.tool.connection.AgentConnectionLister.CopilotConnection;
+import com.bytechef.ai.tool.connection.AgentConnectionLister.CopilotConnectionRequest;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -44,13 +44,6 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 import tools.jackson.core.JacksonException;
 
 /**
- * Spring AI {@link ToolCallback} that lists existing connections for a given component. The tool builds a
- * {@link CopilotConnectionRequest} from its invocation context and dispatches to the first
- * {@link CopilotConnectionLister} that supports it: the workspace path (in-editor copilot / AI Hub) lists the
- * workspace's connections scoped to the current environment; the embedded workflow chat has no workspace and lists the
- * connected user's connections instead. Used by the LLM before {@code createConnection} so it can offer the user an
- * existing connection instead of forcing them through the create dialog when one is already there.
- *
  * @author Ivica Cardic
  */
 public class ListConnectionsForComponentToolCallback implements ToolCallback {
@@ -79,12 +72,12 @@ public class ListConnectionsForComponentToolCallback implements ToolCallback {
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionDefinitionService connectionDefinitionService;
     private final ToolStateVisibilityMetrics metrics;
-    private final List<CopilotConnectionLister> connectionListers;
+    private final List<AgentConnectionLister> connectionListers;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public ListConnectionsForComponentToolCallback(
         ComponentDefinitionService componentDefinitionService, ConnectionDefinitionService connectionDefinitionService,
-        ToolStateVisibilityMetrics metrics, List<CopilotConnectionLister> connectionListers) {
+        ToolStateVisibilityMetrics metrics, List<AgentConnectionLister> connectionListers) {
 
         this.componentDefinitionService = componentDefinitionService;
         this.connectionDefinitionService = connectionDefinitionService;
@@ -144,6 +137,16 @@ public class ListConnectionsForComponentToolCallback implements ToolCallback {
 
                 resolvedFromComponentName = componentName;
                 componentName = resolvedComponentName;
+            } else {
+                String canonicalComponentName = componentDefinitionOptional.get()
+                    .getName();
+
+                if (canonicalComponentName != null && !canonicalComponentName.isBlank()
+                    && !canonicalComponentName.equals(componentName)) {
+
+                    resolvedFromComponentName = componentName;
+                    componentName = canonicalComponentName;
+                }
             }
 
             if (!AllowedComponentNamesUtils.isAllowed(componentName, toolContext)) {
@@ -245,7 +248,7 @@ public class ListConnectionsForComponentToolCallback implements ToolCallback {
 
         CopilotConnectionRequest request = invocationContext.toConnectionRequest(componentName, connectionVersion);
 
-        return CopilotConnectionLister.findSupporting(connectionListers, request)
+        return AgentConnectionLister.findSupporting(connectionListers, request)
             .map(connectionLister -> connectionLister.listConnections(request))
             .orElse(null);
     }
