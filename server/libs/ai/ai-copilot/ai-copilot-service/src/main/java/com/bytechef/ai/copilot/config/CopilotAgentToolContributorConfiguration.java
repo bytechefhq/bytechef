@@ -26,6 +26,7 @@ import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.copilot.tool.catalog.SimpleAgentToolDefinition;
+import com.bytechef.ai.copilot.tool.catalog.SubAgentChatModelResolver;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -45,27 +46,36 @@ class CopilotAgentToolContributorConfiguration {
         @Qualifier("clusterElementBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> clusterElementBuildFactoryProvider,
         @Qualifier("codeEditorBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> codeEditorBuildFactoryProvider,
         @Qualifier("skillsBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> skillsBuildFactoryProvider,
-        @Qualifier("workflowExecutionBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider) {
+        @Qualifier("workflowExecutionBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider,
+        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
+
+        SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
-                "buildWorkflow", variant -> workflowEditorBuildFactoryProvider.getIfAvailable(),
-                ProjectWorkflowAgentToolCallback::new),
+                "buildWorkflow",
+                variant -> workflowEditorBuildFactoryProvider.getIfAvailable(),
+                chatClientFactory -> new ProjectWorkflowAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "importWorkflow", variant -> converterBuildFactoryProvider.getIfAvailable(),
-                ConverterAgentToolCallback::new),
+                "importWorkflow",
+                variant -> converterBuildFactoryProvider.getIfAvailable(),
+                chatClientFactory -> new ConverterAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "configureClusterElement", variant -> clusterElementBuildFactoryProvider.getIfAvailable(),
-                ClusterElementAgentToolCallback::new),
+                "configureClusterElement",
+                variant -> clusterElementBuildFactoryProvider.getIfAvailable(),
+                chatClientFactory -> new ClusterElementAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "writeScript", variant -> codeEditorBuildFactoryProvider.getIfAvailable(),
-                CodeEditorAgentToolCallback::new),
+                "writeScript",
+                variant -> codeEditorBuildFactoryProvider.getIfAvailable(),
+                chatClientFactory -> new CodeEditorAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "authorSkill", variant -> skillsBuildFactoryProvider.getIfAvailable(),
-                SkillsAgentToolCallback::new),
+                "authorSkill",
+                variant -> skillsBuildFactoryProvider.getIfAvailable(),
+                chatClientFactory -> new SkillsAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "debugWorkflowExecution", variant -> workflowExecutionBuildFactoryProvider.getIfAvailable(),
-                WorkflowExecutionAgentToolCallback::new));
+                "debugWorkflowExecution",
+                variant -> workflowExecutionBuildFactoryProvider.getIfAvailable(),
+                chatClientFactory -> new WorkflowExecutionAgentToolCallback(chatClientFactory, chatModelResolver)));
 
         return () -> definitions;
     }

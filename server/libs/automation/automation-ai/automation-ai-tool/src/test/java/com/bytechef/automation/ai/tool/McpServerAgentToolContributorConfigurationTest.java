@@ -60,7 +60,8 @@ final class McpServerAgentToolContributorConfigurationTest {
 
     @Test
     void testChatClientFactoryIsNullForBuildWhenProviderHasNoBean() {
-        AgentToolContributor contributor = configuration.mcpServerAgentToolContributor(emptyProvider());
+        AgentToolContributor contributor = configuration.mcpServerAgentToolContributor(
+            emptyProvider(), emptyProvider());
 
         List<AgentToolDefinition> definitions = contributor.getAgentToolDefinitions();
 
@@ -75,7 +76,7 @@ final class McpServerAgentToolContributorConfigurationTest {
 
         AgentToolDefinition definition = definitions.get(0);
 
-        ToolCallback toolCallback = definition.create(() -> mock(ChatClient.class));
+        ToolCallback toolCallback = definition.create(chatModel -> mock(ChatClient.class));
 
         assertThat(toolCallback.getToolDefinition()
             .name()).isEqualTo("configureMcpServer");
@@ -83,7 +84,7 @@ final class McpServerAgentToolContributorConfigurationTest {
 
     private List<AgentToolDefinition> definitionsWithProviderPresent() {
         AgentToolContributor contributor = configuration.mcpServerAgentToolContributor(
-            present(mock(AgentToolChatClientFactory.class)));
+            present(mock(AgentToolChatClientFactory.class)), emptyProvider());
 
         return contributor.getAgentToolDefinitions();
     }

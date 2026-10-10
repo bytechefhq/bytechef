@@ -21,6 +21,7 @@ import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.copilot.tool.catalog.SimpleAgentToolDefinition;
+import com.bytechef.ai.copilot.tool.catalog.SubAgentChatModelResolver;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -35,12 +36,16 @@ class McpServerAgentToolContributorConfiguration {
 
     @Bean
     AgentToolContributor mcpServerAgentToolContributor(
-        @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> mcpServerBuildFactoryProvider) {
+        @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> mcpServerBuildFactoryProvider,
+        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
+
+        SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
-                "configureMcpServer", variant -> mcpServerBuildFactoryProvider.getIfAvailable(),
-                ConfigureMcpServerToolCallback::new));
+                "configureMcpServer",
+                variant -> mcpServerBuildFactoryProvider.getIfAvailable(),
+                chatClientFactory -> new ConfigureMcpServerToolCallback(chatClientFactory, chatModelResolver)));
 
         return () -> definitions;
     }

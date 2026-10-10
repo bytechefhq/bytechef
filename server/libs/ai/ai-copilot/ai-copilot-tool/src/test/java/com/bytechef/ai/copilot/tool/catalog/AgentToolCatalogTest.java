@@ -121,7 +121,7 @@ class AgentToolCatalogTest {
     @Test
     void testBuildToolCallbackDoesNotResolveTheRawChatClientFactoryEagerly() {
         AtomicInteger rawFactoryResolutionCount = new AtomicInteger();
-        AgentToolChatClientFactory rawChatClientFactory = () -> {
+        AgentToolChatClientFactory rawChatClientFactory = chatModel -> {
             rawFactoryResolutionCount.incrementAndGet();
 
             return mock(ChatClient.class);
@@ -146,7 +146,7 @@ class AgentToolCatalogTest {
 
     private static FakeAgentToolDefinition buildDefinition(String name, ChatClient chatClient) {
         return new FakeAgentToolDefinition(
-            name, Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) () -> chatClient));
+            name, Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient));
     }
 
     private static BiFunction<ChatClient, AgentToolDefinition, ChatClient> identityChatClientDecorator() {
@@ -197,7 +197,7 @@ class AgentToolCatalogTest {
 
         @Override
         public ToolCallback create(AgentToolChatClientFactory chatClientFactory) {
-            capturedChatClient = chatClientFactory.get();
+            capturedChatClient = chatClientFactory.get(null);
 
             return toolCallback;
         }
