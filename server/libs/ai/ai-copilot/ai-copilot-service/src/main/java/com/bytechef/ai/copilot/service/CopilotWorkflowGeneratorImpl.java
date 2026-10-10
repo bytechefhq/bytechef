@@ -60,6 +60,7 @@ public class CopilotWorkflowGeneratorImpl implements CopilotWorkflowGenerator {
     private static final Logger log = LoggerFactory.getLogger(CopilotWorkflowGeneratorImpl.class);
 
     private static final long DEFAULT_TIMEOUT_MINUTES = 10;
+    private static final String WORKFLOW_EDITOR_AGENT_NAME = "WORKFLOW_EDITOR";
 
     private final Map<String, LocalAgent> localAgentMap;
 
@@ -74,7 +75,7 @@ public class CopilotWorkflowGeneratorImpl implements CopilotWorkflowGenerator {
         String workflowId, long projectId, long environmentId, String prompt, @Nullable String systemPrompt,
         Set<String> allowedComponentNames) {
 
-        String agentId = (Source.WORKFLOW_EDITOR.name() + "_" + Mode.BUILD.name()).toLowerCase();
+        String agentId = Source.agentId(WORKFLOW_EDITOR_AGENT_NAME, Mode.BUILD);
 
         LocalAgent localAgent = localAgentMap.get(agentId);
 

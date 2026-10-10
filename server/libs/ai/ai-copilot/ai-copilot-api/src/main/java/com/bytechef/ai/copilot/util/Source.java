@@ -16,10 +16,56 @@
 
 package com.bytechef.ai.copilot.util;
 
+import java.util.Locale;
+import org.jspecify.annotations.Nullable;
+
 /**
  * @author Ivica Cardic
  */
-public enum Source {
+public interface Source {
 
-    WORKFLOW_EDITOR, CODE_EDITOR, CONVERTER, CLUSTER_ELEMENT, SKILLS, MCP_SERVER
+    String name();
+
+    default WorkflowOwner workflowOwner() {
+        return WorkflowOwner.DEFAULT;
+    }
+
+    default boolean isBuildOnly() {
+        return false;
+    }
+
+    default String id() {
+        return idOf(name());
+    }
+
+    default String agentId(Mode mode) {
+        return agentId(name(), resolveMode(mode));
+    }
+
+    default Mode resolveMode(@Nullable Mode requestedMode) {
+        if (isBuildOnly()) {
+            return Mode.BUILD;
+        }
+
+        if (requestedMode == null) {
+            throw new IllegalArgumentException("Source " + name() + " requires a mode");
+        }
+
+        return requestedMode;
+    }
+
+    static String agentId(String agentName, Mode mode) {
+        String agentId = agentName + "_" + mode.name();
+
+        return agentId.toLowerCase(Locale.ROOT);
+    }
+
+    static String idOf(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    record WorkflowOwner(String name) {
+
+        public static final WorkflowOwner DEFAULT = new WorkflowOwner("DEFAULT");
+    }
 }
