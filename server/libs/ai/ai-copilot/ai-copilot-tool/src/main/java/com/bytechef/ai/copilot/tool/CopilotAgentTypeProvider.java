@@ -18,19 +18,26 @@ package com.bytechef.ai.copilot.tool;
 
 import com.bytechef.ai.agent.tool.AgentType;
 import com.bytechef.ai.agent.tool.AgentTypeProvider;
+import com.bytechef.ai.copilot.util.Source;
+import com.bytechef.ai.copilot.util.SourceProvider;
 import com.google.auto.service.AutoService;
 import java.util.Set;
 
 /**
- * Contributes the copilot {@link CopilotAgentType} values to the {@code AgentTypeRegistry}.
- *
  * @author Ivica Cardic
  */
-@AutoService(AgentTypeProvider.class)
-public class CopilotAgentTypeProvider implements AgentTypeProvider {
+@AutoService({
+    AgentTypeProvider.class, SourceProvider.class
+})
+public class CopilotAgentTypeProvider implements AgentTypeProvider, SourceProvider {
 
     @Override
     public Set<AgentType> agentTypes() {
         return Set.of(CopilotAgentType.values());
+    }
+
+    @Override
+    public Set<Source> sources() {
+        return Set.of(CopilotSource.values());
     }
 }

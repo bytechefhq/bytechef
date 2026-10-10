@@ -17,38 +17,39 @@
 package com.bytechef.ai.copilot.tool;
 
 import com.bytechef.ai.agent.tool.AgentType;
+import com.bytechef.ai.copilot.util.Mode;
 
 /**
- * The copilot-owned agent types: the workflow-editor, code-editor and cluster-element chat flows (each with its
- * ASK/BUILD variants and a coarse fallback), plus the copilot subagents invoked as tools.
- *
  * @author Ivica Cardic
  */
 public enum CopilotAgentType implements AgentType {
 
-    WORKFLOW_EDITOR_ASK("workflow_editor_ask", false),
-    WORKFLOW_EDITOR_BUILD("workflow_editor_build", false),
-    WORKFLOW_EDITOR("workflow_editor", true),
-    CODE_EDITOR_ASK("code_editor_ask", false),
-    CODE_EDITOR_BUILD("code_editor_build", false),
-    CODE_EDITOR("code_editor", true),
-    CLUSTER_ELEMENT_ASK("cluster_element_ask", false),
-    CLUSTER_ELEMENT_BUILD("cluster_element_build", false),
-    CLUSTER_ELEMENT("cluster_element", true),
-    SKILLS("skills", false),
-    CONFIGURE_CLUSTER_ELEMENT("configureClusterElement", false),
-    WRITE_SCRIPT("writeScript", false),
-    BUILD_WORKFLOW("buildWorkflow", false),
-    IMPORT_WORKFLOW("importWorkflow", false),
-    DEBUG_WORKFLOW_EXECUTION("debugWorkflowExecution", false),
-    CONFIGURE_MCP_SERVER("configureMcpServer", false);
+    WORKFLOW_EDITOR_ASK(CopilotSource.WORKFLOW_EDITOR, Mode.ASK),
+    WORKFLOW_EDITOR_BUILD(CopilotSource.WORKFLOW_EDITOR, Mode.BUILD),
+    SCRIPT_CODE_EDITOR_ASK(CopilotSource.SCRIPT_CODE_EDITOR, Mode.ASK),
+    SCRIPT_CODE_EDITOR_BUILD(CopilotSource.SCRIPT_CODE_EDITOR, Mode.BUILD),
+    CLUSTER_ELEMENT_ASK(CopilotSource.CLUSTER_ELEMENT, Mode.ASK),
+    CLUSTER_ELEMENT_BUILD(CopilotSource.CLUSTER_ELEMENT, Mode.BUILD),
+    CONVERTER_BUILD(CopilotSource.CONVERTER, Mode.BUILD),
+    SKILLS_ASK(CopilotSource.SKILLS, Mode.ASK),
+    SKILLS_BUILD(CopilotSource.SKILLS, Mode.BUILD),
+    MCP_SERVER_BUILD(CopilotSource.MCP_SERVER, Mode.BUILD),
+    SKILLS("skills"),
+    CONFIGURE_CLUSTER_ELEMENT("configureClusterElement"),
+    WRITE_SCRIPT("writeScript"),
+    BUILD_WORKFLOW("buildWorkflow"),
+    IMPORT_WORKFLOW("importWorkflow"),
+    DEBUG_WORKFLOW_EXECUTION("debugWorkflowExecution"),
+    CONFIGURE_MCP_SERVER("configureMcpServer");
 
     private final String key;
-    private final boolean fallback;
 
-    CopilotAgentType(String key, boolean fallback) {
+    CopilotAgentType(CopilotSource source, Mode mode) {
+        this(source.agentId(mode));
+    }
+
+    CopilotAgentType(String key) {
         this.key = key;
-        this.fallback = fallback;
     }
 
     @Override
@@ -58,6 +59,6 @@ public enum CopilotAgentType implements AgentType {
 
     @Override
     public boolean isFallback() {
-        return fallback;
+        return false;
     }
 }

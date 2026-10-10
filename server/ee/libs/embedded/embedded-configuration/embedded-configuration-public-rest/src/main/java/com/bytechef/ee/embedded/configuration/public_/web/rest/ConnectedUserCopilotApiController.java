@@ -11,6 +11,7 @@ import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.agui.server.spring.AgUiService;
+import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.copilot.util.Source;
@@ -59,6 +60,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @ConditionalOnProperty(prefix = "bytechef.ai.copilot", name = "enabled", havingValue = "true")
 public class ConnectedUserCopilotApiController {
 
+    private static final String WORKFLOW_EDITOR_AGENT_NAME = "WORKFLOW_EDITOR";
+
     private final AgUiService agUiService;
     private final ConnectedUserProjectFacade connectedUserProjectFacade;
     private final EnvironmentService environmentService;
@@ -104,7 +107,7 @@ public class ConnectedUserCopilotApiController {
         stateMap.put(
             CopilotConstants.STATE_CONVERSATION_SCOPE,
             String.join(":", "embedded", TenantContext.getCurrentTenantId(), externalUserId, workflowUuid));
-        stateMap.put(CopilotConstants.STATE_ENVIRONMENT_ID, (long) environment.ordinal());
+        stateMap.put(AgentStateConstants.STATE_ENVIRONMENT_ID, (long) environment.ordinal());
         stateMap.put(CopilotConstants.STATE_SCOPED_PROJECT_ID, context.projectId());
 
         Authentication authentication = SecurityContextHolder.getContext()
@@ -124,7 +127,7 @@ public class ConnectedUserCopilotApiController {
             stateMap.put(TaskTools.TOOL_CONTEXT_ALLOWED_COMPONENT_NAMES_KEY, allowedComponentNames);
         }
 
-        String agentId = (Source.WORKFLOW_EDITOR.name() + "_" + Mode.BUILD.name()).toLowerCase();
+        String agentId = Source.agentId(WORKFLOW_EDITOR_AGENT_NAME, Mode.BUILD);
 
         LocalAgent localAgent = localAgentMap.get(agentId);
 
