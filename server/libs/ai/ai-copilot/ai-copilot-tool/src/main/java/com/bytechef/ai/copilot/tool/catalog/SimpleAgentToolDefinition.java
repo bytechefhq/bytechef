@@ -17,6 +17,7 @@
 package com.bytechef.ai.copilot.tool.catalog;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
@@ -27,15 +28,20 @@ import org.springframework.ai.tool.ToolCallback;
 public final class SimpleAgentToolDefinition implements AgentToolDefinition {
 
     private final String name;
+    private final String agentTypeKey;
+    private final Set<AgentToolScope> panelScopes;
     private final Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction;
     private final Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public SimpleAgentToolDefinition(
-        String name, Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
+        String name, String agentTypeKey, Set<AgentToolScope> panelScopes,
+        Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
         Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory) {
 
         this.name = name;
+        this.agentTypeKey = agentTypeKey;
+        this.panelScopes = panelScopes;
         this.chatClientFactoryFunction = chatClientFactoryFunction;
         this.toolCallbackFactory = toolCallbackFactory;
     }
@@ -43,6 +49,17 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
     @Override
     public String name() {
         return name;
+    }
+
+    @Override
+    public String agentTypeKey() {
+        return agentTypeKey;
+    }
+
+    @Override
+    @SuppressFBWarnings("EI_EXPOSE_REP")
+    public Set<AgentToolScope> panelScopes() {
+        return panelScopes;
     }
 
     @Override

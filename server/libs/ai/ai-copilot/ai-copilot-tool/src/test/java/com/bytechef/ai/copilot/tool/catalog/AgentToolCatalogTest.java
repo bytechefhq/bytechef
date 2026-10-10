@@ -20,16 +20,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -39,25 +42,40 @@ import org.springframework.beans.factory.ObjectProvider;
 class AgentToolCatalogTest {
 
     @Test
-    void testGetByNamesSkipsDefinitionWithNoFactoryForVariant() {
-        FakeAgentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", mock(ChatClient.class));
-        FakeAgentToolDefinition mcpAgent = buildDefinition("mcp_agent", mock(ChatClient.class));
-        FakeAgentToolDefinition unavailableAgent = new FakeAgentToolDefinition("importWorkflow", Map.of());
+    void testGetByNamesSkipsDefinitionWithNoSupplierForAskVariant() {
+        FakeAgentToolDefinition projectWorkflowAgent = projectScopedDefinition();
+        FakeAgentToolDefinition mcpAgent = unscopedDefinition();
+        FakeAgentToolDefinition converterAgent = buildOnlyDefinition();
 
-        AgentToolCatalog catalog = catalogOf(projectWorkflowAgent, mcpAgent, unavailableAgent);
+        AgentToolCatalog catalog = catalogOf(projectWorkflowAgent, mcpAgent, converterAgent);
 
         List<ToolCallback> toolCallbacks = catalog.getByNames(
-            Set.of(projectWorkflowAgent.name, mcpAgent.name, unavailableAgent.name), AgentToolVariant.BUILD,
+            Set.of(projectWorkflowAgent.name, mcpAgent.name, converterAgent.name), AgentToolVariant.ASK,
             identityChatClientDecorator(), identityToolCallbackDecorator());
 
         assertThat(toolCallbacks).containsExactly(projectWorkflowAgent.toolCallback, mcpAgent.toolCallback);
     }
 
     @Test
+    void testGetForPanelReturnsOnlyDefinitionsScopedToTheGivenPanel() {
+        FakeAgentToolDefinition projectWorkflowAgent = projectScopedDefinition();
+        FakeAgentToolDefinition mcpAgent = unscopedDefinition();
+        FakeAgentToolDefinition converterAgent = buildOnlyDefinition();
+
+        AgentToolCatalog catalog = catalogOf(projectWorkflowAgent, mcpAgent, converterAgent);
+
+        List<ToolCallback> toolCallbacks = catalog.getForPanel(
+            AgentToolScope.PROJECT, AgentToolVariant.BUILD,
+            identityChatClientDecorator(), identityToolCallbackDecorator());
+
+        assertThat(toolCallbacks).containsExactly(projectWorkflowAgent.toolCallback);
+    }
+
+    @Test
     void testGetByNamesReturnsOnlyTheMatchingDefinition() {
-        FakeAgentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", mock(ChatClient.class));
-        FakeAgentToolDefinition mcpAgent = buildDefinition("mcp_agent", mock(ChatClient.class));
-        FakeAgentToolDefinition converterAgent = buildDefinition("importWorkflow", mock(ChatClient.class));
+        FakeAgentToolDefinition projectWorkflowAgent = projectScopedDefinition();
+        FakeAgentToolDefinition mcpAgent = unscopedDefinition();
+        FakeAgentToolDefinition converterAgent = buildOnlyDefinition();
 
         AgentToolCatalog catalog = catalogOf(projectWorkflowAgent, mcpAgent, converterAgent);
 
@@ -70,7 +88,7 @@ class AgentToolCatalogTest {
 
     @Test
     void testDecoratorsAreInvokedWithTheMatchingDefinition() {
-        FakeAgentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", mock(ChatClient.class));
+        FakeAgentToolDefinition projectWorkflowAgent = projectScopedDefinition();
 
         AgentToolCatalog catalog = catalogOf(projectWorkflowAgent);
 
@@ -91,9 +109,8 @@ class AgentToolCatalogTest {
                 return toolCallback;
             };
 
-        catalog.getByNames(
-            Set.of(projectWorkflowAgent.name), AgentToolVariant.BUILD, chatClientDecorator,
-            toolCallbackDecorator);
+        catalog.getForPanel(
+            AgentToolScope.PROJECT, AgentToolVariant.BUILD, chatClientDecorator, toolCallbackDecorator);
 
         assertThat(chatClientDecoratorCalls).containsExactly(projectWorkflowAgent);
         assertThat(toolCallbackDecoratorCalls).containsExactly(projectWorkflowAgent);
@@ -104,22 +121,22 @@ class AgentToolCatalogTest {
         ChatClient rawChatClient = mock(ChatClient.class);
         ChatClient decoratedChatClient = mock(ChatClient.class);
 
-        FakeAgentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", rawChatClient);
+        FakeAgentToolDefinition projectWorkflowAgent = projectScopedDefinition(rawChatClient);
 
         AgentToolCatalog catalog = catalogOf(projectWorkflowAgent);
 
         BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator =
             (chatClient, definition) -> decoratedChatClient;
 
-        catalog.getByNames(
-            Set.of(projectWorkflowAgent.name), AgentToolVariant.BUILD, chatClientDecorator,
+        catalog.getForPanel(
+            AgentToolScope.PROJECT, AgentToolVariant.BUILD, chatClientDecorator,
             identityToolCallbackDecorator());
 
         assertThat(projectWorkflowAgent.capturedChatClient).isSameAs(decoratedChatClient);
     }
 
     @Test
-    void testBuildToolCallbackDoesNotResolveTheRawChatClientFactoryEagerly() {
+    void testBuildToolCallbackDoesNotResolveTheRawChatClientSupplierEagerly() {
         AtomicInteger rawFactoryResolutionCount = new AtomicInteger();
         AgentToolChatClientFactory rawChatClientFactory = chatModel -> {
             rawFactoryResolutionCount.incrementAndGet();
@@ -144,9 +161,59 @@ class AgentToolCatalogTest {
             .hasValue(0);
     }
 
-    private static FakeAgentToolDefinition buildDefinition(String name, ChatClient chatClient) {
+    @Test
+    void testTheChatModelReachesTheDefinitionFactory() {
+        AtomicReference<ChatModel> received = new AtomicReference<>();
+
+        AgentToolDefinition definition = definitionWithFactory(
+            candidate -> {
+                received.set(candidate);
+
+                return mock(ChatClient.class);
+            });
+
+        List<ToolCallback> toolCallbacks = catalogOf(definition)
+            .getByNames(
+                Set.of("test_tool"), AgentToolVariant.BUILD, (chatClient, current) -> chatClient,
+                (toolCallback, current) -> toolCallback);
+
+        assertThat(toolCallbacks).hasSize(1);
+
+        assertThat(received.get()).isNull();
+    }
+
+    private static FakeAgentToolDefinition projectScopedDefinition() {
+        return projectScopedDefinition(mock(ChatClient.class));
+    }
+
+    private static FakeAgentToolDefinition projectScopedDefinition(ChatClient chatClient) {
         return new FakeAgentToolDefinition(
-            name, Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient));
+            "buildWorkflow", "buildWorkflow", Set.of(AgentToolScope.PROJECT),
+            Map.of(
+                AgentToolVariant.ASK, (AgentToolChatClientFactory) chatModel -> chatClient,
+                AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient));
+    }
+
+    private static FakeAgentToolDefinition unscopedDefinition() {
+        ChatClient chatClient = mock(ChatClient.class);
+
+        return new FakeAgentToolDefinition(
+            "mcp_agent", "mcp_agent", Set.of(),
+            Map.of(
+                AgentToolVariant.ASK, (AgentToolChatClientFactory) chatModel -> chatClient,
+                AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient));
+    }
+
+    private static FakeAgentToolDefinition buildOnlyDefinition() {
+        ChatClient chatClient = mock(ChatClient.class);
+
+        return new FakeAgentToolDefinition(
+            "importWorkflow", "importWorkflow", Set.of(),
+            Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient));
+    }
+
+    private static AgentToolDefinition definitionWithFactory(AgentToolChatClientFactory chatClientFactory) {
+        return new LazyAgentToolDefinition("test_tool", chatClientFactory, mock(ToolCallback.class));
     }
 
     private static BiFunction<ChatClient, AgentToolDefinition, ChatClient> identityChatClientDecorator() {
@@ -157,20 +224,28 @@ class AgentToolCatalogTest {
         return (toolCallback, definition) -> toolCallback;
     }
 
-    @SuppressWarnings("unchecked")
     private static AgentToolCatalog catalogOf(AgentToolDefinition... definitions) {
         AgentToolContributor contributor = () -> List.of(definitions);
+
+        return new AgentToolCatalog(fixedObjectProvider(contributor));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<AgentToolContributor> fixedObjectProvider(
+        AgentToolContributor contributor) {
 
         ObjectProvider<AgentToolContributor> objectProvider = mock(ObjectProvider.class);
 
         when(objectProvider.orderedStream()).thenReturn(Stream.of(contributor));
 
-        return new AgentToolCatalog(objectProvider);
+        return objectProvider;
     }
 
     private static final class FakeAgentToolDefinition implements AgentToolDefinition {
 
         private final String name;
+        private final String agentTypeKey;
+        private final Set<AgentToolScope> panelScopes;
         private final Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant;
         private final ToolCallback toolCallback = mock(ToolCallback.class);
 
@@ -178,15 +253,29 @@ class AgentToolCatalogTest {
         private ChatClient capturedChatClient;
 
         private FakeAgentToolDefinition(
-            String name, Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant) {
+            String name, String agentTypeKey, Set<AgentToolScope> panelScopes,
+            Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant) {
 
             this.name = name;
+            this.agentTypeKey = agentTypeKey;
+            this.panelScopes = panelScopes;
             this.chatClientFactoriesByVariant = chatClientFactoriesByVariant;
         }
 
         @Override
         public String name() {
             return name;
+        }
+
+        @Override
+        public String agentTypeKey() {
+            return agentTypeKey;
+        }
+
+        @Override
+        @SuppressFBWarnings("EI_EXPOSE_REP")
+        public Set<AgentToolScope> panelScopes() {
+            return panelScopes;
         }
 
         @Override
@@ -220,6 +309,16 @@ class AgentToolCatalogTest {
         @Override
         public String name() {
             return name;
+        }
+
+        @Override
+        public String agentTypeKey() {
+            return name;
+        }
+
+        @Override
+        public Set<AgentToolScope> panelScopes() {
+            return Set.of();
         }
 
         @Override

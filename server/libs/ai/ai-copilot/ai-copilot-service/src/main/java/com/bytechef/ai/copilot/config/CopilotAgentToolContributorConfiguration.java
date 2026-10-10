@@ -19,15 +19,18 @@ package com.bytechef.ai.copilot.config;
 import com.bytechef.ai.copilot.tool.ClusterElementAgentToolCallback;
 import com.bytechef.ai.copilot.tool.CodeEditorAgentToolCallback;
 import com.bytechef.ai.copilot.tool.ConverterAgentToolCallback;
+import com.bytechef.ai.copilot.tool.CopilotAgentType;
 import com.bytechef.ai.copilot.tool.ProjectWorkflowAgentToolCallback;
 import com.bytechef.ai.copilot.tool.SkillsAgentToolCallback;
 import com.bytechef.ai.copilot.tool.WorkflowExecutionAgentToolCallback;
+import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -53,27 +56,27 @@ class CopilotAgentToolContributorConfiguration {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
-                "buildWorkflow",
+                "buildWorkflow", CopilotAgentType.BUILD_WORKFLOW.key(), Set.of(AgentToolScope.PROJECT),
                 variant -> workflowEditorBuildFactoryProvider.getIfAvailable(),
                 chatClientFactory -> new ProjectWorkflowAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "importWorkflow",
+                "importWorkflow", CopilotAgentType.IMPORT_WORKFLOW.key(), Set.of(AgentToolScope.PROJECT),
                 variant -> converterBuildFactoryProvider.getIfAvailable(),
                 chatClientFactory -> new ConverterAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "configureClusterElement",
+                "configureClusterElement", CopilotAgentType.CONFIGURE_CLUSTER_ELEMENT.key(), Set.of(),
                 variant -> clusterElementBuildFactoryProvider.getIfAvailable(),
                 chatClientFactory -> new ClusterElementAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "writeScript",
+                "writeScript", CopilotAgentType.WRITE_SCRIPT.key(), Set.of(),
                 variant -> codeEditorBuildFactoryProvider.getIfAvailable(),
                 chatClientFactory -> new CodeEditorAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "authorSkill",
+                "authorSkill", CopilotAgentType.SKILLS.key(), Set.of(),
                 variant -> skillsBuildFactoryProvider.getIfAvailable(),
                 chatClientFactory -> new SkillsAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "debugWorkflowExecution",
+                "debugWorkflowExecution", CopilotAgentType.DEBUG_WORKFLOW_EXECUTION.key(), Set.of(),
                 variant -> workflowExecutionBuildFactoryProvider.getIfAvailable(),
                 chatClientFactory -> new WorkflowExecutionAgentToolCallback(chatClientFactory, chatModelResolver)));
 
