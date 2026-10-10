@@ -29,6 +29,7 @@ import com.bytechef.ai.copilot.agent.SkillsSpringAIAgent;
 import com.bytechef.ai.copilot.agent.WorkflowEditorSpringAIAgent;
 import com.bytechef.ai.copilot.tool.AskUserQuestionToolCallback;
 import com.bytechef.ai.copilot.tool.ConfigureMcpServerToolCallback;
+import com.bytechef.ai.copilot.tool.CopilotSource;
 import com.bytechef.ai.copilot.tool.CreateConnectionToolCallback;
 import com.bytechef.ai.copilot.tool.ListConnectionsForComponentToolCallback;
 import com.bytechef.ai.copilot.tool.LookupActionPropertyOptionsToolCallback;
@@ -43,8 +44,9 @@ import com.bytechef.ai.copilot.tool.SelectTriggerPropertyOptionToolCallback;
 import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
 import com.bytechef.ai.copilot.tool.WorkspaceCopilotConnectionLister;
 import com.bytechef.ai.copilot.util.Mode;
-import com.bytechef.ai.copilot.util.Source;
+import com.bytechef.ai.copilot.util.SourceRegistry;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
+import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.tool.ClusterElementTools;
@@ -179,7 +181,7 @@ public class CopilotConfiguration {
         Optional<BraveWebSearchTools> braveWebSearchTools,
         SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
-        String name = Source.CODE_EDITOR.name() + "_" + Mode.ASK.name();
+        String name = CopilotSource.SCRIPT_CODE_EDITOR.name() + "_" + Mode.ASK.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(readProjectWorkflowTools, componentTools, workflowValidatorTools, workflowInstructionTools));
@@ -206,7 +208,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = Source.CODE_EDITOR.name() + "_" + Mode.BUILD.name();
+        String name = CopilotSource.SCRIPT_CODE_EDITOR.name() + "_" + Mode.BUILD.name();
 
         return CodeEditorSpringAIAgent.builder()
             .agentId(name.toLowerCase())
@@ -232,7 +234,7 @@ public class CopilotConfiguration {
         SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
 
-        String name = Source.CLUSTER_ELEMENT.name() + "_" + Mode.ASK.name();
+        String name = CopilotSource.CLUSTER_ELEMENT.name() + "_" + Mode.ASK.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -261,7 +263,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = Source.CLUSTER_ELEMENT.name() + "_" + Mode.BUILD.name();
+        String name = CopilotSource.CLUSTER_ELEMENT.name() + "_" + Mode.BUILD.name();
 
         return ClusterElementSpringAIAgent.builder()
             .agentId(name.toLowerCase())
@@ -301,6 +303,11 @@ public class CopilotConfiguration {
 
         return new EnvironmentAwareQuestionAnswerAdvisor(
             copilotPgVectorStore, embeddingProviderStatusProvider, AgentStateConstants.STATE_ENVIRONMENT_ID);
+    }
+
+    @Bean
+    SourceRegistry copilotSourceRegistry() {
+        return SourceRegistry.load();
     }
 
     private List<ToolCallback> interactivePickerToolCallbacks() {
@@ -346,7 +353,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = Source.WORKFLOW_EDITOR.name() + "_" + Mode.ASK.name();
+        String name = CopilotSource.WORKFLOW_EDITOR.name() + "_" + Mode.ASK.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -383,7 +390,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = Source.WORKFLOW_EDITOR.name() + "_" + Mode.BUILD.name();
+        String name = CopilotSource.WORKFLOW_EDITOR.name() + "_" + Mode.BUILD.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -415,7 +422,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = Source.CONVERTER.name() + "_" + Mode.BUILD.name();
+        String name = CopilotSource.CONVERTER.name() + "_" + Mode.BUILD.name();
 
         return ConverterSpringAIAgent.builder()
             .agentId(name.toLowerCase())
@@ -442,7 +449,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = Source.SKILLS.name() + "_" + Mode.ASK.name();
+        String name = CopilotSource.SKILLS.name() + "_" + Mode.ASK.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -471,7 +478,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = Source.SKILLS.name() + "_" + Mode.BUILD.name();
+        String name = CopilotSource.SKILLS.name() + "_" + Mode.BUILD.name();
 
         return SkillsSpringAIAgent.builder()
             .agentId(name.toLowerCase())
@@ -495,14 +502,15 @@ public class CopilotConfiguration {
         @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> mcpServerBuildSubAgentChatClientFactoryProvider,
         @Value("classpath:prompt_mcp_server_build.txt") Resource promptMcpServerBuildResource,
         SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
+        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider,
+        ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider)
         throws AGUIException {
 
-        String name = Source.MCP_SERVER.name() + "_" + Mode.BUILD.name();
+        String name = CopilotSource.MCP_SERVER.name() + "_" + Mode.BUILD.name();
 
         AgentToolChatClientFactory mcpServerChatClientFactory =
-            () -> mcpServerBuildSubAgentChatClientFactoryProvider.getObject()
-                .get();
+            candidateChatModel -> mcpServerBuildSubAgentChatClientFactoryProvider.getObject()
+                .get(candidateChatModel);
 
         return McpServerSpringAIAgent.builder()
             .agentId(name.toLowerCase())
@@ -513,7 +521,9 @@ public class CopilotConfiguration {
             .toolCallbacks(
                 wrapTools(
                     securityContextRehydrator,
-                    List.of(new ConfigureMcpServerToolCallback(mcpServerChatClientFactory))))
+                    List.of(
+                        new ConfigureMcpServerToolCallback(
+                            mcpServerChatClientFactory, chatModelResolverProvider.getIfAvailable()))))
             .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
             .build();
     }
@@ -556,7 +566,7 @@ public class CopilotConfiguration {
     AgentToolChatClientFactory codeEditorBuildSubAgentChatClientFactory(
         @Qualifier("codeEditorBuildSubAgentChatClient") ChatClient codeEditorBuildSubAgentChatClient) {
 
-        return () -> codeEditorBuildSubAgentChatClient;
+        return chatModel -> codeEditorBuildSubAgentChatClient;
     }
 
     @Bean
@@ -603,7 +613,7 @@ public class CopilotConfiguration {
     AgentToolChatClientFactory workflowEditorBuildSubAgentChatClientFactory(
         @Qualifier("workflowEditorBuildSubAgentChatClient") ChatClient workflowEditorBuildSubAgentChatClient) {
 
-        return () -> workflowEditorBuildSubAgentChatClient;
+        return chatModel -> workflowEditorBuildSubAgentChatClient;
     }
 
     @Bean
@@ -623,7 +633,7 @@ public class CopilotConfiguration {
     AgentToolChatClientFactory converterBuildSubAgentChatClientFactory(
         @Qualifier("converterBuildSubAgentChatClient") ChatClient converterBuildSubAgentChatClient) {
 
-        return () -> converterBuildSubAgentChatClient;
+        return chatModel -> converterBuildSubAgentChatClient;
     }
 
     @Bean
@@ -664,7 +674,7 @@ public class CopilotConfiguration {
     AgentToolChatClientFactory clusterElementBuildSubAgentChatClientFactory(
         @Qualifier("clusterElementBuildSubAgentChatClient") ChatClient clusterElementBuildSubAgentChatClient) {
 
-        return () -> clusterElementBuildSubAgentChatClient;
+        return chatModel -> clusterElementBuildSubAgentChatClient;
     }
 
     @Bean
@@ -707,7 +717,7 @@ public class CopilotConfiguration {
     AgentToolChatClientFactory skillsBuildSubAgentChatClientFactory(
         @Qualifier("skillsBuildSubAgentChatClient") ChatClient skillsBuildSubAgentChatClient) {
 
-        return () -> skillsBuildSubAgentChatClient;
+        return chatModel -> skillsBuildSubAgentChatClient;
     }
 
     @Bean
@@ -727,7 +737,7 @@ public class CopilotConfiguration {
     AgentToolChatClientFactory workflowExecutionBuildSubAgentChatClientFactory(
         @Qualifier("workflowExecutionBuildSubAgentChatClient") ChatClient workflowExecutionBuildSubAgentChatClient) {
 
-        return () -> workflowExecutionBuildSubAgentChatClient;
+        return chatModel -> workflowExecutionBuildSubAgentChatClient;
     }
 
     private String getSystemPrompt(Resource systemPromptResource) {

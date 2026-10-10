@@ -65,7 +65,7 @@ public class McpServerSubAgentConfiguration {
     AgentToolChatClientFactory mcpServerBuildSubAgentChatClientFactory(
         @Qualifier("mcpServerBuildSubAgentChatClient") ChatClient mcpServerBuildSubAgentChatClient) {
 
-        return () -> mcpServerBuildSubAgentChatClient;
+        return chatModel -> mcpServerBuildSubAgentChatClient;
     }
 
     private String readPrompt(Resource resource) {
