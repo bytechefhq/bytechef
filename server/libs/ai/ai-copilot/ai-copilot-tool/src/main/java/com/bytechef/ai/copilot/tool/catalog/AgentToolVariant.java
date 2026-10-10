@@ -21,5 +21,5 @@ package com.bytechef.ai.copilot.tool.catalog;
  */
 public enum AgentToolVariant {
 
-    BUILD
+    ASK, BUILD
 }

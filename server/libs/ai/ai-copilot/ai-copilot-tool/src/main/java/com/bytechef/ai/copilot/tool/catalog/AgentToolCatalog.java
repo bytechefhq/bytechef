@@ -47,8 +47,34 @@ public class AgentToolCatalog {
         BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
         BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator) {
 
-        return definitions.stream()
+        List<AgentToolDefinition> matchingDefinitions = definitions.stream()
             .filter(definition -> names.contains(definition.name()))
+            .toList();
+
+        return buildToolCallbacks(matchingDefinitions, variant, chatClientDecorator, callbackDecorator);
+    }
+
+    public List<ToolCallback> getForPanel(
+        AgentToolScope scope,
+        AgentToolVariant variant,
+        BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator) {
+
+        List<AgentToolDefinition> matchingDefinitions = definitions.stream()
+            .filter(definition -> definition.panelScopes()
+                .contains(scope))
+            .toList();
+
+        return buildToolCallbacks(matchingDefinitions, variant, chatClientDecorator, callbackDecorator);
+    }
+
+    private List<ToolCallback> buildToolCallbacks(
+        List<AgentToolDefinition> candidateDefinitions,
+        AgentToolVariant variant,
+        BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator) {
+
+        return candidateDefinitions.stream()
             .map(definition -> buildToolCallback(definition, variant, chatClientDecorator, callbackDecorator))
             .filter(Objects::nonNull)
             .toList();

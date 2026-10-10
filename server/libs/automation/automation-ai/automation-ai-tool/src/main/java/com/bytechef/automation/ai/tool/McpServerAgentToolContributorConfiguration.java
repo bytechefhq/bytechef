@@ -17,12 +17,14 @@
 package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.copilot.tool.ConfigureMcpServerToolCallback;
+import com.bytechef.ai.copilot.tool.CopilotAgentType;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -43,7 +45,7 @@ class McpServerAgentToolContributorConfiguration {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
-                "configureMcpServer",
+                "configureMcpServer", CopilotAgentType.CONFIGURE_MCP_SERVER.key(), Set.of(),
                 variant -> mcpServerBuildFactoryProvider.getIfAvailable(),
                 chatClientFactory -> new ConfigureMcpServerToolCallback(chatClientFactory, chatModelResolver)));
 
