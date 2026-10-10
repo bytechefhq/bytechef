@@ -31,9 +31,11 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.security.core.context.SecurityContext;
@@ -44,6 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class CreateProjectDeploymentToolCallbackTest {
 
     private final JsonMapper jsonMapper = new JsonMapper();
