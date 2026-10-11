@@ -51,12 +51,7 @@ public class McpServerSubAgentConfiguration {
         ChatModel chatModel, McpProjectWorkflowFacade mcpProjectWorkflowFacade,
         WorkspaceMcpServerFacade workspaceMcpServerFacade) {
 
-        return ToolCallBudget.chatClientBuilder(chatModel)
-            .defaultSystem(readPrompt(promptResource))
-            .defaultTools(
-                new ListMcpProjectWorkflowsToolCallback(mcpProjectWorkflowFacade, workspaceMcpServerFacade),
-                new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowFacade))
-            .build();
+        return buildMcpServerBuildSubAgentChatClient(chatModel, mcpProjectWorkflowFacade, workspaceMcpServerFacade);
     }
 
     @Bean
@@ -64,9 +59,25 @@ public class McpServerSubAgentConfiguration {
         McpProjectWorkflowFacade.class, WorkspaceMcpServerFacade.class
     })
     AgentToolChatClientFactory mcpServerBuildSubAgentChatClientFactory(
-        @Qualifier("mcpServerBuildSubAgentChatClient") ChatClient mcpServerBuildSubAgentChatClient) {
+        @Qualifier("mcpServerBuildSubAgentChatClient") ChatClient mcpServerBuildSubAgentChatClient,
+        McpProjectWorkflowFacade mcpProjectWorkflowFacade, WorkspaceMcpServerFacade workspaceMcpServerFacade) {
 
-        return chatModel -> mcpServerBuildSubAgentChatClient;
+        return candidateChatModel -> candidateChatModel == null
+            ? mcpServerBuildSubAgentChatClient
+            : buildMcpServerBuildSubAgentChatClient(
+                candidateChatModel, mcpProjectWorkflowFacade, workspaceMcpServerFacade);
+    }
+
+    private ChatClient buildMcpServerBuildSubAgentChatClient(
+        ChatModel chatModel, McpProjectWorkflowFacade mcpProjectWorkflowFacade,
+        WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+
+        return ToolCallBudget.chatClientBuilder(chatModel)
+            .defaultSystem(readPrompt(promptResource))
+            .defaultTools(
+                new ListMcpProjectWorkflowsToolCallback(mcpProjectWorkflowFacade, workspaceMcpServerFacade),
+                new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowFacade))
+            .build();
     }
 
     private String readPrompt(Resource resource) {
