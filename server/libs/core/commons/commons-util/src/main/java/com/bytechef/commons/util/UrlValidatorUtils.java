@@ -17,12 +17,13 @@
 package com.bytechef.commons.util;
 
 import java.net.Inet4Address;
-import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -53,7 +54,7 @@ public final class UrlValidatorUtils {
             InetAddress[] addresses = InetAddress.getAllByName(host);
 
             for (InetAddress address : addresses) {
-                if (isPrivateAddress(address)) {
+                if (getPrivateAddressReason(address) != null) {
                     return true;
                 }
             }
@@ -65,6 +66,10 @@ public final class UrlValidatorUtils {
     }
 
     public static void validate(String url, Set<String> allowedHosts) {
+        validate(url, allowedHosts, false);
+    }
+
+    public static void validate(String url, Set<String> allowedHosts, boolean requireHttps) {
         if (url == null || url.isBlank()) {
             throw new UrlValidationException("URL must not be null or blank");
         }
@@ -94,6 +99,10 @@ public final class UrlValidatorUtils {
             return;
         }
 
+        if (requireHttps && !"https".equalsIgnoreCase(scheme)) {
+            throw new UrlValidationException("URL must use https: " + url);
+        }
+
         try {
             InetAddress[] addresses = InetAddress.getAllByName(host);
 
@@ -102,7 +111,12 @@ public final class UrlValidatorUtils {
             }
 
             for (InetAddress address : addresses) {
-                rejectPrivateAddress(host, address);
+                String privateAddressReason = getPrivateAddressReason(address);
+
+                if (privateAddressReason != null) {
+                    throw new UrlValidationException(
+                        "URL host '" + host + "' resolves to " + privateAddressReason + ", which is not allowed");
+                }
             }
         } catch (UnknownHostException unknownHostException) {
             throw new UrlValidationException("Cannot resolve URL host: " + url, unknownHostException);
@@ -119,57 +133,92 @@ public final class UrlValidatorUtils {
         return false;
     }
 
-    private static boolean isPrivateAddress(InetAddress address) {
-        if (address.isLinkLocalAddress() || address.isLoopbackAddress() || address.isSiteLocalAddress()
-            || address.isAnyLocalAddress() || address.isMulticastAddress()) {
-            return true;
+    private static boolean isNat64Address(byte[] bytes) {
+        if ((bytes[0] & 0xFF) != 0x00 || (bytes[1] & 0xFF) != 0x64 || (bytes[2] & 0xFF) != 0xFF ||
+            (bytes[3] & 0xFF) != 0x9B) {
+
+            return false;
         }
 
-        if (address instanceof Inet4Address) {
-            byte[] bytes = address.getAddress();
-            int first = bytes[0] & 0xFF;
-            int second = bytes[1] & 0xFF;
-
-            return first == 100 && second >= 64 && second <= 127;
-        }
-
-        if (address instanceof Inet6Address) {
-            byte[] bytes = address.getAddress();
-
-            return (bytes[0] & 0xFE) == 0xFC;
-        }
-
-        return false;
+        return isZero(bytes, 4, 12);
     }
 
-    private static void rejectPrivateAddress(String host, InetAddress address) {
+    private static boolean is6to4Address(byte[] bytes) {
+        return (bytes[0] & 0xFF) == 0x20 && (bytes[1] & 0xFF) == 0x02;
+    }
+
+    private static boolean isIpv4CompatibleAddress(byte[] bytes) {
+        return isZero(bytes, 0, 12);
+    }
+
+    private static boolean isIpv4MappedAddress(byte[] bytes) {
+        return isZero(bytes, 0, 10) && (bytes[10] & 0xFF) == 0xFF && (bytes[11] & 0xFF) == 0xFF;
+    }
+
+    private static boolean isZero(byte[] bytes, int fromIndex, int toIndex) {
+        for (int index = fromIndex; index < toIndex; index++) {
+            if (bytes[index] != 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static @Nullable InetAddress toEmbeddedIpv4Address(byte[] bytes) {
+        if (isNat64Address(bytes) || isIpv4CompatibleAddress(bytes) || isIpv4MappedAddress(bytes)) {
+            return toInet4Address(Arrays.copyOfRange(bytes, 12, 16));
+        }
+
+        if (is6to4Address(bytes)) {
+            return toInet4Address(Arrays.copyOfRange(bytes, 2, 6));
+        }
+
+        return null;
+    }
+
+    private static InetAddress toInet4Address(byte[] ipv4Bytes) {
+        try {
+            return InetAddress.getByAddress(ipv4Bytes);
+        } catch (UnknownHostException unknownHostException) {
+            throw new IllegalStateException(unknownHostException);
+        }
+    }
+
+    private static @Nullable String getPrivateAddressReason(InetAddress address) {
         if (address.isLinkLocalAddress()) {
-            throw new UrlValidationException(
-                "URL host '" + host + "' resolves to a link-local address, which is not allowed");
+            return "a link-local address";
         }
 
         if (address.isLoopbackAddress() || address.isSiteLocalAddress() || address.isAnyLocalAddress()
             || address.isMulticastAddress()) {
-            throw new UrlValidationException(
-                "URL host '" + host + "' resolves to a private or loopback address, which is not allowed");
+
+            return "a private or loopback address";
         }
 
+        byte[] bytes = address.getAddress();
+
         if (address instanceof Inet4Address) {
-            byte[] bytes = address.getAddress();
             int first = bytes[0] & 0xFF;
             int second = bytes[1] & 0xFF;
 
-            if (first == 100 && second >= 64 && second <= 127) {
-                throw new UrlValidationException(
-                    "URL host '" + host + "' resolves to a CGNAT address, which is not allowed");
+            if (first == 0) {
+                return "an address in 0.0.0.0/8";
             }
-        } else if (address instanceof Inet6Address) {
-            byte[] bytes = address.getAddress();
 
-            if ((bytes[0] & 0xFE) == 0xFC) {
-                throw new UrlValidationException(
-                    "URL host '" + host + "' resolves to an IPv6 unique local address, which is not allowed");
+            if (first == 100 && second >= 64 && second <= 127) {
+                return "a CGNAT address";
             }
+
+            return null;
         }
+
+        if ((bytes[0] & 0xFE) == 0xFC) {
+            return "an IPv6 unique local address";
+        }
+
+        InetAddress embeddedIpv4Address = toEmbeddedIpv4Address(bytes);
+
+        return embeddedIpv4Address == null ? null : getPrivateAddressReason(embeddedIpv4Address);
     }
 }

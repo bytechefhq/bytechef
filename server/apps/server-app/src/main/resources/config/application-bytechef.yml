@@ -276,6 +276,10 @@ bytechef:
 #        clientId: 123456789
 #        clientSecret: 123456789
     redirect-uri: ${bytechef.public-url}/callback
+    discovery:
+      # Hosts that MCP Client OAuth2 discovery, registration, token and refresh requests may use even when they resolve
+      # to a private or loopback address or use http (comma-separated, matched exactly). Empty blocks every such host.
+      allowed-hosts:
   observability:
     logging:
       aws:
