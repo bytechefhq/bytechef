@@ -7,3 +7,8 @@ spring:
   devtools:
     restart:
       enabled: true
+
+bytechef:
+  oauth2:
+    discovery:
+      allowed-hosts: localhost,127.0.0.1
