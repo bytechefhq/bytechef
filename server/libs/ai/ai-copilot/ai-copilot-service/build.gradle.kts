@@ -157,6 +157,7 @@ dependencies {
     implementation(project(":server:libs:core:evaluator:evaluator-api"))
     implementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
 
+    testImplementation("org.springframework.ai:spring-ai-model")
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
     testImplementation(project(":server:libs:platform:platform-mcp:platform-mcp-api"))
