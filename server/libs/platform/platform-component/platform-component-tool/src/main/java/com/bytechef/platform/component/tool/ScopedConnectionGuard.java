@@ -35,9 +35,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * Limits a confined run (one that carries a scoped project or skips automation authorization) to the connections its
- * caller is entitled to use.
- *
  * @author Ivica Cardic
  */
 @Component
@@ -84,21 +81,11 @@ public class ScopedConnectionGuard {
             return null;
         }
 
-        if (!ScopedProjectToolContext.isConfined(toolContext)) {
-            return fetchWorkspaceDenialMessage(
-                componentName, connectionId, AgentToolInvocationContext.fromToolContext(toolContext));
-        }
-
-        if (ScopedProjectToolContext.fetchScopedProjectId(toolContext) == null) {
-            log.warn(
-                "Rejected connection {} for component {}: the run skips automation authorization but carries no "
-                    + "scoped project",
-                connectionId, componentName);
-
-            return NOT_ENTITLED_MESSAGE;
-        }
-
         AgentToolInvocationContext invocationContext = AgentToolInvocationContext.fromToolContext(toolContext);
+
+        if (!ScopedProjectToolContext.isConfined(toolContext)) {
+            return fetchWorkspaceDenialMessage(componentName, connectionId, invocationContext);
+        }
 
         if (invocationContext == null) {
             log.warn(

@@ -66,7 +66,7 @@ class LookupComponentPropertyOptionsToolCallbackTest {
         metrics = mock(ToolStateVisibilityMetrics.class);
         toolCallback = new LookupComponentPropertyOptionsToolCallback(
             actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
-            resolver, metrics, ScopedConnectionTestFixtures.newGuardEntitledTo(List.of()));
+            resolver, metrics, mock(ScopedConnectionGuard.class));
     }
 
     @Test

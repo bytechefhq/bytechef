@@ -56,8 +56,8 @@ public class LookupComponentPropertyOptionsToolCallback implements ToolCallback 
         connection. Returns componentName, the operation name, propertyName, an options array of {label, value}, and a
         truncated flag (true when the list was capped). Error envelopes: action_not_found / trigger_not_found (with the
         valid names — retry with one of those), property_not_found, no_options_for_property, dependency_missing,
-        connection_required. A connectionId the user is not entitled to use is rejected; ask the user to pick one of
-        their own connections instead of retrying.""";
+        connection_required. In an embedded chat, a connectionId the user is not entitled to use is rejected; ask the
+        user to pick one of their own connections instead of retrying.""";
 
     private static final String INPUT_SCHEMA = """
         {
