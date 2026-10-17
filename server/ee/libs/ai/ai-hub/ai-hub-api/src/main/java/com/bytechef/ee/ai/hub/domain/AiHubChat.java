@@ -1,0 +1,209 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.ai.hub.domain;
+
+import com.bytechef.platform.configuration.domain.Environment;
+import java.time.LocalDateTime;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@Table("ai_hub_chat")
+public class AiHubChat {
+
+    @Id
+    private Long id;
+
+    @Column("user_id")
+    private long userId;
+
+    @Column("thread_id")
+    private String threadId;
+
+    @Column("title")
+    private String title;
+
+    @Column("last_preview")
+    private String lastPreview;
+
+    @Column("status")
+    private int status;
+
+    @Column("environment")
+    private int environment;
+
+    @Column("auto_titled")
+    private boolean autoTitled = true;
+
+    @Column("created_at")
+    private LocalDateTime createdAt;
+
+    @Column("updated_at")
+    private LocalDateTime updatedAt;
+
+    @Column("workspace_id")
+    private @Nullable Long workspaceId;
+
+    public AiHubChat() {
+    }
+
+    public AiHubChat(long userId) {
+        this.userId = userId;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
+
+    public long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(long userId) {
+        this.userId = userId;
+    }
+
+    public String getThreadId() {
+        return threadId;
+    }
+
+    public void setThreadId(String threadId) {
+        this.threadId = threadId;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getLastPreview() {
+        return lastPreview;
+    }
+
+    public void setLastPreview(String lastPreview) {
+        this.lastPreview = lastPreview;
+    }
+
+    public AiHubChatStatus getStatus() {
+        return AiHubChatStatus.values()[status];
+    }
+
+    public void setStatus(AiHubChatStatus status) {
+        Objects.requireNonNull(status, "status");
+
+        AiHubChatStatus current = AiHubChatStatus.values()[this.status];
+
+        if (current == AiHubChatStatus.DELETED && status != AiHubChatStatus.DELETED) {
+            throw new IllegalStateException(
+                "Cannot transition AiHubChat from DELETED to " + status +
+                    "; deletion is terminal. Create a new chat instead.");
+        }
+
+        this.status = status.ordinal();
+    }
+
+    public Environment getEnvironment() {
+        Environment[] environments = Environment.values();
+
+        if (environment < 0 || environment >= environments.length) {
+            throw new IllegalStateException("Invalid environment value: " + environment);
+        }
+
+        return environments[environment];
+    }
+
+    public long getEnvironmentId() {
+        return environment;
+    }
+
+    public void setEnvironment(Environment environment) {
+        if (environment != null) {
+            this.environment = environment.ordinal();
+        }
+    }
+
+    public boolean isAutoTitled() {
+        return autoTitled;
+    }
+
+    public void setAutoTitled(boolean autoTitled) {
+        this.autoTitled = autoTitled;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
+    public @Nullable Long getWorkspaceId() {
+        return workspaceId;
+    }
+
+    public void setWorkspaceId(@Nullable Long workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (other == null || getClass() != other.getClass()) {
+            return false;
+        }
+
+        AiHubChat that = (AiHubChat) other;
+
+        if (id == null) {
+            return this == that;
+        }
+
+        return Objects.equals(id, that.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(id);
+    }
+
+    @Override
+    public String toString() {
+        return "AiHubChat{" +
+            "id=" + id +
+            ", userId=" + userId +
+            ", threadId='" + threadId + '\'' +
+            ", title='" + title + '\'' +
+            ", status=" + status +
+            ", environment=" + environment +
+            ", createdAt=" + createdAt +
+            ", updatedAt=" + updatedAt +
+            '}';
+    }
+}
