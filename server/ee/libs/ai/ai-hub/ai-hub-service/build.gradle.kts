@@ -33,6 +33,7 @@ dependencies {
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.springframework.boot:spring-boot-actuator")
+    testImplementation("org.springframework.boot:spring-boot-liquibase")
     testImplementation("org.springframework.boot:spring-boot-test")
     testImplementation("org.testcontainers:postgresql")
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
@@ -44,5 +45,6 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-component:platform-component-tool"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-tool"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-api"))
+    testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:libs:test:test-support"))
 }
