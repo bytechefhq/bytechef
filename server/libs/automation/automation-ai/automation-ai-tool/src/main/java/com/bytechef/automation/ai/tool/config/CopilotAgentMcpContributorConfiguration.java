@@ -18,6 +18,7 @@ package com.bytechef.automation.ai.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.ask.SubAgentQuestionRenderer;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
@@ -52,7 +53,8 @@ public class CopilotAgentMcpContributorConfiguration {
                 agentToolCatalog.getByScope(
                     AgentToolScope.MANAGEMENT_MCP, AgentToolVariant.BUILD, (chatClient, definition) -> chatClient,
                     (toolCallback, definition) -> new WorkspaceScopedSubAgentToolCallback(toolCallback,
-                        workspaceFacade)));
+                        workspaceFacade),
+                    SubAgentQuestionRenderer.PLAIN_TEXT));
 
             return toolCallbacks;
         };
