@@ -19,4 +19,6 @@ import java.util.Set;
 public interface AiHubWorkspaceResources {
 
     Optional<Set<String>> fetchExistingWorkflowIds(Collection<String> workflowIds);
+
+    boolean isWorkflowInProject(String workflowId, String projectId);
 }

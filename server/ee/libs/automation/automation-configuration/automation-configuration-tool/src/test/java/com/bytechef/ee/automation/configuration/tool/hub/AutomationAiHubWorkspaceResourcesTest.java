@@ -13,12 +13,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.security.access.AccessDeniedException;
 
 /**
  * @version ee
@@ -27,13 +29,15 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
  */
 final class AutomationAiHubWorkspaceResourcesTest {
 
+    private final ProjectWorkflowFacade projectWorkflowFacade = mock(ProjectWorkflowFacade.class);
     private final ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
 
     private final AutomationAiHubWorkspaceResources workspaceResources = new AutomationAiHubWorkspaceResources(
+        providerOf(ProjectWorkflowFacade.class, projectWorkflowFacade),
         providerOf(ProjectWorkflowService.class, projectWorkflowService));
 
     private final AutomationAiHubWorkspaceResources emptyWorkspaceResources = new AutomationAiHubWorkspaceResources(
-        providerOf(ProjectWorkflowService.class, null));
+        providerOf(ProjectWorkflowFacade.class, null), providerOf(ProjectWorkflowService.class, null));
 
     @Test
     void testFetchExistingWorkflowIdsReturnsTheIdsThatStillExist() {
@@ -65,6 +69,34 @@ final class AutomationAiHubWorkspaceResourcesTest {
     @Test
     void testFetchExistingWorkflowIdsIsEmptyWithoutTheWorkflowService() {
         assertThat(emptyWorkspaceResources.fetchExistingWorkflowIds(List.of("wf-001"))).isEmpty();
+    }
+
+    @Test
+    void testIsWorkflowInProjectComparesTheProjectIdAsString() {
+        when(projectWorkflowFacade.getWorkflowProjectId("wf-1")).thenReturn(9L);
+
+        assertThat(workspaceResources.isWorkflowInProject("wf-1", "9")).isTrue();
+        assertThat(workspaceResources.isWorkflowInProject("wf-1", "10")).isFalse();
+        assertThat(workspaceResources.isWorkflowInProject("wf-1", "09")).isFalse();
+    }
+
+    @Test
+    void testIsWorkflowInProjectIsFalseForAnUnknownWorkflow() {
+        when(projectWorkflowFacade.getWorkflowProjectId("nope")).thenThrow(new IllegalArgumentException("unknown"));
+
+        assertThat(workspaceResources.isWorkflowInProject("nope", "9")).isFalse();
+    }
+
+    @Test
+    void testIsWorkflowInProjectIsFalseWhenAccessIsDenied() {
+        when(projectWorkflowFacade.getWorkflowProjectId("wf-2")).thenThrow(new AccessDeniedException("denied"));
+
+        assertThat(workspaceResources.isWorkflowInProject("wf-2", "9")).isFalse();
+    }
+
+    @Test
+    void testIsWorkflowInProjectIsFalseWithoutTheWorkflowFacade() {
+        assertThat(emptyWorkspaceResources.isWorkflowInProject("wf-1", "9")).isFalse();
     }
 
     private static <T> ObjectProvider<T> providerOf(Class<T> type, @Nullable T bean) {
