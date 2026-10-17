@@ -18,50 +18,27 @@ package com.bytechef.ai.tool.artifact;
 
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.model.ToolContext;
 
 /**
- * Minimal CE abstraction that lets relocated tool callbacks record task artifacts without coupling to AI-Hub internals.
- * The only implementation is the AI-Hub task-artifact recorder, which populates the AI Hub task's artifacts sidebar
- * (keyed by the AG-UI {@code threadId}); it is injected into the callbacks only on the AI-Hub chat surface. On any
- * surface without an AI-Hub task (e.g. the management MCP server) the recorder is absent and callbacks skip recording,
- * so a {@code null} recorder is the normal off-AI-Hub case, not an error.
- *
  * @author Ivica Cardic
  */
 public interface ToolArtifactRecorder {
 
-    /**
-     * Records that a file was created during the current task turn.
-     *
-     * @param threadId     the AG-UI thread id that identifies the active task
-     * @param userId       the id of the user who owns the task (may be {@code null}, will be treated as 0)
-     * @param artifactKind the kind string (matches {@code AiHubChatArtifactKind.name()})
-     * @param artifactId   string representation of the created entity id
-     * @param artifactName display name snapshot at creation time
-     */
     void record(String threadId, Long userId, String artifactKind, String artifactId, String artifactName);
 
-    /**
-     * Same as {@link #record(String, Long, String, String, String)} but persists structured routing metadata as the
-     * artifact's {@code metadata_json}.
-     *
-     * @param metadata routing metadata, or {@code null} for none
-     */
     void record(
         String threadId, Long userId, String artifactKind, String artifactId, String artifactName,
         @Nullable Map<String, Object> metadata);
 
-    /**
-     * Records (or de-duplicates onto) a workflow artifact for a workflow the agent opened/referenced.
-     */
+    void recordReference(
+        String threadId, @Nullable Long userId, String artifactKind, String artifactId, String artifactName);
+
+    void recordWorkflowArtifact(
+        @Nullable ToolContext toolContext, boolean created, String workflowId, long projectId,
+        @Nullable Long projectWorkflowId, String workflowName);
+
     void recordWorkflowReference(
         String threadId, @Nullable Long userId, String workflowId, long projectId,
         @Nullable Long projectWorkflowId, String workflowName);
-
-    /**
-     * Server robustness layer for reference-kind artifacts. Resolves the task by (threadId, userId) and dedups on
-     * (task, kind, artifactId).
-     */
-    void recordReference(
-        String threadId, @Nullable Long userId, String artifactKind, String artifactId, String artifactName);
 }

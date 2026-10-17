@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.ai.copilot.tool.context.ScopedProjectToolContext;
-import com.bytechef.ai.tool.artifact.WorkflowArtifactRecorder;
+import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
@@ -260,64 +260,64 @@ class ProjectWorkflowToolsTest {
     }
 
     @Nested
-    class WorkflowArtifactRecorderTest {
+    class WorkflowArtifactRecordingTest {
 
         @Test
         void testCreateProjectWorkflowRecordsCreatedArtifact() {
-            WorkflowArtifactRecorder workflowArtifactRecorder = mock(WorkflowArtifactRecorder.class);
+            ToolArtifactRecorder toolArtifactRecorder = mock(ToolArtifactRecorder.class);
 
             when(projectWorkflowFacade.addWorkflow(5L, DEFINITION))
                 .thenReturn(buildProjectWorkflow(11L, 5L, "wf-1"));
 
-            newTools(workflowArtifactRecorder).createProjectWorkflow(5L, DEFINITION, toolContext);
+            newTools(toolArtifactRecorder).createProjectWorkflow(5L, DEFINITION, toolContext);
 
-            verify(workflowArtifactRecorder).recordWorkflowArtifact(toolContext, true, "wf-1", 5L, 11L, "My Flow");
+            verify(toolArtifactRecorder).recordWorkflowArtifact(toolContext, true, "wf-1", 5L, 11L, "My Flow");
         }
 
         @Test
         void testUpdateWorkflowRecordsUpdatedArtifact() {
-            WorkflowArtifactRecorder workflowArtifactRecorder = mock(WorkflowArtifactRecorder.class);
+            ToolArtifactRecorder toolArtifactRecorder = mock(ToolArtifactRecorder.class);
 
             stubUpdate();
 
-            newTools(workflowArtifactRecorder).updateWorkflow("wf-1", DEFINITION, 3, toolContext);
+            newTools(toolArtifactRecorder).updateWorkflow("wf-1", DEFINITION, 3, toolContext);
 
-            verify(workflowArtifactRecorder).recordWorkflowArtifact(toolContext, false, "wf-1", 5L, 11L, "My Flow");
+            verify(toolArtifactRecorder).recordWorkflowArtifact(toolContext, false, "wf-1", 5L, 11L, "My Flow");
         }
 
         @Test
         void testRecorderFailureDoesNotFailUpdateWorkflow() {
-            WorkflowArtifactRecorder workflowArtifactRecorder = mock(WorkflowArtifactRecorder.class);
+            ToolArtifactRecorder toolArtifactRecorder = mock(ToolArtifactRecorder.class);
 
-            doThrow(new IllegalStateException("db down")).when(workflowArtifactRecorder)
+            doThrow(new IllegalStateException("db down")).when(toolArtifactRecorder)
                 .recordWorkflowArtifact(any(), anyBoolean(), any(), anyLong(), any(), any());
 
             stubUpdate();
 
-            WorkflowInfo workflowInfo = newTools(workflowArtifactRecorder)
+            WorkflowInfo workflowInfo = newTools(toolArtifactRecorder)
                 .updateWorkflow("wf-1", DEFINITION, 3, toolContext);
 
             assertThat(workflowInfo).isNotNull();
 
-            verify(workflowArtifactRecorder).recordWorkflowArtifact(toolContext, false, "wf-1", 5L, 11L, "My Flow");
+            verify(toolArtifactRecorder).recordWorkflowArtifact(toolContext, false, "wf-1", 5L, 11L, "My Flow");
         }
 
         @Test
         void testRecorderFailureDoesNotFailCreateProjectWorkflow() {
-            WorkflowArtifactRecorder workflowArtifactRecorder = mock(WorkflowArtifactRecorder.class);
+            ToolArtifactRecorder toolArtifactRecorder = mock(ToolArtifactRecorder.class);
 
-            doThrow(new IllegalStateException("db down")).when(workflowArtifactRecorder)
+            doThrow(new IllegalStateException("db down")).when(toolArtifactRecorder)
                 .recordWorkflowArtifact(any(), anyBoolean(), any(), anyLong(), any(), any());
 
             when(projectWorkflowFacade.addWorkflow(5L, DEFINITION))
                 .thenReturn(buildProjectWorkflow(11L, 5L, "wf-1"));
 
-            ProjectWorkflowInfo projectWorkflowInfo = newTools(workflowArtifactRecorder)
+            ProjectWorkflowInfo projectWorkflowInfo = newTools(toolArtifactRecorder)
                 .createProjectWorkflow(5L, DEFINITION, toolContext);
 
             assertThat(projectWorkflowInfo).isNotNull();
 
-            verify(workflowArtifactRecorder).recordWorkflowArtifact(toolContext, true, "wf-1", 5L, 11L, "My Flow");
+            verify(toolArtifactRecorder).recordWorkflowArtifact(toolContext, true, "wf-1", 5L, 11L, "My Flow");
         }
 
         @Test
@@ -1025,18 +1025,18 @@ class ProjectWorkflowToolsTest {
     }
 
     @SuppressWarnings("unchecked")
-    private ProjectWorkflowTools newTools(WorkflowArtifactRecorder workflowArtifactRecorder) {
-        ObjectProvider<WorkflowArtifactRecorder> workflowArtifactRecorderProvider = mock(ObjectProvider.class);
+    private ProjectWorkflowTools newTools(ToolArtifactRecorder toolArtifactRecorder) {
+        ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider = mock(ObjectProvider.class);
 
-        if (workflowArtifactRecorder != null) {
-            when(workflowArtifactRecorderProvider.getIfAvailable()).thenReturn(workflowArtifactRecorder);
+        if (toolArtifactRecorder != null) {
+            when(toolArtifactRecorderProvider.getIfAvailable()).thenReturn(toolArtifactRecorder);
         }
 
         return new ProjectWorkflowTools(
             componentDefinitionFacade, projectFacade, projectWorkflowFacade,
             new ScopedProjectGuard(new GrantingPermissionService(), projectOwnershipService, projectWorkflowService,
                 scopedConnectionGuard),
-            workflowArtifactRecorderProvider,
+            toolArtifactRecorderProvider,
             workspaceConnectionFacade, workspaceFacade);
     }
 

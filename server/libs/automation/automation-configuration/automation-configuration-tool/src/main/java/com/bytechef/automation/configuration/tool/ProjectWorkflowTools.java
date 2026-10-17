@@ -19,7 +19,7 @@ package com.bytechef.automation.configuration.tool;
 import static com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType.GET_WORKFLOW;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
-import com.bytechef.ai.tool.artifact.WorkflowArtifactRecorder;
+import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.ai.tool.WorkspaceNotAccessibleException;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -91,7 +91,7 @@ public class ProjectWorkflowTools {
     private final ProjectFacade projectFacade;
     private final ProjectWorkflowFacade projectWorkflowFacade;
     private final ScopedProjectGuard scopedProjectGuard;
-    private final ObjectProvider<WorkflowArtifactRecorder> workflowArtifactRecorderProvider;
+    private final ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider;
     private final WorkspaceConnectionFacade workspaceConnectionFacade;
     private final WorkspaceFacade workspaceFacade;
 
@@ -99,14 +99,14 @@ public class ProjectWorkflowTools {
     public ProjectWorkflowTools(
         ComponentDefinitionFacade componentDefinitionFacade, ProjectFacade projectFacade,
         ProjectWorkflowFacade projectWorkflowFacade, ScopedProjectGuard scopedProjectGuard,
-        ObjectProvider<WorkflowArtifactRecorder> workflowArtifactRecorderProvider,
+        ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider,
         WorkspaceConnectionFacade workspaceConnectionFacade, WorkspaceFacade workspaceFacade) {
 
         this.componentDefinitionFacade = componentDefinitionFacade;
         this.projectFacade = projectFacade;
         this.projectWorkflowFacade = projectWorkflowFacade;
         this.scopedProjectGuard = scopedProjectGuard;
-        this.workflowArtifactRecorderProvider = workflowArtifactRecorderProvider;
+        this.toolArtifactRecorderProvider = toolArtifactRecorderProvider;
         this.workspaceConnectionFacade = workspaceConnectionFacade;
         this.workspaceFacade = workspaceFacade;
     }
@@ -589,7 +589,7 @@ public class ProjectWorkflowTools {
         @Nullable ToolContext toolContext, boolean created, String workflowId, long projectId,
         @Nullable Long projectWorkflowId, String workflowName) {
 
-        WorkflowArtifactRecorder recorder = workflowArtifactRecorderProvider.getIfAvailable();
+        ToolArtifactRecorder recorder = toolArtifactRecorderProvider.getIfAvailable();
 
         if (recorder == null) {
             return;
