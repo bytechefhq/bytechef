@@ -61,7 +61,7 @@ public class WorkflowAgentToolContributorConfiguration {
                 Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
                 variant -> variant == AgentToolVariant.BUILD
                     ? converterBuildFactoryProvider.getIfAvailable() : null,
-                chatClientFactory -> new ConverterAgentToolCallback(chatClientFactory, chatModelResolver)));
+                chatClientFactory -> new ConverterAgentToolCallback(chatClientFactory, chatModelResolver), false));
 
         return () -> definitions;
     }

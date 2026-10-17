@@ -17,16 +17,22 @@
 package com.bytechef.ai.copilot.tool.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.agent.tool.AgentType;
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.ask.SubAgentAskRelay;
+import com.bytechef.ai.tool.ask.SubAgentAskRelayToolCallback;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +41,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -189,6 +196,92 @@ class AgentToolCatalogTest {
         assertThat(received.get()).isNull();
     }
 
+    @Test
+    void testWithoutRelayDelegateIsNotWrappedAndChatClientIsNotMutated() {
+        ChatClient chatClient = mock(ChatClient.class);
+        FakeAgentToolDefinition definition = projectScopedDefinition(chatClient);
+
+        List<ToolCallback> toolCallbacks = catalogOf(definition).getByScope(
+            AgentToolScope.PROJECT, AgentToolVariant.BUILD, identityChatClientDecorator(),
+            identityToolCallbackDecorator());
+
+        assertThat(toolCallbacks.getFirst()).isNotInstanceOf(SubAgentAskRelayToolCallback.class);
+
+        verify(chatClient, never()).mutate();
+    }
+
+    @Test
+    void testWithRelayAskCapableDelegateIsWrappedAndGetsAskTool() {
+        ChatClient chatClient = mock(ChatClient.class);
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+
+        when(chatClient.mutate()).thenReturn(builder);
+        when(builder.defaultTools(any(Object[].class))).thenReturn(builder);
+        when(builder.build()).thenReturn(chatClient);
+
+        SubAgentAskRelay relay = fakeRelay();
+        ToolCallback askToolCallback = relay.askUserQuestionToolCallback();
+
+        FakeAgentToolDefinition definition = projectScopedDefinition(chatClient);
+
+        List<ToolCallback> toolCallbacks = catalogOf(relay, definition).getByScope(
+            AgentToolScope.PROJECT, AgentToolVariant.BUILD, identityChatClientDecorator(),
+            identityToolCallbackDecorator());
+
+        assertThat(toolCallbacks.getFirst()).isInstanceOf(SubAgentAskRelayToolCallback.class);
+
+        verify(builder).defaultTools(askToolCallback);
+    }
+
+    @Test
+    void testWithRelayNonAskCapableDelegateIsLeftAlone() {
+        ChatClient chatClient = mock(ChatClient.class);
+        FakeAgentToolDefinition definition = new FakeAgentToolDefinition(
+            "importWorkflow", AutomationConfigurationAgentType.IMPORT_WORKFLOW,
+            Set.of(AgentToolScope.PROJECT),
+            Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient), false);
+
+        List<ToolCallback> toolCallbacks = catalogOf(fakeRelay(), definition).getByScope(
+            AgentToolScope.PROJECT, AgentToolVariant.BUILD, identityChatClientDecorator(),
+            identityToolCallbackDecorator());
+
+        assertThat(toolCallbacks.getFirst()).isNotInstanceOf(SubAgentAskRelayToolCallback.class);
+
+        verify(chatClient, never()).mutate();
+    }
+
+    private static SubAgentAskRelay fakeRelay() {
+        ToolCallback askToolCallback = mock(ToolCallback.class);
+
+        return new SubAgentAskRelay() {
+
+            @Override
+            public ToolCallback askUserQuestionToolCallback() {
+                return askToolCallback;
+            }
+
+            @Override
+            public <T> AskOutcome<T> runWithChannel(Supplier<T> supplier) {
+                return new AskOutcome<>(supplier.get(), null);
+            }
+        };
+    }
+
+    private static AgentToolCatalog catalogOf(SubAgentAskRelay relay, AgentToolDefinition... definitions) {
+        AgentToolContributor contributor = () -> List.of(definitions);
+
+        return new AgentToolCatalogImpl(fixedObjectProvider(contributor), fixedRelayProvider(relay));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<SubAgentAskRelay> fixedRelayProvider(SubAgentAskRelay relay) {
+        ObjectProvider<SubAgentAskRelay> objectProvider = mock(ObjectProvider.class);
+
+        when(objectProvider.getIfAvailable()).thenReturn(relay);
+
+        return objectProvider;
+    }
+
     private static FakeAgentToolDefinition projectScopedDefinition() {
         return projectScopedDefinition(mock(ChatClient.class));
     }
@@ -255,6 +348,7 @@ class AgentToolCatalogTest {
         private final Set<AgentToolScope> scopes;
         private final Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant;
         private final ToolCallback toolCallback = mock(ToolCallback.class);
+        private final boolean askCapable;
 
         @Nullable
         private ChatClient capturedChatClient;
@@ -263,6 +357,15 @@ class AgentToolCatalogTest {
             String name, AgentType agentType, Set<AgentToolScope> scopes,
             Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant) {
 
+            this(name, agentType, scopes, chatClientFactoriesByVariant, true);
+        }
+
+        private FakeAgentToolDefinition(
+            String name, AgentType agentType, Set<AgentToolScope> scopes,
+            Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant,
+            boolean askCapable) {
+
+            this.askCapable = askCapable;
             this.name = name;
             this.agentType = agentType;
             this.scopes = scopes;
@@ -296,6 +399,11 @@ class AgentToolCatalogTest {
             capturedChatClient = chatClientFactory.get(null);
 
             return toolCallback;
+        }
+
+        @Override
+        public boolean askCapable() {
+            return askCapable;
         }
     }
 
