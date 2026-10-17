@@ -1,0 +1,253 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.ai.hub.tool;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
+import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.exception.AiHubToolApprovalErrorType;
+import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
+import com.bytechef.exception.ConflictException;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import tools.jackson.core.type.TypeReference;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@ExtendWith(ObjectMapperSetupExtension.class)
+class AiHubApprovalGateToolCallbackTest {
+
+    private static final long WORKSPACE_ID = 7L;
+    private static final long USER_ID = 3L;
+    private static final long CHAT_ID = 11L;
+    private static final String THREAD_ID = "thread-1";
+
+    private final AiHubToolApprovalService aiHubToolApprovalService = mock(AiHubToolApprovalService.class);
+    private final AiHubChatService aiHubChatService = mock(AiHubChatService.class);
+    private final ToolCallback delegate = callback("deleteProject", "{\"deleted\":true}");
+
+    @Test
+    void testUngatedToolPassesThrough() {
+        ToolCallback wrapped = gate(Set.of(), Set.of("deleteProject"));
+
+        assertThat(wrapped.call("{\"projectId\":1}", toolContext())).isEqualTo("{\"deleted\":true}");
+    }
+
+    @Test
+    void testGatedToolPersistsAPendingCatalogRowAndReturnsTheEnvelope() {
+        when(aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> {
+            AiHubToolApproval aiHubToolApproval = invocation.getArgument(0);
+
+            aiHubToolApproval.setId(1234L);
+
+            return aiHubToolApproval;
+        });
+
+        String result = gate(Set.of(), Set.of()).call("{\"projectId\":1}", toolContext());
+
+        Map<String, Object> envelope = JsonUtils.read(result, new TypeReference<>() {});
+
+        assertThat(envelope.get("kind")).isEqualTo("tool-approval-request");
+        assertThat(envelope.get("approvalId")).isEqualTo(1234);
+        assertThat(envelope.get("toolName")).isEqualTo("deleteProject");
+        assertThat(envelope.get("awaitingApproval")).isEqualTo(true);
+        verify(delegate, never()).call(anyString(), any());
+
+        ArgumentCaptor<AiHubToolApproval> captor = ArgumentCaptor.forClass(AiHubToolApproval.class);
+
+        verify(aiHubToolApprovalService).createPending(captor.capture());
+
+        AiHubToolApproval saved = captor.getValue();
+
+        assertThat(saved.getChatId()).isEqualTo(CHAT_ID);
+        assertThat(saved.getRequestedByUserId()).isEqualTo(USER_ID);
+        assertThat(saved.getArguments()).isEqualTo("{\"projectId\":1}");
+        assertThat(saved.getMode()).isEqualTo("BUILD");
+        assertThat(saved.getLlmProvider()).isEqualTo("anthropic");
+    }
+
+    @Test
+    void testSecondGatedCallWhileOnePendingIsDeferred() {
+        when(aiHubToolApprovalService.createPending(any())).thenThrow(
+            new ConflictException("pending", AiHubToolApprovalErrorType.TOOL_APPROVAL_PENDING));
+
+        String result = gate(Set.of(), Set.of()).call("{}", toolContext());
+
+        assertThat(result).contains("\"deferred\":true");
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testPersistenceFailureFailsClosed() {
+        when(aiHubToolApprovalService.createPending(any())).thenThrow(new IllegalStateException("db down"));
+
+        String result = gate(Set.of(), Set.of()).call("{}", toolContext());
+
+        assertThat(result).contains("approval could not be recorded");
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testUnknownThreadIsRefused() {
+        ToolCallback wrapped = gate(Set.of(), Set.of("deleteProject"));
+
+        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.empty());
+
+        assertThat(wrapped.call("{}", toolContext())).contains("approval could not be recorded");
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testMissingInvocationContextIsRefused() {
+        ToolCallback wrapped = gate(Set.of(), Set.of("deleteProject"));
+
+        assertThat(wrapped.call("{}", new ToolContext(Map.of()))).contains("approval could not be recorded");
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testWorkspaceRequireGatesANonDefaultTool() {
+        ToolCallback createProject = callback("createProject", "{\"id\":1}");
+
+        when(aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        String result = gate(Set.of("createProject"), Set.of(), createProject).call("{}", toolContext());
+
+        assertThat(result).contains("\"awaitingApproval\":true");
+        verify(createProject, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testGateIsADelegatingCallbackOverTheWrappedTool() {
+        ToolCallback nonEmpty = NonEmptyToolCallback.wrap(delegate);
+
+        ToolCallback wrapped = gate(Set.of(), Set.of(), nonEmpty);
+
+        assertThat(wrapped).isInstanceOf(DelegatingToolCallback.class);
+        assertThat(((DelegatingToolCallback) wrapped).getDelegate()).isSameAs(nonEmpty);
+        assertThat(DelegatingToolCallback.unwrap(wrapped)).isSameAs(delegate);
+    }
+
+    @Test
+    void testEnvelopeBuildFailureSupersedesTheJustCreatedRowAndRefusesTheTool() {
+        when(aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> {
+            AiHubToolApproval aiHubToolApproval = invocation.getArgument(0);
+
+            aiHubToolApproval.setId(4321L);
+
+            return aiHubToolApproval;
+        });
+
+        String result = gate(Set.of(), Set.of()).call("not-valid-json", toolContext());
+
+        assertThat(result).contains("approval could not be recorded");
+        verify(delegate, never()).call(anyString(), any());
+
+        ArgumentCaptor<AiHubToolApproval> captor = ArgumentCaptor.forClass(AiHubToolApproval.class);
+
+        verify(aiHubToolApprovalService).save(captor.capture());
+
+        AiHubToolApproval superseded = captor.getValue();
+
+        assertThat(superseded.getId()).isEqualTo(4321L);
+        assertThat(superseded.getStatus()).isEqualTo(AiHubToolApproval.Status.SUPERSEDED);
+    }
+
+    @Test
+    void testSupersedeSaveFailureAfterEnvelopeBuildFailureStillRefusesTheToolWithoutPropagating() {
+        when(aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> {
+            AiHubToolApproval aiHubToolApproval = invocation.getArgument(0);
+
+            aiHubToolApproval.setId(4321L);
+
+            return aiHubToolApproval;
+        });
+        when(aiHubToolApprovalService.save(any())).thenThrow(new IllegalStateException("connection pool exhausted"));
+
+        String result = gate(Set.of(), Set.of()).call("not-valid-json", toolContext());
+
+        assertThat(result).contains("approval could not be recorded");
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    private ToolCallback gate(Set<String> required, Set<String> exempt) {
+        return gate(required, exempt, delegate);
+    }
+
+    private ToolCallback gate(Set<String> required, Set<String> exempt, ToolCallback delegateCallback) {
+        AiHubChat aiHubChat = new AiHubChat(USER_ID);
+
+        aiHubChat.setId(CHAT_ID);
+        aiHubChat.setWorkspaceId(WORKSPACE_ID);
+        aiHubChat.setThreadId(THREAD_ID);
+
+        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+
+        AiHubToolApprovalPolicy aiHubToolApprovalPolicy = mock(AiHubToolApprovalPolicy.class);
+
+        when(aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(required, exempt));
+
+        return new AiHubApprovalGateToolCallback(delegateCallback, aiHubToolApprovalPolicy, aiHubToolApprovalService,
+            aiHubChatService);
+    }
+
+    private static ToolContext toolContext() {
+        Map<String, Object> context = new HashMap<>(
+            AgentToolInvocationContext.builder()
+                .workspaceId(WORKSPACE_ID)
+                .userId(USER_ID)
+                .environmentId(0L)
+                .conversationId(THREAD_ID)
+                .llmProvider("anthropic")
+                .llmModel("claude-fable-5-1")
+                .build()
+                .toToolContext());
+
+        context.put(AiHubApprovalGateToolCallback.TOOL_CONTEXT_MODE_KEY, "BUILD");
+
+        return new ToolContext(context);
+    }
+
+    private static ToolCallback callback(String name, String result) {
+        ToolCallback callback = mock(ToolCallback.class);
+
+        when(callback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name(name)
+                .description(name)
+                .inputSchema("{}")
+                .build());
+        when(callback.call(anyString(), any())).thenReturn(result);
+
+        return callback;
+    }
+}
