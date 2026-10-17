@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.copilot.tool.catalog;
 
+import com.bytechef.ai.copilot.tool.ask.SubAgentQuestionRenderer;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -33,9 +34,18 @@ public interface AgentToolCatalog {
         BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
         BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator);
 
+    List<ToolCallback> getByNames(
+        Set<String> names,
+        AgentToolVariant variant,
+        BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator,
+        SubAgentQuestionRenderer questionRenderer);
+
     List<ToolCallback> getForPanel(
         AgentToolScope scope,
         AgentToolVariant variant,
         BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
         BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator);
+
+    List<String> getNames();
 }

@@ -36,4 +36,8 @@ public interface AgentToolDefinition {
     AgentToolChatClientFactory chatClientFactory(AgentToolVariant variant);
 
     ToolCallback create(AgentToolChatClientFactory chatClientFactory);
+
+    default boolean askCapable() {
+        return true;
+    }
 }

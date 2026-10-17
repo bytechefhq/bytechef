@@ -16,6 +16,9 @@
 
 package com.bytechef.ai.copilot.tool.catalog;
 
+import com.bytechef.ai.copilot.tool.ask.SubAgentAskRelay;
+import com.bytechef.ai.copilot.tool.ask.SubAgentAskRelayToolCallback;
+import com.bytechef.ai.copilot.tool.ask.SubAgentQuestionRenderer;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -24,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,12 +37,27 @@ import org.springframework.stereotype.Component;
 public class AgentToolCatalogImpl implements AgentToolCatalog {
 
     private final List<AgentToolDefinition> definitions;
+    private final @Nullable SubAgentAskRelay askRelay;
 
     public AgentToolCatalogImpl(ObjectProvider<AgentToolContributor> contributors) {
+        this(contributors, (SubAgentAskRelay) null);
+    }
+
+    @Autowired
+    public AgentToolCatalogImpl(
+        ObjectProvider<AgentToolContributor> contributors, ObjectProvider<SubAgentAskRelay> askRelayProvider) {
+
+        this(contributors, askRelayProvider.getIfAvailable());
+    }
+
+    private AgentToolCatalogImpl(
+        ObjectProvider<AgentToolContributor> contributors, @Nullable SubAgentAskRelay askRelay) {
+
         this.definitions = contributors.orderedStream()
             .flatMap(contributor -> contributor.getAgentToolDefinitions()
                 .stream())
             .toList();
+        this.askRelay = askRelay;
     }
 
     @Override
@@ -48,11 +67,23 @@ public class AgentToolCatalogImpl implements AgentToolCatalog {
         BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
         BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator) {
 
+        return getByNames(names, variant, chatClientDecorator, callbackDecorator, SubAgentQuestionRenderer.JSON);
+    }
+
+    @Override
+    public List<ToolCallback> getByNames(
+        Set<String> names,
+        AgentToolVariant variant,
+        BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator,
+        SubAgentQuestionRenderer questionRenderer) {
+
         List<AgentToolDefinition> matchingDefinitions = definitions.stream()
             .filter(definition -> names.contains(definition.name()))
             .toList();
 
-        return buildToolCallbacks(matchingDefinitions, variant, chatClientDecorator, callbackDecorator);
+        return buildToolCallbacks(
+            matchingDefinitions, variant, chatClientDecorator, callbackDecorator, questionRenderer);
     }
 
     @Override
@@ -67,17 +98,28 @@ public class AgentToolCatalogImpl implements AgentToolCatalog {
                 .contains(scope))
             .toList();
 
-        return buildToolCallbacks(matchingDefinitions, variant, chatClientDecorator, callbackDecorator);
+        return buildToolCallbacks(
+            matchingDefinitions, variant, chatClientDecorator, callbackDecorator, SubAgentQuestionRenderer.JSON);
+    }
+
+    @Override
+    public List<String> getNames() {
+        return definitions.stream()
+            .map(AgentToolDefinition::name)
+            .toList();
     }
 
     private List<ToolCallback> buildToolCallbacks(
         List<AgentToolDefinition> candidateDefinitions,
         AgentToolVariant variant,
         BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
-        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator) {
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator,
+        SubAgentQuestionRenderer questionRenderer) {
 
         return candidateDefinitions.stream()
-            .map(definition -> buildToolCallback(definition, variant, chatClientDecorator, callbackDecorator))
+            .map(
+                definition -> buildToolCallback(
+                    definition, variant, chatClientDecorator, callbackDecorator, questionRenderer))
             .filter(Objects::nonNull)
             .toList();
     }
@@ -87,7 +129,8 @@ public class AgentToolCatalogImpl implements AgentToolCatalog {
         AgentToolDefinition definition,
         AgentToolVariant variant,
         BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
-        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator) {
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator,
+        SubAgentQuestionRenderer questionRenderer) {
 
         AgentToolChatClientFactory rawChatClientFactory = definition.chatClientFactory(variant);
 
@@ -95,11 +138,34 @@ public class AgentToolCatalogImpl implements AgentToolCatalog {
             return null;
         }
 
+        boolean askCapable = definition.askCapable();
+
         AgentToolChatClientFactory decoratedChatClientFactory =
-            chatModel -> chatClientDecorator.apply(rawChatClientFactory.get(chatModel), definition);
+            chatModel -> chatClientDecorator.apply(
+                withAskTool(rawChatClientFactory.get(chatModel), askCapable), definition);
 
         ToolCallback toolCallback = definition.create(decoratedChatClientFactory);
 
-        return callbackDecorator.apply(toolCallback, definition);
+        return callbackDecorator.apply(withAskRelay(toolCallback, questionRenderer, askCapable), definition);
+    }
+
+    private ChatClient withAskTool(ChatClient chatClient, boolean askCapable) {
+        if (askRelay == null || !askCapable) {
+            return chatClient;
+        }
+
+        return chatClient.mutate()
+            .defaultTools(askRelay.askUserQuestionToolCallback())
+            .build();
+    }
+
+    private ToolCallback withAskRelay(
+        ToolCallback toolCallback, SubAgentQuestionRenderer questionRenderer, boolean askCapable) {
+
+        if (askRelay == null || !askCapable) {
+            return toolCallback;
+        }
+
+        return new SubAgentAskRelayToolCallback(toolCallback, askRelay, questionRenderer);
     }
 }

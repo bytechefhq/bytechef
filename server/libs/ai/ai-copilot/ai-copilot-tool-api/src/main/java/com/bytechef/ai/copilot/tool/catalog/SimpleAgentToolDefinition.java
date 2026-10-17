@@ -33,17 +33,27 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
     private final Set<AgentToolScope> panelScopes;
     private final Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction;
     private final Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory;
+    private final boolean askCapable;
 
     public SimpleAgentToolDefinition(
         String name, AgentType agentType, Set<AgentToolScope> panelScopes,
         Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
         Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory) {
 
+        this(name, agentType, panelScopes, chatClientFactoryFunction, toolCallbackFactory, true);
+    }
+
+    public SimpleAgentToolDefinition(
+        String name, AgentType agentType, Set<AgentToolScope> panelScopes,
+        Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
+        Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory, boolean askCapable) {
+
         this.name = Objects.requireNonNull(name, "name");
         this.agentType = Objects.requireNonNull(agentType, "agentType");
         this.panelScopes = Set.copyOf(Objects.requireNonNull(panelScopes, "panelScopes"));
         this.chatClientFactoryFunction = Objects.requireNonNull(chatClientFactoryFunction, "chatClientFactoryFunction");
         this.toolCallbackFactory = Objects.requireNonNull(toolCallbackFactory, "toolCallbackFactory");
+        this.askCapable = askCapable;
     }
 
     @Override
@@ -70,5 +80,10 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
     @Override
     public ToolCallback create(AgentToolChatClientFactory chatClientFactory) {
         return toolCallbackFactory.apply(chatClientFactory);
+    }
+
+    @Override
+    public boolean askCapable() {
+        return askCapable;
     }
 }
