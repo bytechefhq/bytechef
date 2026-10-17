@@ -1,0 +1,31 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.ai.hub.exception;
+
+import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.exception.AbstractErrorType;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+public class AiHubChatErrorType extends AbstractErrorType {
+
+    public static final AiHubChatErrorType CHAT_NOT_FOUND = new AiHubChatErrorType(100);
+    public static final AiHubChatErrorType NO_IN_FLIGHT_RUN = new AiHubChatErrorType(101);
+    public static final AiHubChatErrorType CHAT_ALREADY_EXISTS = new AiHubChatErrorType(102);
+    public static final AiHubChatErrorType TURN_IN_FLIGHT = new AiHubChatErrorType(103);
+    public static final AiHubChatErrorType MESSAGE_ALREADY_REMOVED = new AiHubChatErrorType(104);
+    public static final AiHubChatErrorType CONVERSATION_CHANGED = new AiHubChatErrorType(105);
+    public static final AiHubChatErrorType GENERATE_TITLE = new AiHubChatErrorType(106);
+
+    private AiHubChatErrorType(int errorKey) {
+        super(AiHubChat.class, errorKey);
+    }
+}

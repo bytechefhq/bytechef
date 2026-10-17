@@ -1,0 +1,67 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.ai.hub.service;
+
+import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+public interface AiHubChatService {
+
+    AiHubChat create(long workspaceId, long userId, int environment, String threadId);
+
+    List<AiHubChat> list(long workspaceId, long userId, int environment, AiHubChatStatus status);
+
+    List<AiHubChatMessage> loadMessages(long chatId, long workspaceId);
+
+    AiHubChat patch(long chatId, long workspaceId, AiHubChatPatch aiHubChatPatch);
+
+    void delete(long chatId, long workspaceId);
+
+    OptionalInt truncateMessages(
+        long chatId, long workspaceId, String messageId, boolean keepMessage);
+
+    boolean containsActiveToolCall(
+        String threadId, @Nullable String toolCallId, String toolName, String arguments);
+
+    boolean cancelAiHubRun(long chatId, long workspaceId, @Nullable String runId);
+
+    Optional<AiHubChat> findByThreadId(String threadId);
+
+    Optional<AiHubChat> findByThreadIdAndUserId(String threadId, long userId);
+
+    String getThreadId(long chatId);
+
+    AiHubChat getChat(long chatId, long workspaceId);
+
+    record AiHubChatPatch(
+        @Nullable String title,
+        @Nullable String lastPreview,
+        @Nullable AiHubChatStatus status) {
+
+        public AiHubChatPatch {
+            if (title == null && lastPreview == null && status == null) {
+                throw new IllegalArgumentException(
+                    "AiHubChatPatch requires at least one of title, lastPreview, status");
+            }
+        }
+    }
+
+    record AiHubChatMessage(
+        String id, String role, String content, Instant timestamp, @Nullable String toolEventsJson) {
+    }
+}
