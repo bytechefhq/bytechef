@@ -19,7 +19,7 @@ package com.bytechef.automation.configuration.tool.config;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.configuration.tool.ClusterElementTools;
 import com.bytechef.automation.configuration.tool.ProjectTools;
-import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.platform.component.tool.ComponentTools;
@@ -44,7 +44,7 @@ public class ProjectMcpContributorConfiguration {
     @Order(Ordered.HIGHEST_PRECEDENCE)
     McpServerToolCallbackContributor projectMcpContributor(
         ObjectProvider<ProjectTools> projectToolsProvider,
-        ObjectProvider<ProjectWorkflowTools> projectWorkflowToolsProvider,
+        ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
         ObjectProvider<ComponentTools> componentToolsProvider, ObjectProvider<TaskTools> taskToolsProvider,
         ObjectProvider<TaskDispatcherTools> taskDispatcherToolsProvider,
         ObjectProvider<ScriptTools> scriptToolsProvider,
@@ -55,7 +55,7 @@ public class ProjectMcpContributorConfiguration {
             List<Object> tools = new ArrayList<>();
 
             projectToolsProvider.ifAvailable(tools::add);
-            projectWorkflowToolsProvider.ifAvailable(tools::add);
+            projectWorkflowLifecycleToolsProvider.ifAvailable(tools::add);
             componentToolsProvider.ifAvailable(tools::add);
             taskToolsProvider.ifAvailable(tools::add);
             taskDispatcherToolsProvider.ifAvailable(tools::add);

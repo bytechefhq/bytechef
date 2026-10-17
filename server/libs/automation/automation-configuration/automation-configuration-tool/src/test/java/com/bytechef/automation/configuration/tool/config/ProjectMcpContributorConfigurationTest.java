@@ -22,7 +22,7 @@ import static org.mockito.Mockito.mock;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.automation.configuration.tool.ClusterElementTools;
 import com.bytechef.automation.configuration.tool.ProjectTools;
-import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.platform.component.tool.ComponentTools;
@@ -60,7 +60,7 @@ class ProjectMcpContributorConfigurationTest {
 
         if (withTools) {
             beanFactory.registerSingleton("projectTools", mock(ProjectTools.class));
-            beanFactory.registerSingleton("projectWorkflowTools", mock(ProjectWorkflowTools.class));
+            beanFactory.registerSingleton("projectWorkflowLifecycleTools", mock(ProjectWorkflowLifecycleTools.class));
             beanFactory.registerSingleton("componentTools", mock(ComponentTools.class));
             beanFactory.registerSingleton("taskTools", mock(TaskTools.class));
             beanFactory.registerSingleton("taskDispatcherTools", mock(TaskDispatcherTools.class));
@@ -71,7 +71,7 @@ class ProjectMcpContributorConfigurationTest {
 
         return configuration.projectMcpContributor(
             beanFactory.getBeanProvider(ProjectTools.class),
-            beanFactory.getBeanProvider(ProjectWorkflowTools.class),
+            beanFactory.getBeanProvider(ProjectWorkflowLifecycleTools.class),
             beanFactory.getBeanProvider(ComponentTools.class),
             beanFactory.getBeanProvider(TaskTools.class),
             beanFactory.getBeanProvider(TaskDispatcherTools.class),

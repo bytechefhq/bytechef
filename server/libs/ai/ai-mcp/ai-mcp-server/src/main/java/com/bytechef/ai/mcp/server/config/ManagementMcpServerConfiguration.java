@@ -47,7 +47,10 @@ public class ManagementMcpServerConfiguration {
             writeScript, authorSkill, debugWorkflowExecution, configureMcpServer) run an inner AI agent and \
             may take minutes — call them for judgment work, not for CRUD.
             To build a workflow: createProject (if needed) → createProjectWorkflow → buildWorkflow with \
-            the workflowId and a plain-language instruction. To import an external workflow (n8n, Make, \
+            the workflowId and a plain-language instruction. createProjectWorkflow creates an EMPTY workflow \
+            (manual trigger, no tasks) from a name and description; no tool writes a whole workflow definition \
+            directly - buildWorkflow and importWorkflow are the only ways to author content. To import an \
+            external workflow (n8n, Make, \
             Zapier, Workato): createProject (if needed) → createProjectWorkflow → importWorkflow with the \
             workflowId and the source definition — it has no project/workflow-creation tools of its own. \
             Each intelligent-tool call is independent and re-reads current state (e.g. the workflow) rather \

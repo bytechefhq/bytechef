@@ -402,6 +402,7 @@ dependencies {
     runtimeOnly("com.zaxxer:HikariCP")
     runtimeOnly("org.postgresql:postgresql")
 
+    testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:ee:libs:automation:automation-promotion:automation-promotion-test-int-support"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
