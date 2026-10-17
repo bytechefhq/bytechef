@@ -17,6 +17,7 @@
 package com.bytechef.ai.tool.catalog;
 
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.ask.SubAgentQuestionRenderer;
 import java.util.List;
 import java.util.function.BiFunction;
 import org.springframework.ai.chat.client.ChatClient;
@@ -32,4 +33,13 @@ public interface AgentToolCatalog {
         AgentToolVariant variant,
         BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
         BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator);
+
+    List<ToolCallback> getByScope(
+        AgentToolScope scope,
+        AgentToolVariant variant,
+        BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator,
+        SubAgentQuestionRenderer questionRenderer);
+
+    List<AgentToolDefinition> getDefinitions(AgentToolScope scope);
 }

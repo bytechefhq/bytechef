@@ -34,6 +34,7 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
     private final Set<AgentToolScope> scopes;
     private final Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction;
     private final Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory;
+    private final boolean askCapable;
     private final Function<Set<String>, @Nullable String> instructionsFunction;
 
     public SimpleAgentToolDefinition(
@@ -41,13 +42,21 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
         Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
         Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory) {
 
-        this(name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, toolNames -> null);
+        this(name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, true);
+    }
+
+    public SimpleAgentToolDefinition(
+        String name, AgentType agentType, Set<AgentToolScope> scopes,
+        Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
+        Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory, boolean askCapable) {
+
+        this(name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, askCapable, toolNames -> null);
     }
 
     private SimpleAgentToolDefinition(
         String name, AgentType agentType, Set<AgentToolScope> scopes,
         Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
-        Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory,
+        Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory, boolean askCapable,
         Function<Set<String>, @Nullable String> instructionsFunction) {
 
         this.name = Objects.requireNonNull(name, "name");
@@ -55,13 +64,14 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
         this.scopes = Set.copyOf(Objects.requireNonNull(scopes, "scopes"));
         this.chatClientFactoryFunction = Objects.requireNonNull(chatClientFactoryFunction, "chatClientFactoryFunction");
         this.toolCallbackFactory = Objects.requireNonNull(toolCallbackFactory, "toolCallbackFactory");
+        this.askCapable = askCapable;
         this.instructionsFunction = Objects.requireNonNull(instructionsFunction, "instructionsFunction");
     }
 
     public SimpleAgentToolDefinition
         withInstructions(Function<Set<String>, @Nullable String> instructionsFunction) {
         return new SimpleAgentToolDefinition(
-            name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, instructionsFunction);
+            name, agentType, scopes, chatClientFactoryFunction, toolCallbackFactory, askCapable, instructionsFunction);
     }
 
     @Override
@@ -88,6 +98,11 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
     @Override
     public ToolCallback create(AgentToolChatClientFactory chatClientFactory) {
         return toolCallbackFactory.apply(chatClientFactory);
+    }
+
+    @Override
+    public boolean askCapable() {
+        return askCapable;
     }
 
     @Override

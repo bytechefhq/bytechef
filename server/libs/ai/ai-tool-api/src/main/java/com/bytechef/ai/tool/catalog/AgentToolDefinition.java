@@ -38,6 +38,10 @@ public interface AgentToolDefinition {
 
     ToolCallback create(AgentToolChatClientFactory chatClientFactory);
 
+    default boolean askCapable() {
+        return true;
+    }
+
     @Nullable
     default String instructions(Set<String> toolNames) {
         return null;
