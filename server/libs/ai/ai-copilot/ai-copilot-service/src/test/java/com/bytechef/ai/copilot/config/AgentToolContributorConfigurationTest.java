@@ -483,14 +483,19 @@ final class AgentToolContributorConfigurationTest {
         TriggerDefinitionFacade triggerDefinitionFacade = mock(TriggerDefinitionFacade.class);
         PropertyOptionsResolver propertyOptionsResolver = mock(PropertyOptionsResolver.class);
         ObjectProvider<AgentConnectionLister> connectionListerProvider = emptyProvider();
+        ScopedConnectionGuard scopedConnectionGuard =
+            new ScopedConnectionGuard(connectionListerProvider, emptyProvider());
 
         return new CopilotConfiguration(
             promptResource, promptResource, promptResource, promptResource, promptResource, promptResource,
             promptResource, promptResource, promptResource, promptResource, promptResource, workflowValidatorTools,
-            workflowInstructionTools, connectionDefinitionService, workspaceConnectionFacade,
-            componentDefinitionService, actionDefinitionService, actionDefinitionFacade, triggerDefinitionService,
-            triggerDefinitionFacade, propertyOptionsResolver, connectionListerProvider,
-            new ScopedConnectionGuard(connectionListerProvider, emptyProvider()));
+            workflowInstructionTools,
+            new InteractivePickerToolCallbacksImpl(
+                connectionDefinitionService, workspaceConnectionFacade, componentDefinitionService,
+                actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
+                propertyOptionsResolver, connectionListerProvider, scopedConnectionGuard),
+            actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
+            propertyOptionsResolver, scopedConnectionGuard);
     }
 
     private static List<AgentToolDefinition> contributedDefinitions(
