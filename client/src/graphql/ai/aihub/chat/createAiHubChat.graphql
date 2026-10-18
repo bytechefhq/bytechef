@@ -1,0 +1,10 @@
+mutation createAiHubChat($workspaceId: ID!, $environment: Int!, $threadId: String!) {
+    createAiHubChat(workspaceId: $workspaceId, environment: $environment, threadId: $threadId) {
+        id
+        threadId
+        title
+        lastPreview
+        status
+        isOwner
+    }
+}
