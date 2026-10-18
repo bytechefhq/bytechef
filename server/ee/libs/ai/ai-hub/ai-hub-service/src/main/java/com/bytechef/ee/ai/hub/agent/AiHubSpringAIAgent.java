@@ -18,6 +18,7 @@ import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.agui.spring.ai.SpringAIAgent;
+import com.bytechef.ai.agent.AgentRunErrorCode;
 import com.bytechef.ai.agent.tool.AgentTypeRegistry;
 import com.bytechef.ai.agent.tool.CurrentAgentContext;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
@@ -272,6 +273,13 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     }
 
     record SelectedLlm(String provider, String model) {
+    }
+
+    @Override
+    protected @Nullable String runErrorCode(RunAgentInput input, Throwable throwable) {
+        AgentRunErrorCode agentRunErrorCode = AgentRunErrorCode.of(throwable);
+
+        return agentRunErrorCode == null ? null : agentRunErrorCode.name();
     }
 
     @Override
