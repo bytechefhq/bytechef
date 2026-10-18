@@ -1,4 +1,5 @@
 import Badge from '@/components/Badge/Badge';
+import {DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import ProjectListItemTabs, {
@@ -8,7 +9,10 @@ import {useProjectListItemActions} from '@/pages/automation/projects/components/
 import {useProjectListItemScopes} from '@/pages/automation/projects/hooks/useProjectListItemScopes';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
+import ResourceVisibilityBadge from '@/shared/components/visibility/ResourceVisibilityBadge';
+import ResourceVisibilityPicker from '@/shared/components/visibility/ResourceVisibilityPicker';
 import {ProjectGitConfigurationI} from '@/shared/edition/project-git/projectGitApi';
+import {useProjectVisibility} from '@/shared/hooks/useProjectVisibility';
 import {Project, Tag} from '@/shared/middleware/automation/configuration';
 import getCodeWorkflowLanguageLabel, {isJavaCodeWorkflow} from '@/shared/util/codeWorkflowLanguage-utils';
 import {MouseEvent, ReactNode, useCallback} from 'react';
@@ -68,6 +72,12 @@ const ProjectListItem = ({
 
     const {canEditProject} = useProjectListItemScopes(currentWorkspaceId);
 
+    const projectVisibility = useProjectVisibility({
+        createdBy: project.createdBy,
+        projectId: project.id,
+        visibility: project.visibility,
+    });
+
     const deploymentCount = project.developmentDeploymentCount;
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const hasWorkflows = workflowCount > 0;
@@ -104,6 +114,24 @@ const ProjectListItem = ({
         },
         [activeTab, defaultTab, deploymentDialogOpen, onTabChange]
     );
+
+    const renderVisibilityPicker = () => {
+        if (!projectVisibility.canManage) {
+            return null;
+        }
+
+        return (
+            <div className="min-w-64 p-3">
+                <ResourceVisibilityPicker
+                    grantedUserIds={projectVisibility.grantedUserIds}
+                    onGrantedUserIdsChange={projectVisibility.onGrantedUserIdsChange}
+                    onVisibilityChange={projectVisibility.onVisibilityChange}
+                    visibility={project.visibility || 'WORKSPACE'}
+                    workspaceMembers={projectVisibility.workspaceMembers}
+                />
+            </div>
+        );
+    };
 
     return (
         <>
@@ -163,6 +191,33 @@ const ProjectListItem = ({
                                     styleType="secondary-filled"
                                     weight="semibold"
                                 />
+                            )}
+
+                            {projectVisibility.enabled && !projectVisibility.canManage && (
+                                <ResourceVisibilityBadge visibility={project.visibility || 'WORKSPACE'} />
+                            )}
+
+                            {projectVisibility.canManage && (
+                                <div onClick={(event) => event.stopPropagation()}>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <button
+                                                aria-label="Change visibility"
+                                                className="cursor-pointer rounded-sm hover:bg-surface-neutral-primary-hover"
+                                                type="button"
+                                            >
+                                                <ResourceVisibilityBadge
+                                                    grantedUserCount={projectVisibility.grantedUserIds.length}
+                                                    visibility={project.visibility || 'WORKSPACE'}
+                                                />
+                                            </button>
+                                        </DropdownMenuTrigger>
+
+                                        <DropdownMenuContent align="start" className="p-0">
+                                            {renderVisibilityPicker()}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </div>
                             )}
                         </div>
 
