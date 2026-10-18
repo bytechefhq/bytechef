@@ -1,0 +1,42 @@
+import {AiHubChatStatus, AiHubChatsQuery} from '@/shared/middleware/graphql';
+
+export const AI_HUB_CHATS_QUERY_KEY = ['aiHubChats'] as const;
+
+export const AI_HUB_CHAT_ARTIFACTS_QUERY_KEY = ['aiHubChatArtifactsByAiHubChat'] as const;
+
+export const AI_HUB_CHATS_STALE_TIME = 30_000;
+
+export const AI_HUB_CHAT_ARTIFACTS_STALE_TIME = 60_000;
+
+export interface AiHubChatI {
+    id: number;
+    isOwner: boolean;
+    lastPreview?: string | null;
+    status: AiHubChatStatus;
+    threadId: string;
+    title?: string | null;
+}
+
+export interface AiHubChatArtifactI {
+    artifactId: string;
+    artifactName: string;
+    createdAt?: number | null;
+    id: string;
+    kind: string;
+    metadataJson?: string | null;
+}
+
+export function toChats(data: AiHubChatsQuery): AiHubChatI[] {
+    return data.aiHubChats.map((chat) => ({
+        id: Number(chat.id),
+        isOwner: chat.isOwner,
+        lastPreview: chat.lastPreview,
+        status: chat.status,
+        threadId: chat.threadId,
+        title: chat.title,
+    }));
+}
+
+export function getChatDisplayTitle(chat: Pick<AiHubChatI, 'title'>): string {
+    return chat.title || 'New Chat';
+}

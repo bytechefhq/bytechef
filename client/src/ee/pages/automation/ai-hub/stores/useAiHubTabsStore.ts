@@ -1,0 +1,197 @@
+import {getRandomId} from '@/shared/util/random-utils';
+import {create} from 'zustand';
+import {devtools, persist} from 'zustand/middleware';
+
+export interface AiHubTabI {
+    id: string;
+    name: string;
+    projectId: string;
+    projectWorkflowId: number;
+    workflowId: string;
+}
+
+export interface OpenWorkflowTabArgsI {
+    name: string;
+    projectId: string;
+    projectWorkflowId: number;
+    workflowId: string;
+}
+
+interface ChatTabsSnapshotI {
+    activeTabId: string | undefined;
+    openTabs: AiHubTabI[];
+    rightPanelOpen: boolean;
+}
+
+interface AiHubTabsStateI {
+    activeChatId: number | undefined;
+    activeTabId: string | undefined;
+    chatsSidebarCollapsed: boolean;
+    chatsSidebarPeeking: boolean;
+    closeTab: (tabId: string) => void;
+    openTabs: AiHubTabI[];
+    openWorkflowTab: (workflow: OpenWorkflowTabArgsI) => string;
+    reset: () => void;
+    rightPanelOpen: boolean;
+    setActiveChatId: (chatId: number | undefined) => void;
+    setActiveTab: (tabId: string) => void;
+    setChatsSidebarCollapsed: (collapsed: boolean) => void;
+    setChatsSidebarPeeking: (peeking: boolean) => void;
+    setRightPanelOpen: (open: boolean) => void;
+    snapshotsByChatId: Record<number, ChatTabsSnapshotI>;
+}
+
+export const aiHubTabsStore = create<AiHubTabsStateI>()(
+    devtools(
+        persist(
+            (set) => ({
+                activeChatId: undefined,
+                activeTabId: undefined,
+                chatsSidebarCollapsed: false,
+                chatsSidebarPeeking: false,
+                closeTab: (tabId) =>
+                    set((state) => {
+                        const closingIndex = state.openTabs.findIndex((tab) => tab.id === tabId);
+
+                        if (closingIndex < 0) {
+                            return state;
+                        }
+
+                        const openTabs = state.openTabs.filter((tab) => tab.id !== tabId);
+
+                        let activeTabId = state.activeTabId;
+
+                        if (state.activeTabId === tabId) {
+                            if (openTabs.length === 0) {
+                                activeTabId = undefined;
+                            } else if (closingIndex >= openTabs.length) {
+                                activeTabId = openTabs[openTabs.length - 1]!.id;
+                            } else {
+                                activeTabId = openTabs[closingIndex]!.id;
+                            }
+                        }
+
+                        return {
+                            ...state,
+                            activeTabId,
+                            openTabs,
+                        };
+                    }),
+                openTabs: [],
+                openWorkflowTab: ({name, projectId, projectWorkflowId, workflowId}) => {
+                    let tabIdToReturn = '';
+
+                    set((state) => {
+                        const existing = state.openTabs.find((tab) => tab.projectId === projectId);
+
+                        if (existing) {
+                            tabIdToReturn = existing.id;
+
+                            return {
+                                ...state,
+                                activeTabId: existing.id,
+                                openTabs: state.openTabs.map((tab) =>
+                                    tab.id === existing.id ? {...tab, name, projectWorkflowId, workflowId} : tab
+                                ),
+                                rightPanelOpen: true,
+                            };
+                        }
+
+                        const newTab: AiHubTabI = {
+                            id: getRandomId(),
+                            name,
+                            projectId,
+                            projectWorkflowId,
+                            workflowId,
+                        };
+
+                        tabIdToReturn = newTab.id;
+
+                        return {
+                            ...state,
+                            activeTabId: newTab.id,
+                            openTabs: [...state.openTabs, newTab],
+                            rightPanelOpen: true,
+                        };
+                    });
+
+                    return tabIdToReturn;
+                },
+                reset: () =>
+                    set({
+                        activeChatId: undefined,
+                        activeTabId: undefined,
+                        chatsSidebarCollapsed: false,
+                        chatsSidebarPeeking: false,
+                        openTabs: [],
+                        rightPanelOpen: false,
+                        snapshotsByChatId: {},
+                    }),
+                rightPanelOpen: false,
+                setActiveChatId: (chatId) =>
+                    set((state) => {
+                        if (state.activeChatId === chatId) {
+                            return state;
+                        }
+
+                        const nextSnapshots = {...state.snapshotsByChatId};
+
+                        if (state.activeChatId != null) {
+                            nextSnapshots[state.activeChatId] = {
+                                activeTabId: state.activeTabId,
+                                openTabs: state.openTabs,
+                                rightPanelOpen: state.rightPanelOpen,
+                            };
+                        }
+
+                        const restored = chatId != null ? nextSnapshots[chatId] : undefined;
+
+                        const isHomeToChat = state.activeChatId == null && chatId != null;
+
+                        if (restored == null && isHomeToChat) {
+                            return {
+                                ...state,
+                                activeChatId: chatId,
+                                rightPanelOpen: state.openTabs.length > 0 && state.rightPanelOpen,
+                                snapshotsByChatId: nextSnapshots,
+                            };
+                        }
+
+                        return {
+                            ...state,
+                            activeChatId: chatId,
+                            activeTabId: restored?.activeTabId,
+                            openTabs: restored?.openTabs ?? [],
+                            rightPanelOpen: restored?.rightPanelOpen ?? false,
+                            snapshotsByChatId: nextSnapshots,
+                        };
+                    }),
+                setActiveTab: (tabId) =>
+                    set((state) => {
+                        if (!state.openTabs.some((tab) => tab.id === tabId)) {
+                            return state;
+                        }
+
+                        return {...state, activeTabId: tabId};
+                    }),
+                setChatsSidebarCollapsed: (collapsed) =>
+                    set((state) => ({...state, chatsSidebarCollapsed: collapsed, chatsSidebarPeeking: false})),
+                setChatsSidebarPeeking: (peeking) => set((state) => ({...state, chatsSidebarPeeking: peeking})),
+                setRightPanelOpen: (open) => set((state) => ({...state, rightPanelOpen: open})),
+                snapshotsByChatId: {},
+            }),
+            {
+                name: 'bytechef.ai-hub.tabs',
+                partialize: (state) => ({
+                    activeChatId: state.activeChatId,
+                    activeTabId: state.activeTabId,
+                    openTabs: state.openTabs,
+                    rightPanelOpen: state.rightPanelOpen,
+                    snapshotsByChatId: state.snapshotsByChatId,
+                }),
+            }
+        )
+    )
+);
+
+export const useAiHubTabsStore = aiHubTabsStore;
