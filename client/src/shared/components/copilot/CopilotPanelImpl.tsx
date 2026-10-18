@@ -10,7 +10,12 @@ import {findAvailableRememberedModel} from '@/shared/components/ai/model-picker/
 import CopilotPanelBoundary from '@/shared/components/copilot/CopilotPanelBoundary';
 import {CopilotRuntimeProvider} from '@/shared/components/copilot/runtime-providers/CopilotRuntimeProvider';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
-import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {
+    MODE,
+    Source,
+    isWorkflowEditorSource,
+    useCopilotStore,
+} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useAiDefaultModelQuery, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {AI_PROVIDERS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -112,14 +117,18 @@ export const CopilotPanelContent = ({className, headerClassName, onClose, source
     };
 
     const closeGlobalPanel = useCallback(() => {
-        const {globalPanelConversationToken, restoreConversationState, setGlobalPanelConversationToken} =
-            useCopilotStore.getState();
+        const {
+            context: currentContext,
+            globalPanelConversationToken,
+            restoreConversationState,
+            setGlobalPanelConversationToken,
+        } = useCopilotStore.getState();
 
         if (globalPanelConversationToken) {
             restoreConversationState(globalPanelConversationToken);
         } else {
             setContext({
-                mode: MODE.ASK,
+                mode: isWorkflowEditorSource(currentContext.source) ? currentContext.mode : MODE.ASK,
                 parameters: {},
                 source: Source.WORKFLOW_EDITOR,
             });
