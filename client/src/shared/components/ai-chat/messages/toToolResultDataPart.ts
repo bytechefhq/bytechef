@@ -45,6 +45,14 @@ interface SelectPropertyOptionResultI {
     truncated?: boolean;
 }
 
+interface ToolApprovalRequestResultI {
+    approvalId: number;
+    arguments: Record<string, unknown>;
+    awaitingApproval: boolean;
+    kind: 'tool-approval-request';
+    toolName: string;
+}
+
 interface AskUserQuestionResultI {
     awaitingAnswer?: boolean;
     kind: 'ask-user-question';
@@ -134,8 +142,28 @@ export function toToolResultDataPart(toolCallName: string, eventContent: string)
         return toAskUserQuestionDataPart(eventContent, toolCallName);
     }
 
-    if (readPayloadKind(eventContent) === 'ask-user-question') {
+    const fallbackKind = readPayloadKind(eventContent);
+
+    if (fallbackKind === 'ask-user-question') {
         return toAskUserQuestionDataPart(eventContent, toolCallName);
+    }
+
+    if (fallbackKind === 'tool-approval-request') {
+        const payload = parseJson<ToolApprovalRequestResultI>(eventContent, 'tool-approval-request');
+
+        if (payload && typeof payload.approvalId === 'number') {
+            return {
+                data: {
+                    approvalId: payload.approvalId,
+                    arguments: payload.arguments,
+                    awaitingApproval: payload.awaitingApproval,
+                    kind: payload.kind,
+                    toolName: payload.toolName,
+                },
+                ok: true,
+                type: 'data-tool-approval-request',
+            };
+        }
     }
 
     return undefined;
