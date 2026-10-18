@@ -1,0 +1,8 @@
+mutation createAiHubToolApprovalRule($workspaceId: ID!, $toolName: String!, $mode: AiHubToolApprovalRuleMode!) {
+    createAiHubToolApprovalRule(workspaceId: $workspaceId, toolName: $toolName, mode: $mode) {
+        id
+        workspaceId
+        toolName
+        mode
+    }
+}

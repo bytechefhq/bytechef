@@ -1,0 +1,10 @@
+mutation updateAiHubChat($input: AiHubChatPatchInput!) {
+    updateAiHubChat(input: $input) {
+        id
+        threadId
+        title
+        lastPreview
+        status
+        isOwner
+    }
+}
