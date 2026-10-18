@@ -20,6 +20,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.search.SearchAssetProvider;
@@ -40,14 +41,16 @@ import org.springframework.stereotype.Component;
 class WorkflowSearchAssetProvider implements SearchAssetProvider {
 
     private final ProjectService projectService;
+    private final ProjectVisibilityFilter projectVisibilityFilter;
     private final ProjectWorkflowService projectWorkflowService;
     private final WorkflowService workflowService;
 
     WorkflowSearchAssetProvider(
-        ProjectService projectService, ProjectWorkflowService projectWorkflowService,
-        WorkflowService workflowService) {
+        ProjectService projectService, ProjectVisibilityFilter projectVisibilityFilter,
+        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
 
         this.projectService = projectService;
+        this.projectVisibilityFilter = projectVisibilityFilter;
         this.projectWorkflowService = projectWorkflowService;
         this.workflowService = workflowService;
     }
@@ -85,7 +88,8 @@ class WorkflowSearchAssetProvider implements SearchAssetProvider {
         Map<String, Workflow> workflowIdToWorkflow = workflows.stream()
             .collect(Collectors.toMap(Workflow::getId, Function.identity()));
 
-        Map<Long, String> projectNames = projectService.getProjects(List.copyOf(projectIds))
+        Map<Long, String> projectNames = projectVisibilityFilter
+            .filterVisible(projectService.getProjects(List.copyOf(projectIds)))
             .stream()
             .collect(Collectors.toMap(Project::getId, Project::getName));
 
