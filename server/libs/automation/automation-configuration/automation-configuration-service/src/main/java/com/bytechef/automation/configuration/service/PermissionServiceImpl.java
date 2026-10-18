@@ -16,6 +16,8 @@
 
 package com.bytechef.automation.configuration.service;
 
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
@@ -54,17 +56,20 @@ import org.springframework.stereotype.Service;
 public class PermissionServiceImpl implements PermissionService {
 
     private final CurrentUserResolver currentUserResolver;
+    private final ProjectRepository projectRepository;
     private final Map<String, List<ResourceOwnershipResolver>> resourceOwnershipResolvers;
     private final Map<String, ResourceVisibilityProvider> resourceVisibilityProviders;
     private final ResourceVisibilityResolver resourceVisibilityResolver;
 
     @SuppressFBWarnings("EI")
     public PermissionServiceImpl(
-        UserService userService, List<ResourceOwnershipResolver> resourceOwnershipResolvers,
+        CurrentUserResolver currentUserResolver, ProjectRepository projectRepository,
+        List<ResourceOwnershipResolver> resourceOwnershipResolvers,
         List<ResourceVisibilityProvider> resourceVisibilityProviders,
         ResourceVisibilityResolver resourceVisibilityResolver) {
 
         this.currentUserResolver = currentUserResolver;
+        this.projectRepository = projectRepository;
         this.resourceOwnershipResolvers = resourceOwnershipResolvers.stream()
             .collect(Collectors.groupingBy(ResourceOwnershipResolver::resourceType));
         this.resourceVisibilityProviders = resourceVisibilityProviders.stream()
@@ -121,19 +126,12 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public boolean hasWorkspaceScopeForProject(long projectId, String scope) {
-        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> fetchResourceWorkspaceId(projectId, "Project"))) {
-            return false;
-        }
-
-        return SecurityUtils.isAuthenticated();
+        return hasResourceScope(projectId, "Project", scope);
     }
 
-    /**
-     * See {@link #hasWorkspaceScope(long, String, Environment)} — per-environment roles are an Enterprise feature.
-     */
     @Override
     public boolean hasWorkspaceScopeForProject(long projectId, String scope, Environment environment) {
-        return hasWorkspaceScopeForProject(projectId, scope);
+        return hasResourceScope(projectId, "Project", scope);
     }
 
     @Override
@@ -212,17 +210,13 @@ public class PermissionServiceImpl implements PermissionService {
             return true;
         }
 
-        if (!(id instanceof Number number)) {
-            return false;
-        }
-
-        return resourceVisibilityProvider.fetchVisibility(number.longValue())
+        return resourceVisibilityProvider.fetchVisibility(id)
             .map(visibilityRecord -> {
                 // workspaceId is unused by both resolver implementations — they resolve against the current
                 // principal, not the argument — so 0 is safe. The parameter exists for a future SQL-predicate
                 // implementation.
                 Set<Long> visibleIds = resourceVisibilityResolver.filterVisibleIds(
-                    resourceType, 0L, List.of(visibilityRecord));
+                    resourceVisibilityProvider.visibilityResourceType(), 0L, List.of(visibilityRecord));
 
                 return !visibleIds.isEmpty();
             })
@@ -269,7 +263,14 @@ public class PermissionServiceImpl implements PermissionService {
             return false;
         }
 
-        return SecurityUtils.isAuthenticated();
+        if (!SecurityUtils.isAuthenticated()) {
+            return false;
+        }
+
+        return projectRepository.findByWorkflowId(workflowId)
+            .map(Project::getId)
+            .map(projectId -> hasResourceScope(projectId, "Project", scope))
+            .orElse(true);
     }
 
     @Override
