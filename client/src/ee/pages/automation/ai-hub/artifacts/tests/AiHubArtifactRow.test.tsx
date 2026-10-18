@@ -1,0 +1,107 @@
+import {AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {fireEvent, render, screen} from '@testing-library/react';
+import {ReactElement} from 'react';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+import AiHubArtifactRow from '../AiHubArtifactRow';
+
+const {mutateMock} = vi.hoisted(() => ({mutateMock: vi.fn()}));
+
+vi.mock('@/shared/middleware/graphql', () => ({
+    useDeleteAiHubChatArtifactMutation: () => ({isPending: false, mutate: mutateMock}),
+}));
+
+function buildArtifact(overrides: Partial<AiHubChatArtifactI> = {}): AiHubChatArtifactI {
+    return {
+        artifactId: 'wf-1',
+        artifactName: 'Lead Scoring',
+        createdAt: Date.now(),
+        id: '3',
+        kind: 'WORKFLOW_CREATED',
+        metadataJson: JSON.stringify({projectId: '5', projectWorkflowId: 12}),
+        ...overrides,
+    };
+}
+
+function renderRow(ui: ReactElement) {
+    return render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
+}
+
+describe('AiHubArtifactRow', () => {
+    beforeEach(() => {
+        mutateMock.mockReset();
+
+        useWorkspaceStore.setState({currentWorkspaceId: 1});
+
+        aiHubTabsStore.setState({
+            activeChatId: undefined,
+            activeTabId: undefined,
+            chatsSidebarCollapsed: false,
+            openTabs: [],
+            rightPanelOpen: false,
+            snapshotsByChatId: {},
+        });
+    });
+
+    it('opens the workflow in the resource panel on click', () => {
+        renderRow(<AiHubArtifactRow artifact={buildArtifact()} />);
+
+        fireEvent.click(screen.getByRole('button', {name: /Lead Scoring/}));
+
+        const state = aiHubTabsStore.getState();
+
+        expect(state.openTabs).toHaveLength(1);
+        expect(state.openTabs[0]!.workflowId).toBe('wf-1');
+        expect(state.rightPanelOpen).toBe(true);
+    });
+
+    it('shows a remove affordance only for a referenced workflow', () => {
+        const queryClient = new QueryClient();
+
+        const {rerender} = render(
+            <QueryClientProvider client={queryClient}>
+                <AiHubArtifactRow artifact={buildArtifact()} />
+            </QueryClientProvider>
+        );
+
+        expect(screen.queryByRole('button', {name: 'Remove Lead Scoring'})).toBeNull();
+
+        rerender(
+            <QueryClientProvider client={queryClient}>
+                <AiHubArtifactRow artifact={buildArtifact({kind: 'WORKFLOW_REFERENCED'})} />
+            </QueryClientProvider>
+        );
+
+        expect(screen.getByRole('button', {name: 'Remove Lead Scoring'})).toBeInTheDocument();
+    });
+
+    it('removes a referenced workflow without opening it', () => {
+        renderRow(<AiHubArtifactRow artifact={buildArtifact({kind: 'WORKFLOW_REFERENCED'})} />);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Remove Lead Scoring'}));
+
+        expect(mutateMock).toHaveBeenCalledWith({input: {artifactId: '3', workspaceId: '1'}});
+        expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+    });
+
+    it('renders the open and remove controls as sibling buttons', () => {
+        renderRow(<AiHubArtifactRow artifact={buildArtifact({kind: 'WORKFLOW_REFERENCED'})} />);
+
+        const openButton = screen.getByRole('button', {name: 'Lead Scoring'});
+        const removeButton = screen.getByRole('button', {name: 'Remove Lead Scoring'});
+
+        expect(openButton.contains(removeButton)).toBe(false);
+        expect(removeButton.closest('button')).toBe(removeButton);
+        expect(removeButton).toHaveClass('focus-visible:opacity-100');
+    });
+
+    it('renders a non-clickable artifact as static text', () => {
+        renderRow(<AiHubArtifactRow artifact={buildArtifact({metadataJson: null})} />);
+
+        expect(screen.queryByRole('button')).toBeNull();
+        expect(screen.getByText('Lead Scoring')).toBeInTheDocument();
+    });
+});
