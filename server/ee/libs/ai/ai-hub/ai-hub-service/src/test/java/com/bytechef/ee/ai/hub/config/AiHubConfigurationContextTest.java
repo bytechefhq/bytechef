@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.agui.server.LocalAgent;
+import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
@@ -21,21 +22,50 @@ import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
+import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
+import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarterImpl;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.approval.AiHubApprovalGate;
+import com.bytechef.ee.ai.hub.approval.AiHubContinuationStarter;
 import com.bytechef.ee.ai.hub.approval.AiHubPinnedToolCallbacks;
+import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalFacade;
+import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalFacadeImpl;
+import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalPolicyImpl;
+import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalRuleFacade;
+import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalRuleFacadeImpl;
+import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalRuleServiceImpl;
+import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalServiceImpl;
+import com.bytechef.ee.ai.hub.approval.repository.AiHubToolApprovalRepository;
+import com.bytechef.ee.ai.hub.approval.repository.AiHubToolApprovalRuleRepository;
+import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicyImpl;
+import com.bytechef.ee.ai.hub.chat.AiHubChatArtifactServiceImpl;
+import com.bytechef.ee.ai.hub.chat.AiHubChatServiceImpl;
+import com.bytechef.ee.ai.hub.chat.TitleGenerationService;
+import com.bytechef.ee.ai.hub.chat.repository.AiHubChatArtifactRepository;
+import com.bytechef.ee.ai.hub.chat.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.tool.AiHubChatArtifactRecorder;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
 import com.bytechef.ee.ai.hub.util.Mode;
+import com.bytechef.ee.ai.hub.web.graphql.AiHubChatArtifactGraphQlController;
+import com.bytechef.ee.ai.hub.web.graphql.AiHubChatGraphQlController;
+import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalGraphQlController;
+import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalRuleGraphQlController;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.user.service.UserService;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.MemoryAdvisor;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
+import org.springframework.beans.factory.support.GenericBeanDefinition;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -43,6 +73,9 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
  * @author Ivica Cardic
  */
 class AiHubConfigurationContextTest {
+
+    private static final String AI_HUB_WORKSPACE_ACCESS_CLASS_NAME =
+        "com.bytechef.ee.ai.hub.web.graphql.AiHubWorkspaceAccess";
 
     @Test
     void testRegistersAgentsSessionMemoryAndPinnedToolsWhenHubAndCopilotAreEnabled() {
@@ -69,6 +102,43 @@ class AiHubConfigurationContextTest {
                     askAgent.pinnedToolCallbacks());
                 assertThat(pinnedToolCallbacks.pinnedToolCallbacks(Mode.BUILD)).isEqualTo(
                     buildAgent.pinnedToolCallbacks());
+            });
+    }
+
+    @Test
+    void testStartsTheFullHubBeanGraphWhenHubAndCopilotAreEnabled() {
+        AiHubAgentFixtures fixtures = AiHubAgentFixtures.withBuildWorkflow();
+
+        fullGraphRunner(fixtures)
+            .withPropertyValues("bytechef.ai.hub.enabled=true", "bytechef.ai.copilot.enabled=true")
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                assertThat(context).hasSingleBean(InFlightAiHubRunRegistry.class);
+                assertThat(context).hasSingleBean(AiHubChatStreamer.class);
+                assertThat(context).hasSingleBean(AiHubContinuationStarterImpl.class);
+                assertThat(context).hasSingleBean(AiHubContinuationStarter.class);
+                assertThat(context).hasSingleBean(AiHubChatServiceImpl.class);
+                assertThat(context).hasSingleBean(AiHubToolApprovalFacade.class);
+                assertThat(context).hasSingleBean(AiHubToolApprovalRuleFacade.class);
+                assertThat(context).hasSingleBean(AiHubChatGraphQlController.class);
+                assertThat(context).hasSingleBean(AiHubChatArtifactGraphQlController.class);
+                assertThat(context).hasSingleBean(AiHubToolApprovalGraphQlController.class);
+                assertThat(context).hasSingleBean(AiHubToolApprovalRuleGraphQlController.class);
+                assertThat(context.getBeansOfType(LocalAgent.class)).containsOnlyKeys(
+                    "aiHubAskSpringAIAgent", "aiHubBuildSpringAIAgent");
+            });
+    }
+
+    @Test
+    void testStartsNoHubBeansAndNoControllersWhenCopilotIsDisabled() {
+        fullGraphRunner(AiHubAgentFixtures.withBuildWorkflow())
+            .withPropertyValues("bytechef.ai.hub.enabled=true", "bytechef.ai.copilot.enabled=false")
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                assertThat(context).doesNotHaveBean(InFlightAiHubRunRegistry.class);
+                assertThat(context).doesNotHaveBean(AiHubChatServiceImpl.class);
+                assertThat(context).doesNotHaveBean(AiHubChatGraphQlController.class);
+                assertThat(context).doesNotHaveBean(AiHubToolApprovalGraphQlController.class);
             });
     }
 
@@ -122,5 +192,53 @@ class AiHubConfigurationContextTest {
             .withBean(AiHubChatArtifactRecorder.class, () -> fixtures.artifactRecorder)
             .withBean(SecurityContextRehydrator.class, () -> fixtures.securityContextRehydrator)
             .withBean(AiHubApprovalGate.class, () -> fixtures.approvalGate);
+    }
+
+    private static ApplicationContextRunner fullGraphRunner(AiHubAgentFixtures fixtures) {
+        return new ApplicationContextRunner()
+            .withPropertyValues("bytechef.ai.memory.provider=in_memory", "bytechef.edition=ee")
+            .withUserConfiguration(
+                AiHubConfiguration.class, InFlightAiHubRunRegistry.class, AiHubChatStreamer.class,
+                AiHubContinuationStarterImpl.class, AiHubChatServiceImpl.class, AiHubChatArtifactServiceImpl.class,
+                AiHubChatAccessPolicyImpl.class, AiHubToolApprovalServiceImpl.class,
+                AiHubToolApprovalRuleServiceImpl.class, AiHubToolApprovalPolicyImpl.class,
+                AiHubToolApprovalFacadeImpl.class, AiHubToolApprovalRuleFacadeImpl.class, AiHubApprovalGate.class,
+                TitleGenerationService.class, AiHubChatGraphQlController.class,
+                AiHubChatArtifactGraphQlController.class, AiHubToolApprovalGraphQlController.class,
+                AiHubToolApprovalRuleGraphQlController.class)
+            .withBean(ChatModel.class, () -> fixtures.chatModel)
+            .withBean(ReadProjectTools.class, () -> fixtures.readProjectTools)
+            .withBean(ReadProjectWorkflowTools.class, () -> fixtures.readProjectWorkflowTools)
+            .withBean(ProjectTools.class, () -> fixtures.projectTools)
+            .withBean(ProjectWorkflowLifecycleTools.class, () -> fixtures.projectWorkflowLifecycleTools)
+            .withBean(
+                DeploymentToolCallbacksFactory.class,
+                () -> new DeploymentToolCallbacksFactory(
+                    fixtures.projectDeploymentFacade, mock(ProjectWorkflowService.class)))
+            .withBean(InteractivePickerToolCallbacks.class, () -> fixtures.interactivePickerToolCallbacks)
+            .withBean(AgentToolCatalog.class, () -> fixtures.agentToolCatalog)
+            .withBean(AiHubWorkspaceResources.class, () -> fixtures.workspaceResources)
+            .withBean(WorkspaceScopedToolCallbackFactory.class, () -> fixtures.workspaceScopedToolCallbackFactory)
+            .withBean(AiHubChatArtifactRecorder.class, () -> fixtures.artifactRecorder)
+            .withBean(SecurityContextRehydrator.class, () -> fixtures.securityContextRehydrator)
+            .withBean(AiHubChatRepository.class, () -> mock(AiHubChatRepository.class))
+            .withBean(AiHubChatArtifactRepository.class, () -> mock(AiHubChatArtifactRepository.class))
+            .withBean(AiHubToolApprovalRepository.class, () -> mock(AiHubToolApprovalRepository.class))
+            .withBean(AiHubToolApprovalRuleRepository.class, () -> mock(AiHubToolApprovalRuleRepository.class))
+            .withBean(JsonMapper.class, () -> JsonMapper.builder()
+                .build())
+            .withBean(WorkspaceAccessChecker.class, () -> mock(WorkspaceAccessChecker.class))
+            .withInitializer(AiHubConfigurationContextTest::registerWorkspaceAccess)
+            .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class))
+            .withBean(UserService.class, () -> mock(UserService.class));
+    }
+
+    private static void registerWorkspaceAccess(ConfigurableApplicationContext applicationContext) {
+        BeanDefinitionRegistry beanDefinitionRegistry = (BeanDefinitionRegistry) applicationContext;
+        GenericBeanDefinition workspaceAccessBeanDefinition = new GenericBeanDefinition();
+
+        workspaceAccessBeanDefinition.setBeanClassName(AI_HUB_WORKSPACE_ACCESS_CLASS_NAME);
+
+        beanDefinitionRegistry.registerBeanDefinition("aiHubWorkspaceAccess", workspaceAccessBeanDefinition);
     }
 }

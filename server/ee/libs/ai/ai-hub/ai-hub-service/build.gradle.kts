@@ -39,6 +39,7 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-actuator")
     testImplementation("org.springframework.boot:spring-boot-liquibase")
     testImplementation("org.springframework.boot:spring-boot-test")
+    testImplementation("org.springframework.graphql:spring-graphql")
     testImplementation("org.testcontainers:postgresql")
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
@@ -51,5 +52,8 @@ dependencies {
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-tool"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
+    testImplementation(project(":server:ee:libs:ai:ai-hub:ai-hub-graphql")) {
+        exclude(module = "ai-hub-service")
+    }
     testImplementation(project(":server:libs:test:test-support"))
 }
