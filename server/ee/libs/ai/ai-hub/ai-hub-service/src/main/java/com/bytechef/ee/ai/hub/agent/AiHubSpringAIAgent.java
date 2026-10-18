@@ -1,0 +1,520 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.ai.hub.agent;
+
+import com.agui.core.agent.AgentSubscriber;
+import com.agui.core.agent.RunAgentInput;
+import com.agui.core.context.Context;
+import com.agui.core.exception.AGUIException;
+import com.agui.core.message.BaseMessage;
+import com.agui.core.message.Role;
+import com.agui.core.message.SystemMessage;
+import com.agui.core.message.UserMessage;
+import com.agui.core.state.State;
+import com.agui.server.EventFactory;
+import com.agui.server.LocalAgent;
+import com.agui.spring.ai.SpringAIAgent;
+import com.bytechef.ai.agent.AgentRunErrorCode;
+import com.bytechef.ai.agent.tool.AgentTypeRegistry;
+import com.bytechef.ai.agent.tool.CurrentAgentContext;
+import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.advisor.ToolCallBudget;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.ai.tool.context.ScopedToolContextKeys;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.NumberUtils;
+import com.bytechef.commons.util.StringUtils;
+import com.bytechef.ee.ai.hub.advisor.NonEmptyMessagesAdvisor;
+import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
+import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
+import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
+import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.tenant.TenantContext;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.tool.ToolCallback;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+public class AiHubSpringAIAgent extends SpringAIAgent {
+
+    private static final Logger log = LoggerFactory.getLogger(AiHubSpringAIAgent.class);
+
+    private static final String ADDITIONAL_RULES =
+        """
+            ## Additional Rules
+
+            - The assistant must not produce visual representations of any kind, including diagrams, charts, UI sketches, images, or pseudo-visuals.
+            """;
+
+    private static final String AWAITING_ANSWER_KEY = "awaitingAnswer";
+    private static final String AWAITING_APPROVAL_KEY = "awaitingApproval";
+
+    private final AiHubChatClientResolver chatClientResolver;
+    private final Mode mode;
+    private final List<ToolCallback> unwrappedToolCallbacks;
+    private final List<ToolCallback> toolCallbacks;
+
+    @SuppressFBWarnings("CT_CONSTRUCTOR_THROW")
+    protected AiHubSpringAIAgent(final Builder builder) throws AGUIException {
+        super(builder);
+
+        this.chatClientResolver = Objects.requireNonNull(builder.chatClientResolver, "chatClientResolver");
+        this.mode = Objects.requireNonNull(builder.mode, "mode");
+        this.unwrappedToolCallbacks = List.copyOf(builder.pendingToolCallbacks);
+        this.toolCallbacks = List.copyOf(builder.wrappedToolCallbacks);
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    public Mode getMode() {
+        return mode;
+    }
+
+    public List<ToolCallback> getToolCallbacks() {
+        return toolCallbacks;
+    }
+
+    public List<ToolCallback> getUnwrappedToolCallbacks() {
+        return unwrappedToolCallbacks;
+    }
+
+    @Override
+    protected void run(RunAgentInput input, AgentSubscriber subscriber) {
+        State state = input.state();
+
+        String tenantId = state == null ? null : StringUtils.asString(state.get(AiHubStateKeys.VERIFIED_TENANT_ID));
+
+        if (tenantId == null || tenantId.isBlank()) {
+            log.error(
+                "{}: run state carries no '{}'; refusing to run the agent on the ambient tenant", getAgentId(),
+                AiHubStateKeys.VERIFIED_TENANT_ID);
+
+            emitEvent(EventFactory.runErrorEvent("The AI Hub run carries no tenant, so it cannot run."), subscriber);
+
+            return;
+        }
+
+        String previousTenantId = TenantContext.getCurrentTenantId();
+
+        TenantContext.setCurrentTenantId(tenantId);
+
+        try {
+            runWithEnvironment(input, subscriber);
+        } finally {
+            TenantContext.setCurrentTenantId(previousTenantId);
+        }
+    }
+
+    private void runWithEnvironment(RunAgentInput input, AgentSubscriber subscriber) {
+        Integer environmentOrdinal = environmentOrdinal(input);
+
+        Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
+
+        if (environmentOrdinal != null) {
+            EnvironmentContext.set(environmentOrdinal);
+        }
+
+        try {
+            CurrentAgentContext.runWith(
+                AgentTypeRegistry.fromKey(getAgentId()), null, () -> super.run(input, subscriber));
+        } finally {
+            if (environmentOrdinal != null) {
+                if (previousEnvironment == null) {
+                    EnvironmentContext.clear();
+                } else {
+                    EnvironmentContext.set(previousEnvironment);
+                }
+            }
+        }
+    }
+
+    private static @Nullable Integer environmentOrdinal(RunAgentInput input) {
+        State state = input.state();
+
+        Long environmentId =
+            state == null ? null : NumberUtils.asLong(state.get(AiHubStateKeys.VERIFIED_ENVIRONMENT_ID));
+
+        if (environmentId == null || environmentId < 0 || environmentId >= Environment.values().length) {
+            return null;
+        }
+
+        return environmentId.intValue();
+    }
+
+    @Override
+    protected Map<String, Object> advisorParams(RunAgentInput input) {
+        Map<String, Object> advisorParams = new HashMap<>();
+
+        String threadId = input.threadId();
+
+        if (threadId != null && !threadId.isBlank()) {
+            advisorParams.put(ChatMemory.CONVERSATION_ID, threadId);
+        }
+
+        String userMessageId = lastUserMessageId(input.messages());
+
+        if (userMessageId != null && !userMessageId.isBlank()) {
+            advisorParams.put(AiHubSessionMemory.USER_MESSAGE_ID_PARAM, userMessageId);
+        }
+
+        return advisorParams;
+    }
+
+    @Override
+    protected Map<String, Object> toolContext(RunAgentInput input) {
+        State state = input.state();
+
+        if (state == null) {
+            return Map.of(AiHubApprovalGateToolCallback.TOOL_CONTEXT_MODE_KEY, mode.name());
+        }
+
+        Long workspaceId = NumberUtils.asLong(state.get(AiHubStateKeys.VERIFIED_WORKSPACE_ID));
+        Long environmentId = NumberUtils.asLong(state.get(AiHubStateKeys.VERIFIED_ENVIRONMENT_ID));
+        SelectedLlm selectedLlm = resolveSelectedLlm(state);
+
+        AgentToolInvocationContext agentToolInvocationContext = AgentToolInvocationContext.builder()
+            .workspaceId(workspaceId)
+            .userId(NumberUtils.asLong(state.get(AiHubStateKeys.AUTHENTICATED_USER_ID)))
+            .environmentId(environmentId)
+            .conversationId(StringUtils.asString(state.get(AiHubStateKeys.VERIFIED_THREAD_ID)))
+            .tenantId(StringUtils.asString(state.get(AiHubStateKeys.VERIFIED_TENANT_ID)))
+            .llmProvider(selectedLlm == null ? null : selectedLlm.provider())
+            .llmModel(selectedLlm == null ? null : selectedLlm.model())
+            .build();
+
+        Map<String, Object> toolContext = new HashMap<>(agentToolInvocationContext.toToolContext());
+
+        if (workspaceId != null) {
+            toolContext.put(ScopedToolContextKeys.TOOL_CONTEXT_WORKSPACE_ID_KEY, workspaceId);
+        }
+
+        if (environmentId != null) {
+            toolContext.put(ScopedToolContextKeys.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, environmentId);
+        }
+
+        toolContext.put(AiHubApprovalGateToolCallback.TOOL_CONTEXT_MODE_KEY, mode.name());
+
+        return toolContext;
+    }
+
+    @Override
+    protected ToolCallingManager toolCallingManager() {
+        return ToolCallBudget.toolCallingManager();
+    }
+
+    @Override
+    protected boolean endsTurn(ToolResponseMessage.ToolResponse toolResponse) {
+        String responseData = toolResponse.responseData();
+
+        if (responseData == null
+            || (!responseData.contains(AWAITING_ANSWER_KEY) && !responseData.contains(AWAITING_APPROVAL_KEY))) {
+
+            return false;
+        }
+
+        try {
+            return JsonUtils.read(responseData) instanceof Map<?, ?> response
+                && (Boolean.TRUE.equals(response.get(AWAITING_ANSWER_KEY))
+                    || Boolean.TRUE.equals(response.get(AWAITING_APPROVAL_KEY)));
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Tool {} returned an awaiting payload that isn't valid JSON; continuing the turn", toolResponse.name(),
+                exception);
+
+            return false;
+        }
+    }
+
+    static @Nullable SelectedLlm resolveSelectedLlm(@Nullable State state) {
+        if (state == null) {
+            return null;
+        }
+
+        String llmProvider = StringUtils.asString(state.get(AiHubStateKeys.USER_SELECTED_LLM_PROVIDER_KEY));
+        String llmModel = StringUtils.asString(state.get(AiHubStateKeys.USER_SELECTED_LLM_MODEL_KEY));
+
+        if (llmProvider == null || llmModel == null) {
+            return null;
+        }
+
+        return new SelectedLlm(llmProvider, llmModel);
+    }
+
+    record SelectedLlm(String provider, String model) {
+    }
+
+    @Override
+    protected boolean splitsTextAtToolCalls() {
+        return true;
+    }
+
+    @Override
+    protected @Nullable String runErrorCode(RunAgentInput input, Throwable throwable) {
+        AgentRunErrorCode agentRunErrorCode = AgentRunErrorCode.of(throwable);
+
+        return agentRunErrorCode == null ? null : agentRunErrorCode.name();
+    }
+
+    @Override
+    protected ChatClient resolveChatClient(RunAgentInput input) {
+        return chatClientResolver.resolve(input.state());
+    }
+
+    @Override
+    protected SystemMessage createSystemMessage(State state, List<Context> contexts) {
+        Object activeTab = state == null ? null : state.get("activeTab");
+
+        if (activeTab instanceof Map<?, ?> activeTabMap) {
+            contexts.add(new Context("Active Tab", formatActiveTab(activeTabMap)));
+        }
+
+        Object referencedResources = state == null ? null : state.get("referencedResources");
+
+        if (referencedResources instanceof List<?> resources && !resources.isEmpty()) {
+            contexts.add(new Context("Referenced Resources", formatReferencedResources(resources)));
+        }
+
+        List<String> contextStrings = contexts.stream()
+            .map(Context::toString)
+            .toList();
+
+        String resolvedMessage = Objects.nonNull(this.systemMessageProvider)
+            ? this.systemMessageProvider.apply(this) : this.systemMessage;
+
+        String message = "%s%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
+            resolvedMessage, ADDITIONAL_RULES, state, String.join("\n", contextStrings));
+
+        SystemMessage systemMessage = new SystemMessage();
+
+        systemMessage.setId(String.valueOf(UUID.randomUUID()));
+        systemMessage.setContent(message);
+
+        return systemMessage;
+    }
+
+    private static String formatActiveTab(Map<?, ?> activeTabMap) {
+        return "kind=" + activeTabMap.get("kind") + ", id=" + activeTabMap.get("id") + ", name="
+            + activeTabMap.get("name");
+    }
+
+    private static String formatReferencedResources(List<?> resources) {
+        StringBuilder stringBuilder = new StringBuilder();
+
+        for (Object resource : resources) {
+            if (resource instanceof Map<?, ?> resourceMap) {
+                stringBuilder.append("- kind=")
+                    .append(resourceMap.get("kind"))
+                    .append(", id=")
+                    .append(resourceMap.get("id"))
+                    .append(", name=")
+                    .append(resourceMap.get("name"))
+                    .append("\n");
+            }
+        }
+
+        return stringBuilder.toString();
+    }
+
+    private static @Nullable String lastUserMessageId(@Nullable List<BaseMessage> messages) {
+        UserMessage userMessage = lastUserMessage(messages);
+
+        return userMessage == null ? null : userMessage.getId();
+    }
+
+    private static @Nullable UserMessage lastUserMessage(@Nullable List<BaseMessage> messages) {
+        if (messages == null || messages.isEmpty()) {
+            return null;
+        }
+
+        for (int index = messages.size() - 1; index >= 0; index--) {
+            BaseMessage message = messages.get(index);
+
+            if (message instanceof UserMessage userMessage && Role.user.equals(userMessage.getRole())) {
+                return userMessage;
+            }
+        }
+
+        return null;
+    }
+
+    public static class Builder extends SpringAIAgent.Builder {
+
+        private @Nullable AiHubChatClientResolver chatClientResolver;
+        private @Nullable SecurityContextRehydrator securityContextRehydrator;
+        private @Nullable AiHubApprovalGate approvalGate;
+        private @Nullable Mode mode;
+        private final List<ToolCallback> pendingToolCallbacks = new ArrayList<>();
+        private final List<ToolCallback> wrappedToolCallbacks = new ArrayList<>();
+
+        @SuppressFBWarnings("EI_EXPOSE_REP2")
+        public Builder securityContextRehydrator(SecurityContextRehydrator securityContextRehydrator) {
+            this.securityContextRehydrator = securityContextRehydrator;
+
+            return this;
+        }
+
+        @SuppressFBWarnings("EI_EXPOSE_REP2")
+        public Builder chatClientResolver(AiHubChatClientResolver chatClientResolver) {
+            this.chatClientResolver = chatClientResolver;
+
+            return this;
+        }
+
+        @SuppressFBWarnings("EI_EXPOSE_REP2")
+        public Builder approvalGate(AiHubApprovalGate approvalGate) {
+            this.approvalGate = approvalGate;
+
+            return this;
+        }
+
+        public Builder mode(Mode mode) {
+            this.mode = mode;
+
+            return this;
+        }
+
+        @Override
+        public Builder chatModel(ChatModel chatModel) {
+            super.chatModel(chatModel);
+
+            return this;
+        }
+
+        @Override
+        public Builder advisors(List<Advisor> advisors) {
+            super.advisors(advisors);
+
+            return this;
+        }
+
+        @Override
+        public Builder advisor(Advisor advisor) {
+            super.advisor(advisor);
+
+            return this;
+        }
+
+        @Override
+        public Builder tools(List<Object> tools) {
+            super.tools(tools);
+
+            return this;
+        }
+
+        @Override
+        public Builder tool(Object tool) {
+            super.tool(tool);
+
+            return this;
+        }
+
+        @Override
+        public Builder agentId(String agentId) {
+            super.agentId(agentId);
+
+            return this;
+        }
+
+        @Override
+        public Builder state(State state) {
+            super.state(state);
+
+            return this;
+        }
+
+        @Override
+        public Builder toolCallbacks(List<ToolCallback> toolCallbacks) {
+            pendingToolCallbacks.addAll(toolCallbacks);
+
+            return this;
+        }
+
+        @Override
+        public Builder toolCallback(ToolCallback toolCallback) {
+            pendingToolCallbacks.add(toolCallback);
+
+            return this;
+        }
+
+        @Override
+        public Builder systemMessage(String systemMessage) {
+            super.systemMessage(systemMessage);
+
+            return this;
+        }
+
+        @Override
+        public Builder systemMessageProvider(Function<LocalAgent, String> systemMessageProvider) {
+            super.systemMessageProvider(systemMessageProvider);
+
+            return this;
+        }
+
+        @Override
+        public Builder chatMemory(ChatMemory chatMemory) {
+            super.chatMemory(chatMemory);
+
+            return this;
+        }
+
+        @Override
+        public Builder messages(List<BaseMessage> messages) {
+            super.messages(messages);
+
+            return this;
+        }
+
+        @Override
+        public AiHubSpringAIAgent build() throws AGUIException {
+            super.advisor(new NonEmptyMessagesAdvisor());
+            super.advisor(new SimpleLoggerAdvisor(Integer.MAX_VALUE));
+
+            SecurityContextRehydrator requiredSecurityContextRehydrator =
+                Objects.requireNonNull(securityContextRehydrator, "securityContextRehydrator");
+            AiHubApprovalGate requiredApprovalGate = Objects.requireNonNull(approvalGate, "approvalGate");
+
+            wrappedToolCallbacks.clear();
+
+            for (ToolCallback toolCallback : pendingToolCallbacks) {
+                wrappedToolCallbacks.add(
+                    AiHubToolCallbackWrappers.wrap(
+                        toolCallback, requiredSecurityContextRehydrator, requiredApprovalGate));
+            }
+
+            super.toolCallbacks(wrappedToolCallbacks);
+
+            return new AiHubSpringAIAgent(this);
+        }
+    }
+}

@@ -272,6 +272,10 @@ public class SpringAIAgent extends LocalAgent {
         return false;
     }
 
+    protected ToolCallingManager toolCallingManager() {
+        return ToolCallingManager.builder().build();
+    }
+
     protected boolean splitsTextAtToolCalls() {
         return false;
     }
@@ -535,7 +539,7 @@ public class SpringAIAgent extends LocalAgent {
 
         return ToolCallingAdvisor.builder()
             .toolCallingManager(
-                new TurnEndingToolCallingManager(ToolCallingManager.builder().build(), this::endsTurn))
+                new TurnEndingToolCallingManager(this.toolCallingManager(), this::endsTurn))
             .conversationHistoryEnabled(!hasDownstreamMemoryAdvisor)
             .build();
     }
