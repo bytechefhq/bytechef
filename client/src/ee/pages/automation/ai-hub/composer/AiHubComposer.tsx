@@ -1,0 +1,46 @@
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import {useAiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
+import ResourcePickerMenu, {
+    ResourcePickerSelectionI,
+} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import {aiHubTabsStore, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {PlusIcon} from 'lucide-react';
+
+const AiHubComposer = () => {
+    const resourcePickerOpen = useAiHubComposerStore((state) => state.resourcePickerOpen);
+    const setResourcePickerOpen = useAiHubComposerStore((state) => state.setResourcePickerOpen);
+    const openTabCount = useAiHubTabsStore((state) => state.openTabs.length);
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const handleResourceSelect = ({id, name, projectId, projectWorkflowId}: ResourcePickerSelectionI) =>
+        aiHubTabsStore.getState().openWorkflowTab({name, projectId, projectWorkflowId, workflowId: id});
+
+    return (
+        <Tooltip>
+            <ResourcePickerMenu
+                onOpenChange={setResourcePickerOpen}
+                onSelect={handleResourceSelect}
+                open={resourcePickerOpen}
+                trigger={
+                    <TooltipTrigger asChild>
+                        <button
+                            aria-label="Add resources"
+                            className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                            type="button"
+                        >
+                            <PlusIcon className="size-4" />
+
+                            {openTabCount > 0 && <span className="ml-1 text-xs">{openTabCount}</span>}
+                        </button>
+                    </TooltipTrigger>
+                }
+                workspaceId={currentWorkspaceId ?? 0}
+            />
+
+            <TooltipContent side="bottom">Add resources</TooltipContent>
+        </Tooltip>
+    );
+};
+
+export default AiHubComposer;
