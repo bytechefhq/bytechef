@@ -45,6 +45,7 @@ import com.bytechef.ee.ai.hub.chat.TitleGenerationService;
 import com.bytechef.ee.ai.hub.chat.repository.AiHubChatArtifactRepository;
 import com.bytechef.ee.ai.hub.chat.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.memory.AiHubTurnEndingToolResultAdvisor;
 import com.bytechef.ee.ai.hub.tool.AiHubChatArtifactRecorder;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
 import com.bytechef.ee.ai.hub.util.Mode;
@@ -54,6 +55,7 @@ import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalRuleGraphQlController;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.user.service.UserService;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
@@ -64,6 +66,7 @@ import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.GenericBeanDefinition;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -161,6 +164,26 @@ class AiHubConfigurationContextTest {
                 .rootCause()
                 .hasMessageContaining("bytechef.ai.hub.enabled")
                 .hasMessageContaining("bytechef.ai.copilot.enabled"));
+    }
+
+    @Test
+    void testBothAgentsRegisterTheTurnEndingToolResultAdvisor() {
+        AiHubAgentFixtures fixtures = AiHubAgentFixtures.withBuildWorkflow();
+
+        contextRunner(fixtures)
+            .withPropertyValues("bytechef.ai.hub.enabled=true", "bytechef.ai.copilot.enabled=true")
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+
+                for (String agentBeanName : List.of("aiHubAskSpringAIAgent", "aiHubBuildSpringAIAgent")) {
+                    AiHubSpringAIAgent agent = context.getBean(agentBeanName, AiHubSpringAIAgent.class);
+
+                    List<?> advisors = (List<?>) ReflectionTestUtils.getField(agent, "advisors");
+
+                    assertThat(advisors).as(agentBeanName)
+                        .hasAtLeastOneElementOfType(AiHubTurnEndingToolResultAdvisor.class);
+                }
+            });
     }
 
     @Test
