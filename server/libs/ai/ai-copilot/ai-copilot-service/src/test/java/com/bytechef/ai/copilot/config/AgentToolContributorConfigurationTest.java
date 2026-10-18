@@ -21,6 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.ask.SubAgentAskRelay;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
@@ -323,11 +324,13 @@ final class AgentToolContributorConfigurationTest {
         TaskTools taskTools = mock(TaskTools.class);
         ScriptTools scriptTools = mock(ScriptTools.class);
 
+        ObjectProvider<SubAgentAskRelay> subAgentAskRelayProvider = emptySubAgentAskRelayProvider();
+
         ChatClient beanClient = copilotConfiguration.workflowEditorBuildSubAgentChatClient(
-            chatModel, projectWorkflowTools, taskTools, scriptTools);
+            chatModel, projectWorkflowTools, taskTools, scriptTools, subAgentAskRelayProvider);
 
         AgentToolChatClientFactory factory = copilotConfiguration.workflowEditorBuildSubAgentChatClientFactory(
-            beanClient, projectWorkflowTools, taskTools, scriptTools);
+            beanClient, projectWorkflowTools, taskTools, scriptTools, subAgentAskRelayProvider);
 
         return new DelegateFixture(beanClient, factory);
     }
@@ -539,6 +542,11 @@ final class AgentToolContributorConfigurationTest {
     }
 
     private record DelegateCase(String definitionName, AgentToolVariant variant, String fixtureKey) {
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<SubAgentAskRelay> emptySubAgentAskRelayProvider() {
+        return mock(ObjectProvider.class);
     }
 
     private static AgentToolContributor platformAgentToolContributor(
