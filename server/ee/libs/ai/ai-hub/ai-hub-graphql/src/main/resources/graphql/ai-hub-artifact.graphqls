@@ -1,0 +1,49 @@
+"""
+Audit/undo log row for a AI Hub mutation. Mirrors {@link AiHubChatArtifact}: id is the primary
+key, chatId pins the row to a chat, kind is the artifact kind name.
+"""
+type AiHubChatArtifact {
+    id: ID!
+    chatId: ID!
+    kind: String!
+    artifactId: String!
+    artifactName: String!
+    metadataJson: String
+    createdAt: Long
+}
+
+extend type Mutation {
+    """
+    Records a user-attached workflow reference as a chat
+    artifact so it appears in the sidebar artifact list. Idempotent - re-attaching the same resource hits
+    the existing row instead of creating a duplicate. Used by the composer plus-button menu when the user
+    references an artifact in a chat.
+    """
+    recordReferencedAiHubChatArtifact(input: RecordReferencedAiHubChatArtifactInput!): AiHubChatArtifact!
+
+    """
+    Removes a user-attached reference artifact (WORKFLOW_REFERENCED) from a chat. Returns `true` on success or when the row was
+    already gone (idempotent). Throws on ownership / workspace mismatch and on any non-reference kind -
+    those are agent-driven audit rows that the user cannot delete via this surface.
+    """
+    deleteAiHubChatArtifact(input: DeleteAiHubChatArtifactInput!): Boolean!
+}
+
+input RecordReferencedAiHubChatArtifactInput {
+    workspaceId: ID!
+    chatId: ID!
+    kind: String!
+    artifactId: String!
+    artifactName: String!
+    """
+    Optional JSON map of side-channel context the artifact needs to be quick-openable from the sidebar.
+    For WORKFLOW_REFERENCED this carries `projectId` and `projectWorkflowId` so the sidebar row can open
+    the workflow tab (which routes by parent project). Persisted as-is in `metadata_json`.
+    """
+    metadataJson: String
+}
+
+input DeleteAiHubChatArtifactInput {
+    workspaceId: ID!
+    artifactId: ID!
+}
