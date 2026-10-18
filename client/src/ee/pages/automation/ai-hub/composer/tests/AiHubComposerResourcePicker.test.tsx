@@ -1,0 +1,119 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {aiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
+import {type ResourcePickerSelectionI} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {act, render, waitFor} from '@testing-library/react';
+import {ReactNode} from 'react';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+import AiHubComposer from '../AiHubComposer';
+
+const {resourcePickerOnSelectRef, resourcePickerOpenRef, resourcePickerWorkspaceIdRef} = vi.hoisted(() => ({
+    resourcePickerOnSelectRef: {current: null as ((selection: ResourcePickerSelectionI) => void) | null},
+    resourcePickerOpenRef: {current: undefined as boolean | undefined},
+    resourcePickerWorkspaceIdRef: {current: undefined as number | undefined},
+}));
+
+vi.mock('@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu', () => ({
+    default: ({
+        onSelect,
+        open,
+        trigger,
+        workspaceId,
+    }: {
+        onSelect: (selection: ResourcePickerSelectionI) => void;
+        open?: boolean;
+        trigger: ReactNode;
+        workspaceId: number;
+    }) => {
+        resourcePickerOnSelectRef.current = onSelect;
+        resourcePickerOpenRef.current = open;
+        resourcePickerWorkspaceIdRef.current = workspaceId;
+
+        return <div data-testid="resource-picker-menu">{trigger}</div>;
+    },
+}));
+
+vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
+    useWorkspaceStore: vi.fn(() => 5),
+}));
+
+const LEAD_SYNC: ResourcePickerSelectionI = {
+    id: 'wf-3',
+    name: 'Lead Sync',
+    projectId: 'project-9',
+    projectWorkflowId: 42,
+};
+
+const renderComposer = () =>
+    render(
+        <TooltipProvider>
+            <AiHubComposer />
+        </TooltipProvider>
+    );
+
+const select = (selection: ResourcePickerSelectionI) => {
+    act(() => {
+        resourcePickerOnSelectRef.current!(selection);
+    });
+};
+
+beforeEach(() => {
+    aiHubComposerStore.setState({resourcePickerOpen: false});
+    aiHubTabsStore.getState().reset();
+
+    resourcePickerOnSelectRef.current = null;
+    resourcePickerOpenRef.current = undefined;
+    resourcePickerWorkspaceIdRef.current = undefined;
+});
+
+describe('AiHubComposer ResourcePickerMenu wiring', () => {
+    it('passes the current workspace to the picker', () => {
+        renderComposer();
+
+        expect(resourcePickerWorkspaceIdRef.current).toBe(5);
+    });
+
+    it('opens a workflow pick as a workflow tab', () => {
+        renderComposer();
+
+        select(LEAD_SYNC);
+
+        const {openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({
+            name: 'Lead Sync',
+            projectId: 'project-9',
+            projectWorkflowId: 42,
+            workflowId: 'wf-3',
+        });
+        expect(rightPanelOpen).toBe(true);
+    });
+
+    it('re-points the project tab when another workflow of the same project is picked', () => {
+        renderComposer();
+
+        select(LEAD_SYNC);
+        select({...LEAD_SYNC, id: 'wf-4', name: 'Lead Cleanup', projectWorkflowId: 43});
+
+        const {openTabs} = aiHubTabsStore.getState();
+
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({workflowId: 'wf-4'});
+    });
+
+    it('passes the store-held picker open flag down to ResourcePickerMenu', async () => {
+        renderComposer();
+
+        expect(resourcePickerOpenRef.current).toBe(false);
+
+        act(() => {
+            aiHubComposerStore.getState().setResourcePickerOpen(true);
+        });
+
+        await waitFor(() => {
+            expect(resourcePickerOpenRef.current).toBe(true);
+        });
+    });
+});
