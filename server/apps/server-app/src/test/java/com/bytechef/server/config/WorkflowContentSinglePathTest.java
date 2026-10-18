@@ -24,6 +24,7 @@ import com.bytechef.automation.ai.tool.config.CopilotAgentMcpContributorConfigur
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.config.DeploymentMcpContributorConfiguration;
 import com.bytechef.automation.knowledgebase.tool.config.KnowledgeBaseMcpContributorConfiguration;
+import com.bytechef.ee.ai.hub.config.AiHubConfiguration;
 import java.lang.reflect.Executable;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -42,7 +43,7 @@ class WorkflowContentSinglePathTest {
     private static final List<Class<?>> BUILD_WORKFLOW_SURFACES = List.of(
         ManagementMcpServerConfiguration.class, CopilotAgentMcpContributorConfiguration.class,
         McpServerMcpContributorConfiguration.class, DeploymentMcpContributorConfiguration.class,
-        KnowledgeBaseMcpContributorConfiguration.class);
+        KnowledgeBaseMcpContributorConfiguration.class, AiHubConfiguration.class);
 
     @Test
     void testNoBuildWorkflowSurfaceInjectsProjectWorkflowTools() {

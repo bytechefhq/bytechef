@@ -1,0 +1,429 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.ai.hub.agent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.agui.core.event.BaseEvent;
+import com.agui.core.event.RunErrorEvent;
+import com.agui.core.event.TextMessageContentEvent;
+import com.agui.core.exception.AGUIException;
+import com.agui.core.message.BaseMessage;
+import com.agui.core.message.UserMessage;
+import com.agui.core.state.State;
+import com.agui.server.spring.AgUiParameters;
+import com.bytechef.ai.copilot.agent.CopilotChatClientResolver;
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.ai.hub.config.AiHubAgentFixtures;
+import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
+import com.bytechef.ee.ai.hub.facade.AiHubChatFacadeImpl;
+import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
+import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
+import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
+import com.bytechef.platform.ai.llm.Provider;
+import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolverImpl;
+import com.bytechef.platform.ai.provider.catalog.CatalogChatModel;
+import com.bytechef.platform.ai.provider.catalog.CatalogChatModelFactory;
+import com.bytechef.platform.ai.provider.dto.AiDefaultModelDTO;
+import com.bytechef.platform.ai.provider.dto.AiDefaultModelWithApiKeyDTO;
+import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.tool.ToolCallback;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Sinks;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@ExtendWith(ObjectMapperSetupExtension.class)
+class AiHubTurnToolDispatchTest {
+
+    private static final int ENVIRONMENT = 0;
+    private static final long CHAT_ID = 100L;
+    private static final String DEFAULT_MODEL = "claude-default";
+    private static final String SELECTED_MODEL = "gpt-selected";
+    private static final String THREAD_ID = "thread-tool-dispatch";
+    private static final long USER_ID = 1L;
+    private static final long WORKSPACE_ID = 7L;
+
+    private final AiProviderFacade aiProviderFacade = mock(AiProviderFacade.class);
+    private final CatalogChatModelFactory catalogChatModelFactory = mock(CatalogChatModelFactory.class);
+    private final AiHubAgentFixtures aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow();
+    private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry = aiHubAgentFixtures.inFlightAiHubRunRegistry;
+    private final PromptCapturingChatModel providerChatModel = new PromptCapturingChatModel();
+
+    private AiHubApiController aiHubApiController;
+
+    @BeforeEach
+    @SuppressWarnings("unchecked")
+    void setUp() throws AGUIException {
+        when(catalogChatModelFactory.createChatModel(any(), anyString(), any(), any())).thenReturn(providerChatModel);
+
+        CatalogChatModel catalogChatModel = new CatalogChatModel(aiProviderFacade, catalogChatModelFactory);
+        AiHubChatClientResolver aiHubChatClientResolver = new AiHubChatClientResolver(
+            new CopilotChatClientResolver(
+                new ApplicationProperties(),
+                new CatalogChatClientResolverImpl(catalogChatModelFactory, aiProviderFacade)));
+
+        AiHubAgents aiHubAgents = new AiHubAgents(
+            List.of(
+                aiHubAgentFixtures.askAgent(catalogChatModel, aiHubChatClientResolver),
+                aiHubAgentFixtures.buildAgent(catalogChatModel, aiHubChatClientResolver)));
+
+        AiHubChat aiHubChat = new AiHubChat(USER_ID);
+
+        aiHubChat.setId(CHAT_ID);
+        aiHubChat.setThreadId(THREAD_ID);
+        aiHubChat.setWorkspaceId(WORKSPACE_ID);
+
+        AiHubChatService aiHubChatService = mock(AiHubChatService.class);
+
+        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+        when(aiHubChatService.create(eq(WORKSPACE_ID), eq(USER_ID), anyInt(), eq(THREAD_ID))).thenReturn(aiHubChat);
+
+        User currentUser = mock(User.class);
+
+        when(currentUser.getId()).thenReturn(USER_ID);
+
+        UserService userService = mock(UserService.class);
+
+        when(userService.getCurrentUser()).thenReturn(currentUser);
+
+        AiHubChatFacade aiHubChatFacade = new AiHubChatFacadeImpl(
+            mock(AiHubChatArtifactService.class), aiHubChatService,
+            new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
+            mock(AiHubChatTitleGenerator.class), inFlightAiHubRunRegistry, aiHubAgents,
+            mock(AiHubToolApprovalService.class),
+            userService);
+
+        aiHubApiController = new AiHubApiController(aiHubChatFacade);
+    }
+
+    @Test
+    void testBuildTurnWithoutASelectedModelSendsTheBuildToolsToTheEnvironmentDefaultModel() {
+        activateDefaultProvider();
+
+        List<BaseEvent> events = runTurn("BUILD", null);
+
+        assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+        assertThat(sentToolNames()).contains(
+            "createProject", "createProjectWorkflow", "buildWorkflow", "openWorkflowTab", "deleteProject");
+        verify(catalogChatModelFactory).createChatModel(Provider.ANTHROPIC, DEFAULT_MODEL, "anthropic-key", null);
+    }
+
+    @Test
+    void testAskTurnWithoutASelectedModelSendsOnlyTheReadToolsToTheEnvironmentDefaultModel() {
+        activateDefaultProvider();
+
+        runTurn("ASK", null);
+
+        assertThat(sentToolNames()).contains("listProjects", "openWorkflowTab")
+            .doesNotContain("createProject", "createProjectWorkflow", "buildWorkflow", "deleteProject");
+    }
+
+    @Test
+    void testBuildTurnWithASelectedModelSendsTheBuildToolsToTheSelectedModel() {
+        activateDefaultProvider();
+
+        when(aiProviderFacade.getApiKey(Provider.OPEN_AI.getKey(), ENVIRONMENT)).thenReturn("open-ai-key");
+
+        List<BaseEvent> events = runTurn("BUILD", SELECTED_MODEL);
+
+        assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+        assertThat(sentToolNames()).contains(
+            "createProject", "createProjectWorkflow", "buildWorkflow", "openWorkflowTab", "deleteProject");
+        verify(catalogChatModelFactory).createChatModel(Provider.OPEN_AI, SELECTED_MODEL, "open-ai-key", null);
+    }
+
+    @Test
+    void testAskTurnWithASelectedModelSendsOnlyTheReadToolsToTheSelectedModel() {
+        when(aiProviderFacade.getApiKey(Provider.OPEN_AI.getKey(), ENVIRONMENT)).thenReturn("open-ai-key");
+
+        runTurn("ASK", SELECTED_MODEL);
+
+        assertThat(sentToolNames()).contains("listProjects", "openWorkflowTab")
+            .doesNotContain("createProject", "createProjectWorkflow", "buildWorkflow", "deleteProject");
+    }
+
+    @Test
+    void testTurnWithoutAnActivatedProviderEndsWithARunErrorInsteadOfAToollessModel() {
+        List<BaseEvent> events = runTurn("BUILD", null);
+
+        assertThat(events).filteredOn(RunErrorEvent.class::isInstance)
+            .singleElement()
+            .extracting(event -> ((RunErrorEvent) event).getError())
+            .asString()
+            .contains("No AI provider is enabled in environment " + ENVIRONMENT);
+        assertThat(providerChatModel.prompts).isEmpty();
+        verify(catalogChatModelFactory, never()).createChatModel(any(), anyString(), any(), any());
+    }
+
+    @Test
+    void testTurnWithoutAnActivatedProviderCodesItsRunErrorNoAiProvider() {
+        List<BaseEvent> events = runTurn("BUILD", null);
+
+        assertThat(events).filteredOn(RunErrorEvent.class::isInstance)
+            .singleElement()
+            .extracting(event -> ((RunErrorEvent) event).getCode())
+            .isEqualTo("NO_AI_PROVIDER");
+    }
+
+    @Test
+    void testTurnFailingForAnUnrelatedReasonEmitsARunErrorWithoutACode() {
+        activateDefaultProvider();
+
+        providerChatModel.streamFailure = new IllegalStateException("Provider outage");
+
+        List<BaseEvent> events = runTurn("BUILD", null);
+
+        assertThat(events).filteredOn(RunErrorEvent.class::isInstance)
+            .singleElement()
+            .extracting(event -> ((RunErrorEvent) event).getCode())
+            .isNull();
+    }
+
+    @Test
+    void testTurnWithAnUnusableSelectedModelEndsWithARunErrorInsteadOfTheEnvironmentDefault() {
+        activateDefaultProvider();
+
+        List<BaseEvent> events = runTurn("BUILD", SELECTED_MODEL);
+
+        assertThat(events).filteredOn(RunErrorEvent.class::isInstance)
+            .singleElement()
+            .extracting(event -> ((RunErrorEvent) event).getError())
+            .asString()
+            .contains(
+                "The selected model " + SELECTED_MODEL + " (" + Provider.OPEN_AI.getKey() +
+                    ") is not available in environment " + ENVIRONMENT);
+        assertThat(providerChatModel.prompts).isEmpty();
+        verify(catalogChatModelFactory, never()).createChatModel(any(), anyString(), any(), any());
+    }
+
+    @Test
+    void testAStopMidStreamLeavesOnlyTheUserRowInTheSession() throws InterruptedException {
+        activateDefaultProvider();
+
+        Sinks.Many<ChatResponse> modelStream = Sinks.many()
+            .unicast()
+            .onBackpressureBuffer();
+
+        providerChatModel.streamOverride = modelStream.asFlux();
+
+        startTurn("BUILD", null);
+
+        modelStream.tryEmitNext(textChunk("Building the"));
+
+        inFlightAiHubRunRegistry.attach(THREAD_ID)
+            .orElseThrow()
+            .filter(TextMessageContentEvent.class::isInstance)
+            .blockFirst(Duration.ofSeconds(10));
+
+        inFlightAiHubRunRegistry.cancel(THREAD_ID, null);
+
+        modelStream.tryEmitNext(textChunk(" workflow."));
+        modelStream.tryEmitComplete();
+
+        for (int attempt = 0; attempt < 100 && inFlightAiHubRunRegistry.isInFlight(THREAD_ID); attempt++) {
+            Thread.sleep(50);
+        }
+
+        assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+        assertThat(aiHubAgentFixtures.aiHubSessionMemory.sessionService()
+            .getEvents(THREAD_ID, EventFilter.all())).extracting(SessionEvent::getMessageType)
+                .containsExactly(MessageType.USER);
+    }
+
+    @Test
+    void testATurnEndingOnAnApprovalRequestRecordsTheApprovalsToolCallForItsOwnThread() {
+        activateDefaultProvider();
+
+        AiHubChat aiHubChat = new AiHubChat(USER_ID);
+
+        aiHubChat.setId(CHAT_ID);
+        aiHubChat.setThreadId(THREAD_ID);
+        aiHubChat.setWorkspaceId(WORKSPACE_ID);
+
+        when(aiHubAgentFixtures.aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of()));
+        when(aiHubAgentFixtures.aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> {
+            AiHubToolApproval aiHubToolApproval = invocation.getArgument(0);
+
+            aiHubToolApproval.setId(99L);
+
+            return aiHubToolApproval;
+        });
+
+        AssistantMessage toolCallMessage = AssistantMessage.builder()
+            .content("")
+            .toolCalls(List.of(new AssistantMessage.ToolCall("call-delete", "function", "deleteProject",
+                "{\"projectId\":42}")))
+            .build();
+
+        providerChatModel.streamOverride = Flux.just(new ChatResponse(List.of(new Generation(toolCallMessage))));
+
+        runTurn("BUILD", null);
+
+        verify(aiHubAgentFixtures.aiHubToolApprovalService).recordToolCallId(CHAT_ID, 99L, "call-delete");
+        verify(aiHubAgentFixtures.projectFacade, never()).deleteProject(anyLong());
+    }
+
+    private static ChatResponse textChunk(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
+    private void activateDefaultProvider() {
+        when(aiProviderFacade.getAiDefaultChatModel(ENVIRONMENT))
+            .thenReturn(new AiDefaultModelDTO(Provider.ANTHROPIC.getKey(), DEFAULT_MODEL));
+        when(aiProviderFacade.getAiDefaultChatModelApiKey(anyInt()))
+            .thenReturn(new AiDefaultModelWithApiKeyDTO(Provider.ANTHROPIC, DEFAULT_MODEL, "anthropic-key", null));
+        when(aiProviderFacade.getApiKey(Provider.ANTHROPIC.getKey(), ENVIRONMENT)).thenReturn("anthropic-key");
+    }
+
+    private List<BaseEvent> runTurn(String mode, @Nullable String selectedModel) {
+        startTurn(mode, selectedModel);
+
+        Flux<BaseEvent> runEvents = inFlightAiHubRunRegistry.attach(THREAD_ID)
+            .orElseThrow();
+
+        return runEvents.collectList()
+            .block(Duration.ofSeconds(30));
+    }
+
+    private void startTurn(String mode, @Nullable String selectedModel) {
+        State state = new State();
+
+        state.set("mode", mode);
+        state.set(AiHubStateKeys.WORKSPACE_ID, WORKSPACE_ID);
+        state.set(AiHubStateKeys.ENVIRONMENT_ID, ENVIRONMENT);
+
+        if (selectedModel != null) {
+            state.set(AiHubStateKeys.USER_SELECTED_LLM_PROVIDER_KEY, Provider.OPEN_AI.getKey());
+            state.set(AiHubStateKeys.USER_SELECTED_LLM_MODEL_KEY, selectedModel);
+        }
+
+        UserMessage userMessage = new UserMessage();
+
+        userMessage.setId("message-1");
+        userMessage.setContent("Create a project that posts a daily Slack message");
+
+        List<BaseMessage> messages = new ArrayList<>();
+
+        messages.add(userMessage);
+
+        AgUiParameters agUiParameters = new AgUiParameters();
+
+        agUiParameters.setMessages(messages);
+        agUiParameters.setRunId("run-1");
+        agUiParameters.setState(state);
+        agUiParameters.setThreadId(THREAD_ID);
+
+        aiHubApiController.chat(agUiParameters);
+    }
+
+    private List<String> sentToolNames() {
+        assertThat(providerChatModel.prompts).hasSize(1);
+
+        ChatOptions chatOptions = providerChatModel.prompts.getFirst()
+            .getOptions();
+
+        assertThat(chatOptions).isInstanceOf(ToolCallingChatOptions.class);
+
+        List<ToolCallback> toolCallbacks = Objects.requireNonNull(
+            ((ToolCallingChatOptions) chatOptions).getToolCallbacks(), "The prompt carries no tool callbacks");
+
+        return toolCallbacks.stream()
+            .map(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .toList();
+    }
+
+    private static final class PromptCapturingChatModel implements ChatModel {
+
+        private final List<Prompt> prompts = new CopyOnWriteArrayList<>();
+
+        private volatile @Nullable RuntimeException streamFailure;
+        private volatile @Nullable Flux<ChatResponse> streamOverride;
+
+        @Override
+        public ChatResponse call(Prompt prompt) {
+            prompts.add(prompt);
+
+            return chatResponse();
+        }
+
+        @Override
+        public Flux<ChatResponse> stream(Prompt prompt) {
+            prompts.add(prompt);
+
+            RuntimeException failure = streamFailure;
+
+            if (failure != null) {
+                return Flux.error(failure);
+            }
+
+            Flux<ChatResponse> override = streamOverride;
+
+            if (override != null) {
+                return override;
+            }
+
+            return Flux.just(chatResponse());
+        }
+
+        @Override
+        public ChatOptions getOptions() {
+            return ToolCallingChatOptions.builder()
+                .build();
+        }
+
+        private static ChatResponse chatResponse() {
+            return new ChatResponse(List.of(new Generation(new AssistantMessage("Done."))));
+        }
+    }
+}
