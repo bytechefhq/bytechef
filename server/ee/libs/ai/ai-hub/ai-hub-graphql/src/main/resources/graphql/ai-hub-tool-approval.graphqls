@@ -1,0 +1,51 @@
+type AiHubToolApprovalRule {
+    id: ID!
+    workspaceId: Long!
+    toolName: String!
+    mode: AiHubToolApprovalRuleMode!
+}
+
+enum AiHubToolApprovalRuleMode {
+    REQUIRE
+    EXEMPT
+}
+
+type AiHubToolApproval {
+    id: ID!
+    chatId: ID!
+    toolName: String!
+    arguments: String!
+    status: AiHubToolApprovalStatus!
+    decidedByUserId: Long
+    comment: String
+    expiresAt: Long!
+    executionError: String
+}
+
+enum AiHubToolApprovalStatus {
+    PENDING
+    APPROVED
+    REJECTED
+    EXPIRED
+    SUPERSEDED
+    FAILED
+}
+
+type AiHubToolApprovalResolution {
+    approval: AiHubToolApproval!
+    runId: String
+}
+
+extend type Query {
+    aiHubToolApprovalRules(workspaceId: ID!): [AiHubToolApprovalRule!]!
+    aiHubToolApprovalDefaultToolNames: [String!]!
+    aiHubToolApprovals(workspaceId: ID!, chatId: ID!): [AiHubToolApproval!]!
+}
+
+extend type Mutation {
+    createAiHubToolApprovalRule(
+        workspaceId: ID!, toolName: String!, mode: AiHubToolApprovalRuleMode!
+    ): AiHubToolApprovalRule!
+    deleteAiHubToolApprovalRule(workspaceId: ID!, ruleId: ID!): Boolean!
+    resolveAiHubToolApproval(workspaceId: ID!, approvalId: ID!, approved: Boolean!, comment: String): AiHubToolApprovalResolution!
+}
