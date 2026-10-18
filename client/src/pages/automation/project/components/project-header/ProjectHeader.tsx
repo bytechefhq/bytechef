@@ -144,27 +144,31 @@ const ProjectHeader = ({
             )}
         >
             <div className="flex min-w-0 items-center gap-2">
-                <LeftSidebarButton
-                    onLeftSidebarOpenClick={() => setProjectLeftSidebarOpen(!projectLeftSidebarOpen)}
-                    tooltip="See projects"
-                />
+                {!embedded && (
+                    <>
+                        <LeftSidebarButton
+                            onLeftSidebarOpenClick={() => setProjectLeftSidebarOpen(!projectLeftSidebarOpen)}
+                            tooltip="See projects"
+                        />
 
-                {projectWorkflows ? (
-                    <ProjectBreadcrumb
-                        itemSelect={
-                            <ProjectItemSelect
-                                currentLabel={workflow?.label}
-                                currentProjectWorkflowId={projectWorkflowId}
-                                onWorkflowValueChange={handleProjectWorkflowValueChange}
-                                projectWorkflows={projectWorkflows}
+                        {projectWorkflows ? (
+                            <ProjectBreadcrumb
+                                itemSelect={
+                                    <ProjectItemSelect
+                                        currentLabel={workflow?.label}
+                                        currentProjectWorkflowId={projectWorkflowId}
+                                        onWorkflowValueChange={handleProjectWorkflowValueChange}
+                                        projectWorkflows={projectWorkflows}
+                                    />
+                                }
+                                onProjectValueChange={handleProjectValueChange}
+                                project={project}
+                                projects={workspaceProjects}
                             />
-                        }
-                        onProjectValueChange={handleProjectValueChange}
-                        project={project}
-                        projects={workspaceProjects}
-                    />
-                ) : (
-                    <ProjectBreadcrumbSkeleton />
+                        ) : (
+                            <ProjectBreadcrumbSkeleton />
+                        )}
+                    </>
                 )}
 
                 {loadingIndicator}
@@ -205,12 +209,14 @@ const ProjectHeader = ({
 
                 <OutputPanelButton onShowOutputClick={handleShowOutputClick} />
 
-                <SettingsMenu
-                    bottomResizablePanelRef={bottomResizablePanelRef}
-                    project={project}
-                    updateWorkflowMutation={updateWorkflowMutation}
-                    workflow={workflow}
-                />
+                {!embedded && (
+                    <SettingsMenu
+                        bottomResizablePanelRef={bottomResizablePanelRef}
+                        project={project}
+                        updateWorkflowMutation={updateWorkflowMutation}
+                        workflow={workflow}
+                    />
+                )}
             </div>
 
             {projectDeploymentsSheetState && (
