@@ -1,0 +1,310 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {AiHubChatStatus} from '@/shared/middleware/graphql';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {MemoryRouter} from 'react-router-dom';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import AiHubChatsSidebar, {CHATS_PAGE_SIZE, getChatsPage} from '../AiHubChatsSidebar';
+
+const {
+    generateAiHubChatTitleMock,
+    mockChatsDataRef,
+    mockChatsLoadingRef,
+    switchChatMock,
+    updateChatMock,
+    useAiHubChatsQueryMock,
+} = vi.hoisted(() => ({
+    generateAiHubChatTitleMock: vi.fn(),
+    mockChatsDataRef: {current: [] as AiHubChatI[]},
+    mockChatsLoadingRef: {current: false},
+    switchChatMock: vi.fn(),
+    updateChatMock: vi.fn(),
+    useAiHubChatsQueryMock: vi.fn(),
+}));
+
+vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat', () => ({
+    useSwitchChat: () => switchChatMock,
+}));
+vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
+    useWorkspaceStore: (selector: (state: {currentWorkspaceId: number}) => unknown) =>
+        selector({currentWorkspaceId: 1}),
+}));
+vi.mock('@/shared/stores/useEnvironmentStore', () => ({
+    useEnvironmentStore: (selector: (state: {currentEnvironmentId: number}) => unknown) =>
+        selector({currentEnvironmentId: 2}),
+}));
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
+    const {useMutation} = await import('@tanstack/react-query');
+
+    return {
+        ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+        useAiHubChatsQuery: (variables: unknown) => {
+            useAiHubChatsQueryMock(variables);
+
+            return {data: mockChatsDataRef.current, isLoading: mockChatsLoadingRef.current};
+        },
+        useCancelAiHubRunMutation: () => ({mutate: vi.fn()}),
+        useDeleteAiHubChatMutation: () => ({mutate: vi.fn()}),
+        useGenerateAiHubChatTitleMutation: (options: object) =>
+            useMutation({mutationFn: generateAiHubChatTitleMock, ...options}),
+        useUpdateAiHubChatMutation: () => ({mutate: updateChatMock}),
+    };
+});
+
+function buildChat(overrides: Partial<AiHubChatI> = {}): AiHubChatI {
+    return {
+        id: 1,
+        isOwner: true,
+        lastPreview: null,
+        status: AiHubChatStatus.Active,
+        threadId: 'thread-1',
+        title: 'Chat',
+        ...overrides,
+    };
+}
+
+function renderSidebar(path = '/automation/ai-hub') {
+    return render(
+        <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+            <MemoryRouter initialEntries={[path]}>
+                <TooltipProvider>
+                    <AiHubChatsSidebar />
+                </TooltipProvider>
+            </MemoryRouter>
+        </QueryClientProvider>
+    );
+}
+
+beforeEach(() => {
+    aiHubChatsStore.getState().reset();
+    aiHubRunStateStore.setState({runIdByChat: {}, runningByChat: {}});
+});
+
+afterEach(() => {
+    mockChatsDataRef.current = [];
+    mockChatsLoadingRef.current = false;
+    vi.clearAllMocks();
+});
+
+describe('getChatsPage', () => {
+    const chats = Array.from({length: 30}, (_, index) => index);
+
+    it('returns all chats with no hidden count when the list fits within the visible window', () => {
+        expect(getChatsPage(chats.slice(0, 5), CHATS_PAGE_SIZE)).toEqual({
+            hiddenCount: 0,
+            visibleChats: [0, 1, 2, 3, 4],
+        });
+    });
+
+    it('caps the visible chats at the window size and reports the remainder as hidden', () => {
+        const page = getChatsPage(chats, CHATS_PAGE_SIZE);
+
+        expect(page.visibleChats).toHaveLength(CHATS_PAGE_SIZE);
+        expect(page.hiddenCount).toBe(30 - CHATS_PAGE_SIZE);
+    });
+
+    it('handles an empty list', () => {
+        expect(getChatsPage([], CHATS_PAGE_SIZE)).toEqual({hiddenCount: 0, visibleChats: []});
+    });
+});
+
+describe('AiHubChatsSidebar', () => {
+    it('renders New Chat and nothing from the dropped menus', () => {
+        renderSidebar();
+
+        expect(screen.getByRole('link', {name: 'New Chat'})).toHaveAttribute('href', '/automation/ai-hub');
+        expect(screen.queryByText('Scheduled')).toBeNull();
+        expect(screen.queryByText('More')).toBeNull();
+        expect(screen.queryByText('Shared with me')).toBeNull();
+    });
+
+    it('lists the active chats of the current workspace and environment', () => {
+        mockChatsDataRef.current = [buildChat({id: 1, title: 'First'}), buildChat({id: 2, title: 'Second'})];
+
+        renderSidebar();
+
+        expect(useAiHubChatsQueryMock).toHaveBeenCalledWith({
+            environment: 2,
+            status: AiHubChatStatus.Active,
+            workspaceId: '1',
+        });
+        expect(screen.getByText('First')).toBeInTheDocument();
+        expect(screen.getByText('Second')).toBeInTheDocument();
+    });
+
+    it('shows the empty state', () => {
+        renderSidebar();
+
+        expect(screen.getByText('No chats yet.')).toBeInTheDocument();
+    });
+
+    it('switches to a chat when its row is clicked', () => {
+        const chat = buildChat({id: 3, title: 'Pick me'});
+
+        mockChatsDataRef.current = [chat];
+
+        renderSidebar();
+
+        fireEvent.click(screen.getByText('Pick me'));
+
+        expect(switchChatMock).toHaveBeenCalledWith(chat);
+    });
+
+    it('filters by title and preview', async () => {
+        const user = userEvent.setup();
+
+        mockChatsDataRef.current = [
+            buildChat({id: 1, title: 'Invoices'}),
+            buildChat({id: 2, lastPreview: 'about invoices', title: 'Other'}),
+            buildChat({id: 3, title: 'Leads'}),
+        ];
+
+        renderSidebar();
+
+        await user.type(screen.getByPlaceholderText('Search chats...'), 'invoice');
+
+        expect(screen.getByText('Invoices')).toBeInTheDocument();
+        expect(screen.getByText('Other')).toBeInTheDocument();
+        expect(screen.queryByText('Leads')).toBeNull();
+    });
+
+    it('switches to the archived list and back', async () => {
+        const user = userEvent.setup();
+
+        renderSidebar();
+
+        await user.click(screen.getByRole('button', {name: 'Archive'}));
+
+        expect(aiHubChatsStore.getState().activeFilter).toBe(AiHubChatStatus.Archived);
+        expect(useAiHubChatsQueryMock).toHaveBeenLastCalledWith({
+            environment: 2,
+            status: AiHubChatStatus.Archived,
+            workspaceId: '1',
+        });
+        expect(screen.getByText('No archived chats yet.')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', {name: 'Back to active chats'}));
+
+        expect(aiHubChatsStore.getState().activeFilter).toBe(AiHubChatStatus.Active);
+    });
+
+    it('titles the list Archived chats in the archive view and Chats otherwise', async () => {
+        const user = userEvent.setup();
+
+        renderSidebar();
+
+        expect(screen.getByRole('heading', {level: 4})).toHaveTextContent(/^Chats$/);
+
+        await user.click(screen.getByRole('button', {name: 'Archive'}));
+
+        expect(screen.getByRole('heading', {level: 4})).toHaveTextContent(/^Archived chats$/);
+
+        await user.click(screen.getByRole('button', {name: 'Back to active chats'}));
+
+        expect(screen.getByRole('heading', {level: 4})).toHaveTextContent(/^Chats$/);
+    });
+
+    it('pages the list', async () => {
+        const user = userEvent.setup();
+
+        mockChatsDataRef.current = Array.from({length: CHATS_PAGE_SIZE + 3}, (_, index) =>
+            buildChat({id: index + 1, threadId: `thread-${index + 1}`, title: `Chat ${index + 1}`})
+        );
+
+        renderSidebar();
+
+        expect(screen.queryByText(`Chat ${CHATS_PAGE_SIZE + 1}`)).toBeNull();
+
+        await user.click(screen.getByRole('button', {name: 'Show 3 more'}));
+
+        expect(screen.getByText(`Chat ${CHATS_PAGE_SIZE + 3}`)).toBeInTheDocument();
+    });
+
+    it('marks running and paused chats', () => {
+        mockChatsDataRef.current = [
+            buildChat({id: 1, threadId: 'thread-1', title: 'Busy'}),
+            buildChat({id: 2, threadId: 'thread-2', title: 'Waiting'}),
+        ];
+
+        aiHubChatsStore.setState({chatActivity: {'thread-2': 'paused'}});
+        aiHubRunStateStore.setState({runningByChat: {'thread-1': true}});
+
+        renderSidebar();
+
+        expect(screen.getByLabelText('Chat is running')).toBeInTheDocument();
+        expect(screen.getByLabelText('Chat is waiting for your answer or approval')).toBeInTheDocument();
+    });
+
+    it('offers rename, archive and delete in the row menu, and archives from it', async () => {
+        const user = userEvent.setup();
+
+        mockChatsDataRef.current = [buildChat({id: 5, title: 'Row'})];
+
+        renderSidebar();
+
+        await user.click(screen.getByRole('button', {name: 'Chat actions'}));
+
+        expect(await screen.findByRole('menuitem', {name: 'Rename'})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
+
+        await user.click(screen.getByRole('menuitem', {name: 'Archive'}));
+
+        expect(updateChatMock).toHaveBeenCalledWith({
+            input: {id: '5', status: AiHubChatStatus.Archived, workspaceId: '1'},
+        });
+    });
+
+    it('offers unarchive for an archived chat', async () => {
+        const user = userEvent.setup();
+
+        aiHubChatsStore.setState({activeFilter: AiHubChatStatus.Archived});
+        mockChatsDataRef.current = [buildChat({id: 5, status: AiHubChatStatus.Archived, title: 'Old'})];
+
+        renderSidebar();
+
+        await user.click(screen.getByRole('button', {name: 'Chat actions'}));
+        await user.click(await screen.findByRole('menuitem', {name: 'Unarchive'}));
+
+        expect(updateChatMock).toHaveBeenCalledWith({
+            input: {id: '5', status: AiHubChatStatus.Active, workspaceId: '1'},
+        });
+    });
+
+    it('retries a failed title generation and clears the failure on success', async () => {
+        generateAiHubChatTitleMock.mockResolvedValue({generateAiHubChatTitle: buildChat({id: 5})});
+
+        mockChatsDataRef.current = [buildChat({id: 5, title: null})];
+
+        aiHubChatsStore.getState().markTitleGenerationFailed(5, 'model offline');
+
+        renderSidebar();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Retry title generation'}));
+
+        await waitFor(() => expect(aiHubChatsStore.getState().titleGenerationFailures[5]).toBeUndefined());
+
+        expect(generateAiHubChatTitleMock.mock.calls[0]![0]).toEqual({id: '5', workspaceId: '1'});
+        expect(screen.queryByRole('button', {name: 'Retry title generation'})).toBeNull();
+    });
+
+    it('keeps the retry affordance when the retry fails', async () => {
+        generateAiHubChatTitleMock.mockRejectedValue(new Error('still offline'));
+
+        mockChatsDataRef.current = [buildChat({id: 5, title: null})];
+
+        aiHubChatsStore.getState().markTitleGenerationFailed(5, 'model offline');
+
+        renderSidebar();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Retry title generation'}));
+
+        await waitFor(() => expect(aiHubChatsStore.getState().titleGenerationFailures[5]).toBe('still offline'));
+
+        expect(screen.getByRole('button', {name: 'Retry title generation'})).toBeInTheDocument();
+    });
+});
