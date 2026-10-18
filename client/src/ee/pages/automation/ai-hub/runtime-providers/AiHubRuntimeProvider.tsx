@@ -1,0 +1,1233 @@
+import {AI_HUB_CHATS_QUERY_KEY, AI_HUB_CHAT_ARTIFACTS_QUERY_KEY} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hooks/useGenerateAiHubChatTitle';
+import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
+import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {attachToInFlightRun} from '@/ee/pages/automation/ai-hub/runtime-providers/inFlightRunClient';
+import {
+    aiHubRunStateStore,
+    isChatRunning,
+    useAiHubRunStateStore,
+} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {sanitizeAssistantMessages} from '@/ee/pages/automation/ai-hub/runtime-providers/stripLeakedToolMarkup';
+import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
+import {generateMessageId} from '@/ee/pages/automation/ai-hub/stores/messageId';
+import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
+import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
+import {toRunErrorData} from '@/shared/components/ai-chat/messages/toRunErrorData';
+import {parseJson, toToolResultDataPart} from '@/shared/components/ai-chat/messages/toToolResultDataPart';
+import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useAiChatRetryableErrorStore';
+import {
+    ToolCallEntryI,
+    aiChatToolCallStore,
+    isRunningToolCall,
+    useAiChatToolCallStore,
+} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
+import {resolveRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
+import {
+    AiProviderCatalogQuery,
+    useAiProviderCatalogQuery,
+    useCreateAiHubChatMutation,
+    useResolveAiHubToolApprovalMutation,
+    useTruncateAiHubChatMessagesMutation,
+    useUpdateAiHubChatMutation,
+} from '@/shared/middleware/graphql';
+import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
+import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
+import {environmentStore, useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {getCookie} from '@/shared/util/cookie-utils';
+import {getRandomId} from '@/shared/util/random-utils';
+import {AgentSubscriber, HttpAgent} from '@ag-ui/client';
+import {contentToText} from '@ag-ui/core';
+import {AppendMessage, AssistantRuntimeProvider, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
+import {QueryClient, useQueryClient} from '@tanstack/react-query';
+import {ReactNode, useCallback, useEffect, useMemo, useRef} from 'react';
+import {toast} from 'sonner';
+import {useShallow} from 'zustand/react/shallow';
+
+const AI_HUB_AGENT_ID = 'AI_HUB';
+
+export const TURN_IN_FLIGHT_MESSAGE = 'A turn is already running in this chat.';
+
+const WORKSPACE_NOT_READY_MESSAGE = 'The workspace is still loading. Send again in a moment.';
+
+export const EDIT_NOT_SENT_MESSAGE =
+    'The chat changed while your edit was being saved, so the edited message was not sent. Open the chat to send it again.';
+
+type OpenWorkflowTabResultType =
+    | {name: string; opened: true; projectId: string; projectWorkflowId: number; workflowId: string}
+    | {error: string; opened: false};
+
+interface ToolCallErrorResultI {
+    error: string;
+}
+
+const validateOpenWorkflowTabResult = (raw: unknown): OpenWorkflowTabResultType | null => {
+    if (typeof raw !== 'object' || raw === null) {
+        return null;
+    }
+
+    const record = raw as Record<string, unknown>;
+
+    if (
+        record.opened === true &&
+        typeof record.workflowId === 'string' &&
+        typeof record.projectId === 'string' &&
+        typeof record.projectWorkflowId === 'number' &&
+        typeof record.name === 'string'
+    ) {
+        return {
+            name: record.name,
+            opened: true,
+            projectId: record.projectId,
+            projectWorkflowId: record.projectWorkflowId,
+            workflowId: record.workflowId,
+        };
+    }
+
+    return {error: typeof record.error === 'string' ? record.error : 'tool reported opened:false', opened: false};
+};
+
+export function isTurnInFlightError(source: {message?: string; payload?: unknown} | null | undefined): boolean {
+    if (!source) {
+        return false;
+    }
+
+    const isTurnInFlightBody = (body: unknown) =>
+        body != null && typeof body === 'object' && (body as {detail?: unknown}).detail === 'TURN_IN_FLIGHT';
+
+    if (isTurnInFlightBody(source.payload)) {
+        return true;
+    }
+
+    if (typeof source.message !== 'string') {
+        return false;
+    }
+
+    const jsonStart = source.message.indexOf('{');
+
+    if (jsonStart < 0) {
+        return false;
+    }
+
+    try {
+        return isTurnInFlightBody(JSON.parse(source.message.slice(jsonStart)));
+    } catch {
+        return false;
+    }
+}
+
+export function getOptimisticTurnMarker(message: ThreadMessageLike): string | undefined {
+    const marker = message.metadata?.custom?.optimisticTurnMarker;
+
+    return typeof marker === 'string' ? marker : undefined;
+}
+
+export function stampOptimisticTurnMarker(message: ThreadMessageLike, marker: string): ThreadMessageLike {
+    return {
+        ...message,
+        metadata: {...message.metadata, custom: {...message.metadata?.custom, optimisticTurnMarker: marker}},
+    };
+}
+
+export function removeOptimisticTurnMessages(marker: string): void {
+    useAiHubStore.setState((state) => ({
+        messages: state.messages.filter((message) => getOptimisticTurnMarker(message) !== marker),
+    }));
+}
+
+function getMessageText(message: ThreadMessageLike): string {
+    if (typeof message.content === 'string') {
+        return message.content;
+    }
+
+    return message.content
+        .filter((part): part is {text: string; type: 'text'} => part?.type === 'text')
+        .map((part) => part.text)
+        .join('\n');
+}
+
+export function findReloadedUserMessageIndex(messages: ThreadMessageLike[], parentId: string | null): number {
+    const parentIndex = parentId == null ? -1 : messages.findIndex((message) => message.id === parentId);
+
+    for (let index = parentIndex; index >= 0; index--) {
+        if (messages[index].role === 'user') {
+            return index;
+        }
+    }
+
+    return -1;
+}
+
+interface BuildSubscriberDepsI {
+    addMessage: (message: ThreadMessageLike) => void;
+    appendToLastAssistantMessage: (text: string) => void;
+    assistantMessageIndex?: number;
+    chatId?: string;
+    getLastUserMessage: () => string;
+    onTurnInFlight?: (threadId: string) => void;
+    onWorkflowMutated?: (toolResultContent: string) => void;
+    runLifecycle?: {onSettle: () => void};
+    turnAbortSignal?: AbortSignal;
+}
+
+export const hasLivePropertyOptionPicker = (
+    messages: ThreadMessageLike[],
+    componentName: unknown,
+    propertyName: unknown
+): boolean =>
+    messages.slice(messages.findLastIndex((message) => message.role === 'user') + 1).some(
+        (message) =>
+            Array.isArray(message.content) &&
+            message.content.some((part) => {
+                const dataPart = part as {data?: Record<string, unknown>; type?: unknown};
+
+                return (
+                    dataPart.type === 'data-select-property-option' &&
+                    dataPart.data?.componentName === componentName &&
+                    dataPart.data?.propertyName === propertyName
+                );
+            })
+    );
+
+const WORKFLOW_MUTATING_TOOL_NAMES = new Set([
+    'buildWorkflow',
+    'createProjectWorkflow',
+    'deleteProject',
+    'deleteWorkflow',
+    'importWorkflow',
+    'publishProject',
+    'saveWorkflowTestConnection',
+]);
+
+export function invalidateAiHubWorkflowQueries(queryClient: QueryClient, toolResultContent?: string): void {
+    const projectIds = new Set<number>();
+
+    aiHubTabsStore.getState().openTabs.forEach((tab) => projectIds.add(Number(tab.projectId)));
+
+    if (toolResultContent?.trimStart().startsWith('{')) {
+        const result = parseJson<{projectId?: unknown}>(toolResultContent, 'workflow mutation result');
+
+        if (result?.projectId != null) {
+            projectIds.add(Number(result.projectId));
+        }
+    }
+
+    void queryClient.invalidateQueries({queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations});
+    void queryClient.invalidateQueries({queryKey: ProjectWorkflowKeys.workflows});
+
+    projectIds.forEach((projectId) => {
+        if (!Number.isNaN(projectId)) {
+            void queryClient.invalidateQueries({queryKey: ProjectWorkflowKeys.projectWorkflows(projectId)});
+        }
+    });
+}
+
+const parseToolResult = (content: string): {ok: true; value: unknown} | {ok: false} => {
+    if (/^[[{]/.test(content.trimStart())) {
+        const parsed = parseJson<unknown>(content, 'tool-result payload');
+
+        return parsed === null ? {ok: false} : {ok: true, value: parsed};
+    }
+
+    try {
+        const parsed: unknown = JSON.parse(content);
+
+        return isParsedToolResultValue(parsed) ? {ok: true, value: parsed} : {ok: false};
+    } catch {
+        return {ok: false};
+    }
+};
+
+const terminateOrphanRunningToolCalls = (chatId: string | undefined): void => {
+    if (chatId == null) {
+        return;
+    }
+
+    aiChatToolCallStore.getState().failRunningInChat(chatId, {reason: 'Run finished with no result event'}, 'aborted');
+};
+
+export const buildAiHubSubscriber = ({
+    addMessage,
+    appendToLastAssistantMessage,
+    assistantMessageIndex = 0,
+    chatId: subscriberChatId,
+    getLastUserMessage,
+    onTurnInFlight,
+    onWorkflowMutated,
+    runLifecycle,
+    turnAbortSignal,
+}: BuildSubscriberDepsI): AgentSubscriber => {
+    const toolCallNamesById = new Map<string, string>();
+    const unrecoveredToolFailures = new Map<string, string>();
+
+    let currentAssistantMessageIndex = assistantMessageIndex;
+    let currentAssistantMessageId = useAiHubStore.getState().messages[assistantMessageIndex]?.id;
+    let currentAssistantMessageHasOutput = false;
+    let startsNewAssistantMessage = false;
+
+    const subscriberTranscriptGeneration = useAiHubStore.getState().transcriptGeneration;
+
+    const resolveCurrentAssistantMessageIndex = () => {
+        const messageIndex =
+            currentAssistantMessageId == null
+                ? -1
+                : useAiHubStore.getState().messages.findIndex((message) => message.id === currentAssistantMessageId);
+
+        return messageIndex >= 0 ? messageIndex : currentAssistantMessageIndex;
+    };
+
+    const isStaleChat = () =>
+        (subscriberChatId != null && useAiHubStore.getState().chatId !== subscriberChatId) ||
+        useAiHubStore.getState().transcriptGeneration !== subscriberTranscriptGeneration;
+
+    const recordToolFailure = (toolName: string, reason: string) => {
+        unrecoveredToolFailures.delete(toolName);
+        unrecoveredToolFailures.set(toolName, reason);
+    };
+
+    const surfaceUnrecoveredToolFailure = () => {
+        const lastUnrecoveredToolFailure = Array.from(unrecoveredToolFailures).pop();
+
+        unrecoveredToolFailures.clear();
+
+        if (lastUnrecoveredToolFailure && !isStaleChat()) {
+            aiChatRetryableErrorStore.getState().setError({
+                errorMessage: lastUnrecoveredToolFailure[1],
+                lastUserMessage: getLastUserMessage(),
+                toolName: lastUnrecoveredToolFailure[0],
+            });
+        }
+    };
+
+    const openWorkflowTab = (toolCallName: string, toolResultContent: string) => {
+        const parsed = validateOpenWorkflowTabResult(parseJson<unknown>(toolResultContent, 'openWorkflowTab result'));
+
+        if (parsed === null) {
+            console.warn(`[AiHub] ${toolCallName}: unparseable result`, toolResultContent);
+
+            recordToolFailure(toolCallName, 'unparseable result');
+
+            return;
+        }
+
+        if (!parsed.opened) {
+            recordToolFailure(toolCallName, parsed.error);
+
+            return;
+        }
+
+        aiHubTabsStore.getState().openWorkflowTab({
+            name: parsed.name,
+            projectId: parsed.projectId,
+            projectWorkflowId: parsed.projectWorkflowId,
+            workflowId: parsed.workflowId,
+        });
+    };
+
+    const addInteractiveDataPart = (toolCallId: string, toolCallName: string | undefined, content: string) => {
+        const dataPart = toToolResultDataPart(toolCallName ?? '', content);
+
+        if (!dataPart) {
+            return;
+        }
+
+        if (!dataPart.ok) {
+            aiChatToolCallStore.getState().completeToolCall(toolCallId, {error: dataPart.errorMessage}, true);
+
+            recordToolFailure(dataPart.toolName, dataPart.errorMessage);
+
+            return;
+        }
+
+        if (
+            dataPart.type === 'data-select-property-option' &&
+            hasLivePropertyOptionPicker(
+                useAiHubStore.getState().messages,
+                dataPart.data.componentName,
+                dataPart.data.propertyName
+            )
+        ) {
+            return;
+        }
+
+        addMessage({
+            content: [{data: dataPart.data, type: dataPart.type as `data-${string}`}],
+            role: 'assistant',
+        });
+
+        if (dataPart.type === 'data-tool-approval-request' && subscriberChatId != null) {
+            aiHubChatsStore.getState().setActivityState(subscriberChatId, 'paused');
+        }
+    };
+
+    return {
+        onRunErrorEvent: ({event}) => {
+            const userAborted = turnAbortSignal?.aborted === true;
+            const turnInFlight = subscriberChatId != null && isTurnInFlightError(event as {message?: string});
+
+            if (turnInFlight) {
+                onTurnInFlight?.(subscriberChatId!);
+            } else if (!userAborted && !isStaleChat()) {
+                addMessage({
+                    content: [
+                        {data: toRunErrorData({code: event?.code, message: event?.message}), type: 'data-run-error'},
+                    ],
+                    role: 'assistant',
+                });
+            }
+
+            unrecoveredToolFailures.clear();
+
+            runLifecycle?.onSettle();
+
+            terminateOrphanRunningToolCalls(subscriberChatId);
+
+            if (subscriberChatId != null) {
+                aiHubChatsStore.getState().clearActivityState(subscriberChatId);
+            }
+        },
+        onRunFinishedEvent: () => {
+            surfaceUnrecoveredToolFailure();
+
+            runLifecycle?.onSettle();
+
+            terminateOrphanRunningToolCalls(subscriberChatId);
+        },
+        onTextMessageContentEvent: ({event, textMessageBuffer}) => {
+            if (isStaleChat()) {
+                return;
+            }
+
+            const text = textMessageBuffer + event.delta;
+
+            if (startsNewAssistantMessage) {
+                startsNewAssistantMessage = false;
+
+                addMessage({content: text, role: 'assistant'});
+
+                const {messages} = useAiHubStore.getState();
+
+                currentAssistantMessageIndex = messages.length - 1;
+                currentAssistantMessageId = messages[currentAssistantMessageIndex]?.id;
+            } else {
+                appendToLastAssistantMessage(text);
+            }
+
+            currentAssistantMessageHasOutput = true;
+        },
+        onTextMessageStartEvent: () => {
+            if (isStaleChat()) {
+                return;
+            }
+
+            startsNewAssistantMessage = currentAssistantMessageHasOutput;
+        },
+        onToolCallEndEvent: ({event, toolCallArgs}) => {
+            if (isStaleChat()) {
+                return;
+            }
+
+            aiChatToolCallStore.getState().updateToolCallArgs(event.toolCallId, toolCallArgs ?? {});
+        },
+        onToolCallResultEvent: ({event}) => {
+            if (isStaleChat()) {
+                return;
+            }
+
+            const toolResultContent = contentToText(event.content);
+            const toolCallName = toolCallNamesById.get(event.toolCallId);
+
+            toolCallNamesById.delete(event.toolCallId);
+
+            const parsedResult = parseToolResult(toolResultContent);
+            const errorResult = parsedResult.ok ? (parsedResult.value as ToolCallErrorResultI | null) : null;
+            const errorMessage =
+                errorResult != null && typeof errorResult === 'object' && typeof errorResult.error === 'string'
+                    ? errorResult.error
+                    : null;
+
+            aiChatToolCallStore
+                .getState()
+                .completeToolCall(
+                    event.toolCallId,
+                    parsedResult.ok ? parsedResult.value : toolResultContent,
+                    errorMessage !== null
+                );
+
+            if (errorMessage !== null) {
+                recordToolFailure(toolCallName ?? 'unknown', errorMessage);
+
+                return;
+            }
+
+            unrecoveredToolFailures.delete(toolCallName ?? 'unknown');
+
+            if (toolCallName !== undefined && WORKFLOW_MUTATING_TOOL_NAMES.has(toolCallName)) {
+                onWorkflowMutated?.(toolResultContent);
+            }
+
+            if (toolCallName === 'openWorkflowTab') {
+                openWorkflowTab(toolCallName, toolResultContent);
+            } else {
+                addInteractiveDataPart(event.toolCallId, toolCallName, toolResultContent);
+            }
+        },
+        onToolCallStartEvent: ({event}) => {
+            if (isStaleChat()) {
+                return;
+            }
+
+            toolCallNamesById.set(event.toolCallId, event.toolCallName);
+
+            aiChatToolCallStore
+                .getState()
+                .startToolCall(
+                    event.toolCallId,
+                    event.toolCallName,
+                    resolveCurrentAssistantMessageIndex(),
+                    subscriberChatId
+                );
+
+            currentAssistantMessageHasOutput = true;
+        },
+    };
+};
+
+interface AiHubStateToSendI {
+    activeTab: {id: string; kind: 'workflow'; name: string} | null;
+    currentTabs: Array<{id: string; kind: 'workflow'; name: string}>;
+    environmentId: string;
+    mode: string;
+    parameters: Record<string, unknown>;
+    source: string;
+    userSelectedLlmModel?: string;
+    userSelectedLlmProvider?: string;
+    workspaceId: string;
+}
+
+export const buildStateToSend = ({
+    mode,
+    providerCatalog,
+    workspaceId,
+}: {
+    mode: MODE;
+    providerCatalog: AiProviderCatalogQuery['aiProviderCatalog'] | undefined;
+    workspaceId: number | undefined;
+}) => {
+    const tabsState = aiHubTabsStore.getState();
+    const chatsState = aiHubChatsStore.getState();
+
+    const activeTab = tabsState.openTabs.find((tab) => tab.id === tabsState.activeTabId);
+    const chatLlmSelection =
+        chatsState.currentChatId != null ? chatsState.chatLlmSelections[chatsState.currentChatId] : undefined;
+    const llmSelection =
+        chatLlmSelection?.provider != null && chatLlmSelection.model != null
+            ? chatLlmSelection
+            : isWorkspaceIdKnown(workspaceId)
+              ? resolveRememberedModel(workspaceId, providerCatalog)
+              : null;
+
+    const state: AiHubStateToSendI = {
+        activeTab: activeTab ? {id: activeTab.workflowId, kind: 'workflow', name: activeTab.name} : null,
+        currentTabs: tabsState.openTabs.map((tab) => ({id: tab.workflowId, kind: 'workflow', name: tab.name})),
+        environmentId: String(environmentStore.getState().currentEnvironmentId ?? 0),
+        mode,
+        parameters: {},
+        source: AI_HUB_AGENT_ID,
+        workspaceId: String(workspaceId ?? ''),
+    };
+
+    if (llmSelection?.provider != null && llmSelection.model != null) {
+        state.userSelectedLlmModel = llmSelection.model;
+        state.userSelectedLlmProvider = llmSelection.provider;
+    }
+
+    return state;
+};
+
+export const projectMessagesWithToolCalls = (
+    messages: ThreadMessageLike[],
+    toolCallEntries: ToolCallEntryI[]
+): ThreadMessageLike[] => {
+    const sanitizedMessages = sanitizeAssistantMessages(messages);
+
+    if (toolCallEntries.length === 0) {
+        return sanitizedMessages;
+    }
+
+    const callsByMessage = new Map<number, ToolCallEntryI[]>();
+
+    for (const entry of toolCallEntries) {
+        const entries = callsByMessage.get(entry.messageIndex) ?? [];
+
+        entries.push(entry);
+
+        callsByMessage.set(entry.messageIndex, entries);
+    }
+
+    for (const [messageIndex, entries] of callsByMessage) {
+        const entriesByKey = new Map<string, ToolCallEntryI>();
+
+        for (const entry of entries) {
+            const key = `${entry.toolName}|${entry.args ? JSON.stringify(entry.args) : ''}`;
+            const existing = entriesByKey.get(key);
+
+            if (!existing || isRunningToolCall(existing)) {
+                entriesByKey.set(key, entry);
+            }
+        }
+
+        callsByMessage.set(messageIndex, Array.from(entriesByKey.values()));
+    }
+
+    return sanitizedMessages.map((message, index) => {
+        const calls = callsByMessage.get(index);
+
+        if (!calls || calls.length === 0 || message.role !== 'assistant') {
+            return message;
+        }
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const rawExistingParts: any[] =
+            typeof message.content === 'string'
+                ? message.content.length > 0
+                    ? [{text: message.content, type: 'text'}]
+                    : []
+                : [...message.content];
+
+        const existingParts = rawExistingParts.filter(
+            (part) => part?.type !== 'tool-call' || (typeof part.toolCallId === 'string' && part.toolCallId.length > 0)
+        );
+
+        const existingToolCallIds = new Set(
+            existingParts.filter((part) => part?.type === 'tool-call').map((part) => part.toolCallId as string)
+        );
+
+        const toolCallParts = calls
+            .filter((call) => !existingToolCallIds.has(call.toolCallId))
+            .map((call) => ({
+                args: (call.args ?? {}) as Record<string, unknown>,
+                argsText: call.args ? JSON.stringify(call.args) : '',
+                isError: call.status === 'error',
+                result: call.result,
+                toolCallId: call.toolCallId,
+                toolName: call.toolName,
+                type: 'tool-call' as const,
+            }));
+
+        if (toolCallParts.length === 0) {
+            return message;
+        }
+
+        return {...message, content: [...existingParts, ...toolCallParts]};
+    });
+};
+
+const convertMessage = (message: ThreadMessageLike): ThreadMessageLike => message;
+
+const isRequestTargetStillFocused = (threadId: string | undefined, workspaceId: number | undefined): boolean =>
+    useAiHubStore.getState().chatId === threadId && useWorkspaceStore.getState().currentWorkspaceId === workspaceId;
+
+const isAbortError = (error: unknown, signal: AbortSignal) =>
+    (error instanceof DOMException && error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError') ||
+    signal.aborted;
+
+export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>) {
+    const continuationDisposerRef = useRef<(() => void) | null>(null);
+    const reattachedTranscriptGenerationRef = useRef<number | null>(null);
+    const turnControllerRef = useRef<AbortController | null>(null);
+
+    const {
+        addMessage,
+        appendToLastAssistantMessage,
+        chatId,
+        editUserMessage,
+        messages,
+        messagesLoading,
+        mode,
+        transcriptGeneration,
+    } = useAiHubStore(
+        useShallow((state) => ({
+            addMessage: state.addMessage,
+            appendToLastAssistantMessage: state.appendToLastAssistantMessage,
+            chatId: state.chatId,
+            editUserMessage: state.editUserMessage,
+            messages: state.messages,
+            messagesLoading: state.messagesLoading,
+            mode: state.mode,
+            transcriptGeneration: state.transcriptGeneration,
+        }))
+    );
+    const isRunning = useAiHubRunStateStore((state) => isChatRunning(state, chatId));
+    const toolCalls = useAiChatToolCallStore((state) => state.toolCalls);
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+    const catalogEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+
+    const queryClient = useQueryClient();
+
+    const {data: providerCatalogData} = useAiProviderCatalogQuery(
+        {environment: String(catalogEnvironmentId)},
+        {enabled: catalogEnvironmentId >= 0}
+    );
+    const createChatMutation = useCreateAiHubChatMutation();
+    const generateChatTitleMutation = useGenerateAiHubChatTitle();
+    const resolveToolApprovalMutation = useResolveAiHubToolApprovalMutation();
+    const truncateChatMessagesMutation = useTruncateAiHubChatMessagesMutation();
+    const updateChatMutation = useUpdateAiHubChatMutation();
+
+    const handleWorkflowMutated = useCallback(
+        (toolResultContent: string) => invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
+        [queryClient]
+    );
+
+    const attachToContinuation = useCallback(
+        (threadId: string, onNothingReceived?: () => void) => {
+            continuationDisposerRef.current?.();
+            continuationDisposerRef.current = null;
+
+            aiHubRunStateStore.getState().setChatRunning(threadId, true);
+
+            const subscriber = buildAiHubSubscriber({
+                addMessage,
+                appendToLastAssistantMessage,
+                assistantMessageIndex: useAiHubStore.getState().messages.length - 1,
+                chatId: threadId,
+                getLastUserMessage: () => '(resumed turn)',
+                onWorkflowMutated: handleWorkflowMutated,
+                runLifecycle: {onSettle: () => aiHubRunStateStore.getState().setChatRunning(threadId, false)},
+            });
+
+            continuationDisposerRef.current = attachToInFlightRun({
+                onClose: (eventsReceived) => {
+                    aiHubRunStateStore.getState().setChatRunning(threadId, false);
+
+                    if (!eventsReceived) {
+                        onNothingReceived?.();
+                    }
+                },
+                subscriber,
+                threadId,
+            });
+        },
+        [addMessage, appendToLastAssistantMessage, handleWorkflowMutated]
+    );
+
+    const resolveToolApproval = useCallback(
+        async (approvalId: number, approved: boolean, comment?: string) => {
+            const currentChatId = useAiHubStore.getState().chatId;
+
+            if (currentChatId == null || currentWorkspaceId == null) {
+                throw new Error('No active chat');
+            }
+
+            const result = await resolveToolApprovalMutation.mutateAsync({
+                approvalId: String(approvalId),
+                approved,
+                comment,
+                workspaceId: String(currentWorkspaceId),
+            });
+
+            aiHubChatsStore.getState().clearActivityState(currentChatId);
+
+            const {approval, runId} = result.resolveAiHubToolApproval;
+
+            if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
+                return {executionError: approval.executionError, status: approval.status};
+            }
+
+            useAiHubStore.getState().markToolApprovalResolved(approvalId, {
+                executionError: approval.executionError,
+                status: approval.status,
+            });
+
+            if (runId) {
+                aiHubRunStateStore.getState().setChatRunId(currentChatId, runId);
+
+                addMessage({content: '', role: 'assistant'});
+
+                attachToContinuation(currentChatId);
+            }
+
+            return {executionError: approval.executionError, status: approval.status};
+        },
+        [addMessage, attachToContinuation, currentWorkspaceId, resolveToolApprovalMutation]
+    );
+
+    const approvalResolution = useMemo(() => ({resolveToolApproval}), [resolveToolApproval]);
+
+    const projectedMessages = useMemo(
+        () => projectMessagesWithToolCalls(messages, Object.values(toolCalls)),
+        [messages, toolCalls]
+    );
+
+    const agent = useMemo(
+        () =>
+            chatId
+                ? new HttpAgent({
+                      agentId: AI_HUB_AGENT_ID,
+                      headers: {'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || ''},
+                      threadId: chatId,
+                      url: `/api/platform/internal/ai/chat/${AI_HUB_AGENT_ID.toLowerCase()}`,
+                  })
+                : null,
+        [chatId]
+    );
+
+    const startTurnController = () => {
+        turnControllerRef.current?.abort();
+
+        const turnController = new AbortController();
+
+        turnControllerRef.current = turnController;
+
+        return turnController;
+    };
+
+    const markChatRunning = (runId: string) => {
+        aiHubRunStateStore.getState().setChatRunId(chatId, runId);
+        aiHubRunStateStore.getState().setChatRunning(chatId, true);
+
+        if (chatId != null) {
+            aiHubChatsStore.getState().clearActivityState(chatId);
+        }
+    };
+
+    const createTurnInFlightHandler = (optimisticTurnMarker: string, composerTextOnRollback: string | undefined) => {
+        let handled = false;
+
+        const handleTurnInFlight = () => {
+            if (handled) {
+                return;
+            }
+
+            handled = true;
+
+            aiHubRunStateStore.getState().setChatRunning(chatId, false);
+
+            toast.info(TURN_IN_FLIGHT_MESSAGE);
+
+            if (useAiHubStore.getState().chatId !== chatId) {
+                return;
+            }
+
+            removeOptimisticTurnMessages(optimisticTurnMarker);
+
+            if (composerTextOnRollback !== undefined) {
+                runtime.thread.composer.setText(composerTextOnRollback);
+            }
+        };
+
+        return {handleTurnInFlight, wasHandled: () => handled};
+    };
+
+    const runTurn = async ({
+        composerTextOnRollback,
+        input,
+        onFailure,
+        optimisticTurnMarker,
+        runId,
+    }: {
+        composerTextOnRollback?: string;
+        input: string;
+        onFailure: (errorMessage: string) => void;
+        optimisticTurnMarker: string;
+        runId: string;
+    }): Promise<{turnInFlight: boolean}> => {
+        const turnController = startTurnController();
+        const {handleTurnInFlight, wasHandled} = createTurnInFlightHandler(
+            optimisticTurnMarker,
+            composerTextOnRollback
+        );
+
+        agent!.setState(
+            buildStateToSend({
+                mode,
+                providerCatalog: providerCatalogData?.aiProviderCatalog,
+                workspaceId: currentWorkspaceId,
+            })
+        );
+
+        addMessage(stampOptimisticTurnMarker({content: '', role: 'assistant'}, optimisticTurnMarker));
+
+        const subscriber = buildAiHubSubscriber({
+            addMessage,
+            appendToLastAssistantMessage,
+            assistantMessageIndex: useAiHubStore.getState().messages.length - 1,
+            chatId,
+            getLastUserMessage: () => input,
+            onTurnInFlight: handleTurnInFlight,
+            onWorkflowMutated: handleWorkflowMutated,
+            runLifecycle: {onSettle: () => aiHubRunStateStore.getState().setChatRunning(chatId, false)},
+            turnAbortSignal: turnController.signal,
+        });
+
+        try {
+            await agent!.runAgent({abortController: turnController, runId}, subscriber);
+        } catch (error) {
+            if (isTurnInFlightError(error as {message?: string; payload?: unknown})) {
+                handleTurnInFlight();
+            } else if (!isAbortError(error, turnController.signal)) {
+                const errorMessage = error instanceof Error ? error.message : String(error);
+
+                console.error('AI Hub agent run failed:', error);
+
+                aiChatToolCallStore.getState().failAllRunning({error: errorMessage});
+
+                onFailure(errorMessage);
+            }
+        } finally {
+            aiHubRunStateStore.getState().setChatRunning(chatId, false);
+
+            const persistedChatId = aiHubChatsStore.getState().currentChatId;
+
+            if (persistedChatId != null && isWorkspaceIdKnown(currentWorkspaceId)) {
+                void queryClient.invalidateQueries({queryKey: AI_HUB_CHAT_ARTIFACTS_QUERY_KEY});
+            }
+        }
+
+        return {turnInFlight: wasHandled()};
+    };
+
+    const onNew = async (message: AppendMessage) => {
+        if (message.content[0]?.type !== 'text') {
+            throw new Error('Only text messages are supported');
+        }
+
+        const input = message.content[0].text;
+
+        if (!isWorkspaceIdKnown(currentWorkspaceId)) {
+            toast.info(WORKSPACE_NOT_READY_MESSAGE);
+
+            runtime.thread.composer.setText(input);
+
+            return;
+        }
+
+        if (!agent) {
+            const errorMessage = 'AI Hub is not ready: missing chat id.';
+
+            toast.error(errorMessage);
+
+            aiChatRetryableErrorStore.getState().setError({errorMessage, lastUserMessage: input, toolName: 'aiHub'});
+
+            return;
+        }
+
+        aiChatRetryableErrorStore.getState().clearError();
+
+        const runId = getRandomId();
+        const optimisticTurnMarker = getRandomId();
+        const userMessageId = generateMessageId();
+
+        addMessage(stampOptimisticTurnMarker({content: input, id: userMessageId, role: 'user'}, optimisticTurnMarker));
+
+        markChatRunning(runId);
+
+        if (aiHubChatsStore.getState().currentChatId == null) {
+            let newChatId: number;
+
+            try {
+                const result = await createChatMutation.mutateAsync({
+                    environment: environmentStore.getState().currentEnvironmentId ?? 0,
+                    threadId: chatId!,
+                    workspaceId: String(currentWorkspaceId),
+                });
+
+                newChatId = Number(result.createAiHubChat.id);
+            } catch (error) {
+                const errorMessage = error instanceof Error ? error.message : String(error);
+
+                aiHubRunStateStore.getState().setChatRunning(chatId, false);
+
+                if (!isRequestTargetStillFocused(chatId, currentWorkspaceId)) {
+                    return;
+                }
+
+                useAiHubStore.getState().resetMessages();
+
+                aiChatRetryableErrorStore
+                    .getState()
+                    .setError({errorMessage, lastUserMessage: input, toolName: 'aiHub'});
+
+                return;
+            }
+
+            void queryClient.invalidateQueries({queryKey: AI_HUB_CHATS_QUERY_KEY});
+
+            const focusedChatId = aiHubChatsStore.getState().currentChatId;
+
+            if (
+                !isRequestTargetStillFocused(chatId, currentWorkspaceId) ||
+                (focusedChatId != null && focusedChatId !== newChatId)
+            ) {
+                aiHubRunStateStore.getState().setChatRunning(chatId, false);
+
+                return;
+            }
+
+            aiHubChatsStore.getState().setCurrentChatId(newChatId);
+            aiHubChatsStore.getState().consumeDraftLlmSelection(newChatId);
+        }
+
+        agent.addMessage({content: input, id: userMessageId, role: 'user'});
+
+        const turnChatId = aiHubChatsStore.getState().currentChatId;
+
+        const {turnInFlight} = await runTurn({
+            composerTextOnRollback: input,
+            input,
+            onFailure: (errorMessage) =>
+                aiChatRetryableErrorStore
+                    .getState()
+                    .setError({errorMessage, lastUserMessage: input, toolName: 'aiHub'}),
+            optimisticTurnMarker,
+            runId,
+        });
+
+        const stillOnTurnChat = useAiHubStore.getState().chatId === chatId;
+
+        if (turnInFlight || turnChatId == null || !stillOnTurnChat) {
+            return;
+        }
+
+        updateChatMutation.mutate({
+            input: {id: String(turnChatId), lastPreview: input.slice(0, 200), workspaceId: String(currentWorkspaceId)},
+        });
+
+        if (useAiHubStore.getState().messages.length >= 2) {
+            generateChatTitleMutation.mutate({id: String(turnChatId), workspaceId: String(currentWorkspaceId)});
+        }
+    };
+
+    const reRunAgentTurn = async (userMessage: {content: string; id: string}) => {
+        if (!agent) {
+            return;
+        }
+
+        const runId = getRandomId();
+
+        agent.setMessages([{content: userMessage.content, id: userMessage.id, role: 'user'}]);
+
+        markChatRunning(runId);
+
+        await runTurn({
+            input: userMessage.content,
+            onFailure: () => undefined,
+            optimisticTurnMarker: getRandomId(),
+            runId,
+        });
+    };
+
+    const truncateSavedChat = async ({
+        keepMessage,
+        messageIndex,
+        messages,
+        refusal,
+    }: {
+        keepMessage: boolean;
+        messageIndex: number;
+        messages: ThreadMessageLike[];
+        refusal: string;
+    }): Promise<boolean> => {
+        const persistedChatId = aiHubChatsStore.getState().currentChatId;
+
+        if (persistedChatId == null) {
+            return true;
+        }
+
+        if (!isWorkspaceIdKnown(currentWorkspaceId)) {
+            toast.info(WORKSPACE_NOT_READY_MESSAGE);
+
+            return false;
+        }
+
+        const result = await truncateChatMessagesMutation.mutateAsync({
+            id: String(persistedChatId),
+            keepMessage,
+            messageId: messages[messageIndex].id!,
+            workspaceId: String(currentWorkspaceId),
+        });
+
+        if (result.truncateAiHubChatMessages != null) {
+            return true;
+        }
+
+        const isLastUserMessage = messages.slice(messageIndex + 1).every((message) => message.role !== 'user');
+
+        if (!isLastUserMessage) {
+            toast.error(refusal);
+        }
+
+        return isLastUserMessage;
+    };
+
+    const dropToolCallsFrom = (fromMessageIndex: number) => {
+        if (chatId != null) {
+            aiChatToolCallStore.getState().removeFromMessageIndex(chatId, fromMessageIndex);
+        }
+    };
+
+    const onEdit = async (message: AppendMessage) => {
+        if (message.content[0]?.type !== 'text') {
+            toast.error('Only text messages are supported');
+
+            return;
+        }
+
+        if (!agent) {
+            toast.error('AI Hub is not ready yet');
+
+            return;
+        }
+
+        const currentMessages = useAiHubStore.getState().messages;
+        const editedIndex = currentMessages.findIndex((storeMessage) => storeMessage.id === message.sourceId);
+
+        if (editedIndex < 0 || currentMessages[editedIndex].role !== 'user') {
+            toast.error('Could not resolve edited message');
+
+            return;
+        }
+
+        const input = message.content[0].text;
+        const transcriptGeneration = useAiHubStore.getState().transcriptGeneration;
+
+        const truncated = await truncateSavedChat({
+            keepMessage: false,
+            messageIndex: editedIndex,
+            messages: currentMessages,
+            refusal: 'This message was not saved, so it cannot be edited.',
+        });
+
+        if (!truncated) {
+            return;
+        }
+
+        if (useAiHubStore.getState().transcriptGeneration !== transcriptGeneration) {
+            toast.error(EDIT_NOT_SENT_MESSAGE);
+
+            return;
+        }
+
+        const editedMessageId = generateMessageId();
+
+        dropToolCallsFrom(editedIndex);
+
+        editUserMessage(editedIndex, input, editedMessageId);
+
+        await reRunAgentTurn({content: input, id: editedMessageId});
+    };
+
+    const onReload = async (parentId: string | null) => {
+        if (!agent) {
+            toast.error('AI Hub is not ready yet');
+
+            return;
+        }
+
+        const currentMessages = useAiHubStore.getState().messages;
+        const userMessageIndex = findReloadedUserMessageIndex(currentMessages, parentId);
+
+        if (userMessageIndex < 0) {
+            toast.error('Could not resolve message to refresh');
+
+            return;
+        }
+
+        const userMessage = currentMessages[userMessageIndex];
+        const transcriptGeneration = useAiHubStore.getState().transcriptGeneration;
+
+        const truncated = await truncateSavedChat({
+            keepMessage: true,
+            messageIndex: userMessageIndex,
+            messages: currentMessages,
+            refusal: 'This message was not saved, so its reply cannot be refreshed.',
+        });
+
+        if (!truncated || useAiHubStore.getState().transcriptGeneration !== transcriptGeneration) {
+            return;
+        }
+
+        dropToolCallsFrom(userMessageIndex + 1);
+
+        useAiHubStore.setState({messages: currentMessages.slice(0, userMessageIndex + 1)});
+
+        await reRunAgentTurn({content: getMessageText(userMessage), id: userMessage.id!});
+    };
+
+    const onCancel = () => {
+        turnControllerRef.current?.abort();
+        turnControllerRef.current = null;
+
+        continuationDisposerRef.current?.();
+        continuationDisposerRef.current = null;
+
+        aiChatToolCallStore.getState().failAllRunning({reason: 'Cancelled by user'}, 'aborted');
+
+        if (chatId) {
+            aiHubRunStateStore.getState().setChatRunning(chatId, false);
+        }
+
+        return Promise.resolve();
+    };
+
+    const runtime = useExternalStoreRuntime({
+        convertMessage,
+        isRunning,
+        messages: projectedMessages,
+        onCancel,
+        onEdit,
+        onNew,
+        onReload,
+    });
+
+    useEffect(() => {
+        const previousChatId = chatId;
+
+        return () => aiChatToolCallStore.getState().resetForChat(previousChatId);
+    }, [chatId]);
+
+    useEffect(() => {
+        if (
+            chatId == null ||
+            messagesLoading ||
+            reattachedTranscriptGenerationRef.current === transcriptGeneration ||
+            !isChatRunning(aiHubRunStateStore.getState(), chatId)
+        ) {
+            return;
+        }
+
+        reattachedTranscriptGenerationRef.current = transcriptGeneration;
+
+        const placeholderMessageId = generateMessageId();
+
+        addMessage({content: '', id: placeholderMessageId, role: 'assistant'});
+
+        attachToContinuation(chatId, () =>
+            useAiHubStore.setState((state) => ({
+                messages: state.messages.filter((message) => message.id !== placeholderMessageId),
+            }))
+        );
+    }, [addMessage, attachToContinuation, chatId, messagesLoading, transcriptGeneration]);
+
+    useEffect(() => {
+        return () => {
+            turnControllerRef.current?.abort();
+            turnControllerRef.current = null;
+
+            continuationDisposerRef.current?.();
+            continuationDisposerRef.current = null;
+
+            aiChatToolCallStore.getState().failAllRunning({reason: 'Page closed'}, 'aborted');
+        };
+    }, []);
+
+    return (
+        <ApprovalResolutionContext.Provider value={approvalResolution}>
+            <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
+        </ApprovalResolutionContext.Provider>
+    );
+}
