@@ -1,0 +1,8 @@
+query aiHubToolApprovalRules($workspaceId: ID!) {
+    aiHubToolApprovalRules(workspaceId: $workspaceId) {
+        id
+        workspaceId
+        toolName
+        mode
+    }
+}

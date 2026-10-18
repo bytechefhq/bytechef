@@ -1,0 +1,11 @@
+query aiHubChatArtifactsByAiHubChat($workspaceId: ID!, $id: ID!) {
+    aiHubChatArtifactsByAiHubChat(workspaceId: $workspaceId, id: $id) {
+        id
+        chatId
+        kind
+        artifactId
+        artifactName
+        metadataJson
+        createdAt
+    }
+}

@@ -1,0 +1,10 @@
+mutation generateAiHubChatTitle($workspaceId: ID!, $id: ID!) {
+    generateAiHubChatTitle(workspaceId: $workspaceId, id: $id) {
+        id
+        threadId
+        title
+        lastPreview
+        status
+        isOwner
+    }
+}
