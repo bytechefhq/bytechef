@@ -24,6 +24,7 @@ import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.EventFactory;
 import com.agui.spring.ai.SpringAIAgent;
+import com.bytechef.ai.agent.AgentRunErrorCode;
 import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
@@ -233,6 +234,13 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         String message = throwable.getMessage();
 
         return message == null ? "The copilot run failed. Reference: " + input.runId() : message;
+    }
+
+    @Override
+    protected @Nullable String runErrorCode(RunAgentInput input, Throwable throwable) {
+        AgentRunErrorCode agentRunErrorCode = AgentRunErrorCode.of(throwable);
+
+        return agentRunErrorCode == null ? null : agentRunErrorCode.name();
     }
 
     private @Nullable Integer getEnvironmentId(RunAgentInput input) {
