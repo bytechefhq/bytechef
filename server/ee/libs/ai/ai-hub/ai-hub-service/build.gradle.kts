@@ -31,6 +31,7 @@ dependencies {
 
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
+    testImplementation("io.projectreactor:reactor-test")
     testImplementation(project(":server:libs:ai:ai-copilot:ai-copilot-tool-api"))
     testImplementation(project(":server:libs:ai:ai-copilot:ai-copilot-service"))
     testImplementation("org.assertj:assertj-core")
