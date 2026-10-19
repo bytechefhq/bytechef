@@ -21,7 +21,6 @@ import {
     TURN_IN_FLIGHT_MESSAGE,
     buildAiHubSubscriber,
     buildStateToSend,
-    getForbiddenTurnRunErrorCode,
     getLastUserMessageText,
     getOptimisticTurnMarker,
     hasLivePropertyOptionPicker,
@@ -159,39 +158,13 @@ describe('isTurnInFlightError', () => {
     });
 });
 
-describe('getForbiddenTurnRunErrorCode', () => {
-    it('maps the workspace role refusal from the parsed payload', () => {
-        expect(
-            getForbiddenTurnRunErrorCode({
-                payload: {detail: 'Workspace is not accessible to the current user'},
-                status: 403,
-            })
-        ).toBe('WORKSPACE_ACCESS_DENIED');
-    });
-
-    it('maps the chat refusal from the message when there is no payload', () => {
-        expect(
-            getForbiddenTurnRunErrorCode({
-                message: 'HTTP 403: {"detail":"AiHubChat is not accessible to the current user"}',
-            })
-        ).toBe('CHAT_ACCESS_DENIED');
-    });
-
-    it('falls back to the neutral code for any other refusal', () => {
-        expect(getForbiddenTurnRunErrorCode({payload: {detail: 'Access denied'}, status: 403})).toBe('ACCESS_DENIED');
-        expect(getForbiddenTurnRunErrorCode({message: 'HTTP 403: ', status: 403})).toBe('ACCESS_DENIED');
-    });
-});
-
 describe('isForbiddenTurnError', () => {
     it('recognises the HttpAgent rejection of a 403 by its status', () => {
         expect(isForbiddenTurnError({message: 'HTTP 403: {}', status: 403})).toBe(true);
     });
 
     it('recognises a 403 from its message when the status is missing', () => {
-        expect(
-            isForbiddenTurnError({message: 'HTTP 403: {"detail":"Workspace is not accessible to the current user"}'})
-        ).toBe(true);
+        expect(isForbiddenTurnError({message: 'HTTP 403: {"detail":"Access denied"}'})).toBe(true);
     });
 
     it('does not match other failures', () => {

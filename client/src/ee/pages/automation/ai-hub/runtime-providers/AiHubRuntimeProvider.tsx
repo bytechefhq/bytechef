@@ -18,9 +18,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {
     RUN_ERROR_CODE_ACCESS_DENIED,
-    RUN_ERROR_CODE_CHAT_ACCESS_DENIED,
     RUN_ERROR_CODE_CHAT_NOT_FOUND,
-    RUN_ERROR_CODE_WORKSPACE_ACCESS_DENIED,
     toRunErrorData,
 } from '@/shared/components/ai-chat/messages/toRunErrorData';
 import {parseJson, toToolResultDataPart} from '@/shared/components/ai-chat/messages/toToolResultDataPart';
@@ -141,19 +139,6 @@ export function isForbiddenTurnError(source: {message?: unknown; status?: unknow
     }
 
     return source.status === 403 || (typeof source.message === 'string' && /^HTTP 403\b/.test(source.message));
-}
-
-const FORBIDDEN_TURN_RUN_ERROR_CODES: Record<string, string> = {
-    'AiHubChat is not accessible to the current user': RUN_ERROR_CODE_CHAT_ACCESS_DENIED,
-    'Workspace is not accessible to the current user': RUN_ERROR_CODE_WORKSPACE_ACCESS_DENIED,
-};
-
-export function getForbiddenTurnRunErrorCode(
-    source: {message?: unknown; payload?: unknown; status?: unknown} | null | undefined
-): string {
-    const reason = readTurnErrorReason(source);
-
-    return (reason !== undefined && FORBIDDEN_TURN_RUN_ERROR_CODES[reason]) || RUN_ERROR_CODE_ACCESS_DENIED;
 }
 
 function isChatThreadConflictError(error: unknown): boolean {
@@ -963,11 +948,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     addMessage({
                         content: [
                             {
-                                data: toRunErrorData({
-                                    code: getForbiddenTurnRunErrorCode(
-                                        error as {message?: unknown; payload?: unknown; status?: unknown}
-                                    ),
-                                }),
+                                data: toRunErrorData({code: RUN_ERROR_CODE_ACCESS_DENIED}),
                                 type: 'data-run-error',
                             },
                         ],
