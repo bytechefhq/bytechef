@@ -24,6 +24,7 @@ public class AiHubChatErrorType extends AbstractErrorType {
     public static final AiHubChatErrorType MESSAGE_ALREADY_REMOVED = new AiHubChatErrorType(104);
     public static final AiHubChatErrorType CONVERSATION_CHANGED = new AiHubChatErrorType(105);
     public static final AiHubChatErrorType GENERATE_TITLE = new AiHubChatErrorType(106);
+    public static final AiHubChatErrorType CHAT_DELETED = new AiHubChatErrorType(107);
 
     private AiHubChatErrorType(int errorKey) {
         super(AiHubChat.class, errorKey);
