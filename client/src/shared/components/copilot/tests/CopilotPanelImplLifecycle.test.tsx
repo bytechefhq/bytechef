@@ -19,6 +19,20 @@ const hoisted = vi.hoisted(() => ({
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useAiDefaultModelQuery: () => ({data: {aiDefaultModel: hoisted.defaultModel}, isPending: hoisted.isPending}),
+    useAiProviderCatalogQuery: () => ({
+        data: {
+            aiProviderCatalog: [
+                {
+                    enabled: true,
+                    icon: null,
+                    key: 'ai.provider.openAi',
+                    models: [],
+                    name: 'OpenAI',
+                    supportsModelById: true,
+                },
+            ],
+        },
+    }),
 }));
 
 vi.mock('@/shared/components/copilot/runtime-providers/CopilotRuntimeProvider', () => ({
