@@ -49,6 +49,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.repository.TagRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -83,6 +84,8 @@ class ProjectWorkflowConnectionAccessResolverIntTest {
 
     private static final long ENVIRONMENT_ID = 0;
     private static final long FOREIGN_CONNECTION_ID = 9002;
+    private static final long MISSING_CONNECTION_ID = 9005;
+    private static final long ORGANIZATION_CONNECTION_ID = 9004;
     private static final long OTHER_ENVIRONMENT_CONNECTION_ID = 9003;
     private static final long OTHER_ENVIRONMENT_ID = 1;
     private static final long OWN_CONNECTION_ID = 9001;
@@ -169,10 +172,16 @@ class ProjectWorkflowConnectionAccessResolverIntTest {
 
         workflowId = projectWorkflowDTO.getId();
 
-        when(connectionService.getConnection(OWN_CONNECTION_ID)).thenReturn(createConnection(ENVIRONMENT_ID));
-        when(connectionService.getConnection(FOREIGN_CONNECTION_ID)).thenReturn(createConnection(ENVIRONMENT_ID));
-        when(connectionService.getConnection(OTHER_ENVIRONMENT_CONNECTION_ID))
-            .thenReturn(createConnection(OTHER_ENVIRONMENT_ID));
+        Connection organizationConnection = createConnection(ENVIRONMENT_ID);
+
+        organizationConnection.setVisibility(ResourceVisibility.ORGANIZATION);
+
+        mockConnection(OWN_CONNECTION_ID, createConnection(ENVIRONMENT_ID));
+        mockConnection(FOREIGN_CONNECTION_ID, createConnection(ENVIRONMENT_ID));
+        mockConnection(ORGANIZATION_CONNECTION_ID, organizationConnection);
+        mockConnection(OTHER_ENVIRONMENT_CONNECTION_ID, createConnection(OTHER_ENVIRONMENT_ID));
+
+        when(connectionService.fetchConnection(MISSING_CONNECTION_ID)).thenReturn(Optional.empty());
         when(componentConnectionFacade.getComponentConnection(workflowId, "slack_1", "slack"))
             .thenReturn(new ComponentConnection("slack", 1, "slack_1", "slack", true));
         when(componentConnectionFacade.getClusterElementComponentConnection(
@@ -205,6 +214,36 @@ class ProjectWorkflowConnectionAccessResolverIntTest {
         assertThat(projectWorkflowConnectionAccessResolver.resolveConnectionAccess(workflowId, FOREIGN_CONNECTION_ID,
             ENVIRONMENT_ID))
                 .isEqualTo(ConnectionAccess.DENIED);
+    }
+
+    @Test
+    void testResolveConnectionAccessGrantsAnOrganizationConnectionOnlyInItsEnvironment() {
+        assertThat(
+            projectWorkflowConnectionAccessResolver.resolveConnectionAccess(
+                workflowId, ORGANIZATION_CONNECTION_ID, ENVIRONMENT_ID))
+                    .isEqualTo(ConnectionAccess.GRANTED);
+        assertThat(
+            projectWorkflowConnectionAccessResolver.resolveConnectionAccess(
+                workflowId, ORGANIZATION_CONNECTION_ID, OTHER_ENVIRONMENT_ID))
+                    .isEqualTo(ConnectionAccess.DENIED);
+    }
+
+    @Test
+    void testResolveConnectionAccessDeniesAMissingConnection() {
+        assertThat(
+            projectWorkflowConnectionAccessResolver.resolveConnectionAccess(
+                workflowId, MISSING_CONNECTION_ID, ENVIRONMENT_ID))
+                    .isEqualTo(ConnectionAccess.DENIED);
+    }
+
+    @Test
+    void testSaveWorkflowTestConfigurationConnectionBindsAnOrganizationConnection() {
+        authenticate(AuthorityConstants.USER);
+
+        workflowTestConfigurationFacade.saveWorkflowTestConfigurationConnection(
+            workflowId, "slack_1", "slack", ORGANIZATION_CONNECTION_ID, ENVIRONMENT_ID);
+
+        assertThat(fetchBoundConnectionId()).contains(ORGANIZATION_CONNECTION_ID);
     }
 
     @Test
@@ -399,6 +438,11 @@ class ProjectWorkflowConnectionAccessResolverIntTest {
                 .isInstanceOf(AccessDeniedException.class);
 
         assertThat(fetchBoundConnectionId()).isEmpty();
+    }
+
+    private void mockConnection(long connectionId, Connection connection) {
+        when(connectionService.fetchConnection(connectionId)).thenReturn(Optional.of(connection));
+        when(connectionService.getConnection(connectionId)).thenReturn(connection);
     }
 
     private static Connection createConnection(long environmentId) {

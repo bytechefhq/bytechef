@@ -25,9 +25,11 @@ import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -63,20 +65,30 @@ public class ProjectWorkflowConnectionAccessResolver implements WorkflowConnecti
 
         ProjectWorkflow projectWorkflow = projectWorkflows.getFirst();
 
+        Optional<Connection> connectionOptional = connectionService.fetchConnection(connectionId);
+
+        if (connectionOptional.isEmpty()) {
+            return ConnectionAccess.DENIED;
+        }
+
+        Connection connection = connectionOptional.get();
+
+        if (connection.getVisibility() != ResourceVisibility.ORGANIZATION &&
+            !isWorkspaceConnection(projectWorkflow, connectionId)) {
+
+            return ConnectionAccess.DENIED;
+        }
+
+        return connection.getEnvironmentId() == environmentId ? ConnectionAccess.GRANTED : ConnectionAccess.DENIED;
+    }
+
+    private boolean isWorkspaceConnection(ProjectWorkflow projectWorkflow, long connectionId) {
         Project project = projectService.getProject(projectWorkflow.getProjectId());
 
         List<WorkspaceConnection> workspaceConnections = workspaceConnectionService.getWorkspaceConnections(
             project.getWorkspaceId());
 
-        boolean workspaceConnection = workspaceConnections.stream()
-            .anyMatch(curWorkspaceConnection -> Objects.equals(curWorkspaceConnection.getConnectionId(), connectionId));
-
-        if (!workspaceConnection) {
-            return ConnectionAccess.DENIED;
-        }
-
-        Connection connection = connectionService.getConnection(connectionId);
-
-        return connection.getEnvironmentId() == environmentId ? ConnectionAccess.GRANTED : ConnectionAccess.DENIED;
+        return workspaceConnections.stream()
+            .anyMatch(workspaceConnection -> Objects.equals(workspaceConnection.getConnectionId(), connectionId));
     }
 }
