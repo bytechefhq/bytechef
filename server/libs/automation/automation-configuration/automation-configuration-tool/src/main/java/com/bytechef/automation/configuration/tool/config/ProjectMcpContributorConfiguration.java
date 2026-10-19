@@ -17,14 +17,9 @@
 package com.bytechef.automation.configuration.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
-import com.bytechef.automation.configuration.tool.ClusterElementTools;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
-import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
-import com.bytechef.platform.component.tool.ComponentTools;
-import com.bytechef.platform.component.tool.TaskTools;
-import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.ai.support.ToolCallbacks;
@@ -45,10 +40,6 @@ public class ProjectMcpContributorConfiguration {
     McpServerToolCallbackContributor projectMcpContributor(
         ObjectProvider<ProjectTools> projectToolsProvider,
         ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
-        ObjectProvider<ComponentTools> componentToolsProvider, ObjectProvider<TaskTools> taskToolsProvider,
-        ObjectProvider<TaskDispatcherTools> taskDispatcherToolsProvider,
-        ObjectProvider<ScriptTools> scriptToolsProvider,
-        ObjectProvider<ClusterElementTools> clusterElementToolsProvider,
         ObjectProvider<WorkspaceTools> workspaceToolsProvider) {
 
         return () -> {
@@ -56,11 +47,6 @@ public class ProjectMcpContributorConfiguration {
 
             projectToolsProvider.ifAvailable(tools::add);
             projectWorkflowLifecycleToolsProvider.ifAvailable(tools::add);
-            componentToolsProvider.ifAvailable(tools::add);
-            taskToolsProvider.ifAvailable(tools::add);
-            taskDispatcherToolsProvider.ifAvailable(tools::add);
-            scriptToolsProvider.ifAvailable(tools::add);
-            clusterElementToolsProvider.ifAvailable(tools::add);
             workspaceToolsProvider.ifAvailable(tools::add);
 
             if (tools.isEmpty()) {

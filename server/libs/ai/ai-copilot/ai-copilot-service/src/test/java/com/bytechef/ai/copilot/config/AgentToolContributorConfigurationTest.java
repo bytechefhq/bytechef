@@ -164,11 +164,11 @@ final class AgentToolContributorConfigurationTest {
             "authorSkill", Set.of(AgentToolScope.MANAGEMENT_MCP),
             "buildWorkflow",
             Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            "configureClusterElement", Set.of(AgentToolScope.MANAGEMENT_MCP),
+            "configureClusterElement", Set.of(),
             "debugWorkflowExecution", Set.of(AgentToolScope.MANAGEMENT_MCP),
             "importWorkflow",
             Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            "writeScript", Set.of(AgentToolScope.MANAGEMENT_MCP));
+            "writeScript", Set.of());
 
         for (AgentToolDefinition definition : definitionsWithAllProvidersPresent()) {
             assertThat(definition.scopes())

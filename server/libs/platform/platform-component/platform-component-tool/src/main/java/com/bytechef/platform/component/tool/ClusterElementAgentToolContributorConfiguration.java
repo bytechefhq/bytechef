@@ -16,7 +16,6 @@
 
 package com.bytechef.platform.component.tool;
 
-import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
@@ -50,7 +49,7 @@ public class ClusterElementAgentToolContributorConfiguration {
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
                 "configureClusterElement", PlatformComponentAgentType.CONFIGURE_CLUSTER_ELEMENT,
-                Set.of(AgentToolScope.MANAGEMENT_MCP),
+                Set.of(),
                 variant -> factoryForVariant(
                     variant, clusterElementAskFactoryProvider, clusterElementBuildFactoryProvider),
                 chatClientFactory -> new ClusterElementAgentToolCallback(chatClientFactory, chatModelResolver)));

@@ -16,7 +16,6 @@
 
 package com.bytechef.platform.workflow.tool;
 
-import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
@@ -49,7 +48,7 @@ public class CodeEditorAgentToolContributorConfiguration {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
-                "writeScript", PlatformWorkflowAgentType.WRITE_SCRIPT, Set.of(AgentToolScope.MANAGEMENT_MCP),
+                "writeScript", PlatformWorkflowAgentType.WRITE_SCRIPT, Set.of(),
                 variant -> factoryForVariant(variant, codeEditorAskFactoryProvider, codeEditorBuildFactoryProvider),
                 chatClientFactory -> new CodeEditorAgentToolCallback(chatClientFactory, chatModelResolver)));
 

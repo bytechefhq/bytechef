@@ -20,14 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
-import com.bytechef.automation.configuration.tool.ClusterElementTools;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
-import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
-import com.bytechef.platform.component.tool.ComponentTools;
-import com.bytechef.platform.component.tool.TaskTools;
-import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -46,8 +41,7 @@ class ProjectMcpContributorConfigurationTest {
     void testContributesTheToolsOfEveryPresentToolBean() {
         List<String> toolNames = getToolNames(createContributor(true));
 
-        assertThat(toolNames).contains("listProjects", "getWorkflow", "getComponent", "listTaskDispatchers",
-            "listWorkspaces");
+        assertThat(toolNames).contains("listProjects", "getWorkflow", "listWorkspaces");
     }
 
     @Test
@@ -61,22 +55,12 @@ class ProjectMcpContributorConfigurationTest {
         if (withTools) {
             beanFactory.registerSingleton("projectTools", mock(ProjectTools.class));
             beanFactory.registerSingleton("projectWorkflowLifecycleTools", mock(ProjectWorkflowLifecycleTools.class));
-            beanFactory.registerSingleton("componentTools", mock(ComponentTools.class));
-            beanFactory.registerSingleton("taskTools", mock(TaskTools.class));
-            beanFactory.registerSingleton("taskDispatcherTools", mock(TaskDispatcherTools.class));
-            beanFactory.registerSingleton("scriptTools", mock(ScriptTools.class));
-            beanFactory.registerSingleton("clusterElementTools", mock(ClusterElementTools.class));
             beanFactory.registerSingleton("workspaceTools", mock(WorkspaceTools.class));
         }
 
         return configuration.projectMcpContributor(
             beanFactory.getBeanProvider(ProjectTools.class),
             beanFactory.getBeanProvider(ProjectWorkflowLifecycleTools.class),
-            beanFactory.getBeanProvider(ComponentTools.class),
-            beanFactory.getBeanProvider(TaskTools.class),
-            beanFactory.getBeanProvider(TaskDispatcherTools.class),
-            beanFactory.getBeanProvider(ScriptTools.class),
-            beanFactory.getBeanProvider(ClusterElementTools.class),
             beanFactory.getBeanProvider(WorkspaceTools.class));
     }
 

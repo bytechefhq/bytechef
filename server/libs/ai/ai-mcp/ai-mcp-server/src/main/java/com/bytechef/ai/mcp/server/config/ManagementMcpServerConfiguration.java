@@ -43,13 +43,13 @@ public class ManagementMcpServerConfiguration {
     private static final String INSTRUCTIONS =
         """
             ByteChef management server. Two kinds of tools: ordinary tools are deterministic CRUD — call them \
-            directly; agent tools (buildWorkflow, importWorkflow, configureClusterElement, \
-            writeScript, authorSkill, debugWorkflowExecution, configureMcpServer) run an inner AI agent and \
-            may take minutes — call them for judgment work, not for CRUD.
-            To build a workflow: createProject (if needed) → createProjectWorkflow → buildWorkflow with \
-            the workflowId and a plain-language instruction. createProjectWorkflow creates an EMPTY workflow \
-            (manual trigger, no tasks) from a name and description; no tool writes a whole workflow definition \
-            directly - buildWorkflow and importWorkflow are the only ways to author content. To import an \
+            directly; agent tools (buildWorkflow, importWorkflow, authorSkill, debugWorkflowExecution, \
+            configureMcpServer) run an inner AI agent and may take minutes — call them for judgment work, not \
+            for CRUD.
+            To build a workflow: createProject (if needed) → buildWorkflow with a plain-language instruction \
+            and the projectId for a new workflow or the workflowId for an existing one. buildWorkflow and \
+            importWorkflow are the only ways to author workflow content: they look up components, actions, \
+            triggers and task dispatchers themselves, so there are no separate tools for those. To import an \
             external workflow (n8n, Make, \
             Zapier, Workato): createProject (if needed) → createProjectWorkflow → importWorkflow with the \
             workflowId and the source definition — it has no project/workflow-creation tools of its own. \
