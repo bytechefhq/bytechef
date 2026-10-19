@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.config;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,6 +42,7 @@ import com.bytechef.automation.connection.tool.config.InteractivePickerAgentTool
 import com.bytechef.ee.ai.hub.agent.AiHubChatClientResolver;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalDefaults;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
@@ -119,6 +121,8 @@ public final class AiHubAgentFixtures {
 
     @SuppressWarnings("unchecked")
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
+        when(policy.isGatedByDefault(anyString())).thenAnswer(
+            invocation -> AiHubToolApprovalDefaults.isGatedByPrefix(invocation.getArgument(0, String.class)));
         when(securityContextRehydrator.withUserSecurityContext(any(), any()))
             .thenAnswer(invocation -> invocation.getArgument(1, Supplier.class)
                 .get());
@@ -175,8 +179,8 @@ public final class AiHubAgentFixtures {
 
         return configuration.aiHubBuildSpringAIAgent(
             sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), agentToolCatalog,
-            projectWorkflowFacade, workspaceScopedToolCallbackFactory, artifactRecorder, securityContextRehydrator,
-            approvalGate, inFlightRunRegistry, chatClientResolver);
+            projectWorkflowFacade, workspaceScopedToolCallbackFactory, artifactRecorder, policy,
+            securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver);
     }
 
     private AiHubChatClientResolver defaultChatClientResolver() {
