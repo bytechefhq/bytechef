@@ -62,8 +62,8 @@ class CopilotAgentMcpContributorConfigurationTest {
     void contributesAgentCallbacksWhenChatClientsPresent() {
         AgentToolCatalog agentToolCatalog = catalogOf(
             intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            intelligentDefinition("writeScript", AgentToolScope.MANAGEMENT_MCP),
-            intelligentDefinition("configureClusterElement", AgentToolScope.MANAGEMENT_MCP),
+            intelligentDefinition("writeScript"),
+            intelligentDefinition("configureClusterElement"),
             intelligentDefinition("authorSkill", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("debugWorkflowExecution", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
@@ -75,9 +75,7 @@ class CopilotAgentMcpContributorConfigurationTest {
         assertThat(contributor.getToolCallbacks())
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
-            .containsExactlyInAnyOrder(
-                "buildWorkflow", "writeScript", "configureClusterElement", "authorSkill",
-                "debugWorkflowExecution", "importWorkflow");
+            .containsExactlyInAnyOrder("buildWorkflow", "authorSkill", "debugWorkflowExecution", "importWorkflow");
     }
 
     @Test
@@ -106,8 +104,8 @@ class CopilotAgentMcpContributorConfigurationTest {
     void contributedAgentToolsAcceptWorkspaceId() {
         AgentToolCatalog agentToolCatalog = catalogOf(
             intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            intelligentDefinition("writeScript", AgentToolScope.MANAGEMENT_MCP),
-            intelligentDefinition("configureClusterElement", AgentToolScope.MANAGEMENT_MCP),
+            intelligentDefinition("writeScript"),
+            intelligentDefinition("configureClusterElement"),
             intelligentDefinition("authorSkill", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("debugWorkflowExecution", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
