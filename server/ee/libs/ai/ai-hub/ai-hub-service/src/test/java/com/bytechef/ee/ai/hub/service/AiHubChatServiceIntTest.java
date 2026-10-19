@@ -9,9 +9,18 @@ package com.bytechef.ee.ai.hub.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ee.ai.hub.agent.AiHubAgents;
+import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
+import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarter;
+import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
@@ -46,6 +55,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Mono;
+import reactor.test.StepVerifier;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -89,7 +101,8 @@ public class AiHubChatServiceIntTest {
             .build(), null);
 
         aiHubChatService = new AiHubChatServiceImpl(
-            aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, inFlightAiHubRunRegistry);
+            aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, inFlightAiHubRunRegistry,
+            transactionManager);
     }
 
     @AfterEach
@@ -230,6 +243,91 @@ public class AiHubChatServiceIntTest {
     }
 
     @Test
+    public void testPatchUpdatesThePreviewWithoutTouchingTheTitle() {
+        AiHubChat aiHubChat = buildChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        aiHubChat.setTitle("Kept title");
+        aiHubChat.setAutoTitled(true);
+
+        AiHubChat savedChat = aiHubChatRepository.save(aiHubChat);
+
+        aiHubChatService.patch(savedChat.getId(), WORKSPACE_ID, new AiHubChatPatch(null, "Latest preview", null));
+
+        AiHubChat persisted = aiHubChatRepository.findById(savedChat.getId())
+            .orElseThrow();
+
+        assertThat(persisted.getTitle()).isEqualTo("Kept title");
+        assertThat(persisted.isAutoTitled()).isTrue();
+        assertThat(persisted.getLastPreview()).isEqualTo("Latest preview");
+        assertThat(persisted.getStatus()).isEqualTo(AiHubChatStatus.ACTIVE);
+    }
+
+    @Test
+    public void testPatchWithNoFieldsCannotBeBuilt() {
+        assertThatThrownBy(() -> new AiHubChatPatch(null, null, null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("at least one");
+    }
+
+    @Test
+    public void testPatchStatusToDeletedIsRejectedBeforeWriting() {
+        AiHubChat savedChat =
+            aiHubChatRepository.save(buildChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE));
+
+        assertThatThrownBy(
+            () -> aiHubChatService.patch(
+                savedChat.getId(), WORKSPACE_ID, new AiHubChatPatch(null, null, AiHubChatStatus.DELETED)))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+        AiHubChat persisted = aiHubChatRepository.findById(savedChat.getId())
+            .orElseThrow();
+
+        assertThat(persisted.getStatus()).isEqualTo(AiHubChatStatus.ACTIVE);
+    }
+
+    @Test
+    public void testAChatInDeletedStatusCannotBeReadOrWritten() {
+        AiHubChat savedChat = aiHubChatRepository.save(
+            buildChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.DELETED));
+
+        long chatId = savedChat.getId();
+
+        assertThatThrownBy(() -> aiHubChatService.getChat(chatId, WORKSPACE_ID)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> aiHubChatService.loadMessages(chatId, WORKSPACE_ID))
+            .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, "event-1", true))
+            .isInstanceOf(NotFoundException.class);
+        assertThat(aiHubChatService.findByThreadIdAndUserId(THREAD_ID, USER_ID)).isEmpty();
+
+        AiHubChat persisted = aiHubChatRepository.findById(chatId)
+            .orElseThrow();
+
+        assertThat(persisted.getUpdatedAt()).isEqualTo(INITIAL_UPDATED_AT);
+    }
+
+    @Test
+    public void testAChatInDeletedStatusCanStillBeHardDeleted() {
+        AiHubChat savedChat = aiHubChatRepository.save(
+            buildChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.DELETED));
+
+        deleteInTransaction(aiHubChatService, savedChat.getId());
+
+        assertThat(aiHubChatRepository.findById(savedChat.getId())).isEmpty();
+    }
+
+    @Test
+    public void testListingActiveExcludesDeletedChatsAndListingDeletedReturnsNothing() {
+        AiHubChat activeChat =
+            aiHubChatRepository.save(buildChat(WORKSPACE_ID, USER_ID, "t-1", AiHubChatStatus.ACTIVE));
+
+        aiHubChatRepository.save(buildChat(WORKSPACE_ID, USER_ID, "t-2", AiHubChatStatus.DELETED));
+
+        assertThat(aiHubChatService.list(WORKSPACE_ID, USER_ID, 0, AiHubChatStatus.ACTIVE)).extracting(AiHubChat::getId)
+            .containsExactly(activeChat.getId());
+        assertThat(aiHubChatService.list(WORKSPACE_ID, USER_ID, 0, AiHubChatStatus.DELETED)).isEmpty();
+    }
+
+    @Test
     public void testPatchThrowsNotFoundOnWorkspaceMismatch() {
         AiHubChat aiHubChat = buildChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
 
@@ -286,6 +384,68 @@ public class AiHubChatServiceIntTest {
     }
 
     @Test
+    public void testDeletingAChatNeverStartsItsQueuedApprovalContinuation() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        AiHubSpringAIAgent askAgent = mock(AiHubSpringAIAgent.class);
+
+        when(askAgent.getMode()).thenReturn(Mode.ASK);
+
+        AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
+            new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
+            new AiHubAgents(List.of(askAgent)), aiHubChatService);
+
+        InFlightAiHubRunRegistry.InFlightRun runningTurn = inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-running")
+            .orElseThrow();
+
+        AiHubToolApproval aiHubToolApproval = new AiHubToolApproval();
+
+        aiHubToolApproval.setMode("ASK");
+        aiHubToolApproval.setRequestedByUserId(USER_ID);
+
+        assertThat(aiHubContinuationStarter.startContinuation(aiHubToolApproval, aiHubChat, WORKSPACE_ID,
+            "[tool-approval #5]"))
+                .isEmpty();
+
+        deleteInTransaction(aiHubChatService, aiHubChat.getId());
+
+        runningTurn.complete();
+
+        verify(askAgent, never()).runAgent(any(), any());
+        assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+    }
+
+    @Test
+    public void testARolledBackDeleteLeavesTheChatsThreadUsable() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            aiHubChatService.delete(aiHubChat.getId(), WORKSPACE_ID);
+
+            assertThat(inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-during-delete")).isEmpty();
+
+            transactionStatus.setRollbackOnly();
+        });
+
+        assertThat(aiHubChatRepository.findById(aiHubChat.getId())).isPresent();
+        assertThat(inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-after-rollback")).isPresent();
+    }
+
+    @Test
+    public void testACommittedDeleteKeepsTheChatsThreadRetired() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate
+            .executeWithoutResult(transactionStatus -> aiHubChatService.delete(aiHubChat.getId(), WORKSPACE_ID));
+
+        assertThat(inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-after-commit")).isEmpty();
+    }
+
+    @Test
     public void testDeleteThrowsNotFoundOnWorkspaceMismatch() {
         AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
 
@@ -331,7 +491,7 @@ public class AiHubChatServiceIntTest {
 
         AiHubChatServiceImpl failingPurgeChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, aiHubToolApprovalService,
-            new AiHubSessionMemory(failingSessionRepository, null), inFlightAiHubRunRegistry);
+            new AiHubSessionMemory(failingSessionRepository, null), inFlightAiHubRunRegistry, transactionManager);
 
         deleteInTransaction(failingPurgeChatService, aiHubChat.getId());
 
@@ -554,6 +714,27 @@ public class AiHubChatServiceIntTest {
             .orElseThrow();
 
         return aiHubChat.getUpdatedAt();
+    }
+
+    @Test
+    public void testDeleteStopsTheChatsInFlightRunAndRemovesItsApprovals() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        saveApproval(aiHubChat.getId(), AiHubToolApproval.Status.PENDING, null);
+
+        InFlightAiHubRunRegistry.InFlightRun run = inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-1")
+            .orElseThrow();
+
+        Mono<Void> stopRequested = inFlightAiHubRunRegistry.stopRequested(THREAD_ID);
+
+        deleteInTransaction(aiHubChatService, aiHubChat.getId());
+
+        StepVerifier.create(stopRequested)
+            .verifyComplete();
+
+        assertThat(run.isTerminated()).isTrue();
+        assertThat(aiHubToolApprovalService.list(aiHubChat.getId())).isEmpty();
+        assertThat(aiHubChatRepository.findById(aiHubChat.getId())).isEmpty();
     }
 
     private AiHubToolApproval saveApproval(long chatId, AiHubToolApproval.Status status, @Nullable String toolCallId) {
