@@ -150,7 +150,8 @@ public class AiHubToolApprovalFacadeIntTest {
         securityContextRehydrator = new SecurityContextRehydrator(userService, mock(AuthorityService.class));
 
         aiHubChatService = new AiHubChatServiceImpl(
-            aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, inFlightAiHubRunRegistry);
+            aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, inFlightAiHubRunRegistry,
+            transactionManager);
 
         aiHubChat = aiHubChatRepository.save(buildChat());
 
@@ -529,7 +530,7 @@ public class AiHubToolApprovalFacadeIntTest {
         AiHubAgents aiHubAgents = new AiHubAgents(List.of(askAgent, buildAgent));
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
-            aiHubChatStreamer, inFlightAiHubRunRegistry, aiHubAgents);
+            aiHubChatStreamer, inFlightAiHubRunRegistry, aiHubAgents, aiHubChatService);
 
         return new AiHubToolApprovalFacadeImpl(
             aiHubToolApprovalService, aiHubChatService, userService, aiHubAgents, aiHubContinuationStarter,

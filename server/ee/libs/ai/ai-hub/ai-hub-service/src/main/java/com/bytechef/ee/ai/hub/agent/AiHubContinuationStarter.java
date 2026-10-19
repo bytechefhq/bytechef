@@ -15,12 +15,18 @@ import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,15 +40,19 @@ public class AiHubContinuationStarter {
 
     public static final String CONTINUATION_PREFIX = "[tool-approval #";
 
+    private static final Logger log = LoggerFactory.getLogger(AiHubContinuationStarter.class);
+
+    private final AiHubChatService aiHubChatService;
     private final AiHubChatStreamer aiHubChatStreamer;
     private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private final AiHubAgents aiHubAgents;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AiHubContinuationStarter(
-        AiHubChatStreamer aiHubChatStreamer, InFlightAiHubRunRegistry inFlightAiHubRunRegistry,
-        AiHubAgents aiHubAgents) {
+        AiHubChatStreamer aiHubChatStreamer, InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubAgents aiHubAgents,
+        AiHubChatService aiHubChatService) {
 
+        this.aiHubChatService = aiHubChatService;
         this.aiHubChatStreamer = aiHubChatStreamer;
         this.inFlightAiHubRunRegistry = inFlightAiHubRunRegistry;
         this.aiHubAgents = aiHubAgents;
@@ -66,6 +76,8 @@ public class AiHubContinuationStarter {
         Optional<InFlightRun> runOptional = inFlightAiHubRunRegistry.tryStart(threadId, runId);
 
         if (runOptional.isEmpty()) {
+            deferContinuation(aiHubToolApproval, aiHubChat, workspaceId, message);
+
             return Optional.empty();
         }
 
@@ -106,5 +118,37 @@ public class AiHubContinuationStarter {
         }
 
         return Optional.of(runId);
+    }
+
+    private void
+        deferContinuation(AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, String message) {
+        String tenantId = TenantContext.getCurrentTenantId();
+
+        SecurityContext currentSecurityContext = SecurityContextHolder.getContext();
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(currentSecurityContext.getAuthentication());
+
+        Runnable deferredContinuation = () -> TenantContext.runWithTenantId(
+            tenantId, () -> startDeferredContinuation(aiHubToolApproval, aiHubChat, workspaceId, message));
+
+        inFlightAiHubRunRegistry.runWhenReleased(
+            aiHubChat.getThreadId(), new DelegatingSecurityContextRunnable(deferredContinuation, securityContext));
+    }
+
+    private void startDeferredContinuation(
+        AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, String message) {
+
+        Optional<AiHubChat> chatOptional = aiHubChatService.findByThreadId(aiHubChat.getThreadId());
+
+        if (chatOptional.isEmpty()) {
+            log.info(
+                "Dropping the deferred continuation of approval id={}: chat thread={} no longer exists",
+                aiHubToolApproval.getId(), aiHubChat.getThreadId());
+
+            return;
+        }
+
+        startContinuation(aiHubToolApproval, chatOptional.get(), workspaceId, message);
     }
 }
