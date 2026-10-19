@@ -15,7 +15,7 @@ const withResolution = (
         approvalId: number,
         approved: boolean,
         comment?: string
-    ) => Promise<{executionError?: string | null; status: string}>
+    ) => Promise<{executionError?: string | null; resolutionNote?: string | null; status: string}>
 ) =>
     function Wrapper({children}: {children: ReactNode}) {
         return (
@@ -85,6 +85,24 @@ describe('ToolApprovalRequestMessage', () => {
 
         expect(screen.getByText(/Superseded/)).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument();
+    });
+
+    it('shows the stamped resolution note in place of the status line', () => {
+        render(
+            <ToolApprovalRequestMessage
+                {...toProps({
+                    ...data(),
+                    resolutionNote: 'This approval can no longer be decided: Approval 1234 has expired',
+                    resolvedStatus: 'SUPERSEDED',
+                })}
+            />,
+            {wrapper: withResolution(vi.fn())}
+        );
+
+        expect(screen.getByRole('status')).toHaveTextContent(
+            'This approval can no longer be decided: Approval 1234 has expired'
+        );
+        expect(screen.queryByText('Superseded by a newer message.')).not.toBeInTheDocument();
     });
 });
 

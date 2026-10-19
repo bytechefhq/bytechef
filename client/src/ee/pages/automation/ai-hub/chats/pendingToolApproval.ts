@@ -2,6 +2,7 @@ import {type ThreadMessageLike} from '@assistant-ui/react';
 
 export interface ToolApprovalResolutionI {
     executionError?: string | null;
+    resolutionNote?: string | null;
     resolvedBy?: string;
     status: string;
 }
@@ -14,18 +15,20 @@ export function isToolApprovalRequestPart(
     );
 }
 
-export function hasPendingToolApproval(messages: ThreadMessageLike[]): boolean {
-    return messages.some(
-        (message) =>
-            message.role === 'assistant' &&
-            Array.isArray(message.content) &&
-            message.content.some(
-                (part) =>
-                    isToolApprovalRequestPart(part) &&
-                    part.data?.awaitingApproval === true &&
-                    part.data.resolvedStatus == null
-            )
+const isPendingToolApprovalPart = (
+    part: unknown
+): part is {data: Record<string, unknown>; type: 'data-tool-approval-request'} =>
+    isToolApprovalRequestPart(part) && part.data?.awaitingApproval === true && part.data.resolvedStatus == null;
+
+const findPendingToolApprovalParts = (messages: ThreadMessageLike[]) =>
+    messages.flatMap((message) =>
+        message.role === 'assistant' && Array.isArray(message.content)
+            ? message.content.filter(isPendingToolApprovalPart)
+            : []
     );
+
+export function hasPendingToolApproval(messages: ThreadMessageLike[]): boolean {
+    return findPendingToolApprovalParts(messages).length > 0;
 }
 
 export function applyToolApprovalResolutions(
@@ -60,6 +63,7 @@ export function applyToolApprovalResolutions(
                 data: {
                     ...data,
                     executionError: resolution.executionError ?? undefined,
+                    resolutionNote: resolution.resolutionNote ?? undefined,
                     resolvedBy: resolution.resolvedBy ?? data.resolvedBy,
                     resolvedStatus: resolution.status,
                 },
@@ -76,4 +80,49 @@ export function applyToolApprovalResolutions(
     });
 
     return messagesChanged ? resolvedMessages : messages;
+}
+
+export function supersedePendingToolApprovals(messages: ThreadMessageLike[]): ThreadMessageLike[] {
+    const resolutionsById = new Map<number, ToolApprovalResolutionI>();
+
+    for (const part of findPendingToolApprovalParts(messages)) {
+        const approvalId = part.data?.approvalId;
+
+        if (typeof approvalId === 'number') {
+            resolutionsById.set(approvalId, {status: 'SUPERSEDED'});
+        }
+    }
+
+    return applyToolApprovalResolutions(messages, resolutionsById);
+}
+
+const ALREADY_DECIDED_PATTERN = /\bis already (APPROVED|EXPIRED|FAILED|REJECTED|SUPERSEDED)\b/;
+
+const ALREADY_DECIDED_NOTES: Record<string, string> = {
+    APPROVED: 'This approval was already approved elsewhere.',
+    EXPIRED: 'This approval expired before it was decided.',
+    FAILED: 'This approval was already approved elsewhere, and the tool failed.',
+    REJECTED: 'This approval was already rejected elsewhere.',
+    SUPERSEDED: 'This approval was superseded.',
+};
+
+export function toToolApprovalConflictResolution(conflictMessage: string): {resolutionNote: string; status: string} {
+    const alreadyDecidedStatus = ALREADY_DECIDED_PATTERN.exec(conflictMessage)?.[1];
+
+    if (alreadyDecidedStatus) {
+        return {resolutionNote: ALREADY_DECIDED_NOTES[alreadyDecidedStatus], status: alreadyDecidedStatus};
+    }
+
+    if (/\bhas expired\b/.test(conflictMessage)) {
+        return {resolutionNote: ALREADY_DECIDED_NOTES.EXPIRED, status: 'EXPIRED'};
+    }
+
+    if (conflictMessage.includes('no longer matches a tool call')) {
+        return {
+            resolutionNote: 'This approval no longer applies: its message was edited or reloaded.',
+            status: 'SUPERSEDED',
+        };
+    }
+
+    return {resolutionNote: `This approval can no longer be decided: ${conflictMessage}`, status: 'SUPERSEDED'};
 }
