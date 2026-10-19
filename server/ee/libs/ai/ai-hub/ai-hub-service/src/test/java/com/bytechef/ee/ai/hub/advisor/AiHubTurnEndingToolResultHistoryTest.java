@@ -61,6 +61,7 @@ import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import reactor.core.publisher.Flux;
 
 /**
@@ -114,8 +115,8 @@ class AiHubTurnEndingToolResultHistoryTest {
         when(aiHubChatRepository.findById(CHAT_ID)).thenReturn(Optional.of(aiHubChat));
 
         aiHubChatService = new AiHubChatServiceImpl(
-            aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory,
-            mock(InFlightAiHubRunRegistry.class));
+            aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, mock(InFlightAiHubRunRegistry.class),
+            mock(PlatformTransactionManager.class));
     }
 
     @Test

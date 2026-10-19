@@ -45,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Limit;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -71,6 +72,9 @@ public class AiHubChatArtifactServiceIntTest {
         .build();
 
     @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
     private AiHubToolApprovalRepository aiHubToolApprovalRepository;
 
     @Autowired
@@ -93,7 +97,7 @@ public class AiHubChatArtifactServiceIntTest {
             aiHubChatRepository, new AiHubToolApprovalServiceImpl(aiHubToolApprovalRepository),
             new AiHubSessionMemory(InMemorySessionRepository.builder()
                 .build(), null),
-            new InFlightAiHubRunRegistry());
+            new InFlightAiHubRunRegistry(), transactionManager);
 
         projectWorkflowService = mock(ProjectWorkflowService.class);
 

@@ -15,6 +15,7 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubRunState;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
+import com.bytechef.ee.ai.hub.agent.AiHubTurnErrorCode;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
@@ -41,7 +42,6 @@ import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -57,7 +57,6 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
     private static final Logger log = LoggerFactory.getLogger(AiHubChatFacadeImpl.class);
 
-    private static final String CHAT_NOT_ACCESSIBLE_MESSAGE = "AiHubChat is not accessible to the current user";
     private static final String NO_IN_FLIGHT_RUN_MESSAGE = "No in-flight run for thread";
     private static final String UNKNOWN_THREAD_MESSAGE = "Unknown thread";
 
@@ -172,7 +171,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
         long resolvedEnvironmentId = AiHubRunState.resolveEnvironmentId(environmentId);
 
-        AiHubChat aiHubChat = openChat(workspaceId, threadId, Math.toIntExact(resolvedEnvironmentId));
+        AiHubChat aiHubChat = openChat(workspaceId, threadId);
 
         InFlightRun run = inFlightAiHubRunRegistry.tryStart(threadId, agUiParameters.getRunId())
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
@@ -225,12 +224,22 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         AiHubRunState.inject(state, userId, workspaceId, threadId, environmentId, TenantContext.getCurrentTenantId());
     }
 
-    private AiHubChat openChat(long workspaceId, String threadId, int environment) {
-        try {
-            return aiHubChatService.create(workspaceId, currentUserId(), environment, threadId);
-        } catch (ConflictException conflictException) {
-            throw new AccessDeniedException(CHAT_NOT_ACCESSIBLE_MESSAGE, conflictException);
+    private AiHubChat openChat(long workspaceId, String threadId) {
+        if (inFlightAiHubRunRegistry.isRetired(threadId)) {
+            throw new NotFoundException(AiHubTurnErrorCode.CHAT_NOT_FOUND.name(), AiHubChatErrorType.CHAT_NOT_FOUND);
         }
+
+        AiHubChat aiHubChat = aiHubChatService.findByThreadId(threadId)
+            .orElseThrow(() -> new NotFoundException(AiHubTurnErrorCode.CHAT_NOT_FOUND.name(),
+                AiHubChatErrorType.CHAT_NOT_FOUND));
+
+        if (aiHubChat.getStatus() == AiHubChatStatus.DELETED || aiHubChat.getUserId() != currentUserId()
+            || !Objects.equals(aiHubChat.getWorkspaceId(), workspaceId)) {
+
+            throw new NotFoundException(AiHubTurnErrorCode.CHAT_NOT_FOUND.name(), AiHubChatErrorType.CHAT_NOT_FOUND);
+        }
+
+        return aiHubChat;
     }
 
     private String generateTitleForEnvironment(Environment environment, List<AiHubChatMessage> messages) {
