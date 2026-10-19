@@ -17,11 +17,12 @@ import {EXECUTIONS_PANEL_HEADER_CLASS_NAME} from '@/shared/components/workflow-e
 import {Job, TaskExecution, TriggerExecution} from '@/shared/middleware/automation/workflow/execution';
 import {TabValueType} from '@/shared/types';
 import {AlertCircleIcon, ExpandIcon, ListIcon, ScrollTextIcon, SquarePenIcon} from 'lucide-react';
-import {useCallback, useMemo, useState} from 'react';
+import {ReactNode, useCallback, useMemo, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 interface WorkflowExecutionsTabsPanelProps {
     activeTab: TabValueType;
+    detailsHidden?: boolean;
     dialogOpen?: boolean;
     isEditorEnvironment?: boolean;
     job?: Job;
@@ -36,8 +37,47 @@ interface WorkflowExecutionsTabsPanelProps {
     triggerExecution?: TriggerExecution;
 }
 
+const WorkflowExecutionDetailsHiddenMessage = () => (
+    <div className="flex items-center justify-center p-4">
+        <span className="text-sm text-muted-foreground">
+            You do not have permission to see the inputs, outputs and logs of this run.
+        </span>
+    </div>
+);
+
+interface ExecutionDataTabContentProps {
+    children: ReactNode;
+    detailsHidden?: boolean;
+    emptyMessage: string;
+    hasData: boolean;
+    loading?: boolean;
+}
+
+const ExecutionDataTabContent = ({
+    children,
+    detailsHidden,
+    emptyMessage,
+    hasData,
+    loading,
+}: ExecutionDataTabContentProps) => {
+    if (detailsHidden) {
+        return <WorkflowExecutionDetailsHiddenMessage />;
+    }
+
+    if (loading || !hasData) {
+        return (
+            <div className="flex items-center">
+                <span className="text-sm text-muted-foreground">{loading ? 'Loading…' : emptyMessage}</span>
+            </div>
+        );
+    }
+
+    return children;
+};
+
 const WorkflowExecutionsTabsPanel = ({
     activeTab,
+    detailsHidden = false,
     dialogOpen = false,
     isEditorEnvironment = false,
     job,
@@ -58,7 +98,11 @@ const WorkflowExecutionsTabsPanel = ({
             ? (selectedItem as ClusterElementCallTaskExecutionI)
             : undefined;
 
-    const callValues = useClusterElementCallValues({callExecution, isEditorEnvironment, jobId: job?.id});
+    const callValues = useClusterElementCallValues({
+        callExecution,
+        isEditorEnvironment,
+        jobId: detailsHidden ? undefined : job?.id,
+    });
 
     const displayedItem = useMemo(
         () =>
@@ -233,7 +277,7 @@ const WorkflowExecutionsTabsPanel = ({
 
                 {activeTab === 'logs' && <div className="ml-6 min-w-0 flex-1" ref={setLogsToolbarContainer} />}
 
-                {hasDialogContent && (
+                {hasDialogContent && !detailsHidden && (
                     <div className="flex items-center gap-x-2 pr-1">
                         {setDialogOpen && (
                             <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
@@ -284,25 +328,23 @@ const WorkflowExecutionsTabsPanel = ({
             <ScrollArea className="min-h-0 flex-1">
                 <div className="mb-4">
                     <TabsContent className="p-3" value="input">
-                        {resolvedDataLoading ? (
-                            <div className="flex items-center">
-                                <span className="text-sm text-muted-foreground">Loading…</span>
-                            </div>
-                        ) : resolvedInput ? (
+                        <ExecutionDataTabContent
+                            detailsHidden={detailsHidden}
+                            emptyMessage="No input data"
+                            hasData={!!resolvedInput}
+                            loading={resolvedDataLoading}
+                        >
                             <WorkflowExecutionContent input={resolvedInput} />
-                        ) : (
-                            <div className="flex items-center">
-                                <span className="text-sm text-muted-foreground">No input data</span>
-                            </div>
-                        )}
+                        </ExecutionDataTabContent>
                     </TabsContent>
 
                     <TabsContent className="p-3" value="output">
-                        {resolvedDataLoading ? (
-                            <div className="flex items-center">
-                                <span className="text-sm text-muted-foreground">Loading…</span>
-                            </div>
-                        ) : resolvedOutput !== undefined ? (
+                        <ExecutionDataTabContent
+                            detailsHidden={detailsHidden}
+                            emptyMessage="No output data"
+                            hasData={resolvedOutput !== undefined}
+                            loading={resolvedDataLoading}
+                        >
                             <WorkflowExecutionContent
                                 jobInputs={isTriggerExecution ? job?.inputs : undefined}
                                 output={isTriggerExecution ? undefined : resolvedOutput}
@@ -310,11 +352,7 @@ const WorkflowExecutionsTabsPanel = ({
                                     isTriggerExecution ? triggerExecution?.workflowTrigger?.name : undefined
                                 }
                             />
-                        ) : (
-                            <div className="flex items-center">
-                                <span className="text-sm text-muted-foreground">No output data</span>
-                            </div>
-                        )}
+                        </ExecutionDataTabContent>
                     </TabsContent>
 
                     <TabsContent className="p-3" value="details">
@@ -326,21 +364,25 @@ const WorkflowExecutionsTabsPanel = ({
                     </TabsContent>
 
                     <TabsContent className="h-full p-3" value="logs">
-                        {(job?.id || triggerExecution?.id) && (
-                            <WorkflowExecutionLogsContent
-                                clusterElementCallId={callExecution?.clusterElementCallId}
-                                isEditorEnvironment={isEditorEnvironment}
-                                jobId={job?.id}
-                                taskExecutionId={
-                                    callExecution
-                                        ? callExecution.parentTaskExecutionId
-                                        : selectedItem && 'workflowTask' in selectedItem
-                                          ? selectedItem.id
-                                          : undefined
-                                }
-                                toolbarContainer={logsToolbarContainer}
-                                triggerExecutionId={isTriggerExecution ? triggerExecution?.id : undefined}
-                            />
+                        {detailsHidden ? (
+                            <WorkflowExecutionDetailsHiddenMessage />
+                        ) : (
+                            (job?.id || triggerExecution?.id) && (
+                                <WorkflowExecutionLogsContent
+                                    clusterElementCallId={callExecution?.clusterElementCallId}
+                                    isEditorEnvironment={isEditorEnvironment}
+                                    jobId={job?.id}
+                                    taskExecutionId={
+                                        callExecution
+                                            ? callExecution.parentTaskExecutionId
+                                            : selectedItem && 'workflowTask' in selectedItem
+                                              ? selectedItem.id
+                                              : undefined
+                                    }
+                                    toolbarContainer={logsToolbarContainer}
+                                    triggerExecutionId={isTriggerExecution ? triggerExecution?.id : undefined}
+                                />
+                            )
                         )}
                     </TabsContent>
                 </div>
