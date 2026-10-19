@@ -65,7 +65,8 @@ class AiHubBuildAgentApprovalGateTest {
         aiHubChat.setThreadId(THREAD_ID);
         aiHubChat.setUserId(USER_ID);
 
-        when(aiHubAgentFixtures.aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+        when(aiHubAgentFixtures.aiHubChatService.findNotDeletedByThreadId(THREAD_ID))
+            .thenReturn(Optional.of(aiHubChat));
         when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
             .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of()));
         when(aiHubAgentFixtures.aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> {

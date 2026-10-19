@@ -12,7 +12,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -124,7 +123,7 @@ class AiHubTurnToolDispatchTest {
         AiHubChatService aiHubChatService = mock(AiHubChatService.class);
 
         when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
-        when(aiHubChatService.create(eq(WORKSPACE_ID), eq(USER_ID), anyInt(), eq(THREAD_ID))).thenReturn(aiHubChat);
+        when(aiHubChatService.findNotDeletedByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
 
         User currentUser = mock(User.class);
 
@@ -289,6 +288,8 @@ class AiHubTurnToolDispatchTest {
         aiHubChat.setWorkspaceId(WORKSPACE_ID);
 
         when(aiHubAgentFixtures.aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+        when(aiHubAgentFixtures.aiHubChatService.findNotDeletedByThreadId(THREAD_ID))
+            .thenReturn(Optional.of(aiHubChat));
         when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
             .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of()));
         when(aiHubAgentFixtures.aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> {
