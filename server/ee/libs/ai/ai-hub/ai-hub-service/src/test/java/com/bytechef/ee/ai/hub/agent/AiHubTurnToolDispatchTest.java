@@ -26,6 +26,7 @@ import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
+import com.bytechef.ai.agent.security.AgentAccessRestriction;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.agent.CopilotChatClientResolver;
 import com.bytechef.config.ApplicationProperties;
@@ -69,6 +70,7 @@ import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 import tools.jackson.databind.json.JsonMapper;
@@ -120,6 +122,7 @@ class AiHubTurnToolDispatchTest {
         AiHubChatService chatService = mock(AiHubChatService.class);
 
         when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
+        when(chatService.findActiveByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
 
         AiHubChatAccessPolicy accessPolicy = mock(AiHubChatAccessPolicy.class);
 
@@ -144,7 +147,9 @@ class AiHubTurnToolDispatchTest {
 
         controller = new AiHubApiController(
             new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()), inFlightRunRegistry, agents, chatService,
-            accessPolicy, userService, workspaceAccessCheckerProvider, mock(AiHubToolApprovalService.class));
+            accessPolicy, userService, workspaceAccessCheckerProvider,
+            new StaticListableBeanFactory().getBeanProvider(AgentAccessRestriction.class),
+            mock(AiHubToolApprovalService.class));
     }
 
     @Test
@@ -291,7 +296,7 @@ class AiHubTurnToolDispatchTest {
         chat.setThreadId(THREAD_ID);
         chat.setWorkspaceId(WORKSPACE_ID);
 
-        when(fixtures.chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
+        when(fixtures.chatService.findActiveByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
         when(fixtures.policy.decide(WORKSPACE_ID)).thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of()));
         when(fixtures.approvalService.findPending(CHAT_ID)).thenReturn(Optional.empty());
         when(fixtures.approvalService.createPending(any())).thenAnswer(invocation -> {

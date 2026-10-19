@@ -44,6 +44,12 @@ public interface AiHubChatService {
 
     Optional<AiHubChat> findByThreadId(String threadId);
 
+    /**
+     * Like {@link #findByThreadId}, but empty when the chat is in {@code DELETED} status or its thread is retired
+     * because the chat is being deleted.
+     */
+    Optional<AiHubChat> findActiveByThreadId(String threadId);
+
     Optional<AiHubChat> findByThreadIdViewable(String threadId, long requesterUserId);
 
     Map<String, AiHubChat> findAllByThreadIdViewable(Collection<String> threadIds, long requesterUserId);
@@ -52,8 +58,14 @@ public interface AiHubChatService {
 
     String getThreadId(long chatId);
 
+    /**
+     * Loads the chat for a requester who may view it.
+     */
     AiHubChat getById(long chatId, long requesterWorkspaceId, long requesterUserId);
 
+    /**
+     * Loads the chat for a requester who may view it.
+     */
     AiHubChat getViewable(long chatId, long requesterWorkspaceId, long requesterUserId);
 
     AiHubChat getManageable(long chatId, long requesterWorkspaceId, long requesterUserId);
