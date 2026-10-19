@@ -31,6 +31,7 @@ import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.agui.server.spring.AgUiService;
+import com.bytechef.ai.agent.security.AgentAccessRestriction;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
@@ -58,6 +59,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -85,10 +88,7 @@ class CopilotChatFacadeTest {
             agUiService, List.of(localAgent("converter_build"), localAgent("workflow_editor_ask")),
             Optional.of(permissionService), Optional.of(projectWorkflowService), Optional.empty(), Optional.empty(),
             SOURCE_REGISTRY);
-    }
 
-    @BeforeEach
-    void beforeEach() {
         SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
 
         securityContext.setAuthentication(
@@ -182,9 +182,9 @@ class CopilotChatFacadeTest {
         when(user.getId()).thenReturn(7L);
         when(userService.fetchUserByLogin("someone@localhost.com")).thenReturn(Optional.of(user));
 
-        CopilotChatFacadeImpl facadeWithUsers = new CopilotChatFacadeImpl(
+        CopilotChatFacadeImpl facadeWithUsers = newFacade(
             agUiService, List.of(agent), Optional.empty(), Optional.empty(), Optional.of(userService),
-            Optional.empty());
+            Optional.empty(), SOURCE_REGISTRY);
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
 
@@ -215,6 +215,42 @@ class CopilotChatFacadeTest {
 
         assertThat(colonLoginScope.split(":")).hasSize(4);
         assertThat(colonLoginScope + ":" + "y").isNotEqualTo(conversationScope(plainLoginParameters) + ":" + "x:y");
+    }
+
+    @Test
+    void testChatRejectsAConnectedUser() {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+            "someone@localhost.com", null, List.of());
+
+        securityContext.setAuthentication(authentication);
+
+        SecurityContextHolder.setContext(securityContext);
+
+        UserService userService = mock(UserService.class);
+        User user = mock(User.class);
+
+        when(user.getId()).thenReturn(7L);
+        when(userService.fetchUserByLogin("someone@localhost.com")).thenReturn(Optional.of(user));
+
+        LocalAgent agent = localAgent("workflow_editor_ask");
+
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
+
+        when(embeddedAccess.isRestricted(authentication)).thenReturn(true);
+
+        CopilotChatFacadeImpl facadeWithUsers = newFacade(
+            agUiService, List.of(agent), Optional.empty(), Optional.empty(), Optional.of(userService),
+            Optional.of(embeddedAccess), SOURCE_REGISTRY);
+
+        AgUiParameters parameters = agUiParameters("ASK");
+
+        assertThatThrownBy(() -> facadeWithUsers.chat("workflow_editor", parameters))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(agUiService, never()).runAgent(any(), any());
+        verify(userService, never()).fetchUserByLogin(any());
     }
 
     @Test
@@ -926,25 +962,38 @@ class CopilotChatFacadeTest {
     private static CopilotChatFacadeImpl newFacade(
         AgUiService agUiService, List<LocalAgent> localAgents, Optional<PermissionService> permissionService,
         Optional<ProjectWorkflowService> projectWorkflowService, Optional<UserService> userService,
-        Optional<EmbeddedAccess> embeddedAccess, SourceRegistry sourceRegistry) {
+        Optional<? extends AgentAccessRestriction> agentAccessRestriction, SourceRegistry sourceRegistry) {
 
         List<CopilotWorkflowAccessAuthorizer> workflowAccessAuthorizers = new ArrayList<>();
 
         workflowAccessAuthorizers.add(
             new ProjectCopilotWorkflowAccessAuthorizer(permissionService, projectWorkflowService));
 
-        embeddedAccess.ifPresent(access -> workflowAccessAuthorizers.add(
-            workflowAccessAuthorizer(TestWorkflowOwners.INTEGRATION, (workflowId, build) -> {
-                access.checkIntegrationWorkflowAccess(workflowId);
+        if (agentAccessRestriction.orElse(null) instanceof EmbeddedAccess embeddedAccess) {
+            workflowAccessAuthorizers.add(
+                workflowAccessAuthorizer(TestWorkflowOwners.INTEGRATION, (workflowId, build) -> {
+                    embeddedAccess.checkIntegrationWorkflowAccess(workflowId);
 
-                return WorkflowAccessScope.NONE;
-            })));
+                    return WorkflowAccessScope.NONE;
+                }));
+        }
 
         Optional<WorkspaceAccessChecker> workspaceAccessChecker = permissionService.map(
             CopilotChatFacadeTest::workspaceAccessChecker);
 
         return new CopilotChatFacadeImpl(
-            agUiService, localAgents, workspaceAccessChecker, userService, workflowAccessAuthorizers, sourceRegistry);
+            agUiService, localAgents, workspaceAccessChecker, userService,
+            agentAccessRestrictions(agentAccessRestriction), workflowAccessAuthorizers, sourceRegistry);
+    }
+
+    private static ObjectProvider<AgentAccessRestriction> agentAccessRestrictions(
+        Optional<? extends AgentAccessRestriction> agentAccessRestriction) {
+
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
+        agentAccessRestriction.ifPresent(restriction -> beanFactory.addBean("agentAccessRestriction", restriction));
+
+        return beanFactory.getBeanProvider(AgentAccessRestriction.class);
     }
 
     private static WorkspaceAccessChecker workspaceAccessChecker(PermissionService permissionService) {
@@ -979,7 +1028,7 @@ class CopilotChatFacadeTest {
         };
     }
 
-    interface EmbeddedAccess {
+    interface EmbeddedAccess extends AgentAccessRestriction {
 
         void checkIntegrationWorkflowAccess(String workflowId);
     }
