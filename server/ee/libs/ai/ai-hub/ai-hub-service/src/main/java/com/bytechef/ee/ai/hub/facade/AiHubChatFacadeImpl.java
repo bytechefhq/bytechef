@@ -15,6 +15,7 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubRunState;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
+import com.bytechef.ee.ai.hub.agent.AiHubTurnErrorCode;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
@@ -169,7 +170,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
         long clampedEnvironmentId = AiHubRunState.clampEnvironmentId(environmentId);
 
-        AiHubChat chat = openChat(workspaceId, threadId, Math.toIntExact(clampedEnvironmentId));
+        AiHubChat chat = openChat(workspaceId, threadId);
 
         InFlightRun run = inFlightRunRegistry.tryStart(threadId, agUiParameters.getRunId())
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT));
@@ -222,12 +223,21 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         AiHubRunState.inject(state, userId, workspaceId, threadId, environmentId, TenantContext.getCurrentTenantId());
     }
 
-    private AiHubChat openChat(long workspaceId, String threadId, int environment) {
-        try {
-            return chatService.create(workspaceId, currentUserId(), environment, threadId);
-        } catch (ConflictException conflictException) {
-            throw new ForbiddenException(CHAT_NOT_ACCESSIBLE_MESSAGE, conflictException);
+    private AiHubChat openChat(long workspaceId, String threadId) {
+        if (inFlightRunRegistry.isRetired(threadId)) {
+            throw new NotFoundException(AiHubTurnErrorCode.CHAT_NOT_FOUND.name());
         }
+
+        AiHubChat chat = chatService.findByThreadId(threadId)
+            .orElseThrow(() -> new NotFoundException(AiHubTurnErrorCode.CHAT_NOT_FOUND.name()));
+
+        if (chat.getStatus() == AiHubChatStatus.DELETED || chat.getUserId() != currentUserId()
+            || !Objects.equals(chat.getWorkspaceId(), workspaceId)) {
+
+            throw new ForbiddenException(CHAT_NOT_ACCESSIBLE_MESSAGE);
+        }
+
+        return chat;
     }
 
     private String generateTitleForEnvironment(Environment environment, List<AiHubChatMessage> messages) {

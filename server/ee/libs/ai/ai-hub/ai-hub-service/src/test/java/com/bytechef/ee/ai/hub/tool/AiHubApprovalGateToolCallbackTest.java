@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,9 +19,14 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
@@ -33,6 +39,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.core.type.TypeReference;
 
 /**
@@ -119,13 +126,64 @@ class AiHubApprovalGateToolCallbackTest {
     }
 
     @Test
-    void testUnknownThreadIsRefused() {
+    void testGatedCallForADeletedChatIsRefused() {
+        ToolCallback wrapped = gate(Set.of(), Set.of());
+
+        when(chatService.findNotDeletedByThreadId(THREAD_ID)).thenReturn(Optional.empty());
+
+        String result = wrapped.call("{}", toolContext());
+
+        assertThat(result).contains("\"error\"")
+            .contains("the tool was not executed");
+        verify(delegate, never()).call(anyString(), any());
+        verify(approvalService, never()).createPending(any());
+    }
+
+    @Test
+    void testGatedCallForAChatInDeletedStatusOrBeingDeletedIsRefusedWithoutAnApproval() {
+        AiHubChatRepository chatRepository = mock(AiHubChatRepository.class);
+        InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
+
+        AiHubChatService notDeletedChatService = new AiHubChatServiceImpl(
+            chatRepository, approvalService, mock(AiHubSessionMemory.class), registry,
+            mock(PlatformTransactionManager.class));
+
+        AiHubChat chat = new AiHubChat(USER_ID);
+
+        chat.setId(CHAT_ID);
+        chat.setThreadId(THREAD_ID);
+        chat.setWorkspaceId(WORKSPACE_ID);
+
+        when(chatRepository.findByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
+
+        AiHubToolApprovalPolicy policy = mock(AiHubToolApprovalPolicy.class);
+
+        when(policy.decide(WORKSPACE_ID)).thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of()));
+
+        ToolCallback wrapped =
+            new AiHubApprovalGateToolCallback(delegate, policy, approvalService, notDeletedChatService);
+
+        registry.retireThread(THREAD_ID);
+
+        assertThat(wrapped.call("{}", toolContext())).contains("the tool was not executed");
+
+        registry.reinstateThread(THREAD_ID);
+
+        chat.setStatus(AiHubChatStatus.DELETED);
+
+        assertThat(wrapped.call("{}", toolContext())).contains("the tool was not executed");
+        verify(delegate, never()).call(anyString(), any());
+        verify(approvalService, never()).createPending(any());
+        verify(approvalService, never()).findPending(anyLong());
+    }
+
+    @Test
+    void testUngatedCallForADeletedChatPassesThrough() {
         ToolCallback wrapped = gate(Set.of(), Set.of("deleteProject"));
 
-        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.empty());
+        when(chatService.findNotDeletedByThreadId(THREAD_ID)).thenReturn(Optional.empty());
 
-        assertThat(wrapped.call("{}", toolContext())).contains("approval could not be recorded");
-        verify(delegate, never()).call(anyString(), any());
+        assertThat(wrapped.call("{}", toolContext())).isEqualTo("{\"deleted\":true}");
     }
 
     @Test
@@ -215,7 +273,7 @@ class AiHubApprovalGateToolCallbackTest {
         chat.setWorkspaceId(WORKSPACE_ID);
         chat.setThreadId(THREAD_ID);
 
-        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
+        when(chatService.findNotDeletedByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
 
         AiHubToolApprovalPolicy policy = mock(AiHubToolApprovalPolicy.class);
 

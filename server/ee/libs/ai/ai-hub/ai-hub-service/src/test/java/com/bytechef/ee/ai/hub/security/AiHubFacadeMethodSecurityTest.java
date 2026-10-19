@@ -29,7 +29,6 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
-import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.exception.NotFoundException;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacade;
@@ -163,20 +162,18 @@ class AiHubFacadeMethodSecurityTest {
     void testBuildTurnNeedsTheBuildScope() {
         grantWorkspaceScope("AI_HUB_VIEW");
 
-        AiHubChat chat = new AiHubChat(10L);
-
-        chat.setId(CHAT_ID);
-
         when(chatService.findByThreadId("thread-1")).thenReturn(Optional.empty());
-        when(chatService.create(WORKSPACE_ID, 10L, 0, "thread-1")).thenReturn(chat);
 
         assertThatThrownBy(
             () -> chatFacade.startTurn(WORKSPACE_ID, Mode.BUILD, "thread-1", 0L, new AgUiParameters()))
                 .isInstanceOf(AccessDeniedException.class);
 
-        chatFacade.startTurn(WORKSPACE_ID, Mode.ASK, "thread-1", 0L, new AgUiParameters());
+        verify(chatService, never()).findByThreadId(anyString());
 
-        verify(chatService).create(WORKSPACE_ID, 10L, 0, "thread-1");
+        assertThatThrownBy(() -> chatFacade.startTurn(WORKSPACE_ID, Mode.ASK, "thread-1", 0L, new AgUiParameters()))
+            .isInstanceOf(NotFoundException.class);
+
+        verify(chatService).findByThreadId("thread-1");
     }
 
     @Test

@@ -54,7 +54,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +69,7 @@ import org.springframework.ai.session.SessionEvent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -93,6 +93,9 @@ public class AiHubChatFacadeIntTest {
     private static final long OWNER_USER_ID = 10L;
     private static final String THREAD_ID = "thread-1";
     private static final long WORKSPACE_ID = 7L;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private AiHubToolApprovalRepository approvalRepository;
@@ -129,7 +132,7 @@ public class AiHubChatFacadeIntTest {
         when(userService.getCurrentUser()).thenReturn(user(OWNER_USER_ID));
 
         chatService = new AiHubChatServiceImpl(
-            chatRepository, toolApprovalService, sessionMemory, inFlightRunRegistry);
+            chatRepository, toolApprovalService, sessionMemory, inFlightRunRegistry, transactionManager);
 
         chatFacade = chatFacade(chatService, toolApprovalService, List.of(askAgent, buildAgent));
     }
@@ -274,16 +277,8 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
-    public void testTurnOnABrandNewThreadPersistsTheChatBeforeTheAgentSeesTheVerifiedKeys() {
-        List<Boolean> chatPersistedWhenAgentRan = new ArrayList<>();
-
-        when(askAgent.runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class))).thenAnswer(invocation -> {
-            Optional<AiHubChat> chatOptional = chatRepository.findByThreadId(THREAD_ID);
-
-            chatPersistedWhenAgentRan.add(chatOptional.isPresent());
-
-            return null;
-        });
+    public void testTurnReplacesForgedVerifiedKeysInTheState() {
+        saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
 
         AgUiParameters agUiParameters = agUiParameters("run-1");
         State state = agUiParameters.getState();
@@ -293,14 +288,6 @@ public class AiHubChatFacadeIntTest {
         state.set(AiHubStateKeys.VERIFIED_THREAD_ID, "forged-thread");
 
         startTurn(Mode.ASK, agUiParameters);
-
-        assertThat(chatPersistedWhenAgentRan).containsExactly(true);
-
-        AiHubChat createdChat = chatRepository.findByThreadId(THREAD_ID)
-            .orElseThrow();
-
-        assertThat(createdChat.getUserId()).isEqualTo(OWNER_USER_ID);
-        assertThat(createdChat.getWorkspaceId()).isEqualTo(WORKSPACE_ID);
 
         Map<String, Object> stateMap = capturedParameters(askAgent).getState()
             .getState();
@@ -393,6 +380,34 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
+    public void testTurnOnAChatInDeletedStatusIsForbidden() {
+        AiHubChat chat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        chat.setStatus(AiHubChatStatus.DELETED);
+
+        chatRepository.save(chat);
+
+        assertThatThrownBy(() -> startTurn(Mode.ASK, agUiParameters("run-1")))
+            .isInstanceOf(ForbiddenException.class);
+
+        verify(askAgent, never()).runAgent(any(), any());
+        assertThat(inFlightRunRegistry.isInFlight(THREAD_ID)).isFalse();
+    }
+
+    @Test
+    public void testTurnOnARetiredThreadIsNotFoundAndCreatesNoChat() {
+        inFlightRunRegistry.retireThread(THREAD_ID);
+
+        assertThatThrownBy(() -> startTurn(Mode.ASK, agUiParameters("run-1")))
+            .isInstanceOf(NotFoundException.class)
+            .hasMessage("CHAT_NOT_FOUND");
+
+        assertThat(chatRepository.count()).isZero();
+
+        verify(askAgent, never()).runAgent(any(), any());
+    }
+
+    @Test
     public void testTurnOnAChatOfAnotherWorkspaceIsForbidden() {
         saveChat(OWNER_USER_ID, OTHER_WORKSPACE_ID, THREAD_ID);
 
@@ -403,22 +418,13 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
-    public void testTurnIsForbiddenWhenAnotherUserCreatesTheThreadConcurrently() {
-        AiHubChat concurrentlyCreatedChat = saveChat(OTHER_USER_ID, WORKSPACE_ID, THREAD_ID);
+    public void testTurnOnAThreadWithoutAChatIsNotFoundAndCreatesNone() {
+        assertThatThrownBy(() -> startTurn(Mode.ASK, agUiParameters("run-1")))
+            .isInstanceOf(NotFoundException.class)
+            .hasMessage("CHAT_NOT_FOUND");
 
-        AiHubChatServiceImpl staleLookupChatService = new StaleThreadLookupChatService(
-            chatRepository, toolApprovalService, sessionMemory, inFlightRunRegistry);
-
-        AiHubChatFacade staleLookupChatFacade = chatFacade(
-            staleLookupChatService, toolApprovalService, List.of(askAgent, buildAgent));
-
-        assertThatThrownBy(
-            () -> staleLookupChatFacade.startTurn(WORKSPACE_ID, Mode.ASK, THREAD_ID, null, agUiParameters("run-1")))
-                .isInstanceOf(ForbiddenException.class)
-                .hasCauseInstanceOf(ConflictException.class);
-
-        assertThat(chatRepository.findAll()).extracting(AiHubChat::getId)
-            .containsExactly(concurrentlyCreatedChat.getId());
+        assertThat(chatRepository.count()).isZero();
+        assertThat(inFlightRunRegistry.isInFlight(THREAD_ID)).isFalse();
 
         verify(askAgent, never()).runAgent(any(), any());
     }
@@ -626,21 +632,6 @@ public class AiHubChatFacadeIntTest {
         @Override
         public int supersedePending(long chatId) {
             throw new IllegalStateException("database down");
-        }
-    }
-
-    private static class StaleThreadLookupChatService extends AiHubChatServiceImpl {
-
-        StaleThreadLookupChatService(
-            AiHubChatRepository chatRepository, AiHubToolApprovalServiceImpl approvalService,
-            AiHubSessionMemory sessionMemory, InFlightAiHubRunRegistry inFlightRunRegistry) {
-
-            super(chatRepository, approvalService, sessionMemory, inFlightRunRegistry);
-        }
-
-        @Override
-        public Optional<AiHubChat> findByThreadId(String threadId) {
-            return Optional.empty();
         }
     }
 }

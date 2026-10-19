@@ -59,6 +59,7 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
@@ -272,6 +273,7 @@ public class AiHubConfigurationContextIntTest {
             .withBean(JsonMapper.class, () -> JsonMapper.builder()
                 .build())
             .withBean(WorkspaceAccessChecker.class, () -> mock(WorkspaceAccessChecker.class))
-            .withBean(UserService.class, () -> mock(UserService.class));
+            .withBean(UserService.class, () -> mock(UserService.class))
+            .withBean("workerExecutor", Executor.class, () -> Runnable::run);
     }
 }

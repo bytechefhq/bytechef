@@ -42,6 +42,8 @@ public interface AiHubChatService {
 
     Optional<AiHubChat> findByThreadId(String threadId);
 
+    Optional<AiHubChat> findNotDeletedByThreadId(String threadId);
+
     Optional<AiHubChat> findByThreadIdAndUserId(String threadId, long userId);
 
     String getThreadId(long chatId);
