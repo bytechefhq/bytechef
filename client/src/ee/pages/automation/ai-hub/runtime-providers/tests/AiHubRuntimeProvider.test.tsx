@@ -21,9 +21,12 @@ import {
     TURN_IN_FLIGHT_MESSAGE,
     buildAiHubSubscriber,
     buildStateToSend,
+    getForbiddenTurnRunErrorCode,
+    getLastUserMessageText,
     getOptimisticTurnMarker,
     hasLivePropertyOptionPicker,
     invalidateAiHubWorkflowQueries,
+    isForbiddenTurnError,
     isTurnInFlightError,
     projectMessagesWithToolCalls,
     removeOptimisticTurnMessages,
@@ -31,7 +34,13 @@ import {
 } from '../AiHubRuntimeProvider';
 
 import type {AgentSubscriber} from '@ag-ui/client';
-import type {RunFinishedEvent, ToolCallEndEvent, ToolCallResultEvent, ToolCallStartEvent} from '@ag-ui/core';
+import type {
+    RunFinishedEvent,
+    RunStartedEvent,
+    ToolCallEndEvent,
+    ToolCallResultEvent,
+    ToolCallStartEvent,
+} from '@ag-ui/core';
 
 type SubscriberParamsBaseType = Parameters<NonNullable<AgentSubscriber['onRunFinalized']>>[0];
 
@@ -94,6 +103,17 @@ const makeRunFinishedParams = (): {
     pendingToolCallIds: [],
 });
 
+const makeRunStartedParams = (): {event: RunStartedEvent} & SubscriberParamsBaseType => ({
+    ...baseSubscriberParams,
+    event: {
+        rawEvent: undefined,
+        runId: 'run-1',
+        threadId: 'thread-1',
+        timestamp: undefined,
+        type: EventType.RUN_STARTED,
+    },
+});
+
 type RunErrorParamsType = Parameters<NonNullable<AgentSubscriber['onRunErrorEvent']>>[0];
 
 const makeRunErrorParams = (message: string) => ({event: {message}}) as RunErrorParamsType;
@@ -136,6 +156,65 @@ describe('isTurnInFlightError', () => {
         expect(isTurnInFlightError({message: 'HTTP 409: {not json'})).toBe(false);
         expect(isTurnInFlightError(null)).toBe(false);
         expect(isTurnInFlightError(undefined)).toBe(false);
+    });
+});
+
+describe('getForbiddenTurnRunErrorCode', () => {
+    it('maps the workspace role refusal from the parsed payload', () => {
+        expect(
+            getForbiddenTurnRunErrorCode({
+                payload: {error: 'Workspace is not accessible to the current user'},
+                status: 403,
+            })
+        ).toBe('WORKSPACE_ACCESS_DENIED');
+    });
+
+    it('maps the chat refusal from the message when there is no payload', () => {
+        expect(
+            getForbiddenTurnRunErrorCode({
+                message: 'HTTP 403: {"error":"AiHubChat is not accessible to the current user"}',
+            })
+        ).toBe('CHAT_ACCESS_DENIED');
+    });
+
+    it('falls back to the neutral code for any other refusal', () => {
+        expect(getForbiddenTurnRunErrorCode({payload: {error: 'Access denied'}, status: 403})).toBe('ACCESS_DENIED');
+        expect(getForbiddenTurnRunErrorCode({message: 'HTTP 403: ', status: 403})).toBe('ACCESS_DENIED');
+    });
+});
+
+describe('isForbiddenTurnError', () => {
+    it('recognises the HttpAgent rejection of a 403 by its status', () => {
+        expect(isForbiddenTurnError({message: 'HTTP 403: {}', status: 403})).toBe(true);
+    });
+
+    it('recognises a 403 from its message when the status is missing', () => {
+        expect(
+            isForbiddenTurnError({message: 'HTTP 403: {"error":"Workspace is not accessible to the current user"}'})
+        ).toBe(true);
+    });
+
+    it('does not match other failures', () => {
+        expect(isForbiddenTurnError({message: 'HTTP 409: {"error":"TURN_IN_FLIGHT"}', status: 409})).toBe(false);
+        expect(isForbiddenTurnError({message: 'HTTP 4031 is not a status'})).toBe(false);
+        expect(isForbiddenTurnError(null)).toBe(false);
+    });
+});
+
+describe('getLastUserMessageText', () => {
+    it('returns the text of the latest user message, skipping later assistant rows', () => {
+        expect(
+            getLastUserMessageText([
+                {content: 'First', role: 'user'},
+                {content: 'Reply', role: 'assistant'},
+                {content: [{text: 'Delete the Demo project', type: 'text'}], role: 'user'},
+                {content: 'Approve it?', role: 'assistant'},
+            ])
+        ).toBe('Delete the Demo project');
+    });
+
+    it('returns an empty string for a transcript without a user message', () => {
+        expect(getLastUserMessageText([{content: 'Hello', role: 'assistant'}])).toBe('');
     });
 });
 
@@ -694,6 +773,27 @@ describe('buildAiHubSubscriber', () => {
 
             expect(addMessage).not.toHaveBeenCalled();
             expect(aiChatToolCallStore.getState().toolCalls['call-late']).toBeUndefined();
+        });
+    });
+
+    describe('onRunStartedEvent', () => {
+        it('tells the turn the server accepted it', () => {
+            const onRunStarted = vi.fn();
+
+            createSubscriber({onRunStarted}).onRunStartedEvent!(makeRunStartedParams());
+
+            expect(onRunStarted).toHaveBeenCalledOnce();
+        });
+
+        it('stays quiet for a turn whose chat is no longer shown', () => {
+            const onRunStarted = vi.fn();
+            const subscriber = createSubscriber({onRunStarted});
+
+            aiHubStore.setState({chatId: 'thread-2'});
+
+            subscriber.onRunStartedEvent!(makeRunStartedParams());
+
+            expect(onRunStarted).not.toHaveBeenCalled();
         });
     });
 
