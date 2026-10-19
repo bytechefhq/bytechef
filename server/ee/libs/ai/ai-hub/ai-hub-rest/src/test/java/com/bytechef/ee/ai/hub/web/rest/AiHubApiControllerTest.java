@@ -34,6 +34,7 @@ import com.agui.core.tool.Tool;
 import com.agui.json.ObjectMapperFactory;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
+import com.bytechef.ai.agent.security.AgentAccessRestriction;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
@@ -48,17 +49,22 @@ import com.bytechef.platform.user.service.UserService;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
@@ -90,6 +96,11 @@ class AiHubApiControllerTest {
 
     private AiHubApiController controller;
 
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
@@ -116,7 +127,8 @@ class AiHubApiControllerTest {
         controller = new AiHubApiController(
             new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()), inFlightRunRegistry,
             List.of(askAgent, buildAgent), chatService,
-            accessPolicy, userService, permissionServiceProvider, toolApprovalService);
+            accessPolicy, userService, permissionServiceProvider,
+            agentAccessRestrictions(), toolApprovalService);
     }
 
     @Test
@@ -357,7 +369,8 @@ class AiHubApiControllerTest {
         AiHubApiController askOnlyController = new AiHubApiController(
             new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()), inFlightRunRegistry, List.of(askAgent),
             chatService,
-            accessPolicy, userService, permissionServiceProvider, toolApprovalService);
+            accessPolicy, userService, permissionServiceProvider,
+            agentAccessRestrictions(), toolApprovalService);
 
         stubExistingChat(chat(OWNER_USER_ID, WORKSPACE_ID));
 
@@ -453,6 +466,43 @@ class AiHubApiControllerTest {
     }
 
     @Test
+    void testTurnFromARestrictedUserIs403JsonBeforeAnyLookup() throws Exception {
+        authenticateRestrictedUser();
+
+        mockMvc().perform(
+            post("/internal/ai/chat/ai_hub")
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(chatRequestBody("{\"mode\":\"BUILD\",\"workspaceId\":" + WORKSPACE_ID + "}")))
+            .andExpect(status().isForbidden())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.error").value("Access denied"));
+
+        verify(userService, never()).getCurrentUser();
+        verify(chatService, never()).findByThreadId(any());
+        verify(chatService, never()).create(anyLong(), anyLong(), anyInt(), any());
+        verify(buildAgent, never()).runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class));
+        assertThat(inFlightRunRegistry.isInFlight(THREAD_ID)).isFalse();
+    }
+
+    @Test
+    void testAttachFromARestrictedUserIs403JsonBeforeAnyLookup() throws Exception {
+        authenticateRestrictedUser();
+
+        inFlightRunRegistry.tryStart(THREAD_ID, "run-1");
+
+        mockMvc().perform(
+            get("/internal/ai/chat/ai_hub/" + THREAD_ID + "/attach")
+                .accept(MediaType.TEXT_EVENT_STREAM))
+            .andExpect(status().isForbidden())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.error").value("Access denied"));
+
+        verify(userService, never()).getCurrentUser();
+        verify(chatService, never()).findByThreadIdViewable(any(), anyLong());
+    }
+
+    @Test
     void testUnexpectedFailureOverHttpUnderEventStreamAcceptIs500Json() throws Exception {
         when(chatService.findByThreadId(THREAD_ID)).thenThrow(new IllegalStateException("database down"));
 
@@ -516,6 +566,15 @@ class AiHubApiControllerTest {
         assertStatus(() -> controller.attach(THREAD_ID), HttpStatus.NOT_FOUND);
     }
 
+    private static void authenticateRestrictedUser() {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            mock(RestrictedAuthentication.class));
+
+        SecurityContextHolder.setContext(securityContext);
+    }
+
     private MockMvc mockMvc() {
         JsonMapper jsonMapper = JsonMapper.builder()
             .addModule(ObjectMapperFactory.createModule())
@@ -536,6 +595,15 @@ class AiHubApiControllerTest {
             .thenReturn(Optional.of(chat));
         lenient().when(accessPolicy.canParticipate(chat, OWNER_USER_ID))
             .thenReturn(true);
+    }
+
+    private static ObjectProvider<AgentAccessRestriction> agentAccessRestrictions() {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+        AgentAccessRestriction agentAccessRestriction = RestrictedAuthentication.class::isInstance;
+
+        beanFactory.addBean("agentAccessRestriction", agentAccessRestriction);
+
+        return beanFactory.getBeanProvider(AgentAccessRestriction.class);
     }
 
     @SuppressWarnings("unchecked")
@@ -591,5 +659,8 @@ class AiHubApiControllerTest {
         }
 
         throw new AssertionError("Expected a ResponseStatusException, but none was thrown");
+    }
+
+    interface RestrictedAuthentication extends Authentication {
     }
 }
