@@ -10,6 +10,7 @@ package com.bytechef.ee.ai.hub.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,12 +22,20 @@ import com.agui.core.message.BaseMessage;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.tenant.TenantContext;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -41,6 +50,14 @@ class AiHubContinuationStarterTest {
     private static final long WORKSPACE_ID = 7L;
     private static final String THREAD_ID = "thread-1";
 
+    private final AiHubChatService chatService = mock(AiHubChatService.class);
+
+    @AfterEach
+    void resetContexts() {
+        TenantContext.resetCurrentTenantId();
+        SecurityContextHolder.clearContext();
+    }
+
     @Test
     void testStartContinuationRunsTheModesAgentWithTheVerifiedKeys() {
         InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
@@ -49,7 +66,7 @@ class AiHubContinuationStarterTest {
 
         AiHubContinuationStarter continuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(registry, new JsonMapper()), registry,
-            new AiHubAgents(List.of(askAgent, buildAgent)));
+            new AiHubAgents(List.of(askAgent, buildAgent)), chatService);
 
         Optional<String> runId = continuationStarter.startContinuation(
             approval("BUILD"), chat(), WORKSPACE_ID, "[tool-approval #5] approved");
@@ -81,19 +98,84 @@ class AiHubContinuationStarterTest {
     }
 
     @Test
-    void testStartContinuationReturnsEmptyWhileATurnIsInFlight() {
+    void testStartContinuationWhileATurnIsInFlightRunsItOnceThatTurnEnds() {
         InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
         AiHubSpringAIAgent askAgent = agent(Mode.ASK);
 
-        registry.tryStart(THREAD_ID, "run-running");
+        InFlightAiHubRunRegistry.InFlightRun runningTurn = TenantContext.callWithTenantId(
+            "tenant-a", () -> registry.tryStart(THREAD_ID, "run-running")
+                .orElseThrow());
+
+        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(chat()));
 
         AiHubContinuationStarter continuationStarter = new AiHubContinuationStarter(
-            new AiHubChatStreamer(registry, new JsonMapper()), registry, new AiHubAgents(List.of(askAgent)));
+            new AiHubChatStreamer(registry, new JsonMapper()), registry, new AiHubAgents(List.of(askAgent)),
+            chatService);
+
+        TenantContext.setCurrentTenantId("tenant-a");
+
+        authenticate("requester@localhost.com");
+
+        assertThat(continuationStarter.startContinuation(approval("ASK"), chat(), WORKSPACE_ID, "[tool-approval #5]"))
+            .isEmpty();
+
+        verify(askAgent, never()).runAgent(any(), any());
+
+        TenantContext.resetCurrentTenantId();
+        SecurityContextHolder.clearContext();
+
+        AtomicReference<String> tenantIdAtStart = new AtomicReference<>();
+        AtomicReference<Authentication> authenticationAtStart = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            tenantIdAtStart.set(TenantContext.getCurrentTenantId());
+
+            SecurityContext securityContext = SecurityContextHolder.getContext();
+
+            authenticationAtStart.set(securityContext.getAuthentication());
+
+            return null;
+        }).when(askAgent)
+            .runAgent(any(), any());
+
+        runningTurn.complete();
+
+        ArgumentCaptor<RunAgentParameters> parametersCaptor = ArgumentCaptor.forClass(RunAgentParameters.class);
+
+        verify(askAgent).runAgent(parametersCaptor.capture(), any(AgentSubscriber.class));
+
+        List<BaseMessage> messages = parametersCaptor.getValue()
+            .getMessages();
+
+        assertThat(messages.getFirst()
+            .getContent()).isEqualTo("[tool-approval #5]");
+        assertThat(TenantContext.callWithTenantId("tenant-a", () -> registry.isInFlight(THREAD_ID))).isTrue();
+        assertThat(tenantIdAtStart.get()).isEqualTo("tenant-a");
+        assertThat(authenticationAtStart.get()
+            .getName()).isEqualTo("requester@localhost.com");
+    }
+
+    @Test
+    void testDeferredContinuationIsDroppedWhenTheChatWasDeleted() {
+        InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
+        AiHubSpringAIAgent askAgent = agent(Mode.ASK);
+
+        InFlightAiHubRunRegistry.InFlightRun runningTurn = registry.tryStart(THREAD_ID, "run-running")
+            .orElseThrow();
+
+        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.empty());
+
+        AiHubContinuationStarter continuationStarter = new AiHubContinuationStarter(
+            new AiHubChatStreamer(registry, new JsonMapper()), registry, new AiHubAgents(List.of(askAgent)),
+            chatService);
 
         assertThat(continuationStarter.startContinuation(approval("ASK"), chat(), WORKSPACE_ID, "message"))
             .isEmpty();
 
+        runningTurn.complete();
+
         verify(askAgent, never()).runAgent(any(), any());
+        assertThat(registry.isInFlight(THREAD_ID)).isFalse();
     }
 
     @Test
@@ -102,7 +184,7 @@ class AiHubContinuationStarterTest {
 
         AiHubContinuationStarter continuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(registry, new JsonMapper()), registry,
-            new AiHubAgents(List.of(agent(Mode.ASK))));
+            new AiHubAgents(List.of(agent(Mode.ASK))), chatService);
 
         assertThatThrownBy(
             () -> continuationStarter.startContinuation(approval("BUILD"), chat(), WORKSPACE_ID, "message"))
@@ -110,12 +192,21 @@ class AiHubContinuationStarterTest {
         assertThat(registry.isInFlight(THREAD_ID)).isFalse();
     }
 
+    private static void authenticate(String login) {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(new UsernamePasswordAuthenticationToken(login, "n/a", List.of()));
+
+        SecurityContextHolder.setContext(securityContext);
+    }
+
     @Test
     void testHoldThreadKeepsNewTurnsOffTheThreadUntilReleased() {
         InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
 
         AiHubContinuationStarter continuationStarter = new AiHubContinuationStarter(
-            new AiHubChatStreamer(registry, new JsonMapper()), registry, new AiHubAgents(List.of(agent(Mode.ASK))));
+            new AiHubChatStreamer(registry, new JsonMapper()), registry,
+            new AiHubAgents(List.of(agent(Mode.ASK))), chatService);
 
         Runnable release = continuationStarter.holdThread(THREAD_ID)
             .orElseThrow();
