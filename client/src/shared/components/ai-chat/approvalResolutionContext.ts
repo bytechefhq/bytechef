@@ -21,7 +21,7 @@ export interface ApprovalResolutionContextI {
         approvalId: number,
         approved: boolean,
         comment?: string
-    ) => Promise<{executionError?: string | null; status: string}>;
+    ) => Promise<{executionError?: string | null; resolutionNote?: string | null; status: string}>;
 }
 
 export const ApprovalResolutionContext = createContext<ApprovalResolutionContextI | null>(null);

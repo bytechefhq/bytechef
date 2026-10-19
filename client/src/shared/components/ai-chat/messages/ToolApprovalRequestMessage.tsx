@@ -16,6 +16,7 @@ export interface ToolApprovalRequestDataI {
 
 type ToolApprovalRequestMessageDataType = ToolApprovalRequestDataI & {
     executionError?: string;
+    resolutionNote?: string;
     resolvedBy?: string;
     resolvedStatus?: string;
 };
@@ -80,7 +81,7 @@ const ToolApprovalRequestMessage = ({data}: DataMessagePartProps<ToolApprovalReq
 
     const {approvalId, arguments: toolArguments, toolName} = data;
 
-    const statusMessage = resolvedStatusMessage(data.resolvedStatus, data.executionError);
+    const statusMessage = data.resolutionNote ?? resolvedStatusMessage(data.resolvedStatus, data.executionError);
 
     const resolve = async (approved: boolean) => {
         setSubmitting(true);
