@@ -391,6 +391,9 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
     public static class Builder extends SpringAIAgent.Builder {
 
+        private static final String TOOL_OBJECTS_UNSUPPORTED_MESSAGE =
+            "AI Hub tools must be ToolCallbacks so they pass the approval gate; use toolCallbacks(...)";
+
         private @Nullable AiHubChatClientResolver aiHubChatClientResolver;
         private @Nullable SecurityContextRehydrator securityContextRehydrator;
         private @Nullable AiHubApprovalGate aiHubApprovalGate;
@@ -448,16 +451,12 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
         @Override
         public Builder tools(List<Object> tools) {
-            super.tools(tools);
-
-            return this;
+            throw new UnsupportedOperationException(TOOL_OBJECTS_UNSUPPORTED_MESSAGE);
         }
 
         @Override
         public Builder tool(Object tool) {
-            super.tool(tool);
-
-            return this;
+            throw new UnsupportedOperationException(TOOL_OBJECTS_UNSUPPORTED_MESSAGE);
         }
 
         @Override
