@@ -49,9 +49,12 @@ import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.compaction.CompactionPlan;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @version ee
@@ -65,6 +68,10 @@ public class AiHubChatServiceImpl implements AiHubChatService {
 
     private static final Logger log = LoggerFactory.getLogger(AiHubChatServiceImpl.class);
 
+    private static final String CHAT_DELETED_MESSAGE = "AiHubChat was deleted and can no longer change";
+
+    private static final int DELETED_STATUS_ORDINAL = AiHubChatStatus.DELETED.ordinal();
+
     private static final int LIST_LIMIT = 100;
 
     private static final int MESSAGE_LIMIT = 500;
@@ -76,12 +83,15 @@ public class AiHubChatServiceImpl implements AiHubChatService {
     private final Clock clock;
     private final AiHubSessionMemory sessionMemory;
     private final InFlightAiHubRunRegistry inFlightRunRegistry;
+    private final TransactionTemplate requiresNewTransactionTemplate;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AiHubChatServiceImpl(
         AiHubChatRepository chatRepository, AiHubToolApprovalService approvalService,
-        AiHubSessionMemory sessionMemory, InFlightAiHubRunRegistry inFlightRunRegistry) {
+        AiHubSessionMemory sessionMemory, InFlightAiHubRunRegistry inFlightRunRegistry,
+        PlatformTransactionManager transactionManager) {
 
+        this.requiresNewTransactionTemplate = requiresNewTransactionTemplate(transactionManager);
         this.chatRepository = chatRepository;
         this.approvalService = approvalService;
         this.clock = Clock.systemUTC();
@@ -138,6 +148,10 @@ public class AiHubChatServiceImpl implements AiHubChatService {
     @Override
     @Transactional(readOnly = true)
     public List<AiHubChat> list(long workspaceId, long userId, int environment, AiHubChatStatus status) {
+        if (status == AiHubChatStatus.DELETED) {
+            return List.of();
+        }
+
         return chatRepository.findByWorkspaceIdAndUserIdAndEnvironmentAndStatusOrderByUpdatedAtDesc(
             workspaceId, userId, environment, status.ordinal(), LIST_LIMIT);
     }
@@ -289,24 +303,45 @@ public class AiHubChatServiceImpl implements AiHubChatService {
 
     @Override
     public AiHubChat patch(long chatId, long workspaceId, AiHubChatPatch chatPatch) {
+        AiHubChatStatus status = chatPatch.status();
+
+        if (status == AiHubChatStatus.DELETED) {
+            throw new IllegalArgumentException("A chat is deleted with deleteAiHubChat, not by setting its status");
+        }
+
         AiHubChat chat = load(chatId, workspaceId);
 
-        if (chatPatch.title() != null) {
-            chat.setTitle(chatPatch.title());
+        LocalDateTime updatedAt = LocalDateTime.now(clock);
+
+        String title = chatPatch.title();
+
+        if (title != null) {
+            chat.setTitle(title);
             chat.setAutoTitled(false);
+
+            requireUpdated(
+                chatRepository.updateTitleUnlessDeleted(chatId, chat.getTitle(), DELETED_STATUS_ORDINAL, updatedAt));
         }
 
-        if (chatPatch.lastPreview() != null) {
-            chat.setLastPreview(chatPatch.lastPreview());
+        String lastPreview = chatPatch.lastPreview();
+
+        if (lastPreview != null) {
+            chat.setLastPreview(lastPreview);
+
+            requireUpdated(
+                chatRepository.updateLastPreviewUnlessDeleted(
+                    chatId, chat.getLastPreview(), DELETED_STATUS_ORDINAL, updatedAt));
         }
 
-        if (chatPatch.status() != null) {
-            chat.setStatus(chatPatch.status());
+        if (status != null) {
+            chat.setStatus(status);
+
+            requireUpdated(
+                chatRepository.updateStatusUnlessDeleted(chatId, status.ordinal(), DELETED_STATUS_ORDINAL, updatedAt));
         }
 
-        chat.setUpdatedAt(LocalDateTime.now(clock));
-
-        return chatRepository.save(chat);
+        return chatRepository.findById(chatId)
+            .orElseThrow(() -> new NotFoundException("AiHubChat not found"));
     }
 
     @Override
@@ -374,8 +409,7 @@ public class AiHubChatServiceImpl implements AiHubChatService {
             chat, activeEvents.subList(0, cutoffEventIndex), activeEvents.get(messageEventIndex)
                 .getTimestamp());
 
-        chat.setUpdatedAt(LocalDateTime.now(clock));
-        chatRepository.save(chat);
+        chatRepository.updateUpdatedAtUnlessDeleted(chatId, DELETED_STATUS_ORDINAL, LocalDateTime.now(clock));
 
         return OptionalInt.of(activeEvents.size() - cutoffEventIndex);
     }
@@ -497,21 +531,48 @@ public class AiHubChatServiceImpl implements AiHubChatService {
         @AuditData(key = "workspaceId", value = "#workspaceId")
     })
     public void delete(long chatId, long workspaceId) {
-        AiHubChat chat = load(chatId, workspaceId);
+        AiHubChat chat = load(chatId, workspaceId, true);
+
+        String threadId = chat.getThreadId();
+
+        scheduleCompletionCleanup(threadId);
+
+        inFlightRunRegistry.retireThread(threadId);
 
         chatRepository.delete(chat);
-
-        scheduleChatMemoryDeleteAfterCommit(chat.getThreadId());
     }
 
-    private void scheduleChatMemoryDeleteAfterCommit(String threadId) {
+    private void scheduleCompletionCleanup(String threadId) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 
             @Override
             public void afterCommit() {
-                deleteSessionMessages(threadId);
+                runInNewTransaction(() -> deleteSessionMessages(threadId), "purge the session of thread " + threadId);
+            }
+
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    inFlightRunRegistry.reinstateThread(threadId);
+                }
             }
         });
+    }
+
+    private static TransactionTemplate requiresNewTransactionTemplate(PlatformTransactionManager transactionManager) {
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        return transactionTemplate;
+    }
+
+    private void runInNewTransaction(Runnable cleanup, String description) {
+        try {
+            requiresNewTransactionTemplate.executeWithoutResult(transactionStatus -> cleanup.run());
+        } catch (RuntimeException exception) {
+            log.warn("Failed to {} after the chat delete committed", description, exception);
+        }
     }
 
     private void deleteSessionMessages(String threadId) {
@@ -533,8 +594,20 @@ public class AiHubChatServiceImpl implements AiHubChatService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<AiHubChat> findNotDeletedByThreadId(String threadId) {
+        if (inFlightRunRegistry.isRetired(threadId)) {
+            return Optional.empty();
+        }
+
+        return chatRepository.findByThreadId(threadId)
+            .filter(chat -> !isDeleted(chat));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<AiHubChat> findByThreadIdAndUserId(String threadId, long userId) {
-        return chatRepository.findByThreadIdAndUserId(threadId, userId);
+        return chatRepository.findByThreadIdAndUserId(threadId, userId)
+            .filter(chat -> !isDeleted(chat));
     }
 
     @Override
@@ -543,12 +616,27 @@ public class AiHubChatServiceImpl implements AiHubChatService {
         return load(chatId, workspaceId);
     }
 
+    private static boolean isDeleted(AiHubChat chat) {
+        return chat.getStatus() == AiHubChatStatus.DELETED;
+    }
+
     private static boolean workspaceOwnsChat(long workspaceId, AiHubChat chat) {
         return Objects.equals(chat.getWorkspaceId(), workspaceId);
     }
 
+    private static void requireUpdated(int updatedRowCount) {
+        if (updatedRowCount == 0) {
+            throw new ConflictException(CHAT_DELETED_MESSAGE);
+        }
+    }
+
     private AiHubChat load(long chatId, long workspaceId) {
+        return load(chatId, workspaceId, false);
+    }
+
+    private AiHubChat load(long chatId, long workspaceId, boolean includeDeleted) {
         AiHubChat chat = chatRepository.findById(chatId)
+            .filter(foundChat -> includeDeleted || !isDeleted(foundChat))
             .orElseThrow(() -> new NotFoundException("AiHubChat not found"));
 
         if (!workspaceOwnsChat(workspaceId, chat)) {
