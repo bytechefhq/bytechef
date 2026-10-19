@@ -38,6 +38,7 @@ import com.bytechef.automation.configuration.tool.config.ProjectAgentToolCallbac
 import com.bytechef.automation.connection.tool.InteractivePickerToolCallbacksImpl;
 import com.bytechef.automation.connection.tool.config.InteractivePickerAgentToolCallbackContributorConfiguration;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.approval.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalService;
@@ -181,7 +182,7 @@ public final class AiHubAgentFixtures {
 
         return configuration.aiHubAskSpringAIAgent(
             sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), workspaceResources,
-            securityContextRehydrator, approvalGate, overrideChatClientResolverProvider);
+            securityContextRehydrator, approvalGate, inFlightRunRegistryProvider(), overrideChatClientResolverProvider);
     }
 
     private AiHubSpringAIAgent buildAgent(
@@ -192,7 +193,16 @@ public final class AiHubAgentFixtures {
         return configuration.aiHubBuildSpringAIAgent(
             sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), agentToolCatalog,
             workspaceResources, workspaceScopedToolCallbackFactory, artifactRecorder, securityContextRehydrator,
-            approvalGate, overrideChatClientResolverProvider);
+            approvalGate, inFlightRunRegistryProvider(), overrideChatClientResolverProvider);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<InFlightAiHubRunRegistry> inFlightRunRegistryProvider() {
+        ObjectProvider<InFlightAiHubRunRegistry> provider = mock(ObjectProvider.class);
+
+        when(provider.getIfAvailable()).thenReturn(new InFlightAiHubRunRegistry());
+
+        return provider;
     }
 
     public List<AgentToolCallbackContributor> agentToolCallbackContributors() {

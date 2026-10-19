@@ -18,6 +18,8 @@ import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.component.ai.agent.chat.memory.builtin.util.BuiltInSessionRepositoryFactory;
 import com.bytechef.component.ai.agent.chat.memory.builtin.util.BuiltInSessionRepositoryFactory.BuiltInSessionStore;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.RunStopAdvisor;
 import com.bytechef.ee.ai.hub.approval.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.approval.AiHubPinnedToolCallbacks;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
@@ -74,6 +76,7 @@ public class AiHubConfiguration {
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         AiHubWorkspaceResources workspaceResources, SecurityContextRehydrator securityContextRehydrator,
         AiHubApprovalGate approvalGate,
+        ObjectProvider<InFlightAiHubRunRegistry> inFlightRunRegistryProvider,
         ObjectProvider<AiHubSpringAIAgent.OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
@@ -84,7 +87,7 @@ public class AiHubConfiguration {
 
         return buildAgent(
             AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, toolCallbacks, aiHubSessionMemory, chatModel,
-            securityContextRehydrator, approvalGate, overrideChatClientResolverProvider);
+            securityContextRehydrator, approvalGate, inFlightRunRegistryProvider, overrideChatClientResolverProvider);
     }
 
     @Bean
@@ -94,7 +97,7 @@ public class AiHubConfiguration {
         AgentToolCatalog agentToolCatalog, AiHubWorkspaceResources workspaceResources,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory,
         AiHubChatArtifactRecorder aiHubChatArtifactRecorder, SecurityContextRehydrator securityContextRehydrator,
-        AiHubApprovalGate approvalGate,
+        AiHubApprovalGate approvalGate, ObjectProvider<InFlightAiHubRunRegistry> inFlightRunRegistryProvider,
         ObjectProvider<AiHubSpringAIAgent.OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
@@ -112,7 +115,8 @@ public class AiHubConfiguration {
 
         return buildAgent(
             AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, toolCallbacks, aiHubSessionMemory,
-            chatModel, securityContextRehydrator, approvalGate, overrideChatClientResolverProvider);
+            chatModel, securityContextRehydrator, approvalGate, inFlightRunRegistryProvider,
+            overrideChatClientResolverProvider);
     }
 
     @Bean
@@ -168,6 +172,7 @@ public class AiHubConfiguration {
         AiHubAgentType agentType, Mode mode, Resource systemPromptResource, List<ToolCallback> toolCallbacks,
         AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
+        ObjectProvider<InFlightAiHubRunRegistry> inFlightRunRegistryProvider,
         ObjectProvider<AiHubSpringAIAgent.OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
@@ -181,6 +186,9 @@ public class AiHubConfiguration {
             .securityContextRehydrator(securityContextRehydrator)
             .approvalGate(approvalGate);
 
+        inFlightRunRegistryProvider
+            .ifAvailable(inFlightRunRegistry -> builder.advisor(new RunStopAdvisor(inFlightRunRegistry)));
+        builder.advisor(aiHubSessionMemory.createResentUserMessageAdvisor());
         builder.advisor(aiHubSessionMemory.createSessionMemoryAdvisor());
         builder.advisor(aiHubSessionMemory.createTurnEndingToolResultAdvisor());
 
