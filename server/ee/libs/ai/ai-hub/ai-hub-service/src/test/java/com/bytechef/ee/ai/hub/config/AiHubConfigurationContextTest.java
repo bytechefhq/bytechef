@@ -31,6 +31,7 @@ import com.bytechef.ee.ai.hub.approval.AiHubContinuationStarter;
 import com.bytechef.ee.ai.hub.approval.AiHubPinnedToolCallbacks;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalFacade;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalFacadeImpl;
+import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalPolicyImpl;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalRuleFacade;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalRuleFacadeImpl;
@@ -57,6 +58,7 @@ import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.MemoryAdvisor;
@@ -214,7 +216,8 @@ class AiHubConfigurationContextTest {
             .withBean(WorkspaceScopedToolCallbackFactory.class, () -> fixtures.workspaceScopedToolCallbackFactory)
             .withBean(AiHubChatArtifactRecorder.class, () -> fixtures.artifactRecorder)
             .withBean(SecurityContextRehydrator.class, () -> fixtures.securityContextRehydrator)
-            .withBean(AiHubApprovalGate.class, () -> fixtures.approvalGate);
+            .withBean(AiHubApprovalGate.class, () -> fixtures.approvalGate)
+            .withBean(AiHubToolApprovalPolicy.class, () -> fixtures.policy);
     }
 
     private static ApplicationContextRunner fullGraphRunner(AiHubAgentFixtures fixtures) {
@@ -253,7 +256,8 @@ class AiHubConfigurationContextTest {
             .withBean(WorkspaceAccessChecker.class, () -> mock(WorkspaceAccessChecker.class))
             .withInitializer(AiHubConfigurationContextTest::registerWorkspaceAccess)
             .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class))
-            .withBean(UserService.class, () -> mock(UserService.class));
+            .withBean(UserService.class, () -> mock(UserService.class))
+            .withBean("workerExecutor", Executor.class, () -> Runnable::run);
     }
 
     private static void registerWorkspaceAccess(ConfigurableApplicationContext applicationContext) {
