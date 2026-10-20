@@ -19,6 +19,7 @@ package com.bytechef.platform.component.context;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.cache.SharedCacheSupport;
+import com.bytechef.cache.SharedCaches;
 import com.bytechef.cache.config.CacheConfiguration;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
@@ -155,7 +156,8 @@ class InMemoryDataStorageIntTest {
         StaticListableBeanFactory staticListableBeanFactory = new StaticListableBeanFactory();
 
         CacheConfiguration cacheConfiguration = new CacheConfiguration(
-            new StandardEnvironment(), staticListableBeanFactory.getBeanProvider(SharedCacheSupport.class));
+            new StandardEnvironment(), staticListableBeanFactory.getBeanProvider(SharedCacheSupport.class),
+            staticListableBeanFactory.getBeanProvider(SharedCaches.class));
 
         return Stream.of(
             Arguments.of(Named.of("caffeine", cacheConfiguration.cacheManager())),

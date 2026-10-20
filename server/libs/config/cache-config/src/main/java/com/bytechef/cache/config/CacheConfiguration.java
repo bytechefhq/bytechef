@@ -17,8 +17,11 @@
 package com.bytechef.cache.config;
 
 import com.bytechef.cache.SharedCacheSupport;
+import com.bytechef.cache.SharedCaches;
 import com.bytechef.cache.interceptor.TenantKeyGenerator;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,12 +52,15 @@ public class CacheConfiguration implements CachingConfigurer {
 
     private final Environment environment;
     private final ObjectProvider<SharedCacheSupport> sharedCacheSupportProvider;
+    private final ObjectProvider<SharedCaches> sharedCachesProvider;
 
     public CacheConfiguration(
-        Environment environment, ObjectProvider<SharedCacheSupport> sharedCacheSupportProvider) {
+        Environment environment, ObjectProvider<SharedCacheSupport> sharedCacheSupportProvider,
+        ObjectProvider<SharedCaches> sharedCachesProvider) {
 
         this.environment = environment;
         this.sharedCacheSupportProvider = sharedCacheSupportProvider;
+        this.sharedCachesProvider = sharedCachesProvider;
     }
 
     @Bean
@@ -79,11 +85,28 @@ public class CacheConfiguration implements CachingConfigurer {
                 .recordStats()
                 .build());
 
+        sharedCachesProvider.orderedStream()
+            .map(SharedCaches::timeToLives)
+            .forEach(timeToLives -> registerTimeToLives(caffeineCacheManager, timeToLives));
+
         return caffeineCacheManager;
     }
 
     @Override
     public KeyGenerator keyGenerator() {
         return new TenantKeyGenerator();
+    }
+
+    private static void registerTimeToLives(
+        CaffeineCacheManager caffeineCacheManager, Map<String, Duration> timeToLives) {
+
+        for (Map.Entry<String, Duration> entry : timeToLives.entrySet()) {
+            caffeineCacheManager.registerCustomCache(
+                entry.getKey(),
+                Caffeine.newBuilder()
+                    .expireAfterWrite(entry.getValue())
+                    .recordStats()
+                    .build());
+        }
     }
 }
