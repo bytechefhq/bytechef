@@ -23,7 +23,7 @@ import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.platform.ai.skill.tool.SkillsTools;
+import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.ai.support.ToolCallbacks;
@@ -40,14 +40,14 @@ public class CopilotAgentMcpContributorConfiguration {
 
     @Bean
     McpServerToolCallbackContributor copilotAgentToolCallbackContributor(
-        ObjectProvider<SkillsTools> skillsToolsProvider, AgentToolCatalog agentToolCatalog,
+        ObjectProvider<ReadSkillsTools> readSkillsToolsProvider, AgentToolCatalog agentToolCatalog,
         WorkspaceFacade workspaceFacade) {
 
         return () -> {
             List<ToolCallback> toolCallbacks = new ArrayList<>();
 
-            skillsToolsProvider.ifAvailable(
-                skillsTools -> toolCallbacks.addAll(List.of(ToolCallbacks.from(skillsTools))));
+            readSkillsToolsProvider.ifAvailable(
+                readSkillsTools -> toolCallbacks.addAll(List.of(ToolCallbacks.from(readSkillsTools))));
 
             toolCallbacks.addAll(
                 agentToolCatalog.getByScope(
