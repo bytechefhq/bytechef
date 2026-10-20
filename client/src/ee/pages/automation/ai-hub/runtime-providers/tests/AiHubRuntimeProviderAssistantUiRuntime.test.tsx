@@ -4,7 +4,7 @@ import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
-import {AiHubChatStatus} from '@/shared/middleware/graphql';
+import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
 import {EventType} from '@ag-ui/core';
 import {type AssistantRuntime} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -168,6 +168,7 @@ const loadChatAndRenderProvider = async () => {
         await result.current({
             id: 9,
             isOwner: true,
+            kind: AiHubChatKind.Standard,
             lastPreview: null,
             status: AiHubChatStatus.Active,
             threadId: 'thread-9',

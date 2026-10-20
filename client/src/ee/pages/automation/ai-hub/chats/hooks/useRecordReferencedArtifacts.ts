@@ -8,7 +8,11 @@ import {isWorkspaceIdKnown} from '../isWorkspaceIdKnown';
 
 const WORKFLOW_TYPE = 'WORKFLOW';
 
-export default function useRecordReferencedArtifacts(chatId: number | undefined, workspaceId: number | undefined) {
+export default function useRecordReferencedArtifacts(
+    chatId: number | undefined,
+    workspaceId: number | undefined,
+    enabled = true
+) {
     const seenRef = useRef<Set<string>>(new Set());
     const previousChatIdRef = useRef<number | undefined>(chatId);
 
@@ -29,7 +33,7 @@ export default function useRecordReferencedArtifacts(chatId: number | undefined,
             previousChatIdRef.current = chatId;
         }
 
-        if (chatId == null || tabsActiveChatId !== chatId || !isWorkspaceIdKnown(workspaceId)) {
+        if (!enabled || chatId == null || tabsActiveChatId !== chatId || !isWorkspaceIdKnown(workspaceId)) {
             return;
         }
 
@@ -54,7 +58,7 @@ export default function useRecordReferencedArtifacts(chatId: number | undefined,
             });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [openTabs, chatId, tabsActiveChatId, workspaceId]);
+    }, [enabled, openTabs, chatId, tabsActiveChatId, workspaceId]);
 }
 
 function toWorkflowMetadata(tab: AiHubTabI): {projectId: string; projectWorkflowId: number} {

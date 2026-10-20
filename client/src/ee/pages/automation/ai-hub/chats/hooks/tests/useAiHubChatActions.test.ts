@@ -2,7 +2,7 @@ import {AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
-import {AiHubChatStatus} from '@/shared/middleware/graphql';
+import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook} from '@testing-library/react';
 import {ReactNode, createElement} from 'react';
@@ -37,6 +37,7 @@ const {useAiHubChatActions} = await import('../useAiHubChatActions');
 const CHAT: AiHubChatI = {
     id: 7,
     isOwner: true,
+    kind: AiHubChatKind.Standard,
     lastPreview: null,
     status: AiHubChatStatus.Active,
     threadId: 'thread-7',

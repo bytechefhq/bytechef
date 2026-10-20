@@ -1,4 +1,4 @@
-import {AiHubChatStatus, AiHubChatsQuery} from '@/shared/middleware/graphql';
+import {AiHubChatKind, AiHubChatStatus, AiHubChatsQuery} from '@/shared/middleware/graphql';
 
 export const AI_HUB_CHATS_QUERY_KEY = ['aiHubChats'] as const;
 
@@ -11,10 +11,12 @@ export const AI_HUB_CHAT_ARTIFACTS_STALE_TIME = 60_000;
 export interface AiHubChatI {
     id: number;
     isOwner: boolean;
+    kind: AiHubChatKind;
     lastPreview?: string | null;
     status: AiHubChatStatus;
     threadId: string;
     title?: string | null;
+    workflowExecutionId?: string | null;
 }
 
 export interface AiHubChatArtifactI {
@@ -31,11 +33,17 @@ export function toChats(data: AiHubChatsQuery): AiHubChatI[] {
     return data.aiHubChats.map((chat) => ({
         id: Number(chat.id),
         isOwner: chat.isOwner,
+        kind: chat.kind,
         lastPreview: chat.lastPreview,
         status: chat.status,
         threadId: chat.threadId,
         title: chat.title,
+        workflowExecutionId: chat.workflowExecutionId,
     }));
+}
+
+export function isWebhookBridgedChat(kind: AiHubChatKind | null | undefined): boolean {
+    return kind === AiHubChatKind.WorkflowChat;
 }
 
 export function getChatDisplayTitle(chat: Pick<AiHubChatI, 'title'>): string {

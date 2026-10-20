@@ -25,7 +25,6 @@ export interface ModelPickerPersonalAgentI {
 
 export interface ModelPickerWorkflowChatI {
     label: string;
-    projectDeploymentId: string;
     workflowExecutionId: string;
 }
 
@@ -39,7 +38,7 @@ export interface ModelPickerPropsI {
     layout?: 'compact' | 'full';
     onChange: (provider: string | null, model: string | null) => void;
     onSelectPersonalAgent?: (agentId: number) => void;
-    onSelectWorkflowChat?: (workflowExecutionId: string, projectDeploymentId: string, label: string) => void;
+    onSelectWorkflowChat?: (workflowExecutionId: string, label: string) => void;
     personalAgents?: ModelPickerPersonalAgentI[];
     workflowChats?: ModelPickerWorkflowChatI[];
     selectedModel: string | null;
@@ -198,7 +197,7 @@ const ModelPicker = ({
     };
 
     const handleSelectWorkflowChat = (chat: ModelPickerWorkflowChatI) => {
-        onSelectWorkflowChat?.(chat.workflowExecutionId, chat.projectDeploymentId, chat.label);
+        onSelectWorkflowChat?.(chat.workflowExecutionId, chat.label);
         closeMenu();
     };
 

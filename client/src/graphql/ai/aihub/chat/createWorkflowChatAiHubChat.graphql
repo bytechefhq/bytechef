@@ -1,0 +1,22 @@
+mutation createWorkflowChatAiHubChat(
+    $workspaceId: ID!
+    $environment: Int!
+    $workflowExecutionId: String!
+    $title: String
+) {
+    createWorkflowChatAiHubChat(
+        workspaceId: $workspaceId
+        environment: $environment
+        workflowExecutionId: $workflowExecutionId
+        title: $title
+    ) {
+        id
+        threadId
+        title
+        lastPreview
+        status
+        isOwner
+        kind
+        workflowExecutionId
+    }
+}
