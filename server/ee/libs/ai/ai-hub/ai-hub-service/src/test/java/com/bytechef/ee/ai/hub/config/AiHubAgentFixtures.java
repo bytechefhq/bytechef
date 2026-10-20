@@ -49,6 +49,7 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -111,6 +112,8 @@ public final class AiHubAgentFixtures {
     public final ReadProjectTools readProjectTools = new ReadProjectTools(projectTools);
     public final ReadProjectWorkflowTools readProjectWorkflowTools = new ReadProjectWorkflowTools(projectWorkflowTools);
     public final SecurityContextRehydrator securityContextRehydrator = mock(SecurityContextRehydrator.class);
+    public final WebSearchToolCallbackProvider webSearchToolCallbackProvider =
+        mock(WebSearchToolCallbackProvider.class);
     public final AiHubSessionMemory sessionMemory = new AiHubSessionMemory(
         InMemorySessionRepository.builder()
             .build(),
@@ -166,8 +169,9 @@ public final class AiHubAgentFixtures {
         throws AGUIException {
 
         return configuration.aiHubAskSpringAIAgent(
-            sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), projectWorkflowFacade,
-            securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver);
+            sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), projectWorkflowFacade, chatService,
+            securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver,
+            webSearchToolCallbackProvider);
     }
 
     public AiHubSpringAIAgent buildAgent() throws AGUIException {
@@ -179,8 +183,9 @@ public final class AiHubAgentFixtures {
 
         return configuration.aiHubBuildSpringAIAgent(
             sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), agentToolCatalog,
-            projectWorkflowFacade, workspaceScopedToolCallbackFactory, artifactRecorder, policy,
-            securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver);
+            projectWorkflowFacade, projectDeploymentFacade, workspaceScopedToolCallbackFactory, chatService,
+            artifactRecorder, policy, securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver,
+            webSearchToolCallbackProvider);
     }
 
     private AiHubChatClientResolver defaultChatClientResolver() {
