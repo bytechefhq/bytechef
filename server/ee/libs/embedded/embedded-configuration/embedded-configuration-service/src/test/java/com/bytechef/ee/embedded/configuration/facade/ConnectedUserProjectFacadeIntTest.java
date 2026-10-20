@@ -959,7 +959,7 @@ class ConnectedUserProjectFacadeIntTest {
         String secondWorkflowTemplateUuid = addAutomation(
             automationProjectId, SLACK_WORKFLOW_DEFINITION);
 
-        automationProjectFacade.publishProject(automationProjectId);
+        automationProjectFacade.publishProject(automationProjectId, null);
 
         AutomationProjectConfiguration configurationA = automationProjectConfigurationService.create(
             automationProjectId, Environment.PRODUCTION.ordinal(), "A", null, 1, true, true);
@@ -976,7 +976,7 @@ class ConnectedUserProjectFacadeIntTest {
 
         automationProjectFacade.updateProjectWorkflow(secondWorkflowTemplateUuid, "Version two", "");
 
-        automationProjectFacade.publishProject(automationProjectId);
+        automationProjectFacade.publishProject(automationProjectId, null);
 
         automationProjectConfigurationService.create(
             automationProjectId, Environment.PRODUCTION.ordinal(), "B", null, 2, true, true);
