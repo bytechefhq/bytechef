@@ -19,12 +19,19 @@ package com.bytechef.cache.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.cache.SharedCacheSupport;
+import com.bytechef.cache.SharedCaches;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Policy;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.caffeine.CaffeineCache;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
 
 /**
@@ -78,5 +85,27 @@ class CacheConfigurationIntTest {
             .withPropertyValues("bytechef.cache.provider=redis")
             .withBean(SharedCacheSupport.class, () -> new SharedCacheSupport() {})
             .run(context -> assertThat(context).hasNotFailed());
+    }
+
+    @Test
+    void testAppliesTheTimeToLiveOfASharedCacheToItsLocalCache() {
+        contextRunner
+            .withBean(
+                SharedCaches.class,
+                () -> SharedCaches.of("shared")
+                    .withTimeToLive("shared", Duration.ofMinutes(30)))
+            .run(context -> assertThat(getExpiresAfterWrite(context.getBean(CacheManager.class), "shared"))
+                .contains(Duration.ofMinutes(30)));
+    }
+
+    static Optional<Duration> getExpiresAfterWrite(CacheManager cacheManager, String cacheName) {
+        CaffeineCache caffeineCache = (CaffeineCache) Objects.requireNonNull(cacheManager.getCache(cacheName));
+
+        Cache<Object, Object> nativeCache = caffeineCache.getNativeCache();
+
+        Policy<Object, Object> policy = nativeCache.policy();
+
+        return policy.expireAfterWrite()
+            .map(Policy.FixedExpiration::getExpiresAfter);
     }
 }
