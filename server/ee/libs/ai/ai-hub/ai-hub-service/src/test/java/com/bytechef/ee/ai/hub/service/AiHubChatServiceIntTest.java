@@ -22,8 +22,10 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarter;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
@@ -33,10 +35,12 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -52,6 +56,7 @@ import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -74,6 +79,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class AiHubChatServiceIntTest {
 
     private static final LocalDateTime INITIAL_UPDATED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);
+    private static final long OTHER_USER_ID = 11L;
     private static final long OTHER_WORKSPACE_ID = 2L;
     private static final String THREAD_ID = "thread-abc";
     private static final long USER_ID = 10L;
@@ -92,6 +98,7 @@ public class AiHubChatServiceIntTest {
     private AiHubChatServiceImpl aiHubChatService;
     private InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private AiHubSessionMemory aiHubSessionMemory;
+    private WebhookResumeRegistry webhookResumeRegistry;
 
     @BeforeEach
     public void beforeEach() {
@@ -99,10 +106,13 @@ public class AiHubChatServiceIntTest {
         inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry();
         aiHubSessionMemory = new AiHubSessionMemory(InMemorySessionRepository.builder()
             .build(), null);
+        webhookResumeRegistry = new WebhookResumeRegistry(
+            new ConcurrentMapCacheManager(WebhookResumeRegistry.CACHE_NAME));
 
         aiHubChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, inFlightAiHubRunRegistry,
-            transactionManager);
+            transactionManager,
+            webhookResumeRegistry);
     }
 
     @AfterEach
@@ -295,7 +305,7 @@ public class AiHubChatServiceIntTest {
         assertThatThrownBy(() -> aiHubChatService.getChat(chatId, WORKSPACE_ID)).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> aiHubChatService.loadMessages(chatId, WORKSPACE_ID))
             .isInstanceOf(NotFoundException.class);
-        assertThatThrownBy(() -> aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, "event-1", true))
+        assertThatThrownBy(() -> truncateInTransaction(chatId, "event-1", true))
             .isInstanceOf(NotFoundException.class);
         assertThat(aiHubChatService.findByThreadIdAndUserId(THREAD_ID, USER_ID)).isEmpty();
 
@@ -446,6 +456,56 @@ public class AiHubChatServiceIntTest {
     }
 
     @Test
+    public void testDeleteClearsTheChatsPendingWorkflowQuestion() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+        AiHubChat otherChat = saveChat(WORKSPACE_ID, USER_ID, "thread-other", AiHubChatStatus.ACTIVE);
+
+        webhookResumeRegistry.register(THREAD_ID, "https://example.com/resume");
+        webhookResumeRegistry.register(otherChat.getThreadId(), "https://example.com/other");
+
+        deleteInTransaction(aiHubChatService, aiHubChat.getId());
+
+        assertThat(webhookResumeRegistry.consume(THREAD_ID)).isNull();
+        assertThat(webhookResumeRegistry.consume(otherChat.getThreadId())).isEqualTo("https://example.com/other");
+    }
+
+    @Test
+    public void testARolledBackDeleteKeepsTheChatsPendingWorkflowQuestion() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        webhookResumeRegistry.register(THREAD_ID, "https://example.com/resume");
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            aiHubChatService.delete(aiHubChat.getId(), WORKSPACE_ID);
+
+            transactionStatus.setRollbackOnly();
+        });
+
+        assertThat(webhookResumeRegistry.consume(THREAD_ID)).isEqualTo("https://example.com/resume");
+    }
+
+    @Test
+    public void testACommittedDeleteClearsTheChatsPendingWorkflowQuestion() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        webhookResumeRegistry.register(THREAD_ID, "https://example.com/resume");
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            aiHubChatService.delete(aiHubChat.getId(), WORKSPACE_ID);
+
+            assertThat(webhookResumeRegistry.consume(THREAD_ID)).isEqualTo("https://example.com/resume");
+
+            webhookResumeRegistry.register(THREAD_ID, "https://example.com/resume");
+        });
+
+        assertThat(webhookResumeRegistry.consume(THREAD_ID)).isNull();
+    }
+
+    @Test
     public void testDeleteThrowsNotFoundOnWorkspaceMismatch() {
         AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
 
@@ -491,11 +551,21 @@ public class AiHubChatServiceIntTest {
 
         AiHubChatServiceImpl failingPurgeChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, aiHubToolApprovalService,
-            new AiHubSessionMemory(failingSessionRepository, null), inFlightAiHubRunRegistry, transactionManager);
+            new AiHubSessionMemory(failingSessionRepository, null), inFlightAiHubRunRegistry, transactionManager,
+            webhookResumeRegistry);
 
         deleteInTransaction(failingPurgeChatService, aiHubChat.getId());
 
         assertThat(aiHubChatRepository.findById(aiHubChat.getId())).isEmpty();
+    }
+
+    private OptionalInt truncateInTransaction(long chatId, String messageId, boolean keepMessage) {
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        OptionalInt truncated = transactionTemplate.execute(
+            transactionStatus -> aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, messageId, keepMessage));
+
+        return Objects.requireNonNull(truncated);
     }
 
     private void deleteInTransaction(AiHubChatServiceImpl aiHubChatService, long chatId) {
@@ -509,7 +579,7 @@ public class AiHubChatServiceIntTest {
     public void testTruncateMessagesDropsTheMessageAndEverythingAfterIt() {
         long chatId = givenActiveEvents();
 
-        OptionalInt deleted = aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, "event-200", false);
+        OptionalInt deleted = truncateInTransaction(chatId, "event-200", false);
 
         assertThat(deleted).hasValue(2);
         assertThat(archivedEventIds()).containsExactlyInAnyOrder("event-200", "event-300");
@@ -521,7 +591,7 @@ public class AiHubChatServiceIntTest {
     public void testTruncateMessagesKeepingTheMessageDropsOnlyWhatFollowsIt() {
         long chatId = givenActiveEvents();
 
-        OptionalInt deleted = aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, "event-100", true);
+        OptionalInt deleted = truncateInTransaction(chatId, "event-100", true);
 
         assertThat(deleted).hasValue(2);
         assertThat(archivedEventIds()).containsExactlyInAnyOrder("event-200", "event-300");
@@ -530,11 +600,50 @@ public class AiHubChatServiceIntTest {
     }
 
     @Test
+    public void testTruncateMessagesClearsThePendingWorkflowQuestionOfTheDroppedExchange() {
+        long chatId = givenActiveEvents();
+
+        webhookResumeRegistry.register(THREAD_ID, "https://example.com/resume");
+
+        truncateInTransaction(chatId, "event-100", true);
+
+        assertThat(webhookResumeRegistry.consume(THREAD_ID)).isNull();
+    }
+
+    @Test
+    public void testTruncateMessagesThatDropsNothingKeepsThePendingWorkflowQuestion() {
+        long chatId = givenActiveEvents();
+
+        webhookResumeRegistry.register(THREAD_ID, "https://example.com/resume");
+
+        truncateInTransaction(chatId, "event-300", true);
+
+        assertThat(webhookResumeRegistry.consume(THREAD_ID)).isEqualTo("https://example.com/resume");
+    }
+
+    @Test
+    public void testARolledBackTruncationKeepsThePendingWorkflowQuestion() {
+        long chatId = givenActiveEvents();
+
+        webhookResumeRegistry.register(THREAD_ID, "https://example.com/resume");
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            truncateInTransaction(chatId, "event-100", true);
+
+            transactionStatus.setRollbackOnly();
+        });
+
+        assertThat(webhookResumeRegistry.consume(THREAD_ID)).isEqualTo("https://example.com/resume");
+    }
+
+    @Test
     public void testTruncateMessagesKeepingTheLastMessageDropsNothing() {
         long chatId = givenActiveEvents();
         long eventVersion = getEventVersion();
 
-        OptionalInt deleted = aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, "event-300", true);
+        OptionalInt deleted = truncateInTransaction(chatId, "event-300", true);
 
         assertThat(deleted).hasValue(0);
         assertThat(getEventVersion()).isEqualTo(eventVersion);
@@ -547,7 +656,7 @@ public class AiHubChatServiceIntTest {
         long chatId = givenActiveEvents();
         long eventVersion = getEventVersion();
 
-        OptionalInt deleted = aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, "event-unknown", false);
+        OptionalInt deleted = truncateInTransaction(chatId, "event-unknown", false);
 
         assertThat(deleted).isEmpty();
         assertThat(getEventVersion()).isEqualTo(eventVersion);
@@ -563,7 +672,7 @@ public class AiHubChatServiceIntTest {
         inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-1")
             .orElseThrow();
 
-        assertThatThrownBy(() -> aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, "event-200", false))
+        assertThatThrownBy(() -> truncateInTransaction(chatId, "event-200", false))
             .isInstanceOf(ConflictException.class)
             .hasMessageContaining("A turn is already running");
 
@@ -581,12 +690,12 @@ public class AiHubChatServiceIntTest {
 
         inFlightAiHubRunRegistry.cancel(THREAD_ID, "run-1");
 
-        assertThatThrownBy(() -> aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, "event-300", true))
+        assertThatThrownBy(() -> truncateInTransaction(chatId, "event-300", true))
             .isInstanceOf(ConflictException.class);
 
         run.complete();
 
-        assertThat(aiHubChatService.truncateMessages(chatId, WORKSPACE_ID, "event-300", true)).hasValue(0);
+        assertThat(truncateInTransaction(chatId, "event-300", true)).hasValue(0);
     }
 
     @Test
@@ -655,6 +764,81 @@ public class AiHubChatServiceIntTest {
 
         assertThat(run.isTerminated()).isFalse();
         assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isTrue();
+    }
+
+    @Test
+    public void testCreateWorkflowChatStampsTheKindAndTheBinding() {
+        AiHubChat result = aiHubChatService.createWorkflowChat(WORKSPACE_ID, USER_ID, 0, "exec-1", "Acme - Support");
+
+        AiHubChat persisted = aiHubChatRepository.findById(result.getId())
+            .orElseThrow();
+
+        assertThat(persisted.getKind()).isEqualTo(AiHubChatKind.WORKFLOW_CHAT);
+        assertThat(persisted.getWorkflowExecutionId()).isEqualTo("exec-1");
+        assertThat(persisted.getTitle()).isEqualTo("Acme - Support");
+        assertThat(persisted.getThreadId()).isNotBlank();
+        assertThat(persisted.getUserId()).isEqualTo(USER_ID);
+        assertThat(persisted.getWorkspaceId()).isEqualTo(WORKSPACE_ID);
+        assertThat(persisted.getStatus()).isEqualTo(AiHubChatStatus.ACTIVE);
+    }
+
+    @Test
+    public void testCreateWorkflowChatAlwaysInsertsANewThread() {
+        AiHubChat first = aiHubChatService.createWorkflowChat(WORKSPACE_ID, USER_ID, 0, "exec-1", null);
+        AiHubChat second = aiHubChatService.createWorkflowChat(WORKSPACE_ID, USER_ID, 0, "exec-1", " ");
+
+        assertThat(first.getId()).isNotEqualTo(second.getId());
+        assertThat(first.getThreadId()).isNotEqualTo(second.getThreadId());
+        assertThat(first.getTitle()).isNull();
+        assertThat(second.getTitle()).isNull();
+    }
+
+    @Test
+    public void testCancelWorkflowChatTurnCancelsTheChatsLiveRun() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, USER_ID, 0, "exec-1", null);
+
+        InFlightAiHubRunRegistry.InFlightRun run = inFlightAiHubRunRegistry.tryStart(aiHubChat.getThreadId(), "run-1")
+            .orElseThrow();
+
+        assertThat(aiHubChatService.cancelWorkflowChatTurn(aiHubChat.getId(), WORKSPACE_ID)).isTrue();
+        assertThat(run.isTerminated()).isTrue();
+    }
+
+    @Test
+    public void testCancelWorkflowChatTurnRefusesAChatInAnotherWorkspace() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, USER_ID, 0, "exec-1", null);
+
+        assertThatThrownBy(() -> aiHubChatService.cancelWorkflowChatTurn(aiHubChat.getId(), OTHER_WORKSPACE_ID))
+            .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    public void testBulkArchiveArchivesOnlyTheUsersActiveWorkflowChatsInTheWorkspaceAndEnvironment() {
+        AiHubChat first = saveWorkflowChat(WORKSPACE_ID, USER_ID, "thread-1", AiHubChatStatus.ACTIVE, 0);
+        AiHubChat second = saveWorkflowChat(WORKSPACE_ID, USER_ID, "thread-2", AiHubChatStatus.ACTIVE, 0);
+        AiHubChat standard = saveChat(WORKSPACE_ID, USER_ID, "thread-3", AiHubChatStatus.ACTIVE);
+        AiHubChat foreign = saveWorkflowChat(WORKSPACE_ID, OTHER_USER_ID, "thread-4", AiHubChatStatus.ACTIVE, 0);
+        AiHubChat otherWorkspace = saveWorkflowChat(
+            OTHER_WORKSPACE_ID, USER_ID, "thread-5", AiHubChatStatus.ACTIVE, 0);
+        AiHubChat otherEnvironment = saveWorkflowChat(WORKSPACE_ID, USER_ID, "thread-6", AiHubChatStatus.ACTIVE, 1);
+        AiHubChat deleted = saveWorkflowChat(WORKSPACE_ID, USER_ID, "thread-7", AiHubChatStatus.DELETED, 0);
+
+        assertThat(aiHubChatService.bulkArchiveWorkflowChatAiHubChats(WORKSPACE_ID, USER_ID, 0)).isEqualTo(2);
+
+        assertThat(getStatus(first)).isEqualTo(AiHubChatStatus.ARCHIVED);
+        assertThat(getStatus(second)).isEqualTo(AiHubChatStatus.ARCHIVED);
+        assertThat(getStatus(standard)).isEqualTo(AiHubChatStatus.ACTIVE);
+        assertThat(getStatus(foreign)).isEqualTo(AiHubChatStatus.ACTIVE);
+        assertThat(getStatus(otherWorkspace)).isEqualTo(AiHubChatStatus.ACTIVE);
+        assertThat(getStatus(otherEnvironment)).isEqualTo(AiHubChatStatus.ACTIVE);
+        assertThat(getStatus(deleted)).isEqualTo(AiHubChatStatus.DELETED);
+    }
+
+    @Test
+    public void testBulkArchiveWithNothingActiveReturnsZero() {
+        saveWorkflowChat(WORKSPACE_ID, USER_ID, "thread-1", AiHubChatStatus.ARCHIVED, 0);
+
+        assertThat(aiHubChatService.bulkArchiveWorkflowChatAiHubChats(WORKSPACE_ID, USER_ID, 0)).isZero();
     }
 
     private long givenActiveEvents() {
@@ -751,6 +935,25 @@ public class AiHubChatServiceIntTest {
             .plusSeconds(600));
 
         return aiHubToolApprovalRepository.save(aiHubToolApproval);
+    }
+
+    private AiHubChatStatus getStatus(AiHubChat aiHubChat) {
+        AiHubChat persisted = aiHubChatRepository.findById(aiHubChat.getId())
+            .orElseThrow();
+
+        return persisted.getStatus();
+    }
+
+    private AiHubChat saveWorkflowChat(
+        long workspaceId, long userId, String threadId, AiHubChatStatus status, int environment) {
+
+        AiHubChat aiHubChat = buildChat(workspaceId, userId, threadId, status);
+
+        aiHubChat.setEnvironment(Environment.values()[environment]);
+        aiHubChat.setKind(AiHubChatKind.WORKFLOW_CHAT);
+        aiHubChat.setWorkflowExecutionId("exec-1");
+
+        return aiHubChatRepository.save(aiHubChat);
     }
 
     private AiHubChat saveChat(long workspaceId, long userId, String threadId, AiHubChatStatus status) {
