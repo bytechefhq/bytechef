@@ -7,6 +7,7 @@ import {DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from '@/componen
 import {EMBEDDED_AUTOMATIONS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import ProjectsFilterTitle from '@/pages/automation/projects/components/ProjectsFilterTitle';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {UNION_ENVIRONMENT_ID, useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -92,6 +93,36 @@ const Automations = () => {
         openWorkflowEditor,
     } = useAutomationsPageActions({categories, projects, tags});
 
+    const canCreateProject = useHasEmbeddedScope('INTEGRATION_CREATE', UNION_ENVIRONMENT_ID);
+
+    const emptyState = canCreateProject ? (
+        <EmptyState
+            actions={
+                <ButtonGroup className="mx-auto">
+                    <Button aria-label="Create Project" label="Create Project" onClick={handleNewProject} />
+
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button aria-label="More project options">
+                                <ChevronDownIcon />
+                            </Button>
+                        </DropdownMenuTrigger>
+
+                        <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
+                    </DropdownMenu>
+                </ButtonGroup>
+            }
+            description="A project groups the workflow templates that ship with your product. Your connected users start from these templates and adjust their own copies in the embedded workflow builder."
+            docsLink={{href: EMBEDDED_AUTOMATIONS_DOCUMENTATION_URL, label: 'How automations work'}}
+            icon={<FolderIcon />}
+            title="Create your first project"
+        >
+            <JourneySteps aria-label="Getting started" steps={AUTOMATION_STEPS} />
+        </EmptyState>
+    ) : (
+        <EmptyState description="There are no projects yet." icon={<FolderIcon />} title="No Projects" />
+    );
+
     return (
         <LayoutContainer
             header={
@@ -100,19 +131,21 @@ const Automations = () => {
                         centerTitle={true}
                         position="main"
                         right={
-                            <ButtonGroup>
-                                <Button aria-label="New Project" label="New Project" onClick={handleNewProject} />
+                            canCreateProject && (
+                                <ButtonGroup>
+                                    <Button aria-label="New Project" label="New Project" onClick={handleNewProject} />
 
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button aria-label="More project options">
-                                            <ChevronDownIcon />
-                                        </Button>
-                                    </DropdownMenuTrigger>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button aria-label="More project options">
+                                                <ChevronDownIcon />
+                                            </Button>
+                                        </DropdownMenuTrigger>
 
-                                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
-                                </DropdownMenu>
-                            </ButtonGroup>
+                                        <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
+                                    </DropdownMenu>
+                                </ButtonGroup>
+                            )
                         }
                         title={
                             <ProjectsFilterTitle
@@ -162,29 +195,7 @@ const Automations = () => {
                         title="No matching projects"
                     />
                 ) : (
-                    <EmptyState
-                        actions={
-                            <ButtonGroup className="mx-auto">
-                                <Button aria-label="Create Project" label="Create Project" onClick={handleNewProject} />
-
-                                <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button aria-label="More project options">
-                                            <ChevronDownIcon />
-                                        </Button>
-                                    </DropdownMenuTrigger>
-
-                                    <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
-                                </DropdownMenu>
-                            </ButtonGroup>
-                        }
-                        description="A project groups the workflow templates that ship with your product. Your connected users start from these templates and adjust their own copies in the embedded workflow builder."
-                        docsLink={{href: EMBEDDED_AUTOMATIONS_DOCUMENTATION_URL, label: 'How automations work'}}
-                        icon={<FolderIcon />}
-                        title="Create your first project"
-                    >
-                        <JourneySteps aria-label="Getting started" steps={AUTOMATION_STEPS} />
-                    </EmptyState>
+                    emptyState
                 )}
             </PageLoader>
 

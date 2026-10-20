@@ -34,6 +34,7 @@ const IntegrationListItem = ({
     workflowsContent,
 }: IntegrationItemProps) => {
     const {
+        canEditIntegration,
         configurationCount,
         connectionOnly,
         dialogs,
@@ -149,6 +150,7 @@ const IntegrationListItem = ({
                                                 },
                                             })}
                                             id={integration.id!}
+                                            readOnly={!canEditIntegration}
                                             remainingTags={remainingTags}
                                             tags={integration.tags}
                                             updateTagsMutation={updateIntegrationTagsMutation}
