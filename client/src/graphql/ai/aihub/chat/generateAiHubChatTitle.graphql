@@ -6,5 +6,7 @@ mutation generateAiHubChatTitle($workspaceId: ID!, $id: ID!) {
         lastPreview
         status
         isOwner
+        kind
+        workflowExecutionId
     }
 }

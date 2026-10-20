@@ -4,7 +4,7 @@ import {AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
-import {AiHubChatStatus} from '@/shared/middleware/graphql';
+import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
 import {act, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
@@ -81,6 +81,7 @@ const WORKFLOW_TAB = {
 const buildChat = (overrides: Partial<AiHubChatI> = {}): AiHubChatI => ({
     id: 7,
     isOwner: true,
+    kind: AiHubChatKind.Standard,
     lastPreview: null,
     status: AiHubChatStatus.Active,
     threadId: 'thread-7',

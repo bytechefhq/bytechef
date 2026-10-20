@@ -54,6 +54,7 @@ interface ToolApprovalRequestResultI {
 }
 
 interface AskUserQuestionResultI {
+    answerFormat?: string;
     awaitingAnswer?: boolean;
     kind: 'ask-user-question';
     questions: Array<{
@@ -182,6 +183,7 @@ function toAskUserQuestionDataPart(eventContent: string, toolName: string): Tool
 
     return {
         data: {
+            ...(parsed.answerFormat === 'plain' ? {answerFormat: 'plain' as const} : {}),
             awaitingAnswer: parsed.awaitingAnswer,
             kind: parsed.kind,
             questions: parsed.questions,

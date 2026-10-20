@@ -7,6 +7,7 @@ import {RunErrorDataI, toRunErrorData} from '@/shared/components/ai-chat/message
 import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useAiChatRetryableErrorStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {readLastUsedModel, writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
+import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -25,6 +26,7 @@ import {
     getOptimisticTurnMarker,
     hasLivePropertyOptionPicker,
     invalidateAiHubWorkflowQueries,
+    isCachedWorkflowChat,
     isForbiddenTurnError,
     isTurnInFlightError,
     projectMessagesWithToolCalls,
@@ -114,6 +116,11 @@ const makeRunStartedParams = (): {event: RunStartedEvent} & SubscriberParamsBase
 });
 
 type RunErrorParamsType = Parameters<NonNullable<AgentSubscriber['onRunErrorEvent']>>[0];
+
+type CustomEventParamsType = Parameters<NonNullable<AgentSubscriber['onCustomEvent']>>[0];
+
+const makeCustomEventParams = (name: string, value: unknown) =>
+    ({...baseSubscriberParams, event: {name, type: EventType.CUSTOM, value}}) as CustomEventParamsType;
 
 const makeRunErrorParams = (message: string) => ({event: {message}}) as RunErrorParamsType;
 
@@ -614,6 +621,221 @@ describe('buildAiHubSubscriber', () => {
             expect(onSettle).toHaveBeenCalledOnce();
             expect(aiHubRunStateStore.getState().runningByChat['thread-1']).toBe(false);
             expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+        });
+    });
+
+    describe('ask-workflow-question', () => {
+        const workflowQuestion = {
+            header: 'Plan',
+            options: [{description: 'Monthly billing', label: 'Monthly'}, {label: 'Yearly'}],
+            question: 'Which plan?',
+        };
+
+        it('routes the question into the question card and keeps the chat paused for the answer', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(
+                makeCustomEventParams('ask-workflow-question', {
+                    questions: [workflowQuestion],
+                    resumeUrl: 'http://localhost/resume/1',
+                })
+            );
+
+            expect(addMessage).toHaveBeenCalledWith({
+                content: [
+                    {
+                        data: {
+                            answerFormat: 'plain',
+                            awaitingAnswer: true,
+                            kind: 'ask-user-question',
+                            questions: [{...workflowQuestion, multiSelect: false}],
+                        },
+                        type: 'data-ask-user-question',
+                    },
+                ],
+                role: 'assistant',
+            });
+            expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
+
+            subscriber.onRunFinishedEvent!(makeRunFinishedParams());
+
+            expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
+        });
+
+        it('shows a question without a resume link but does not wait for an answer', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(
+                makeCustomEventParams('ask-workflow-question', {
+                    questions: [{...workflowQuestion, multiSelect: true}],
+                })
+            );
+
+            expect(addMessage.mock.calls[0]![0].content[0]).toEqual({
+                data: {
+                    answerFormat: 'plain',
+                    awaitingAnswer: false,
+                    kind: 'ask-user-question',
+                    questions: [{...workflowQuestion, multiSelect: true}],
+                },
+                type: 'data-ask-user-question',
+            });
+
+            subscriber.onRunFinishedEvent!(makeRunFinishedParams());
+
+            expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+        });
+
+        it('drops a malformed option but keeps the question and its valid options', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(
+                makeCustomEventParams('ask-workflow-question', {
+                    questions: [
+                        {
+                            options: [
+                                {label: 'Monthly'},
+                                {label: 42},
+                                'Yearly',
+                                null,
+                                {description: 7, label: 'Weekly'},
+                                {description: 'Pay once', label: 'Lifetime'},
+                            ],
+                            question: 'Which plan?',
+                        },
+                    ],
+                })
+            );
+
+            expect(addMessage.mock.calls[0]![0].content[0].data.questions).toEqual([
+                {
+                    header: undefined,
+                    multiSelect: false,
+                    options: [{label: 'Monthly'}, {description: 'Pay once', label: 'Lifetime'}],
+                    question: 'Which plan?',
+                },
+            ]);
+        });
+
+        it('drops a question without question text and keeps the valid ones', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(
+                makeCustomEventParams('ask-workflow-question', {
+                    questions: [{options: [{label: 'A'}]}, {options: [], question: 7}, 'bad', workflowQuestion],
+                })
+            );
+
+            expect(addMessage.mock.calls[0]![0].content[0].data.questions).toEqual([
+                {...workflowQuestion, multiSelect: false},
+            ]);
+        });
+
+        it('renders no card when every question is malformed', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(
+                makeCustomEventParams('ask-workflow-question', {
+                    questions: [{options: [{label: 'A'}]}, {question: ''}, {question: '   '}, null],
+                    resumeUrl: 'http://localhost/resume/1',
+                })
+            );
+
+            expect(addMessage).not.toHaveBeenCalled();
+            expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+        });
+
+        it('ignores a malformed question, another custom event, and a question for a chat no longer shown', () => {
+            const addMessage = vi.fn();
+            const subscriber = createSubscriber({addMessage});
+
+            subscriber.onCustomEvent!(makeCustomEventParams('ask-workflow-question', {questions: 'nope'}));
+            subscriber.onCustomEvent!(makeCustomEventParams('workflow-event', {questions: [workflowQuestion]}));
+
+            aiHubStore.setState({chatId: 'thread-2'});
+
+            subscriber.onCustomEvent!(makeCustomEventParams('ask-workflow-question', {questions: [workflowQuestion]}));
+
+            expect(addMessage).not.toHaveBeenCalled();
+            expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+        });
+    });
+
+    describe('openWorkflowChatTab', () => {
+        it('hands the chat named by an openWorkflowChatTab result to onChatOpened to switch to', () => {
+            const onChatOpened = vi.fn();
+            const subscriber = createSubscriber({onChatOpened});
+
+            aiHubStore.setState({messages: [{content: 'Open the support chat', role: 'user'}]});
+
+            deliverToolResult(
+                subscriber,
+                'call-open-chat',
+                'openWorkflowChatTab',
+                JSON.stringify({chatId: 77, opened: true, threadId: 'thread-77', title: 'Acme - Support'})
+            );
+
+            expect(onChatOpened).toHaveBeenCalledExactlyOnceWith({chatId: 77, threadId: 'thread-77'});
+            expect(aiHubStore.getState().chatId).toBe('thread-1');
+        });
+
+        it('switches to the chat named by the exact JSON the server tool returns', () => {
+            const subscriber = createSubscriber();
+
+            deliverToolResult(
+                subscriber,
+                'call-open-chat',
+                'openWorkflowChatTab',
+                '{"opened":true,"chatId":101,"threadId":"00000000-0000-0000-0000-00000000abc3","title":"Support bot"}'
+            );
+
+            subscriber.onRunFinishedEvent!(makeRunFinishedParams());
+
+            expect(aiHubStore.getState().chatId).toBe('00000000-0000-0000-0000-00000000abc3');
+            expect(aiHubChatsStore.getState().currentChatId).toBe(101);
+            expect(aiChatRetryableErrorStore.getState().currentError).toBeUndefined();
+        });
+
+        it('stays in the chat and surfaces the refusal the server tool returns for an unknown thread', () => {
+            const subscriber = createSubscriber();
+
+            deliverToolResult(
+                subscriber,
+                'call-open-chat',
+                'openWorkflowChatTab',
+                '{"error":"No workflow chat with threadId 00000000-0000-0000-0000-00000000abc3. Pass the threadId returned from createWorkflowChat."}'
+            );
+
+            subscriber.onRunFinishedEvent!(makeRunFinishedParams());
+
+            expect(aiHubStore.getState().chatId).toBe('thread-1');
+            expect(aiChatRetryableErrorStore.getState().currentError).toMatchObject({
+                toolName: 'openWorkflowChatTab',
+            });
+        });
+
+        it('raises the retry banner when openWorkflowChatTab reports a failure, and stays in the chat', () => {
+            const subscriber = createSubscriber();
+
+            deliverToolResult(
+                subscriber,
+                'call-open-chat',
+                'openWorkflowChatTab',
+                JSON.stringify({error: 'Workflow chat not found', opened: false})
+            );
+
+            subscriber.onRunFinishedEvent!(makeRunFinishedParams());
+
+            expect(aiHubStore.getState().chatId).toBe('thread-1');
+            expect(aiChatRetryableErrorStore.getState().currentError).toMatchObject({
+                errorMessage: 'Workflow chat not found',
+                toolName: 'openWorkflowChatTab',
+            });
         });
     });
 
@@ -1164,6 +1386,23 @@ describe('buildStateToSend model selection', () => {
 
         expect(state).not.toHaveProperty('userSelectedLlmModel');
         expect(state).not.toHaveProperty('userSelectedLlmProvider');
+    });
+});
+
+describe('isCachedWorkflowChat', () => {
+    it('finds the chat kind in any cached chat list', () => {
+        const queryClient = new QueryClient();
+
+        queryClient.setQueryData(['aiHubChats', {status: AiHubChatStatus.Active}], {
+            aiHubChats: [{id: '4', kind: AiHubChatKind.Standard}],
+        });
+        queryClient.setQueryData(['aiHubChats', {status: AiHubChatStatus.Archived}], {
+            aiHubChats: [{id: '5', kind: AiHubChatKind.WorkflowChat}],
+        });
+
+        expect(isCachedWorkflowChat(queryClient, 5)).toBe(true);
+        expect(isCachedWorkflowChat(queryClient, 4)).toBe(false);
+        expect(isCachedWorkflowChat(queryClient, 6)).toBe(false);
     });
 });
 

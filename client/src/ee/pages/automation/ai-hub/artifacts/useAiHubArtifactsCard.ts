@@ -1,4 +1,9 @@
-import {AI_HUB_CHAT_ARTIFACTS_STALE_TIME, AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {
+    AI_HUB_CHAT_ARTIFACTS_STALE_TIME,
+    AiHubChatArtifactI,
+    isWebhookBridgedChat,
+} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
@@ -15,7 +20,13 @@ export default function useAiHubArtifactsCard(): AiHubArtifactsCardStateI {
     const currentChatId = useAiHubChatsStore((state) => state.currentChatId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
-    const enabled = currentChatId != null && isWorkspaceIdKnown(currentWorkspaceId) && !rightPanelOpen;
+    const currentChat = useCurrentAiHubChat();
+
+    const enabled =
+        currentChatId != null &&
+        isWorkspaceIdKnown(currentWorkspaceId) &&
+        !rightPanelOpen &&
+        !isWebhookBridgedChat(currentChat?.kind);
 
     const {data: artifacts} = useAiHubChatArtifactsByAiHubChatQuery(
         {id: String(currentChatId), workspaceId: String(currentWorkspaceId)},
