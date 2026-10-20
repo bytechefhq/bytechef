@@ -44,6 +44,7 @@ import com.bytechef.ee.ai.hub.approval.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalDefaults;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalService;
+import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicy;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.tool.AiHubChatArtifactRecorder;
@@ -87,6 +88,7 @@ public final class AiHubAgentFixtures {
     public final AiHubChatArtifactRecorder artifactRecorder = mock(AiHubChatArtifactRecorder.class);
     public final AiHubToolApprovalService approvalService = mock(AiHubToolApprovalService.class);
     public final AiHubChatService chatService = mock(AiHubChatService.class);
+    public final AiHubChatAccessPolicy chatAccessPolicy = mock(AiHubChatAccessPolicy.class);
     public final ChatModel chatModel = mock(ChatModel.class);
     public final AiHubToolApprovalPolicy policy = mock(AiHubToolApprovalPolicy.class);
     public final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
@@ -186,8 +188,9 @@ public final class AiHubAgentFixtures {
         throws AGUIException {
 
         return configuration.aiHubAskSpringAIAgent(
-            sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), workspaceResources,
-            securityContextRehydrator, approvalGate, inFlightRunRegistryProvider(), overrideChatClientResolverProvider);
+            sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), workspaceResources, chatService,
+            chatAccessPolicy, securityContextRehydrator, approvalGate, inFlightRunRegistryProvider(),
+            overrideChatClientResolverProvider);
     }
 
     private AiHubSpringAIAgent buildAgent(
@@ -197,8 +200,9 @@ public final class AiHubAgentFixtures {
 
         return configuration.aiHubBuildSpringAIAgent(
             sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), agentToolCatalog,
-            workspaceResources, workspaceScopedToolCallbackFactory, artifactRecorder, policy, securityContextRehydrator,
-            approvalGate, inFlightRunRegistryProvider(), overrideChatClientResolverProvider);
+            workspaceResources, workspaceScopedToolCallbackFactory, chatService, chatAccessPolicy, artifactRecorder,
+            policy, securityContextRehydrator, approvalGate, inFlightRunRegistryProvider(),
+            overrideChatClientResolverProvider);
     }
 
     @SuppressWarnings("unchecked")

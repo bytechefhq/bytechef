@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.configuration.tool.hub;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
@@ -18,6 +19,7 @@ import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources.ChatWorkflow;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -48,11 +50,8 @@ final class AutomationAiHubWorkspaceResourcesTest {
 
     @Test
     void testFetchChatWorkflowMapsTheFacadeChatWorkflow() {
-        when(projectDeploymentFacade.getWorkspaceChatWorkflows(WORKSPACE_ID, null))
-            .thenReturn(
-                List.of(
-                    facadeChatWorkflow(12L, 200L, "exec-2", "Lead qualifier"),
-                    facadeChatWorkflow(11L, 100L, "exec-1", "Support bot")));
+        when(projectDeploymentFacade.findWorkspaceChatWorkflow(WORKSPACE_ID, "exec-1"))
+            .thenReturn(Optional.of(facadeChatWorkflow(11L, 100L, "exec-1", "Support bot")));
 
         assertThat(workspaceResources.fetchChatWorkflow(WORKSPACE_ID, "exec-1"))
             .contains(new ChatWorkflow(11L, 100L, "exec-1", "Support bot"));
@@ -60,8 +59,7 @@ final class AutomationAiHubWorkspaceResourcesTest {
 
     @Test
     void testFetchChatWorkflowIsEmptyForAnUnknownExecutionId() {
-        when(projectDeploymentFacade.getWorkspaceChatWorkflows(WORKSPACE_ID, null))
-            .thenReturn(List.of(facadeChatWorkflow(11L, 100L, "exec-1", "Support bot")));
+        when(projectDeploymentFacade.findWorkspaceChatWorkflow(WORKSPACE_ID, "exec-x")).thenReturn(Optional.empty());
 
         assertThat(workspaceResources.fetchChatWorkflow(WORKSPACE_ID, "exec-x")).isEmpty();
     }
@@ -69,6 +67,26 @@ final class AutomationAiHubWorkspaceResourcesTest {
     @Test
     void testFetchChatWorkflowIsEmptyWithoutTheDeploymentFacade() {
         assertThat(emptyWorkspaceResources.fetchChatWorkflow(WORKSPACE_ID, "exec-1")).isEmpty();
+    }
+
+    @Test
+    void testGetChatWorkflowsMapsEveryFacadeChatWorkflowForTheEnvironment() {
+        when(projectDeploymentFacade.getWorkspaceChatWorkflows(WORKSPACE_ID, 1L))
+            .thenReturn(
+                List.of(
+                    facadeChatWorkflow(11L, 100L, "exec-1", "Support bot"),
+                    facadeChatWorkflow(12L, 200L, "exec-2", "Lead qualifier")));
+
+        assertThat(workspaceResources.getChatWorkflows(WORKSPACE_ID, 1L)).containsExactly(
+            new ChatWorkflow(11L, 100L, "exec-1", "Support bot"),
+            new ChatWorkflow(12L, 200L, "exec-2", "Lead qualifier"));
+
+        verify(projectDeploymentFacade).getWorkspaceChatWorkflows(WORKSPACE_ID, 1L);
+    }
+
+    @Test
+    void testGetChatWorkflowsIsEmptyWithoutTheDeploymentFacade() {
+        assertThat(emptyWorkspaceResources.getChatWorkflows(WORKSPACE_ID, null)).isEmpty();
     }
 
     @Test

@@ -28,7 +28,6 @@ import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -119,15 +118,19 @@ public class AiHubChatGraphQlController {
             throw new ForbiddenException("Workflows are not viewable by the current user");
         }
 
-        Optional<ChatWorkflow> chatWorkflowOptional = workspaceResources.fetchChatWorkflow(
-            workspaceId, workflowExecutionId);
+        ChatWorkflow chatWorkflow = workspaceResources.fetchChatWorkflow(workspaceId, workflowExecutionId)
+            .orElseThrow(() -> new ForbiddenException("Workflow is not available to chat in this workspace"));
 
-        if (chatWorkflowOptional.isEmpty()) {
-            throw new ForbiddenException("Workflow is not available to chat in this workspace");
+        long listedProjectDeploymentId = chatWorkflow.projectDeploymentId();
+
+        if (listedProjectDeploymentId != projectDeploymentId && log.isDebugEnabled()) {
+            log.debug(
+                "Replacing client-supplied projectDeploymentId {} with the listed {} for workflow chat {}",
+                projectDeploymentId, listedProjectDeploymentId, workflowExecutionId);
         }
 
         return chatService.createWorkflowChat(
-            workspaceId, currentUserId(), environment, workflowExecutionId, projectDeploymentId, title);
+            workspaceId, currentUserId(), environment, workflowExecutionId, listedProjectDeploymentId, title);
     }
 
     @MutationMapping

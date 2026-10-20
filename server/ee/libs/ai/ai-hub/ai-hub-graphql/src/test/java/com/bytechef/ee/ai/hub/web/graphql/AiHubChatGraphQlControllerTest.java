@@ -117,6 +117,20 @@ class AiHubChatGraphQlControllerTest {
     }
 
     @Test
+    void testCreateWorkflowChatStoresTheListingsDeploymentIdInsteadOfAMismatchedClientId() {
+        AiHubChat created = mock(AiHubChat.class);
+
+        when(permissionService.hasWorkspaceScope(7L, "WORKFLOW_VIEW")).thenReturn(true);
+        when(workspaceResources.fetchChatWorkflow(7L, "exec-1"))
+            .thenReturn(Optional.of(listedChatWorkflow("exec-1", 42L)));
+        when(chatService.createWorkflowChat(7L, 10L, 0, "exec-1", 42L, null)).thenReturn(created);
+
+        assertThat(controller.createWorkflowChatAiHubChat(7L, 0, "exec-1", 999L, null)).isSameAs(created);
+
+        verify(chatService).createWorkflowChat(7L, 10L, 0, "exec-1", 42L, null);
+    }
+
+    @Test
     void testBulkArchiveWorkflowChatsDelegatesForAMember() {
         when(chatService.bulkArchiveWorkflowChatAiHubChats(7L, 10L, 0)).thenReturn(3);
 

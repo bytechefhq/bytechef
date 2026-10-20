@@ -15,7 +15,6 @@ import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
-import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
@@ -44,6 +43,7 @@ import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalRuleServiceImpl;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.approval.repository.AiHubToolApprovalRepository;
 import com.bytechef.ee.ai.hub.approval.repository.AiHubToolApprovalRuleRepository;
+import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicy;
 import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicyImpl;
 import com.bytechef.ee.ai.hub.chat.AiHubChatArtifactServiceImpl;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
@@ -256,6 +256,7 @@ class AiHubConfigurationContextTest {
             .withBean(AiHubApprovalGate.class, () -> fixtures.approvalGate)
             .withBean(AiHubToolApprovalPolicy.class, () -> fixtures.policy)
             .withBean(AiHubChatService.class, () -> fixtures.chatService)
+            .withBean(AiHubChatAccessPolicy.class, () -> fixtures.chatAccessPolicy)
             .withBean(InFlightAiHubRunRegistry.class, () -> fixtures.inFlightRunRegistry)
             .withBean(JsonMapper.class, () -> JsonMapper.builder()
                 .build())
@@ -300,7 +301,6 @@ class AiHubConfigurationContextTest {
                 .build())
             .withBean(WorkspaceAccessChecker.class, () -> mock(WorkspaceAccessChecker.class))
             .withInitializer(AiHubConfigurationContextTest::registerWorkspaceAccess)
-            .withBean(ProjectDeploymentFacade.class, () -> mock(ProjectDeploymentFacade.class))
             .withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class))
             .withBean(UserService.class, () -> mock(UserService.class))
             .withBean("workerExecutor", Executor.class, () -> Runnable::run)

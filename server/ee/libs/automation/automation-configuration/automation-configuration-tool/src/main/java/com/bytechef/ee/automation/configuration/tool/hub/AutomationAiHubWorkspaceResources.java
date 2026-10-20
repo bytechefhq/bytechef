@@ -17,10 +17,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
@@ -57,12 +57,7 @@ public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResource
             return Optional.empty();
         }
 
-        List<ProjectDeploymentFacade.ChatWorkflow> chatWorkflows =
-            projectDeploymentFacade.getWorkspaceChatWorkflows(workspaceId, null);
-
-        return chatWorkflows.stream()
-            .filter(chatWorkflow -> Objects.equals(chatWorkflow.workflowExecutionId(), workflowExecutionId))
-            .findFirst()
+        return projectDeploymentFacade.findWorkspaceChatWorkflow(workspaceId, workflowExecutionId)
             .map(AutomationAiHubWorkspaceResources::toChatWorkflow);
     }
 
@@ -85,6 +80,20 @@ public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResource
         } catch (UnsupportedOperationException exception) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public List<ChatWorkflow> getChatWorkflows(long workspaceId, @Nullable Long environmentId) {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacadeProvider.getIfAvailable();
+
+        if (projectDeploymentFacade == null) {
+            return List.of();
+        }
+
+        return projectDeploymentFacade.getWorkspaceChatWorkflows(workspaceId, environmentId)
+            .stream()
+            .map(AutomationAiHubWorkspaceResources::toChatWorkflow)
+            .toList();
     }
 
     @Override
