@@ -25,7 +25,9 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.tag.domain.Tag;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -58,6 +60,8 @@ public interface ProjectDeploymentFacade {
 
     List<Tag> getProjectDeploymentTags(long workspaceId);
 
+    List<ChatWorkflow> getWorkspaceChatWorkflows(long workspaceId, @Nullable Long environmentId);
+
     List<ProjectDeploymentDTO> getWorkspaceProjectDeployments(
         long id, Long environmentId, Long projectId, Long tagId, boolean includeAllFields);
 
@@ -73,5 +77,12 @@ public interface ProjectDeploymentFacade {
 
     void updateProjectDeploymentTags(long id, List<Tag> tags);
 
+    Optional<ChatWorkflow> findWorkspaceChatWorkflow(long workspaceId, String workflowExecutionId);
+
     void updateProjectDeploymentWorkflow(ProjectDeploymentWorkflow projectDeploymentWorkflow);
+
+    record ChatWorkflow(
+        long projectDeploymentId, long projectId, String projectName, long projectWorkflowId,
+        String workflowExecutionId, String workflowId, String workflowLabel) {
+    }
 }
