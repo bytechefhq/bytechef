@@ -2,7 +2,7 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
-import {AiHubChatStatus} from '@/shared/middleware/graphql';
+import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,6 +13,7 @@ import AiHubChatsSidebar, {CHATS_PAGE_SIZE, getChatsPage} from '../AiHubChatsSid
 
 const {
     generateAiHubChatTitleMock,
+    liveWorkflowLabelRef,
     mockChatsDataRef,
     mockChatsLoadingRef,
     switchChatMock,
@@ -20,11 +21,16 @@ const {
     useAiHubChatsQueryMock,
 } = vi.hoisted(() => ({
     generateAiHubChatTitleMock: vi.fn(),
+    liveWorkflowLabelRef: {current: null as string | null},
     mockChatsDataRef: {current: [] as AiHubChatI[]},
     mockChatsLoadingRef: {current: false},
     switchChatMock: vi.fn(),
     updateChatMock: vi.fn(),
     useAiHubChatsQueryMock: vi.fn(),
+}));
+
+vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useLiveWorkflowLabel', () => ({
+    useLiveWorkflowLabel: () => liveWorkflowLabelRef.current,
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat', () => ({
@@ -60,6 +66,7 @@ function buildChat(overrides: Partial<AiHubChatI> = {}): AiHubChatI {
     return {
         id: 1,
         isOwner: true,
+        kind: AiHubChatKind.Standard,
         lastPreview: null,
         status: AiHubChatStatus.Active,
         threadId: 'thread-1',
@@ -86,6 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    liveWorkflowLabelRef.current = null;
     mockChatsDataRef.current = [];
     mockChatsLoadingRef.current = false;
     vi.clearAllMocks();
@@ -114,6 +122,34 @@ describe('getChatsPage', () => {
 });
 
 describe('AiHubChatsSidebar', () => {
+    it('renders a workflow icon for a workflow chat and the live workflow label in its tooltip', async () => {
+        liveWorkflowLabelRef.current = 'Acme - Support v2';
+        mockChatsDataRef.current = [
+            buildChat({
+                id: 5,
+                kind: AiHubChatKind.WorkflowChat,
+                title: 'Acme - Support',
+                workflowExecutionId: 'exec-1',
+            }),
+        ];
+
+        renderSidebar();
+
+        const workflowIcon = screen.getByRole('img', {name: 'Workflow chat'});
+
+        await userEvent.hover(workflowIcon);
+
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('Current workflow label: Acme - Support v2');
+    });
+
+    it('renders no workflow icon for a standard chat', () => {
+        mockChatsDataRef.current = [buildChat({id: 5, title: 'Plain'})];
+
+        renderSidebar();
+
+        expect(screen.queryByRole('img', {name: 'Workflow chat'})).toBeNull();
+    });
+
     it('renders New Chat and nothing from the dropped menus', () => {
         renderSidebar();
 

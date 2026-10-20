@@ -2,13 +2,15 @@ import {AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {AiHubChatKind} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubArtifactsCard from '../AiHubArtifactsCard';
 
-const {mockUseAiHubChatArtifactsQuery} = vi.hoisted(() => ({
+const {currentChatKindRef, mockUseAiHubChatArtifactsQuery} = vi.hoisted(() => ({
+    currentChatKindRef: {current: 'STANDARD' as string},
     mockUseAiHubChatArtifactsQuery: vi.fn(),
 }));
 
@@ -16,13 +18,20 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useAiHubChatArtifactsByAiHubChatQuery: (
         _variables: unknown,
-        options: {select: (data: {aiHubChatArtifactsByAiHubChat: AiHubChatArtifactI[]}) => AiHubChatArtifactI[]}
+        options: {
+            enabled: boolean;
+            select: (data: {aiHubChatArtifactsByAiHubChat: AiHubChatArtifactI[]}) => AiHubChatArtifactI[];
+        }
     ) => {
-        const result = mockUseAiHubChatArtifactsQuery();
+        const result = mockUseAiHubChatArtifactsQuery(options);
 
         return {data: result.data ? options.select({aiHubChatArtifactsByAiHubChat: result.data}) : undefined};
     },
     useDeleteAiHubChatArtifactMutation: () => ({isPending: false, mutate: vi.fn()}),
+}));
+
+vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat', () => ({
+    default: () => ({id: 7, kind: currentChatKindRef.current}),
 }));
 
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
@@ -67,6 +76,7 @@ const renderCard = () =>
 
 describe('AiHubArtifactsCard', () => {
     beforeEach(() => {
+        currentChatKindRef.current = AiHubChatKind.Standard;
         mockUseAiHubChatArtifactsQuery.mockReturnValue({data: WORKFLOW_ARTIFACTS});
 
         aiHubChatsStore.setState({currentChatId: 7});
@@ -140,5 +150,14 @@ describe('AiHubArtifactsCard', () => {
         const {container} = renderCard();
 
         expect(container).toBeEmptyDOMElement();
+    });
+
+    it('renders nothing and does not load artifacts for a workflow chat', () => {
+        currentChatKindRef.current = AiHubChatKind.WorkflowChat;
+
+        const {container} = renderCard();
+
+        expect(container).toBeEmptyDOMElement();
+        expect(mockUseAiHubChatArtifactsQuery).toHaveBeenLastCalledWith(expect.objectContaining({enabled: false}));
     });
 });

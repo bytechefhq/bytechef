@@ -6,5 +6,7 @@ mutation createAiHubChat($workspaceId: ID!, $environment: Int!, $threadId: Strin
         lastPreview
         status
         isOwner
+        kind
+        workflowExecutionId
     }
 }

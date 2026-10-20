@@ -6,5 +6,7 @@ mutation updateAiHubChat($input: AiHubChatPatchInput!) {
         lastPreview
         status
         isOwner
+        kind
+        workflowExecutionId
     }
 }

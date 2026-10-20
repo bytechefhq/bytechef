@@ -12,10 +12,12 @@ import {
     AI_HUB_CHATS_STALE_TIME,
     AiHubChatI,
     getChatDisplayTitle,
+    isWebhookBridgedChat,
     toChats,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {useAiHubChatActions} from '@/ee/pages/automation/ai-hub/chats/hooks/useAiHubChatActions';
 import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hooks/useGenerateAiHubChatTitle';
+import {useLiveWorkflowLabel} from '@/ee/pages/automation/ai-hub/chats/hooks/useLiveWorkflowLabel';
 import {useSwitchChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
@@ -38,6 +40,7 @@ import {
     PencilIcon,
     RotateCcwIcon,
     Trash2Icon,
+    WorkflowIcon,
 } from 'lucide-react';
 import {type MouseEvent, useEffect, useMemo, useState} from 'react';
 import {Link, useLocation} from 'react-router-dom';
@@ -93,6 +96,8 @@ const ChatItem = ({
 
     const generateChatTitleMutation = useGenerateAiHubChatTitle();
 
+    const liveWorkflowLabel = useLiveWorkflowLabel(chat);
+
     const isArchived = chat.status === AiHubChatStatus.Archived;
 
     const handleRetryTitleGeneration = (event: MouseEvent<HTMLButtonElement>) => {
@@ -113,7 +118,28 @@ const ChatItem = ({
             )}
         >
             <button className="flex flex-1 items-center gap-1.5 truncate text-left" onClick={onSelect} type="button">
-                <MessageSquareIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                {isWebhookBridgedChat(chat.kind) ? (
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <WorkflowIcon
+                                aria-label="Workflow chat"
+                                className="size-3.5 shrink-0 text-muted-foreground"
+                                role="img"
+                            />
+                        </TooltipTrigger>
+
+                        <TooltipContent side="right">
+                            Workflow chat: messages go to the workflow&apos;s chat trigger instead of an LLM.
+                            {liveWorkflowLabel && liveWorkflowLabel !== chat.title && (
+                                <div className="mt-1 text-xs opacity-90">
+                                    Current workflow label: <span className="font-medium">{liveWorkflowLabel}</span>
+                                </div>
+                            )}
+                        </TooltipContent>
+                    </Tooltip>
+                ) : (
+                    <MessageSquareIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                )}
 
                 <span className={twMerge('truncate', isCurrent && 'font-semibold')}>{getChatDisplayTitle(chat)}</span>
 

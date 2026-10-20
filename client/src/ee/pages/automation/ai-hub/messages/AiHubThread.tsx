@@ -13,7 +13,11 @@ export function shouldShowThreadLoadingState(messagesLoading: boolean, hasStoreM
     return messagesLoading || hasStoreMessages;
 }
 
-const ThreadEmptyState: FC = () => {
+interface ThreadEmptyStateProps {
+    showSuggestions: boolean;
+}
+
+const ThreadEmptyState: FC<ThreadEmptyStateProps> = ({showSuggestions}) => {
     const messagesLoading = useAiHubStore((state) => state.messagesLoading);
     const hasStoreMessages = useAiHubStore((state) => state.messages.length > 0);
 
@@ -31,7 +35,7 @@ const ThreadEmptyState: FC = () => {
                 Ask about your projects and workflows, or ask me to build a workflow.
             </p>
 
-            <AiHubSuggestionChips className="mt-6" />
+            {showSuggestions && <AiHubSuggestionChips className="mt-6" />}
         </div>
     );
 };
@@ -50,9 +54,10 @@ const ThreadScrollToBottom: FC = () => (
 
 interface AiHubThreadProps {
     contentInsetRight?: boolean;
+    showSuggestions?: boolean;
 }
 
-const AiHubThread: FC<AiHubThreadProps> = ({contentInsetRight = false}) => {
+const AiHubThread: FC<AiHubThreadProps> = ({contentInsetRight = false, showSuggestions = true}) => {
     return (
         <ThreadPrimitive.Root
             className="aui-cc-thread-root @container flex h-full flex-col"
@@ -66,7 +71,7 @@ const AiHubThread: FC<AiHubThreadProps> = ({contentInsetRight = false}) => {
                 )}
             >
                 <ThreadPrimitive.If empty>
-                    <ThreadEmptyState />
+                    <ThreadEmptyState showSuggestions={showSuggestions} />
                 </ThreadPrimitive.If>
 
                 <ThreadPrimitive.Messages components={AiHubMessageComponents} />
