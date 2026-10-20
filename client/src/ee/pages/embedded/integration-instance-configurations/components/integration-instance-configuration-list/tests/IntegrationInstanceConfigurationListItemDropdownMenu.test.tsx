@@ -46,10 +46,13 @@ const handlers = {
     onUpdateIntegrationVersionClick: vi.fn(),
 };
 
-const openMenu = async (moveUsersDisabledReason?: string) => {
+const openMenu = async (moveUsersDisabledReason?: string, canMoveUsers = true) => {
     render(
         <TooltipProvider>
             <IntegrationInstanceConfigurationListItemDropdownMenu
+                canDelete
+                canEdit
+                canMoveUsers={canMoveUsers}
                 {...handlers}
                 integrationInstanceConfigurationId={7}
                 integrationInstanceConfigurationName="Acme"
@@ -115,6 +118,16 @@ describe('IntegrationInstanceConfigurationListItemDropdownMenu', () => {
         ]);
         expect(screen.getByRole('menuitem', {name: 'Move Users'})).not.toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByRole('separator')).toBeInTheDocument();
+    });
+
+    it('should hide Move Users from a member who may not move users', async () => {
+        await openMenu(undefined, false);
+
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+            'Edit',
+            'Change Integration Version',
+            'Delete',
+        ]);
     });
 
     it('should disable Move Users with the given reason', async () => {

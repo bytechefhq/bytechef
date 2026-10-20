@@ -2,8 +2,11 @@ import Button from '@/components/Button/Button';
 import LoadingIcon from '@/components/LoadingIcon';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {ResizableHandle, ResizablePanel, ResizablePanelGroup} from '@/components/ui/resizable';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import {useWorkflowExecutionDetailQueries} from '@/shared/components/workflow-executions/providers/workflowExecutionDetailQueriesProvider';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {WorkflowExecutionKindType} from '@/shared/queries/automation/workflowExecutions.queries';
 import {PanelRightIcon} from 'lucide-react';
 import {useState} from 'react';
@@ -13,19 +16,28 @@ import WorkflowExecutionSheetWorkflowPanel from './WorkflowExecutionSheetWorkflo
 import useWorkflowExecutionDetail from './hooks/useWorkflowExecutionDetail';
 
 interface WorkflowExecutionDetailProps {
+    embedded?: boolean;
     enabled?: boolean;
     workflowExecutionId: number;
     workflowExecutionKind?: WorkflowExecutionKindType;
 }
 
 const WorkflowExecutionDetail = ({
+    embedded = false,
     enabled = true,
     workflowExecutionId,
     workflowExecutionKind,
 }: WorkflowExecutionDetailProps) => {
     const [workflowPanelVisible, setWorkflowPanelVisible] = useState(false);
 
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
     const {useGetComponentDefinitionsQuery} = useWorkflowExecutionDetailQueries();
+
+    const hasWorkspaceExecutionDetailsScope = useHasWorkspaceScope(currentWorkspaceId, 'EXECUTION_DETAILS_VIEW');
+    const hasEmbeddedExecutionDetailsScope = useHasEmbeddedScope('EXECUTION_DETAILS_VIEW');
+
+    const canViewExecutionDetails = embedded ? hasEmbeddedExecutionDetailsScope : hasWorkspaceExecutionDetailsScope;
 
     const {
         activeTab,
@@ -52,7 +64,7 @@ const WorkflowExecutionDetail = ({
         workflowExecutionError,
         workflowExecutionLoading,
         workflowExecutionRefetchError,
-    } = useWorkflowExecutionDetail(workflowExecutionId, enabled, workflowExecutionKind);
+    } = useWorkflowExecutionDetail(workflowExecutionId, enabled, workflowExecutionKind, canViewExecutionDetails);
 
     if (workflowExecutionLoading) {
         return (
@@ -95,6 +107,7 @@ const WorkflowExecutionDetail = ({
                     {(job || triggerExecution) && (
                         <WorkflowExecutionSheetContent
                             activeTab={activeTab}
+                            embedded={embedded}
                             focusedExecution={focusedExecution}
                             focusedTaskExecutionError={focusedTaskExecutionError}
                             handleBreadcrumbNavigate={handleBreadcrumbNavigate}
