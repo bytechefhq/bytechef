@@ -32,6 +32,16 @@ class EnumOrdinalStabilityTest {
     }
 
     @Test
+    void testChatKindOrdinalsAreStable() {
+        Map<String, Integer> expected = new LinkedHashMap<>();
+
+        expected.put("STANDARD", 0);
+        expected.put("WORKFLOW_CHAT", 1);
+
+        assertOrdinalsMatch(AiHubChatKind.values(), expected);
+    }
+
+    @Test
     void testChatArtifactTypeOrdinalsAreStable() {
         Map<String, Integer> expected = new LinkedHashMap<>();
 

@@ -24,6 +24,13 @@ public interface AiHubChatService {
 
     AiHubChat create(long workspaceId, long userId, int environment, String threadId);
 
+    AiHubChat createWorkflowChat(
+        long workspaceId, long userId, int environment, String workflowExecutionId, @Nullable String title);
+
+    int bulkArchiveWorkflowChatAiHubChats(long workspaceId, long userId, int environment);
+
+    boolean cancelWorkflowChatTurn(long chatId, long workspaceId);
+
     List<AiHubChat> list(long workspaceId, long userId, int environment, AiHubChatStatus status);
 
     List<AiHubChatMessage> loadMessages(long chatId, long workspaceId);

@@ -22,6 +22,7 @@ import static org.mockito.Mockito.when;
 
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
@@ -29,6 +30,10 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
+import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacadeImpl;
@@ -169,13 +174,61 @@ class AiHubFacadeMethodSecurityTest {
             () -> aiHubChatFacade.startTurn(WORKSPACE_ID, Mode.BUILD, "thread-1", 0L, new AgUiParameters()))
                 .isInstanceOf(AccessDeniedException.class);
 
-        verify(aiHubChatService, never()).findByThreadId(anyString());
+        verify(userService, never()).getCurrentUser();
 
         assertThatThrownBy(
             () -> aiHubChatFacade.startTurn(WORKSPACE_ID, Mode.ASK, "thread-1", 0L, new AgUiParameters()))
                 .isInstanceOf(NotFoundException.class);
+    }
 
-        verify(aiHubChatService).findByThreadId("thread-1");
+    @Test
+    void testWorkflowChatTurnNeedsTheWorkflowViewScopeInEitherMode() {
+        grantWorkspaceScope("AI_HUB_VIEW");
+        grantWorkspaceScope("AI_HUB_BUILD");
+
+        when(aiHubChatService.findByThreadId("thread-1")).thenReturn(Optional.of(workflowChat(10L)));
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.startTurn(WORKSPACE_ID, Mode.ASK, "thread-1", 0L, new AgUiParameters()))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(
+            () -> aiHubChatFacade.startTurn(WORKSPACE_ID, Mode.BUILD, "thread-1", 0L, new AgUiParameters()))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(userService, never()).getCurrentUser();
+    }
+
+    @Test
+    void testWorkflowChatBuildTurnNeedsNoBuildScope() {
+        grantWorkspaceScope("AI_HUB_VIEW");
+        grantWorkspaceScope("WORKFLOW_VIEW");
+
+        when(aiHubChatService.findByThreadId("thread-1")).thenReturn(Optional.of(workflowChat(11L)));
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.startTurn(WORKSPACE_ID, Mode.BUILD, "thread-1", 0L, new AgUiParameters()))
+                .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void testWorkflowChatTurnStillNeedsTheViewScope() {
+        grantWorkspaceScope("WORKFLOW_VIEW");
+
+        when(aiHubChatService.findByThreadId("thread-1")).thenReturn(Optional.of(workflowChat(10L)));
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.startTurn(WORKSPACE_ID, Mode.ASK, "thread-1", 0L, new AgUiParameters()))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void testWorkflowChatCreationNeedsTheWorkflowViewScope() {
+        grantWorkspaceScope("AI_HUB_VIEW");
+
+        assertThatThrownBy(() -> aiHubChatFacade.createWorkflowChat(WORKSPACE_ID, 0, "exec-1", null))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(aiHubChatService, never()).createWorkflowChat(anyLong(), anyLong(), anyInt(), anyString(), any());
     }
 
     @Test
@@ -205,6 +258,20 @@ class AiHubFacadeMethodSecurityTest {
             .isInstanceOf(NotFoundException.class);
 
         verify(aiHubChatService).findByThreadIdAndUserId("thread-1", 10L);
+    }
+
+    @Test
+    void testAttachToAWorkflowChatNeedsTheWorkflowViewScope() {
+        when(permissionService.hasResourceScope("thread-1", "AiHubChatThread", "AI_HUB_VIEW")).thenReturn(true);
+        when(aiHubChatService.findByThreadId("thread-1")).thenReturn(Optional.of(workflowChat(10L)));
+
+        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1"))
+            .isInstanceOf(AccessDeniedException.class);
+
+        when(permissionService.hasResourceScope("thread-1", "AiHubChatThread", "WORKFLOW_VIEW")).thenReturn(true);
+
+        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1"))
+            .isInstanceOf(NotFoundException.class);
     }
 
     @Test
@@ -268,6 +335,18 @@ class AiHubFacadeMethodSecurityTest {
         verify(aiHubToolApprovalRuleService).delete(WORKSPACE_ID, 42L);
     }
 
+    private static AiHubChat workflowChat(long ownerUserId) {
+        AiHubChat aiHubChat = new AiHubChat(ownerUserId);
+
+        aiHubChat.setId(CHAT_ID);
+        aiHubChat.setKind(AiHubChatKind.WORKFLOW_CHAT);
+        aiHubChat.setStatus(AiHubChatStatus.ACTIVE);
+        aiHubChat.setThreadId("thread-1");
+        aiHubChat.setWorkspaceId(WORKSPACE_ID);
+
+        return aiHubChat;
+    }
+
     private void grantWorkspaceScope(String scope) {
         when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", scope)).thenReturn(true);
     }
@@ -296,7 +375,7 @@ class AiHubFacadeMethodSecurityTest {
     @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
     @Import({
         AiHubChatArtifactFacadeImpl.class, AiHubChatFacadeImpl.class, AiHubToolApprovalRuleFacadeImpl.class,
-        PlatformUserSecurity.class
+        AiHubTurnSecurity.class, PlatformUserSecurity.class
     })
     static class MethodSecurityTestConfiguration {
 
@@ -369,6 +448,16 @@ class AiHubFacadeMethodSecurityTest {
             when(userService.getCurrentUser()).thenReturn(user);
 
             return userService;
+        }
+
+        @Bean
+        ProjectDeploymentFacade projectDeploymentFacade() {
+            return mock(ProjectDeploymentFacade.class);
+        }
+
+        @Bean
+        WebhookBridgeAgent webhookBridgeAgent() {
+            return mock(WebhookBridgeAgent.class);
         }
     }
 }
