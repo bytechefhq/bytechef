@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import com.agui.spring.ai.TurnEndingToolCallingManager;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
@@ -37,6 +38,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -62,6 +64,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import reactor.core.publisher.Flux;
 
 /**
@@ -94,9 +97,16 @@ class AiHubTurnEndingToolResultHistoryTest {
     private AiHubChatServiceImpl aiHubChatService;
     private AiHubSessionMemory aiHubSessionMemory;
 
+    @AfterEach
+    void tearDown() {
+        TransactionSynchronizationManager.clearSynchronization();
+    }
+
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() {
+        TransactionSynchronizationManager.initSynchronization();
+
         aiHubSessionMemory = new AiHubSessionMemory(InMemorySessionRepository.builder()
             .build(), null);
 
@@ -116,7 +126,7 @@ class AiHubTurnEndingToolResultHistoryTest {
 
         aiHubChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, mock(InFlightAiHubRunRegistry.class),
-            mock(PlatformTransactionManager.class));
+            mock(PlatformTransactionManager.class), mock(WebhookResumeRegistry.class));
     }
 
     @Test
