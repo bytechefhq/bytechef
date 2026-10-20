@@ -71,6 +71,7 @@ import com.bytechef.ee.embedded.configuration.exception.InvalidWorkflowException
 import com.bytechef.ee.embedded.configuration.generator.ConnectedUserWorkflowGenerator;
 import com.bytechef.ee.embedded.configuration.listener.AutomationProjectConfigurationUpdatedEventListener;
 import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
+import com.bytechef.ee.embedded.configuration.security.ConnectedUserConnectionReader;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
@@ -262,7 +263,7 @@ class ConnectedUserProjectFacadeIntTest {
     private ComponentDefinitionService componentDefinitionService;
 
     @MockitoSpyBean
-    private ConnectedUserConnectionFacade connectedUserConnectionFacade;
+    private ConnectedUserConnectionReader connectedUserConnectionReader;
 
     @Autowired
     private ConnectedUserConnectionService connectedUserConnectionService;
@@ -1610,7 +1611,7 @@ class ConnectedUserProjectFacadeIntTest {
         when(connectionDTO.id()).thenReturn(connectionId);
         when(connectionDTO.componentName()).thenReturn("slack");
         doReturn(List.of(connectionDTO))
-            .when(connectedUserConnectionFacade)
+            .when(connectedUserConnectionReader)
             .getConnections(anyLong(), eq("slack"), eq(List.of()));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
@@ -1633,7 +1634,7 @@ class ConnectedUserProjectFacadeIntTest {
 
         @BeforeEach
         void setUpProvisioning() {
-            reset(connectedUserConnectionFacade);
+            reset(connectedUserConnectionReader);
 
             SecurityContextHolder.getContext()
                 .setAuthentication(new UsernamePasswordAuthenticationToken(ADMIN_LOGIN, null, List.of()));
@@ -1718,7 +1719,7 @@ class ConnectedUserProjectFacadeIntTest {
 
             long unconfiguredProjectId = createProjectWithWorkflows("Provisionable Unconfigured", 1);
 
-            automationProjectFacade.publishProject(unconfiguredProjectId);
+            automationProjectFacade.publishProject(unconfiguredProjectId, null);
 
             long configuredProjectId = createProjectWithWorkflows("Provisionable Configured", 1);
 
