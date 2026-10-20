@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.embedded.configuration.facade;
 
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.ee.embedded.configuration.audit.ConnectionAuditEvents;
 import com.bytechef.ee.embedded.configuration.domain.ConnectionOrigin;
@@ -19,6 +20,7 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigu
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.ee.embedded.connected.user.constant.ConnectedUserConstants;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
+import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentications;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
@@ -28,6 +30,8 @@ import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
+import com.bytechef.platform.connection.security.ConnectionOwnershipExemption;
+import com.bytechef.platform.connection.security.ConnectionSecrets;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.BaseProperty;
@@ -49,6 +53,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,9 +76,11 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
     private final ConnectedUserService connectedUserService;
     private final ConnectionDefinitionService connectionDefinitionService;
     private final ConnectionFacade connectionFacade;
+    private final ConnectionOwnershipExemption connectionOwnershipExemption;
     private final ConnectionService connectionService;
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final IntegrationInstanceService integrationInstanceService;
+    private final PermissionService permissionService;
     private final TagService tagService;
     private final TriggerSubscriptionManager triggerSubscriptionManager;
 
@@ -83,10 +90,11 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
         ConnectedUserConnectionReader connectedUserConnectionReader,
         ConnectedUserConnectionService connectedUserConnectionService, ConnectedUserService connectedUserService,
         ConnectionDefinitionService connectionDefinitionService, ConnectionFacade connectionFacade,
+        ConnectionOwnershipExemption connectionOwnershipExemption,
         ConnectionService connectionService,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
-        IntegrationInstanceService integrationInstanceService, TagService tagService,
-        TriggerSubscriptionManager triggerSubscriptionManager) {
+        IntegrationInstanceService integrationInstanceService, @Lazy PermissionService permissionService,
+        TagService tagService, TriggerSubscriptionManager triggerSubscriptionManager) {
 
         this.connectedUserConnectionMembership = connectedUserConnectionMembership;
         this.connectedUserConnectionReader = connectedUserConnectionReader;
@@ -94,9 +102,11 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
         this.connectedUserService = connectedUserService;
         this.connectionDefinitionService = connectionDefinitionService;
         this.connectionFacade = connectionFacade;
+        this.connectionOwnershipExemption = connectionOwnershipExemption;
         this.connectionService = connectionService;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
         this.integrationInstanceService = integrationInstanceService;
+        this.permissionService = permissionService;
         this.tagService = tagService;
         this.triggerSubscriptionManager = triggerSubscriptionManager;
     }
@@ -125,7 +135,7 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
         @AuditData(key = "name", value = "#connectionDTO.name"),
         @AuditData(key = "componentName", value = "#connectionDTO.componentName")
     })
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_MANAGE')")
     public long createConnectedUserConnectionAsAdmin(long connectedUserId, ConnectionDTO connectionDTO) {
         ConnectedUser connectedUser = connectedUserService.getConnectedUser(connectedUserId);
 
@@ -156,13 +166,11 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
     public void deleteConnectedUserConnection(long connectedUserId, long connectionId) {
         requireOwned(connectedUserId, connectionId);
 
-        connectionFacade.checkDeletable(connectionId);
+        connectionFacade.delete(connectionId, () -> {
+            triggerSubscriptionManager.deleteByConnectionId(connectionId);
 
-        triggerSubscriptionManager.deleteByConnectionId(connectionId);
-
-        connectedUserConnectionService.deleteByConnectionId(connectionId);
-
-        connectionFacade.delete(connectionId);
+            connectedUserConnectionService.deleteByConnectionId(connectionId);
+        });
     }
 
     @Override
@@ -185,11 +193,13 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
     public List<ConnectionDTO> getConnectedUserConnections(
         long connectedUserId, @Nullable String componentName, List<Long> connectionIds) {
 
-        return getConnections(connectedUserId, componentName, connectionIds);
+        return withoutCredentialsUnlessManaged(
+            connectedUserId,
+            connectedUserConnectionReader.getConnections(connectedUserId, componentName, connectionIds));
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_VIEW')")
     public List<ConnectionDTO> getConnectedUserConnectionsForAdmin(
         long connectedUserId, @Nullable String componentName, List<Long> connectionIds) {
 
@@ -233,7 +243,9 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
     public List<ConnectionDTO> getConnections(
         Long connectedUserId, @Nullable String componentName, List<Long> connectionIds) {
 
-        return connectedUserConnectionReader.getConnections(connectedUserId, componentName, connectionIds);
+        return withoutCredentialsUnlessManaged(
+            connectedUserId,
+            connectedUserConnectionReader.getConnections(connectedUserId, componentName, connectionIds));
     }
 
     @Override
@@ -262,7 +274,7 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
         @AuditData(key = "connectionId", value = "#connectionId"),
         @AuditData(key = "connectedUserId", value = "#connectedUserId")
     })
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_MANAGE')")
     public void updateConnectedUserConnectionCredentials(
         long connectedUserId, long connectionId, Map<String, ?> parameters, int version) {
 
@@ -288,7 +300,7 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_MANAGE')")
     public void updateIntegrationInstanceConnectionCredentials(
         long connectedUserId, long connectionId, Map<String, ?> parameters, int version) {
 
@@ -381,6 +393,32 @@ public class ConnectedUserConnectionFacadeImpl implements ConnectedUserConnectio
         if (!provisioned) {
             throw new NoSuchElementException("Connection id=%s not found".formatted(connectionId));
         }
+    }
+
+    private List<ConnectionDTO> withoutCredentialsUnlessManaged(
+        long connectedUserId, List<ConnectionDTO> connectionDTOs) {
+
+        boolean currentConnectedUser = ConnectedUserAuthentications.fetchCurrent()
+            .map(connectedUserAuthentication -> connectedUserAuthentication.connectedUserId() == connectedUserId)
+            .orElse(false);
+
+        if (currentConnectedUser) {
+            return connectionDTOs;
+        }
+
+        if (!permissionService.hasResourceScope(connectedUserId, "ConnectedUser", "CONNECTED_USER_MANAGE")) {
+            return CollectionUtils.map(connectionDTOs, ConnectionDTO::withoutCredentials);
+        }
+
+        return CollectionUtils.map(
+            connectionDTOs,
+            connectionDTO -> isMemberCreated(connectionDTO) ? connectionDTO : connectionDTO.withoutCredentials());
+    }
+
+    private boolean isMemberCreated(ConnectionDTO connectionDTO) {
+        return ConnectionSecrets.isCurrentUserCreator(connectionDTO.createdBy()) &&
+            !connectionOwnershipExemption.isConnectedUserOwned(
+                Objects.requireNonNull(connectionDTO.id(), "connection id"));
     }
 
     private ConnectionDTO requireOwned(long connectedUserId, long connectionId) {
