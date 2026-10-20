@@ -16,20 +16,25 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ee.ai.hub.chat.AiHubChat;
 import com.bytechef.ee.ai.hub.chat.AiHubChatArtifactService;
+import com.bytechef.ee.ai.hub.chat.AiHubChatKind;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService.AiHubChatPatch;
 import com.bytechef.ee.ai.hub.chat.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.chat.TitleGenerationService;
 import com.bytechef.ee.ai.hub.exception.ForbiddenException;
 import com.bytechef.ee.ai.hub.exception.NotFoundException;
+import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
+import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources.ChatWorkflow;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +51,7 @@ class AiHubChatGraphQlControllerTest {
     private AiHubChatGraphQlController controller;
     private WorkspaceAccessChecker permissionService;
     private TitleGenerationService titleGenerationService;
+    private AiHubWorkspaceResources workspaceResources;
 
     @BeforeEach
     void setUp() {
@@ -53,6 +59,7 @@ class AiHubChatGraphQlControllerTest {
         chatService = mock(AiHubChatService.class);
         permissionService = mock(WorkspaceAccessChecker.class);
         titleGenerationService = mock(TitleGenerationService.class);
+        workspaceResources = mock(AiHubWorkspaceResources.class);
 
         UserService userService = mock(UserService.class);
         User user = mock(User.class);
@@ -63,7 +70,64 @@ class AiHubChatGraphQlControllerTest {
 
         controller = new AiHubChatGraphQlController(
             artifactService, chatService, AiHubWorkspaceAccessTestSupport.workspaceAccess(permissionService),
-            titleGenerationService, userService);
+            workspaceResources, titleGenerationService, userService);
+    }
+
+    @Test
+    void testCreateWorkflowChatRefusesAnIdOutsideTheWorkspaceListing() {
+        when(permissionService.hasWorkspaceScope(7L, "WORKFLOW_VIEW")).thenReturn(true);
+        when(workspaceResources.fetchChatWorkflow(7L, "exec-x")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> controller.createWorkflowChatAiHubChat(7L, 0, "exec-x", 42L, null))
+            .isInstanceOf(ForbiddenException.class);
+
+        verifyNoInteractions(chatService);
+    }
+
+    @Test
+    void testCreateWorkflowChatRequiresTheWorkflowViewScope() {
+        when(permissionService.hasWorkspaceScope(7L, "WORKFLOW_VIEW")).thenReturn(false);
+        when(workspaceResources.fetchChatWorkflow(7L, "exec-1"))
+            .thenReturn(Optional.of(listedChatWorkflow("exec-1", 42L)));
+
+        assertThatThrownBy(() -> controller.createWorkflowChatAiHubChat(7L, 0, "exec-1", 42L, null))
+            .isInstanceOf(ForbiddenException.class);
+
+        verifyNoInteractions(chatService);
+    }
+
+    @Test
+    void testCreateWorkflowChatRequiresWorkspaceMembership() {
+        assertThatThrownBy(() -> controller.createWorkflowChatAiHubChat(8L, 0, "exec-1", 42L, null))
+            .isInstanceOf(ForbiddenException.class);
+
+        verifyNoInteractions(chatService);
+    }
+
+    @Test
+    void testCreateWorkflowChatDelegatesForAListedWorkflow() {
+        AiHubChat created = mock(AiHubChat.class);
+
+        when(permissionService.hasWorkspaceScope(7L, "WORKFLOW_VIEW")).thenReturn(true);
+        when(workspaceResources.fetchChatWorkflow(7L, "exec-1"))
+            .thenReturn(Optional.of(listedChatWorkflow("exec-1", 42L)));
+        when(chatService.createWorkflowChat(7L, 10L, 0, "exec-1", 42L, "Title")).thenReturn(created);
+
+        assertThat(controller.createWorkflowChatAiHubChat(7L, 0, "exec-1", 42L, "Title")).isSameAs(created);
+    }
+
+    @Test
+    void testBulkArchiveWorkflowChatsDelegatesForAMember() {
+        when(chatService.bulkArchiveWorkflowChatAiHubChats(7L, 10L, 0)).thenReturn(3);
+
+        assertThat(controller.bulkArchiveWorkflowChatAiHubChats(7L, 0)).isEqualTo(3);
+    }
+
+    @Test
+    void testCancelWorkflowChatTurnDelegatesForAMember() {
+        when(chatService.cancelWorkflowChatTurn(42L, 7L, 10L)).thenReturn(true);
+
+        assertThat(controller.cancelWorkflowChatTurn(7L, 42L)).isTrue();
     }
 
     @Test
@@ -76,6 +140,22 @@ class AiHubChatGraphQlControllerTest {
         AiHubChat result = controller.generateAiHubChatTitle(7L, 42L);
 
         assertThat(result).isSameAs(existing);
+        verify(titleGenerationService, never()).generateTitle(any());
+        verify(chatService, never()).patch(anyLong(), anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void testGenerateTitleNeverRetitlesAWorkflowChat() {
+        AiHubChat existing = mock(AiHubChat.class);
+
+        when(existing.isAutoTitled()).thenReturn(true);
+        when(existing.getKind()).thenReturn(AiHubChatKind.WORKFLOW_CHAT);
+        when(chatService.getById(42L, 7L, 10L)).thenReturn(existing);
+
+        AiHubChat result = controller.generateAiHubChatTitle(7L, 42L);
+
+        assertThat(result).isSameAs(existing);
+        verify(chatService, never()).loadMessages(anyLong(), anyLong(), anyLong());
         verify(titleGenerationService, never()).generateTitle(any());
         verify(chatService, never()).patch(anyLong(), anyLong(), anyLong(), any());
     }
@@ -204,5 +284,9 @@ class AiHubChatGraphQlControllerTest {
     @Test
     void testChatIsOwnerFalseForANonOwner() {
         assertThat(controller.chatIsOwner(new AiHubChat(11L))).isFalse();
+    }
+
+    private static ChatWorkflow listedChatWorkflow(String workflowExecutionId, long projectDeploymentId) {
+        return new ChatWorkflow(projectDeploymentId, 100L, workflowExecutionId, "Support bot");
     }
 }

@@ -18,7 +18,12 @@ import java.util.Set;
  */
 public interface AiHubWorkspaceResources {
 
+    Optional<ChatWorkflow> fetchChatWorkflow(long workspaceId, String workflowExecutionId);
+
     Optional<Set<String>> fetchExistingWorkflowIds(Collection<String> workflowIds);
 
     boolean isWorkflowInProject(String workflowId, String projectId);
+
+    record ChatWorkflow(long projectDeploymentId, long projectId, String workflowExecutionId, String workflowLabel) {
+    }
 }

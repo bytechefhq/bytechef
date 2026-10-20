@@ -10,13 +10,17 @@ package com.bytechef.ee.ai.hub.web.graphql;
 import com.bytechef.ee.ai.hub.chat.AiHubChat;
 import com.bytechef.ee.ai.hub.chat.AiHubChatArtifact;
 import com.bytechef.ee.ai.hub.chat.AiHubChatArtifactService;
+import com.bytechef.ee.ai.hub.chat.AiHubChatKind;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService.AiHubChatMessage;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService.AiHubChatPatch;
 import com.bytechef.ee.ai.hub.chat.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.chat.TitleGenerationService;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
+import com.bytechef.ee.ai.hub.exception.ForbiddenException;
 import com.bytechef.ee.ai.hub.exception.NotFoundException;
+import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
+import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources.ChatWorkflow;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -24,6 +28,7 @@ import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -51,18 +56,20 @@ public class AiHubChatGraphQlController {
     private final AiHubChatArtifactService chatArtifactService;
     private final AiHubChatService chatService;
     private final AiHubWorkspaceAccess workspaceAccess;
+    private final AiHubWorkspaceResources workspaceResources;
     private final TitleGenerationService titleGenerationService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public AiHubChatGraphQlController(
         AiHubChatArtifactService chatArtifactService, AiHubChatService chatService,
-        AiHubWorkspaceAccess workspaceAccess, TitleGenerationService titleGenerationService,
-        UserService userService) {
+        AiHubWorkspaceAccess workspaceAccess, AiHubWorkspaceResources workspaceResources,
+        TitleGenerationService titleGenerationService, UserService userService) {
 
         this.chatArtifactService = chatArtifactService;
         this.chatService = chatService;
         this.workspaceAccess = workspaceAccess;
+        this.workspaceResources = workspaceResources;
         this.titleGenerationService = titleGenerationService;
         this.userService = userService;
     }
@@ -102,6 +109,42 @@ public class AiHubChatGraphQlController {
     }
 
     @MutationMapping
+    public AiHubChat createWorkflowChatAiHubChat(
+        @Argument long workspaceId, @Argument int environment, @Argument String workflowExecutionId,
+        @Argument long projectDeploymentId, @Argument @Nullable String title) {
+
+        workspaceAccess.verifyViewer(workspaceId);
+
+        if (!workspaceAccess.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW")) {
+            throw new ForbiddenException("Workflows are not viewable by the current user");
+        }
+
+        Optional<ChatWorkflow> chatWorkflowOptional = workspaceResources.fetchChatWorkflow(
+            workspaceId, workflowExecutionId);
+
+        if (chatWorkflowOptional.isEmpty()) {
+            throw new ForbiddenException("Workflow is not available to chat in this workspace");
+        }
+
+        return chatService.createWorkflowChat(
+            workspaceId, currentUserId(), environment, workflowExecutionId, projectDeploymentId, title);
+    }
+
+    @MutationMapping
+    public int bulkArchiveWorkflowChatAiHubChats(@Argument long workspaceId, @Argument int environment) {
+        workspaceAccess.verifyViewer(workspaceId);
+
+        return chatService.bulkArchiveWorkflowChatAiHubChats(workspaceId, currentUserId(), environment);
+    }
+
+    @MutationMapping
+    public boolean cancelWorkflowChatTurn(@Argument long workspaceId, @Argument long id) {
+        workspaceAccess.verifyViewer(workspaceId);
+
+        return chatService.cancelWorkflowChatTurn(id, workspaceId, currentUserId());
+    }
+
+    @MutationMapping
     public AiHubChat updateAiHubChat(@Argument AiHubChatPatchInput input) {
         workspaceAccess.verifyViewer(input.workspaceId());
 
@@ -119,7 +162,9 @@ public class AiHubChatGraphQlController {
 
         AiHubChat existing = chatService.getById(id, workspaceId, userId);
 
-        if (!existing.isAutoTitled()) {
+        AiHubChatKind kind = existing.getKind();
+
+        if (!existing.isAutoTitled() || (kind != null && kind.isWebhookBridged())) {
             return existing;
         }
 

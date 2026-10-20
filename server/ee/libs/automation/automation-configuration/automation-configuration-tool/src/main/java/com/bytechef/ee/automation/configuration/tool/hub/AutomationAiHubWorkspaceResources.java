@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.configuration.tool.hub;
 
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
@@ -16,6 +17,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,16 +34,36 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResources {
 
+    private final ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider;
     private final ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider;
     private final ObjectProvider<ProjectWorkflowService> projectWorkflowServiceProvider;
 
     @SuppressFBWarnings("EI")
     public AutomationAiHubWorkspaceResources(
+        ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider,
         ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider,
         ObjectProvider<ProjectWorkflowService> projectWorkflowServiceProvider) {
 
+        this.projectDeploymentFacadeProvider = projectDeploymentFacadeProvider;
         this.projectWorkflowFacadeProvider = projectWorkflowFacadeProvider;
         this.projectWorkflowServiceProvider = projectWorkflowServiceProvider;
+    }
+
+    @Override
+    public Optional<ChatWorkflow> fetchChatWorkflow(long workspaceId, String workflowExecutionId) {
+        ProjectDeploymentFacade projectDeploymentFacade = projectDeploymentFacadeProvider.getIfAvailable();
+
+        if (projectDeploymentFacade == null) {
+            return Optional.empty();
+        }
+
+        List<ProjectDeploymentFacade.ChatWorkflow> chatWorkflows =
+            projectDeploymentFacade.getWorkspaceChatWorkflows(workspaceId, null);
+
+        return chatWorkflows.stream()
+            .filter(chatWorkflow -> Objects.equals(chatWorkflow.workflowExecutionId(), workflowExecutionId))
+            .findFirst()
+            .map(AutomationAiHubWorkspaceResources::toChatWorkflow);
     }
 
     @Override
@@ -81,5 +103,11 @@ public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResource
         } catch (AccessDeniedException | IllegalArgumentException exception) {
             return false;
         }
+    }
+
+    private static ChatWorkflow toChatWorkflow(ProjectDeploymentFacade.ChatWorkflow chatWorkflow) {
+        return new ChatWorkflow(
+            chatWorkflow.projectDeploymentId(), chatWorkflow.projectId(), chatWorkflow.workflowExecutionId(),
+            chatWorkflow.workflowLabel());
     }
 }

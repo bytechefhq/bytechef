@@ -13,8 +13,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources.ChatWorkflow;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -29,15 +31,45 @@ import org.springframework.security.access.AccessDeniedException;
  */
 final class AutomationAiHubWorkspaceResourcesTest {
 
+    private static final long WORKSPACE_ID = 7L;
+
+    private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     private final ProjectWorkflowFacade projectWorkflowFacade = mock(ProjectWorkflowFacade.class);
     private final ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
 
     private final AutomationAiHubWorkspaceResources workspaceResources = new AutomationAiHubWorkspaceResources(
+        providerOf(ProjectDeploymentFacade.class, projectDeploymentFacade),
         providerOf(ProjectWorkflowFacade.class, projectWorkflowFacade),
         providerOf(ProjectWorkflowService.class, projectWorkflowService));
 
     private final AutomationAiHubWorkspaceResources emptyWorkspaceResources = new AutomationAiHubWorkspaceResources(
-        providerOf(ProjectWorkflowFacade.class, null), providerOf(ProjectWorkflowService.class, null));
+        providerOf(ProjectDeploymentFacade.class, null), providerOf(ProjectWorkflowFacade.class, null),
+        providerOf(ProjectWorkflowService.class, null));
+
+    @Test
+    void testFetchChatWorkflowMapsTheFacadeChatWorkflow() {
+        when(projectDeploymentFacade.getWorkspaceChatWorkflows(WORKSPACE_ID, null))
+            .thenReturn(
+                List.of(
+                    facadeChatWorkflow(12L, 200L, "exec-2", "Lead qualifier"),
+                    facadeChatWorkflow(11L, 100L, "exec-1", "Support bot")));
+
+        assertThat(workspaceResources.fetchChatWorkflow(WORKSPACE_ID, "exec-1"))
+            .contains(new ChatWorkflow(11L, 100L, "exec-1", "Support bot"));
+    }
+
+    @Test
+    void testFetchChatWorkflowIsEmptyForAnUnknownExecutionId() {
+        when(projectDeploymentFacade.getWorkspaceChatWorkflows(WORKSPACE_ID, null))
+            .thenReturn(List.of(facadeChatWorkflow(11L, 100L, "exec-1", "Support bot")));
+
+        assertThat(workspaceResources.fetchChatWorkflow(WORKSPACE_ID, "exec-x")).isEmpty();
+    }
+
+    @Test
+    void testFetchChatWorkflowIsEmptyWithoutTheDeploymentFacade() {
+        assertThat(emptyWorkspaceResources.fetchChatWorkflow(WORKSPACE_ID, "exec-1")).isEmpty();
+    }
 
     @Test
     void testFetchExistingWorkflowIdsReturnsTheIdsThatStillExist() {
@@ -97,6 +129,14 @@ final class AutomationAiHubWorkspaceResourcesTest {
     @Test
     void testIsWorkflowInProjectIsFalseWithoutTheWorkflowFacade() {
         assertThat(emptyWorkspaceResources.isWorkflowInProject("wf-1", "9")).isFalse();
+    }
+
+    private static ProjectDeploymentFacade.ChatWorkflow facadeChatWorkflow(
+        long projectDeploymentId, long projectId, String workflowExecutionId, String workflowLabel) {
+
+        return new ProjectDeploymentFacade.ChatWorkflow(
+            projectDeploymentId, projectId, "Project " + projectId, 1001L, workflowExecutionId, "wf-1",
+            workflowLabel);
     }
 
     private static <T> ObjectProvider<T> providerOf(Class<T> type, @Nullable T bean) {
