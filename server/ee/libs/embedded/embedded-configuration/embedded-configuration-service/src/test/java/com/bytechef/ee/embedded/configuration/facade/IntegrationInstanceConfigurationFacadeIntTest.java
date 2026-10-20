@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -45,6 +46,7 @@ import com.bytechef.ee.embedded.ai.mcp.facade.McpIntegrationInstanceRowFacade;
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.config.IntegrationIntTestConfiguration;
 import com.bytechef.ee.embedded.configuration.config.IntegrationIntTestConfigurationSharedMocks;
+import com.bytechef.ee.embedded.configuration.config.TenantAdminOnlyPermissionService;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
@@ -90,7 +92,6 @@ import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
 import com.bytechef.platform.security.constant.AuthorityConstants;
-import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
@@ -296,6 +297,9 @@ class IntegrationInstanceConfigurationFacadeIntTest {
     private IntegrationRepository integrationRepository;
 
     @Autowired
+    private PermissionService permissionService;
+
+    @Autowired
     private IntegrationService integrationService;
 
     @Autowired
@@ -350,6 +354,8 @@ class IntegrationInstanceConfigurationFacadeIntTest {
     @AfterEach
     void afterEach() {
         SecurityContextHolder.clearContext();
+
+        reset(permissionService);
 
         integrationInstanceWorkflowRepository.deleteAll();
         integrationInstanceRepository.deleteAll();
@@ -832,6 +838,86 @@ class IntegrationInstanceConfigurationFacadeIntTest {
             integrationInstanceConfigurationFacade
                 .getIntegrationInstanceConfigurationIntegration(integrationId, true, Environment.STAGING, connectedUser)
                 .integrationVersion()).isEqualTo(2);
+    }
+
+    @Test
+    void testUpdateIntegrationInstanceConfigurationWorkflowUpdatesAWorkflowOfTheCheckedConfiguration() {
+        authenticate(admin());
+
+        long integrationInstanceConfigurationId = createIntegrationInstanceConfiguration(
+            createPublishedIntegration().getId());
+
+        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
+            createIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationId);
+
+        integrationInstanceConfigurationFacade.updateIntegrationInstanceConfigurationWorkflow(
+            newIntegrationInstanceConfigurationWorkflowUpdate(
+                integrationInstanceConfigurationWorkflow, integrationInstanceConfigurationId));
+
+        assertThat(
+            integrationInstanceConfigurationWorkflowService
+                .getIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationWorkflow.getId())
+                .getInputs()
+                .get("key"))
+                    .isEqualTo("updated");
+    }
+
+    @Test
+    void testUpdateIntegrationInstanceConfigurationWorkflowRefusesAWorkflowOfAnotherConfiguration() {
+        authenticate(admin());
+
+        long checkedIntegrationInstanceConfigurationId = createIntegrationInstanceConfiguration(
+            createPublishedIntegration().getId());
+        long otherIntegrationInstanceConfigurationId = createIntegrationInstanceConfiguration(
+            createPublishedIntegration().getId());
+
+        IntegrationInstanceConfigurationWorkflow otherIntegrationInstanceConfigurationWorkflow =
+            createIntegrationInstanceConfigurationWorkflow(otherIntegrationInstanceConfigurationId);
+
+        assertThatThrownBy(
+            () -> integrationInstanceConfigurationFacade.updateIntegrationInstanceConfigurationWorkflow(
+                newIntegrationInstanceConfigurationWorkflowUpdate(
+                    otherIntegrationInstanceConfigurationWorkflow, checkedIntegrationInstanceConfigurationId)))
+                        .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(
+            integrationInstanceConfigurationWorkflowService
+                .getIntegrationInstanceConfigurationWorkflow(otherIntegrationInstanceConfigurationWorkflow.getId())
+                .getInputs())
+                    .isEmpty();
+    }
+
+    @Test
+    void testUpdateIntegrationInstanceConfigurationWorkflowRefusesAConnectionTheCallerMayNotUse() {
+        authenticate(admin());
+
+        long integrationInstanceConfigurationId = createIntegrationInstanceConfiguration(
+            createPublishedIntegration().getId());
+
+        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
+            createIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationId);
+
+        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflowUpdate =
+            newIntegrationInstanceConfigurationWorkflowUpdate(
+                integrationInstanceConfigurationWorkflow, integrationInstanceConfigurationId);
+
+        integrationInstanceConfigurationWorkflowUpdate.setConnections(
+            List.of(new IntegrationInstanceConfigurationWorkflowConnection(99L, "connection", "node_1")));
+
+        doReturn(false).when(permissionService)
+            .canUseConnectionInWorkflow(99L, integrationInstanceConfigurationWorkflow.getWorkflowId(),
+                Environment.STAGING);
+
+        assertThatThrownBy(
+            () -> integrationInstanceConfigurationFacade.updateIntegrationInstanceConfigurationWorkflow(
+                integrationInstanceConfigurationWorkflowUpdate))
+                    .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(
+            integrationInstanceConfigurationWorkflowService
+                .getIntegrationInstanceConfigurationWorkflow(integrationInstanceConfigurationWorkflow.getId())
+                .getConnections())
+                    .isEmpty();
     }
 
     @Test
@@ -3352,53 +3438,19 @@ class IntegrationInstanceConfigurationFacadeIntTest {
         return integrationInstanceConfigurationId;
     }
 
-    private long changeIntegrationInstanceId(long integrationInstanceId, long newIntegrationInstanceId) {
-        jdbcTemplate.update(
-            "UPDATE integration_instance SET id = ? WHERE id = ?", newIntegrationInstanceId, integrationInstanceId);
+    private IntegrationInstanceConfigurationWorkflow createIntegrationInstanceConfigurationWorkflow(
+        long integrationInstanceConfigurationId) {
 
-        return newIntegrationInstanceId;
-    }
+        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
+            new IntegrationInstanceConfigurationWorkflow();
 
-    private InstanceIds createInstancesWithCollidingId(long integrationId, long integrationInstanceConfigurationId) {
-        long otherIntegrationInstanceConfigurationId = createIntegrationInstanceConfiguration(integrationId);
+        integrationInstanceConfigurationWorkflow.setInputs(Map.of());
+        integrationInstanceConfigurationWorkflow.setIntegrationInstanceConfigurationId(
+            integrationInstanceConfigurationId);
+        integrationInstanceConfigurationWorkflow.setWorkflowId(UUID.randomUUID()
+            .toString());
 
-        long firstInstanceId = createIntegrationInstance(
-            41L, integrationInstanceConfigurationId, integrationInstanceConfigurationId + 1_000_001);
-        long secondInstanceId = createIntegrationInstance(
-            42L, integrationInstanceConfigurationId, integrationInstanceConfigurationId + 1_000_002);
-        long otherInstanceId = createIntegrationInstance(
-            43L, otherIntegrationInstanceConfigurationId, integrationInstanceConfigurationId);
-
-        return new InstanceIds(firstInstanceId, secondInstanceId, otherInstanceId);
-    }
-
-    private long createIntegrationInstance(
-        long connectionId, long integrationInstanceConfigurationId, long integrationInstanceId) {
-
-        IntegrationInstance integrationInstance = integrationInstanceService.create(
-            CONNECTED_USER_ID, connectionId, integrationInstanceConfigurationId);
-
-        return changeIntegrationInstanceId(integrationInstance.getId(), integrationInstanceId);
-    }
-
-    private List<Instant> getWorkflowLastExecutionDates(long integrationInstanceConfigurationId) {
-        IntegrationInstanceConfigurationDTO integrationInstanceConfigurationDTO =
-            integrationInstanceConfigurationFacade.getIntegrationInstanceConfiguration(
-                integrationInstanceConfigurationId);
-
-        return integrationInstanceConfigurationDTO.integrationInstanceConfigurationWorkflows()
-            .stream()
-            .map(IntegrationInstanceConfigurationWorkflowDTO::lastExecutionDate)
-            .toList();
-    }
-
-    private void stubEndedJob(long jobId, Instant endDate) {
-        Job job = new Job(jobId);
-
-        job.setEndDate(endDate);
-        job.setStatus(Job.Status.COMPLETED);
-
-        when(jobService.getJob(jobId)).thenReturn(job);
+        return integrationInstanceConfigurationWorkflowService.create(integrationInstanceConfigurationWorkflow);
     }
 
     private Integration createIntegration() {
@@ -3530,6 +3582,26 @@ class IntegrationInstanceConfigurationFacadeIntTest {
                         .connection(
                             ComponentDsl.connection()
                                 .authorizations(authorizations))));
+    }
+
+    private static IntegrationInstanceConfigurationWorkflow newIntegrationInstanceConfigurationWorkflowUpdate(
+        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow,
+        long integrationInstanceConfigurationId) {
+
+        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflowUpdate =
+            new IntegrationInstanceConfigurationWorkflow();
+
+        integrationInstanceConfigurationWorkflowUpdate.setConnections(List.of());
+        integrationInstanceConfigurationWorkflowUpdate.setId(integrationInstanceConfigurationWorkflow.getId());
+        integrationInstanceConfigurationWorkflowUpdate.setInputs(Map.of("key", "updated"));
+        integrationInstanceConfigurationWorkflowUpdate.setIntegrationInstanceConfigurationId(
+            integrationInstanceConfigurationId);
+        integrationInstanceConfigurationWorkflowUpdate
+            .setVersion(integrationInstanceConfigurationWorkflow.getVersion());
+        integrationInstanceConfigurationWorkflowUpdate
+            .setWorkflowId(integrationInstanceConfigurationWorkflow.getWorkflowId());
+
+        return integrationInstanceConfigurationWorkflowUpdate;
     }
 
     private static IntegrationInstanceConfigurationDTO newIntegrationInstanceConfigurationDTO(
@@ -3671,12 +3743,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
 
         @Bean("permissionService")
         PermissionService permissionService() {
-            PermissionService permissionService = mock(PermissionService.class);
-
-            when(permissionService.isTenantAdmin())
-                .thenAnswer(invocation -> SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN));
-
-            return permissionService;
+            return TenantAdminOnlyPermissionService.create();
         }
     }
 }
