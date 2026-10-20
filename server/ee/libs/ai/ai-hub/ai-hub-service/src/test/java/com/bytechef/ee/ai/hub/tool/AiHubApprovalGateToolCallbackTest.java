@@ -20,6 +20,7 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.llm.tool.DelegatingToolCallback;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
@@ -146,7 +147,7 @@ class AiHubApprovalGateToolCallbackTest {
 
         AiHubChatService notDeletedChatService = new AiHubChatServiceImpl(
             chatRepository, approvalService, mock(AiHubSessionMemory.class), registry,
-            mock(PlatformTransactionManager.class));
+            mock(PlatformTransactionManager.class), mock(WebhookResumeRegistry.class));
 
         AiHubChat chat = new AiHubChat(USER_ID);
 

@@ -20,6 +20,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
@@ -96,7 +97,7 @@ public class AiHubChatArtifactServiceIntTest {
             chatRepository, new AiHubToolApprovalServiceImpl(approvalRepository),
             new AiHubSessionMemory(InMemorySessionRepository.builder()
                 .build(), null),
-            new InFlightAiHubRunRegistry(), transactionManager);
+            new InFlightAiHubRunRegistry(), transactionManager, mock(WebhookResumeRegistry.class));
 
         projectWorkflowService = mock(ProjectWorkflowService.class);
 

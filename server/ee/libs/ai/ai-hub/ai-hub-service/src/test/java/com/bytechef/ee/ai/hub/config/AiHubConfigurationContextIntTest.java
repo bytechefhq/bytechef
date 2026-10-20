@@ -17,6 +17,7 @@ import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -33,6 +34,9 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarter;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
+import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
+import com.bytechef.ee.ai.hub.agent.WorkflowChatGuard;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacadeImpl;
@@ -42,6 +46,7 @@ import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacadeImpl;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.metric.WorkflowChatMetrics;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactServiceImpl;
@@ -55,7 +60,9 @@ import com.bytechef.ee.ai.hub.web.graphql.AiHubChatGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalRuleGraphQlController;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Set;
@@ -69,6 +76,8 @@ import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -116,7 +125,8 @@ public class AiHubConfigurationContextIntTest {
                 assertThat(context).hasBean("aiHubSessionMemory");
                 assertThat(context).hasSingleBean(AiHubSessionMemory.class);
                 assertThat(context.getBeansOfType(LocalAgent.class)).containsOnlyKeys(
-                    "aiHubAskSpringAIAgent", "aiHubBuildSpringAIAgent");
+                    "aiHubAskSpringAIAgent", "aiHubBuildSpringAIAgent", "webhookBridgeAgent");
+                assertTheChatFacadeHoldsTheBridge(context);
 
                 AiHubSpringAIAgent askAgent = context.getBean("aiHubAskSpringAIAgent", AiHubSpringAIAgent.class);
                 AiHubSpringAIAgent buildAgent = context.getBean("aiHubBuildSpringAIAgent", AiHubSpringAIAgent.class);
@@ -145,8 +155,7 @@ public class AiHubConfigurationContextIntTest {
                 assertThat(context).hasSingleBean(AiHubChatArtifactGraphQlController.class);
                 assertThat(context).hasSingleBean(AiHubToolApprovalGraphQlController.class);
                 assertThat(context).hasSingleBean(AiHubToolApprovalRuleGraphQlController.class);
-                assertThat(context.getBeansOfType(LocalAgent.class)).containsOnlyKeys(
-                    "aiHubAskSpringAIAgent", "aiHubBuildSpringAIAgent");
+                assertTheChatFacadeHoldsTheBridge(context);
             });
     }
 
@@ -240,6 +249,15 @@ public class AiHubConfigurationContextIntTest {
             });
     }
 
+    private static void assertTheChatFacadeHoldsTheBridge(ApplicationContext context) {
+        assertThat(context.getBeansOfType(WebhookBridgeAgent.class)).containsOnlyKeys("webhookBridgeAgent");
+
+        WebhookBridgeAgent webhookBridgeAgent = context.getBean(WebhookBridgeAgent.class);
+        AiHubChatFacadeImpl chatFacade = context.getBean(AiHubChatFacadeImpl.class);
+
+        assertThat(ReflectionTestUtils.getField(chatFacade, "webhookBridgeAgent")).isSameAs(webhookBridgeAgent);
+    }
+
     private ApplicationContextRunner hubContextRunner(AiHubAgentFixtures fixtures) {
         return new ApplicationContextRunner()
             .withParent(applicationContext)
@@ -252,7 +270,8 @@ public class AiHubConfigurationContextIntTest {
                 AiHubToolApprovalFacadeImpl.class, AiHubToolApprovalRuleFacadeImpl.class, AiHubApprovalGate.class,
                 AiHubChatFacadeImpl.class, AiHubChatArtifactFacadeImpl.class, AiHubChatTitleGenerator.class,
                 AiHubChatGraphQlController.class, AiHubChatArtifactGraphQlController.class,
-                AiHubToolApprovalGraphQlController.class, AiHubToolApprovalRuleGraphQlController.class)
+                AiHubToolApprovalGraphQlController.class, AiHubToolApprovalRuleGraphQlController.class,
+                WebhookResumeRegistry.class, WorkflowChatGuard.class, WorkflowChatMetrics.class)
             .withBean(ChatModel.class, () -> fixtures.chatModel)
             .withBean(ReadProjectTools.class, () -> fixtures.readProjectTools)
             .withBean(ReadProjectWorkflowTools.class, () -> fixtures.readProjectWorkflowTools)
@@ -274,6 +293,10 @@ public class AiHubConfigurationContextIntTest {
                 .build())
             .withBean(WorkspaceAccessChecker.class, () -> mock(WorkspaceAccessChecker.class))
             .withBean(UserService.class, () -> mock(UserService.class))
-            .withBean("workerExecutor", Executor.class, () -> Runnable::run);
+            .withBean("workerExecutor", Executor.class, () -> Runnable::run)
+            .withBean(CacheManager.class, ConcurrentMapCacheManager::new)
+            .withBean(WebhookWorkflowExecutor.class, () -> mock(WebhookWorkflowExecutor.class))
+            .withBean(ProjectDeploymentFacade.class, () -> fixtures.projectDeploymentFacade)
+            .withBean(WebSearchToolCallbackProvider.class, () -> mock(WebSearchToolCallbackProvider.class));
     }
 }

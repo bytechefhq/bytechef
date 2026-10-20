@@ -40,21 +40,35 @@ The client records `WORKFLOW_REFERENCED` through `useRecordReferencedArtifacts` 
 
 `AiHubConfiguration` builds two `AiHubSpringAIAgent` beans, `ai_hub_ask` and `ai_hub_build`, with explicit tool
 lists (never a sweep of every `ToolCallback` bean). ASK is read only: `ReadProjectTools`,
-`ReadProjectWorkflowTools`, deployment reads, read pickers, `openWorkflowTab`. BUILD adds `ProjectTools`,
-`ProjectWorkflowLifecycleTools`, deployment writes, write pickers, and `buildWorkflow` / `importWorkflow`.
+`ReadProjectWorkflowTools`, deployment reads, read pickers, `openWorkflowTab`, `openWorkflowChatTab`. BUILD adds
+`ProjectTools`, `ProjectWorkflowLifecycleTools`, deployment writes, write pickers, the workflow chat tools
+`listChatWorkflows` and `createWorkflowChat`, and `buildWorkflow` / `importWorkflow`.
+Both modes also get, per turn, the Brave and Firecrawl tools of the web search providers enabled for the verified
+environment (`WebSearchToolCallbackProvider` through `additionalToolCallbacks`). They are read only, skip the
+approval gate and are not pinned, so an approval never resumes one.
 A turn needs the workspace scope `AI_HUB_VIEW` for ASK and `AI_HUB_BUILD` for BUILD. The checks run in
 `@PreAuthorize` on the facade methods: `hasPermission` on the `Workspace`, `AiHubChat` or `AiHubChatThread` target,
 plus `isResourceOwner` for a chat. The controllers carry no security checks. Workspace and thread gates also require
 `isPlatformUser()`, so an Embedded connected user can't start or attach to a turn.
+A workflow chat's turn needs `WORKFLOW_VIEW` in place of the mode scope, and attaching to it needs `WORKFLOW_VIEW`
+too; `AiHubTurnSecurity` picks the scope from the thread.
 
-The hub depends on automation only through `-api` modules and on no Embedded module. Workflow visibility and
-artifact workflow existence come from `ProjectWorkflowFacade` and `ProjectWorkflowService`
-(`automation-configuration-api`); the sub-agent workspace wrapper comes from `WorkspaceScopedToolCallbackFactory`
-(`ai-tool-api`).
+The hub depends on automation only through `-api` modules and on no Embedded module. Chat workflows come from
+`ProjectDeploymentFacade`; workflow visibility and artifact workflow existence come from `ProjectWorkflowFacade` and
+`ProjectWorkflowService` (`automation-configuration-api`); the sub-agent workspace wrapper comes from
+`WorkspaceScopedToolCallbackFactory` (`ai-tool-api`).
 
 Parity contract: the Copilot, the Hub and the management MCP server (`ManagementMcpServerConfiguration`) author
 workflow content only through the same `buildWorkflow` / `importWorkflow` specialist. No door holds raw
 `ProjectWorkflowTools.updateWorkflow`; `WorkflowContentSinglePathTest` in `server-app` enforces it.
+
+Workflow chats: `AiHubChatFacadeImpl.startTurn` sends a turn on a `WORKFLOW_CHAT` chat to `WebhookBridgeAgent`, which
+runs the chat's workflow through its webhook trigger instead of an LLM; every other turn goes to the LLM agent. A
+workflow chat turn needs the `WORKFLOW_VIEW` workspace scope in place of the mode scope, and creating one through
+GraphQL or `createWorkflowChat` also requires `ProjectDeploymentFacade.findWorkspaceChatWorkflow` to find the
+workflow. The workflow sees the conversation id `workflow-chat:<threadId>`: its own chat memory keys on that id, which
+differs from the thread id the hub session uses because both can live in the same session store. BUILD finds chat
+workflows with `listChatWorkflows`, creates a chat with `createWorkflowChat`, and opens it with `openWorkflowChatTab`.
 
 ## Model resolution
 
@@ -141,8 +155,12 @@ A turn or truncation against a held thread is refused: the turn POST answers 409
 ## Playwright specs
 
 `client/test/playwright/tests/ai-hub/` (`aiHub`, `aiHubApprovals`, `aiHubBuild`, `aiHubChats`, `aiHubLive`,
-`aiHubModesAndRoles`, `aiHubNavigation`, `aiHubRegressions`, `aiHubWorkflowTab`), with `pages/aiHubPage.ts`,
-`fixtures/aiHubChats.ts` and `utils/aiHubUtils.ts`. Run setup is in `client/test/playwright/README.md`.
+`aiHubModesAndRoles`, `aiHubNavigation`, `aiHubRegressions`, `aiHubWorkflowChats`, `aiHubWorkflowTab`), with
+`pages/aiHubPage.ts`, `fixtures/aiHubChats.ts` and `utils/aiHubUtils.ts`. Run setup is in
+`client/test/playwright/README.md`. `aiHubWorkflowChats` covers the picker's Workflow chats cascade and its search,
+creating and opening a workflow chat, the controls a workflow chat drops (model picker, resources, `@` mention), its
+header badge and sidebar icon, and Stop sending one `cancelAiHubRun`; `stubWorkflowChats` in `fixtures/aiHubChats.ts`
+serves the chat workflows and turns a real chat into the workflow chat, so no deployed chat workflow is needed.
 
 ## Deferred phases
 

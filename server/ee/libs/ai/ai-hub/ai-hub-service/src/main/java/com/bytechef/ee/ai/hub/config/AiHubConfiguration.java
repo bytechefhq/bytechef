@@ -17,6 +17,8 @@ import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.atlas.execution.facade.JobFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.component.ai.agent.chat.memory.builtin.util.BuiltInSessionRepositoryFactory;
 import com.bytechef.component.ai.agent.chat.memory.builtin.util.BuiltInSessionRepositoryFactory.BuiltInSessionStore;
@@ -26,12 +28,22 @@ import com.bytechef.ee.ai.hub.agent.AiHubAgentType;
 import com.bytechef.ee.ai.hub.agent.AiHubChatClientResolver;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
+import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
+import com.bytechef.ee.ai.hub.agent.WorkflowChatGuard;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.memory.NamespacedSessionRepository;
+import com.bytechef.ee.ai.hub.metric.WorkflowChatMetrics;
+import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.tool.CreateWorkflowChatToolCallback;
+import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
+import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
+import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.io.InputStream;
@@ -47,6 +59,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -74,19 +87,22 @@ public class AiHubConfiguration {
     AiHubSpringAIAgent aiHubAskSpringAIAgent(
         AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
-        ProjectWorkflowFacade projectWorkflowFacade, SecurityContextRehydrator securityContextRehydrator,
-        AiHubApprovalGate approvalGate, InFlightAiHubRunRegistry inFlightRunRegistry,
-        AiHubChatClientResolver chatClientResolver)
+        ProjectWorkflowFacade projectWorkflowFacade, AiHubChatService chatService,
+        SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
+        InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider)
         throws AGUIException {
 
         List<ToolCallback> toolCallbacks = new ArrayList<>(
             contributedToolCallbacks(agentToolCallbackContributorProvider, AgentToolScope.AI_HUB_ASK));
 
         toolCallbacks.add(new OpenWorkflowTabToolCallback(projectWorkflowFacade, null));
+        toolCallbacks.add(new OpenWorkflowChatTabToolCallback(chatService));
 
         return buildAgent(
             AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, toolCallbacks, aiHubSessionMemory, chatModel,
-            securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver);
+            securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver,
+            webSearchToolCallbackProvider);
     }
 
     @Bean
@@ -94,16 +110,21 @@ public class AiHubConfiguration {
         AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         AgentToolCatalog agentToolCatalog, ProjectWorkflowFacade projectWorkflowFacade,
-        WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory,
+        ProjectDeploymentFacade projectDeploymentFacade,
+        WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService chatService,
         ToolArtifactRecorder aiHubChatArtifactRecorder, AiHubToolApprovalPolicy toolApprovalPolicy,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
-        InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver)
+        InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider)
         throws AGUIException {
 
         List<ToolCallback> toolCallbacks = new ArrayList<>(
             contributedToolCallbacks(agentToolCallbackContributorProvider, AgentToolScope.AI_HUB));
 
         toolCallbacks.add(new OpenWorkflowTabToolCallback(projectWorkflowFacade, aiHubChatArtifactRecorder));
+        toolCallbacks.add(new OpenWorkflowChatTabToolCallback(chatService));
+        toolCallbacks.add(new ListChatWorkflowsToolCallback(projectDeploymentFacade));
+        toolCallbacks.add(new CreateWorkflowChatToolCallback(chatService, projectDeploymentFacade));
 
         List<ToolCallback> agentToolCallbacks = agentToolCallbacks(
             agentToolCatalog, AgentToolScope.AI_HUB, AgentToolVariant.BUILD, toolApprovalPolicy,
@@ -115,7 +136,21 @@ public class AiHubConfiguration {
 
         return buildAgent(
             AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, toolCallbacks, aiHubSessionMemory,
-            chatModel, securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver);
+            chatModel, securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver,
+            webSearchToolCallbackProvider);
+    }
+
+    @Bean
+    WebhookBridgeAgent webhookBridgeAgent(
+        WebhookWorkflowExecutor webhookWorkflowExecutor, AiHubChatService chatService,
+        WebhookResumeRegistry webhookResumeRegistry, JsonMapper jsonMapper, WorkflowChatMetrics workflowChatMetrics,
+        AiHubSessionMemory aiHubSessionMemory, WorkflowChatGuard workflowChatGuard,
+        ObjectProvider<JobFacade> jobFacadeProvider, InFlightAiHubRunRegistry inFlightRunRegistry)
+        throws AGUIException {
+
+        return new WebhookBridgeAgent(
+            webhookWorkflowExecutor, chatService, webhookResumeRegistry, jsonMapper, workflowChatMetrics,
+            aiHubSessionMemory, workflowChatGuard, jobFacadeProvider.getIfAvailable(), inFlightRunRegistry);
     }
 
     @Bean
@@ -163,7 +198,8 @@ public class AiHubConfiguration {
         AiHubAgentType agentType, Mode mode, Resource systemPromptResource, List<ToolCallback> toolCallbacks,
         AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
-        InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver)
+        InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider)
         throws AGUIException {
 
         AiHubSpringAIAgent.Builder builder = AiHubSpringAIAgent.builder()
@@ -181,6 +217,8 @@ public class AiHubConfiguration {
         builder.advisor(aiHubSessionMemory.createResentUserMessageAdvisor());
         builder.advisor(aiHubSessionMemory.createSessionMemoryAdvisor());
         builder.advisor(aiHubSessionMemory.createTurnEndingToolResultAdvisor(approvalGate::recordToolCallId));
+
+        builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
 
         return builder.build();
     }
