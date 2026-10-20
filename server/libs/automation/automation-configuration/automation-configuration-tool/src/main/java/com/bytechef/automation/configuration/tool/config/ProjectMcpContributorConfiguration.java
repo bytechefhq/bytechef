@@ -22,7 +22,10 @@ import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,6 +37,9 @@ import org.springframework.core.annotation.Order;
  */
 @Configuration
 public class ProjectMcpContributorConfiguration {
+
+    private static final Set<String> EXCLUDED_TOOL_NAMES = Set.of(
+        "createProjectWorkflow", "getProjectStatus", "searchProjects");
 
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -53,7 +59,17 @@ public class ProjectMcpContributorConfiguration {
                 return List.of();
             }
 
-            return List.of(ToolCallbacks.from(tools.toArray()));
+            List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+            for (ToolCallback toolCallback : ToolCallbacks.from(tools.toArray())) {
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                if (!EXCLUDED_TOOL_NAMES.contains(toolDefinition.name())) {
+                    toolCallbacks.add(toolCallback);
+                }
+            }
+
+            return toolCallbacks;
         };
     }
 }

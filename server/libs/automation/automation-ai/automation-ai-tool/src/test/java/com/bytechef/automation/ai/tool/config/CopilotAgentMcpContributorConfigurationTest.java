@@ -35,6 +35,8 @@ import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
+import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
+import com.bytechef.platform.ai.skill.tool.SkillsTools;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +49,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 /**
  * @author Ivica Cardic
@@ -62,12 +65,10 @@ class CopilotAgentMcpContributorConfigurationTest {
     void contributesAgentCallbacksWhenChatClientsPresent() {
         AgentToolCatalog agentToolCatalog = catalogOf(
             intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            intelligentDefinition("writeScript"),
-            intelligentDefinition("configureClusterElement"),
+            intelligentDefinition("writeScript"), intelligentDefinition("configureClusterElement"),
             intelligentDefinition("authorSkill", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("debugWorkflowExecution", AgentToolScope.MANAGEMENT_MCP),
-            intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            intelligentDefinition("projectOnlyAgent", AgentToolScope.PROJECT));
+            intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
             emptyProvider(), agentToolCatalog, workspaceFacade);
@@ -76,6 +77,25 @@ class CopilotAgentMcpContributorConfigurationTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder("buildWorkflow", "authorSkill", "debugWorkflowExecution", "importWorkflow");
+    }
+
+    @Test
+    void testCopilotAgentContributorContributesOnlyTheSkillReadTools() {
+        ReadSkillsTools readSkillsTools = new ReadSkillsTools(mock(SkillsTools.class));
+
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory(
+            Map.of("readSkillsTools", readSkillsTools));
+
+        McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
+            beanFactory.getBeanProvider(ReadSkillsTools.class),
+            catalogOf(intelligentDefinition("authorSkill", AgentToolScope.MANAGEMENT_MCP)),
+            workspaceFacade);
+
+        assertThat(contributor.getToolCallbacks())
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactlyInAnyOrder(
+                "getAiSkills", "getAiSkill", "getAiSkillFilePaths", "getAiSkillFileContent", "authorSkill");
     }
 
     @Test
@@ -88,8 +108,8 @@ class CopilotAgentMcpContributorConfigurationTest {
         contributor.getToolCallbacks();
 
         verify(agentToolCatalog).getByScope(
-            eq(AgentToolScope.MANAGEMENT_MCP), eq(AgentToolVariant.BUILD), any(), any(),
-            eq(SubAgentQuestionRenderer.PLAIN_TEXT));
+            eq(AgentToolScope.MANAGEMENT_MCP), eq(AgentToolVariant.BUILD),
+            any(), any(), eq(SubAgentQuestionRenderer.PLAIN_TEXT));
     }
 
     @Test
@@ -104,22 +124,30 @@ class CopilotAgentMcpContributorConfigurationTest {
     void contributedAgentToolsAcceptWorkspaceId() {
         AgentToolCatalog agentToolCatalog = catalogOf(
             intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            intelligentDefinition("writeScript"),
-            intelligentDefinition("configureClusterElement"),
+            intelligentDefinition("writeScript"), intelligentDefinition("configureClusterElement"),
             intelligentDefinition("authorSkill", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("debugWorkflowExecution", AgentToolScope.MANAGEMENT_MCP),
-            intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            intelligentDefinition("projectOnlyAgent", AgentToolScope.PROJECT));
+            intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
             emptyProvider(), agentToolCatalog, workspaceFacade);
 
+        assertThat(contributor.getToolCallbacks())
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactlyInAnyOrder("buildWorkflow", "authorSkill", "debugWorkflowExecution", "importWorkflow");
         assertThat(contributor.getToolCallbacks())
             .allSatisfy(toolCallback -> assertThat(toolCallback.getToolDefinition()
                 .inputSchema()).contains("workspaceId"));
     }
 
     private static AgentToolDefinition intelligentDefinition(String name, AgentToolScope... scopes) {
+        return intelligentDefinitionWithInstructions(name, null, scopes);
+    }
+
+    private static AgentToolDefinition intelligentDefinitionWithInstructions(
+        String name, @Nullable String instructions, AgentToolScope... scopes) {
+
         ChatClient chatClient = mock(ChatClient.class);
         ToolCallback toolCallback = mock(ToolCallback.class);
 
@@ -132,7 +160,7 @@ class CopilotAgentMcpContributorConfigurationTest {
 
         return new FakeAgentToolDefinition(
             name, Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient),
-            toolCallback, Set.of(scopes));
+            toolCallback, Set.of(scopes), instructions);
     }
 
     private static AgentToolCatalog catalogOf(AgentToolDefinition... definitions) {
@@ -163,15 +191,17 @@ class CopilotAgentMcpContributorConfigurationTest {
         private final Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant;
         private final Set<AgentToolScope> scopes;
         private final ToolCallback toolCallback;
+        private final @Nullable String instructions;
 
         private FakeAgentToolDefinition(
             String name, Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant,
-            ToolCallback toolCallback, Set<AgentToolScope> scopes) {
+            ToolCallback toolCallback, Set<AgentToolScope> scopes, @Nullable String instructions) {
 
             this.name = name;
             this.chatClientFactoriesByVariant = chatClientFactoriesByVariant;
             this.scopes = Set.copyOf(scopes);
             this.toolCallback = toolCallback;
+            this.instructions = instructions;
         }
 
         @Override
@@ -198,6 +228,12 @@ class CopilotAgentMcpContributorConfigurationTest {
         @Override
         public ToolCallback create(AgentToolChatClientFactory chatClientFactory) {
             return toolCallback;
+        }
+
+        @Override
+        @Nullable
+        public String instructions(Set<String> toolNames) {
+            return instructions;
         }
     }
 }
