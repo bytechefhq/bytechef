@@ -8,19 +8,22 @@
 package com.bytechef.ee.ai.hub.facade;
 
 import com.agui.core.state.State;
+import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubRunState;
-import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.AiHubTurnErrorCode;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
+import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
+import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.exception.ConflictException;
 import com.bytechef.ee.ai.hub.exception.ForbiddenException;
@@ -38,6 +41,7 @@ import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -69,12 +73,15 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     private final AiHubAgents agents;
     private final AiHubToolApprovalService toolApprovalService;
     private final UserService userService;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
+    private final WebhookBridgeAgent webhookBridgeAgent;
 
     @SuppressFBWarnings("EI")
     public AiHubChatFacadeImpl(
         AiHubChatArtifactService chatArtifactService, AiHubChatService chatService, AiHubChatStreamer chatStreamer,
         AiHubChatTitleGenerator chatTitleGenerator, InFlightAiHubRunRegistry inFlightRunRegistry, AiHubAgents agents,
-        AiHubToolApprovalService toolApprovalService, UserService userService) {
+        AiHubToolApprovalService toolApprovalService, UserService userService,
+        ProjectDeploymentFacade projectDeploymentFacade, WebhookBridgeAgent webhookBridgeAgent) {
 
         this.chatArtifactService = chatArtifactService;
         this.chatService = chatService;
@@ -84,10 +91,13 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         this.agents = agents;
         this.toolApprovalService = toolApprovalService;
         this.userService = userService;
+        this.projectDeploymentFacade = projectDeploymentFacade;
+        this.webhookBridgeAgent = webhookBridgeAgent;
     }
 
     @Override
-    @PreAuthorize("hasPermission(#threadId, 'AiHubChatThread', 'AI_HUB_VIEW') and isPlatformUser()")
+    @PreAuthorize("isPlatformUser() and hasPermission(#threadId, 'AiHubChatThread', 'AI_HUB_VIEW') "
+        + "and hasPermission(#threadId, 'AiHubChatThread', aiHubTurnScope(#threadId, 'AI_HUB_VIEW'))")
     public SseEmitter attachTurn(String threadId) {
         chatService.findByThreadIdAndUserId(threadId, currentUserId())
             .orElseThrow(() -> new NotFoundException(UNKNOWN_THREAD_MESSAGE));
@@ -97,15 +107,43 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and isPlatformUser()")
+    public int bulkArchiveWorkflowChats(long workspaceId, int environment) {
+        return chatService.bulkArchiveWorkflowChatAiHubChats(workspaceId, currentUserId(), environment);
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
     public boolean cancelRun(long workspaceId, long id, @Nullable String runId) {
         return chatService.cancelAiHubRun(id, workspaceId, runId);
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    public boolean cancelWorkflowChatTurn(long workspaceId, long id) {
+        return chatService.cancelWorkflowChatTurn(id, workspaceId);
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and isPlatformUser()")
     public AiHubChat createChat(long workspaceId, int environment, String threadId) {
         return chatService.create(workspaceId, currentUserId(), environment, threadId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and "
+        + "hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW') and isPlatformUser()")
+    public AiHubChat createWorkflowChat(
+        long workspaceId, int environment, String workflowExecutionId, @Nullable String title) {
+
+        Optional<ProjectDeploymentFacade.ChatWorkflow> chatWorkflow =
+            projectDeploymentFacade.findWorkspaceChatWorkflow(workspaceId, workflowExecutionId);
+
+        if (chatWorkflow.isEmpty()) {
+            throw new ForbiddenException("Workflow is not available to chat in this workspace");
+        }
+
+        return chatService.createWorkflowChat(workspaceId, currentUserId(), environment, workflowExecutionId, title);
     }
 
     @Override
@@ -119,7 +157,9 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     public AiHubChat generateChatTitle(long workspaceId, long id) {
         AiHubChat existing = chatService.getChat(id, workspaceId);
 
-        if (!existing.isAutoTitled()) {
+        AiHubChatKind kind = existing.getKind();
+
+        if (!existing.isAutoTitled() || kind.isWebhookBridged()) {
             return existing;
         }
 
@@ -161,16 +201,19 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', #mode.name() == 'BUILD' ? 'AI_HUB_BUILD' : 'AI_HUB_VIEW') "
-        + "and isPlatformUser()")
+    @PreAuthorize("isPlatformUser() and hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') "
+        + "and hasPermission(#workspaceId, 'Workspace', "
+        + "aiHubTurnScope(#threadId, #mode.name() == 'BUILD' ? 'AI_HUB_BUILD' : 'AI_HUB_VIEW'))")
     public SseEmitter startTurn(
         long workspaceId, Mode mode, String threadId, @Nullable Long environmentId, AgUiParameters agUiParameters) {
-
-        AiHubSpringAIAgent agent = agents.get(mode);
 
         long clampedEnvironmentId = AiHubRunState.clampEnvironmentId(environmentId);
 
         AiHubChat chat = openChat(workspaceId, threadId);
+
+        AiHubChatKind kind = chat.getKind();
+
+        LocalAgent agent = kind.isWebhookBridged() ? webhookBridgeAgent : agents.get(mode);
 
         InFlightRun run = inFlightRunRegistry.tryStart(threadId, agUiParameters.getRunId())
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT));

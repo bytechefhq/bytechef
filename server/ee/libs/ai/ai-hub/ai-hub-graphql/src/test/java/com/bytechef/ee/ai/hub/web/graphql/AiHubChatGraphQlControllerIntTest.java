@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
@@ -91,6 +92,33 @@ class AiHubChatGraphQlControllerIntTest {
     }
 
     @Test
+    void testAWorkflowChatResolvesItsKindAndBinding() {
+        AiHubChat workflowChat = chat(CURRENT_USER_ID, WORKSPACE_ID);
+
+        workflowChat.setKind(AiHubChatKind.WORKFLOW_CHAT);
+        workflowChat.setWorkflowExecutionId("execution-1");
+
+        when(chatFacade.getChats(WORKSPACE_ID, 0, null))
+            .thenReturn(List.of(chat(CURRENT_USER_ID, WORKSPACE_ID), workflowChat));
+
+        GraphQlTester.Response response = graphQlTester
+            .document("{ aiHubChats(workspaceId: \"7\", environment: 0) { id kind workflowExecutionId } }")
+            .execute();
+
+        response.path("aiHubChats[0].kind")
+            .entity(String.class)
+            .isEqualTo("STANDARD");
+        response.path("aiHubChats[0].workflowExecutionId")
+            .valueIsNull();
+        response.path("aiHubChats[1].kind")
+            .entity(String.class)
+            .isEqualTo("WORKFLOW_CHAT");
+        response.path("aiHubChats[1].workflowExecutionId")
+            .entity(String.class)
+            .isEqualTo("execution-1");
+    }
+
+    @Test
     void testChatMessagesCarryTheirTimestampAsEpochMillis() {
         Instant timestamp = Instant.parse("2026-09-01T00:00:00Z");
 
@@ -166,6 +194,45 @@ class AiHubChatGraphQlControllerIntTest {
             .isEqualTo(true);
 
         verify(chatFacade).cancelRun(WORKSPACE_ID, CHAT_ID, "run-1");
+    }
+
+    @Test
+    void testCreateWorkflowChatPassesTheArguments() {
+        when(chatFacade.createWorkflowChat(WORKSPACE_ID, 0, "exec-1", "Title"))
+            .thenReturn(chat(CURRENT_USER_ID, WORKSPACE_ID));
+
+        graphQlTester
+            .document(
+                "mutation { createWorkflowChatAiHubChat(workspaceId: \"7\", environment: 0, "
+                    + "workflowExecutionId: \"exec-1\", title: \"Title\") { id } }")
+            .execute()
+            .path("createWorkflowChatAiHubChat.id")
+            .entity(String.class)
+            .isEqualTo("42");
+
+        verify(chatFacade).createWorkflowChat(WORKSPACE_ID, 0, "exec-1", "Title");
+    }
+
+    @Test
+    void testBulkArchiveWorkflowChatsReturnsTheArchivedCount() {
+        when(chatFacade.bulkArchiveWorkflowChats(WORKSPACE_ID, 0)).thenReturn(3);
+
+        graphQlTester.document("mutation { bulkArchiveWorkflowChatAiHubChats(workspaceId: \"7\", environment: 0) }")
+            .execute()
+            .path("bulkArchiveWorkflowChatAiHubChats")
+            .entity(Integer.class)
+            .isEqualTo(3);
+    }
+
+    @Test
+    void testCancelWorkflowChatTurnReturnsWhetherATurnWasCancelled() {
+        when(chatFacade.cancelWorkflowChatTurn(WORKSPACE_ID, CHAT_ID)).thenReturn(true);
+
+        graphQlTester.document("mutation { cancelWorkflowChatTurn(workspaceId: \"7\", id: \"42\") }")
+            .execute()
+            .path("cancelWorkflowChatTurn")
+            .entity(Boolean.class)
+            .isEqualTo(true);
     }
 
     @Test

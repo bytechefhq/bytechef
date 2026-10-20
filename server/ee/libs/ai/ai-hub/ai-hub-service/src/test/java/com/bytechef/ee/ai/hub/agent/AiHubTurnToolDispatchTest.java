@@ -26,6 +26,7 @@ import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.agent.CopilotChatClientResolver;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.config.AiHubAgentFixtures;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
@@ -137,7 +138,7 @@ class AiHubTurnToolDispatchTest {
             mock(AiHubChatArtifactService.class), chatService,
             new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()),
             mock(AiHubChatTitleGenerator.class), inFlightRunRegistry, agents, mock(AiHubToolApprovalService.class),
-            userService);
+            userService, mock(ProjectDeploymentFacade.class), mock(WebhookBridgeAgent.class));
 
         controller = new AiHubApiController(chatFacade);
     }

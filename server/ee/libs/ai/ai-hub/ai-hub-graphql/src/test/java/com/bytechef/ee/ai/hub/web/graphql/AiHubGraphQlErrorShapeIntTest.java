@@ -18,12 +18,14 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
 import com.bytechef.ee.ai.hub.exception.ConflictException;
 import com.bytechef.ee.ai.hub.exception.NotFoundException;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacadeImpl;
@@ -104,6 +106,12 @@ class AiHubGraphQlErrorShapeIntTest {
 
     @MockitoBean
     private AiHubChatTitleGenerator chatTitleGenerator;
+
+    @MockitoBean
+    private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @MockitoBean
+    private WebhookBridgeAgent webhookBridgeAgent;
 
     @MockitoBean
     private AiHubToolApprovalFacade toolApprovalFacade;

@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
@@ -32,6 +33,16 @@ class EnumOrdinalStabilityTest {
         expected.put("DELETED", 2);
 
         assertOrdinalsMatch(AiHubChatStatus.values(), expected);
+    }
+
+    @Test
+    void testChatKindOrdinalsAreStable() {
+        Map<String, Integer> expected = new LinkedHashMap<>();
+
+        expected.put("STANDARD", 0);
+        expected.put("WORKFLOW_CHAT", 1);
+
+        assertOrdinalsMatch(AiHubChatKind.values(), expected);
     }
 
     @Test

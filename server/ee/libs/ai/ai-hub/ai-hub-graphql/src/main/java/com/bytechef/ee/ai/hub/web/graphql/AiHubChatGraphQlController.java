@@ -70,6 +70,24 @@ public class AiHubChatGraphQlController {
     }
 
     @MutationMapping
+    public AiHubChat createWorkflowChatAiHubChat(
+        @Argument long workspaceId, @Argument int environment, @Argument String workflowExecutionId,
+        @Argument @Nullable String title) {
+
+        return chatFacade.createWorkflowChat(workspaceId, environment, workflowExecutionId, title);
+    }
+
+    @MutationMapping
+    public int bulkArchiveWorkflowChatAiHubChats(@Argument long workspaceId, @Argument int environment) {
+        return chatFacade.bulkArchiveWorkflowChats(workspaceId, environment);
+    }
+
+    @MutationMapping
+    public boolean cancelWorkflowChatTurn(@Argument long workspaceId, @Argument long id) {
+        return chatFacade.cancelWorkflowChatTurn(workspaceId, id);
+    }
+
+    @MutationMapping
     public AiHubChat updateAiHubChat(@Argument AiHubChatPatchInput input) {
         AiHubChatPatch patch = new AiHubChatPatch(input.title(), input.lastPreview(), input.status());
 

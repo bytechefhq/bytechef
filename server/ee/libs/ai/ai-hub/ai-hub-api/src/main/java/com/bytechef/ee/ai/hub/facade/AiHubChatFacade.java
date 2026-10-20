@@ -30,9 +30,16 @@ public interface AiHubChatFacade {
 
     SseEmitter attachTurn(String threadId);
 
+    int bulkArchiveWorkflowChats(long workspaceId, int environment);
+
     boolean cancelRun(long workspaceId, long id, @Nullable String runId);
 
+    boolean cancelWorkflowChatTurn(long workspaceId, long id);
+
     AiHubChat createChat(long workspaceId, int environment, String threadId);
+
+    AiHubChat createWorkflowChat(
+        long workspaceId, int environment, String workflowExecutionId, @Nullable String title);
 
     void deleteChat(long workspaceId, long id);
 

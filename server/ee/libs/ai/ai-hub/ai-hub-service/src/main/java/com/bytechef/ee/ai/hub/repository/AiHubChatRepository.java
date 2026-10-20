@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.repository;
 
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jdbc.repository.query.Modifying;
@@ -33,6 +34,18 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
         """)
     List<AiHubChat> findByWorkspaceIdAndUserIdAndEnvironmentAndStatusOrderByUpdatedAtDesc(
         long workspaceId, long userId, int environment, int status, int limit);
+
+    @Query("""
+        SELECT cct.* FROM ai_hub_chat cct
+        WHERE cct.workspace_id = :workspaceId
+          AND cct.user_id = :userId
+          AND cct.environment = :environment
+          AND cct.kind IN (:kinds)
+          AND cct.status = :status
+        LIMIT :limit
+        """)
+    List<AiHubChat> findByWorkspaceIdAndUserIdAndEnvironmentAndKindInAndStatus(
+        long workspaceId, long userId, int environment, Collection<Integer> kinds, int status, int limit);
 
     Optional<AiHubChat> findByThreadIdAndUserId(String threadId, long userId);
 

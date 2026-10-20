@@ -24,14 +24,19 @@ import com.agui.core.state.State;
 import com.agui.core.tool.Tool;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ChatWorkflow;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
+import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.exception.ConflictException;
@@ -54,6 +59,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +77,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -115,6 +123,7 @@ public class AiHubChatFacadeIntTest {
     private AiHubSessionMemory sessionMemory;
     private AiHubToolApprovalServiceImpl toolApprovalService;
     private UserService userService;
+    private ProjectDeploymentFacade projectDeploymentFacade;
 
     @BeforeEach
     public void beforeEach() {
@@ -126,13 +135,15 @@ public class AiHubChatFacadeIntTest {
             .build(), null);
         toolApprovalService = new AiHubToolApprovalServiceImpl(approvalRepository);
         userService = mock(UserService.class);
+        projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
 
         when(askAgent.getMode()).thenReturn(Mode.ASK);
         when(buildAgent.getMode()).thenReturn(Mode.BUILD);
         when(userService.getCurrentUser()).thenReturn(user(OWNER_USER_ID));
 
         chatService = new AiHubChatServiceImpl(
-            chatRepository, toolApprovalService, sessionMemory, inFlightRunRegistry, transactionManager);
+            chatRepository, toolApprovalService, sessionMemory, inFlightRunRegistry, transactionManager,
+            mock(WebhookResumeRegistry.class));
 
         chatFacade = chatFacade(chatService, toolApprovalService, List.of(askAgent, buildAgent));
     }
@@ -235,7 +246,11 @@ public class AiHubChatFacadeIntTest {
         appendEvent(THREAD_ID, "event-200", new AssistantMessage("two"), Instant.ofEpochMilli(200));
         appendEvent(THREAD_ID, "event-300", new UserMessage("three"), Instant.ofEpochMilli(300));
 
-        OptionalInt deleted = chatFacade.truncateChatMessages(WORKSPACE_ID, chat.getId(), "event-200", false);
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        OptionalInt deleted = Objects.requireNonNull(
+            transactionTemplate.execute(
+                transactionStatus -> chatFacade.truncateChatMessages(WORKSPACE_ID, chat.getId(), "event-200", false)));
 
         assertThat(deleted).hasValue(2);
 
@@ -507,6 +522,72 @@ public class AiHubChatFacadeIntTest {
             .hasMessage("No in-flight run for thread");
     }
 
+    @Test
+    public void testGenerateTitleNeverRetitlesAWorkflowChat() {
+        AiHubChat chat = buildChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        chat.setKind(AiHubChatKind.WORKFLOW_CHAT);
+
+        AiHubChat existingChat = chatRepository.save(chat);
+
+        AiHubChat result = chatFacade.generateChatTitle(WORKSPACE_ID, existingChat.getId());
+
+        assertThat(result.getTitle()).isNull();
+
+        verify(chatTitleGenerator, never()).generateTitle(any());
+    }
+
+    @Test
+    public void testCreateWorkflowChatRefusesAnExecutionIdOutsideTheWorkspaceListing() {
+        when(projectDeploymentFacade.findWorkspaceChatWorkflow(WORKSPACE_ID, "exec-x")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> chatFacade.createWorkflowChat(WORKSPACE_ID, 0, "exec-x", null))
+            .isInstanceOf(ForbiddenException.class);
+
+        assertThat(chatRepository.count()).isZero();
+    }
+
+    @Test
+    public void testCreateWorkflowChatPersistsAChatOwnedByTheCurrentUser() {
+        when(projectDeploymentFacade.findWorkspaceChatWorkflow(WORKSPACE_ID, "exec-1"))
+            .thenReturn(Optional.of(new ChatWorkflow(42L, 100L, "Support", 5L, "exec-1", "workflow-1", "Support bot")));
+
+        AiHubChat result = chatFacade.createWorkflowChat(WORKSPACE_ID, 0, "exec-1", "Title");
+
+        AiHubChat persistedChat = getChat(result.getId());
+
+        assertThat(persistedChat.getUserId()).isEqualTo(OWNER_USER_ID);
+        assertThat(persistedChat.getKind()).isEqualTo(AiHubChatKind.WORKFLOW_CHAT);
+        assertThat(persistedChat.getWorkflowExecutionId()).isEqualTo("exec-1");
+        assertThat(persistedChat.getTitle()).isEqualTo("Title");
+    }
+
+    @Test
+    public void testBulkArchiveWorkflowChatsArchivesOnlyTheCurrentUsersChats() {
+        AiHubChat ownChat = chatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+        AiHubChat otherUsersChat = chatService.createWorkflowChat(
+            WORKSPACE_ID, OTHER_USER_ID, 0, "exec-1", null);
+
+        assertThat(chatFacade.bulkArchiveWorkflowChats(WORKSPACE_ID, 0)).isEqualTo(1);
+
+        AiHubChat persistedOwnChat = getChat(ownChat.getId());
+        AiHubChat persistedOtherUsersChat = getChat(otherUsersChat.getId());
+
+        assertThat(persistedOwnChat.getStatus()).isEqualTo(AiHubChatStatus.ARCHIVED);
+        assertThat(persistedOtherUsersChat.getStatus()).isEqualTo(AiHubChatStatus.ACTIVE);
+    }
+
+    @Test
+    public void testCancelWorkflowChatTurnCancelsTheChatsLiveRun() {
+        AiHubChat chat = chatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        InFlightAiHubRunRegistry.InFlightRun run = inFlightRunRegistry.tryStart(chat.getThreadId(), "run-1")
+            .orElseThrow();
+
+        assertThat(chatFacade.cancelWorkflowChatTurn(WORKSPACE_ID, chat.getId())).isTrue();
+        assertThat(run.isTerminated()).isTrue();
+    }
+
     private AiHubChatFacade chatFacade(
         AiHubChatServiceImpl aiHubChatService, AiHubToolApprovalServiceImpl aiHubToolApprovalService,
         List<AiHubSpringAIAgent> agents) {
@@ -518,7 +599,8 @@ public class AiHubChatFacadeIntTest {
 
         return new AiHubChatFacadeImpl(
             chatArtifactService, aiHubChatService, new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()),
-            chatTitleGenerator, inFlightRunRegistry, new AiHubAgents(agents), aiHubToolApprovalService, userService);
+            chatTitleGenerator, inFlightRunRegistry, new AiHubAgents(agents), aiHubToolApprovalService, userService,
+            projectDeploymentFacade, mock(WebhookBridgeAgent.class));
     }
 
     private void startTurn(Mode mode, AgUiParameters agUiParameters) {
