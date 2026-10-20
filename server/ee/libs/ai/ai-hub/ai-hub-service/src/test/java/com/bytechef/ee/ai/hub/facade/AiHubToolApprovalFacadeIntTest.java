@@ -29,6 +29,7 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarter;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
@@ -151,7 +152,8 @@ public class AiHubToolApprovalFacadeIntTest {
 
         aiHubChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, inFlightAiHubRunRegistry,
-            transactionManager);
+            transactionManager,
+            mock(WebhookResumeRegistry.class));
 
         aiHubChat = aiHubChatRepository.save(buildChat());
 

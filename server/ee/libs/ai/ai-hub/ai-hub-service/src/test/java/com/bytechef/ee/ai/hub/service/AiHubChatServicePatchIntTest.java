@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
@@ -89,7 +90,7 @@ public class AiHubChatServicePatchIntTest {
 
         aiHubChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, mock(AiHubToolApprovalService.class), aiHubSessionMemory,
-            mock(InFlightAiHubRunRegistry.class), transactionManager);
+            mock(InFlightAiHubRunRegistry.class), transactionManager, mock(WebhookResumeRegistry.class));
         executorService = Executors.newFixedThreadPool(2);
         jdbcTemplate = new JdbcTemplate(dataSource);
         transactionTemplate = new TransactionTemplate(transactionManager);
@@ -288,7 +289,7 @@ public class AiHubChatServicePatchIntTest {
 
         AiHubChatServiceImpl deletingChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, new AiHubToolApprovalServiceImpl(aiHubToolApprovalRepository), aiHubSessionMemory,
-            new InFlightAiHubRunRegistry(), transactionManager);
+            new InFlightAiHubRunRegistry(), transactionManager, mock(WebhookResumeRegistry.class));
 
         aiHubToolApprovalRepository.save(buildApproval(chatId));
 
