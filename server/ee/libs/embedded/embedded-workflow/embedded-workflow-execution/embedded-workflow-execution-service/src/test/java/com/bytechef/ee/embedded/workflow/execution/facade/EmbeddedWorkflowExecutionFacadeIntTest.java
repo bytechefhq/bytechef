@@ -96,6 +96,8 @@ import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
+import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
@@ -290,7 +292,10 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
         void beforeEach() {
             reset(permissionService);
 
-            when(permissionService.isTenantAdmin()).thenReturn(false);
+            when(permissionService.hasResourceScope(any(), anyString(), anyString())).thenAnswer(
+                invocation -> SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN));
+            when(permissionService.isTenantAdmin()).thenAnswer(
+                invocation -> SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN));
 
             SecurityContextHolder.getContext()
                 .setAuthentication(
@@ -708,6 +713,9 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
         @Autowired
         private JobService jobService;
 
+        @MockitoBean
+        private PermissionService permissionService;
+
         @Autowired
         private PrincipalJobService principalJobService;
 
@@ -737,6 +745,8 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
             ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
 
             when(componentDefinition.getTitle()).thenReturn("Title");
+            when(permissionService.hasEmbeddedScope(anyString(), any(Environment.class))).thenReturn(true);
+            when(permissionService.isTenantAdmin()).thenReturn(true);
             when(componentDefinitionService.hasComponentDefinition(anyString(), any())).thenReturn(true);
             when(componentDefinitionService.getComponentDefinition(anyString(), any())).thenReturn(componentDefinition);
             when(projectWorkflowExecutionFacade.getWorkflowExecutions(anyList())).thenAnswer(invocation -> {
