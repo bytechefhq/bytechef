@@ -104,12 +104,13 @@ public class RemoteConnectionServiceClient implements ConnectionService {
 
     @Override
     public List<Connection> getConnections(PlatformType type) {
-        return loadBalancedRestClient.get(
-            uriBuilder -> uriBuilder
-                .host("connection-app")
-                .path("/remote/connection-service/get-connections/{type}")
-                .build(type),
-            new ParameterizedTypeReference<>() {});
+        TypeRequest.Builder builder = TypeRequest.newBuilder();
+
+        if (type != null) {
+            builder.setType(type.name());
+        }
+
+        return connectionProtoMapper.toConnections(getStub().getConnectionsByType(builder.build()));
     }
 
     @Override
