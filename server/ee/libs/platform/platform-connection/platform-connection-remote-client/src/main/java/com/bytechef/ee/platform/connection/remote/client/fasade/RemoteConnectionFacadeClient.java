@@ -77,6 +77,11 @@ public class RemoteConnectionFacadeClient implements ConnectionFacade {
     }
 
     @Override
+    public void delete(Long id, Runnable releaseReferences) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public boolean isConnectionUsed(long id) {
         BoolResponse boolResponse = getStub().isConnectionUsed(toIdRequest(id));
 

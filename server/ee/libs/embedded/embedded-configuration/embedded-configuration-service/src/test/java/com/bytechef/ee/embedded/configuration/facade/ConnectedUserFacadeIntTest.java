@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -323,9 +324,9 @@ class ConnectedUserFacadeIntTest {
                 .executeTriggerDisable(eq(enabledWorkflowId), any(), any(), any(), any());
         }
 
-        verify(connectionFacade).delete(OWN_CONNECTION_ID);
+        verify(connectionFacade).delete(eq(OWN_CONNECTION_ID), any());
         verify(connectionService).delete(INSTANCE_CONNECTION_ID);
-        verify(connectionFacade, never()).delete(INSTANCE_CONNECTION_ID);
+        verify(connectionFacade, never()).delete(eq(INSTANCE_CONNECTION_ID), any());
     }
 
     private void createIntegrationInstance(long connectedUserId) {
@@ -351,6 +352,15 @@ class ConnectedUserFacadeIntTest {
     }
 
     private void stubCollaborators() {
+        doAnswer(invocation -> {
+            Runnable releaseReferences = invocation.getArgument(1);
+
+            releaseReferences.run();
+
+            return null;
+        }).when(connectionFacade)
+            .delete(anyLong(), any());
+
         Connection connection = new Connection();
 
         connection.setComponentName("slack");
