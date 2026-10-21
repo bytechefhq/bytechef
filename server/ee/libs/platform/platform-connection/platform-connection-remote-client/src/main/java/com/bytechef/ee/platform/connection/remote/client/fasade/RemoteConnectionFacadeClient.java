@@ -78,7 +78,11 @@ public class RemoteConnectionFacadeClient implements ConnectionFacade {
 
     @Override
     public void delete(Long id, Runnable releaseReferences) {
-        throw new UnsupportedOperationException();
+        checkDeletable(id);
+
+        releaseReferences.run();
+
+        delete(id);
     }
 
     @Override
