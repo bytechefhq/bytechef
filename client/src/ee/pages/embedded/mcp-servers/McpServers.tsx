@@ -9,6 +9,7 @@ import IntegrationInstanceConfigurationWorkflowExecutionsSheet from '@/ee/pages/
 import {useGetComponentDefinitionsQuery} from '@/ee/shared/queries/embedded/componentDefinitions.queries';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
@@ -36,6 +37,8 @@ export const MCP_SERVER_STEPS = [
 ];
 
 const McpServers = () => {
+    const canCreateMcpServer = useHasEmbeddedScope('MCP_CREATE');
+
     const {
         allComponentNames,
         componentDefinitions,
@@ -70,6 +73,25 @@ const McpServers = () => {
 
     const isFirstRun = !mcpServersIsLoading && !hasActiveFilter && validMcpServers.length === 0;
 
+    const emptyState = !canCreateMcpServer ? (
+        <EmptyList
+            icon={<ServerIcon className="size-24 text-stroke-neutral-tertiary" />}
+            message="There are no MCP servers yet."
+            title="No MCP Servers"
+        />
+    ) : (
+        <EmptyState
+            actions={<McpServerDialog mcpServer={undefined} triggerNode={<Button label="Create MCP Server" />} />}
+            description="An MCP server lets the AI agents you build call tools for your connected users. You choose which component actions and integration workflows it exposes as tools."
+            docsLink={{href: EMBEDDED_MCP_SERVERS_DOCUMENTATION_URL, label: 'How MCP servers work'}}
+            icon={<ServerIcon />}
+            note={environmentScopeNote}
+            title="Create your first MCP server"
+        >
+            <JourneySteps aria-label="Getting started" steps={MCP_SERVER_STEPS} />
+        </EmptyState>
+    );
+
     return (
         <LayoutContainer
             header={
@@ -77,6 +99,7 @@ const McpServers = () => {
                     centerTitle={true}
                     position="main"
                     right={
+                        canCreateMcpServer &&
                         validMcpServers.length > 0 && (
                             <McpServerDialog mcpServer={undefined} triggerNode={<Button label="New MCP Server" />} />
                         )
@@ -126,18 +149,7 @@ const McpServers = () => {
                         title="No Matching MCP Servers"
                     />
                 ) : (
-                    <EmptyState
-                        actions={
-                            <McpServerDialog mcpServer={undefined} triggerNode={<Button label="Create MCP Server" />} />
-                        }
-                        description="An MCP server lets the AI agents you build call tools for your connected users. You choose which component actions and integration workflows it exposes as tools."
-                        docsLink={{href: EMBEDDED_MCP_SERVERS_DOCUMENTATION_URL, label: 'How MCP servers work'}}
-                        icon={<ServerIcon />}
-                        note={environmentScopeNote}
-                        title="Create your first MCP server"
-                    >
-                        <JourneySteps aria-label="Getting started" steps={MCP_SERVER_STEPS} />
-                    </EmptyState>
+                    emptyState
                 )}
             </PageLoader>
         </LayoutContainer>
