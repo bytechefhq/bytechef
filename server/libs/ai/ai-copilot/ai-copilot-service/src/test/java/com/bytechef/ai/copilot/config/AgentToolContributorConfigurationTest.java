@@ -52,8 +52,7 @@ import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
 import com.bytechef.platform.ai.skill.tool.SkillAgentType;
 import com.bytechef.platform.ai.skill.tool.SkillsAgentToolContributorConfiguration;
 import com.bytechef.platform.ai.skill.tool.SkillsTools;
-import com.bytechef.platform.ai.tool.BraveWebSearchTools;
-import com.bytechef.platform.ai.tool.FirecrawlTools;
+import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
@@ -66,6 +65,8 @@ import com.bytechef.platform.component.tool.PlatformComponentAgentType;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.component.tool.TaskTools;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.workflow.tool.CodeEditorAgentToolContributorConfiguration;
 import com.bytechef.platform.workflow.tool.PlatformWorkflowAgentType;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
@@ -76,7 +77,6 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -318,6 +318,67 @@ final class AgentToolContributorConfigurationTest {
         }
     }
 
+    @Test
+    void testTheAskFactoryAddsTheWebSearchToolsOfTheCurrentEnvironment() {
+        CopilotConfiguration copilotConfiguration = realCopilotConfiguration();
+        ChatModel chatModel = mock(ChatModel.class);
+        ComponentTools componentTools = mock(ComponentTools.class);
+        ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
+
+        when(webSearchToolCallbackProvider.getToolCallbacks(Environment.STAGING.ordinal()))
+            .thenReturn(List.of(mock(ToolCallback.class)));
+
+        ChatClient beanClient = copilotConfiguration.codeEditorAskSubAgentChatClient(
+            chatModel, readProjectWorkflowTools, componentTools);
+
+        AgentToolChatClientFactory factory = copilotConfiguration.codeEditorAskSubAgentChatClientFactory(
+            beanClient, chatModel, readProjectWorkflowTools, componentTools, webSearchToolCallbackProvider);
+
+        EnvironmentContext.set(Environment.STAGING);
+
+        try {
+            assertThat(factory.get(null)).isNotSameAs(beanClient);
+        } finally {
+            EnvironmentContext.clear();
+        }
+
+        assertThat(factory.get(null)).isSameAs(beanClient);
+
+        verify(webSearchToolCallbackProvider).getToolCallbacks(Environment.STAGING.ordinal());
+    }
+
+    @Test
+    void testTheBuildWorkflowFactoryAddsTheWebSearchToolsOfTheCurrentEnvironment() {
+        CopilotConfiguration copilotConfiguration = realCopilotConfiguration();
+        ChatModel chatModel = mock(ChatModel.class);
+        ProjectWorkflowTools projectWorkflowTools = mock(ProjectWorkflowTools.class);
+        ScriptTools scriptTools = mock(ScriptTools.class);
+        TaskTools taskTools = mock(TaskTools.class);
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
+        ObjectProvider<SubAgentAskRelay> subAgentAskRelayProvider = emptySubAgentAskRelayProvider();
+
+        when(webSearchToolCallbackProvider.getToolCallbacks(Environment.PRODUCTION.ordinal()))
+            .thenReturn(List.of(mock(ToolCallback.class)));
+
+        ChatClient beanClient = copilotConfiguration.workflowEditorBuildSubAgentChatClient(
+            chatModel, projectWorkflowTools, taskTools, scriptTools, subAgentAskRelayProvider);
+
+        AgentToolChatClientFactory factory = copilotConfiguration.workflowEditorBuildSubAgentChatClientFactory(
+            beanClient, chatModel, projectWorkflowTools, taskTools, scriptTools, subAgentAskRelayProvider,
+            webSearchToolCallbackProvider);
+
+        EnvironmentContext.set(Environment.PRODUCTION);
+
+        try {
+            assertThat(factory.get(null)).isNotSameAs(beanClient);
+        } finally {
+            EnvironmentContext.clear();
+        }
+
+        assertThat(factory.get(null)).isSameAs(beanClient);
+    }
+
     private List<AgentToolDefinition> definitionsWithAllProvidersPresent() {
         List<AgentToolDefinition> definitions = contributedDefinitions(
             workflowAgentToolContributor(
@@ -384,17 +445,15 @@ final class AgentToolContributorConfigurationTest {
         ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
         ComponentTools componentTools = mock(ComponentTools.class);
         TaskTools taskTools = mock(TaskTools.class);
-        Optional<FirecrawlTools> firecrawlTools = Optional.empty();
-        Optional<BraveWebSearchTools> braveWebSearchTools = Optional.empty();
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
         Advisor questionAnswerAdvisor = mock(Advisor.class);
 
         ChatClient beanClient = copilotConfiguration.workflowEditorAskSubAgentChatClient(
-            chatModel, readProjectTools, readProjectWorkflowTools, componentTools, taskTools, firecrawlTools,
-            braveWebSearchTools, questionAnswerAdvisor);
+            chatModel, readProjectTools, readProjectWorkflowTools, componentTools, taskTools, questionAnswerAdvisor);
 
         AgentToolChatClientFactory factory = copilotConfiguration.workflowEditorAskSubAgentChatClientFactory(
-            beanClient, readProjectTools, readProjectWorkflowTools, componentTools, taskTools, firecrawlTools,
-            braveWebSearchTools, questionAnswerAdvisor);
+            beanClient, chatModel, readProjectTools, readProjectWorkflowTools, componentTools, taskTools,
+            webSearchToolCallbackProvider, questionAnswerAdvisor);
 
         return new DelegateFixture(beanClient, factory);
     }
@@ -412,7 +471,8 @@ final class AgentToolContributorConfigurationTest {
             chatModel, projectWorkflowTools, taskTools, scriptTools, subAgentAskRelayProvider);
 
         AgentToolChatClientFactory factory = copilotConfiguration.workflowEditorBuildSubAgentChatClientFactory(
-            beanClient, projectWorkflowTools, taskTools, scriptTools, subAgentAskRelayProvider);
+            beanClient, chatModel, projectWorkflowTools, taskTools, scriptTools, subAgentAskRelayProvider,
+            mock(WebSearchToolCallbackProvider.class));
 
         return new DelegateFixture(beanClient, factory);
     }
@@ -428,7 +488,8 @@ final class AgentToolContributorConfigurationTest {
             chatModel, projectWorkflowTools, taskTools, scriptTools);
 
         AgentToolChatClientFactory factory = copilotConfiguration.converterBuildSubAgentChatClientFactory(
-            beanClient, projectWorkflowTools, taskTools, scriptTools);
+            beanClient, chatModel, projectWorkflowTools, taskTools, scriptTools,
+            mock(WebSearchToolCallbackProvider.class));
 
         return new DelegateFixture(beanClient, factory);
     }
@@ -439,14 +500,13 @@ final class AgentToolContributorConfigurationTest {
         ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
         ComponentTools componentTools = mock(ComponentTools.class);
         TaskTools taskTools = mock(TaskTools.class);
-        Optional<FirecrawlTools> firecrawlTools = Optional.empty();
-        Optional<BraveWebSearchTools> braveWebSearchTools = Optional.empty();
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
 
         ChatClient beanClient = copilotConfiguration.clusterElementAskSubAgentChatClient(
-            chatModel, readProjectWorkflowTools, componentTools, taskTools, firecrawlTools, braveWebSearchTools);
+            chatModel, readProjectWorkflowTools, componentTools, taskTools);
 
         AgentToolChatClientFactory factory = copilotConfiguration.clusterElementAskSubAgentChatClientFactory(
-            beanClient, readProjectWorkflowTools, componentTools, taskTools, firecrawlTools, braveWebSearchTools);
+            beanClient, chatModel, readProjectWorkflowTools, componentTools, taskTools, webSearchToolCallbackProvider);
 
         return new DelegateFixture(beanClient, factory);
     }
@@ -473,14 +533,13 @@ final class AgentToolContributorConfigurationTest {
 
         ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
         ComponentTools componentTools = mock(ComponentTools.class);
-        Optional<FirecrawlTools> firecrawlTools = Optional.empty();
-        Optional<BraveWebSearchTools> braveWebSearchTools = Optional.empty();
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
 
         ChatClient beanClient = copilotConfiguration.codeEditorAskSubAgentChatClient(
-            chatModel, readProjectWorkflowTools, componentTools, firecrawlTools, braveWebSearchTools);
+            chatModel, readProjectWorkflowTools, componentTools);
 
         AgentToolChatClientFactory factory = copilotConfiguration.codeEditorAskSubAgentChatClientFactory(
-            beanClient, readProjectWorkflowTools, componentTools, firecrawlTools, braveWebSearchTools);
+            beanClient, chatModel, readProjectWorkflowTools, componentTools, webSearchToolCallbackProvider);
 
         return new DelegateFixture(beanClient, factory);
     }
@@ -505,16 +564,14 @@ final class AgentToolContributorConfigurationTest {
         ReadProjectTools readProjectTools = mock(ReadProjectTools.class);
         ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
         ReadSkillsTools readSkillsTools = mock(ReadSkillsTools.class);
-        Optional<FirecrawlTools> firecrawlTools = Optional.empty();
-        Optional<BraveWebSearchTools> braveWebSearchTools = Optional.empty();
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
 
         ChatClient beanClient = copilotConfiguration.skillsAskSubAgentChatClient(
-            chatModel, readProjectTools, readProjectWorkflowTools, readSkillsTools, firecrawlTools,
-            braveWebSearchTools);
+            chatModel, readProjectTools, readProjectWorkflowTools, readSkillsTools);
 
         AgentToolChatClientFactory factory = copilotConfiguration.skillsAskSubAgentChatClientFactory(
-            beanClient, readProjectTools, readProjectWorkflowTools, readSkillsTools, firecrawlTools,
-            braveWebSearchTools);
+            beanClient, chatModel, readProjectTools, readProjectWorkflowTools, readSkillsTools,
+            webSearchToolCallbackProvider);
 
         return new DelegateFixture(beanClient, factory);
     }
