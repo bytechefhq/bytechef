@@ -50,6 +50,7 @@ import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.tool.AiHubChatArtifactRecorder;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -113,6 +114,8 @@ public final class AiHubAgentFixtures {
     public final ReadProjectTools readProjectTools = new ReadProjectTools(projectTools);
     public final ReadProjectWorkflowTools readProjectWorkflowTools = new ReadProjectWorkflowTools(projectWorkflowTools);
     public final SecurityContextRehydrator securityContextRehydrator = mock(SecurityContextRehydrator.class);
+    public final WebSearchToolCallbackProvider webSearchToolCallbackProvider =
+        mock(WebSearchToolCallbackProvider.class);
     public final AiHubSessionMemory sessionMemory = new AiHubSessionMemory(
         InMemorySessionRepository.builder()
             .build(),
@@ -190,7 +193,7 @@ public final class AiHubAgentFixtures {
         return configuration.aiHubAskSpringAIAgent(
             sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), workspaceResources, chatService,
             chatAccessPolicy, securityContextRehydrator, approvalGate, inFlightRunRegistryProvider(),
-            overrideChatClientResolverProvider);
+            overrideChatClientResolverProvider, webSearchToolCallbackProviderProvider());
     }
 
     private AiHubSpringAIAgent buildAgent(
@@ -202,7 +205,7 @@ public final class AiHubAgentFixtures {
             sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), agentToolCatalog,
             workspaceResources, workspaceScopedToolCallbackFactory, chatService, chatAccessPolicy, artifactRecorder,
             policy, securityContextRehydrator, approvalGate, inFlightRunRegistryProvider(),
-            overrideChatClientResolverProvider);
+            overrideChatClientResolverProvider, webSearchToolCallbackProviderProvider());
     }
 
     @SuppressWarnings("unchecked")
@@ -237,6 +240,21 @@ public final class AiHubAgentFixtures {
         ObjectProvider<AgentToolCallbackContributor> provider = mock(ObjectProvider.class);
 
         when(provider.orderedStream()).thenAnswer(invocation -> agentToolCallbackContributors.stream());
+
+        return provider;
+    }
+
+    @SuppressWarnings("unchecked")
+    private ObjectProvider<WebSearchToolCallbackProvider> webSearchToolCallbackProviderProvider() {
+        ObjectProvider<WebSearchToolCallbackProvider> provider = mock(ObjectProvider.class);
+
+        doAnswer(invocation -> {
+            invocation.<Consumer<WebSearchToolCallbackProvider>>getArgument(0)
+                .accept(webSearchToolCallbackProvider);
+
+            return null;
+        }).when(provider)
+            .ifAvailable(any());
 
         return provider;
     }
