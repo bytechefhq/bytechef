@@ -34,8 +34,11 @@ import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
+import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
@@ -82,7 +85,9 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     private final AiHubChatClientResolver aiHubChatClientResolver;
     private final Mode mode;
     private final List<ToolCallback> unwrappedToolCallbacks;
+    private final SecurityContextRehydrator securityContextRehydrator;
     private final List<ToolCallback> toolCallbacks;
+    private final @Nullable WebSearchToolCallbackProvider webSearchToolCallbackProvider;
 
     @SuppressFBWarnings("CT_CONSTRUCTOR_THROW")
     protected AiHubSpringAIAgent(final Builder builder) throws AGUIException {
@@ -91,7 +96,10 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         this.aiHubChatClientResolver = Objects.requireNonNull(builder.aiHubChatClientResolver, "chatClientResolver");
         this.mode = Objects.requireNonNull(builder.mode, "mode");
         this.unwrappedToolCallbacks = List.copyOf(builder.pendingToolCallbacks);
+        this.securityContextRehydrator =
+            Objects.requireNonNull(builder.securityContextRehydrator, "securityContextRehydrator");
         this.toolCallbacks = List.copyOf(builder.wrappedToolCallbacks);
+        this.webSearchToolCallbackProvider = builder.webSearchToolCallbackProvider;
     }
 
     public static Builder builder() {
@@ -108,6 +116,21 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
     public List<ToolCallback> getUnwrappedToolCallbacks() {
         return unwrappedToolCallbacks;
+    }
+
+    @Override
+    protected List<ToolCallback> additionalToolCallbacks(RunAgentInput input) {
+        Integer environmentOrdinal = environmentOrdinal(input);
+
+        if (webSearchToolCallbackProvider == null || environmentOrdinal == null) {
+            return super.additionalToolCallbacks(input);
+        }
+
+        return webSearchToolCallbackProvider.getToolCallbacks(environmentOrdinal)
+            .stream()
+            .map(toolCallback -> RehydrateContextToolCallback.wrap(
+                NonEmptyToolCallback.wrap(toolCallback), securityContextRehydrator))
+            .toList();
     }
 
     @Override
@@ -398,12 +421,22 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         private @Nullable SecurityContextRehydrator securityContextRehydrator;
         private @Nullable AiHubApprovalGate aiHubApprovalGate;
         private @Nullable Mode mode;
+        private @Nullable WebSearchToolCallbackProvider webSearchToolCallbackProvider;
         private final List<ToolCallback> pendingToolCallbacks = new ArrayList<>();
         private final List<ToolCallback> wrappedToolCallbacks = new ArrayList<>();
 
         @SuppressFBWarnings("EI_EXPOSE_REP2")
         public Builder securityContextRehydrator(SecurityContextRehydrator securityContextRehydrator) {
             this.securityContextRehydrator = securityContextRehydrator;
+
+            return this;
+        }
+
+        @SuppressFBWarnings("EI_EXPOSE_REP2")
+        public Builder webSearchToolCallbackProvider(
+            @Nullable WebSearchToolCallbackProvider webSearchToolCallbackProvider) {
+
+            this.webSearchToolCallbackProvider = webSearchToolCallbackProvider;
 
             return this;
         }
