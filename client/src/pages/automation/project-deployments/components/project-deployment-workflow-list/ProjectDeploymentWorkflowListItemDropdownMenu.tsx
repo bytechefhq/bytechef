@@ -39,12 +39,14 @@ const ProjectDeploymentWorkflowListItemDropdownMenu = ({
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                    disabled={workflow.connectionsCount === 0 && workflow?.inputsCount === 0}
-                    icon={<EditIcon />}
-                    label="Edit"
-                    onClick={onEditClick}
-                />
+                {canEditDeployment && (
+                    <DropdownMenuItem
+                        disabled={workflow.connectionsCount === 0 && workflow?.inputsCount === 0}
+                        icon={<EditIcon />}
+                        label="Edit"
+                        onClick={onEditClick}
+                    />
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
