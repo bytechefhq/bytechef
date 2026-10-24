@@ -12,6 +12,9 @@ vi.mock('@/pages/automation/projects/components/project-list/ProjectListItem', (
         agentCount,
         agentsActions,
         agentsContent,
+        dataSyncCount,
+        dataSyncsActions,
+        dataSyncsContent,
         defaultTab,
         deploymentsContent,
         onTabChange,
@@ -22,6 +25,9 @@ vi.mock('@/pages/automation/projects/components/project-list/ProjectListItem', (
         agentCount: number;
         agentsActions?: React.ReactNode;
         agentsContent: React.ReactNode;
+        dataSyncCount: number;
+        dataSyncsActions?: React.ReactNode;
+        dataSyncsContent: React.ReactNode;
         defaultTab?: ProjectListItemTabType;
         deploymentsContent: React.ReactNode;
         onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
@@ -33,6 +39,8 @@ vi.mock('@/pages/automation/projects/components/project-list/ProjectListItem', (
 
             <span>{`${project.name} agents ${agentCount}`}</span>
 
+            <span>{`${project.name} data syncs ${dataSyncCount}`}</span>
+
             <button onClick={() => onTabChange('deployments', 9)}>{`Open ${project.name} deployments`}</button>
 
             <button onClick={() => onTabChange(defaultTab)}>{`Open ${project.name}`}</button>
@@ -40,6 +48,10 @@ vi.mock('@/pages/automation/projects/components/project-list/ProjectListItem', (
             {activeTab === 'agents' && agentsActions}
 
             {activeTab === 'agents' && agentsContent}
+
+            {activeTab === 'dataSyncs' && dataSyncsActions}
+
+            {activeTab === 'dataSyncs' && dataSyncsContent}
 
             {activeTab === 'deployments' && deploymentsContent}
 
@@ -69,6 +81,20 @@ vi.mock('@/pages/automation/projects/components/project-agent-list/ProjectAgentC
 
 vi.mock('@/pages/automation/projects/components/project-agent-list/ProjectAgentList', () => ({
     default: ({project}: {project: Project}) => <div>{`${project.name} agent list`}</div>,
+}));
+
+vi.mock('@/pages/automation/data-syncs/hooks/useDataSyncs', () => ({
+    default: () => ({
+        dataSyncs: [{id: 'ds1', projectId: '1', title: 'CRM Sync'}],
+    }),
+}));
+
+vi.mock('@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncCreationActions', () => ({
+    default: () => <button aria-label="Create Data Sync">+ Data Sync</button>,
+}));
+
+vi.mock('@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncList', () => ({
+    default: ({project}: {project: Project}) => <div>{`${project.name} data sync list`}</div>,
 }));
 
 vi.mock('@/pages/automation/projects/components/project-workflow-list/ProjectWorkflowList', () => ({
@@ -229,6 +255,31 @@ describe('ProjectList', () => {
         fireEvent.click(screen.getByText('Open Leads'));
 
         expect(screen.getAllByRole('button', {name: 'Create Agent'})).toHaveLength(1);
+    });
+
+    it('passes each project its data sync count', () => {
+        renderProjectList('/automation/projects');
+
+        expect(screen.getByText('Orders data syncs 1')).toBeInTheDocument();
+        expect(screen.getByText('Leads data syncs 0')).toBeInTheDocument();
+    });
+
+    it('opens a row on the Data Syncs tab when that is the default', () => {
+        renderProjectList('/automation/projects', {defaultActiveTab: 'dataSyncs'});
+
+        fireEvent.click(screen.getByText('Open Orders'));
+
+        expect(screen.getByText('Orders tab dataSyncs')).toBeInTheDocument();
+        expect(screen.getByText('Orders data sync list')).toBeInTheDocument();
+    });
+
+    it('offers the tab-row create-data-sync button only for a project that has data syncs', () => {
+        renderProjectList('/automation/projects', {defaultActiveTab: 'dataSyncs'});
+
+        fireEvent.click(screen.getByText('Open Orders'));
+        fireEvent.click(screen.getByText('Open Leads'));
+
+        expect(screen.getAllByRole('button', {name: 'Create Data Sync'})).toHaveLength(1);
     });
 
     it('moves the open rows to the new default tab when the default changes', () => {
