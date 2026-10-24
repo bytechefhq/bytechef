@@ -110,7 +110,9 @@ class SubflowDataSourceImpl implements SubflowDataSource {
         List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getLatestProjectWorkflows();
 
         for (ProjectWorkflow projectWorkflow : projectWorkflows) {
-            if (projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT) {
+            ProjectWorkflowType projectWorkflowType = projectWorkflow.getType();
+
+            if (projectWorkflowType.isGenerated()) {
                 continue;
             }
 
