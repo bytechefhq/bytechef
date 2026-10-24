@@ -52,8 +52,8 @@ class ProjectWorkflowLifecycleToolsTest {
             .toList();
 
         assertThat(toolNames).containsExactlyInAnyOrder(
-            "getWorkflow", "listWorkflows", "searchWorkflows", "createProjectWorkflow", "deleteWorkflow",
-            "saveWorkflowTestConnection");
+            "checkWorkflow", "getWorkflow", "listWorkflows", "searchWorkflows", "createProjectWorkflow",
+            "deleteWorkflow", "saveWorkflowTestConnection");
 
         String createInputSchema = Arrays.stream(toolCallbacks)
             .filter(toolCallback -> "createProjectWorkflow".equals(toolCallback.getToolDefinition()

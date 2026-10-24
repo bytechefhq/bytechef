@@ -32,6 +32,7 @@ import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.tool.util.WorkflowPersistCaptureUtils;
 import com.bytechef.commons.util.JsonUtils;
@@ -91,6 +92,7 @@ public class ProjectWorkflowTools {
     private final ProjectFacade projectFacade;
     private final ProjectWorkflowFacade projectWorkflowFacade;
     private final ScopedProjectGuard scopedProjectGuard;
+    private final ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider;
     private final ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider;
     private final WorkspaceConnectionFacade workspaceConnectionFacade;
     private final WorkspaceFacade workspaceFacade;
@@ -99,6 +101,7 @@ public class ProjectWorkflowTools {
     public ProjectWorkflowTools(
         ComponentDefinitionFacade componentDefinitionFacade, ProjectFacade projectFacade,
         ProjectWorkflowFacade projectWorkflowFacade, ScopedProjectGuard scopedProjectGuard,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider,
         ObjectProvider<ToolArtifactRecorder> toolArtifactRecorderProvider,
         WorkspaceConnectionFacade workspaceConnectionFacade, WorkspaceFacade workspaceFacade) {
 
@@ -106,6 +109,7 @@ public class ProjectWorkflowTools {
         this.projectFacade = projectFacade;
         this.projectWorkflowFacade = projectWorkflowFacade;
         this.scopedProjectGuard = scopedProjectGuard;
+        this.persistedWorkflowCheckerProvider = persistedWorkflowCheckerProvider;
         this.toolArtifactRecorderProvider = toolArtifactRecorderProvider;
         this.workspaceConnectionFacade = workspaceConnectionFacade;
         this.workspaceFacade = workspaceFacade;
@@ -137,6 +141,18 @@ public class ProjectWorkflowTools {
 
             throw ToolUtils.toToolExecutionException("get workflow", e, GET_WORKFLOW);
         }
+    }
+
+    public WorkflowCheck checkWorkflow(String workflowId, ToolContext toolContext) {
+        scopedProjectGuard.checkWorkflow(workflowId, ScopedProjectGuard.WORKFLOW_VIEW, toolContext, GET_WORKFLOW);
+
+        PersistedWorkflowChecker persistedWorkflowChecker = persistedWorkflowCheckerProvider.getIfAvailable();
+
+        if (persistedWorkflowChecker == null) {
+            throw new IllegalStateException("Workflow checking is unavailable on this server.");
+        }
+
+        return new WorkflowCheck(workflowId, persistedWorkflowChecker.check(workflowId));
     }
 
     @Tool(

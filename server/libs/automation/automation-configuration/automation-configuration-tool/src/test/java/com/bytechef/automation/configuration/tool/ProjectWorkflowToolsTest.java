@@ -52,7 +52,9 @@ import com.bytechef.automation.configuration.security.AutomationAuthorizationCon
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker.Issue;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
+import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ExecutionException;
@@ -104,6 +106,12 @@ class ProjectWorkflowToolsTest {
 
     @Mock
     private ProjectFacade projectFacade;
+
+    @Mock
+    private PersistedWorkflowChecker persistedWorkflowChecker;
+
+    @Mock
+    private ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider;
 
     @Mock
     private ProjectOwnershipService projectOwnershipService;
@@ -442,6 +450,19 @@ class ProjectWorkflowToolsTest {
             tools.deleteWorkflow(OWN_WORKFLOW_ID, scopedToolContext());
 
             verify(projectWorkflowFacade).deleteWorkflow(any());
+        }
+
+        @Test
+        void testScopedRunCannotCheckAWorkflowOfAnotherProject() {
+            stubWorkflowProject(VENDOR_WORKFLOW_ID, VENDOR_PROJECT_ID);
+
+            ProjectWorkflowTools tools = newTools();
+
+            assertThatCode(() -> tools.checkWorkflow(VENDOR_WORKFLOW_ID, scopedToolContext()))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("was not found in this chat's project");
+
+            verify(persistedWorkflowChecker, never()).check(any());
         }
 
         @Test
@@ -919,6 +940,32 @@ class ProjectWorkflowToolsTest {
     }
 
     @Nested
+    class CheckWorkflowTest {
+
+        @Test
+        void testCheckWorkflowReturnsTheEditorIssues() {
+            List<Issue> issues = List.of(new Issue("googleMail_1", "Connection is required", true));
+
+            when(persistedWorkflowCheckerProvider.getIfAvailable()).thenReturn(persistedWorkflowChecker);
+            when(persistedWorkflowChecker.check("wf-1")).thenReturn(issues);
+
+            WorkflowCheck workflowCheck = newTools().checkWorkflow("wf-1", toolContext);
+
+            assertThat(workflowCheck.workflowId()).isEqualTo("wf-1");
+            assertThat(workflowCheck.issues()).isEqualTo(issues);
+        }
+
+        @Test
+        void testCheckWorkflowReportsThatCheckingIsUnavailableWithoutAChecker() {
+            ProjectWorkflowTools tools = newTools();
+
+            assertThatCode(() -> tools.checkWorkflow("wf-1", toolContext))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Workflow checking is unavailable");
+        }
+    }
+
+    @Nested
     class SaveWorkflowTestConnectionTest {
 
         @Test
@@ -1021,7 +1068,7 @@ class ProjectWorkflowToolsTest {
             componentDefinitionFacade, projectFacade, projectWorkflowFacade,
             new ScopedProjectGuard(permissionService, projectOwnershipService, projectWorkflowService,
                 scopedConnectionGuard),
-            mock(ObjectProvider.class), workspaceConnectionFacade, workspaceFacade);
+            mock(ObjectProvider.class), mock(ObjectProvider.class), workspaceConnectionFacade, workspaceFacade);
     }
 
     @SuppressWarnings("unchecked")
@@ -1036,7 +1083,7 @@ class ProjectWorkflowToolsTest {
             componentDefinitionFacade, projectFacade, projectWorkflowFacade,
             new ScopedProjectGuard(new GrantingPermissionService(), projectOwnershipService, projectWorkflowService,
                 scopedConnectionGuard),
-            toolArtifactRecorderProvider,
+            persistedWorkflowCheckerProvider, toolArtifactRecorderProvider,
             workspaceConnectionFacade, workspaceFacade);
     }
 
