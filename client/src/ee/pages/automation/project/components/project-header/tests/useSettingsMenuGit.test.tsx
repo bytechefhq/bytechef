@@ -1,4 +1,5 @@
 import {useSettingsMenu} from '@/pages/automation/project/components/project-header/components/settings-menu/hooks/useSettingsMenu';
+import useDebouncedSave from '@/shared/hooks/useDebouncedSave';
 import {Project, Workflow} from '@/shared/middleware/automation/configuration';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook, waitFor} from '@testing-library/react';
@@ -80,6 +81,30 @@ describe('useSettingsMenu with the EE project Git API registered', () => {
         });
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projectGitConfigurations', 7]});
         expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['projectGitConfigurations']});
+    });
+
+    it('drops a pending data sync edit after a pull so it cannot overwrite the pulled settings', async () => {
+        hoisted.pullProjectFromGit.mockResolvedValue(undefined);
+
+        const save = vi.fn();
+
+        const {rerender, unmount} = renderHook(({value}) => useDebouncedSave(value, save, 60000), {
+            initialProps: {value: 'stored'},
+        });
+
+        rerender({value: 'edited'});
+
+        const resetQueriesSpy = vi.spyOn(queryClient, 'resetQueries');
+
+        const {result} = renderSettingsMenu();
+
+        act(() => result.current.handlePullProjectFromGitClick());
+
+        await waitFor(() => expect(resetQueriesSpy).toHaveBeenCalledWith({queryKey: ['dataSync']}));
+
+        unmount();
+
+        expect(save).not.toHaveBeenCalled();
     });
 
     it('reloads the agents after a pull so the agent page shows the pulled draft', async () => {

@@ -118,6 +118,7 @@ const Notifications = lazy(() => import('@/pages/settings/platform/notifications
 const Notifications2 = lazy(() => import('@/pages/settings/platform/notifications2/Notifications2'));
 const Project = lazy(loadProject);
 const ProjectAgent = lazy(() => import('@/pages/automation/project/ProjectAgent'));
+const ProjectDataSync = lazy(() => import('@/pages/automation/project/ProjectDataSync'));
 const ProjectDeployments = lazy(() => import('@/pages/automation/project-deployments/ProjectDeployments'));
 const ProjectDeployments2 = lazy(() => import('@/pages/automation/project-deployments2/ProjectDeployments2'));
 const ProjectTemplate = lazy(() => import('@/pages/automation/template/project-template/ProjectTemplate'));
@@ -1067,6 +1068,16 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'projects/:projectId/agents/:agentId',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper>
+                                                <ProjectDataSync />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'projects/:projectId/data-syncs/:dataSyncId',
                                 },
                                 {
                                     element: (

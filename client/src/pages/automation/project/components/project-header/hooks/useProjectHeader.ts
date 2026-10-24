@@ -1,4 +1,5 @@
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
+import invalidateDataSyncQueries from '@/pages/automation/data-syncs/utils/invalidateDataSyncQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
@@ -120,6 +121,7 @@ export const useProjectHeader = ({bottomResizablePanelRef, chatTrigger, projectI
             });
 
             invalidateAgentQueries(queryClient);
+            invalidateDataSyncQueries(queryClient);
 
             toast('The project has been published.');
         },
