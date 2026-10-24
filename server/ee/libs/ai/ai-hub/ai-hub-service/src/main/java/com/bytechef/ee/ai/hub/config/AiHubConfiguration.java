@@ -41,6 +41,7 @@ import com.bytechef.ee.ai.hub.tool.CreateWorkflowChatToolCallback;
 import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
+import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
 import com.bytechef.ee.ai.hub.util.Mode;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
@@ -224,7 +225,8 @@ public class AiHubConfiguration {
         return agentToolCatalog.getByScope(
             scope, variant,
             (chatClient, definition) -> AiHubGatedToolFilterAdvisor.filter(chatClient, toolApprovalPolicy),
-            (toolCallback, definition) -> workspaceScopedToolCallbackFactory.create(toolCallback));
+            (toolCallback, definition) -> workspaceScopedToolCallbackFactory.create(
+                new UserRequestForwardingToolCallback(toolCallback)));
     }
 
     private static void requireAgentToolCallbacks(List<ToolCallback> agentToolCallbacks) {
