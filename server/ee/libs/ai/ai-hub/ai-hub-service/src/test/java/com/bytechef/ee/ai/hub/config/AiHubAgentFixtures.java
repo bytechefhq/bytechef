@@ -62,8 +62,10 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
+import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
+import com.bytechef.platform.component.tool.config.ComponentAgentToolCallbackContributorConfiguration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +96,7 @@ public final class AiHubAgentFixtures {
     public final AiHubChatService chatService = mock(AiHubChatService.class);
     public final AiHubChatAccessPolicy chatAccessPolicy = mock(AiHubChatAccessPolicy.class);
     public final ChatModel chatModel = mock(ChatModel.class);
+    public final ComponentTools componentTools = mock(ComponentTools.class);
     public final AiHubToolApprovalPolicy policy = mock(AiHubToolApprovalPolicy.class);
     public final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     public final ProjectFacade projectFacade = mock(ProjectFacade.class);
@@ -236,6 +239,8 @@ public final class AiHubAgentFixtures {
                 deploymentToolCallbacksFactoryProvider()),
             new WorkflowExecutionAgentToolCallbackContributorConfiguration()
                 .workflowExecutionAgentToolCallbackContributor(availableProvider(workflowExecutionTools)),
+            new ComponentAgentToolCallbackContributorConfiguration().componentAgentToolCallbackContributor(
+                componentToolsProvider()),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
                 .interactivePickerAgentToolCallbackContributor(availableProvider(interactivePickerToolCallbacks)));
     }
@@ -262,6 +267,15 @@ public final class AiHubAgentFixtures {
             return null;
         }).when(provider)
             .ifAvailable(any());
+
+        return provider;
+    }
+
+    @SuppressWarnings("unchecked")
+    public ObjectProvider<ComponentTools> componentToolsProvider() {
+        ObjectProvider<ComponentTools> provider = mock(ObjectProvider.class);
+
+        when(provider.getIfAvailable()).thenReturn(componentTools);
 
         return provider;
     }
