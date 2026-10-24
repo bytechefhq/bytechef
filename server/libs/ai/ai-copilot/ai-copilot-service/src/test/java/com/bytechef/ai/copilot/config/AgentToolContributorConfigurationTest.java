@@ -38,6 +38,7 @@ import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
 import com.bytechef.automation.configuration.tool.ClusterElementTools;
+import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
@@ -151,7 +152,8 @@ final class AgentToolContributorConfigurationTest {
 
         AgentToolContributor contributor = workflowAgentToolContributor(
             emptyProvider(), emptyProvider(), present((AgentToolChatClientFactory) chatModel -> chatClient),
-            emptyProvider(), emptyProvider(), present(new ProjectWorkflowLifecycleTools(projectWorkflowTools)));
+            emptyProvider(), emptyProvider(), present(new ProjectWorkflowLifecycleTools(projectWorkflowTools)),
+            emptyProvider());
 
         AgentToolDefinition converterDefinition = definitionNamed(
             contributor.getAgentToolDefinitions(), "importWorkflow");
@@ -188,7 +190,8 @@ final class AgentToolContributorConfigurationTest {
 
         AgentToolContributor contributor = workflowAgentToolContributor(
             emptyProvider(), emptyProvider(), present((AgentToolChatClientFactory) chatModel -> chatClient),
-            emptyProvider(), emptyProvider(), present(new ProjectWorkflowLifecycleTools(projectWorkflowTools)));
+            emptyProvider(), emptyProvider(), present(new ProjectWorkflowLifecycleTools(projectWorkflowTools)),
+            emptyProvider());
 
         AgentToolDefinition converterDefinition = definitionNamed(
             contributor.getAgentToolDefinitions(), "importWorkflow");
@@ -218,7 +221,7 @@ final class AgentToolContributorConfigurationTest {
                 present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class)),
-                emptyProvider()),
+                emptyProvider(), emptyProvider()),
             platformAgentToolContributor(
                 emptyProvider(), present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)),
@@ -386,7 +389,7 @@ final class AgentToolContributorConfigurationTest {
                 present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class)),
-                emptyProvider()),
+                emptyProvider(), emptyProvider()),
             platformAgentToolContributor(
                 present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)),
@@ -417,7 +420,7 @@ final class AgentToolContributorConfigurationTest {
             workflowAgentToolContributor(present(workflowEditorAsk.factory()),
                 present(workflowEditorBuild.factory()), present(converterBuild.factory()),
                 present(workflowExecutionBuild.factory()), present(mock(SubAgentChatModelResolver.class)),
-                emptyProvider()),
+                emptyProvider(), emptyProvider()),
             platformAgentToolContributor(
                 present(clusterElementAsk.factory()), present(clusterElementBuild.factory()),
                 present(codeEditorAsk.factory()), present(codeEditorBuild.factory()), present(skillsAsk.factory()),
@@ -740,14 +743,16 @@ final class AgentToolContributorConfigurationTest {
         ObjectProvider<AgentToolChatClientFactory> converterBuildFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider,
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider,
-        ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider) {
+        ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider) {
 
         AgentToolContributor contributor1 =
             new WorkflowExecutionAgentToolContributorConfiguration().workflowExecutionAgentToolContributor(
                 workflowExecutionBuildFactoryProvider, chatModelResolverProvider);
-        AgentToolContributor contributor2 = new WorkflowAgentToolContributorConfiguration()
-            .workflowAgentToolContributor(workflowEditorAskFactoryProvider, workflowEditorBuildFactoryProvider,
-                converterBuildFactoryProvider, chatModelResolverProvider, projectWorkflowLifecycleToolsProvider);
+        AgentToolContributor contributor2 =
+            new WorkflowAgentToolContributorConfiguration().workflowAgentToolContributor(
+                workflowEditorAskFactoryProvider, workflowEditorBuildFactoryProvider, converterBuildFactoryProvider,
+                chatModelResolverProvider, projectWorkflowLifecycleToolsProvider, persistedWorkflowCheckerProvider);
 
         List<String> order = List.of("buildWorkflow", "importWorkflow", "debugWorkflowExecution");
 

@@ -40,6 +40,17 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class WorkflowAgentToolContributorConfiguration {
 
+    static final String IMPORT_WORKFLOW_INSTRUCTIONS =
+        """
+            To import an external workflow (n8n, Make, Zapier, Workato): createProject (if needed) → \
+            importWorkflow with the source definition and the projectId for a new workflow or the workflowId for \
+            an existing one.""";
+
+    private static final String BUILD_WORKFLOW_INSTRUCTIONS = """
+        To have the server build a workflow: createProject (if needed) → buildWorkflow with a plain-language \
+        instruction and the projectId for a new workflow or the workflowId for an existing one. buildWorkflow runs a \
+        server-side AI model and needs an AI provider enabled; if it reports none, author the workflow yourself.""";
+
     private static final String IMPORTED_WORKFLOW_NAME = "Imported workflow";
 
     @Bean
@@ -51,7 +62,8 @@ public class WorkflowAgentToolContributorConfiguration {
         @Qualifier("converterBuildSubAgentChatClientFactory") //
         ObjectProvider<AgentToolChatClientFactory> converterBuildFactoryProvider,
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider,
-        ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider) {
+        ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider) {
 
         SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
 
@@ -64,7 +76,9 @@ public class WorkflowAgentToolContributorConfiguration {
                 Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
                 variant -> factoryForVariant(
                     variant, workflowEditorAskFactoryProvider, workflowEditorBuildFactoryProvider),
-                chatClientFactory -> new ProjectWorkflowAgentToolCallback(chatClientFactory, chatModelResolver)),
+                chatClientFactory -> new ProjectWorkflowAgentToolCallback(
+                    chatClientFactory, chatModelResolver, persistedWorkflowCheckerProvider.getIfAvailable()))
+                        .withInstructions(toolNames -> BUILD_WORKFLOW_INSTRUCTIONS),
             new SimpleAgentToolDefinition(
                 "importWorkflow", AutomationConfigurationAgentType.IMPORT_WORKFLOW,
                 Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
@@ -72,7 +86,8 @@ public class WorkflowAgentToolContributorConfiguration {
                     ? converterBuildFactoryProvider.getIfAvailable() : null,
                 chatClientFactory -> new ConverterAgentToolCallback(
                     chatClientFactory, chatModelResolver, targetWorkflowManager),
-                false));
+                false)
+                    .withInstructions(toolNames -> IMPORT_WORKFLOW_INSTRUCTIONS));
 
         return () -> definitions;
     }
