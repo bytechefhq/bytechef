@@ -57,7 +57,11 @@ const onTabChange = vi.fn();
 const renderProjectListItem = (
     activeTab?: ProjectListItemTabType,
     projectOverrides: Partial<Project> = {},
-    {agentCount = 0, defaultTab}: {agentCount?: number; defaultTab?: ProjectListItemTabType} = {}
+    {
+        agentCount = 0,
+        dataSyncCount = 0,
+        defaultTab,
+    }: {agentCount?: number; dataSyncCount?: number; defaultTab?: ProjectListItemTabType} = {}
 ) =>
     render(
         <MemoryRouter>
@@ -67,6 +71,8 @@ const renderProjectListItem = (
                         activeTab={activeTab}
                         agentCount={agentCount}
                         agentsContent={<div>Agents content</div>}
+                        dataSyncCount={dataSyncCount}
+                        dataSyncsContent={<div>Data Syncs content</div>}
                         defaultTab={defaultTab}
                         deploymentsContent={<div>Deployments content</div>}
                         onTabChange={onTabChange}
@@ -155,6 +161,24 @@ it('offers to expand an empty project in the agents view so an agent can be crea
     fireEvent.click(screen.getByLabelText('Orders_container'));
 
     expect(onTabChange).toHaveBeenCalledWith('agents');
+});
+
+it('offers to expand a project that only has data syncs', () => {
+    renderProjectListItem(undefined, {developmentDeploymentCount: 0, projectWorkflowIds: []}, {dataSyncCount: 1});
+
+    expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
+});
+
+it('offers to expand an empty project in the data syncs view so a data sync can be created', () => {
+    renderProjectListItem(
+        undefined,
+        {developmentDeploymentCount: 0, projectWorkflowIds: []},
+        {defaultTab: 'dataSyncs'}
+    );
+
+    fireEvent.click(screen.getByLabelText('Orders_container'));
+
+    expect(onTabChange).toHaveBeenCalledWith('dataSyncs');
 });
 
 it('collapses an open row when it is clicked', () => {

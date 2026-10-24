@@ -74,6 +74,9 @@ interface ProjectItemProps {
     agentCount: number;
     agentsActions?: ReactNode;
     agentsContent: ReactNode;
+    dataSyncCount: number;
+    dataSyncsActions?: ReactNode;
+    dataSyncsContent: ReactNode;
     defaultTab?: ProjectListItemTabType;
     deploymentsContent: ReactNode;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
@@ -92,6 +95,9 @@ const ProjectListItem = ({
     agentCount,
     agentsActions,
     agentsContent,
+    dataSyncCount,
+    dataSyncsActions,
+    dataSyncsContent,
     defaultTab = 'workflows',
     deploymentsContent,
     onTabChange,
@@ -146,7 +152,13 @@ const ProjectListItem = ({
     const deploymentCount = project.developmentDeploymentCount;
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const hasWorkflows = workflowCount > 0;
-    const expandable = hasWorkflows || agentCount > 0 || deploymentCount !== 0 || defaultTab === 'agents';
+    const expandable =
+        hasWorkflows ||
+        agentCount > 0 ||
+        dataSyncCount > 0 ||
+        deploymentCount !== 0 ||
+        defaultTab === 'agents' ||
+        defaultTab === 'dataSyncs';
     const isPublished = !!(project.lastPublishedDate && project.lastProjectVersion);
     const showPublishedBadge = isPublished && !project.unpublishedChanges;
     const [isImportingN8nWorkflow, setIsImportingN8nWorkflow] = useState(false);
@@ -674,11 +686,15 @@ const ProjectListItem = ({
                             />
                         ) : activeTab === 'agents' ? (
                             <div onClick={(event) => event.stopPropagation()}>{agentsActions}</div>
+                        ) : activeTab === 'dataSyncs' ? (
+                            <div onClick={(event) => event.stopPropagation()}>{dataSyncsActions}</div>
                         ) : undefined
                     }
                     activeTab={activeTab ?? defaultTab}
                     agentCount={agentCount}
                     agentsContent={agentsContent}
+                    dataSyncCount={dataSyncCount}
+                    dataSyncsContent={dataSyncsContent}
                     deploymentsContent={deploymentsContent}
                     onTabChange={(tab) => onTabChange(tab)}
                     workflowCount={workflowCount}

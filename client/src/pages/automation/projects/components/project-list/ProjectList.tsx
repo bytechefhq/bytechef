@@ -1,5 +1,6 @@
 import {Collapsible} from '@/components/ui/collapsible';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
+import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import ProjectListItem from '@/pages/automation/projects/components/project-list/ProjectListItem';
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
@@ -13,6 +14,8 @@ import {twMerge} from 'tailwind-merge';
 
 import ProjectAgentCreationActions from '../project-agent-list/ProjectAgentCreationActions';
 import ProjectAgentList from '../project-agent-list/ProjectAgentList';
+import ProjectDataSyncCreationActions from '../project-data-sync-list/ProjectDataSyncCreationActions';
+import ProjectDataSyncList from '../project-data-sync-list/ProjectDataSyncList';
 import ProjectWorkflowList from '../project-workflow-list/ProjectWorkflowList';
 
 // How long a newly created project stays marked in the list before the mark fades out.
@@ -42,7 +45,7 @@ const getInitialOpenProjects = (
     return openProjects;
 };
 
-export type ProjectListTabType = 'agents' | 'workflows';
+export type ProjectListTabType = 'agents' | 'dataSyncs' | 'workflows';
 
 const ProjectList = ({
     componentDefinitions,
@@ -81,6 +84,7 @@ const ProjectList = ({
     const markedArrivalProjectIdRef = useRef<number | undefined>(undefined);
 
     const {agents} = useAgents();
+    const {dataSyncs} = useDataSyncs();
 
     const agentCountsByProjectId = useMemo(() => {
         const counts = new Map<number, number>();
@@ -93,6 +97,18 @@ const ProjectList = ({
 
         return counts;
     }, [agents]);
+
+    const dataSyncCountsByProjectId = useMemo(() => {
+        const counts = new Map<number, number>();
+
+        for (const dataSync of dataSyncs) {
+            const dataSyncProjectId = +dataSync.projectId;
+
+            counts.set(dataSyncProjectId, (counts.get(dataSyncProjectId) ?? 0) + 1);
+        }
+
+        return counts;
+    }, [dataSyncs]);
 
     const handleTabChange = useCallback(
         (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
@@ -193,6 +209,7 @@ const ProjectList = ({
                 const openProject = openProjects.get(project.id!);
                 const projectTagIds = project.tags?.map((tag) => tag.id);
                 const agentCount = agentCountsByProjectId.get(project.id!) || 0;
+                const dataSyncCount = dataSyncCountsByProjectId.get(project.id!) || 0;
 
                 return (
                     <Collapsible
@@ -216,6 +233,13 @@ const ProjectList = ({
                                 ) : undefined
                             }
                             agentsContent={<ProjectAgentList project={project} />}
+                            dataSyncCount={dataSyncCount}
+                            dataSyncsActions={
+                                dataSyncCount > 0 ? (
+                                    <ProjectDataSyncCreationActions placement="tabRow" project={project} />
+                                ) : undefined
+                            }
+                            dataSyncsContent={<ProjectDataSyncList project={project} />}
                             defaultTab={defaultActiveTab}
                             deploymentsContent={
                                 <ProjectDeploymentsPanel
