@@ -1,3 +1,4 @@
+import {createAiHubChat} from '@/ee/pages/automation/ai-hub/chats/api/chats.api';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
@@ -6,11 +7,11 @@ import {
     type ApprovalResolutionContextI,
     useApprovalResolution,
 } from '@/shared/components/ai-chat/approvalResolutionContext';
-import {ThreadMessageLike} from '@assistant-ui/react';
+import {AppendMessage, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render} from '@testing-library/react';
 import {ReactNode} from 'react';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {type MockInstance, afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {AiHubRuntimeProvider} from '../AiHubRuntimeProvider';
 
@@ -94,7 +95,9 @@ const switchToOtherChat = () =>
         aiHubStore.setState({chatId: 'thread-2', messages: OTHER_CHAT_MESSAGES});
     });
 
-describe('AiHubRuntimeProvider when an approval resolves after the user switched chats', () => {
+describe('AiHubRuntimeProvider when a response arrives after the user switched chats', () => {
+    let fetchSpy: MockInstance<typeof fetch>;
+
     beforeEach(() => {
         useWorkspaceStore.setState({currentWorkspaceId: 1});
 
@@ -103,12 +106,86 @@ describe('AiHubRuntimeProvider when an approval resolves after the user switched
 
         hoisted.approvalResolutionRef.current = null;
 
-        vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+        fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
         vi.clearAllMocks();
+    });
+
+    it('does not focus the created chat or start the turn when the first message create resolves late', async () => {
+        aiHubStore.setState({chatId: 'thread-1', messages: [], mode: MODE.ASK});
+
+        const createChatDeferred = createDeferred<{id: number}>();
+
+        vi.mocked(createAiHubChat).mockReturnValue(
+            createChatDeferred.promise as unknown as ReturnType<typeof createAiHubChat>
+        );
+
+        renderProvider();
+
+        const runtimeOptions = vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
+            onNew: (message: AppendMessage) => Promise<void>;
+        };
+
+        let sendPromise: Promise<void> | undefined;
+
+        act(() => {
+            sendPromise = runtimeOptions.onNew({
+                content: [{text: 'Build me a workflow', type: 'text'}],
+            } as unknown as AppendMessage);
+        });
+
+        switchToOtherChat();
+
+        await act(async () => {
+            createChatDeferred.resolve({id: 5});
+
+            await sendPromise;
+        });
+
+        expect(aiHubChatsStore.getState().currentChatId).toBe(9);
+        expect(aiHubStore.getState().messages).toEqual(OTHER_CHAT_MESSAGES);
+        expect(aiHubRunStateStore.getState().runningByChat['thread-1']).toBeFalsy();
+        expect(fetchSpy.mock.calls.filter(([input]) => String(input).includes('/internal/ai/chat/ai_hub'))).toEqual([]);
+    });
+
+    it('leaves the chat the user switched to untouched when the first message create fails late', async () => {
+        aiHubStore.setState({chatId: 'thread-1', messages: [], mode: MODE.ASK});
+
+        let rejectCreateChat!: (error: Error) => void;
+
+        vi.mocked(createAiHubChat).mockReturnValue(
+            new Promise((_resolve, reject) => {
+                rejectCreateChat = reject;
+            }) as unknown as ReturnType<typeof createAiHubChat>
+        );
+
+        renderProvider();
+
+        const runtimeOptions = vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
+            onNew: (message: AppendMessage) => Promise<void>;
+        };
+
+        let sendPromise: Promise<void> | undefined;
+
+        act(() => {
+            sendPromise = runtimeOptions.onNew({
+                content: [{text: 'Build me a workflow', type: 'text'}],
+            } as unknown as AppendMessage);
+        });
+
+        switchToOtherChat();
+
+        await act(async () => {
+            rejectCreateChat(new Error('database down'));
+
+            await sendPromise;
+        });
+
+        expect(aiHubStore.getState().chatId).toBe('thread-2');
+        expect(aiHubStore.getState().messages).toEqual(OTHER_CHAT_MESSAGES);
     });
 
     it('does not write a late approval resolution into the chat the user switched to', async () => {
