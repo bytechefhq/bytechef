@@ -5,6 +5,7 @@ import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Skeleton} from '@/components/ui/skeleton';
 import ProjectAgentsList from '@/pages/automation/project/components/projects-sidebar/components/ProjectAgentsList';
+import ProjectDataSyncsList from '@/pages/automation/project/components/projects-sidebar/components/ProjectDataSyncsList';
 import ProjectSelect from '@/pages/automation/project/components/projects-sidebar/components/ProjectSelect';
 import ProjectWorkflowsList from '@/pages/automation/project/components/projects-sidebar/components/ProjectWorkflowsList';
 import WorkflowsListItem from '@/pages/automation/project/components/projects-sidebar/components/WorkflowsListItem';
@@ -35,6 +36,7 @@ import {toast} from 'sonner';
 interface ProjectsLeftSidebarProps {
     bottomResizablePanelRef?: RefObject<PanelImperativeHandle | null>;
     currentAgentId?: string;
+    currentDataSyncId?: string;
     onProjectClick: (projectId: number, projectWorkflowId: number) => void;
     projectId: number;
     currentWorkflowId: string;
@@ -43,6 +45,7 @@ interface ProjectsLeftSidebarProps {
 const ProjectsLeftSidebar = ({
     bottomResizablePanelRef,
     currentAgentId,
+    currentDataSyncId,
     currentWorkflowId,
     onProjectClick,
     projectId,
@@ -353,6 +356,21 @@ const ProjectsLeftSidebar = ({
                             emptyMessage="No agents yet."
                             projectId={selectedProjectId}
                         />
+                    </div>
+                )}
+
+                {!isLoading && (
+                    <div className="mt-4 flex flex-col gap-2">
+                        <h3 className="text-xs font-semibold text-muted-foreground uppercase">Data Syncs</h3>
+
+                        <ul className="flex flex-col gap-4">
+                            <ProjectDataSyncsList
+                                calculateTimeDifference={calculateTimeDifference}
+                                currentDataSyncId={currentDataSyncId}
+                                emptyMessage="No data syncs yet."
+                                projectId={selectedProjectId}
+                            />
+                        </ul>
                     </div>
                 )}
             </ScrollArea>
