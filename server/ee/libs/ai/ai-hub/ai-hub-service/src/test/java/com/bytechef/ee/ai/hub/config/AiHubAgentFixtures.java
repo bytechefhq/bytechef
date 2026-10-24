@@ -39,6 +39,9 @@ import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
 import com.bytechef.automation.configuration.tool.config.ProjectAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.connection.tool.InteractivePickerToolCallbacksImpl;
 import com.bytechef.automation.connection.tool.config.InteractivePickerAgentToolCallbackContributorConfiguration;
+import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
+import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
+import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionAgentToolCallbackContributorConfiguration;
 import com.bytechef.ee.ai.hub.agent.AiHubChatClientResolver;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
@@ -59,8 +62,10 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
+import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
+import com.bytechef.platform.component.tool.config.ComponentAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import java.util.ArrayList;
 import java.util.List;
@@ -92,6 +97,7 @@ public final class AiHubAgentFixtures {
     public final AiHubToolApprovalService aiHubToolApprovalService = mock(AiHubToolApprovalService.class);
     public final AiHubChatService aiHubChatService = mock(AiHubChatService.class);
     public final ChatModel chatModel = mock(ChatModel.class);
+    public final ComponentTools componentTools = mock(ComponentTools.class);
     public final AiHubToolApprovalPolicy aiHubToolApprovalPolicy = mock(AiHubToolApprovalPolicy.class);
     public final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     public final ProjectFacade projectFacade = mock(ProjectFacade.class);
@@ -121,6 +127,8 @@ public final class AiHubAgentFixtures {
     public final VectorStore copilotPgVectorStore = mock(VectorStore.class);
     public final WebSearchToolCallbackProvider webSearchToolCallbackProvider =
         mock(WebSearchToolCallbackProvider.class);
+    public final WorkflowExecutionTools workflowExecutionTools = new WorkflowExecutionTools(
+        mock(ProjectWorkflowExecutionFacade.class), mock(ScopedProjectGuard.class));
     public final AiHubSessionMemory aiHubSessionMemory = new AiHubSessionMemory(
         InMemorySessionRepository.builder()
             .build(),
@@ -211,6 +219,10 @@ public final class AiHubAgentFixtures {
                 availableProvider(readProjectTools), availableProvider(readProjectWorkflowTools),
                 availableProvider(projectTools), availableProvider(projectWorkflowLifecycleTools),
                 deploymentToolCallbacksFactoryProvider()),
+            new WorkflowExecutionAgentToolCallbackContributorConfiguration()
+                .workflowExecutionAgentToolCallbackContributor(availableProvider(workflowExecutionTools)),
+            new ComponentAgentToolCallbackContributorConfiguration().componentAgentToolCallbackContributor(
+                componentToolsProvider()),
             new SearchDocsAgentToolCallbackContributorConfiguration().searchDocsAgentToolCallbackContributor(
                 availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
@@ -224,6 +236,15 @@ public final class AiHubAgentFixtures {
         ObjectProvider<AgentToolCallbackContributor> provider = mock(ObjectProvider.class);
 
         when(provider.orderedStream()).thenAnswer(invocation -> agentToolCallbackContributors.stream());
+
+        return provider;
+    }
+
+    @SuppressWarnings("unchecked")
+    public ObjectProvider<ComponentTools> componentToolsProvider() {
+        ObjectProvider<ComponentTools> provider = mock(ObjectProvider.class);
+
+        when(provider.getIfAvailable()).thenReturn(componentTools);
 
         return provider;
     }

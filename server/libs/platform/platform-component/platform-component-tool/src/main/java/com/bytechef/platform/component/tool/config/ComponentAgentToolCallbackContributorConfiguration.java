@@ -20,10 +20,12 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.platform.component.tool.ComponentTools;
-import com.bytechef.platform.component.tool.TaskTools;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,34 +36,35 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class ComponentAgentToolCallbackContributorConfiguration {
 
+    private static final Set<String> COMPONENT_DEFINITION_TOOL_NAMES = Set.of(
+        "getAction", "getClusterElement", "getTrigger");
+
     @Bean
     public AgentToolCallbackContributor componentAgentToolCallbackContributor(
-        ObjectProvider<ComponentTools> componentToolsProvider,
-        ObjectProvider<TaskTools> taskToolsProvider) {
+        ObjectProvider<ComponentTools> componentToolsProvider) {
 
         return scope -> {
             if (scope != AgentToolScope.AI_HUB && scope != AgentToolScope.AI_HUB_ASK) {
                 return List.of();
             }
 
-            List<Object> tools = new ArrayList<>();
+            ComponentTools componentTools = componentToolsProvider.getIfAvailable();
 
-            addIfAvailable(tools, componentToolsProvider);
-            addIfAvailable(tools, taskToolsProvider);
-
-            if (tools.isEmpty()) {
+            if (componentTools == null) {
                 return List.of();
             }
 
-            return ContributedToolCallback.of(List.of(ToolCallbacks.from(tools.toArray())));
+            List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+            for (ToolCallback toolCallback : ToolCallbacks.from(componentTools)) {
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                if (COMPONENT_DEFINITION_TOOL_NAMES.contains(toolDefinition.name())) {
+                    toolCallbacks.add(toolCallback);
+                }
+            }
+
+            return ContributedToolCallback.of(toolCallbacks);
         };
-    }
-
-    private static void addIfAvailable(List<Object> tools, ObjectProvider<?> toolsProvider) {
-        Object tool = toolsProvider.getIfAvailable();
-
-        if (tool != null) {
-            tools.add(tool);
-        }
     }
 }
