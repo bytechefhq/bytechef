@@ -1,0 +1,25 @@
+query dataSync($id: ID!) {
+    dataSync(id: $id) {
+        id
+        name
+        title
+        description
+        workspaceId
+        projectId
+        projectWorkflowUuid
+        triggerType
+        triggerParameters
+        elements {
+            id
+            kind
+            componentName
+            componentVersion
+            operationName
+            parameters
+            connectionId
+        }
+        lastPublishedVersion
+        lastModifiedDate
+        draftWorkflowId
+    }
+}
