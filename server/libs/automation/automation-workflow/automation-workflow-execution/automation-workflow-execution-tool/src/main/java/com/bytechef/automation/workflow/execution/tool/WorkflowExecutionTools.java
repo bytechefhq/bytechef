@@ -163,7 +163,7 @@ public class WorkflowExecutionTools {
                     null, environmentId, status, null, null, scopedProjectId, null, workflowId, null,
                     NO_WORKSPACE_ID, 0);
 
-                return toSummaries(page);
+                return toSummaries(page.getContent());
             }
 
             Long workspaceId = asLong(toolContext, WorkflowExecutionToolContextKeys.WORKSPACE_ID);
@@ -183,7 +183,12 @@ public class WorkflowExecutionTools {
             Page<WorkflowExecutionDTO> page = projectWorkflowExecutionFacade.getWorkflowExecutions(
                 false, environmentId, status, null, null, null, null, workflowId, null, workspaceId, 0);
 
-            return toSummaries(page);
+            List<WorkflowExecutionDTO> workspaceExecutions = page.getContent()
+                .stream()
+                .filter(execution -> isInWorkspace(execution, workspaceId))
+                .toList();
+
+            return toSummaries(workspaceExecutions);
         } catch (ExecutionException executionException) {
             throw executionException;
         } catch (Exception exception) {
@@ -244,9 +249,15 @@ public class WorkflowExecutionTools {
             errorMessage(triggerExecution.error()));
     }
 
-    private static List<WorkflowExecutionSummary> toSummaries(Page<WorkflowExecutionDTO> page) {
-        return page.getContent()
-            .stream()
+    private static boolean isInWorkspace(WorkflowExecutionDTO execution, long workspaceId) {
+        Project project = execution.project();
+        Long executionWorkspaceId = project == null ? null : project.getWorkspaceId();
+
+        return executionWorkspaceId != null && executionWorkspaceId == workspaceId;
+    }
+
+    private static List<WorkflowExecutionSummary> toSummaries(List<WorkflowExecutionDTO> executions) {
+        return executions.stream()
             .map(WorkflowExecutionTools::toSummary)
             .toList();
     }

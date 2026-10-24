@@ -26,6 +26,7 @@ import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
+import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
 import com.bytechef.ee.ai.hub.advisor.AiHubTurnEndingToolResultAdvisor;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatClientResolver;
@@ -275,6 +276,7 @@ public class AiHubConfigurationContextIntTest {
             .withBean(ChatModel.class, () -> fixtures.chatModel)
             .withBean(ReadProjectTools.class, () -> fixtures.readProjectTools)
             .withBean(ReadProjectWorkflowTools.class, () -> fixtures.readProjectWorkflowTools)
+            .withBean(WorkflowExecutionTools.class, () -> fixtures.workflowExecutionTools)
             .withBean(ProjectTools.class, () -> fixtures.projectTools)
             .withBean(ProjectWorkflowLifecycleTools.class, () -> fixtures.projectWorkflowLifecycleTools)
             .withBean(
