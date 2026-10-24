@@ -1,7 +1,10 @@
 import resetAgentQueries from '@/pages/automation/agents/utils/resetAgentQueries';
+import {useDataSyncSaveStateStore} from '@/pages/automation/data-syncs/stores/useDataSyncSaveStateStore';
+import resetDataSyncQueries from '@/pages/automation/data-syncs/utils/resetDataSyncQueries';
 import {clearWorkflowHistory} from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
+import {discardPendingSaves} from '@/shared/hooks/useDebouncedSave';
 import {Project, ProjectApi, Workflow} from '@/shared/middleware/automation/configuration';
 import {
     useDeleteProjectMutation,
@@ -89,6 +92,10 @@ export const useSettingsMenu = ({project, workflow}: {project: Project; workflow
 
             resetAgentQueries(queryClient);
 
+            discardPendingSaves();
+            useDataSyncSaveStateStore.getState().clearDataSyncSaveTargets();
+            resetDataSyncQueries(queryClient);
+
             toast('Project pulled from git repository successfully.');
         },
     });
@@ -143,6 +150,7 @@ export const useSettingsMenu = ({project, workflow}: {project: Project; workflow
             void queryClient.invalidateQueries({queryKey: ['codeWorkflowSource', {projectId: String(id)}]});
 
             resetAgentQueries(queryClient);
+            resetDataSyncQueries(queryClient);
 
             toast(`Version V${projectVersion} applied to the draft.`);
         },
