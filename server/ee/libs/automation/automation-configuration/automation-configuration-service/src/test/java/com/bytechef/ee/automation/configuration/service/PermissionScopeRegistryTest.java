@@ -24,6 +24,7 @@ import com.bytechef.ee.automation.configuration.security.scope.KnowledgeBasePerm
 import com.bytechef.ee.automation.configuration.security.scope.McpPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ProjectPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.WorkflowPermissionScopeProvider;
+import com.bytechef.ee.automation.datasync.security.DataSyncPermissionScopeProvider;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.FileVisitResult;
@@ -155,9 +156,10 @@ class PermissionScopeRegistryTest {
             List.<PermissionScopeProvider>of(
                 new A2aPermissionScopeProvider(), new AgentPermissionScopeProvider(),
                 new AiHubPermissionScopeProvider(), new ApiKeyPermissionScopeProvider(),
-                new DataTablePermissionScopeProvider(), new DeploymentPermissionScopeProvider(),
-                new KnowledgeBasePermissionScopeProvider(), new McpPermissionScopeProvider(),
-                new ProjectPermissionScopeProvider(), new WorkflowPermissionScopeProvider()));
+                new DataSyncPermissionScopeProvider(), new DataTablePermissionScopeProvider(),
+                new DeploymentPermissionScopeProvider(), new KnowledgeBasePermissionScopeProvider(),
+                new McpPermissionScopeProvider(), new ProjectPermissionScopeProvider(),
+                new WorkflowPermissionScopeProvider()));
 
         @Test
         void testEveryScopeNamedByAGateIsRegistered() {
