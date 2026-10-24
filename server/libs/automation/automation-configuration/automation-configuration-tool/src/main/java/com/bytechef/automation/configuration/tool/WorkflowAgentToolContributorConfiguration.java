@@ -51,7 +51,8 @@ public class WorkflowAgentToolContributorConfiguration {
         @Qualifier("converterBuildSubAgentChatClientFactory") //
         ObjectProvider<AgentToolChatClientFactory> converterBuildFactoryProvider,
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider,
-        ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider) {
+        ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider) {
 
         SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
 
@@ -64,7 +65,8 @@ public class WorkflowAgentToolContributorConfiguration {
                 Set.of(AgentToolScope.PROJECT),
                 variant -> factoryForVariant(
                     variant, workflowEditorAskFactoryProvider, workflowEditorBuildFactoryProvider),
-                chatClientFactory -> new ProjectWorkflowAgentToolCallback(chatClientFactory, chatModelResolver)),
+                chatClientFactory -> new ProjectWorkflowAgentToolCallback(
+                    chatClientFactory, chatModelResolver, persistedWorkflowCheckerProvider.getIfAvailable())),
             new SimpleAgentToolDefinition(
                 "importWorkflow", AutomationConfigurationAgentType.IMPORT_WORKFLOW,
                 Set.of(AgentToolScope.PROJECT),

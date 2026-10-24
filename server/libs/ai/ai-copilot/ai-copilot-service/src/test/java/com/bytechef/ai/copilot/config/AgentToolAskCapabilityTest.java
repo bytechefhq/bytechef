@@ -24,6 +24,7 @@ import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.copilot.tool.catalog.SubAgentChatModelResolver;
+import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.WorkflowAgentToolContributorConfiguration;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionAgentToolContributorConfiguration;
@@ -88,7 +89,7 @@ final class AgentToolAskCapabilityTest {
             present(mock(AgentToolChatClientFactory.class)),
             present(mock(AgentToolChatClientFactory.class)),
             present(mock(SubAgentChatModelResolver.class)),
-            absent());
+            absent(), absent());
 
         AgentToolContributor platformContributor = platformAgentToolContributor(
             present(mock(AgentToolChatClientFactory.class)),
@@ -155,14 +156,16 @@ final class AgentToolAskCapabilityTest {
         ObjectProvider<AgentToolChatClientFactory> converterBuildFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider,
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider,
-        ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider) {
+        ObjectProvider<ProjectWorkflowLifecycleTools> projectWorkflowLifecycleToolsProvider,
+        ObjectProvider<PersistedWorkflowChecker> persistedWorkflowCheckerProvider) {
 
         AgentToolContributor contributor1 =
             new WorkflowExecutionAgentToolContributorConfiguration().workflowExecutionAgentToolContributor(
                 workflowExecutionBuildFactoryProvider, chatModelResolverProvider);
-        AgentToolContributor contributor2 = new WorkflowAgentToolContributorConfiguration()
-            .workflowAgentToolContributor(workflowEditorAskFactoryProvider, workflowEditorBuildFactoryProvider,
-                converterBuildFactoryProvider, chatModelResolverProvider, projectWorkflowLifecycleToolsProvider);
+        AgentToolContributor contributor2 =
+            new WorkflowAgentToolContributorConfiguration().workflowAgentToolContributor(
+                workflowEditorAskFactoryProvider, workflowEditorBuildFactoryProvider, converterBuildFactoryProvider,
+                chatModelResolverProvider, projectWorkflowLifecycleToolsProvider, persistedWorkflowCheckerProvider);
 
         List<String> order = List.of("buildWorkflow", "importWorkflow", "debugWorkflowExecution");
 
