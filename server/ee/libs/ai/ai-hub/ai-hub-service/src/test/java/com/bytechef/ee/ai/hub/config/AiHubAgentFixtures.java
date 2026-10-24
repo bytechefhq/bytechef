@@ -38,6 +38,9 @@ import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
 import com.bytechef.automation.configuration.tool.config.ProjectAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.connection.tool.InteractivePickerToolCallbacksImpl;
 import com.bytechef.automation.connection.tool.config.InteractivePickerAgentToolCallbackContributorConfiguration;
+import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
+import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
+import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionAgentToolCallbackContributorConfiguration;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.approval.AiHubApprovalGate;
@@ -116,6 +119,8 @@ public final class AiHubAgentFixtures {
     public final SecurityContextRehydrator securityContextRehydrator = mock(SecurityContextRehydrator.class);
     public final WebSearchToolCallbackProvider webSearchToolCallbackProvider =
         mock(WebSearchToolCallbackProvider.class);
+    public final WorkflowExecutionTools workflowExecutionTools = new WorkflowExecutionTools(
+        mock(ProjectWorkflowExecutionFacade.class), mock(ScopedProjectGuard.class));
     public final AiHubSessionMemory sessionMemory = new AiHubSessionMemory(
         InMemorySessionRepository.builder()
             .build(),
@@ -229,6 +234,8 @@ public final class AiHubAgentFixtures {
                 availableProvider(readProjectTools), availableProvider(readProjectWorkflowTools),
                 availableProvider(projectTools), availableProvider(projectWorkflowLifecycleTools),
                 deploymentToolCallbacksFactoryProvider()),
+            new WorkflowExecutionAgentToolCallbackContributorConfiguration()
+                .workflowExecutionAgentToolCallbackContributor(availableProvider(workflowExecutionTools)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
                 .interactivePickerAgentToolCallbackContributor(availableProvider(interactivePickerToolCallbacks)));
     }
