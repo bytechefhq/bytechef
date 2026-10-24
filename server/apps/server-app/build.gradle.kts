@@ -305,6 +305,7 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-public-rest"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-rest"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-service"))
+    implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-tool"))
     implementation(project(":server:ee:libs:automation:automation-data-table:automation-data-table-promotion"))
     implementation(project(":server:ee:libs:automation:automation-data-table:automation-data-table-public-rest"))
     implementation(project(":server:ee:libs:automation:automation-promotion:automation-promotion-graphql"))
