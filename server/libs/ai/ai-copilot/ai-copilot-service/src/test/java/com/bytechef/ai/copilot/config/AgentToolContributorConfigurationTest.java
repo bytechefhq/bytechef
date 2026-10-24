@@ -46,6 +46,7 @@ import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.automation.configuration.tool.WorkflowAgentToolContributorConfiguration;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
+import com.bytechef.automation.data.table.tool.DataTableTools;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionAgentToolContributorConfiguration;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionAgentType;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
@@ -640,7 +641,7 @@ final class AgentToolContributorConfigurationTest {
                 actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
                 propertyOptionsResolver, connectionListerProvider, scopedConnectionGuard),
             actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
-            propertyOptionsResolver, scopedConnectionGuard);
+            propertyOptionsResolver, scopedConnectionGuard, emptyDataTableToolsProvider());
     }
 
     private static List<AgentToolDefinition> contributedDefinitions(
@@ -706,6 +707,11 @@ final class AgentToolContributorConfigurationTest {
 
     @SuppressWarnings("unchecked")
     private static ObjectProvider<SubAgentAskRelay> emptySubAgentAskRelayProvider() {
+        return mock(ObjectProvider.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<DataTableTools> emptyDataTableToolsProvider() {
         return mock(ObjectProvider.class);
     }
 
