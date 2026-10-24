@@ -147,6 +147,7 @@ class WorkflowExecutionToolsTest {
 
         Project project = new Project();
         project.setName("Demo");
+        project.setWorkspaceId(42L);
 
         Workflow workflow = new Workflow("{\"label\": \"My Workflow\", \"tasks\": []}", Format.JSON);
 
@@ -173,6 +174,34 @@ class WorkflowExecutionToolsTest {
             .id()).isEqualTo(7L);
         assertThat(result.get(0)
             .status()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void testListWorkflowExecutionsDropsTheRunsOfAWorkflowOfAnotherWorkspace() {
+        Job job = new Job();
+        job.setId(8L);
+        job.setStatus(Job.Status.FAILED);
+
+        JobDTO jobDTO = new JobDTO(job, Map.of(), List.of());
+
+        Project project = new Project();
+        project.setName("Other workspace");
+        project.setWorkspaceId(99L);
+
+        WorkflowExecutionDTO dto = new WorkflowExecutionDTO(8L, project, null, null, jobDTO, null, null);
+
+        when(
+            facade.getWorkflowExecutions(
+                eq(false), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), eq("foreign-workflow"),
+                isNull(), eq(42L), anyInt()))
+                    .thenReturn(new PageImpl<>(List.of(dto)));
+
+        ToolContext toolContext = new ToolContext(Map.of(WorkflowExecutionToolContextKeys.WORKSPACE_ID, 42L));
+
+        List<WorkflowExecutionSummary> result =
+            workflowExecutionTools.listWorkflowExecutions(null, "foreign-workflow", toolContext);
+
+        assertThat(result).isEmpty();
     }
 
     @Test
