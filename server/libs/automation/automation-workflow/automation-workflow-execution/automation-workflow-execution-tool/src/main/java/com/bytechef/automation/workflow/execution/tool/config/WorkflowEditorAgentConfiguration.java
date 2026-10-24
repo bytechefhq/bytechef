@@ -21,6 +21,7 @@ import com.agui.core.state.State;
 import com.bytechef.ai.copilot.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
+import com.bytechef.ai.copilot.tool.advisor.TokenUsageLoggerAdvisor;
 import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.copilot.tool.ask.SubAgentAskRelay;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
@@ -235,6 +236,7 @@ public class WorkflowEditorAgentConfiguration {
             .state(state)
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .advisor(questionAnswerAdvisor)
+            .advisor(new TokenUsageLoggerAdvisor(AutomationConfigurationAgentType.WORKFLOW_EDITOR_ASK.key()))
             .workflowService(workflowService)
             .workflowNodeOutputFacade(workflowNodeOutputFacade)
             .permissionService(permissionService)
@@ -275,6 +277,7 @@ public class WorkflowEditorAgentConfiguration {
             .systemMessage(getSystemPrompt(promptWorkflowEditorBuildResource))
             .state(state)
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
+            .advisor(new TokenUsageLoggerAdvisor(AutomationConfigurationAgentType.WORKFLOW_EDITOR_BUILD.key()))
             .workflowService(workflowService)
             .workflowNodeOutputFacade(workflowNodeOutputFacade)
             .permissionService(permissionService)
@@ -385,6 +388,7 @@ public class WorkflowEditorAgentConfiguration {
 
         return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(buildWorkflowSubAgentSystemPrompt(askToolAvailable))
+            .defaultAdvisors(new TokenUsageLoggerAdvisor(AutomationConfigurationAgentType.BUILD_WORKFLOW.key()))
             .defaultTools(
                 withDataTableTools(
                     projectWorkflowTools, taskTools, scriptTools, workflowValidatorTools, workflowInstructionTools))
