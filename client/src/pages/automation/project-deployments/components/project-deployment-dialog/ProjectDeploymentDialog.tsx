@@ -21,6 +21,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Form} from '@/components/ui/form';
 import {useWorkflowsEnabledStore} from '@/pages/automation/project-deployments/stores/useWorkflowsEnabledStore';
+import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import WorkflowsStepFilterInput from '@/shared/components/workflow-configuration/WorkflowsStepFilterInput';
@@ -311,7 +312,7 @@ const ProjectDeploymentDialog = ({
         void queryClient.invalidateQueries({
             queryKey: ProjectDeploymentKeys.projectDeployments,
         });
-        void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+        invalidateDeployedContentQueries(queryClient);
         void queryClient.invalidateQueries({
             queryKey: ProjectDeploymentTagKeys.projectDeploymentTags,
         });
@@ -360,7 +361,7 @@ const ProjectDeploymentDialog = ({
             void queryClient.invalidateQueries({
                 queryKey: ProjectDeploymentKeys.projectDeployments,
             });
-            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+            invalidateDeployedContentQueries(queryClient);
 
             void new ProjectDeploymentApi()
                 .getProjectDeployment({id: variables.id!})
