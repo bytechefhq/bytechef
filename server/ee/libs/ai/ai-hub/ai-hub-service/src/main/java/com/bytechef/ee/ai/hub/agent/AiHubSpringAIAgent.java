@@ -23,6 +23,7 @@ import com.bytechef.ai.agent.AgentRunErrorCode;
 import com.bytechef.ai.agent.tool.AgentTypeRegistry;
 import com.bytechef.ai.agent.tool.CurrentAgentContext;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.advisor.TokenUsageLoggerAdvisor;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
@@ -35,6 +36,7 @@ import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
 import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
+import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -248,6 +250,12 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
         toolContext.put(AiHubApprovalGateToolCallback.TOOL_CONTEXT_MODE_KEY, mode.name());
 
+        String lastUserPrompt = lastUserPrompt(input.messages());
+
+        if (lastUserPrompt != null) {
+            toolContext.put(UserRequestForwardingToolCallback.TOOL_CONTEXT_LAST_USER_PROMPT_KEY, lastUserPrompt);
+        }
+
         return toolContext;
     }
 
@@ -369,6 +377,12 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         return stringBuilder.toString();
     }
 
+    private static @Nullable String lastUserPrompt(@Nullable List<BaseMessage> messages) {
+        UserMessage userMessage = lastUserMessage(messages);
+
+        return userMessage == null ? null : userMessage.getContent();
+    }
+
     private static @Nullable String lastUserMessageId(@Nullable List<BaseMessage> messages) {
         UserMessage userMessage = lastUserMessage(messages);
 
@@ -396,6 +410,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         private static final String TOOL_OBJECTS_UNSUPPORTED_MESSAGE =
             "AI Hub tools must be ToolCallbacks so they pass the approval gate; use toolCallbacks(...)";
 
+        private String agentId = "ai_hub";
         private @Nullable AiHubChatClientResolver chatClientResolver;
         private @Nullable SecurityContextRehydrator securityContextRehydrator;
         private @Nullable AiHubApprovalGate approvalGate;
@@ -475,6 +490,8 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         public Builder agentId(String agentId) {
             super.agentId(agentId);
 
+            this.agentId = agentId;
+
             return this;
         }
 
@@ -531,6 +548,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         public AiHubSpringAIAgent build() throws AGUIException {
             super.advisor(new NonEmptyMessagesAdvisor());
             super.advisor(new SimpleLoggerAdvisor(Integer.MAX_VALUE));
+            super.advisor(new TokenUsageLoggerAdvisor(agentId));
 
             SecurityContextRehydrator requiredSecurityContextRehydrator =
                 Objects.requireNonNull(securityContextRehydrator, "securityContextRehydrator");
