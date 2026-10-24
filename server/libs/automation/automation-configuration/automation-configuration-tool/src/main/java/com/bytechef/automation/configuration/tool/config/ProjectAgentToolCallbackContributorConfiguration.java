@@ -42,7 +42,8 @@ import org.springframework.core.annotation.Order;
 public class ProjectAgentToolCallbackContributorConfiguration {
 
     private static final Set<String> APPROVAL_REQUIRED_TOOL_NAMES = Set.of(
-        "deleteProject", "deleteProjectDeployment", "deleteWorkflow", "promoteWorkflow", "rollbackProjectDeployment");
+        "createProjectDeployment", "deleteProject", "deleteProjectDeployment", "deleteWorkflow", "promoteWorkflow",
+        "publishProject", "rollbackProjectDeployment", "toggleProjectDeployment", "updateProjectDeployment");
 
     private static final Set<String> PINNED_TOOL_NAMES = Set.of(
         "createProject", "createProjectWorkflow", "getWorkflow", "listProjects", "listWorkflows",
