@@ -21,13 +21,19 @@ import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -41,11 +47,16 @@ public class ScriptTools {
 
     private final ProjectWorkflowFacade projectWorkflowFacade;
     private final ScopedProjectGuard scopedProjectGuard;
+    private final ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider;
 
     @SuppressFBWarnings("EI")
-    public ScriptTools(ProjectWorkflowFacade projectWorkflowFacade, ScopedProjectGuard scopedProjectGuard) {
+    public ScriptTools(
+        ProjectWorkflowFacade projectWorkflowFacade, ScopedProjectGuard scopedProjectGuard,
+        ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider) {
+
         this.projectWorkflowFacade = projectWorkflowFacade;
         this.scopedProjectGuard = scopedProjectGuard;
+        this.workflowValidatorFacadeProvider = workflowValidatorFacadeProvider;
     }
 
     @Tool(
@@ -89,7 +100,9 @@ public class ScriptTools {
 
             String updatedWorkflowDefinition = JsonUtils.writeWithDefaultPrettyPrinter(rootNode);
 
-            projectWorkflowFacade.updateWorkflow(
+            validateBeforeSave(updatedWorkflowDefinition, projectWorkflowDTO.getId());
+
+            ProjectWorkflowDTO updatedProjectWorkflowDTO = projectWorkflowFacade.updateWorkflow(
                 projectWorkflowDTO.getId(), updatedWorkflowDefinition, projectWorkflowDTO.getVersion());
 
             if (log.isDebugEnabled()) {
@@ -102,7 +115,7 @@ public class ScriptTools {
                 projectWorkflowDTO.getId(), projectWorkflowDTO.getProjectWorkflowId(),
                 projectWorkflowDTO.getWorkflowUuid(), projectWorkflowDTO.getLabel(),
                 projectWorkflowDTO.getDescription(), updatedWorkflowDefinition,
-                projectWorkflowDTO.getVersion(),
+                updatedProjectWorkflowDTO.getVersion(),
                 projectWorkflowDTO.getCreatedDate() != null ? projectWorkflowDTO.getCreatedDate() : null,
                 projectWorkflowDTO.getLastModifiedDate() != null ? projectWorkflowDTO.getLastModifiedDate() : null);
         } catch (Exception e) {
@@ -111,6 +124,30 @@ public class ScriptTools {
                 scriptName, workflowId, e);
 
             throw ToolUtils.toToolExecutionException("update workflow", e, ProjectWorkflowErrorType.UPDATE_SCRIPT);
+        }
+    }
+
+    private void validateBeforeSave(String definition, String workflowId) {
+        WorkflowValidatorFacade workflowValidatorFacade = workflowValidatorFacadeProvider.getIfAvailable();
+
+        if (workflowValidatorFacade == null) {
+            return;
+        }
+
+        Environment environment = EnvironmentContext.fetchCurrentEnvironment();
+
+        WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult =
+            workflowValidatorFacade.validateWorkflow(
+                definition, workflowId,
+                environment == null ? Environment.DEVELOPMENT.ordinal() : environment.ordinal());
+
+        List<String> errors = workflowValidationResult.savingErrors();
+
+        if (!errors.isEmpty()) {
+            throw new ExecutionException(
+                "Nothing was saved: the workflow definition has " + errors.size() + " validation error(s). Fix " +
+                    "every one of them and update the script again.\n- " + String.join("\n- ", errors),
+                ProjectWorkflowErrorType.UPDATE_SCRIPT);
         }
     }
 }

@@ -22,9 +22,10 @@ import java.util.List;
 /**
  * @author Ivica Cardic
  */
-public record WorkflowCheck(String workflowId, List<Issue> issues) {
+public record WorkflowCheck(String workflowId, List<Issue> issues, List<Issue> warnings) {
 
     public WorkflowCheck {
         issues = List.copyOf(issues);
+        warnings = List.copyOf(warnings);
     }
 }

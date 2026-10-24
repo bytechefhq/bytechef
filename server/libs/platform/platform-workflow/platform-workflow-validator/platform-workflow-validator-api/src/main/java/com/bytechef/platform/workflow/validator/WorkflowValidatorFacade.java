@@ -171,6 +171,11 @@ public interface WorkflowValidatorFacade {
     record NodeValidationIssue(
         String nodeName, @Nullable String propertyPath, WorkflowIssueKind kind, WorkflowIssueSeverity severity,
         String message) {
+
+        public boolean userAction() {
+            return kind == WorkflowIssueKind.INVALID_CONNECTION || kind == WorkflowIssueKind.MISSING_CONNECTION ||
+                kind == WorkflowIssueKind.MISSING_RESOURCE;
+        }
     }
 
     default void validateNoReservedInputNames(String workflow) {
@@ -248,6 +253,18 @@ public interface WorkflowValidatorFacade {
             this.errors = List.copyOf(errors);
             this.warnings = List.copyOf(warnings);
             this.nodeIssues = List.copyOf(nodeIssues);
+        }
+
+        public List<String> savingErrors() {
+            List<String> userActionMessages = nodeIssues.stream()
+                .filter(NodeValidationIssue::userAction)
+                .map(NodeValidationIssue::message)
+                .toList();
+
+            return errors.stream()
+                .filter(error -> userActionMessages.stream()
+                    .noneMatch(error::contains))
+                .toList();
         }
     }
 }
