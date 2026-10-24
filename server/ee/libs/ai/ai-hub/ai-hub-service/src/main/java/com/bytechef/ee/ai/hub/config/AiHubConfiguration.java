@@ -41,8 +41,11 @@ import com.bytechef.ee.ai.hub.tool.CreateWorkflowChatToolCallback;
 import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
+import com.bytechef.ee.ai.hub.tool.SearchDocsTools;
+import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
+import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
@@ -51,8 +54,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -90,12 +96,16 @@ public class AiHubConfiguration {
         ProjectWorkflowFacade projectWorkflowFacade, AiHubChatService chatService,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
         InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider)
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
+        @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider)
         throws AGUIException {
 
         List<ToolCallback> toolCallbacks = new ArrayList<>(
             contributedToolCallbacks(agentToolCallbackContributorProvider, AgentToolScope.AI_HUB_ASK));
 
+        toolCallbacks.addAll(
+            searchDocsToolCallbacks(embeddingProviderStatusProviderProvider, copilotPgVectorStoreProvider));
         toolCallbacks.add(new OpenWorkflowTabToolCallback(projectWorkflowFacade, null));
         toolCallbacks.add(new OpenWorkflowChatTabToolCallback(chatService));
 
@@ -115,12 +125,16 @@ public class AiHubConfiguration {
         ToolArtifactRecorder aiHubChatArtifactRecorder, AiHubToolApprovalPolicy toolApprovalPolicy,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
         InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider)
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
+        @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider)
         throws AGUIException {
 
         List<ToolCallback> toolCallbacks = new ArrayList<>(
             contributedToolCallbacks(agentToolCallbackContributorProvider, AgentToolScope.AI_HUB));
 
+        toolCallbacks.addAll(
+            searchDocsToolCallbacks(embeddingProviderStatusProviderProvider, copilotPgVectorStoreProvider));
         toolCallbacks.add(new OpenWorkflowTabToolCallback(projectWorkflowFacade, aiHubChatArtifactRecorder));
         toolCallbacks.add(new OpenWorkflowChatTabToolCallback(chatService));
         toolCallbacks.add(new ListChatWorkflowsToolCallback(projectDeploymentFacade));
@@ -175,6 +189,21 @@ public class AiHubConfiguration {
             .toList();
     }
 
+    static List<ToolCallback> searchDocsToolCallbacks(
+        ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
+        ObjectProvider<VectorStore> copilotPgVectorStoreProvider) {
+
+        EmbeddingProviderStatusProvider embeddingProviderStatusProvider =
+            embeddingProviderStatusProviderProvider.getIfAvailable();
+        VectorStore copilotPgVectorStore = copilotPgVectorStoreProvider.getIfAvailable();
+
+        if (embeddingProviderStatusProvider == null || copilotPgVectorStore == null) {
+            return List.of();
+        }
+
+        return List.of(ToolCallbacks.from(new SearchDocsTools(embeddingProviderStatusProvider, copilotPgVectorStore)));
+    }
+
     static List<ToolCallback> agentToolCallbacks(
         AgentToolCatalog agentToolCatalog, AgentToolScope scope, AgentToolVariant variant,
         AiHubToolApprovalPolicy toolApprovalPolicy,
@@ -183,7 +212,8 @@ public class AiHubConfiguration {
         return agentToolCatalog.getByScope(
             scope, variant,
             (chatClient, definition) -> AiHubGatedToolFilterAdvisor.filter(chatClient, toolApprovalPolicy),
-            (toolCallback, definition) -> workspaceScopedToolCallbackFactory.create(toolCallback));
+            (toolCallback, definition) -> workspaceScopedToolCallbackFactory.create(
+                new UserRequestForwardingToolCallback(toolCallback)));
     }
 
     private static void requireAgentToolCallbacks(List<ToolCallback> agentToolCallbacks) {
