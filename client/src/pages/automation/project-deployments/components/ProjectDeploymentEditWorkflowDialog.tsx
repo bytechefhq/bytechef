@@ -3,6 +3,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Form} from '@/components/ui/form';
 import ProjectDeploymentDialogWorkflowsStepItem from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialogWorkflowsStepItem';
 import getWorkflowComponentConnections from '@/pages/automation/project-deployments/components/project-deployment-dialog/projectDeploymentDialog-utils';
+import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import WorkflowEditDialog from '@/shared/components/workflow-configuration/WorkflowEditDialog';
 import {
@@ -62,7 +63,7 @@ const ProjectDeploymentEditWorkflowDialog = ({
             void queryClient.invalidateQueries({
                 queryKey: ProjectDeploymentKeys.projectDeployments,
             });
-            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+            invalidateDeployedContentQueries(queryClient);
 
             closeDialog();
         },

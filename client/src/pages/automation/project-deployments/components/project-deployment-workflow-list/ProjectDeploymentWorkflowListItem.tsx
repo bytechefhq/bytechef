@@ -9,6 +9,7 @@ import {getPageUrl} from '@/pages/automation/project-deployments/components/proj
 import {canRunWorkflowManually} from '@/pages/automation/project-deployments/components/project-deployment-workflow-list/util/workflowActionSlot-utils';
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
+import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
 import useWorkflowExecutionSheetStore from '@/pages/automation/workflow-executions/stores/useWorkflowExecutionSheetStore';
 import OpenInButton from '@/shared/components/OpenInButton';
 import WorkflowDescriptionTooltip from '@/shared/components/workflow/WorkflowDescriptionTooltip';
@@ -102,7 +103,7 @@ const ProjectDeploymentWorkflowListItem = ({
             void queryClient.invalidateQueries({
                 queryKey: ProjectDeploymentKeys.projectDeployments,
             });
-            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+            invalidateDeployedContentQueries(queryClient);
         },
     });
 

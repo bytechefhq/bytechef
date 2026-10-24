@@ -2,7 +2,9 @@ import EmptyList from '@/components/EmptyList';
 import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
+import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
 import useAgentDeployments from '@/pages/automation/project-deployments/hooks/useAgentDeployments';
+import useDataSyncDeployments from '@/pages/automation/project-deployments/hooks/useDataSyncDeployments';
 import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
 import {Project, ProjectDeployment, Tag} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
@@ -12,10 +14,12 @@ import {twMerge} from 'tailwind-merge';
 
 import ProjectDeploymentAgentList from '../project-deployment-agent-list/ProjectDeploymentAgentList';
 import {ProjectDeploymentAgentType} from '../project-deployment-agent-list/ProjectDeploymentAgentListItem';
+import ProjectDeploymentDataSyncList from '../project-deployment-data-sync-list/ProjectDeploymentDataSyncList';
+import {ProjectDeploymentDataSyncType} from '../project-deployment-data-sync-list/ProjectDeploymentDataSyncListItem';
 import ProjectDeploymentWorkflowList from '../project-deployment-workflow-list/ProjectDeploymentWorkflowList';
 import ProjectDeploymentListItem from './ProjectDeploymentListItem';
 
-export type ProjectDeploymentListTabType = 'agents' | 'workflows';
+export type ProjectDeploymentListTabType = 'agents' | 'dataSyncs' | 'workflows';
 
 interface ProjectDeploymentListProps {
     arrivedDeploymentId?: number;
@@ -64,8 +68,15 @@ const ProjectDeploymentList = ({
 
     const {agents} = useAgents();
     const {agentDeployments} = useAgentDeployments();
+    const {dataSyncs} = useDataSyncs();
+    const {dataSyncDeployments} = useDataSyncDeployments();
 
     const agentWorkflowUuids = useMemo(() => new Set(agents.map((agent) => agent.projectWorkflowUuid)), [agents]);
+
+    const dataSyncWorkflowUuids = useMemo(
+        () => new Set(dataSyncs.map((dataSync) => dataSync.projectWorkflowUuid)),
+        [dataSyncs]
+    );
 
     const agentDeploymentsByProjectDeploymentId = useMemo(() => {
         const agentDeploymentsMap = new Map<number, ProjectDeploymentAgentType[]>();
@@ -81,6 +92,21 @@ const ProjectDeploymentList = ({
 
         return agentDeploymentsMap;
     }, [agentDeployments]);
+
+    const dataSyncDeploymentsByProjectDeploymentId = useMemo(() => {
+        const dataSyncDeploymentsMap = new Map<number, ProjectDeploymentDataSyncType[]>();
+
+        for (const dataSyncDeployment of dataSyncDeployments) {
+            const projectDeploymentId = +dataSyncDeployment.id;
+
+            dataSyncDeploymentsMap.set(projectDeploymentId, [
+                ...(dataSyncDeploymentsMap.get(projectDeploymentId) || []),
+                dataSyncDeployment,
+            ]);
+        }
+
+        return dataSyncDeploymentsMap;
+    }, [dataSyncDeployments]);
 
     const handleOpenChange = useCallback((open: boolean, projectDeploymentId: number) => {
         setOpenCollapsibles((prev) => {
@@ -115,11 +141,17 @@ const ProjectDeploymentList = ({
                 }
 
                 const projectDeploymentAgents = agentDeploymentsByProjectDeploymentId.get(projectDeployment.id!) || [];
+                const projectDeploymentDataSyncs =
+                    dataSyncDeploymentsByProjectDeploymentId.get(projectDeployment.id!) || [];
 
                 const agentWorkflowIds = new Set(
                     projectDeploymentAgents.flatMap((agentDeployment) =>
                         agentDeployment.workflows.map((workflow) => workflow.workflowId)
                     )
+                );
+
+                const dataSyncWorkflowIds = new Set(
+                    projectDeploymentDataSyncs.map((dataSyncDeployment) => dataSyncDeployment.workflowId)
                 );
 
                 const projectDeploymentWorkflows = projectDeployment.projectDeploymentWorkflows || [];
@@ -130,6 +162,11 @@ const ProjectDeploymentList = ({
                         !(
                             projectDeploymentWorkflow.workflowUuid &&
                             agentWorkflowUuids.has(projectDeploymentWorkflow.workflowUuid)
+                        ) &&
+                        !dataSyncWorkflowIds.has(projectDeploymentWorkflow.workflowId!) &&
+                        !(
+                            projectDeploymentWorkflow.workflowUuid &&
+                            dataSyncWorkflowUuids.has(projectDeploymentWorkflow.workflowUuid)
                         )
                 );
 
@@ -172,6 +209,10 @@ const ProjectDeploymentList = ({
                                     </TabsTrigger>
 
                                     <TabsTrigger value="agents">Agents ({projectDeploymentAgents.length})</TabsTrigger>
+
+                                    <TabsTrigger value="dataSyncs">
+                                        Data Syncs ({projectDeploymentDataSyncs.length})
+                                    </TabsTrigger>
                                 </TabsList>
 
                                 <TabsContent value="workflows">
@@ -206,6 +247,13 @@ const ProjectDeploymentList = ({
                                 <TabsContent value="agents">
                                     <ProjectDeploymentAgentList
                                         agentDeployments={projectDeploymentAgents}
+                                        projectDeploymentWorkflows={projectDeploymentWorkflows}
+                                    />
+                                </TabsContent>
+
+                                <TabsContent value="dataSyncs">
+                                    <ProjectDeploymentDataSyncList
+                                        dataSyncDeployments={projectDeploymentDataSyncs}
                                         projectDeploymentWorkflows={projectDeploymentWorkflows}
                                     />
                                 </TabsContent>
