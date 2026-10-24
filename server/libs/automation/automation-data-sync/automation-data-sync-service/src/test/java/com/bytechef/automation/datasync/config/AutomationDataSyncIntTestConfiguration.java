@@ -30,6 +30,7 @@ import com.bytechef.automation.configuration.ownership.ProjectOwnerContributor;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.security.ProjectWorkflowConnectionAccessResolver;
+import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectDeploymentServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
@@ -137,6 +138,11 @@ public class AutomationDataSyncIntTestConfiguration {
     @Bean
     TriggerDefinitionService triggerDefinitionService() {
         return Mockito.mock(TriggerDefinitionService.class);
+    }
+
+    @Bean
+    ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier() {
+        return Mockito.mock(ProjectCodeWorkflowInfoSupplier.class);
     }
 
     @Bean
