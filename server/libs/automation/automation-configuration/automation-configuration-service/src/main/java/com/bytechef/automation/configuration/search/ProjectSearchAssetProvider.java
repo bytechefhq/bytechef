@@ -94,6 +94,8 @@ class ProjectSearchAssetProvider implements SearchAssetProvider {
             .filter(
                 projectWorkflow -> Objects.equals(
                     lastProjectVersions.get(projectWorkflow.getProjectId()), projectWorkflow.getProjectVersion()))
+            .filter(projectWorkflow -> !projectWorkflow.getType()
+                .isGenerated())
             .collect(Collectors.toMap(ProjectWorkflow::getProjectId, ProjectWorkflow::getId, Math::min));
     }
 }
