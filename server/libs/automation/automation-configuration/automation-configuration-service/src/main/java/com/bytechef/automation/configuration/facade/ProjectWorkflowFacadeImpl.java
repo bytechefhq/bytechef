@@ -414,7 +414,8 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     public List<ProjectWorkflowDTO> getProjectWorkflows() {
         return projectWorkflowService.getProjectWorkflows()
             .stream()
-            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
+            .filter(projectWorkflow -> !projectWorkflow.getType()
+                .isGenerated())
             .map(projectWorkflow -> workflowFacade.fetchWorkflow(projectWorkflow.getWorkflowId())
                 .map(workflowDTO -> new ProjectWorkflowDTO(
                     workflowDTO, projectWorkflow, workflowFacade.hasSseStreamResponse(workflowDTO)))
@@ -431,7 +432,8 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         return projectWorkflowService
             .getProjectWorkflows(project.getId(), project.getLastProjectVersion())
             .stream()
-            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
+            .filter(projectWorkflow -> !projectWorkflow.getType()
+                .isGenerated())
             .map(projectWorkflow -> {
                 WorkflowDTO workflowDTO = workflowFacade.getWorkflow(projectWorkflow.getWorkflowId());
 

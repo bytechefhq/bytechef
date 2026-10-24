@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
@@ -24,6 +25,7 @@ import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.config.TestOwnerContributors;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
@@ -160,6 +162,31 @@ class ProjectSearchAssetProviderIntTest {
                 assertThat(projectSearchResult.id()).isEqualTo(projectDTO.id());
                 assertThat(projectSearchResult.projectWorkflowId()).isNull();
             });
+    }
+
+    @Test
+    void testProjectWorkflowIdSkipsGeneratedWorkflows() {
+        long projectId = createProjectWithWorkflow(workspace);
+
+        ProjectWorkflow ordinaryProjectWorkflow = projectWorkflowRepository.findAllByProjectId(projectId)
+            .getFirst();
+
+        long generatedProjectId = createProjectWithWorkflow(workspace);
+
+        ProjectWorkflow generatedProjectWorkflow = projectWorkflowRepository.findAllByProjectId(generatedProjectId)
+            .getFirst();
+
+        projectWorkflowRepository.deleteById(generatedProjectWorkflow.getId());
+        projectWorkflowRepository.save(
+            new ProjectWorkflow(
+                generatedProjectId, generatedProjectWorkflow.getProjectVersion(),
+                generatedProjectWorkflow.getWorkflowId(), generatedProjectWorkflow.getUuid(),
+                ProjectWorkflowType.DATA_SYNC));
+
+        assertThat(projectSearchAssetProvider.search("test project", 10, Set.of(workspace.getId())))
+            .extracting(ProjectSearchResult::id, ProjectSearchResult::projectWorkflowId)
+            .containsExactlyInAnyOrder(
+                tuple(projectId, ordinaryProjectWorkflow.getId()), tuple(generatedProjectId, null));
     }
 
     @Test
