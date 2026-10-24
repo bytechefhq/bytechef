@@ -4,6 +4,7 @@ import Switch from '@/components/Switch/Switch';
 import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
 import ProjectDeploymentListItemDropdownMenu from '@/pages/automation/project-deployments/components/project-deployment-list/ProjectDeploymentListItemDropdownMenu';
 import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
+import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
 import {PromotionResourceType} from '@/shared/middleware/graphql';
@@ -49,7 +50,7 @@ export const useProjectDeploymentListItemActions = (
     const deleteProjectDeploymentMutation = useDeleteProjectDeploymentMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
-            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+            invalidateDeployedContentQueries(queryClient);
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentTagKeys.projectDeploymentTags});
             void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
 
@@ -71,7 +72,7 @@ export const useProjectDeploymentListItemActions = (
             }
 
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
-            void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+            invalidateDeployedContentQueries(queryClient);
         },
     });
 
@@ -160,7 +161,7 @@ export const useProjectDeploymentListItemActions = (
                         void queryClient.invalidateQueries({
                             queryKey: ProjectDeploymentKeys.projectDeployments,
                         });
-                        void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+                        invalidateDeployedContentQueries(queryClient);
 
                         onChanged?.();
                     }}
