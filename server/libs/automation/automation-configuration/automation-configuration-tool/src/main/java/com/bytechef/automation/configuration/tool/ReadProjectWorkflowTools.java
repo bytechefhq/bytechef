@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
+import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -47,6 +48,18 @@ public class ReadProjectWorkflowTools {
     public WorkflowInfo getWorkflow(
         @ToolParam(description = "The ID of the workflow to retrieve") String workflowId, ToolContext toolContext) {
         return delegate.getWorkflow(workflowId, toolContext);
+    }
+
+    @Tool(
+        description = "Check a saved workflow the way the workflow editor does and return every error it would flag: " +
+            "missing connections, data pills that reference nothing, unknown resources such as data tables, invalid " +
+            "parameters. An empty issues list means the editor shows no errors. Issues with userAction true need " +
+            "the user, such as a connection to create. Call it before describing an existing workflow as working, " +
+            "complete or ready.")
+    public WorkflowCheck checkWorkflow(
+        @ToolParam(description = "The id of the workflow to check") String workflowId, ToolContext toolContext) {
+
+        return delegate.checkWorkflow(workflowId, toolContext);
     }
 
     @Tool(

@@ -128,7 +128,7 @@ class ManagementMcpServerConfigurationIntTest {
                 .containsExactlyInAnyOrder(
                     "listWorkspaces", "listProjects", "getProject", "createProject", "updateProject",
                     "deleteProject", "publishProject", "getWorkflow", "listWorkflows", "searchWorkflows",
-                    "deleteWorkflow",
+                    "checkWorkflow", "deleteWorkflow",
                     "saveWorkflowTestConnection");
         });
     }

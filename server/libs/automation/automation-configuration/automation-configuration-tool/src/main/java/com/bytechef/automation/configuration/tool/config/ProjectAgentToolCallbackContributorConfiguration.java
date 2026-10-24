@@ -46,7 +46,7 @@ public class ProjectAgentToolCallbackContributorConfiguration {
         "publishProject", "rollbackProjectDeployment", "toggleProjectDeployment", "updateProjectDeployment");
 
     private static final Set<String> PINNED_TOOL_NAMES = Set.of(
-        "createProject", "createProjectWorkflow", "getWorkflow", "listProjects", "listWorkflows",
+        "checkWorkflow", "createProject", "createProjectWorkflow", "getWorkflow", "listProjects", "listWorkflows",
         "saveWorkflowTestConnection", "searchProjects", "searchWorkflows");
 
     private static final String UPDATE_WORKFLOW_TOOL_NAME = "updateWorkflow";
