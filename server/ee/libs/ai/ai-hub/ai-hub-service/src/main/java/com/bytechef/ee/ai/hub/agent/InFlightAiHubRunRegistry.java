@@ -155,16 +155,18 @@ public class InFlightAiHubRunRegistry {
     }
 
     public void runWhenReleased(String threadId, Runnable action) {
-        InFlightRun run = runs.getIfPresent(tenantKey(threadId));
+        String key = tenantKey(threadId);
+
+        InFlightRun run = runs.getIfPresent(key);
 
         DeferResult deferResult = run == null
-            ? DeferResult.NOT_HELD : run.deferUntilReleased(action, () -> isRetired(threadId));
+            ? DeferResult.NOT_HELD : run.deferUntilReleased(action, () -> isRetiredKey(key));
 
         if (deferResult == DeferResult.QUEUED) {
             return;
         }
 
-        if (deferResult == DeferResult.REFUSED || isRetired(threadId)) {
+        if (deferResult == DeferResult.REFUSED || isRetiredKey(key)) {
             log.debug("Refused a deferred action for retired threadId={}", threadId);
 
             return;
@@ -174,12 +176,14 @@ public class InFlightAiHubRunRegistry {
     }
 
     public boolean retireThread(String threadId) {
-        retiredThreadIds.put(tenantKey(threadId), Boolean.TRUE);
+        String key = tenantKey(threadId);
+
+        retiredThreadIds.put(key, Boolean.TRUE);
 
         AtomicReference<@Nullable InFlightRun> runReference = new AtomicReference<>();
 
         runs.asMap()
-            .compute(tenantKey(threadId), (key, run) -> {
+            .compute(key, (cacheKey, run) -> {
                 if (run != null) {
                     run.discardReleaseActions();
 
