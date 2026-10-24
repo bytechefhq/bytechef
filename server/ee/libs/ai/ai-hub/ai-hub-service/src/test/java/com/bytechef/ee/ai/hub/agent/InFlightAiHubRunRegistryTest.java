@@ -78,6 +78,27 @@ class InFlightAiHubRunRegistryTest {
     }
 
     @Test
+    void testAThreadIdOfAnotherTenantNeitherAttachesToNorBlocksItsRun() {
+        InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
+
+        Optional<InFlightRun> tenantRun = TenantContext.callWithTenantId(
+            "tenant_a", () -> registry.tryStart("thread-1", "run-1"));
+
+        assertThat(tenantRun).isPresent();
+
+        TenantContext.runWithTenantId("tenant_b", () -> {
+            assertThat(registry.attach("thread-1")).isEmpty();
+            assertThat(registry.isInFlight("thread-1")).isFalse();
+            assertThat(registry.cancel("thread-1")).isFalse();
+            assertThat(registry.tryStart("thread-1", "run-2")).isPresent();
+        });
+
+        assertThat(tenantRun.get()
+            .isTerminated()).isFalse();
+        assertThat(TenantContext.callWithTenantId("tenant_a", () -> registry.isInFlight("thread-1"))).isTrue();
+    }
+
+    @Test
     void testReleaseActionsRunOnTheReleaseExecutorNotOnTheReleasingThread() {
         List<Runnable> scheduledActions = new ArrayList<>();
         InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry(scheduledActions::add);
@@ -403,27 +424,6 @@ class InFlightAiHubRunRegistryTest {
 
         assertThat(registry.cancel("thread-1", "run-1")).isTrue();
         assertThat(registry.isInFlight("thread-1")).isTrue();
-    }
-
-    @Test
-    void testAThreadIdOfAnotherTenantNeitherAttachesToNorBlocksItsRun() {
-        InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
-
-        Optional<InFlightRun> tenantRun = TenantContext.callWithTenantId(
-            "tenant_a", () -> registry.tryStart("thread-1", "run-1"));
-
-        assertThat(tenantRun).isPresent();
-
-        TenantContext.runWithTenantId("tenant_b", () -> {
-            assertThat(registry.attach("thread-1")).isEmpty();
-            assertThat(registry.isInFlight("thread-1")).isFalse();
-            assertThat(registry.cancel("thread-1")).isFalse();
-            assertThat(registry.tryStart("thread-1", "run-2")).isPresent();
-        });
-
-        assertThat(tenantRun.get()
-            .isTerminated()).isFalse();
-        assertThat(TenantContext.callWithTenantId("tenant_a", () -> registry.isInFlight("thread-1"))).isTrue();
     }
 
     @Test
