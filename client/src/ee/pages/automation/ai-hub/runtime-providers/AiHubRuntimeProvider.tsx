@@ -1069,7 +1069,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
                 aiHubChatsStore.getState().clearActivityState(currentChatId);
 
-                useAiHubStore.getState().markToolApprovalResolved(approvalId, conflictResolution);
+                if (isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
+                    useAiHubStore.getState().markToolApprovalResolved(approvalId, conflictResolution);
+                }
 
                 return conflictResolution;
             }
@@ -1077,6 +1079,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             aiHubChatsStore.getState().clearActivityState(currentChatId);
 
             const {approval, continuationStarted, runId} = result.resolveAiHubToolApproval;
+
+            if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
+                return {executionError: approval.executionError, status: approval.status};
+            }
 
             if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
                 return {executionError: approval.executionError, status: approval.status};
