@@ -200,8 +200,8 @@ public final class AiHubAgentFixtures {
             deploymentToolCallbacksFactoryProvider(), interactivePickerToolCallbacks, agentToolCatalog,
             workspaceFacade, projectWorkflowFacade, projectDeploymentFacade, chatService, chatAccessPolicy,
             artifactRecorder,
-            securityContextRehydrator, approvalGate, inFlightRunRegistryProvider(), overrideChatClientResolverProvider,
-            webSearchToolCallbackProviderProvider());
+            securityContextRehydrator, approvalGate, policy, inFlightRunRegistryProvider(),
+            overrideChatClientResolverProvider, webSearchToolCallbackProviderProvider());
     }
 
     @SuppressWarnings("unchecked")
