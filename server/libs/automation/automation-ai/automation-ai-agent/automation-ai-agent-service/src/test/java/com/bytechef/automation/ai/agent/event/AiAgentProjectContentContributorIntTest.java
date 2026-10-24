@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.agent.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.WorkflowCrudRepository;
@@ -381,6 +382,30 @@ class AiAgentProjectContentContributorIntTest {
         Workflow supportWorkflow = workflowService.getWorkflow(agentFacade.getDraftWorkflowId(supportAgent.getId()));
 
         assertThat(supportWorkflow.getDefinition()).contains("Be concise.");
+    }
+
+    @Test
+    void testRestoringAWorkflowThatIsNotAnAgentLeavesTheAgentsAlone() {
+        AiAgent supportAgent = createSupportAgent();
+        long projectId = agentService.getProjectId(supportAgent);
+
+        int projectVersion = projectService.getProject(projectId)
+            .getLastProjectVersion();
+
+        Workflow workflow = workflowService.create(
+            "{\"label\":\"Generated\",\"tasks\":[]}", Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+        ProjectWorkflow generatedProjectWorkflow = projectWorkflowService.addWorkflow(
+            projectId, projectVersion, workflow.getId(), ProjectWorkflowType.DATA_SYNC);
+
+        String generatedWorkflowUuid = generatedProjectWorkflow.getUuidAsString();
+
+        assertThatCode(
+            () -> agentContentContributor.restoreProjectWorkflowContent(
+                projectId, projectVersion, generatedWorkflowUuid))
+                    .doesNotThrowAnyException();
+        assertThat(agentService.getAgent(supportAgent.getId())
+            .getInstructions()).isEqualTo("Be concise.");
     }
 
     @Test

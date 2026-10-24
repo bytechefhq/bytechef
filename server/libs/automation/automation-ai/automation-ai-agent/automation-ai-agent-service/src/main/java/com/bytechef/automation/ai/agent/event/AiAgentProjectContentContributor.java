@@ -20,8 +20,11 @@ import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.listener.ProjectContentContributor;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
@@ -49,14 +52,17 @@ public class AiAgentProjectContentContributor implements ProjectContentContribut
     private final AiAgentFacade aiAgentFacade;
     private final AiAgentService aiAgentService;
     private final ProjectService projectService;
+    private final ProjectWorkflowService projectWorkflowService;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AiAgentProjectContentContributor(
-        @Lazy AiAgentFacade aiAgentFacade, @Lazy AiAgentService aiAgentService, @Lazy ProjectService projectService) {
+        @Lazy AiAgentFacade aiAgentFacade, @Lazy AiAgentService aiAgentService, @Lazy ProjectService projectService,
+        @Lazy ProjectWorkflowService projectWorkflowService) {
 
         this.aiAgentFacade = aiAgentFacade;
         this.aiAgentService = aiAgentService;
         this.projectService = projectService;
+        this.projectWorkflowService = projectWorkflowService;
     }
 
     @Override
@@ -147,6 +153,16 @@ public class AiAgentProjectContentContributor implements ProjectContentContribut
 
     @Override
     public void restoreProjectWorkflowContent(long projectId, int projectVersion, String workflowUuid) {
+        Optional<ProjectWorkflow> projectWorkflowOptional = projectWorkflowService.fetchProjectWorkflow(
+            projectId, projectVersion, workflowUuid);
+
+        ProjectWorkflowType projectWorkflowType = projectWorkflowOptional.map(ProjectWorkflow::getType)
+            .orElse(null);
+
+        if (projectWorkflowType != ProjectWorkflowType.AI_AGENT) {
+            return;
+        }
+
         aiAgentFacade.restoreProjectAgent(projectId, projectVersion, UUID.fromString(workflowUuid));
     }
 

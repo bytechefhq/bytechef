@@ -23,7 +23,6 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
-import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
@@ -531,7 +530,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
     public List<ProjectWorkflowDTO> getWorkspaceProjectWorkflows(long workspaceId) {
         return projectWorkflowService.getProjectWorkflows(projectService.getWorkspaceProjectIds(workspaceId))
             .stream()
-            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
+            .filter(projectWorkflow -> !projectWorkflow.getType()
+                .isGenerated())
             .map(projectWorkflow -> new ProjectWorkflowDTO(
                 workflowService.getWorkflow(projectWorkflow.getWorkflowId()), projectWorkflow, false))
             .toList();
@@ -640,7 +640,6 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
 
         for (ProjectWorkflow publishedProjectWorkflow : getOrdinaryProjectWorkflows(id, projectVersion)) {
-
             Workflow duplicatedWorkflow = workflowService.duplicateWorkflow(publishedProjectWorkflow.getWorkflowId());
 
             ProjectWorkflow draftProjectWorkflow = draftProjectWorkflowMap.remove(
@@ -840,7 +839,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
     private List<ProjectWorkflow> getOrdinaryProjectWorkflows(long projectId, int projectVersion) {
         return projectWorkflowService.getProjectWorkflows(projectId, projectVersion)
             .stream()
-            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
+            .filter(projectWorkflow -> !projectWorkflow.getType()
+                .isGenerated())
             .toList();
     }
 
@@ -877,7 +877,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
             List<ProjectWorkflow> allProjectWorkflows = projectWorkflowService.getProjectWorkflows(projectIds)
                 .stream()
-                .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
+                .filter(projectWorkflow -> !projectWorkflow.getType()
+                    .isGenerated())
                 .toList();
 
             List<Category> categories = categoryService.getCategories(
