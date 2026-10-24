@@ -1,5 +1,4 @@
 import Button from '@/components/Button/Button';
-import {TOTAL_STEPS} from '@/pages/platform/cluster-element-editor/data-stream-editor/hooks/useDataStreamEditor';
 import {CheckIcon, ChevronLeftIcon, ChevronRightIcon} from 'lucide-react';
 
 interface DataStreamWizardFooterProps {
@@ -7,6 +6,7 @@ interface DataStreamWizardFooterProps {
     onFinish?: () => void;
     onNext: () => void;
     onPrevious: () => void;
+    totalSteps: number;
 }
 
 export default function DataStreamWizardFooter({
@@ -14,9 +14,10 @@ export default function DataStreamWizardFooter({
     onFinish,
     onNext,
     onPrevious,
+    totalSteps,
 }: DataStreamWizardFooterProps) {
     const isFirstStep = currentStep === 0;
-    const isLastStep = currentStep === TOTAL_STEPS - 1;
+    const isLastStep = currentStep === totalSteps - 1;
 
     return (
         <div className="flex items-center justify-end border-t border-t-border/50 px-4 py-3">

@@ -8,7 +8,7 @@ import DataStreamSourceStep from './components/DataStreamSourceStep';
 import DataStreamStepNav from './components/DataStreamStepNav';
 import DataStreamTestStep from './components/DataStreamTestStep';
 import DataStreamWizardFooter from './components/DataStreamWizardFooter';
-import useDataStreamEditor from './hooks/useDataStreamEditor';
+import useDataStreamEditor, {TOTAL_STEPS} from './hooks/useDataStreamEditor';
 
 const STEP_LABELS = ['Source', 'Destination', 'Mapping', 'Test'];
 
@@ -71,6 +71,7 @@ export default function DataStreamEditor({
                 onFinish={onClose}
                 onNext={handleNext}
                 onPrevious={handlePrevious}
+                totalSteps={TOTAL_STEPS}
             />
         </div>
     );
