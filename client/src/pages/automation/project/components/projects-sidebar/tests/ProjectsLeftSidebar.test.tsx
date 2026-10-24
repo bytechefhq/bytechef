@@ -28,6 +28,22 @@ vi.mock('@/pages/automation/projects/components/project-agent-list/ProjectAgentC
     default: () => <button type="button">New Agent</button>,
 }));
 
+const hoistedDataSyncs = vi.hoisted(() => ({dataSyncs: [] as {id: string; projectId: string; title: string}[]}));
+
+vi.mock('@/pages/automation/data-syncs/hooks/useDataSyncs', () => ({
+    default: () => ({dataSyncs: hoistedDataSyncs.dataSyncs}),
+}));
+
+vi.mock('@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncCreationActions', () => ({
+    default: () => <button type="button">New Data Sync</button>,
+}));
+
+vi.mock('@/pages/automation/project/components/projects-sidebar/components/ProjectDataSyncsList', () => ({
+    default: ({currentDataSyncId, projectId}: {currentDataSyncId?: string; projectId: number}) => (
+        <div data-testid="data-syncs-list">{`project:${projectId} current:${currentDataSyncId ?? 'none'}`}</div>
+    ),
+}));
+
 // Mocks for UI components used inside dropdown/scroll
 vi.mock('@/components/Button/Button', () => ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -248,6 +264,7 @@ describe('ProjectsLeftSidebar', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         hoistedAgents.agents = [];
+        hoistedDataSyncs.dataSyncs = [];
         queryClient = createTestQueryClient();
 
         setupImportProjectWorkflow();
@@ -326,6 +343,36 @@ describe('ProjectsLeftSidebar', () => {
 
         expect(screen.getByRole('tab', {name: 'Agents (0) Beta'})).toHaveAttribute('data-state', 'active');
         expect(screen.getByText('No agents yet.')).toBeInTheDocument();
+    });
+
+    it('shows only the data syncs and the New Data Sync action on the Data Syncs tab', () => {
+        hoistedDataSyncs.dataSyncs = [
+            {id: 'd1', projectId: '7', title: 'Orders sync'},
+            {id: 'd2', projectId: '8', title: 'Other sync'},
+        ];
+
+        setupQueries({projects: [{id: 7}], selectedProjectId: 7});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
+
+        expect(screen.queryByTestId('data-syncs-list')).not.toBeInTheDocument();
+
+        fireEvent.mouseDown(screen.getByRole('tab', {name: 'Data Syncs (1) Beta'}));
+
+        expect(screen.getByTestId('data-syncs-list')).toHaveTextContent('project:7 current:none');
+        expect(screen.getByRole('button', {name: 'New Data Sync'})).toBeInTheDocument();
+        expect(screen.queryByTestId('workflow-item')).not.toBeInTheDocument();
+        expect(screen.queryByText('New Workflow')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'New Agent'})).not.toBeInTheDocument();
+    });
+
+    it('opens on the Data Syncs tab while a data sync is open', () => {
+        setupQueries({projects: [{id: 7}], selectedProjectId: 7});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} currentDataSyncId="d1" projectId={7} />);
+
+        expect(screen.getByRole('tab', {name: 'Data Syncs (0) Beta'})).toHaveAttribute('data-state', 'active');
+        expect(screen.getByTestId('data-syncs-list')).toHaveTextContent('current:d1');
     });
 
     it('renders WorkflowsListItem for each workflow when a specific project is selected', async () => {

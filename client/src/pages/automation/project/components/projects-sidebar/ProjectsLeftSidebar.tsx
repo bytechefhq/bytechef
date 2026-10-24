@@ -6,6 +6,7 @@ import {ScrollArea} from '@/components/ui/scroll-area';
 import {Skeleton} from '@/components/ui/skeleton';
 import {Tabs, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
+import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
 import ProjectAgentsList from '@/pages/automation/project/components/projects-sidebar/components/ProjectAgentsList';
 import ProjectDataSyncsList from '@/pages/automation/project/components/projects-sidebar/components/ProjectDataSyncsList';
 import ProjectSelect from '@/pages/automation/project/components/projects-sidebar/components/ProjectSelect';
@@ -18,6 +19,7 @@ import {useImportProjectWorkflow} from '@/pages/automation/project/hooks/useImpo
 import handleImportProject from '@/pages/automation/project/utils/handleImportProject';
 import ProjectDialog from '@/pages/automation/projects/components/ProjectDialog';
 import ProjectAgentCreationActions from '@/pages/automation/projects/components/project-agent-list/ProjectAgentCreationActions';
+import ProjectDataSyncCreationActions from '@/pages/automation/projects/components/project-data-sync-list/ProjectDataSyncCreationActions';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import BetaBadge from '@/shared/components/BetaBadge';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
@@ -37,7 +39,15 @@ import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useNavigate} from 'react-router-dom';
 import {toast} from 'sonner';
 
-type ProjectsLeftSidebarTabType = 'agents' | 'workflows';
+type ProjectsLeftSidebarTabType = 'agents' | 'dataSyncs' | 'workflows';
+
+const getInitialTab = (currentAgentId?: string, currentDataSyncId?: string): ProjectsLeftSidebarTabType => {
+    if (currentDataSyncId) {
+        return 'dataSyncs';
+    }
+
+    return currentAgentId ? 'agents' : 'workflows';
+};
 
 interface ProjectsLeftSidebarProps {
     bottomResizablePanelRef?: RefObject<PanelImperativeHandle | null>;
@@ -61,7 +71,9 @@ const ProjectsLeftSidebar = ({
     const [searchValue, setSearchValue] = useState('');
     const [agentSearchValue, setAgentSearchValue] = useState('');
     const [agentSortBy, setAgentSortBy] = useState('last-edited');
-    const [activeTab, setActiveTab] = useState<ProjectsLeftSidebarTabType>(currentAgentId ? 'agents' : 'workflows');
+    const [activeTab, setActiveTab] = useState<ProjectsLeftSidebarTabType>(
+        getInitialTab(currentAgentId, currentDataSyncId)
+    );
     const [isLoading, setIsLoading] = useState(false);
     const [showProjectDialog, setShowProjectDialog] = useState(false);
     const [showWorkflowDialog, setShowWorkflowDialog] = useState(false);
@@ -145,6 +157,14 @@ const ProjectsLeftSidebar = ({
         [agents, selectedProjectId]
     );
 
+    const {dataSyncs} = useDataSyncs();
+
+    const dataSyncCount = useMemo(
+        () =>
+            dataSyncs.filter((dataSync) => selectedProjectId === 0 || +dataSync.projectId === selectedProjectId).length,
+        [dataSyncs, selectedProjectId]
+    );
+
     const filteredWorkflowsList = useMemo(
         () => getFilteredWorkflows(workflows, effectiveSortBy, searchValue, codeWorkflowSource),
         [workflows, effectiveSortBy, searchValue, getFilteredWorkflows, codeWorkflowSource]
@@ -165,8 +185,8 @@ const ProjectsLeftSidebar = ({
     }, [projectId]);
 
     useEffect(() => {
-        setActiveTab(currentAgentId ? 'agents' : 'workflows');
-    }, [currentAgentId]);
+        setActiveTab(getInitialTab(currentAgentId, currentDataSyncId));
+    }, [currentAgentId, currentDataSyncId]);
 
     useEffect(() => {
         if (isLoading) {
@@ -259,6 +279,12 @@ const ProjectsLeftSidebar = ({
 
                             <BetaBadge className="px-1.5 py-0 text-[10px] leading-4" />
                         </TabsTrigger>
+
+                        <TabsTrigger className="flex-1" value="dataSyncs">
+                            {`Data Syncs (${dataSyncCount})`}
+
+                            <BetaBadge className="px-1.5 py-0 text-[10px] leading-4" />
+                        </TabsTrigger>
                     </TabsList>
                 </Tabs>
 
@@ -286,6 +312,10 @@ const ProjectsLeftSidebar = ({
 
                 {activeTab === 'agents' && selectedProject && (
                     <ProjectAgentCreationActions placement="sidebar" project={selectedProject} />
+                )}
+
+                {activeTab === 'dataSyncs' && selectedProject && (
+                    <ProjectDataSyncCreationActions placement="sidebar" project={selectedProject} />
                 )}
 
                 {activeTab === 'workflows' && !targetProject?.codeWorkflow && (
@@ -408,19 +438,13 @@ const ProjectsLeftSidebar = ({
                     />
                 )}
 
-                {!isLoading && (
-                    <div className="mt-4 flex flex-col gap-2">
-                        <h3 className="text-xs font-semibold text-muted-foreground uppercase">Data Syncs</h3>
-
-                        <ul className="flex flex-col gap-4">
-                            <ProjectDataSyncsList
-                                calculateTimeDifference={calculateTimeDifference}
-                                currentDataSyncId={currentDataSyncId}
-                                emptyMessage="No data syncs yet."
-                                projectId={selectedProjectId}
-                            />
-                        </ul>
-                    </div>
+                {!isLoading && activeTab === 'dataSyncs' && (
+                    <ProjectDataSyncsList
+                        calculateTimeDifference={calculateTimeDifference}
+                        currentDataSyncId={currentDataSyncId}
+                        emptyMessage="No data syncs yet."
+                        projectId={selectedProjectId}
+                    />
                 )}
             </ScrollArea>
 

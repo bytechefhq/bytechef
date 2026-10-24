@@ -1,6 +1,8 @@
 import {Collapsible} from '@/components/ui/collapsible';
 import useAgents from '@/pages/automation/agents/hooks/useAgents';
 import getProjectAgentSummaries from '@/pages/automation/agents/utils/getProjectAgentSummaries';
+import useDataSyncs from '@/pages/automation/data-syncs/hooks/useDataSyncs';
+import getDataSyncPath from '@/pages/automation/data-syncs/utils/getDataSyncPath';
 import ProjectDeploymentsPanel from '@/pages/automation/project/components/ProjectDeploymentsPanel';
 import ProjectListItem from '@/pages/automation/projects/components/project-list/ProjectListItem';
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
@@ -14,6 +16,8 @@ import {twMerge} from 'tailwind-merge';
 
 import ProjectAgentCreationActions from '../project-agent-list/ProjectAgentCreationActions';
 import ProjectAgentList from '../project-agent-list/ProjectAgentList';
+import ProjectDataSyncCreationActions from '../project-data-sync-list/ProjectDataSyncCreationActions';
+import ProjectDataSyncList from '../project-data-sync-list/ProjectDataSyncList';
 import ProjectWorkflowList from '../project-workflow-list/ProjectWorkflowList';
 
 // How long a newly created project stays marked in the list before the mark fades out.
@@ -43,7 +47,7 @@ const getInitialOpenProjects = (
     return openProjects;
 };
 
-export type ProjectListTabType = 'agents' | 'workflows';
+export type ProjectListTabType = 'agents' | 'dataSyncs' | 'workflows';
 
 const ProjectList = ({
     componentDefinitions,
@@ -82,8 +86,26 @@ const ProjectList = ({
     const markedArrivalProjectIdRef = useRef<number | undefined>(undefined);
 
     const {agents} = useAgents();
+    const {dataSyncs} = useDataSyncs();
 
     const agentSummariesByProjectId = useMemo(() => getProjectAgentSummaries(agents), [agents]);
+
+    const dataSyncSummariesByProjectId = useMemo(() => {
+        const summaries = new Map<number, {count: number; firstDataSyncPath: string}>();
+
+        for (const dataSync of dataSyncs) {
+            const dataSyncProjectId = +dataSync.projectId;
+            const summary = summaries.get(dataSyncProjectId);
+
+            if (summary) {
+                summary.count += 1;
+            } else {
+                summaries.set(dataSyncProjectId, {count: 1, firstDataSyncPath: getDataSyncPath(dataSync)});
+            }
+        }
+
+        return summaries;
+    }, [dataSyncs]);
 
     const handleTabChange = useCallback(
         (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
@@ -185,6 +207,8 @@ const ProjectList = ({
                 const projectTagIds = project.tags?.map((tag) => tag.id);
                 const agentSummary = agentSummariesByProjectId.get(project.id!);
                 const agentCount = agentSummary?.count || 0;
+                const dataSyncSummary = dataSyncSummariesByProjectId.get(project.id!);
+                const dataSyncCount = dataSyncSummary?.count || 0;
 
                 return (
                     <Collapsible
@@ -208,6 +232,13 @@ const ProjectList = ({
                                 ) : undefined
                             }
                             agentsContent={<ProjectAgentList project={project} />}
+                            dataSyncCount={dataSyncCount}
+                            dataSyncsActions={
+                                dataSyncCount > 0 ? (
+                                    <ProjectDataSyncCreationActions placement="tabRow" project={project} />
+                                ) : undefined
+                            }
+                            dataSyncsContent={<ProjectDataSyncList project={project} />}
                             defaultTab={defaultActiveTab}
                             deploymentsContent={
                                 <ProjectDeploymentsPanel
@@ -221,6 +252,7 @@ const ProjectList = ({
                                 />
                             }
                             firstAgentPath={agentSummary?.firstAgentPath}
+                            firstDataSyncPath={dataSyncSummary?.firstDataSyncPath}
                             key={project.id}
                             onTabChange={(tab, expandedProjectDeploymentId) =>
                                 handleTabChange(project.id!, tab, expandedProjectDeploymentId)

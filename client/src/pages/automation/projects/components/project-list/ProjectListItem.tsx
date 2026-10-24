@@ -20,9 +20,13 @@ interface ProjectItemProps {
     agentCount: number;
     agentsActions?: ReactNode;
     agentsContent: ReactNode;
+    dataSyncCount: number;
+    dataSyncsActions?: ReactNode;
+    dataSyncsContent: ReactNode;
     defaultTab?: ProjectListItemTabType;
     deploymentsContent: ReactNode;
     firstAgentPath?: string;
+    firstDataSyncPath?: string;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
     project: Project;
     projectGitConfiguration?: ProjectGitConfigurationI;
@@ -35,9 +39,13 @@ const ProjectListItem = ({
     agentCount,
     agentsActions,
     agentsContent,
+    dataSyncCount,
+    dataSyncsActions,
+    dataSyncsContent,
     defaultTab = 'workflows',
     deploymentsContent,
     firstAgentPath,
+    firstDataSyncPath,
     onTabChange,
     project,
     projectGitConfiguration,
@@ -58,7 +66,13 @@ const ProjectListItem = ({
     const deploymentCount = project.developmentDeploymentCount;
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const hasWorkflows = workflowCount > 0;
-    const expandable = hasWorkflows || agentCount > 0 || deploymentCount !== 0 || defaultTab === 'agents';
+    const expandable =
+        hasWorkflows ||
+        agentCount > 0 ||
+        dataSyncCount > 0 ||
+        deploymentCount !== 0 ||
+        defaultTab === 'agents' ||
+        defaultTab === 'dataSyncs';
     const isPublished = !!(project.lastPublishedDate && project.lastProjectVersion);
     const showPublishedBadge = isPublished && !project.unpublishedChanges;
 
@@ -66,7 +80,7 @@ const ProjectListItem = ({
         ? javaCodeWorkflow
             ? undefined
             : `/automation/projects/${project.id}/project-workflows/${project.projectWorkflowIds?.[0]}?${searchParams}`
-        : firstAgentPath;
+        : firstAgentPath || firstDataSyncPath;
 
     const handleProjectListItemClick = useCallback(
         (event: MouseEvent) => {
@@ -249,6 +263,10 @@ const ProjectListItem = ({
                             <div onClick={(event) => event.stopPropagation()} role="presentation">
                                 {agentsActions}
                             </div>
+                        ) : activeTab === 'dataSyncs' ? (
+                            <div onClick={(event) => event.stopPropagation()} role="presentation">
+                                {dataSyncsActions}
+                            </div>
                         ) : (
                             tabActions
                         )
@@ -256,6 +274,8 @@ const ProjectListItem = ({
                     activeTab={activeTab ?? defaultTab}
                     agentCount={agentCount}
                     agentsContent={agentsContent}
+                    dataSyncCount={dataSyncCount}
+                    dataSyncsContent={dataSyncsContent}
                     deploymentsContent={deploymentsContent}
                     onTabChange={(tab) => onTabChange(tab)}
                     workflowCount={workflowCount}
