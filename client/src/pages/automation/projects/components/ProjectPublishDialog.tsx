@@ -11,6 +11,7 @@ import {
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
+import invalidateDataSyncQueries from '@/pages/automation/data-syncs/utils/invalidateDataSyncQueries';
 import {PUBLISH_DESCRIPTION_PLACEHOLDER} from '@/shared/constants';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {Project} from '@/shared/middleware/automation/configuration';
@@ -36,6 +37,7 @@ const ProjectPublishDialog = ({onClose, project}: {onClose: () => void; project:
             });
 
             invalidateAgentQueries(queryClient);
+            invalidateDataSyncQueries(queryClient);
 
             toast('The project has been published.');
 
