@@ -53,15 +53,19 @@ approval gate and are not pinned, so an approval never resumes one.
 (`getAction`, `getTrigger`, `getClusterElement`, filtered by `COMPONENT_DEFINITION_TOOL_NAMES`) are in both modes
 so the hub can explain a failed run against the task's definition. `CheckWorkflowTools.checkWorkflow` runs the
 Copilot's `PersistedWorkflowChecker` (the editor's validation) on a saved workflow of the conversation's workspace;
-a workflow of another workspace answers "not found". The prompts require it before calling a workflow ready. The Copilot's `debugWorkflowExecution` specialist is not given to the hub: it holds raw
+a workflow of another workspace answers "not found". The prompts require it before calling a workflow ready.
+`SearchDocsTools.searchDocs` queries the Copilot's docs index (`copilotPgVectorStore`, `category == 'docs'`, top 4) in
+both modes, only when the agent asks for it, instead of a `QuestionAnswerAdvisor` that would add docs to every turn.
+It fails with a message when the verified environment has no default embedding model. The Copilot's `debugWorkflowExecution` specialist is not given to the hub: it holds raw
 `ProjectWorkflowTools`, which the parity contract below forbids. A fix goes through `buildWorkflow`.
 The controller needs workspace role VIEWER for ASK and EDITOR for BUILD, checked through `WorkspaceAccessChecker`
 (`ai-agent-api`). A caller whose authentication is a `NonPlatformUserAuthentication`, such as an Embedded connected user, is
 refused on the REST entry points and in `AiHubWorkspaceAccess` for GraphQL.
 
 The hub has no main-scope dependency on automation or Embedded modules. Domain lookups go through SPIs that the
-domains implement: `AiHubWorkspaceResources` (`ai-hub-api`; chat workflows, workflow visibility, artifact workflow
-existence) and `WorkspaceScopedToolCallbackFactory` (`ai-tool-api`; the sub-agent workspace wrapper).
+domains implement: `AiHubWorkspaceResources` (`ai-hub-api`; chat workflows, workflow, code-workflow and AI agent
+visibility, artifact workflow existence) and `WorkspaceScopedToolCallbackFactory` (`ai-tool-api`; the sub-agent
+workspace wrapper).
 
 Parity contract: the Copilot, the Hub and the management MCP server (`ManagementMcpServerConfiguration`) author
 workflow content only through the same `buildWorkflow` / `importWorkflow` specialist. No door holds raw

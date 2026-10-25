@@ -69,6 +69,7 @@ import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.component.tool.config.ComponentAgentToolCallbackContributorConfiguration;
+import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +81,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -125,6 +127,9 @@ public final class AiHubAgentFixtures {
     public final ReadProjectTools readProjectTools = new ReadProjectTools(projectTools);
     public final ReadProjectWorkflowTools readProjectWorkflowTools = new ReadProjectWorkflowTools(projectWorkflowTools);
     public final SecurityContextRehydrator securityContextRehydrator = mock(SecurityContextRehydrator.class);
+    public final EmbeddingProviderStatusProvider embeddingProviderStatusProvider =
+        mock(EmbeddingProviderStatusProvider.class);
+    public final VectorStore copilotPgVectorStore = mock(VectorStore.class);
     public final WebSearchToolCallbackProvider webSearchToolCallbackProvider =
         mock(WebSearchToolCallbackProvider.class);
     public final WorkflowExecutionTools workflowExecutionTools = new WorkflowExecutionTools(
@@ -206,7 +211,8 @@ public final class AiHubAgentFixtures {
         return configuration.aiHubAskSpringAIAgent(
             sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), workspaceResources, chatService,
             chatAccessPolicy, securityContextRehydrator, approvalGate, inFlightRunRegistryProvider(),
-            overrideChatClientResolverProvider, webSearchToolCallbackProviderProvider());
+            overrideChatClientResolverProvider, webSearchToolCallbackProviderProvider(),
+            availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
     }
 
     private AiHubSpringAIAgent buildAgent(
@@ -218,7 +224,8 @@ public final class AiHubAgentFixtures {
             sessionMemory, defaultChatModel, agentToolCallbackContributorProvider(), agentToolCatalog,
             workspaceResources, workspaceScopedToolCallbackFactory, chatService, chatAccessPolicy, artifactRecorder,
             policy, securityContextRehydrator, approvalGate, inFlightRunRegistryProvider(),
-            overrideChatClientResolverProvider, webSearchToolCallbackProviderProvider());
+            overrideChatClientResolverProvider, webSearchToolCallbackProviderProvider(),
+            availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
     }
 
     @SuppressWarnings("unchecked")
