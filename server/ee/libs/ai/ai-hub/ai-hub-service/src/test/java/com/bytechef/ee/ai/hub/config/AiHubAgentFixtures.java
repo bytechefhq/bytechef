@@ -50,6 +50,7 @@ import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
+import com.bytechef.platform.ai.tool.config.SearchDocsAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -60,6 +61,7 @@ import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
+import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +73,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -113,6 +116,9 @@ public final class AiHubAgentFixtures {
     public final ReadProjectTools readProjectTools = new ReadProjectTools(projectTools);
     public final ReadProjectWorkflowTools readProjectWorkflowTools = new ReadProjectWorkflowTools(projectWorkflowTools);
     public final SecurityContextRehydrator securityContextRehydrator = mock(SecurityContextRehydrator.class);
+    public final EmbeddingProviderStatusProvider embeddingProviderStatusProvider =
+        mock(EmbeddingProviderStatusProvider.class);
+    public final VectorStore copilotPgVectorStore = mock(VectorStore.class);
     public final WebSearchToolCallbackProvider webSearchToolCallbackProvider =
         mock(WebSearchToolCallbackProvider.class);
     public final AiHubSessionMemory aiHubSessionMemory = new AiHubSessionMemory(
@@ -205,6 +211,8 @@ public final class AiHubAgentFixtures {
                 availableProvider(readProjectTools), availableProvider(readProjectWorkflowTools),
                 availableProvider(projectTools), availableProvider(projectWorkflowLifecycleTools),
                 deploymentToolCallbacksFactoryProvider()),
+            new SearchDocsAgentToolCallbackContributorConfiguration().searchDocsAgentToolCallbackContributor(
+                availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
                 .interactivePickerAgentToolCallbackContributor(availableProvider(interactivePickerToolCallbacks)));
     }
