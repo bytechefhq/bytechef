@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.env.Environment;
 
 /**
  * @version ee
@@ -27,6 +28,9 @@ public class WorkerApplicationIntTest {
 
     @Autowired
     private ApplicationContext applicationContext;
+
+    @Autowired
+    private Environment environment;
 
     @Test
     public void testContextLoads() {
@@ -46,5 +50,11 @@ public class WorkerApplicationIntTest {
     public void testComponentRuleSettingsAreReadFromTheConfigurationApp() {
         assertThat(applicationContext.getBean(ComponentRuleSettingsService.class))
             .isInstanceOf(RemoteComponentRuleSettingsServiceClient.class);
+    }
+
+    @Test
+    public void testSharedAndAppConfigurationLoad() {
+        assertThat(environment.getProperty("spring.task.execution.thread-name-prefix")).isEqualTo("worker-app-task-");
+        assertThat(environment.getProperty("docs.documentation-url")).isEqualTo("https://docs.bytechef.io");
     }
 }

@@ -648,9 +648,7 @@ include("sdks:backend:java:workflow-api")
 
 // EE
 
-include("server:ee:apps:ai-copilot-app")
 include("server:ee:apps:api-gateway-app")
-include("server:ee:apps:config-server-app")
 include("server:ee:apps:configuration-app")
 include("server:ee:apps:connection-app")
 include("server:ee:apps:coordinator-app")
@@ -705,6 +703,7 @@ include("server:ee:libs:config:tenant-multi-knowledge-base-config")
 include("server:ee:libs:config:tenant-multi-pgvector-config")
 include("server:ee:libs:config:security-sso-config")
 include("server:ee:libs:config:session-config")
+include("server:ee:libs:config:microservice-config")
 include("server:ee:libs:config:tenant-multi-security-config")
 
 include("server:ee:libs:core:cloud:cloud-aws")
