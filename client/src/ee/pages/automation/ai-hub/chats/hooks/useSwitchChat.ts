@@ -1,4 +1,8 @@
-import {isWorkflowArtifactType, parseArtifactMetadata} from '@/ee/pages/automation/ai-hub/artifacts/artifactOpen';
+import {
+    isAiAgentArtifactType,
+    isWorkflowArtifactType,
+    parseArtifactMetadata,
+} from '@/ee/pages/automation/ai-hub/artifacts/artifactOpen';
 import {
     AI_HUB_CHAT_ARTIFACTS_QUERY_KEY,
     AI_HUB_CHAT_ARTIFACTS_STALE_TIME,
@@ -59,6 +63,7 @@ interface OpenToolCallI {
 }
 
 const ARTIFACT_OPEN_ID_ARGUMENTS: Record<string, string> = {
+    openAiAgentTab: 'aiAgentId',
     openWorkflowTab: 'workflowId',
 };
 
@@ -410,6 +415,10 @@ function restoreToolApprovalCards(
 }
 
 function artifactToOpenToolCall(artifact: AiHubChatArtifactI): OpenToolCallI | null {
+    if (isAiAgentArtifactType(artifact.type)) {
+        return {args: {aiAgentId: artifact.artifactId, name: artifact.artifactName}, toolName: 'openAiAgentTab'};
+    }
+
     if (!isWorkflowArtifactType(artifact.type)) {
         return null;
     }
