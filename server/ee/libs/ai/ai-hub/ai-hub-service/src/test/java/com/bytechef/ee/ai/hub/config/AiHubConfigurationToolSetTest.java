@@ -58,7 +58,8 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(contributedToolNames(askToolCallbacks.toolCallbacks())).doesNotContain(
             "createProject", "deleteProject", "createProjectDeployment", "selectConnection", "buildWorkflow",
-            "updateWorkflow", "listChatWorkflows", "createWorkflowChat");
+            "updateWorkflow", "listChatWorkflows", "createWorkflowChat", "createAiAgent",
+            "addAiAgentElement", "deleteAiAgentChannel");
     }
 
     @Test

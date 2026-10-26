@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.configuration.tool.hub;
 
+import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -34,16 +35,19 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResources {
 
+    private final ObjectProvider<AiAgentFacade> aiAgentFacadeProvider;
     private final ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider;
     private final ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider;
     private final ObjectProvider<ProjectWorkflowService> projectWorkflowServiceProvider;
 
     @SuppressFBWarnings("EI")
     public AutomationAiHubWorkspaceResources(
+        ObjectProvider<AiAgentFacade> aiAgentFacadeProvider,
         ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider,
         ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider,
         ObjectProvider<ProjectWorkflowService> projectWorkflowServiceProvider) {
 
+        this.aiAgentFacadeProvider = aiAgentFacadeProvider;
         this.projectDeploymentFacadeProvider = projectDeploymentFacadeProvider;
         this.projectWorkflowFacadeProvider = projectWorkflowFacadeProvider;
         this.projectWorkflowServiceProvider = projectWorkflowServiceProvider;
@@ -94,6 +98,28 @@ public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResource
             .stream()
             .map(AutomationAiHubWorkspaceResources::toChatWorkflow)
             .toList();
+    }
+
+    @Override
+    public boolean hasAiAgents() {
+        return aiAgentFacadeProvider.getIfAvailable() != null;
+    }
+
+    @Override
+    public boolean isAiAgentVisible(long aiAgentId) {
+        AiAgentFacade aiAgentFacade = aiAgentFacadeProvider.getIfAvailable();
+
+        if (aiAgentFacade == null) {
+            return false;
+        }
+
+        try {
+            aiAgentFacade.getAgent(aiAgentId);
+
+            return true;
+        } catch (AccessDeniedException | IllegalArgumentException exception) {
+            return false;
+        }
     }
 
     @Override
