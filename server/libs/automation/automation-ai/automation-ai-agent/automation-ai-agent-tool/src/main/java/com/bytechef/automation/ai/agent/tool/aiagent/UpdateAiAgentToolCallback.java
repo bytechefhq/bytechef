@@ -37,21 +37,21 @@ public class UpdateAiAgentToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION = """
         Update an AI Agent's title, description, instructions and/or settings. instructions is the agent's system
-        prompt text — the persona and behaviour the model follows on every turn. Only the fields you
+        prompt text: the persona and behaviour the model follows on every turn. Only the fields you
         supply are changed; omitted fields keep their current value (there is no way to clear a field to
-        empty through this tool). Every mutating call regenerates the agent's draft workflow — the
+        empty through this tool). Every mutating call regenerates the agent's draft workflow; the
         change is live in the test-chat panel immediately, but is only visible to deployed
         channels after the agent's project is published with publishProject.
-        settings, when given, replaces the agent's whole settings object. Top level: streamResponse (default ON)
-        — ON runs the agent's aiAgent/v1/streamChat action, sending the reply back token by token; OFF runs
+        settings, when given, replaces the agent's whole settings object. Top level: streamResponse (default ON),
+        where ON runs the agent's aiAgent/v1/streamChat action, sending the reply back token by token; OFF runs
         aiAgent/v1/chat, sending it once complete. Beside it, builtInTools, a set of on/off switches for the
         platform's built-in agent tools: askUserQuestion (default ON), autoMemory (default ON), skills (default
-        ON — gates the SKILL elements aggregate), skillManagement (default ON — the five
+        ON, gates the SKILL elements aggregate), skillManagement (default ON, the five
         create/update/delete/append/removeFile skill-authoring tools), webSearch (default OFF). Web search picks
-        its source with webSearchProvider: BRAVE (the default), FIRECRAWL — both of which need
-        webSearchConnectionId set to publish — or NATIVE, the model provider's own search, which takes no
+        its source with webSearchProvider: BRAVE (the default), FIRECRAWL (both of which need
+        webSearchConnectionId set to publish), or NATIVE, the model provider's own search, which takes no
         connection and only works on a model provider that supports it (anthropic). This REPLACES the entire
-        settings object, not a per-key merge — always include every key you want to keep, not just the ones
+        settings object, not a per-key merge, so always include every key you want to keep, not just the ones
         you're changing. Example: {"streamResponse": false, "builtInTools": {"webSearch": true,
         "webSearchProvider": "FIRECRAWL", "webSearchConnectionId": 42}}. Any key you omit resets to its
         documented default.""";

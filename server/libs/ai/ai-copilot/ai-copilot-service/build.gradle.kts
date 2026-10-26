@@ -128,6 +128,7 @@ dependencies {
     implementation(project(":spring-ai:spring-ag-ui:integrations:spring-ai"))
     implementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-api"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-api"))
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:config:pgvector-config"))
     implementation(project(":server:libs:core:commons:commons-util"))

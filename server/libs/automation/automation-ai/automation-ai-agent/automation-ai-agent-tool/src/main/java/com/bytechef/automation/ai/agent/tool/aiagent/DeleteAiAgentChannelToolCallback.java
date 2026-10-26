@@ -38,7 +38,7 @@ public class DeleteAiAgentChannelToolCallback implements ToolCallback {
     private static final String DESCRIPTION = """
         Delete a channel from an AI Agent: pass the channel id from the agent's getAiAgent channels list. The
         permanent chat and workflowCall channels cannot be deleted and this call is rejected for them. Always
-        confirm with the user before calling — the agent stops being reachable through this channel.""";
+        confirm with the user before calling, because the agent stops being reachable through this channel.""";
 
     private static final String INPUT_SCHEMA = """
         {
