@@ -47,13 +47,30 @@ describe('artifactOpen', () => {
         }
     );
 
+    it('opens an AI Agent tab for a referenced AI_AGENT artifact', () => {
+        handleArtifactQuickOpen(
+            buildArtifact({
+                action: 'REFERENCED',
+                artifactId: '42',
+                artifactName: 'Support Agent',
+                metadataJson: null,
+                type: 'AI_AGENT',
+            })
+        );
+
+        const state = aiHubTabsStore.getState();
+
+        expect(state.openTabs).toHaveLength(1);
+        expect(state.openTabs[0]).toMatchObject({aiAgentId: '42', kind: 'aiAgent', name: 'Support Agent'});
+    });
+
     it('does nothing for a workflow artifact without a projectId', () => {
         handleArtifactQuickOpen(buildArtifact({metadataJson: null}));
 
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
     });
 
-    it('does nothing for a non-workflow kind', () => {
+    it('does nothing for a non-workflow type', () => {
         handleArtifactQuickOpen(buildArtifact({action: 'CREATED', type: 'FILE'}));
 
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
@@ -63,10 +80,21 @@ describe('artifactOpen', () => {
         expect(isArtifactClickable(buildArtifact({metadataJson: '{not json'}))).toBe(false);
     });
 
-    it('is clickable only for a workflow kind that carries a projectId', () => {
+    it('is clickable only for a workflow artifact that carries a projectId', () => {
         expect(isArtifactClickable(buildArtifact())).toBe(true);
         expect(isArtifactClickable(buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'}))).toBe(true);
         expect(isArtifactClickable(buildArtifact({metadataJson: null}))).toBe(false);
         expect(isArtifactClickable(buildArtifact({action: 'CREATED', type: 'FILE'}))).toBe(false);
+    });
+
+    it('is clickable for a referenced AI_AGENT artifact', () => {
+        const aiAgentArtifact = buildArtifact({
+            action: 'REFERENCED',
+            artifactId: '42',
+            metadataJson: null,
+            type: 'AI_AGENT',
+        });
+
+        expect(isArtifactClickable(aiAgentArtifact)).toBe(true);
     });
 });
