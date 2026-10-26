@@ -38,6 +38,31 @@ export class GraphQLHttpError extends Error {
 const toGraphQLResponseError = (error: GraphQLResponseErrorBodyI) =>
     new GraphQLResponseError(error.message ?? '', error.extensions);
 
+const OPERATION_NAME_PATTERN = /^\s*(?:query|mutation)\s+(\w+)/;
+
+export const USER_GRAPHQL_OPERATION_NAMES: ReadonlySet<string> = new Set([
+    'authorities',
+    'createIdentityProvider',
+    'deleteIdentityProvider',
+    'deleteUser',
+    'identityProvider',
+    'identityProviders',
+    'inviteUser',
+    'updateIdentityProvider',
+    'updateUser',
+    'users',
+]);
+
+function getSchemaHeaders(query: string): Record<string, string> {
+    const operationName = OPERATION_NAME_PATTERN.exec(query)?.[1];
+
+    if (operationName && USER_GRAPHQL_OPERATION_NAMES.has(operationName)) {
+        return {'X-ByteChef-GraphQL-Schema': 'user'};
+    }
+
+    return {};
+}
+
 export function fetcher<TData, TVariables>(
     query: string | {toString(): string},
     variables?: TVariables,
@@ -49,6 +74,7 @@ export function fetcher<TData, TVariables>(
             body: JSON.stringify({query: query.toString(), variables}),
             headers: {
                 ...fetchParams.headers,
+                ...getSchemaHeaders(query.toString()),
                 'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || '',
             },
         });
