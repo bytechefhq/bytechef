@@ -15,16 +15,31 @@ import {
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
-import {isTabInContext, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {
+    AiHubTabKindType,
+    isTabInContext,
+    useAiHubTabsStore,
+} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ModeSwitch from '@/shared/components/ModeSwitch/ModeSwitch';
 import {ComposerPrimitive, useAui} from '@assistant-ui/react';
 import {ArrowUpIcon, SquareIcon, XIcon} from 'lucide-react';
 import {KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, useRef} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 interface AiHubChatComposerPropsI {
     modelPicker?: ReactNode;
 }
+
+const KIND_LABELS: Record<AiHubTabKindType, string> = {
+    aiAgent: 'AI Agent',
+    workflow: 'Workflow',
+};
+
+const KIND_BADGE_CLASSES: Record<AiHubTabKindType, string> = {
+    aiAgent: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+    workflow: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+};
 
 const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const atMentionTextareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -133,11 +148,14 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                     <div className="flex flex-wrap gap-1.5 px-3 pt-2" data-testid="reference-chips">
                         {contextTabs.map((tab) => (
                             <Badge
-                                className="flex max-w-80 min-w-0 items-center gap-1 border-transparent bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                                className={twMerge(
+                                    'flex max-w-80 min-w-0 items-center gap-1 border-transparent px-2 py-0.5 text-xs font-normal',
+                                    KIND_BADGE_CLASSES[tab.kind]
+                                )}
                                 key={tab.id}
                                 styleType="outline-outline"
                             >
-                                <span className="shrink-0 font-medium">Workflow:</span>
+                                <span className="shrink-0 font-medium">{KIND_LABELS[tab.kind]}:</span>
 
                                 <span className="min-w-0 truncate" title={tab.name}>
                                     {tab.name}
