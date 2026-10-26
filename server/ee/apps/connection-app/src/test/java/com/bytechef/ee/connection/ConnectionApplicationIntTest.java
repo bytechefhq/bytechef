@@ -9,10 +9,15 @@ package com.bytechef.ee.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import io.grpc.BindableService;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 
@@ -26,6 +31,9 @@ import org.springframework.core.env.Environment;
 public class ConnectionApplicationIntTest {
 
     @Autowired
+    private ApplicationContext applicationContext;
+
+    @Autowired
     private Environment environment;
 
     @Test
@@ -37,5 +45,29 @@ public class ConnectionApplicationIntTest {
         assertThat(environment.getProperty("spring.task.execution.thread-name-prefix"))
             .isEqualTo("connection-app-task-");
         assertThat(environment.getProperty("docs.documentation-url")).isEqualTo("https://docs.bytechef.io");
+    }
+
+    @Test
+    void testConnectionGrpcServicesAreServed() {
+        List<String> serviceNames = applicationContext.getBeansOfType(BindableService.class)
+            .values()
+            .stream()
+            .map(bindableService -> bindableService.bindService()
+                .getServiceDescriptor()
+                .getName())
+            .toList();
+
+        assertThat(serviceNames).contains(
+            "bytechef.platform.connection.remote.v1.ConnectionRemoteService",
+            "bytechef.platform.connection.remote.v1.ConnectionFacadeRemoteService");
+    }
+
+    @Test
+    void testJobPrincipalAccessorsResolveForEveryPlatformType() {
+        JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry = applicationContext.getBean(
+            JobPrincipalAccessorRegistry.class);
+
+        assertThat(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.AUTOMATION)).isNotNull();
+        assertThat(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(PlatformType.EMBEDDED)).isNotNull();
     }
 }
