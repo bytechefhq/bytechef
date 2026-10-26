@@ -18,6 +18,7 @@ import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.atlas.execution.facade.JobFacade;
+import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.component.ai.agent.chat.memory.builtin.util.BuiltInSessionRepositoryFactory;
@@ -38,6 +39,7 @@ import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.CreateWorkflowChatToolCallback;
 import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
+import com.bytechef.ee.ai.hub.tool.OpenAiAgentTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
@@ -55,6 +57,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
@@ -94,11 +97,13 @@ public class AiHubConfiguration {
     @Bean(defaultCandidate = false)
     AiHubModeToolCallbacks aiHubAskToolCallbacks(
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
-        ProjectWorkflowFacade projectWorkflowFacade, AiHubChatService aiHubChatService) {
+        ObjectProvider<AiAgentFacade> aiAgentFacadeProvider, ProjectWorkflowFacade projectWorkflowFacade,
+        AiHubChatService aiHubChatService) {
 
         List<ContributedToolCallback> toolCallbacks = new ArrayList<>(
             contributedToolCallbacks(agentToolCallbackContributorProvider, AgentToolScope.AI_HUB_ASK));
 
+        addPinned(toolCallbacks, openAiAgentTabToolCallbacks(aiAgentFacadeProvider.getIfAvailable(), null));
         addPinned(toolCallbacks, List.of(new OpenWorkflowTabToolCallback(projectWorkflowFacade, null)));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatService)));
 
@@ -108,7 +113,8 @@ public class AiHubConfiguration {
     @Bean(defaultCandidate = false)
     AiHubModeToolCallbacks aiHubBuildToolCallbacks(
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
-        AgentToolCatalog agentToolCatalog, ProjectWorkflowFacade projectWorkflowFacade,
+        ObjectProvider<AiAgentFacade> aiAgentFacadeProvider, AgentToolCatalog agentToolCatalog,
+        ProjectWorkflowFacade projectWorkflowFacade,
         ProjectDeploymentFacade projectDeploymentFacade,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService aiHubChatService,
         ToolArtifactRecorder aiHubChatArtifactRecorder, AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
@@ -116,6 +122,8 @@ public class AiHubConfiguration {
         List<ContributedToolCallback> toolCallbacks = new ArrayList<>(
             contributedToolCallbacks(agentToolCallbackContributorProvider, AgentToolScope.AI_HUB));
 
+        addPinned(toolCallbacks,
+            openAiAgentTabToolCallbacks(aiAgentFacadeProvider.getIfAvailable(), aiHubChatArtifactRecorder));
         addPinned(
             toolCallbacks, List.of(new OpenWorkflowTabToolCallback(projectWorkflowFacade, aiHubChatArtifactRecorder)));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatService)));
@@ -249,6 +257,16 @@ public class AiHubConfiguration {
 
             toolCallbacksByName.putIfAbsent(toolDefinition.name(), toolCallback);
         }
+    }
+
+    static List<ToolCallback> openAiAgentTabToolCallbacks(
+        @Nullable AiAgentFacade aiAgentFacade, @Nullable ToolArtifactRecorder aiHubChatArtifactRecorder) {
+
+        if (aiAgentFacade == null) {
+            return List.of();
+        }
+
+        return List.of(new OpenAiAgentTabToolCallback(aiAgentFacade, aiHubChatArtifactRecorder));
     }
 
     static List<ToolCallback> agentToolCallbacks(
