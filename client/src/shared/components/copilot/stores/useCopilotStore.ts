@@ -48,6 +48,10 @@ export const isWorkflowEditorSource = (source: Source) =>
 
 export const isConnectedUserSource = (source: Source | undefined) => source === Source.WORKFLOW_BUILDER_EMBEDDED;
 
+export interface AiAgentCopilotParametersI {
+    aiAgentId?: string;
+}
+
 export interface McpServerCopilotParametersI {
     mcpServerId: string;
 }
@@ -89,6 +93,7 @@ export interface WorkflowNodeCopilotParametersI {
 
 export type CopilotContextParametersType =
     | Record<string, never>
+    | AiAgentCopilotParametersI
     | McpServerCopilotParametersI
     | ScriptCodeEditorCopilotParametersI
     | IntentCopilotParametersI

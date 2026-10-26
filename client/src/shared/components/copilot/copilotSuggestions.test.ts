@@ -27,6 +27,10 @@ describe('getCopilotSuggestions', () => {
         );
     });
 
+    it('offers agent suggestions on the AI Agent page', () => {
+        expect(prompts(Source.AI_AGENT)).toContain('Explain what this agent does and which tools it uses.');
+    });
+
     it('offers schema suggestions in the JSON schema builder', () => {
         expect(prompts(Source.JSON_SCHEMA_BUILDER)).toContain('Explain this schema field by field.');
         expect(prompts(Source.JSON_SCHEMA_BUILDER)).toContain('Add a required email property to this schema.');
