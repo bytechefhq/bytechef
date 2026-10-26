@@ -52,6 +52,28 @@ const WORKFLOW_EXECUTION_SUGGESTIONS: CopilotSuggestionType[] = [
 ];
 
 export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]>> = {
+    [Source.AI_AGENT]: [
+        {
+            label: 'does and which tools it uses.',
+            prompt: 'Explain what this agent does and which tools it uses.',
+            title: 'Explain what this agent',
+        },
+        {
+            label: "to this agent's instructions",
+            prompt: "Suggest improvements to this agent's instructions.",
+            title: 'Suggest improvements',
+        },
+        {
+            label: 'would help this agent?',
+            prompt: 'Which tools would help this agent do its job?',
+            title: 'Which tools',
+        },
+        {
+            label: 'on a schedule?',
+            prompt: 'How do I run this agent on a schedule?',
+            title: 'How do I run this agent',
+        },
+    ],
     [Source.JSON_SCHEMA_BUILDER]: [
         {
             label: 'field by field',
