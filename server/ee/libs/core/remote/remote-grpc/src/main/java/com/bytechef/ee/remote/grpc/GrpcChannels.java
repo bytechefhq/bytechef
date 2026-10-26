@@ -8,12 +8,14 @@
 package com.bytechef.ee.remote.grpc;
 
 import io.grpc.Channel;
+import org.springframework.cloud.client.ServiceInstance;
 
 /**
  * @version ee
  */
-@FunctionalInterface
 public interface GrpcChannels {
 
     Channel getChannel(String serviceId);
+
+    Channel getChannel(ServiceInstance serviceInstance);
 }

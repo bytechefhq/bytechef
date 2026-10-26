@@ -66,6 +66,7 @@ dependencies {
 
     implementation(project(":server:ee:libs:atlas:atlas-execution:atlas-execution-remote-client"))
     implementation(project(":server:ee:libs:config:microservice-config"))
+    implementation(project(":server:ee:libs:core:remote:remote-grpc"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-auto-memory:platform-ai-auto-memory-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-recorder"))
@@ -77,7 +78,7 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-component-rule:automation-component-rule-workspace"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-remote-client"))
     implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-remote-client"))
-    implementation(project(":server:ee:libs:platform:platform-component:platform-component-remote-rest"))
+    implementation(project(":server:ee:libs:platform:platform-component:platform-component-remote-grpc"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-aws-batch"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-kubernetes"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-enforcer"))
@@ -93,6 +94,7 @@ dependencies {
     implementation(project(":server:ee:libs:modules:components:app-event"))
     implementation(project(":server:ee:libs:modules:components:connected-user-workflow"))
 
+    testImplementation("io.grpc:grpc-api")
     testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
     testImplementation(project(":server:libs:core:message:message-broker:message-broker-memory"))
     testImplementation(project(":server:libs:test:test-int-support"))

@@ -7,26 +7,41 @@
 
 package com.bytechef.ee.platform.component.remote.client.service;
 
-import com.bytechef.commons.util.CollectionUtils;
-import com.bytechef.ee.discovery.util.WorkerDiscoveryUtils;
-import com.bytechef.ee.platform.component.remote.client.AbstractWorkerClient;
-import com.bytechef.ee.remote.client.DefaultRestClient;
+import com.bytechef.ee.platform.component.remote.client.WorkerInstances;
+import com.bytechef.ee.platform.component.remote.grpc.ComponentProtoMapper;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ComponentDefinitionRemoteServiceGrpc;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ComponentDefinitionRemoteServiceGrpc.ComponentDefinitionRemoteServiceBlockingStub;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ComponentDefinitionResult;
+import com.bytechef.ee.platform.component.remote.grpc.proto.GetComponentDefinitionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.GetComponentDefinitionVersionsRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.GetComponentDefinitionsRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.GetConnectionComponentDefinitionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteComponentDefinition;
+import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteComponentDefinitions;
+import com.bytechef.ee.platform.component.remote.grpc.proto.SearchComponentDefinitionsRequest;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.AgentChannelDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.Option;
+import com.bytechef.platform.component.filter.ComponentDefinitionFilter;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.constant.PlatformType;
+import io.grpc.StatusRuntimeException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
-import org.springframework.util.LinkedMultiValueMap;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -35,15 +50,23 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 @Component
-public class RemoteComponentDefinitionServiceClient extends AbstractWorkerClient
-    implements ComponentDefinitionService {
+public class RemoteComponentDefinitionServiceClient implements ComponentDefinitionService {
 
-    private static final String COMPONENT_DEFINITION_SERVICE = "/component-definition-service";
+    private static final Logger log = LoggerFactory.getLogger(RemoteComponentDefinitionServiceClient.class);
+
+    private final ComponentProtoMapper componentProtoMapper;
+    private final List<ComponentDefinitionFilter> componentDefinitionFilters;
+    private final GrpcChannels grpcChannels;
+    private final WorkerInstances workerInstances;
 
     public RemoteComponentDefinitionServiceClient(
-        DefaultRestClient defaultRestClient, DiscoveryClient discoveryClient, ObjectMapper objectMapper) {
+        GrpcChannels grpcChannels, DiscoveryClient discoveryClient, ObjectMapper objectMapper,
+        List<ComponentDefinitionFilter> componentDefinitionFilters) {
 
-        super(defaultRestClient, discoveryClient, objectMapper);
+        this.componentDefinitionFilters = List.copyOf(componentDefinitionFilters);
+        this.componentProtoMapper = new ComponentProtoMapper(objectMapper);
+        this.grpcChannels = grpcChannels;
+        this.workerInstances = new WorkerInstances(discoveryClient);
     }
 
     @Override
@@ -62,7 +85,28 @@ public class RemoteComponentDefinitionServiceClient extends AbstractWorkerClient
 
     @Override
     public Optional<ComponentDefinition> fetchComponentDefinition(String name, @Nullable Integer version) {
-        throw new UnsupportedOperationException();
+        Optional<ServiceInstance> serviceInstance = workerInstances.fetchInstance(name);
+
+        if (serviceInstance.isEmpty()) {
+            return Optional.empty();
+        }
+
+        GetComponentDefinitionRequest.Builder builder = GetComponentDefinitionRequest.newBuilder()
+            .setName(name);
+
+        if (version != null) {
+            builder.setVersion(version);
+        }
+
+        ComponentDefinitionResult componentDefinitionResult = getStub(serviceInstance.get())
+            .fetchComponentDefinition(builder.build());
+
+        if (!componentDefinitionResult.hasComponentDefinition()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            componentProtoMapper.toComponentDefinition(componentDefinitionResult.getComponentDefinition()));
     }
 
     @Override
@@ -72,23 +116,23 @@ public class RemoteComponentDefinitionServiceClient extends AbstractWorkerClient
 
     @Override
     public ComponentDefinition getComponentDefinition(String name, @Nullable Integer version) {
-        return defaultRestClient.get(
-            uriBuilder -> toUri(
-                uriBuilder, name, COMPONENT_DEFINITION_SERVICE + "/get-component-definition/{name}/{version}", name,
-                checkVersion(version)),
-            ComponentDefinition.class);
+        GetComponentDefinitionRequest.Builder builder = GetComponentDefinitionRequest.newBuilder()
+            .setName(name);
+
+        if (version != null) {
+            builder.setVersion(version);
+        }
+
+        RemoteComponentDefinition remoteComponentDefinition = getStub(workerInstances.getInstance(name))
+            .getComponentDefinition(builder.build());
+
+        return componentProtoMapper.toComponentDefinition(remoteComponentDefinition);
     }
 
     @Override
     public List<ComponentDefinition> getComponentDefinitions() {
-        List<CompletableFuture<List<ComponentDefinition>>> completableFutures = CollectionUtils.map(
-            WorkerDiscoveryUtils.filterServiceInstances(discoveryClient.getInstances(WORKER_APP)),
-            serviceInstance -> CompletableFuture.supplyAsync(() -> defaultRestClient.get(
-                uriBuilder -> toUri(
-                    uriBuilder, serviceInstance, COMPONENT_DEFINITION_SERVICE + "/get-component-definitions"),
-                new ParameterizedTypeReference<>() {})));
-
-        return getComponentDefinitions(completableFutures);
+        return getMergedComponentDefinitions(
+            stub -> stub.getComponentDefinitions(GetComponentDefinitionsRequest.getDefaultInstance()));
     }
 
     @Override
@@ -96,41 +140,79 @@ public class RemoteComponentDefinitionServiceClient extends AbstractWorkerClient
         Boolean actionDefinitions, Boolean clusterElementDefinitions, Boolean connectionDefinitions,
         Boolean triggerDefinitions, List<String> include, PlatformType platformType) {
 
-        List<CompletableFuture<List<ComponentDefinition>>> completableFutures = CollectionUtils.map(
-            WorkerDiscoveryUtils.filterServiceInstances(discoveryClient.getInstances(WORKER_APP)),
-            serviceInstance -> CompletableFuture.supplyAsync(() -> defaultRestClient.get(
-                uriBuilder -> toUri(
-                    uriBuilder, serviceInstance, COMPONENT_DEFINITION_SERVICE + "/get-component-definitions",
-                    Map.of(),
-                    getQueryParams(actionDefinitions, clusterElementDefinitions, connectionDefinitions,
-                        triggerDefinitions)),
-                new ParameterizedTypeReference<>() {})));
+        GetComponentDefinitionsRequest.Builder builder = GetComponentDefinitionsRequest.newBuilder();
 
-        return getComponentDefinitions(completableFutures);
+        if (actionDefinitions != null) {
+            builder.setActionDefinitions(actionDefinitions);
+        }
 
+        if (clusterElementDefinitions != null) {
+            builder.setClusterElementDefinitions(clusterElementDefinitions);
+        }
+
+        if (connectionDefinitions != null) {
+            builder.setConnectionDefinitions(connectionDefinitions);
+        }
+
+        if (triggerDefinitions != null) {
+            builder.setTriggerDefinitions(triggerDefinitions);
+        }
+
+        if (include != null) {
+            builder.addAllInclude(include);
+        }
+
+        GetComponentDefinitionsRequest getComponentDefinitionsRequest = builder.build();
+
+        List<ComponentDefinition> componentDefinitions = getMergedComponentDefinitions(
+            stub -> stub.getComponentDefinitions(getComponentDefinitionsRequest));
+
+        componentDefinitions = filterByPlatformType(componentDefinitions, platformType);
+
+        if (include != null && !include.isEmpty()) {
+            componentDefinitions = new ArrayList<>(componentDefinitions);
+
+            componentDefinitions.sort(Comparator.comparing(componentDefinition -> include.indexOf(
+                componentDefinition.getName())));
+        }
+
+        return componentDefinitions;
     }
 
     @Override
     public List<ComponentDefinition> getComponentDefinitions(String query, PlatformType platformType) {
-        throw new UnsupportedOperationException();
+        SearchComponentDefinitionsRequest searchComponentDefinitionsRequest =
+            SearchComponentDefinitionsRequest.newBuilder()
+                .setQuery(query)
+                .build();
+
+        return filterByPlatformType(
+            getMergedComponentDefinitions(stub -> stub.searchComponentDefinitions(searchComponentDefinitionsRequest)),
+            platformType);
     }
 
     @Override
     public List<ComponentDefinition> getComponentDefinitionVersions(String name) {
-        List<CompletableFuture<List<ComponentDefinition>>> completableFutures = CollectionUtils.map(
-            WorkerDiscoveryUtils.filterServiceInstances(discoveryClient.getInstances(WORKER_APP)),
-            serviceInstance -> CompletableFuture.supplyAsync(() -> defaultRestClient.get(
-                uriBuilder -> toUri(
-                    uriBuilder, serviceInstance,
-                    COMPONENT_DEFINITION_SERVICE + "/get-component-definition-versions/{name}", name),
-                new ParameterizedTypeReference<>() {})));
+        GetComponentDefinitionVersionsRequest getComponentDefinitionVersionsRequest =
+            GetComponentDefinitionVersionsRequest.newBuilder()
+                .setName(name)
+                .build();
 
-        return getComponentDefinitions(completableFutures);
+        return getMergedComponentDefinitions(
+            stub -> stub.getComponentDefinitionVersions(getComponentDefinitionVersionsRequest));
     }
 
     @Override
     public ComponentDefinition getConnectionComponentDefinition(String name, int connectionVersion) {
-        throw new UnsupportedOperationException();
+        GetConnectionComponentDefinitionRequest getConnectionComponentDefinitionRequest =
+            GetConnectionComponentDefinitionRequest.newBuilder()
+                .setName(name)
+                .setConnectionVersion(connectionVersion)
+                .build();
+
+        return componentProtoMapper.toComponentDefinition(
+            getStub(workerInstances.getInstance(name)).getConnectionComponentDefinition(
+                getConnectionComponentDefinitionRequest));
     }
 
     @Override
@@ -138,50 +220,73 @@ public class RemoteComponentDefinitionServiceClient extends AbstractWorkerClient
         throw new UnsupportedOperationException();
     }
 
-    private static int checkVersion(Integer version) {
-        if (version == null) {
-            version = 1;
+    private List<ComponentDefinition> filterByPlatformType(
+        List<ComponentDefinition> componentDefinitions, @Nullable PlatformType platformType) {
+
+        if (platformType == null) {
+            return componentDefinitions;
         }
 
-        return version;
+        ComponentDefinitionFilter componentDefinitionFilter = componentDefinitionFilters.stream()
+            .filter(curComponentDefinitionFilter -> curComponentDefinitionFilter.supports(platformType))
+            .findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("Unsupported platform type: " + platformType));
+
+        return componentDefinitions.stream()
+            .filter(componentDefinitionFilter::filter)
+            .toList();
     }
 
-    private static List<ComponentDefinition> getComponentDefinitions(
-        List<CompletableFuture<List<ComponentDefinition>>> completableFutures) {
+    private List<ComponentDefinition> getMergedComponentDefinitions(
+        Function<ComponentDefinitionRemoteServiceBlockingStub, RemoteComponentDefinitions> call) {
 
-        CompletableFuture
-            .allOf(completableFutures.toArray(new CompletableFuture[0]))
-            .join();
+        Map<String, ComponentDefinition> componentDefinitionMap = new LinkedHashMap<>();
+        Set<ServiceInstance> serviceInstances = workerInstances.getInstances();
+        StatusRuntimeException lastStatusRuntimeException = null;
+        int failedInstanceCount = 0;
 
-        return completableFutures
-            .stream()
-            .map(CompletableFuture::join)
-            .flatMap(CollectionUtils::stream)
-            .collect(Collectors.toList());
+        for (ServiceInstance serviceInstance : serviceInstances) {
+            RemoteComponentDefinitions remoteComponentDefinitions;
+
+            try {
+                remoteComponentDefinitions = call.apply(getStub(serviceInstance));
+            } catch (StatusRuntimeException statusRuntimeException) {
+                log.warn(
+                    "Skipping worker instance {} while listing component definitions: {}",
+                    serviceInstance.getInstanceId(), statusRuntimeException.getStatus());
+
+                lastStatusRuntimeException = statusRuntimeException;
+                failedInstanceCount++;
+
+                continue;
+            }
+
+            for (RemoteComponentDefinition remoteComponentDefinition : remoteComponentDefinitions
+                .getComponentDefinitionsList()) {
+
+                String key = remoteComponentDefinition.getName() + ":" + remoteComponentDefinition.getVersion();
+
+                if (!componentDefinitionMap.containsKey(key)) {
+                    componentDefinitionMap.put(
+                        key, componentProtoMapper.toComponentDefinition(remoteComponentDefinition));
+                }
+            }
+        }
+
+        if (lastStatusRuntimeException != null && failedInstanceCount == serviceInstances.size()) {
+            throw lastStatusRuntimeException;
+        }
+
+        List<ComponentDefinition> componentDefinitions = new ArrayList<>(componentDefinitionMap.values());
+
+        componentDefinitions.sort(
+            Comparator.comparing(ComponentDefinition::getName)
+                .thenComparing(ComponentDefinition::getVersion));
+
+        return componentDefinitions;
     }
 
-    private static LinkedMultiValueMap<String, String> getQueryParams(
-        Boolean actionDefinitions, Boolean clusterElementDefinitions, Boolean connectionDefinitions,
-        Boolean triggerDefinitions) {
-
-        LinkedMultiValueMap<String, String> queryParamsMap = new LinkedMultiValueMap<>();
-
-        if (actionDefinitions != null) {
-            queryParamsMap.put("actionDefinitions", List.of(actionDefinitions.toString()));
-        }
-
-        if (clusterElementDefinitions != null) {
-            queryParamsMap.put("clusterElementDefinitions", List.of(clusterElementDefinitions.toString()));
-        }
-
-        if (connectionDefinitions != null) {
-            queryParamsMap.put("connectionDefinitions", List.of(connectionDefinitions.toString()));
-        }
-
-        if (triggerDefinitions != null) {
-            queryParamsMap.put("triggerDefinitions", List.of(triggerDefinitions.toString()));
-        }
-
-        return queryParamsMap;
+    private ComponentDefinitionRemoteServiceBlockingStub getStub(ServiceInstance serviceInstance) {
+        return ComponentDefinitionRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(serviceInstance));
     }
 }
