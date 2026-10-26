@@ -413,6 +413,11 @@ bytechef:
       enabled: false
       endpoint: http://localhost:4318/v1/traces
   public-url: http://127.0.0.1:5173
+  remote:
+    grpc:
+      deadline: 10s
+      plaintext: false
+      service-token:
   resources:
     web: file:///opt/bytechef/client/
   scheduler:

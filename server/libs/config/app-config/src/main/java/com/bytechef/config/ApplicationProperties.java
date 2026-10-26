@@ -217,6 +217,8 @@ public class ApplicationProperties {
      */
     private Redis redis = new Redis();
 
+    private Remote remote = new Remote();
+
     /**
      * Static resources configuration
      */
@@ -416,6 +418,10 @@ public class ApplicationProperties {
         return redis;
     }
 
+    public Remote getRemote() {
+        return remote;
+    }
+
     public Resources getResources() {
         return resources;
     }
@@ -602,6 +608,10 @@ public class ApplicationProperties {
 
     public void setRedis(Redis redis) {
         this.redis = redis;
+    }
+
+    public void setRemote(Remote remote) {
+        this.remote = remote;
     }
 
     public void setResources(Resources resources) {
@@ -5918,6 +5928,62 @@ public class ApplicationProperties {
 
         public void setTimeout(long timeout) {
             this.timeout = timeout;
+        }
+    }
+
+    public static class Remote {
+
+        private Grpc grpc = new Grpc();
+
+        public Grpc getGrpc() {
+            return grpc;
+        }
+
+        public void setGrpc(Grpc grpc) {
+            this.grpc = grpc;
+        }
+
+        public static class Grpc {
+
+            private Duration deadline;
+
+            private boolean plaintext;
+
+            private String serviceToken;
+
+            private Map<String, String> targets;
+
+            public Duration getDeadline() {
+                return deadline;
+            }
+
+            public String getServiceToken() {
+                return serviceToken;
+            }
+
+            public Map<String, String> getTargets() {
+                return targets;
+            }
+
+            public boolean isPlaintext() {
+                return plaintext;
+            }
+
+            public void setDeadline(Duration deadline) {
+                this.deadline = deadline;
+            }
+
+            public void setPlaintext(boolean plaintext) {
+                this.plaintext = plaintext;
+            }
+
+            public void setServiceToken(String serviceToken) {
+                this.serviceToken = serviceToken;
+            }
+
+            public void setTargets(Map<String, String> targets) {
+                this.targets = targets;
+            }
         }
     }
 
