@@ -12,3 +12,7 @@ bytechef:
   oauth2:
     discovery:
       allowed-hosts: localhost,127.0.0.1
+  remote:
+    grpc:
+      plaintext: true
+      service-token: dev-service-token
