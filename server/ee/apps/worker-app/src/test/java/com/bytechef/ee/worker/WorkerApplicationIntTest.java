@@ -12,6 +12,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.ee.platform.component.rule.remote.client.service.RemoteComponentRuleSettingsServiceClient;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
+import io.grpc.BindableService;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,5 +58,23 @@ public class WorkerApplicationIntTest {
     public void testSharedAndAppConfigurationLoad() {
         assertThat(environment.getProperty("spring.task.execution.thread-name-prefix")).isEqualTo("worker-app-task-");
         assertThat(environment.getProperty("docs.documentation-url")).isEqualTo("https://docs.bytechef.io");
+    }
+
+    @Test
+    void testComponentGrpcServicesAreServed() {
+        List<String> serviceNames = applicationContext.getBeansOfType(BindableService.class)
+            .values()
+            .stream()
+            .map(bindableService -> bindableService.bindService()
+                .getServiceDescriptor()
+                .getName())
+            .toList();
+
+        assertThat(serviceNames).contains("bytechef.platform.component.remote.v1.ComponentDefinitionRemoteService",
+            "bytechef.platform.component.remote.v1.ActionDefinitionRemoteService",
+            "bytechef.platform.component.remote.v1.TriggerDefinitionRemoteService",
+            "bytechef.platform.component.remote.v1.ConnectionDefinitionRemoteService",
+            "bytechef.platform.component.remote.v1.ActionDefinitionFacadeRemoteService",
+            "bytechef.platform.component.remote.v1.TriggerDefinitionFacadeRemoteService");
     }
 }

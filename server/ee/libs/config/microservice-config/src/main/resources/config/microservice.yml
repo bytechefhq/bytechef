@@ -131,6 +131,11 @@ spring:
     redis:
       discovery:
         instanceId: ${spring.application.name}:${random.value}
+  grpc:
+    server:
+      inbound:
+        message:
+          max-size: ${bytechef.remote.grpc.max-inbound-message-size}
   h2:
     console:
       enabled: false
@@ -421,6 +426,8 @@ bytechef:
   remote:
     grpc:
       deadline: 10s
+      execution-deadline: 1h
+      max-inbound-message-size: 64MB
       plaintext: false
       service-token:
   resources:

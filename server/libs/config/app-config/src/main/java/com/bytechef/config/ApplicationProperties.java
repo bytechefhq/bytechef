@@ -5947,6 +5947,10 @@ public class ApplicationProperties {
 
             private Duration deadline;
 
+            private Duration executionDeadline;
+
+            private DataSize maxInboundMessageSize;
+
             private boolean plaintext;
 
             private String serviceToken;
@@ -5955,6 +5959,14 @@ public class ApplicationProperties {
 
             public Duration getDeadline() {
                 return deadline;
+            }
+
+            public Duration getExecutionDeadline() {
+                return executionDeadline;
+            }
+
+            public DataSize getMaxInboundMessageSize() {
+                return maxInboundMessageSize;
             }
 
             public String getServiceToken() {
@@ -5971,6 +5983,14 @@ public class ApplicationProperties {
 
             public void setDeadline(Duration deadline) {
                 this.deadline = deadline;
+            }
+
+            public void setExecutionDeadline(Duration executionDeadline) {
+                this.executionDeadline = executionDeadline;
+            }
+
+            public void setMaxInboundMessageSize(DataSize maxInboundMessageSize) {
+                this.maxInboundMessageSize = maxInboundMessageSize;
             }
 
             public void setPlaintext(boolean plaintext) {
