@@ -5963,6 +5963,17 @@ public class ApplicationProperties {
             private Duration deadline;
 
             /**
+             * Longest a call that runs component code on another microservice may take, such as an action or a trigger
+             */
+            private Duration executionDeadline;
+
+            /**
+             * Largest message a microservice accepts from another one, such as a list of component definitions with
+             * their icons
+             */
+            private DataSize maxInboundMessageSize;
+
+            /**
              * Send calls without TLS. Only for a trusted network, such as a Docker Compose network
              */
             private boolean plaintext;
@@ -5982,6 +5993,14 @@ public class ApplicationProperties {
                 return deadline;
             }
 
+            public Duration getExecutionDeadline() {
+                return executionDeadline;
+            }
+
+            public DataSize getMaxInboundMessageSize() {
+                return maxInboundMessageSize;
+            }
+
             public String getServiceToken() {
                 return serviceToken;
             }
@@ -5996,6 +6015,14 @@ public class ApplicationProperties {
 
             public void setDeadline(Duration deadline) {
                 this.deadline = deadline;
+            }
+
+            public void setExecutionDeadline(Duration executionDeadline) {
+                this.executionDeadline = executionDeadline;
+            }
+
+            public void setMaxInboundMessageSize(DataSize maxInboundMessageSize) {
+                this.maxInboundMessageSize = maxInboundMessageSize;
             }
 
             public void setPlaintext(boolean plaintext) {

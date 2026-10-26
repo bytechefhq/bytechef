@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.commons.data.jdbc.wrapper.EncryptedMapWrapper;
 import com.bytechef.ee.platform.user.remote.client.service.RemoteUserServiceClient;
 import com.bytechef.ee.platform.user.remote.grpc.UserRemoteServiceGrpcServer;
 import com.bytechef.ee.remote.grpc.interceptor.ServiceTokenServerInterceptor;
@@ -35,6 +36,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.springframework.data.jdbc.core.convert.JdbcCustomConversions;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -107,6 +109,14 @@ public class ConfigurationApplicationIntTest {
     }
 
     @Test
+    void testJdbcConvertsEncryptedMaps() {
+        JdbcCustomConversions jdbcCustomConversions = applicationContext.getBean(JdbcCustomConversions.class);
+
+        assertThat(jdbcCustomConversions.hasCustomWriteTarget(EncryptedMapWrapper.class)).isTrue();
+        assertThat(jdbcCustomConversions.hasCustomReadTarget(String.class, EncryptedMapWrapper.class)).isTrue();
+    }
+
+    @Test
     void testApiKeyAndConnectedUserGrpcServicesAreServed() {
         List<String> serviceNames = applicationContext.getBeansOfType(BindableService.class)
             .values()
@@ -119,7 +129,10 @@ public class ConfigurationApplicationIntTest {
         assertThat(serviceNames).contains(
             "bytechef.embedded.connected.user.remote.v1.ConnectedUserRemoteService",
             "bytechef.platform.security.remote.v1.ApiKeyRemoteService");
-        assertThat(serviceNames).doesNotContain("bytechef.platform.user.remote.v1.UserRemoteService");
+        assertThat(serviceNames).doesNotContain(
+            "bytechef.platform.user.remote.v1.UserRemoteService",
+            "bytechef.platform.component.remote.v1.ComponentDefinitionRemoteService",
+            "bytechef.platform.workflow.task.dispatcher.remote.v1.TaskDispatcherDefinitionRemoteService");
     }
 
     @Test
