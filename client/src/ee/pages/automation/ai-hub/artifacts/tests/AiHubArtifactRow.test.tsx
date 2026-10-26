@@ -54,7 +54,7 @@ describe('AiHubArtifactRow', () => {
         const state = aiHubTabsStore.getState();
 
         expect(state.openTabs).toHaveLength(1);
-        expect(state.openTabs[0]!.workflowId).toBe('wf-1');
+        expect(state.openTabs[0]).toMatchObject({kind: 'workflow', workflowId: 'wf-1'});
         expect(state.rightPanelOpen).toBe(true);
     });
 
