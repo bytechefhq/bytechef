@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {aiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
-import {type ResourcePickerSelectionI} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
+import {type ResourcePickerSelectionType} from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {act, render, waitFor} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -9,7 +9,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import AiHubComposer from '../AiHubComposer';
 
 const {resourcePickerOnSelectRef, resourcePickerOpenRef, resourcePickerWorkspaceIdRef} = vi.hoisted(() => ({
-    resourcePickerOnSelectRef: {current: null as ((selection: ResourcePickerSelectionI) => void) | null},
+    resourcePickerOnSelectRef: {current: null as ((selection: ResourcePickerSelectionType) => void) | null},
     resourcePickerOpenRef: {current: undefined as boolean | undefined},
     resourcePickerWorkspaceIdRef: {current: undefined as number | undefined},
 }));
@@ -21,7 +21,7 @@ vi.mock('@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu', () =>
         trigger,
         workspaceId,
     }: {
-        onSelect: (selection: ResourcePickerSelectionI) => void;
+        onSelect: (selection: ResourcePickerSelectionType) => void;
         open?: boolean;
         trigger: ReactNode;
         workspaceId: number;
@@ -38,8 +38,9 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: vi.fn(() => 5),
 }));
 
-const LEAD_SYNC: ResourcePickerSelectionI = {
+const LEAD_SYNC: ResourcePickerSelectionType = {
     id: 'wf-3',
+    kind: 'workflow',
     name: 'Lead Sync',
     projectId: 'project-9',
     projectWorkflowId: 42,
@@ -52,7 +53,7 @@ const renderComposer = () =>
         </TooltipProvider>
     );
 
-const select = (selection: ResourcePickerSelectionI) => {
+const select = (selection: ResourcePickerSelectionType) => {
     act(() => {
         resourcePickerOnSelectRef.current!(selection);
     });

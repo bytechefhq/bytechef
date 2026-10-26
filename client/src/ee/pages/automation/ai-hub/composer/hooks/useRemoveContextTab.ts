@@ -1,13 +1,16 @@
 import {AI_HUB_CHAT_ARTIFACTS_STALE_TIME, isWebhookBridgedChat} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
+import {toArtifactType} from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
-import {type AiHubTabI, aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {
+    type AiHubTabType,
+    aiHubTabsStore,
+    getTabResourceId,
+} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useAiHubChatArtifactsByAiHubChatQuery} from '@/shared/middleware/graphql';
 import {useCallback} from 'react';
-
-const WORKFLOW_TYPE = 'WORKFLOW';
 
 export default function useRemoveContextTab() {
     const currentChatId = useAiHubChatsStore((state) => state.currentChatId);
@@ -31,8 +34,8 @@ export default function useRemoveContextTab() {
     );
 
     return useCallback(
-        (tab: AiHubTabI) => {
-            if (artifactKeys?.has(`${WORKFLOW_TYPE}:${tab.workflowId}`)) {
+        (tab: AiHubTabType) => {
+            if (artifactKeys?.has(`${toArtifactType(tab)}:${getTabResourceId(tab)}`)) {
                 aiHubTabsStore.getState().removeTabFromContext(tab.id);
             } else {
                 aiHubTabsStore.getState().closeTab(tab.id);

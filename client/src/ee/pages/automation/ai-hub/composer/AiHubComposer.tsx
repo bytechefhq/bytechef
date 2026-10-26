@@ -1,7 +1,7 @@
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {useAiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
 import ResourcePickerMenu, {
-    ResourcePickerSelectionI,
+    ResourcePickerSelectionType,
 } from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
 import {aiHubTabsStore, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -13,8 +13,20 @@ const AiHubComposer = () => {
     const openTabCount = useAiHubTabsStore((state) => state.openTabs.length);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
-    const handleResourceSelect = ({id, name, projectId, projectWorkflowId}: ResourcePickerSelectionI) =>
-        aiHubTabsStore.getState().openWorkflowTab({name, projectId, projectWorkflowId, workflowId: id});
+    const handleResourceSelect = (selection: ResourcePickerSelectionType) => {
+        if (selection.kind === 'aiAgent') {
+            aiHubTabsStore.getState().openAiAgentTab({aiAgentId: selection.id, name: selection.name});
+
+            return;
+        }
+
+        aiHubTabsStore.getState().openWorkflowTab({
+            name: selection.name,
+            projectId: selection.projectId,
+            projectWorkflowId: selection.projectWorkflowId,
+            workflowId: selection.id,
+        });
+    };
 
     return (
         <Tooltip>
