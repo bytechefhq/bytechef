@@ -20,6 +20,9 @@ import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
+import com.bytechef.automation.ai.agent.tool.config.AiAgentAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.ai.tool.AutomationWorkspaceScopedToolCallbackFactory;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
@@ -103,6 +106,7 @@ public final class AiHubAgentFixtures {
     public final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
     public final AiHubToolApprovalService approvalService = mock(AiHubToolApprovalService.class);
     public final AiHubChatService chatService = mock(AiHubChatService.class);
+    public final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
     public final ChatModel chatModel = mock(ChatModel.class);
     public final ComponentTools componentTools = mock(ComponentTools.class);
     public final TaskDispatcherTools taskDispatcherTools = new TaskDispatcherTools(null);
@@ -212,7 +216,8 @@ public final class AiHubAgentFixtures {
 
     public AiHubModeToolCallbacks askToolCallbacks() {
         return configuration.aiHubAskToolCallbacks(
-            agentToolCallbackContributorProvider(), projectWorkflowFacade, chatService,
+            agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), projectWorkflowFacade,
+            chatService,
             availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
     }
 
@@ -226,7 +231,8 @@ public final class AiHubAgentFixtures {
 
     public AiHubModeToolCallbacks buildToolCallbacks() {
         return configuration.aiHubBuildToolCallbacks(
-            agentToolCallbackContributorProvider(), agentToolCatalog, projectWorkflowFacade, projectDeploymentFacade,
+            agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), agentToolCatalog,
+            projectWorkflowFacade, projectDeploymentFacade,
             workspaceScopedToolCallbackFactory, chatService, artifactRecorder, policy,
             availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
     }
@@ -253,6 +259,8 @@ public final class AiHubAgentFixtures {
                 availableProvider(taskDispatcherTools)),
             new CheckWorkflowAgentToolCallbackContributorConfiguration().checkWorkflowAgentToolCallbackContributor(
                 persistedWorkflowCheckerProvider(), projectServiceProvider()),
+            new AiAgentAgentToolCallbackContributorConfiguration().aiAgentAgentToolCallbackContributor(
+                aiAgentToolCallbacksFactoryProvider()),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
                 .interactivePickerAgentToolCallbackContributor(availableProvider(interactivePickerToolCallbacks)));
     }
@@ -304,6 +312,11 @@ public final class AiHubAgentFixtures {
                 projectDeploymentFacade, mock(ProjectFacade.class), mock(ProjectWorkflowService.class)));
 
         return provider;
+    }
+
+    public ObjectProvider<AiAgentToolCallbacksFactory> aiAgentToolCallbacksFactoryProvider() {
+        return availableProvider(
+            new AiAgentToolCallbacksFactory(aiAgentFacade, mock(ClusterElementDefinitionService.class), null, null));
     }
 
     @SuppressWarnings("unchecked")

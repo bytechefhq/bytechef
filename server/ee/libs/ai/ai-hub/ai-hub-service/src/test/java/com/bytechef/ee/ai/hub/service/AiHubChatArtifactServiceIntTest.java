@@ -315,6 +315,17 @@ public class AiHubChatArtifactServiceIntTest {
     }
 
     @Test
+    public void testDeleteReferenceRemovesAiAgentReferencedRow() {
+        AiHubChat chat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced = saveArtifact(chat.getId(), "AI_AGENT_REFERENCED", "42", 1);
+
+        chatArtifactService.deleteReference(referenced.getId(), WORKSPACE_ID);
+
+        assertThat(chatArtifactRepository.findById(referenced.getId())).isEmpty();
+    }
+
+    @Test
     public void testDeleteReferenceIsIdempotentWhenRowIsGone() {
         AiHubChat chat = saveChat(WORKSPACE_ID, THREAD_ID);
 
@@ -340,7 +351,7 @@ public class AiHubChatArtifactServiceIntTest {
     }
 
     @Test
-    public void testDeleteReferenceRefusesReferenceKindsOtherThanWorkflow() {
+    public void testDeleteReferenceRefusesReferenceKindsOtherThanWorkflowAndAiAgent() {
         AiHubChat chat = saveChat(WORKSPACE_ID, THREAD_ID);
 
         AiHubChatArtifact referenced = saveArtifact(chat.getId(), "FILE_REFERENCED", "f-1", 1);

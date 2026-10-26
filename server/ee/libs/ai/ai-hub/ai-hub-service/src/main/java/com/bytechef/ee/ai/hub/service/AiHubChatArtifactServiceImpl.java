@@ -149,7 +149,7 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
         chatService.getChat(chatId, workspaceId);
 
         Optional<AiHubChatArtifact> existing = chatArtifactRepository.findFirstByChatIdAndArtifactIdAndKindIn(
-            chatId, artifactId, AiHubChatArtifactKinds.WORKFLOW_KINDS);
+            chatId, artifactId, AiHubChatArtifactKinds.sameArtifactKinds(kind));
 
         if (existing.isPresent()) {
             return existing.get();
