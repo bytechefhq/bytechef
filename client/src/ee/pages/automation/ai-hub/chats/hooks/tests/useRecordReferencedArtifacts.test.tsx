@@ -24,6 +24,7 @@ const mutateSpy = vi.fn();
 
 const workflowTab = {
     id: 'tab-1',
+    kind: 'workflow' as const,
     name: 'Lead Scoring',
     projectId: '5',
     projectWorkflowId: 12,

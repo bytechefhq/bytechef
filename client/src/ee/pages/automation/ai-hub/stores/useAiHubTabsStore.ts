@@ -2,13 +2,31 @@ import {getRandomId} from '@/shared/util/random-utils';
 import {create} from 'zustand';
 import {devtools, persist} from 'zustand/middleware';
 
-export interface AiHubTabI {
+export interface AiHubAiAgentTabI {
+    aiAgentId: string;
     excludedFromContext?: boolean;
     id: string;
+    kind: 'aiAgent';
+    name: string;
+}
+
+export interface AiHubWorkflowTabI {
+    excludedFromContext?: boolean;
+    id: string;
+    kind: 'workflow';
     name: string;
     projectId: string;
     projectWorkflowId: number;
     workflowId: string;
+}
+
+export type AiHubTabType = AiHubAiAgentTabI | AiHubWorkflowTabI;
+
+export type AiHubTabKindType = AiHubTabType['kind'];
+
+export interface OpenAiAgentTabArgsI {
+    aiAgentId: string;
+    name: string;
 }
 
 export interface OpenWorkflowTabArgsI {
@@ -22,13 +40,17 @@ export interface OpenWorkflowTabOptionsI {
     addToContext?: boolean;
 }
 
-export function isTabInContext(tab: AiHubTabI): boolean {
+export function isTabInContext(tab: AiHubTabType): boolean {
     return tab.excludedFromContext !== true;
+}
+
+export function getTabResourceId(tab: AiHubTabType): string {
+    return tab.kind === 'aiAgent' ? tab.aiAgentId : tab.workflowId;
 }
 
 interface ChatTabsSnapshotI {
     activeTabId: string | undefined;
-    openTabs: AiHubTabI[];
+    openTabs: AiHubTabType[];
     rightPanelOpen: boolean;
 }
 
@@ -38,7 +60,8 @@ interface AiHubTabsStateI {
     chatsSidebarCollapsed: boolean;
     chatsSidebarPeeking: boolean;
     closeTab: (tabId: string) => void;
-    openTabs: AiHubTabI[];
+    openAiAgentTab: (aiAgent: OpenAiAgentTabArgsI) => string;
+    openTabs: AiHubTabType[];
     openWorkflowTab: (workflow: OpenWorkflowTabArgsI, options?: OpenWorkflowTabOptionsI) => string;
     removeTabFromContext: (tabId: string) => void;
     reset: () => void;
@@ -87,12 +110,13 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                             openTabs,
                         };
                     }),
-                openTabs: [],
-                openWorkflowTab: ({name, projectId, projectWorkflowId, workflowId}, {addToContext = true} = {}) => {
+                openAiAgentTab: ({aiAgentId, name}) => {
                     let tabIdToReturn = '';
 
                     set((state) => {
-                        const existing = state.openTabs.find((tab) => tab.projectId === projectId);
+                        const existing = state.openTabs.find(
+                            (tab) => tab.kind === 'aiAgent' && tab.aiAgentId === aiAgentId
+                        );
 
                         if (existing) {
                             tabIdToReturn = existing.id;
@@ -101,7 +125,48 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                                 ...state,
                                 activeTabId: existing.id,
                                 openTabs: state.openTabs.map((tab) =>
-                                    tab.id === existing.id
+                                    tab.id === existing.id ? {...tab, excludedFromContext: false, name} : tab
+                                ),
+                                rightPanelOpen: true,
+                            };
+                        }
+
+                        const newTab: AiHubAiAgentTabI = {
+                            aiAgentId,
+                            id: getRandomId(),
+                            kind: 'aiAgent',
+                            name,
+                        };
+
+                        tabIdToReturn = newTab.id;
+
+                        return {
+                            ...state,
+                            activeTabId: newTab.id,
+                            openTabs: [...state.openTabs, newTab],
+                            rightPanelOpen: true,
+                        };
+                    });
+
+                    return tabIdToReturn;
+                },
+                openTabs: [],
+                openWorkflowTab: ({name, projectId, projectWorkflowId, workflowId}, {addToContext = true} = {}) => {
+                    let tabIdToReturn = '';
+
+                    set((state) => {
+                        const existing = state.openTabs.find(
+                            (tab) => tab.kind === 'workflow' && tab.projectId === projectId
+                        );
+
+                        if (existing) {
+                            tabIdToReturn = existing.id;
+
+                            return {
+                                ...state,
+                                activeTabId: existing.id,
+                                openTabs: state.openTabs.map((tab) =>
+                                    tab.id === existing.id && tab.kind === 'workflow'
                                         ? {
                                               ...tab,
                                               excludedFromContext: addToContext ? false : tab.excludedFromContext,
@@ -115,9 +180,10 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                             };
                         }
 
-                        const newTab: AiHubTabI = {
+                        const newTab: AiHubWorkflowTabI = {
                             ...(addToContext ? {} : {excludedFromContext: true}),
                             id: getRandomId(),
+                            kind: 'workflow',
                             name,
                             projectId,
                             projectWorkflowId,

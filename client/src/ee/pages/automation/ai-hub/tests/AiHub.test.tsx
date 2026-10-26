@@ -71,6 +71,7 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
 
 const WORKFLOW_TAB = {
     id: 'tab-1',
+    kind: 'workflow' as const,
     name: 'Lead Scoring',
     projectId: '5',
     projectWorkflowId: 12,
