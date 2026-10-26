@@ -235,6 +235,24 @@ Projects that belong to [Embedded](/platform/embedded/get-started) are out of re
 | `listProjects` | List the projects of a workspace; pass an optional `query` to keep only projects whose name or description contains it |
 | `publishProject` | Publish a project |
 
+### AI Agents
+
+An [AI Agent](/platform/automation/build/ai-agents) is a chat-first automation that runs on a model instead of a hand-built workflow.
+
+| Tool | Description |
+|---|---|
+| `listAiAgents` | List the AI Agents of a workspace, with their ids |
+| `getAiAgent` | Get an agent with its instructions, model, tools, memory, sub-agents, skills, knowledge bases and channels |
+| `createAiAgent` | Create an agent in a workspace; pass a `projectId` to add it to an existing project, or leave it out to create a project named after the agent |
+| `updateAiAgent` | Change an agent's title, description, instructions or settings |
+| `addAiAgentElement` | Add a model, tool, memory, sub-agent, skill or knowledge base to an agent; a model needs a `connectionId` |
+| `updateAiAgentElement` | Change an element by its `elementId` |
+| `deleteAiAgentElement` | Remove an element by its `elementId` |
+| `addAiAgentChannel` | Add a channel, such as a schedule, to an agent |
+| `deleteAiAgentChannel` | Remove a channel by its `channelId` |
+| `searchAiAgentTools` | Find the component, version and action of a tool to add to an agent |
+| `searchAiAgentReferences` | Find the id of a skill or knowledge base to add to an agent |
+
 ### Workflows
 
 | Tool | Description |
@@ -268,3 +286,4 @@ Some capabilities are exposed as a single delegate tool that takes a natural-lan
 | `authorSkill` | Lists, explains, creates or updates skills |
 | `debugWorkflowExecution` | Inspects or diagnoses a past workflow run and fixes the underlying workflow |
 | `configureMcpServer` | Writes the tool name, tool description and per-input `fromAi(...)` mapping of every workflow already attached to an MCP server; it never creates the server, attaches workflows or enables it |
+| `buildAiAgent` | Builds or changes an AI Agent from a natural-language instruction. Give it a `projectId` to create a new agent or an `aiAgentId` to change one, never both. It looks up tools, skills, knowledge bases and connections itself |
