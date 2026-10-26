@@ -41,6 +41,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @ConditionalOnProperty(prefix = "bytechef.security.social-login", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(name = "bytechef.security.login.enabled", havingValue = "true", matchIfMissing = true)
 public class SocialOidcUserService extends OidcUserService {
 
     private final AuthorityService authorityService;

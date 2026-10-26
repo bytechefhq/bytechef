@@ -6202,6 +6202,8 @@ public class ApplicationProperties {
          */
         private String contentSecurityPolicy;
 
+        private Login login = new Login();
+
         /**
          * Remember-me authentication configuration
          */
@@ -6231,12 +6233,20 @@ public class ApplicationProperties {
             return contentSecurityPolicy;
         }
 
+        public Login getLogin() {
+            return login;
+        }
+
         public RememberMe getRememberMe() {
             return rememberMe;
         }
 
         public void setContentSecurityPolicy(String contentSecurityPolicy) {
             this.contentSecurityPolicy = contentSecurityPolicy;
+        }
+
+        public void setLogin(Login login) {
+            this.login = login;
         }
 
         public void setRememberMe(RememberMe rememberMe) {
@@ -6273,6 +6283,19 @@ public class ApplicationProperties {
 
         public void setTwoFactorAuthentication(TwoFactorAuthentication twoFactorAuthentication) {
             this.twoFactorAuthentication = twoFactorAuthentication;
+        }
+
+        public static class Login {
+
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
         }
 
         /**

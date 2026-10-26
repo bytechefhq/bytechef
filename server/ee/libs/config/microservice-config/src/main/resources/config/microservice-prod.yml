@@ -21,12 +21,4 @@ spring:
 bytechef:
   analytics:
     enabled: true
-    postHog:
-      apiKey: phc_oZ9XWAVf8xf6sI7IYBAbGldSbiud07ioZItD1XvhJ7S
-      host: https://t.bytechef.io
-      uiHost: https://eu.posthog.com
-  helpHub:
-    enabled: true
-    command-bar:
-      orgId: 3816ef6c
-  webhookUrl: ${bytechef.public-url}/webhooks/{id}
+  webhook-url: ${bytechef.public-url}/webhooks/{id}
