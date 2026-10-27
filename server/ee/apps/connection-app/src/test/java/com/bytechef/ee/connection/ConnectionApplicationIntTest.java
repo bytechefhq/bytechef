@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,9 @@ import org.springframework.core.env.Environment;
  * @author Ivica Cardic
  */
 @SpringBootTest
-@Import(PostgreSQLContainerConfiguration.class)
+@Import({
+    PostgreSQLContainerConfiguration.class, RedisContainerConfiguration.class
+})
 public class ConnectionApplicationIntTest {
 
     @Autowired
@@ -60,6 +63,12 @@ public class ConnectionApplicationIntTest {
         assertThat(serviceNames).contains(
             "bytechef.platform.connection.remote.v1.ConnectionRemoteService",
             "bytechef.platform.connection.remote.v1.ConnectionFacadeRemoteService");
+        assertThat(serviceNames).doesNotContain(
+            "bytechef.platform.configuration.remote.v1.WorkflowRemoteService",
+            "bytechef.automation.configuration.remote.v1.ProjectRemoteService",
+            "bytechef.atlas.execution.remote.v1.JobRemoteService",
+            "bytechef.platform.component.remote.v1.ComponentDefinitionRemoteService",
+            "bytechef.platform.scheduler.remote.v1.TriggerSchedulerRemoteService");
     }
 
     @Test

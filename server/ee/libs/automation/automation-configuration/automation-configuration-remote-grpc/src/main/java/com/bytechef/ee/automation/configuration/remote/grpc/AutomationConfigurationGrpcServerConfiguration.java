@@ -8,11 +8,13 @@
 package com.bytechef.ee.automation.configuration.remote.grpc;
 
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
@@ -40,6 +42,11 @@ public class AutomationConfigurationGrpcServerConfiguration {
 
         return new ChildJobPrincipalFactoryRemoteServiceGrpcServer(
             childJobPrincipalFactory, automationConfigurationProtoMapper);
+    }
+
+    @Bean
+    PermissionRemoteServiceGrpcServer permissionRemoteServiceGrpcServer(PermissionService permissionService) {
+        return new PermissionRemoteServiceGrpcServer(permissionService);
     }
 
     @Bean
@@ -80,6 +87,14 @@ public class AutomationConfigurationGrpcServerConfiguration {
         AutomationConfigurationProtoMapper automationConfigurationProtoMapper) {
 
         return new ProjectWorkflowRemoteServiceGrpcServer(projectWorkflowService, automationConfigurationProtoMapper);
+    }
+
+    @Bean
+    @ConditionalOnClass(name = "com.bytechef.automation.ai.agent.subflow.SubflowAiAgentDataSourceImpl")
+    SubflowAiAgentDataSourceRemoteServiceGrpcServer subflowAiAgentDataSourceRemoteServiceGrpcServer(
+        SubflowAiAgentDataSource subflowAiAgentDataSource) {
+
+        return new SubflowAiAgentDataSourceRemoteServiceGrpcServer(subflowAiAgentDataSource);
     }
 
     @Bean
