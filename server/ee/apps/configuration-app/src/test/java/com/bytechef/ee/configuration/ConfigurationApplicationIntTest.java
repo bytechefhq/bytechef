@@ -128,6 +128,8 @@ public class ConfigurationApplicationIntTest {
 
         assertThat(serviceNames).contains(
             "bytechef.embedded.connected.user.remote.v1.ConnectedUserRemoteService",
+            "bytechef.embedded.security.remote.v1.JwtTokenRemoteService",
+            "bytechef.embedded.security.remote.v1.SigningKeyRemoteService",
             "bytechef.platform.security.remote.v1.ApiKeyRemoteService");
         assertThat(serviceNames).doesNotContain(
             "bytechef.platform.user.remote.v1.UserRemoteService",
@@ -155,6 +157,7 @@ public class ConfigurationApplicationIntTest {
             "bytechef.embedded.configuration.remote.v1.ConnectedUserProjectFacadeRemoteService",
             "bytechef.embedded.configuration.remote.v1.IntegrationInstanceConfigurationRemoteService",
             "bytechef.embedded.configuration.remote.v1.IntegrationInstanceConfigurationWorkflowRemoteService",
+            "bytechef.embedded.configuration.remote.v1.IntegrationInstanceRemoteService",
             "bytechef.embedded.configuration.remote.v1.IntegrationInstanceWorkflowRemoteService",
             "bytechef.embedded.configuration.remote.v1.IntegrationRemoteService",
             "bytechef.platform.configuration.remote.v1.ComponentConnectionFacadeRemoteService",

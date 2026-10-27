@@ -4797,6 +4797,7 @@ public class ApplicationProperties {
     public static class Embedded {
 
         private List<String> allowedParentOrigins = List.of();
+        private Pages pages = new Pages();
 
         /**
          * Workflows an AI agent builds for a connected user
@@ -4816,6 +4817,10 @@ public class ApplicationProperties {
             return connectedUserWorkflow;
         }
 
+        public Pages getPages() {
+            return pages;
+        }
+
         public TriggerSubscription getTriggerSubscription() {
             return triggerSubscription;
         }
@@ -4826,6 +4831,10 @@ public class ApplicationProperties {
 
         public void setConnectedUserWorkflow(ConnectedUserWorkflow connectedUserWorkflow) {
             this.connectedUserWorkflow = connectedUserWorkflow;
+        }
+
+        public void setPages(Pages pages) {
+            this.pages = pages;
         }
 
         public void setTriggerSubscription(TriggerSubscription triggerSubscription) {
@@ -4884,6 +4893,19 @@ public class ApplicationProperties {
 
             public void setMaxGenerationsPerUserPerDay(int maxGenerationsPerUserPerDay) {
                 this.maxGenerationsPerUserPerDay = maxGenerationsPerUserPerDay;
+            }
+        }
+
+        public static class Pages {
+
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
             }
         }
 
