@@ -9,9 +9,12 @@ package com.bytechef.ee.platform.component.remote.client.service;
 
 import static com.bytechef.component.definition.ComponentDsl.action;
 import static com.bytechef.component.definition.ComponentDsl.authorization;
+import static com.bytechef.component.definition.ComponentDsl.clusterElement;
 import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.connection;
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
+import static com.bytechef.component.definition.ComponentDsl.unifiedApi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -21,30 +24,40 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.Authorization.AuthorizationType;
+import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.UnifiedApiDefinition.UnifiedApiCategory;
 import com.bytechef.ee.platform.component.remote.grpc.ActionDefinitionRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.component.remote.grpc.ClusterElementDefinitionRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.component.remote.grpc.ComponentDefinitionRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.component.remote.grpc.ComponentProtoMapper;
 import com.bytechef.ee.platform.component.remote.grpc.ConnectionDefinitionRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.component.remote.grpc.TriggerDefinitionRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.component.remote.grpc.UnifiedApiDefinitionRemoteServiceGrpcServer;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
+import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.ActionDefinition;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.ConnectionDefinition;
+import com.bytechef.platform.component.domain.OAuth2AuthorizationParameters;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.filter.ComponentDefinitionFilter;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
+import com.bytechef.platform.component.service.UnifiedApiDefinitionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.grpc.Channel;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
+import io.grpc.ServerInterceptors;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.util.List;
@@ -57,6 +70,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.cloud.client.DefaultServiceInstance;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
+import org.springframework.grpc.server.exception.GrpcExceptionHandlerInterceptor;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -68,20 +82,26 @@ import tools.jackson.databind.json.JsonMapper;
 class ComponentDefinitionRemoteServiceGrpcWireTest {
 
     private static final String COMPONENTS_METADATA = "[{\"name\":\"keep\"},{\"name\":\"drop\"}]";
+    private static final ClusterElementType TOOLS = new ClusterElementType("tools", "tools", "Tools", true, false);
 
     private final ActionDefinitionService actionDefinitionService = mock(ActionDefinitionService.class);
+    private final ClusterElementDefinitionService clusterElementDefinitionService =
+        mock(ClusterElementDefinitionService.class);
     private final ComponentDefinitionService componentDefinitionService = mock(ComponentDefinitionService.class);
     private final ConnectionDefinitionService connectionDefinitionService = mock(ConnectionDefinitionService.class);
     private final DiscoveryClient discoveryClient = mock(DiscoveryClient.class);
     private final JsonMapper jsonMapper = JsonMapper.builder()
         .build();
     private final TriggerDefinitionService triggerDefinitionService = mock(TriggerDefinitionService.class);
+    private final UnifiedApiDefinitionService unifiedApiDefinitionService = mock(UnifiedApiDefinitionService.class);
 
     private ManagedChannel managedChannel;
     private RemoteActionDefinitionServiceClient remoteActionDefinitionServiceClient;
+    private RemoteClusterElementDefinitionServiceClient remoteClusterElementDefinitionServiceClient;
     private RemoteComponentDefinitionServiceClient remoteComponentDefinitionServiceClient;
     private RemoteConnectionDefinitionServiceClient remoteConnectionDefinitionServiceClient;
     private RemoteTriggerDefinitionServiceClient remoteTriggerDefinitionServiceClient;
+    private RemoteUnifiedApiDefinitionServiceClient remoteUnifiedApiDefinitionServiceClient;
     private Server server;
 
     @BeforeEach
@@ -93,10 +113,19 @@ class ComponentDefinitionRemoteServiceGrpcWireTest {
             .directExecutor()
             .addService(new ActionDefinitionRemoteServiceGrpcServer(actionDefinitionService, componentProtoMapper))
             .addService(
+                ServerInterceptors.intercept(
+                    new ClusterElementDefinitionRemoteServiceGrpcServer(
+                        clusterElementDefinitionService, componentProtoMapper),
+                    new GrpcExceptionHandlerInterceptor(new GrpcRemoteExceptionHandler())))
+            .addService(
                 new ComponentDefinitionRemoteServiceGrpcServer(componentDefinitionService, componentProtoMapper))
             .addService(
-                new ConnectionDefinitionRemoteServiceGrpcServer(connectionDefinitionService, componentProtoMapper))
+                ServerInterceptors.intercept(
+                    new ConnectionDefinitionRemoteServiceGrpcServer(connectionDefinitionService, componentProtoMapper),
+                    new GrpcExceptionHandlerInterceptor(new GrpcRemoteExceptionHandler())))
             .addService(new TriggerDefinitionRemoteServiceGrpcServer(triggerDefinitionService, componentProtoMapper))
+            .addService(
+                new UnifiedApiDefinitionRemoteServiceGrpcServer(unifiedApiDefinitionService, componentProtoMapper))
             .build()
             .start();
         managedChannel = InProcessChannelBuilder.forName(name)
@@ -116,11 +145,15 @@ class ComponentDefinitionRemoteServiceGrpcWireTest {
 
         remoteActionDefinitionServiceClient = new RemoteActionDefinitionServiceClient(
             fixedGrpcChannels, discoveryClient, jsonMapper);
+        remoteClusterElementDefinitionServiceClient = new RemoteClusterElementDefinitionServiceClient(
+            fixedGrpcChannels, discoveryClient, jsonMapper);
         remoteComponentDefinitionServiceClient = new RemoteComponentDefinitionServiceClient(
             fixedGrpcChannels, discoveryClient, jsonMapper, List.of(new DropForAutomationComponentDefinitionFilter()));
         remoteConnectionDefinitionServiceClient = new RemoteConnectionDefinitionServiceClient(
             fixedGrpcChannels, discoveryClient, jsonMapper);
         remoteTriggerDefinitionServiceClient = new RemoteTriggerDefinitionServiceClient(
+            fixedGrpcChannels, discoveryClient, jsonMapper);
+        remoteUnifiedApiDefinitionServiceClient = new RemoteUnifiedApiDefinitionServiceClient(
             fixedGrpcChannels, discoveryClient, jsonMapper);
     }
 
@@ -309,6 +342,91 @@ class ComponentDefinitionRemoteServiceGrpcWireTest {
     }
 
     @Test
+    void testGetClusterElementDefinition() {
+        ClusterElementDefinition clusterElementDefinition = clusterElementDefinition();
+
+        when(clusterElementDefinitionService.getClusterElementDefinition("keep", "search"))
+            .thenReturn(clusterElementDefinition);
+        when(clusterElementDefinitionService.getClusterElementDefinition("keep", 1, "search"))
+            .thenReturn(clusterElementDefinition);
+        when(clusterElementDefinitionService.getClusterElementDefinition("keep", 1, "search", "tools"))
+            .thenReturn(clusterElementDefinition);
+
+        assertThat(remoteClusterElementDefinitionServiceClient.getClusterElementDefinition("keep", "search"))
+            .usingRecursiveComparison()
+            .isEqualTo(clusterElementDefinition);
+        assertThat(remoteClusterElementDefinitionServiceClient.getClusterElementDefinition("keep", 1, "search"))
+            .usingRecursiveComparison()
+            .isEqualTo(clusterElementDefinition);
+        assertThat(
+            remoteClusterElementDefinitionServiceClient.getClusterElementDefinition("keep", 1, "search", "tools"))
+                .usingRecursiveComparison()
+                .isEqualTo(clusterElementDefinition);
+    }
+
+    @Test
+    void testGetUnknownClusterElementDefinitionFailsWithItsMessage() {
+        when(clusterElementDefinitionService.getClusterElementDefinition("keep", 1, "missing"))
+            .thenThrow(new IllegalArgumentException("Cluster element missing not found"));
+
+        assertThatThrownBy(
+            () -> remoteClusterElementDefinitionServiceClient.getClusterElementDefinition("keep", 1, "missing"))
+                .hasMessageContaining("Cluster element missing not found");
+    }
+
+    @Test
+    void testGetComponentClusterElementDefinitions() {
+        ClusterElementDefinition clusterElementDefinition = clusterElementDefinition();
+
+        when(clusterElementDefinitionService.getClusterElementDefinitions("keep", 1, TOOLS))
+            .thenReturn(List.of(clusterElementDefinition));
+
+        assertThat(remoteClusterElementDefinitionServiceClient.getClusterElementDefinitions("keep", 1, TOOLS))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(clusterElementDefinition);
+    }
+
+    @Test
+    void testGetClusterElementDefinitionsOfATypeAreMergedAcrossWorkers() {
+        ClusterElementDefinition clusterElementDefinition = clusterElementDefinition();
+
+        when(clusterElementDefinitionService.getClusterElementDefinitions(TOOLS))
+            .thenReturn(List.of(clusterElementDefinition));
+
+        assertThat(remoteClusterElementDefinitionServiceClient.getClusterElementDefinitions(TOOLS))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(clusterElementDefinition);
+    }
+
+    @Test
+    void testGetRootClusterElementDefinitions() {
+        ClusterElementDefinition clusterElementDefinition = clusterElementDefinition();
+
+        when(clusterElementDefinitionService.getClusterElementType("keep", 1, "tools")).thenReturn(TOOLS);
+        when(clusterElementDefinitionService.getClusterElementDefinitions(TOOLS))
+            .thenReturn(List.of(clusterElementDefinition));
+
+        assertThat(remoteClusterElementDefinitionServiceClient.getClusterElementType("keep", 1, "tools"))
+            .isEqualTo(TOOLS);
+        assertThat(remoteClusterElementDefinitionServiceClient.getRootClusterElementDefinitions("keep", 1, "tools"))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(clusterElementDefinition);
+    }
+
+    @Test
+    void testClusterElementExecuteWorkflowNodeDescription() {
+        Map<String, Object> inputParameters = Map.of("query", "x");
+
+        when(clusterElementDefinitionService.executeWorkflowNodeDescription("keep", 1, "search", inputParameters))
+            .thenReturn("Search x");
+
+        assertThat(
+            remoteClusterElementDefinitionServiceClient.executeWorkflowNodeDescription(
+                "keep", 1, "search", inputParameters))
+                    .isEqualTo("Search x");
+    }
+
+    @Test
     void testTriggerIsDynamicOutputDefined() {
         when(triggerDefinitionService.isDynamicOutputDefined("keep", 1, "new")).thenReturn(true);
 
@@ -401,6 +519,165 @@ class ComponentDefinitionRemoteServiceGrpcWireTest {
         assertThat(remoteConnectionDefinitionServiceClient.executeBaseUri("keep", componentConnection)).isEmpty();
     }
 
+    @Test
+    void testExecuteConnectionRefresh() {
+        ComponentConnection componentConnection = new ComponentConnection(
+            "keep", 1, 1050L, Map.of("access_token", "old", "refresh_token", "refresh-1"),
+            AuthorizationType.OAUTH2_AUTHORIZATION_CODE);
+        ComponentConnection refreshedComponentConnection = new ComponentConnection(
+            "keep", 1, 1050L, Map.of("access_token", "new", "refresh_token", "refresh-1", "expires_in", 3600),
+            AuthorizationType.OAUTH2_AUTHORIZATION_CODE);
+
+        when(connectionDefinitionService.executeConnectionRefresh(componentConnection))
+            .thenReturn(refreshedComponentConnection);
+
+        assertThat(remoteConnectionDefinitionServiceClient.executeConnectionRefresh(componentConnection))
+            .isEqualTo(refreshedComponentConnection);
+    }
+
+    @Test
+    void testExecuteConnectionRefreshWithoutAuthorizationType() {
+        ComponentConnection componentConnection = new ComponentConnection("keep", 2, 1051L, Map.of(), null);
+
+        when(connectionDefinitionService.executeConnectionRefresh(componentConnection))
+            .thenReturn(componentConnection);
+
+        assertThat(remoteConnectionDefinitionServiceClient.executeConnectionRefresh(componentConnection))
+            .isEqualTo(componentConnection);
+    }
+
+    @Test
+    void testExecuteConnectionRefreshFailureCarriesItsMessage() {
+        ComponentConnection componentConnection = new ComponentConnection(
+            "keep", 1, 1050L, Map.of("refresh_token", "revoked"), AuthorizationType.OAUTH2_AUTHORIZATION_CODE);
+
+        when(connectionDefinitionService.executeConnectionRefresh(componentConnection))
+            .thenThrow(new IllegalStateException("Refresh token revoked"));
+
+        assertThatThrownBy(() -> remoteConnectionDefinitionServiceClient.executeConnectionRefresh(componentConnection))
+            .hasMessageContaining("INTERNAL")
+            .hasMessageContaining("Refresh token revoked");
+    }
+
+    @Test
+    void testGetOAuth2AuthorizationParameters() {
+        Map<String, Object> connectionParameters = Map.of("clientId", "client-1", "scopes", List.of("read"));
+        OAuth2AuthorizationParameters oAuth2AuthorizationParameters = new OAuth2AuthorizationParameters(
+            "https://acme.example.com/oauth/authorize", "client-1", Map.of("prompt", "consent"),
+            Map.of("read", true, "write", false));
+
+        when(connectionDefinitionService.getOAuth2AuthorizationParameters(
+            "keep", 1, AuthorizationType.OAUTH2_AUTHORIZATION_CODE, connectionParameters))
+                .thenReturn(oAuth2AuthorizationParameters);
+
+        assertThat(
+            remoteConnectionDefinitionServiceClient.getOAuth2AuthorizationParameters(
+                "keep", 1, AuthorizationType.OAUTH2_AUTHORIZATION_CODE, connectionParameters))
+                    .isEqualTo(oAuth2AuthorizationParameters);
+    }
+
+    @Test
+    void testGetOAuth2AuthorizationParametersWithoutValues() {
+        OAuth2AuthorizationParameters oAuth2AuthorizationParameters = new OAuth2AuthorizationParameters(
+            null, null, Map.of(), Map.of());
+
+        when(connectionDefinitionService.getOAuth2AuthorizationParameters(
+            "keep", 1, AuthorizationType.OAUTH2_AUTHORIZATION_CODE_PKCE, Map.of()))
+                .thenReturn(oAuth2AuthorizationParameters);
+
+        assertThat(
+            remoteConnectionDefinitionServiceClient.getOAuth2AuthorizationParameters(
+                "keep", 1, AuthorizationType.OAUTH2_AUTHORIZATION_CODE_PKCE, Map.of()))
+                    .isEqualTo(oAuth2AuthorizationParameters);
+    }
+
+    @Test
+    void testGetOAuth2AuthorizationParametersForAnUnknownAuthorizationFailsWithItsMessage() {
+        when(connectionDefinitionService.getOAuth2AuthorizationParameters(
+            "keep", 1, AuthorizationType.OAUTH2_CLIENT_CREDENTIALS, Map.of()))
+                .thenThrow(new IllegalArgumentException("Authorization oauth2_client_credentials not found"));
+
+        assertThatThrownBy(
+            () -> remoteConnectionDefinitionServiceClient.getOAuth2AuthorizationParameters(
+                "keep", 1, AuthorizationType.OAUTH2_CLIENT_CREDENTIALS, Map.of()))
+                    .hasMessageContaining("INVALID_ARGUMENT")
+                    .hasMessageContaining("Authorization oauth2_client_credentials not found");
+    }
+
+    @Test
+    void testGetUnifiedApiComponentDefinitionsAreMergedAcrossWorkers() {
+        ComponentDefinition componentDefinition = unifiedApiComponentDefinition("keep", 1);
+
+        when(unifiedApiDefinitionService.getUnifiedApiComponentDefinitions(UnifiedApiCategory.CRM))
+            .thenReturn(List.of(componentDefinition));
+
+        assertThat(remoteUnifiedApiDefinitionServiceClient.getUnifiedApiComponentDefinitions(UnifiedApiCategory.CRM))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(componentDefinition);
+    }
+
+    @Test
+    void testGetUnifiedApiComponentDefinitionsWithoutCategory() {
+        when(unifiedApiDefinitionService.getUnifiedApiComponentDefinitions(null))
+            .thenReturn(List.of(unifiedApiComponentDefinition("keep", 2), unifiedApiComponentDefinition("drop", 1)));
+
+        assertThat(remoteUnifiedApiDefinitionServiceClient.getUnifiedApiComponentDefinitions(null))
+            .extracting(ComponentDefinition::getName, ComponentDefinition::getUnifiedApiCategory)
+            .containsExactly(
+                org.assertj.core.groups.Tuple.tuple("keep", UnifiedApiCategory.CRM),
+                org.assertj.core.groups.Tuple.tuple("drop", UnifiedApiCategory.CRM));
+    }
+
+    @Test
+    void testGetUnifiedApiComponentDefinitionsSkipsAnUnreachableWorker() {
+        ManagedChannel unreachableManagedChannel = InProcessChannelBuilder.forName("unreachable-worker")
+            .directExecutor()
+            .build();
+
+        GrpcChannels grpcChannels = new GrpcChannels() {
+
+            @Override
+            public Channel getChannel(String serviceId) {
+                return managedChannel;
+            }
+
+            @Override
+            public Channel getChannel(ServiceInstance serviceInstance) {
+                return "worker-app:2".equals(serviceInstance.getInstanceId()) ? unreachableManagedChannel
+                    : managedChannel;
+            }
+        };
+
+        RemoteUnifiedApiDefinitionServiceClient oneWorkerDownRemoteUnifiedApiDefinitionServiceClient =
+            new RemoteUnifiedApiDefinitionServiceClient(grpcChannels, discoveryClient, jsonMapper);
+
+        when(unifiedApiDefinitionService.getUnifiedApiComponentDefinitions(UnifiedApiCategory.CRM))
+            .thenReturn(List.of(unifiedApiComponentDefinition("keep", 1)));
+
+        try {
+            assertThat(
+                oneWorkerDownRemoteUnifiedApiDefinitionServiceClient.getUnifiedApiComponentDefinitions(
+                    UnifiedApiCategory.CRM))
+                        .extracting(ComponentDefinition::getName)
+                        .containsExactly("keep");
+        } finally {
+            unreachableManagedChannel.shutdownNow();
+        }
+    }
+
+    private static ClusterElementDefinition clusterElementDefinition() {
+        return new ClusterElementDefinition(
+            clusterElement("search")
+                .title("Search")
+                .description("Searches records")
+                .type(TOOLS)
+                .properties(
+                    string("query")
+                        .label("Query")
+                        .required(true)),
+            "keep", 1, "icon");
+    }
+
     private static ComponentDefinition componentDefinition(String name, int version) {
         return new ComponentDefinition(
             component(name)
@@ -417,6 +694,14 @@ class ComponentDefinitionRemoteServiceGrpcWireTest {
                         .title("New")
                         .description("New record")
                         .type(TriggerType.POLLING)));
+    }
+
+    private static ComponentDefinition unifiedApiComponentDefinition(String name, int version) {
+        return new ComponentDefinition(
+            component(name)
+                .title(name)
+                .version(version)
+                .unifiedApi(unifiedApi(UnifiedApiCategory.CRM)));
     }
 
     private static class DropForAutomationComponentDefinitionFilter implements ComponentDefinitionFilter {

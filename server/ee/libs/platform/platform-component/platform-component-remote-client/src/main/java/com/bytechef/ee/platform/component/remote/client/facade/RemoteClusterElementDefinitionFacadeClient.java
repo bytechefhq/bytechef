@@ -7,16 +7,31 @@
 
 package com.bytechef.ee.platform.component.remote.client.facade;
 
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.platform.component.remote.client.WorkerInstances;
+import com.bytechef.ee.platform.component.remote.grpc.ComponentProtoMapper;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionFacadeRemoteServiceGrpc;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionFacadeRemoteServiceGrpc.ClusterElementDefinitionFacadeRemoteServiceBlockingStub;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteDynamicPropertiesRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteOptionsRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteOutputRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteToolRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ValueResponse;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
+import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @version ee
@@ -26,12 +41,34 @@ import org.springframework.stereotype.Component;
 @Component
 public class RemoteClusterElementDefinitionFacadeClient implements ClusterElementDefinitionFacade {
 
+    private final ComponentProtoMapper componentProtoMapper;
+    private final Duration executionDeadline;
+    private final GrpcChannels grpcChannels;
+    private final WorkerInstances workerInstances;
+
+    public RemoteClusterElementDefinitionFacadeClient(
+        ApplicationProperties applicationProperties, GrpcChannels grpcChannels, DiscoveryClient discoveryClient,
+        ObjectMapper objectMapper) {
+
+        ApplicationProperties.Remote remote = applicationProperties.getRemote();
+        ApplicationProperties.Remote.Grpc grpc = remote.getGrpc();
+
+        this.componentProtoMapper = new ComponentProtoMapper(objectMapper);
+        this.executionDeadline = grpc.getExecutionDeadline();
+        this.grpcChannels = grpcChannels;
+        this.workerInstances = new WorkerInstances(discoveryClient);
+    }
+
     @Override
     public List<Property> executeDynamicProperties(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
         Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, @Nullable Long connectionId) {
 
-        throw new UnsupportedOperationException();
+        ClusterElementExecuteDynamicPropertiesRequest.Builder builder = getExecuteDynamicPropertiesRequestBuilder(
+            componentName, componentVersion, clusterElementName, propertyName, inputParameters, lookupDependsOnPaths,
+            connectionId);
+
+        return componentProtoMapper.toProperties(getStub(componentName).executeDynamicProperties(builder.build()));
     }
 
     @Override
@@ -41,17 +78,62 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
         @Nullable Long connectionId, Map<String, Long> clusterElementConnectionIds,
         Map<String, Map<String, ?>> clusterElementInputParameters) {
 
-        throw new UnsupportedOperationException();
+        ClusterElementExecuteDynamicPropertiesRequest.Builder builder = getExecuteDynamicPropertiesRequestBuilder(
+            componentName, componentVersion, clusterElementName, propertyName, inputParameters, lookupDependsOnPaths,
+            connectionId)
+                .setClusterElements(true);
+
+        if (extensions != null) {
+            builder.setExtensions(componentProtoMapper.toBytes(extensions));
+        }
+
+        if (clusterElementConnectionIds != null) {
+            builder.putAllClusterElementConnectionIds(clusterElementConnectionIds);
+        }
+
+        if (clusterElementInputParameters != null) {
+            builder.setClusterElementInputParameters(componentProtoMapper.toBytes(clusterElementInputParameters));
+        }
+
+        return componentProtoMapper.toProperties(getStub(componentName).executeDynamicProperties(builder.build()));
     }
 
     @Override
     public List<Option> executeOptions(
-        String componentName, int componentVersion, String actionName, String propertyName,
+        String componentName, int componentVersion, String clusterElementName, String propertyName,
         Map<String, ?> inputParameters, Map<String, ?> extensions, List<String> lookupDependsOnPaths,
         String searchText, @Nullable Long connectionId, Map<String, Long> clusterElementConnectionIds,
         Map<String, Map<String, ?>> clusterElementInputParameters, @Nullable String workflowId) {
 
-        throw new UnsupportedOperationException();
+        ClusterElementExecuteOptionsRequest.Builder builder = ClusterElementExecuteOptionsRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setClusterElementName(clusterElementName)
+            .setPropertyName(propertyName)
+            .setInputParameters(componentProtoMapper.toBytes(inputParameters))
+            .addAllLookupDependsOnPaths(lookupDependsOnPaths == null ? List.of() : lookupDependsOnPaths);
+
+        if (extensions != null) {
+            builder.setExtensions(componentProtoMapper.toBytes(extensions));
+        }
+
+        if (searchText != null) {
+            builder.setSearchText(searchText);
+        }
+
+        if (connectionId != null) {
+            builder.setConnectionId(connectionId);
+        }
+
+        if (clusterElementConnectionIds != null) {
+            builder.putAllClusterElementConnectionIds(clusterElementConnectionIds);
+        }
+
+        if (clusterElementInputParameters != null) {
+            builder.setClusterElementInputParameters(componentProtoMapper.toBytes(clusterElementInputParameters));
+        }
+
+        return componentProtoMapper.toOptions(getStub(componentName).executeOptions(builder.build()));
     }
 
     @Override
@@ -59,7 +141,17 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         @Nullable Long connectionId) {
 
-        return null;
+        ClusterElementExecuteOutputRequest.Builder builder = ClusterElementExecuteOutputRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setClusterElementName(clusterElementName)
+            .setInputParameters(componentProtoMapper.toBytes(inputParameters));
+
+        if (connectionId != null) {
+            builder.setConnectionId(connectionId);
+        }
+
+        return componentProtoMapper.toOutputResponse(getStub(componentName).executeOutput(builder.build()));
     }
 
     @Override
@@ -67,7 +159,9 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
         String componentName, String clusterElementName, Map<String, ?> inputParameters, @Nullable Long connectionId,
         long environmentId, PlatformType type) {
 
-        throw new UnsupportedOperationException();
+        return executeTool(
+            getExecuteToolRequestBuilder(
+                componentName, clusterElementName, inputParameters, connectionId, environmentId, type));
     }
 
     @Override
@@ -75,7 +169,22 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         @Nullable Long connectionId, long environmentId, PlatformType type) {
 
-        throw new UnsupportedOperationException();
+        return executeTool(
+            componentName, componentVersion, clusterElementName, inputParameters, connectionId, environmentId, type,
+            false);
+    }
+
+    @Override
+    public Object executeTool(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable Long connectionId, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment) {
+
+        return executeTool(
+            getExecuteToolRequestBuilder(
+                componentName, clusterElementName, inputParameters, connectionId, environmentId, type)
+                .setComponentVersion(componentVersion)
+                .setEditorEnvironment(editorEnvironment));
     }
 
     @Override
@@ -92,5 +201,67 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
         @Nullable Long connectionId, String toolName, Map<String, Object> arguments) {
 
         throw new UnsupportedOperationException();
+    }
+
+    private Object executeTool(ClusterElementExecuteToolRequest.Builder builder) {
+        ValueResponse valueResponse = getStub(builder.getComponentName()).executeTool(builder.build());
+
+        return componentProtoMapper.toObject(valueResponse.getValue());
+    }
+
+    private ClusterElementExecuteDynamicPropertiesRequest.Builder getExecuteDynamicPropertiesRequestBuilder(
+        String componentName, int componentVersion, String clusterElementName, String propertyName,
+        Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, @Nullable Long connectionId) {
+
+        ClusterElementExecuteDynamicPropertiesRequest.Builder builder =
+            ClusterElementExecuteDynamicPropertiesRequest.newBuilder()
+                .setComponentName(componentName)
+                .setComponentVersion(componentVersion)
+                .setClusterElementName(clusterElementName)
+                .setPropertyName(propertyName)
+                .setInputParameters(componentProtoMapper.toBytes(inputParameters))
+                .addAllLookupDependsOnPaths(lookupDependsOnPaths == null ? List.of() : lookupDependsOnPaths);
+
+        if (connectionId != null) {
+            builder.setConnectionId(connectionId);
+        }
+
+        return builder;
+    }
+
+    private ClusterElementExecuteToolRequest.Builder getExecuteToolRequestBuilder(
+        String componentName, String clusterElementName, Map<String, ?> inputParameters, @Nullable Long connectionId,
+        @Nullable Long environmentId, @Nullable PlatformType type) {
+
+        ClusterElementExecuteToolRequest.Builder builder = ClusterElementExecuteToolRequest.newBuilder()
+            .setComponentName(componentName)
+            .setClusterElementName(clusterElementName)
+            .setInputParameters(componentProtoMapper.toBytes(inputParameters));
+
+        if (connectionId != null) {
+            builder.setConnectionId(connectionId);
+        }
+
+        if (environmentId != null) {
+            builder.setEnvironmentId(environmentId);
+        }
+
+        if (type != null) {
+            builder.setPlatformType(type.name());
+        }
+
+        return builder;
+    }
+
+    private ClusterElementDefinitionFacadeRemoteServiceBlockingStub getStub(String componentName) {
+        ClusterElementDefinitionFacadeRemoteServiceBlockingStub stub =
+            ClusterElementDefinitionFacadeRemoteServiceGrpc.newBlockingStub(
+                grpcChannels.getChannel(workerInstances.getInstance(componentName)));
+
+        if (executionDeadline == null) {
+            return stub;
+        }
+
+        return stub.withDeadlineAfter(executionDeadline.toMillis(), TimeUnit.MILLISECONDS);
     }
 }

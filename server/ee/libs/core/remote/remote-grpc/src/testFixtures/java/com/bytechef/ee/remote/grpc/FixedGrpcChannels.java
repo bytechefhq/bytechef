@@ -11,7 +11,10 @@ import io.grpc.Channel;
 import org.springframework.cloud.client.ServiceInstance;
 
 /**
+ * Hands out one channel for every service and instance, for wire tests against an in-process server.
+ *
  * @version ee
+ *
  * @author Ivica Cardic
  */
 public class FixedGrpcChannels implements GrpcChannels {

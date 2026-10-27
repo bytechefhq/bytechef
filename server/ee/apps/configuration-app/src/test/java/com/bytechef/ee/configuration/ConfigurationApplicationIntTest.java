@@ -148,9 +148,13 @@ public class ConfigurationApplicationIntTest {
             .toList();
 
         assertThat(serviceNames).contains(
+            "bytechef.automation.configuration.remote.v1.ChildJobPrincipalFactoryRemoteService",
+            "bytechef.automation.configuration.remote.v1.ProjectFacadeRemoteService",
             "bytechef.automation.configuration.remote.v1.ProjectRemoteService",
             "bytechef.automation.configuration.remote.v1.ProjectDeploymentRemoteService",
             "bytechef.automation.configuration.remote.v1.ProjectDeploymentWorkflowRemoteService",
+            "bytechef.automation.configuration.remote.v1.ProjectWorkflowRemoteService",
+            "bytechef.automation.configuration.remote.v1.SubflowResolverRemoteService",
             "bytechef.embedded.configuration.remote.v1.AppEventRemoteService",
             "bytechef.embedded.configuration.remote.v1.AutomationWorkflowProjectFacadeRemoteService",
             "bytechef.embedded.configuration.remote.v1.ConnectedUserProjectDeploymentResolverRemoteService",
@@ -160,9 +164,12 @@ public class ConfigurationApplicationIntTest {
             "bytechef.embedded.configuration.remote.v1.IntegrationInstanceRemoteService",
             "bytechef.embedded.configuration.remote.v1.IntegrationInstanceWorkflowRemoteService",
             "bytechef.embedded.configuration.remote.v1.IntegrationRemoteService",
+            "bytechef.embedded.configuration.remote.v1.IntegrationWorkflowFacadeRemoteService",
+            "bytechef.embedded.configuration.remote.v1.IntegrationWorkflowRemoteService",
             "bytechef.platform.configuration.remote.v1.ComponentConnectionFacadeRemoteService",
             "bytechef.platform.configuration.remote.v1.WorkflowRemoteService",
-            "bytechef.platform.configuration.remote.v1.WorkflowTestConfigurationRemoteService");
+            "bytechef.platform.configuration.remote.v1.WorkflowTestConfigurationRemoteService",
+            "bytechef.platform.notification.remote.v1.NotificationRemoteService");
         assertThat(serviceNames).doesNotContain(
             "bytechef.atlas.execution.remote.v1.JobRemoteService",
             "bytechef.platform.workflow.execution.remote.v1.TriggerExecutionRemoteService");

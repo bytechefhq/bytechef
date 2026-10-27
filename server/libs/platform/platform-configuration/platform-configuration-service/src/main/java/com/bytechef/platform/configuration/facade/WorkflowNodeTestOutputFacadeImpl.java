@@ -36,6 +36,7 @@ import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.script.ScriptCodeEditorInputProvider;
 import com.bytechef.platform.component.service.ActionDefinitionService;
@@ -92,6 +93,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
     private final ActionDefinitionFacade actionDefinitionFacade;
     private final ActionDefinitionService actionDefinitionService;
+    private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final List<ScriptCodeEditorInputProvider> scriptCodeEditorInputProviders;
     private final ConnectionService connectionService;
@@ -110,7 +112,8 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
     @SuppressFBWarnings("EI")
     public WorkflowNodeTestOutputFacadeImpl(
         ActionDefinitionFacade actionDefinitionFacade, ActionDefinitionService actionDefinitionService,
-        ApplicationProperties applicationProperties, ClusterElementDefinitionService clusterElementDefinitionService,
+        ApplicationProperties applicationProperties, ClusterElementDefinitionFacade clusterElementDefinitionFacade,
+        ClusterElementDefinitionService clusterElementDefinitionService,
         List<ScriptCodeEditorInputProvider> scriptCodeEditorInputProviders, ConnectionService connectionService,
         EditorTempFileStorage editorTempFileStorage, Evaluator evaluator,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
@@ -121,6 +124,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
         this.actionDefinitionFacade = actionDefinitionFacade;
         this.actionDefinitionService = actionDefinitionService;
+        this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.scriptCodeEditorInputProviders = scriptCodeEditorInputProviders;
         this.connectionService = connectionService;
@@ -176,8 +180,8 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             (
                 curWorkflowId, workflowNodeType, curInputParameters, curConnectionIds, curExtensions,
                 curEnvironmentId) -> executeClusterElement(
-                    curWorkflowId, workflowNodeName, workflowNodeType, clusterElementWorkflowNodeName,
-                    curInputParameters, curConnectionIds, curExtensions, curEnvironmentId));
+                    workflowNodeType, clusterElementWorkflowNodeName, curInputParameters, curConnectionIds,
+                    curExtensions, curEnvironmentId));
     }
 
     @Override
@@ -206,8 +210,8 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             (
                 curWorkflowId, workflowNodeType, curInputParameters, curConnectionIds, curExtensions,
                 curEnvironmentId) -> executeClusterElement(
-                    curWorkflowId, workflowNodeName, workflowNodeType, clusterElementWorkflowNodeName,
-                    curInputParameters, curConnectionIds, curExtensions, curEnvironmentId));
+                    workflowNodeType, clusterElementWorkflowNodeName, curInputParameters, curConnectionIds,
+                    curExtensions, curEnvironmentId));
     }
 
     @Override
@@ -460,9 +464,8 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
     }
 
     private Object executeClusterElement(
-        String workflowId, String workflowNodeName, WorkflowNodeType workflowNodeType,
-        String clusterElementWorkflowNodeName, Map<String, ?> inputParameters, Map<String, Long> connectionIds,
-        Map<String, ?> extensions, long environmentId) {
+        WorkflowNodeType workflowNodeType, String clusterElementWorkflowNodeName, Map<String, ?> inputParameters,
+        Map<String, Long> connectionIds, Map<String, ?> extensions, long environmentId) {
 
         if (Objects.equals(workflowNodeType.name(), ScriptComponentDefinition.SCRIPT)) {
             return actionDefinitionFacade.executePerform(
@@ -470,13 +473,10 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
                 null, null, null, inputParameters, connectionIds, extensions, environmentId, null, true,
                 null, null, null);
         } else {
-            ComponentConnection componentConnection = getClusterElementComponentConnection(
-                workflowId, workflowNodeName, clusterElementWorkflowNodeName, environmentId);
-
-            return clusterElementDefinitionService.executeTool(
+            return clusterElementDefinitionFacade.executeTool(
                 workflowNodeType.name(), workflowNodeType.version(),
-                Objects.requireNonNull(workflowNodeType.operation()), inputParameters, componentConnection,
-                environmentId, null, true);
+                Objects.requireNonNull(workflowNodeType.operation()), inputParameters,
+                connectionIds.get(clusterElementWorkflowNodeName), environmentId, null, true);
         }
     }
 

@@ -23,6 +23,7 @@ import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerExecuteOutput
 import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerExecuteTriggerRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerExecuteWebhookDisableRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerExecuteWebhookEnableRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerExecuteWebhookResponseRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerExecuteWebhookValidateRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.domain.Option;
@@ -84,20 +85,29 @@ public class RemoteTriggerDefinitionFacadeClient implements TriggerDefinitionFac
             builder.setConnectionId(connectionId);
         }
 
+        if (workflowId != null) {
+            builder.setWorkflowId(workflowId);
+        }
+
         return componentProtoMapper.toProperties(getStub(componentName).executeDynamicProperties(builder.build()));
     }
 
     @Override
     public WebhookEnableOutput executeDynamicWebhookRefresh(
         String componentName, int componentVersion, String triggerName, Map<String, ?> outputParameters,
-        Long connectionId) {
+        Long connectionId, String workflowExecutionId, long environmentId) {
 
         TriggerExecuteDynamicWebhookRefreshRequest.Builder builder =
             TriggerExecuteDynamicWebhookRefreshRequest.newBuilder()
                 .setComponentName(componentName)
                 .setComponentVersion(componentVersion)
                 .setTriggerName(triggerName)
-                .setOutputParameters(componentProtoMapper.toBytes(outputParameters));
+                .setOutputParameters(componentProtoMapper.toBytes(outputParameters))
+                .setEnvironmentId(environmentId);
+
+        if (workflowExecutionId != null) {
+            builder.setWorkflowExecutionId(workflowExecutionId);
+        }
 
         if (connectionId != null) {
             builder.setConnectionId(connectionId);
@@ -110,21 +120,23 @@ public class RemoteTriggerDefinitionFacadeClient implements TriggerDefinitionFac
     @Override
     public void executeListenerDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Long connectionId) {
+        String workflowExecutionId, Long connectionId, long environmentId) {
 
         getStub(componentName).executeListenerDisable(
             getListenerRequest(
-                componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, connectionId));
+                componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, connectionId,
+                environmentId));
     }
 
     @Override
     public void executeListenerEnable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Long connectionId) {
+        String workflowExecutionId, Long connectionId, long environmentId) {
 
         getStub(componentName).executeListenerEnable(
             getListenerRequest(
-                componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, connectionId));
+                componentName, componentVersion, triggerName, inputParameters, workflowExecutionId, connectionId,
+                environmentId));
     }
 
     @Override
@@ -149,6 +161,10 @@ public class RemoteTriggerDefinitionFacadeClient implements TriggerDefinitionFac
             builder.setConnectionId(connectionId);
         }
 
+        if (workflowId != null) {
+            builder.setWorkflowId(workflowId);
+        }
+
         return componentProtoMapper.toOptions(getStub(componentName).executeOptions(builder.build()));
     }
 
@@ -165,6 +181,10 @@ public class RemoteTriggerDefinitionFacadeClient implements TriggerDefinitionFac
 
         if (connectionId != null) {
             builder.setConnectionId(connectionId);
+        }
+
+        if (workflowId != null) {
+            builder.setWorkflowId(workflowId);
         }
 
         return componentProtoMapper.toOutputResponse(getStub(componentName).executeOutput(builder.build()));
@@ -221,14 +241,15 @@ public class RemoteTriggerDefinitionFacadeClient implements TriggerDefinitionFac
     @Override
     public void executeWebhookDisable(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Map<String, ?> outputParameters, Long connectionId) {
+        String workflowExecutionId, Map<String, ?> outputParameters, Long connectionId, long environmentId) {
 
         TriggerExecuteWebhookDisableRequest.Builder builder = TriggerExecuteWebhookDisableRequest.newBuilder()
             .setComponentName(componentName)
             .setComponentVersion(componentVersion)
             .setTriggerName(triggerName)
             .setInputParameters(componentProtoMapper.toBytes(inputParameters))
-            .setOutputParameters(componentProtoMapper.toBytes(outputParameters));
+            .setOutputParameters(componentProtoMapper.toBytes(outputParameters))
+            .setEnvironmentId(environmentId);
 
         if (workflowExecutionId != null) {
             builder.setWorkflowExecutionId(workflowExecutionId);
@@ -272,13 +293,66 @@ public class RemoteTriggerDefinitionFacadeClient implements TriggerDefinitionFac
     public @Nullable WebhookResponse executeWebhookResponse(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters) {
 
-        throw new UnsupportedOperationException();
+        return componentProtoMapper.toWebhookResponse(
+            getStub(componentName).executeWebhookResponse(
+                TriggerExecuteWebhookResponseRequest.newBuilder()
+                    .setComponentName(componentName)
+                    .setComponentVersion(componentVersion)
+                    .setTriggerName(triggerName)
+                    .setInputParameters(componentProtoMapper.toBytes(inputParameters))
+                    .build()));
     }
 
     @Override
     public WebhookValidateResponse executeWebhookValidate(
         String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        WebhookRequest webhookRequest, Long connectionId) {
+        WebhookRequest webhookRequest, Long connectionId, @Nullable Long environmentId, @Nullable PlatformType type) {
+
+        return componentProtoMapper.toWebhookValidateResponse(
+            getStub(componentName).executeWebhookValidate(
+                getWebhookValidateRequest(
+                    componentName, componentVersion, triggerName, inputParameters, webhookRequest, connectionId,
+                    environmentId, type)));
+    }
+
+    @Override
+    public WebhookValidateResponse executeWebhookValidateOnEnable(
+        String componentName, int componentVersion, String triggerName,
+        Map<String, ?> inputParameters, WebhookRequest webhookRequest, Long connectionId,
+        @Nullable Long environmentId, @Nullable PlatformType type) {
+
+        return componentProtoMapper.toWebhookValidateResponse(
+            getStub(componentName).executeWebhookValidateOnEnable(
+                getWebhookValidateRequest(
+                    componentName, componentVersion, triggerName, inputParameters, webhookRequest, connectionId,
+                    environmentId, type)));
+    }
+
+    private TriggerExecuteListenerRequest getListenerRequest(
+        String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
+        String workflowExecutionId, Long connectionId, long environmentId) {
+
+        TriggerExecuteListenerRequest.Builder builder = TriggerExecuteListenerRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setTriggerName(triggerName)
+            .setInputParameters(componentProtoMapper.toBytes(inputParameters))
+            .setEnvironmentId(environmentId);
+
+        if (workflowExecutionId != null) {
+            builder.setWorkflowExecutionId(workflowExecutionId);
+        }
+
+        if (connectionId != null) {
+            builder.setConnectionId(connectionId);
+        }
+
+        return builder.build();
+    }
+
+    private TriggerExecuteWebhookValidateRequest getWebhookValidateRequest(
+        String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
+        WebhookRequest webhookRequest, Long connectionId, @Nullable Long environmentId, @Nullable PlatformType type) {
 
         TriggerExecuteWebhookValidateRequest.Builder builder = TriggerExecuteWebhookValidateRequest.newBuilder()
             .setComponentName(componentName)
@@ -294,41 +368,12 @@ public class RemoteTriggerDefinitionFacadeClient implements TriggerDefinitionFac
             builder.setConnectionId(connectionId);
         }
 
-        return componentProtoMapper.toWebhookValidateResponse(
-            getStub(componentName).executeWebhookValidate(builder.build()));
-    }
-
-    @Override
-    public WebhookValidateResponse executeWebhookValidateOnEnable(
-        String componentName, int componentVersion, String triggerName,
-        Map<String, ?> inputParameters, WebhookRequest webhookRequest, Long connectionId,
-        @Nullable Long environmentId, @Nullable PlatformType type) {
-
-        return defaultRestClient.post(
-            uriBuilder -> toUri(
-                uriBuilder, componentName, TRIGGER_DEFINITION_FACADE + "/execute-webhook-validate-on-enable"),
-            new WebhookValidateRequest(
-                componentName, componentVersion, triggerName, inputParameters, webhookRequest, connectionId,
-                environmentId, type),
-            WebhookValidateResponse.class);
-    }
-
-    private TriggerExecuteListenerRequest getListenerRequest(
-        String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters,
-        String workflowExecutionId, Long connectionId) {
-
-        TriggerExecuteListenerRequest.Builder builder = TriggerExecuteListenerRequest.newBuilder()
-            .setComponentName(componentName)
-            .setComponentVersion(componentVersion)
-            .setTriggerName(triggerName)
-            .setInputParameters(componentProtoMapper.toBytes(inputParameters));
-
-        if (workflowExecutionId != null) {
-            builder.setWorkflowExecutionId(workflowExecutionId);
+        if (environmentId != null) {
+            builder.setEnvironmentId(environmentId);
         }
 
-        if (connectionId != null) {
-            builder.setConnectionId(connectionId);
+        if (type != null) {
+            builder.setPlatformType(type.name());
         }
 
         return builder.build();

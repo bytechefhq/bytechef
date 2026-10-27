@@ -22,6 +22,7 @@ service ConnectionLifecycleFacadeRemoteService {
 service JobResumeFacadeRemoteService {
   rpc ResumeExpiredJob(ResumeJobRequest) returns (ResumeJobResponse);
   rpc ResumeJob(ResumeJobRequest) returns (ResumeJobResponse);
+  rpc ResumeJobStreaming(stream ResumeJobStreamingRequest) returns (stream ResumeJobStreamingResponse);
 }
 
 service PrincipalJobFacadeRemoteService {
@@ -31,13 +32,23 @@ service PrincipalJobFacadeRemoteService {
 }
 
 service PrincipalJobRemoteService {
+  rpc DeletePrincipalJobs(JobTypeRequest) returns (google.protobuf.Empty);
   rpc FetchJobPrincipalId(JobTypeRequest) returns (OptionalIdResponse);
   rpc FetchLastJobId(PrincipalTypeRequest) returns (OptionalIdResponse);
   rpc FetchLastWorkflowJobId(PrincipalTypeRequest) returns (OptionalIdResponse);
+  rpc GetJobIds(PrincipalTypeRequest) returns (JobIdsResponse);
+  rpc GetJobIdsPage(GetJobIdsPageRequest) returns (JobIdsPage);
+}
+
+service TaskStateRemoteService {
+  rpc Delete(JobResumeIdRequest) returns (google.protobuf.Empty);
+  rpc FetchValue(JobResumeIdRequest) returns (TaskStateValue);
+  rpc Save(SaveTaskStateRequest) returns (google.protobuf.Empty);
 }
 
 service TriggerExecutionRemoteService {
   rpc Create(RemoteTriggerExecution) returns (RemoteTriggerExecution);
+  rpc DeleteJobTriggerExecution(bytechef.atlas.execution.remote.v1.IdRequest) returns (google.protobuf.Empty);
   rpc GetTriggerExecution(bytechef.atlas.execution.remote.v1.IdRequest) returns (RemoteTriggerExecution);
   rpc Update(RemoteTriggerExecution) returns (RemoteTriggerExecution);
 }
@@ -79,6 +90,20 @@ message ResumeJobResponse {
   string outcome = 1;
 }
 
+message ResumeJobStreamingRequest {
+  oneof message {
+    ResumeJobRequest resume_job = 1;
+    google.protobuf.Empty job_id_accepted = 2;
+  }
+}
+
+message ResumeJobStreamingResponse {
+  oneof message {
+    int64 job_id = 1;
+    string outcome = 2;
+  }
+}
+
 message CreateChildJobRequest {
   int64 parent_job_id = 1;
   bytechef.atlas.execution.remote.v1.RemoteJobParameters job_parameters = 2;
@@ -102,12 +127,49 @@ message PrincipalTypeRequest {
   repeated string workflow_ids = 3;
 }
 
+message JobIdsResponse {
+  repeated int64 job_ids = 1;
+}
+
+message GetJobIdsPageRequest {
+  optional string status = 1;
+  optional google.protobuf.Timestamp start_date = 2;
+  optional google.protobuf.Timestamp end_date = 3;
+  repeated int64 principal_ids = 4;
+  string platform_type = 5;
+  repeated string workflow_ids = 6;
+  bool only_root_jobs = 7;
+  int32 page_number = 8;
+}
+
+message JobIdsPage {
+  repeated int64 job_ids = 1;
+  bool paged = 2;
+  int32 page_number = 3;
+  int32 page_size = 4;
+  int64 total_elements = 5;
+}
+
 message OptionalIdResponse {
   optional int64 id = 1;
 }
 
 message WorkflowExecutionIdRequest {
   string workflow_execution_id = 1;
+}
+
+message JobResumeIdRequest {
+  string job_resume_id = 1;
+}
+
+message TaskStateValue {
+  optional bytes value = 1;
+  optional string classname = 2;
+}
+
+message SaveTaskStateRequest {
+  string job_resume_id = 1;
+  TaskStateValue value = 2;
 }
 
 message TriggerStateValue {
