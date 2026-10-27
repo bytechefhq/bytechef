@@ -22,19 +22,22 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.workflow.execution.remote.client.facade.RemoteConnectionLifecycleFacadeClient;
 import com.bytechef.ee.platform.workflow.execution.remote.client.facade.RemoteJobResumeFacadeClient;
 import com.bytechef.ee.platform.workflow.execution.remote.client.facade.RemotePrincipalJobFacadeClient;
 import com.bytechef.ee.platform.workflow.execution.remote.client.facade.RemoteTriggerLifecycleFacadeClient;
 import com.bytechef.ee.platform.workflow.execution.remote.client.service.RemotePrincipalJobServiceClient;
+import com.bytechef.ee.platform.workflow.execution.remote.client.facade.RemoteTaskStateFacadeClient;
 import com.bytechef.ee.platform.workflow.execution.remote.client.service.RemoteTriggerExecutionServiceClient;
-import com.bytechef.ee.platform.workflow.execution.remote.client.service.RemoteTriggerStateServiceClient;
+import com.bytechef.ee.platform.workflow.execution.remote.client.facade.RemoteTriggerStateFacadeClient;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.ConnectionLifecycleFacadeRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.JobResumeFacadeRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.PlatformWorkflowExecutionProtoMapper;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.PrincipalJobFacadeRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.PrincipalJobRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.TaskStateRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.TriggerExecutionRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.TriggerLifecycleFacadeRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.TriggerStateRemoteServiceGrpcServer;
@@ -44,6 +47,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -51,8 +55,9 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResume
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
+import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
-import com.bytechef.platform.workflow.execution.service.TriggerStateService;
+import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.grpc.BindableService;
 import io.grpc.ManagedChannel;
@@ -62,15 +67,25 @@ import io.grpc.ServerInterceptors;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongConsumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.grpc.server.exception.GrpcExceptionHandlerInterceptor;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -87,9 +102,11 @@ class PlatformWorkflowExecutionRemoteServiceGrpcWireTest {
     private final JobResumeFacade jobResumeFacade = mock(JobResumeFacade.class);
     private final PrincipalJobFacade principalJobFacade = mock(PrincipalJobFacade.class);
     private final PrincipalJobService principalJobService = mock(PrincipalJobService.class);
+    private final ExecutorService resumeExecutorService = Executors.newVirtualThreadPerTaskExecutor();
+    private final TaskStateFacade taskStateFacade = mock(TaskStateFacade.class);
     private final TriggerExecutionService triggerExecutionService = mock(TriggerExecutionService.class);
     private final TriggerLifecycleFacade triggerLifecycleFacade = mock(TriggerLifecycleFacade.class);
-    private final TriggerStateService triggerStateService = mock(TriggerStateService.class);
+    private final TriggerStateFacade triggerStateFacade = mock(TriggerStateFacade.class);
 
     private ApplicationProperties applicationProperties;
     private FixedGrpcChannels fixedGrpcChannels;
@@ -110,14 +127,16 @@ class PlatformWorkflowExecutionRemoteServiceGrpcWireTest {
         for (BindableService bindableService : List.<BindableService>of(
             new ConnectionLifecycleFacadeRemoteServiceGrpcServer(
                 connectionLifecycleFacade, platformWorkflowExecutionProtoMapper),
-            new JobResumeFacadeRemoteServiceGrpcServer(jobResumeFacade, platformWorkflowExecutionProtoMapper),
+            new JobResumeFacadeRemoteServiceGrpcServer(
+                jobResumeFacade, platformWorkflowExecutionProtoMapper, resumeExecutorService),
             new PrincipalJobFacadeRemoteServiceGrpcServer(principalJobFacade, platformWorkflowExecutionProtoMapper),
-            new PrincipalJobRemoteServiceGrpcServer(principalJobService),
+            new PrincipalJobRemoteServiceGrpcServer(principalJobService, platformWorkflowExecutionProtoMapper),
+            new TaskStateRemoteServiceGrpcServer(taskStateFacade, platformWorkflowExecutionProtoMapper),
             new TriggerExecutionRemoteServiceGrpcServer(
                 triggerExecutionService, platformWorkflowExecutionProtoMapper),
             new TriggerLifecycleFacadeRemoteServiceGrpcServer(
                 triggerLifecycleFacade, platformWorkflowExecutionProtoMapper),
-            new TriggerStateRemoteServiceGrpcServer(triggerStateService, platformWorkflowExecutionProtoMapper))) {
+            new TriggerStateRemoteServiceGrpcServer(triggerStateFacade, platformWorkflowExecutionProtoMapper))) {
 
             inProcessServerBuilder.addService(ServerInterceptors.intercept(bindableService, serverInterceptor));
         }
@@ -142,6 +161,7 @@ class PlatformWorkflowExecutionRemoteServiceGrpcWireTest {
     void afterEach() {
         managedChannel.shutdownNow();
         server.shutdownNow();
+        resumeExecutorService.shutdownNow();
     }
 
     @Test
@@ -204,6 +224,111 @@ class PlatformWorkflowExecutionRemoteServiceGrpcWireTest {
     }
 
     @Test
+    void testResumeJobStreamingRunsTheConsumerBeforeTheJobResumes() {
+        AtomicLong acceptedJobId = new AtomicLong();
+        AtomicLong acceptedJobIdWhenResumed = new AtomicLong();
+
+        when(jobResumeFacade.resumeJobStreaming(eq("abc"), eq(Map.of("answer", "yes")), any(LongConsumer.class)))
+            .thenAnswer(invocation -> {
+                LongConsumer jobIdConsumer = invocation.getArgument(2);
+
+                jobIdConsumer.accept(7L);
+
+                acceptedJobIdWhenResumed.set(acceptedJobId.get());
+
+                return JobResumeOutcome.OK;
+            });
+
+        RemoteJobResumeFacadeClient remoteJobResumeFacadeClient = new RemoteJobResumeFacadeClient(
+            fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(
+            remoteJobResumeFacadeClient.resumeJobStreaming("abc", Map.of("answer", "yes"), acceptedJobId::set))
+                .isEqualTo(JobResumeOutcome.OK);
+        assertThat(acceptedJobId.get()).isEqualTo(7L);
+        assertThat(acceptedJobIdWhenResumed.get()).isEqualTo(7L);
+    }
+
+    @Test
+    void testResumeJobStreamingThatIsNotAllowedSkipsTheConsumer() {
+        AtomicLong acceptedJobId = new AtomicLong();
+
+        when(jobResumeFacade.resumeJobStreaming(eq("abc"), eq(Map.of()), any(LongConsumer.class)))
+            .thenReturn(JobResumeOutcome.STREAMING_NOT_ALLOWED);
+
+        RemoteJobResumeFacadeClient remoteJobResumeFacadeClient = new RemoteJobResumeFacadeClient(
+            fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJobStreaming("abc", Map.of(), acceptedJobId::set))
+            .isEqualTo(JobResumeOutcome.STREAMING_NOT_ALLOWED);
+        assertThat(acceptedJobId.get()).isZero();
+    }
+
+    @Test
+    void testResumeJobStreamingWithAFailingConsumerAbortsTheResume() {
+        CompletableFuture<Throwable> serverConsumerFailure = new CompletableFuture<>();
+
+        when(jobResumeFacade.resumeJobStreaming(eq("abc"), eq(Map.of()), any(LongConsumer.class)))
+            .thenAnswer(invocation -> {
+                LongConsumer jobIdConsumer = invocation.getArgument(2);
+
+                try {
+                    jobIdConsumer.accept(7L);
+                } catch (RuntimeException exception) {
+                    serverConsumerFailure.complete(exception);
+
+                    throw exception;
+                }
+
+                serverConsumerFailure.complete(null);
+
+                return JobResumeOutcome.OK;
+            });
+
+        RemoteJobResumeFacadeClient remoteJobResumeFacadeClient = new RemoteJobResumeFacadeClient(
+            fixedGrpcChannels, JSON_MAPPER);
+
+        assertThatThrownBy(() -> remoteJobResumeFacadeClient.resumeJobStreaming(
+            "abc", Map.of(), jobId -> {
+                throw new IllegalStateException("Registration failed");
+            }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Registration failed");
+        assertThat(serverConsumerFailure)
+            .succeedsWithin(Duration.ofSeconds(5))
+            .isNotNull();
+    }
+
+    @Test
+    void testConcurrentResumeKeepsItsOptimisticLockingFailure() {
+        RemoteJobResumeFacadeClient remoteJobResumeFacadeClient = new RemoteJobResumeFacadeClient(
+            fixedGrpcChannels, JSON_MAPPER);
+
+        when(jobResumeFacade.resumeJob("def", Map.of())).thenThrow(
+            new OptimisticLockingFailureException("Job def was resumed concurrently"));
+        when(jobResumeFacade.resumeJobStreaming(eq("abc"), eq(Map.of()), any(LongConsumer.class))).thenThrow(
+            new OptimisticLockingFailureException("Job abc was resumed concurrently"));
+
+        assertThatThrownBy(() -> remoteJobResumeFacadeClient.resumeJob("def", Map.of()))
+            .isInstanceOf(OptimisticLockingFailureException.class);
+        assertThatThrownBy(() -> remoteJobResumeFacadeClient.resumeJobStreaming("abc", Map.of(), jobId -> {}))
+            .isInstanceOf(OptimisticLockingFailureException.class);
+    }
+
+    @Test
+    void testResumeJobStreamingFailureFailsWithItsMessage() {
+        when(jobResumeFacade.resumeJobStreaming(eq("abc"), eq(Map.of()), any(LongConsumer.class)))
+            .thenThrow(new IllegalArgumentException("Job 7 not found"));
+
+        RemoteJobResumeFacadeClient remoteJobResumeFacadeClient = new RemoteJobResumeFacadeClient(
+            fixedGrpcChannels, JSON_MAPPER);
+
+        assertThatThrownBy(() -> remoteJobResumeFacadeClient.resumeJobStreaming("abc", Map.of(), jobId -> {}))
+            .hasMessageContaining("INVALID_ARGUMENT")
+            .hasMessageContaining("Job 7 not found");
+    }
+
+    @Test
     void testCreateSyncJobReturnsTheJob() {
         Job job = new Job();
 
@@ -239,7 +364,7 @@ class PlatformWorkflowExecutionRemoteServiceGrpcWireTest {
             .thenReturn(Optional.of(8L));
 
         RemotePrincipalJobServiceClient remotePrincipalJobServiceClient = new RemotePrincipalJobServiceClient(
-            fixedGrpcChannels);
+            fixedGrpcChannels, JSON_MAPPER);
 
         assertThat(remotePrincipalJobServiceClient.fetchLastJobId(1051L, PlatformType.AUTOMATION)).contains(7L);
         assertThat(remotePrincipalJobServiceClient.fetchJobPrincipalId(7L, PlatformType.AUTOMATION)).contains(1051L);
@@ -252,15 +377,67 @@ class PlatformWorkflowExecutionRemoteServiceGrpcWireTest {
         when(principalJobService.fetchLastWorkflowJobId(1051L, List.of("a"), PlatformType.AUTOMATION))
             .thenReturn(Optional.empty());
 
-        assertThat(new RemotePrincipalJobServiceClient(fixedGrpcChannels).fetchLastWorkflowJobId(
+        assertThat(new RemotePrincipalJobServiceClient(fixedGrpcChannels, JSON_MAPPER).fetchLastWorkflowJobId(
             1051L, List.of("a"), PlatformType.AUTOMATION)).isEmpty();
+    }
+
+    @Test
+    void testGetJobIdsOfAPrincipal() {
+        when(principalJobService.getJobIds(1051L, PlatformType.AUTOMATION)).thenReturn(List.of(7L, 8L));
+
+        assertThat(new RemotePrincipalJobServiceClient(fixedGrpcChannels, JSON_MAPPER).getJobIds(1051L,
+            PlatformType.AUTOMATION))
+                .containsExactly(7L, 8L);
+    }
+
+    @Test
+    void testGetJobIdsPage() {
+        Instant startDate = Instant.parse("2026-10-26T10:00:00Z");
+        Instant endDate = Instant.parse("2026-10-27T11:30:00.123456789Z");
+
+        when(principalJobService.getJobIds(
+            Job.Status.STARTED, startDate, endDate, List.of(1051L, 1052L), PlatformType.EMBEDDED, List.of("a"), true,
+            1))
+                .thenReturn(new PageImpl<>(List.of(9L, 8L), PageRequest.of(1, 2), 5));
+
+        Page<Long> page = new RemotePrincipalJobServiceClient(fixedGrpcChannels, JSON_MAPPER).getJobIds(
+            Job.Status.STARTED, startDate, endDate, List.of(1051L, 1052L), PlatformType.EMBEDDED, List.of("a"), true,
+            1);
+
+        assertThat(page.getContent()).containsExactly(9L, 8L);
+        assertThat(page.getNumber()).isEqualTo(1);
+        assertThat(page.getSize()).isEqualTo(2);
+        assertThat(page.getTotalElements()).isEqualTo(5);
+        assertThat(page.hasNext()).isTrue();
+    }
+
+    @Test
+    void testGetJobIdsPageWithoutFiltersOrJobs() {
+        when(principalJobService.getJobIds(
+            isNull(), isNull(), isNull(), eq(List.of()), eq(PlatformType.AUTOMATION), eq(List.of()), eq(false),
+            eq(0)))
+                .thenReturn(Page.empty());
+
+        Page<Long> page = new RemotePrincipalJobServiceClient(fixedGrpcChannels, JSON_MAPPER).getJobIds(
+            null, null, null, null, PlatformType.AUTOMATION, null, false, 0);
+
+        assertThat(page.getContent()).isEmpty();
+        assertThat(page.hasNext()).isFalse();
+    }
+
+    @Test
+    void testDeletePrincipalJobs() {
+        new RemotePrincipalJobServiceClient(fixedGrpcChannels, JSON_MAPPER).deletePrincipalJobs(7L,
+            PlatformType.EMBEDDED);
+
+        verify(principalJobService).deletePrincipalJobs(7L, PlatformType.EMBEDDED);
     }
 
     @Test
     void testGetJobPrincipalIdReturnsThePrincipal() {
         when(principalJobService.fetchJobPrincipalId(7L, PlatformType.AUTOMATION)).thenReturn(Optional.of(1051L));
 
-        assertThat(new RemotePrincipalJobServiceClient(fixedGrpcChannels).getJobPrincipalId(
+        assertThat(new RemotePrincipalJobServiceClient(fixedGrpcChannels, JSON_MAPPER).getJobPrincipalId(
             7L, PlatformType.AUTOMATION)).isEqualTo(1051L);
     }
 
@@ -269,7 +446,7 @@ class PlatformWorkflowExecutionRemoteServiceGrpcWireTest {
         when(principalJobService.fetchJobPrincipalId(7L, PlatformType.AUTOMATION)).thenReturn(Optional.empty());
 
         RemotePrincipalJobServiceClient remotePrincipalJobServiceClient = new RemotePrincipalJobServiceClient(
-            fixedGrpcChannels);
+            fixedGrpcChannels, JSON_MAPPER);
 
         assertThatThrownBy(() -> remotePrincipalJobServiceClient.getJobPrincipalId(7L, PlatformType.AUTOMATION))
             .isInstanceOf(NoSuchElementException.class);
@@ -302,26 +479,65 @@ class PlatformWorkflowExecutionRemoteServiceGrpcWireTest {
     }
 
     @Test
-    void testTriggerStateKeepsNumberTypes() {
-        when(triggerStateService.fetchValue(any(WorkflowExecutionId.class)))
-            .thenReturn(Optional.of(9_007_199_254_740_993L));
+    void testDeleteJobTriggerExecution() {
+        new RemoteTriggerExecutionServiceClient(fixedGrpcChannels, JSON_MAPPER).deleteJobTriggerExecution(7L);
 
-        RemoteTriggerStateServiceClient remoteTriggerStateServiceClient = new RemoteTriggerStateServiceClient(
+        verify(triggerExecutionService).deleteJobTriggerExecution(7L);
+    }
+
+    @Test
+    void testTaskStateKeepsTheValueType() {
+        JobResumeId jobResumeId = JobResumeId.of("public", 7L);
+        Suspend suspend = new Suspend(
+            Map.of("approvalResume", true, "fields", List.of("name")), Instant.parse("2026-10-28T10:00:00Z"));
+
+        when(taskStateFacade.fetchValue(jobResumeId)).thenReturn(Optional.of(suspend));
+
+        RemoteTaskStateFacadeClient remoteTaskStateFacadeClient = new RemoteTaskStateFacadeClient(
             fixedGrpcChannels, JSON_MAPPER);
 
-        assertThat(remoteTriggerStateServiceClient.<Object>fetchValue(workflowExecutionId))
+        assertThat(remoteTaskStateFacadeClient.<Suspend>fetchValue(jobResumeId))
+            .containsInstanceOf(Suspend.class)
+            .contains(suspend);
+
+        remoteTaskStateFacadeClient.save(jobResumeId, suspend);
+        remoteTaskStateFacadeClient.delete(jobResumeId);
+
+        verify(taskStateFacade).save(jobResumeId, suspend);
+        verify(taskStateFacade).delete(jobResumeId);
+    }
+
+    @Test
+    void testFetchMissingTaskStateIsEmpty() {
+        JobResumeId jobResumeId = JobResumeId.of("public", 7L);
+
+        when(taskStateFacade.fetchValue(jobResumeId)).thenReturn(Optional.empty());
+
+        assertThat(new RemoteTaskStateFacadeClient(fixedGrpcChannels, JSON_MAPPER).<Suspend>fetchValue(jobResumeId))
+            .isEmpty();
+    }
+
+    @Test
+    void testTriggerStateKeepsNumberTypes() {
+        when(triggerStateFacade.fetchValue(any(WorkflowExecutionId.class)))
+            .thenReturn(Optional.of(9_007_199_254_740_993L));
+
+        RemoteTriggerStateFacadeClient remoteTriggerStateFacadeClient = new RemoteTriggerStateFacadeClient(
+            fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteTriggerStateFacadeClient.<Object>fetchValue(workflowExecutionId))
             .containsInstanceOf(Long.class)
             .contains(9_007_199_254_740_993L);
 
-        when(triggerStateService.fetchValue(any(WorkflowExecutionId.class))).thenReturn(Optional.empty());
+        when(triggerStateFacade.fetchValue(any(WorkflowExecutionId.class))).thenReturn(Optional.empty());
 
-        assertThat(remoteTriggerStateServiceClient.<Object>fetchValue(workflowExecutionId)).isEmpty();
+        assertThat(remoteTriggerStateFacadeClient.<Object>fetchValue(workflowExecutionId)).isEmpty();
 
-        remoteTriggerStateServiceClient.save(workflowExecutionId, Map.of("cursor", 5));
-        remoteTriggerStateServiceClient.delete(workflowExecutionId);
+        remoteTriggerStateFacadeClient.save(workflowExecutionId, Map.of("cursor", 5));
+        remoteTriggerStateFacadeClient.delete(workflowExecutionId);
 
-        verify(triggerStateService).save(any(WorkflowExecutionId.class), eq(Map.of("cursor", 5)));
-        verify(triggerStateService).delete(any(WorkflowExecutionId.class));
+        verify(triggerStateFacade).save(any(WorkflowExecutionId.class), eq(Map.of("cursor", 5)));
+        verify(triggerStateFacade).delete(any(WorkflowExecutionId.class));
     }
 
     private RemoteTriggerLifecycleFacadeClient triggerLifecycleFacadeClient() {

@@ -35,11 +35,13 @@ service TriggerDefinitionRemoteService {
 
 service ConnectionDefinitionRemoteService {
   rpc ExecuteBaseUri(ExecuteBaseUriRequest) returns (StringResponse);
+  rpc ExecuteConnectionRefresh(RemoteComponentConnection) returns (RemoteComponentConnection);
   rpc GetAuthorizationType(GetAuthorizationTypeRequest) returns (StringResponse);
   rpc GetComponentConnectionDefinitions(GetConnectionDefinitionRequest) returns (RemoteConnectionDefinitions);
   rpc GetConnectionConnectionDefinition(GetConnectionConnectionDefinitionRequest) returns (RemoteConnectionDefinition);
   rpc GetConnectionDefinition(GetConnectionDefinitionRequest) returns (RemoteConnectionDefinition);
   rpc GetConnectionDefinitions(google.protobuf.Empty) returns (RemoteConnectionDefinitions);
+  rpc GetOAuth2AuthorizationParameters(GetOAuth2AuthorizationParametersRequest) returns (RemoteOAuth2AuthorizationParameters);
 }
 
 service ActionDefinitionFacadeRemoteService {
@@ -60,6 +62,29 @@ service TriggerDefinitionFacadeRemoteService {
   rpc ExecuteWebhookDisable(TriggerExecuteWebhookDisableRequest) returns (google.protobuf.Empty);
   rpc ExecuteWebhookEnable(TriggerExecuteWebhookEnableRequest) returns (WebhookEnableOutputResult);
   rpc ExecuteWebhookValidate(TriggerExecuteWebhookValidateRequest) returns (RemoteWebhookValidateResponse);
+  rpc ExecuteWebhookValidateOnEnable(TriggerExecuteWebhookValidateRequest) returns (RemoteWebhookValidateResponse);
+}
+
+service ClusterElementDefinitionRemoteService {
+  rpc ExecuteWorkflowNodeDescription(ClusterElementExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
+  rpc GetClusterElementDefinition(GetClusterElementDefinitionRequest) returns (RemoteClusterElementDefinition);
+  rpc GetClusterElementDefinitions(GetClusterElementDefinitionsRequest) returns (RemoteClusterElementDefinitions);
+  rpc GetClusterElementType(GetClusterElementTypeRequest) returns (RemoteClusterElementType);
+}
+
+service ClusterElementDefinitionFacadeRemoteService {
+  rpc ExecuteDynamicProperties(ClusterElementExecuteDynamicPropertiesRequest) returns (RemoteProperties);
+  rpc ExecuteOptions(ClusterElementExecuteOptionsRequest) returns (RemoteOptions);
+  rpc ExecuteOutput(ClusterElementExecuteOutputRequest) returns (OutputResponseResult);
+  rpc ExecuteTool(ClusterElementExecuteToolRequest) returns (ValueResponse);
+}
+
+service ComponentDefinitionFacadeRemoteService {
+  rpc ExecuteWorkflowInputOptions(ExecuteWorkflowInputOptionsRequest) returns (RemoteOptions);
+}
+
+service UnifiedApiDefinitionRemoteService {
+  rpc GetUnifiedApiComponentDefinitions(GetUnifiedApiComponentDefinitionsRequest) returns (RemoteComponentDefinitions);
 }
 
 message RemoteComponentDefinition {
@@ -163,6 +188,10 @@ message RemoteClusterElementDefinition {
   optional RemoteClusterElementType type = 14;
   optional bool mcp_tools_provider = 15;
   optional bool tools_provider = 16;
+}
+
+message RemoteClusterElementDefinitions {
+  repeated RemoteClusterElementDefinition cluster_element_definitions = 1;
 }
 
 message RemoteClusterElementType {
@@ -356,6 +385,29 @@ message ExecuteBaseUriRequest {
   optional string authorization_type = 5;
 }
 
+message RemoteComponentConnection {
+  string component_name = 1;
+  int32 version = 2;
+  int64 connection_id = 3;
+  bytes parameters = 4;
+  optional string authorization_type = 5;
+}
+
+message GetOAuth2AuthorizationParametersRequest {
+  string component_name = 1;
+  int32 connection_version = 2;
+  optional string authorization_type = 3;
+  bytes connection_parameters = 4;
+}
+
+message RemoteOAuth2AuthorizationParameters {
+  optional string authorization_url = 1;
+  optional string client_id = 2;
+  optional bytes extra_query_parameters = 3;
+  optional bytes scopes = 4;
+  optional string authorization_context = 5;
+}
+
 message GetConnectionConnectionDefinitionRequest {
   string component_name = 1;
   int32 connection_version = 2;
@@ -509,4 +561,92 @@ message TriggerExecuteWebhookValidateRequest {
   bytes input_parameters = 4;
   optional RemoteWebhookRequest webhook_request = 5;
   optional int64 connection_id = 6;
+}
+
+message GetClusterElementDefinitionRequest {
+  string component_name = 1;
+  optional int32 component_version = 2;
+  string cluster_element_name = 3;
+  optional string cluster_element_type_name = 4;
+}
+
+message GetClusterElementDefinitionsRequest {
+  optional string component_name = 1;
+  optional int32 component_version = 2;
+  RemoteClusterElementType cluster_element_type = 3;
+}
+
+message GetClusterElementTypeRequest {
+  string root_component_name = 1;
+  int32 root_component_version = 2;
+  string cluster_element_type_name = 3;
+}
+
+message ClusterElementExecuteWorkflowNodeDescriptionRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+}
+
+message ClusterElementExecuteDynamicPropertiesRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional int64 connection_id = 7;
+  bool cluster_elements = 8;
+  optional bytes extensions = 9;
+  map<string, int64> cluster_element_connection_ids = 10;
+  optional bytes cluster_element_input_parameters = 11;
+}
+
+message ClusterElementExecuteOptionsRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional string search_text = 7;
+  optional int64 connection_id = 8;
+  optional bytes extensions = 9;
+  map<string, int64> cluster_element_connection_ids = 10;
+  optional bytes cluster_element_input_parameters = 11;
+}
+
+message ClusterElementExecuteOutputRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+}
+
+message ClusterElementExecuteToolRequest {
+  string component_name = 1;
+  optional int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+  bool editor_environment = 6;
+  optional int64 environment_id = 7;
+  optional string platform_type = 8;
+}
+
+message GetUnifiedApiComponentDefinitionsRequest {
+  optional string category = 1;
+}
+
+message ExecuteWorkflowInputOptionsRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string group_name = 3;
+  string property_name = 4;
+  bytes input_parameters = 5;
+  repeated string lookup_depends_on_paths = 6;
+  optional string search_text = 7;
+  optional int64 connection_id = 8;
 }

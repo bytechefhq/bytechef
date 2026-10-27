@@ -11,12 +11,20 @@ import com.bytechef.ee.platform.workflow.execution.remote.grpc.PlatformWorkflowE
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.JobResumeFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobResponse;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingRequest;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingResponse;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
+import com.google.protobuf.Empty;
+import io.grpc.Status;
+import io.grpc.StatusException;
+import io.grpc.StatusRuntimeException;
+import io.grpc.stub.BlockingClientCall;
 import java.util.Map;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -66,10 +74,16 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
     @Override
     public JobResumeOutcome resumeExpiredJob(String id) {
-        ResumeJobResponse resumeJobResponse = getStub().resumeExpiredJob(
-            ResumeJobRequest.newBuilder()
-                .setId(id)
-                .build());
+        ResumeJobResponse resumeJobResponse;
+
+        try {
+            resumeJobResponse = getStub().resumeExpiredJob(
+                ResumeJobRequest.newBuilder()
+                    .setId(id)
+                    .build());
+        } catch (StatusRuntimeException statusRuntimeException) {
+            throw toException(statusRuntimeException);
+        }
 
         return JobResumeOutcome.valueOf(resumeJobResponse.getOutcome());
     }
@@ -81,37 +95,100 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
     @Override
     public JobResumeOutcome resumeJob(String id, Map<String, Object> data) {
-        ResumeJobResponse resumeJobResponse = getStub().resumeJob(
+        return resumeJob(
             ResumeJobRequest.newBuilder()
                 .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
                 .setId(id)
                 .build());
-
-        return JobResumeOutcome.valueOf(resumeJobResponse.getOutcome());
     }
 
     @Override
     public JobResumeOutcome resumeJob(String id, Map<String, Object> data, String approvedBy) {
-        return loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(EXECUTION_APP)
-                .path(JOB_RESUME_FACADE + "/resume-job")
-                .build(),
-            new ResumeJobRequest(id, data, approvedBy), JobResumeOutcome.class);
+        return resumeJob(
+            ResumeJobRequest.newBuilder()
+                .setApprovedBy(approvedBy)
+                .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
+                .setId(id)
+                .build());
     }
 
     @Override
     public JobResumeOutcome resumeJobStreaming(
         String id, Map<String, Object> data, LongConsumer jobIdConsumer) {
 
-        throw new UnsupportedOperationException();
+        BlockingClientCall<ResumeJobStreamingRequest, ResumeJobStreamingResponse> blockingClientCall =
+            JobResumeFacadeRemoteServiceGrpc.newBlockingV2Stub(grpcChannels.getChannel(EXECUTION_APP))
+                .resumeJobStreaming();
+
+        try {
+            blockingClientCall.write(
+                ResumeJobStreamingRequest.newBuilder()
+                    .setResumeJob(
+                        ResumeJobRequest.newBuilder()
+                            .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
+                            .setId(id))
+                    .build());
+
+            ResumeJobStreamingResponse resumeJobStreamingResponse = blockingClientCall.read();
+
+            if (resumeJobStreamingResponse != null && resumeJobStreamingResponse.hasJobId()) {
+                jobIdConsumer.accept(resumeJobStreamingResponse.getJobId());
+
+                blockingClientCall.write(
+                    ResumeJobStreamingRequest.newBuilder()
+                        .setJobIdAccepted(Empty.getDefaultInstance())
+                        .build());
+
+                resumeJobStreamingResponse = blockingClientCall.read();
+            }
+
+            blockingClientCall.halfClose();
+
+            if (resumeJobStreamingResponse == null || !resumeJobStreamingResponse.hasOutcome()) {
+                throw new IllegalStateException("The resume of " + id + " ended without an outcome");
+            }
+
+            return JobResumeOutcome.valueOf(resumeJobStreamingResponse.getOutcome());
+        } catch (StatusException statusException) {
+            throw toException(new StatusRuntimeException(statusException.getStatus(), statusException.getTrailers()));
+        } catch (InterruptedException interruptedException) {
+            Thread currentThread = Thread.currentThread();
+
+            currentThread.interrupt();
+
+            blockingClientCall.cancel("Interrupted", interruptedException);
+
+            throw new IllegalStateException("Interrupted while resuming " + id, interruptedException);
+        } catch (RuntimeException exception) {
+            blockingClientCall.cancel("The resume failed on the caller", exception);
+
+            throw exception;
+        }
+    }
+
+    private JobResumeOutcome resumeJob(ResumeJobRequest resumeJobRequest) {
+        ResumeJobResponse resumeJobResponse;
+
+        try {
+            resumeJobResponse = getStub().resumeJob(resumeJobRequest);
+        } catch (StatusRuntimeException statusRuntimeException) {
+            throw toException(statusRuntimeException);
+        }
+
+        return JobResumeOutcome.valueOf(resumeJobResponse.getOutcome());
+    }
+
+    private static RuntimeException toException(StatusRuntimeException statusRuntimeException) {
+        Status status = statusRuntimeException.getStatus();
+
+        if (status.getCode() == Status.Code.ABORTED) {
+            return new OptimisticLockingFailureException(status.getDescription(), statusRuntimeException);
+        }
+
+        return statusRuntimeException;
     }
 
     private JobResumeFacadeRemoteServiceGrpc.JobResumeFacadeRemoteServiceBlockingStub getStub() {
         return JobResumeFacadeRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(EXECUTION_APP));
-    }
-
-    @SuppressFBWarnings("EI")
-    private record ResumeJobRequest(String id, Map<String, Object> data, String approvedBy) {
     }
 }
