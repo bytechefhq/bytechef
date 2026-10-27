@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.remote.grpc;
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserProjectFacade;
+import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.service.AppEventService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
@@ -17,6 +18,7 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigu
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
+import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -117,5 +119,23 @@ public class EmbeddedConfigurationGrpcServerConfiguration {
         ConnectedUserProjectService connectedUserProjectService) {
 
         return new ConnectedUserProjectRemoteServiceGrpcServer(connectedUserProjectService);
+    }
+
+    @Bean
+    IntegrationWorkflowFacadeRemoteServiceGrpcServer integrationWorkflowFacadeRemoteServiceGrpcServer(
+        IntegrationWorkflowFacade integrationWorkflowFacade,
+        EmbeddedConfigurationProtoMapper embeddedConfigurationProtoMapper) {
+
+        return new IntegrationWorkflowFacadeRemoteServiceGrpcServer(
+            integrationWorkflowFacade, embeddedConfigurationProtoMapper);
+    }
+
+    @Bean
+    IntegrationWorkflowRemoteServiceGrpcServer integrationWorkflowRemoteServiceGrpcServer(
+        IntegrationWorkflowService integrationWorkflowService,
+        EmbeddedConfigurationProtoMapper embeddedConfigurationProtoMapper) {
+
+        return new IntegrationWorkflowRemoteServiceGrpcServer(
+            integrationWorkflowService, embeddedConfigurationProtoMapper);
     }
 }

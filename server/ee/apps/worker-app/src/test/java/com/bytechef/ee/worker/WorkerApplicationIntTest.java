@@ -75,7 +75,11 @@ public class WorkerApplicationIntTest {
             "bytechef.platform.component.remote.v1.TriggerDefinitionRemoteService",
             "bytechef.platform.component.remote.v1.ConnectionDefinitionRemoteService",
             "bytechef.platform.component.remote.v1.ActionDefinitionFacadeRemoteService",
-            "bytechef.platform.component.remote.v1.TriggerDefinitionFacadeRemoteService");
+            "bytechef.platform.component.remote.v1.TriggerDefinitionFacadeRemoteService",
+            "bytechef.platform.component.remote.v1.ClusterElementDefinitionRemoteService",
+            "bytechef.platform.component.remote.v1.ClusterElementDefinitionFacadeRemoteService",
+            "bytechef.platform.component.remote.v1.UnifiedApiDefinitionRemoteService",
+            "bytechef.platform.component.remote.v1.ComponentDefinitionFacadeRemoteService");
     }
 
     @Test

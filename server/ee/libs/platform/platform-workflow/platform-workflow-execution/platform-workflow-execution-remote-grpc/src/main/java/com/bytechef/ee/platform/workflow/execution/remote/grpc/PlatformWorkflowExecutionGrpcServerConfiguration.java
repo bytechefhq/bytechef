@@ -12,11 +12,14 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
+import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
-import com.bytechef.platform.workflow.execution.service.TriggerStateService;
+import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.TaskExecutor;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -37,9 +40,11 @@ public class PlatformWorkflowExecutionGrpcServerConfiguration {
 
     @Bean
     JobResumeFacadeRemoteServiceGrpcServer jobResumeFacadeRemoteServiceGrpcServer(
-        JobResumeFacade jobResumeFacade, PlatformWorkflowExecutionProtoMapper platformWorkflowExecutionProtoMapper) {
+        JobResumeFacade jobResumeFacade, PlatformWorkflowExecutionProtoMapper platformWorkflowExecutionProtoMapper,
+        @Qualifier("syncWorkerExecutor") TaskExecutor syncWorkerExecutor) {
 
-        return new JobResumeFacadeRemoteServiceGrpcServer(jobResumeFacade, platformWorkflowExecutionProtoMapper);
+        return new JobResumeFacadeRemoteServiceGrpcServer(
+            jobResumeFacade, platformWorkflowExecutionProtoMapper, syncWorkerExecutor);
     }
 
     @Bean
@@ -56,8 +61,19 @@ public class PlatformWorkflowExecutionGrpcServerConfiguration {
     }
 
     @Bean
-    PrincipalJobRemoteServiceGrpcServer principalJobRemoteServiceGrpcServer(PrincipalJobService principalJobService) {
-        return new PrincipalJobRemoteServiceGrpcServer(principalJobService);
+    PrincipalJobRemoteServiceGrpcServer principalJobRemoteServiceGrpcServer(
+        PrincipalJobService principalJobService,
+        PlatformWorkflowExecutionProtoMapper platformWorkflowExecutionProtoMapper) {
+
+        return new PrincipalJobRemoteServiceGrpcServer(principalJobService, platformWorkflowExecutionProtoMapper);
+    }
+
+    @Bean
+    TaskStateRemoteServiceGrpcServer taskStateRemoteServiceGrpcServer(
+        TaskStateFacade taskStateFacade,
+        PlatformWorkflowExecutionProtoMapper platformWorkflowExecutionProtoMapper) {
+
+        return new TaskStateRemoteServiceGrpcServer(taskStateFacade, platformWorkflowExecutionProtoMapper);
     }
 
     @Bean
@@ -80,9 +96,9 @@ public class PlatformWorkflowExecutionGrpcServerConfiguration {
 
     @Bean
     TriggerStateRemoteServiceGrpcServer triggerStateRemoteServiceGrpcServer(
-        TriggerStateService triggerStateService,
+        TriggerStateFacade triggerStateFacade,
         PlatformWorkflowExecutionProtoMapper platformWorkflowExecutionProtoMapper) {
 
-        return new TriggerStateRemoteServiceGrpcServer(triggerStateService, platformWorkflowExecutionProtoMapper);
+        return new TriggerStateRemoteServiceGrpcServer(triggerStateFacade, platformWorkflowExecutionProtoMapper);
     }
 }

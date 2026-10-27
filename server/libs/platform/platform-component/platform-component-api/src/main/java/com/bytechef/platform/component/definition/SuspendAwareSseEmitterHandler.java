@@ -21,6 +21,7 @@ import com.bytechef.component.definition.ActionDefinition.SseEmitterHandler;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -28,16 +29,22 @@ import org.jspecify.annotations.Nullable;
  */
 public final class SuspendAwareSseEmitterHandler implements SseEmitterHandler {
 
-    private final ActionContextAware actionContext;
     private final SseEmitterHandler delegate;
     private final AtomicReference<@Nullable Throwable> failureReference = new AtomicReference<>();
     private final Object lock = new Object();
+    private final Supplier<ActionContext.@Nullable Suspend> suspendSupplier;
     private @Nullable Consumer<ActionContext.Suspend> beforeSuspendConsumer;
     private boolean beforeSuspendInvoked;
 
     public SuspendAwareSseEmitterHandler(SseEmitterHandler delegate, ActionContextAware actionContext) {
-        this.actionContext = actionContext;
+        this(delegate, actionContext::getSuspend);
+    }
+
+    public SuspendAwareSseEmitterHandler(
+        SseEmitterHandler delegate, Supplier<ActionContext.@Nullable Suspend> suspendSupplier) {
+
         this.delegate = delegate;
+        this.suspendSupplier = suspendSupplier;
     }
 
     public SuspendAwareSseEmitterHandler withBeforeSuspend(Consumer<ActionContext.Suspend> beforeSuspendConsumer) {
@@ -57,7 +64,7 @@ public final class SuspendAwareSseEmitterHandler implements SseEmitterHandler {
             return null;
         }
 
-        ActionContext.Suspend suspend = actionContext.getSuspend();
+        ActionContext.Suspend suspend = suspendSupplier.get();
 
         if (suspend == null) {
             return null;
@@ -71,7 +78,7 @@ public final class SuspendAwareSseEmitterHandler implements SseEmitterHandler {
             }
         }
 
-        return actionContext.getSuspend();
+        return suspendSupplier.get();
     }
 
     public ActionContext.@Nullable Suspend getSuspendOrThrow(long jobId) {

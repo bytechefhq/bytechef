@@ -15,13 +15,17 @@ import com.bytechef.ee.remote.grpc.interceptor.UserContextServerInterceptor;
 import io.grpc.BindableService;
 import java.util.List;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.grpc.server.GlobalServerInterceptor;
 import org.springframework.web.servlet.HandlerExceptionResolver;
@@ -38,10 +42,10 @@ import tools.jackson.databind.ObjectMapper;
 public class GrpcRemoteConfiguration {
 
     @Bean
-    SmartInitializingSingleton grpcDiscoveryNameResolverRegistration(
+    GrpcDiscoveryNameResolverRegistration grpcDiscoveryNameResolverRegistration(
         ObjectProvider<DiscoveryClient> discoveryClientProvider) {
 
-        return () -> DiscoveryClientNameResolverProvider.setDiscoveryClient(discoveryClientProvider.getIfAvailable());
+        return new GrpcDiscoveryNameResolverRegistration(discoveryClientProvider);
     }
 
     @Bean
@@ -116,6 +120,17 @@ public class GrpcRemoteConfiguration {
     }
 
     @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.graphql.execution.DataFetcherExceptionResolverAdapter")
+    static class GrpcStatusGraphQlConfiguration {
+
+        @Bean
+        @Order(Ordered.HIGHEST_PRECEDENCE)
+        GrpcStatusDataFetcherExceptionResolver grpcStatusDataFetcherExceptionResolver() {
+            return new GrpcStatusDataFetcherExceptionResolver();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     static class GrpcStatusWebConfiguration {
 
@@ -128,6 +143,29 @@ public class GrpcRemoteConfiguration {
                     resolvers.addFirst(new GrpcStatusHandlerExceptionResolver(objectMapper));
                 }
             };
+        }
+    }
+
+    static final class GrpcDiscoveryNameResolverRegistration implements SmartInitializingSingleton, DisposableBean {
+
+        private final ObjectProvider<DiscoveryClient> discoveryClientProvider;
+
+        private GrpcDiscoveryNameResolverRegistration(ObjectProvider<DiscoveryClient> discoveryClientProvider) {
+            this.discoveryClientProvider = discoveryClientProvider;
+        }
+
+        @Override
+        public void afterSingletonsInstantiated() {
+            DiscoveryClientNameResolverProvider.setDiscoveryClient(discoveryClientProvider.getIfAvailable());
+        }
+
+        @Override
+        public void destroy() {
+            DiscoveryClient discoveryClient = discoveryClientProvider.getIfAvailable();
+
+            if (discoveryClient != null) {
+                DiscoveryClientNameResolverProvider.clearDiscoveryClient(discoveryClient);
+            }
         }
     }
 }

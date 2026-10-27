@@ -13,13 +13,11 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.atlas.execution.remote.grpc.TaskExecutionProtoMapper;
 import com.bytechef.ee.discovery.util.WorkerDiscoveryUtils;
 import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.HandleTaskRequest;
-import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.HandleTaskResponse;
 import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.TaskHandlerRemoteServiceGrpc;
-import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.TaskHandlerRemoteServiceGrpc.TaskHandlerRemoteServiceBlockingStub;
+import com.bytechef.ee.platform.workflow.worker.remote.grpc.proto.TaskHandlerRemoteServiceGrpc.TaskHandlerRemoteServiceStub;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.Channel;
-import io.grpc.Status;
-import io.grpc.StatusRuntimeException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -47,8 +45,10 @@ public class RemoteTaskHandlerClient {
     private final Duration executionDeadline;
     private final GrpcChannels grpcChannels;
     private final AtomicInteger nextInstanceIndex = new AtomicInteger();
+    private final ObjectMapper objectMapper;
     private final TaskExecutionProtoMapper taskExecutionProtoMapper;
 
+    @SuppressFBWarnings("EI")
     public RemoteTaskHandlerClient(
         ApplicationProperties applicationProperties, GrpcChannels grpcChannels, DiscoveryClient discoveryClient,
         ObjectMapper objectMapper) {
@@ -59,6 +59,7 @@ public class RemoteTaskHandlerClient {
         this.discoveryClient = discoveryClient;
         this.executionDeadline = grpc.getExecutionDeadline();
         this.grpcChannels = grpcChannels;
+        this.objectMapper = objectMapper;
         this.taskExecutionProtoMapper = new TaskExecutionProtoMapper(objectMapper);
     }
 
@@ -68,21 +69,13 @@ public class RemoteTaskHandlerClient {
             .setTaskExecution(taskExecutionProtoMapper.toProto(taskExecution))
             .build();
 
-        HandleTaskResponse handleTaskResponse;
+        TaskResponseObserver taskResponseObserver = new TaskResponseObserver(objectMapper);
 
-        try {
-            handleTaskResponse = getStub(type).handle(handleTaskRequest);
-        } catch (StatusRuntimeException statusRuntimeException) {
-            Status status = statusRuntimeException.getStatus();
+        TaskHandlerRemoteServiceStub stub = getStub(type);
 
-            String description = status.getDescription();
+        stub.handle(handleTaskRequest, taskResponseObserver);
 
-            throw new TaskExecutionException(
-                description == null ? statusRuntimeException.getMessage() : description, statusRuntimeException);
-        }
-
-        return handleTaskResponse.hasOutput() ? taskExecutionProtoMapper.toObject(handleTaskResponse.getOutput())
-            : null;
+        return taskResponseObserver.getResult();
     }
 
     private Channel getChannel(String type) {
@@ -106,8 +99,8 @@ public class RemoteTaskHandlerClient {
             serviceInstances.get(Math.floorMod(nextInstanceIndex.getAndIncrement(), serviceInstances.size())));
     }
 
-    private TaskHandlerRemoteServiceBlockingStub getStub(String type) {
-        TaskHandlerRemoteServiceBlockingStub stub = TaskHandlerRemoteServiceGrpc.newBlockingStub(getChannel(type));
+    private TaskHandlerRemoteServiceStub getStub(String type) {
+        TaskHandlerRemoteServiceStub stub = TaskHandlerRemoteServiceGrpc.newStub(getChannel(type));
 
         if (executionDeadline == null) {
             return stub;

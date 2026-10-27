@@ -15,6 +15,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.ee.embedded.configuration.domain.AppEvent;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
@@ -23,11 +24,15 @@ import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigur
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigurationWorkflow;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigurationWorkflowConnection;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceWorkflow;
+import com.bytechef.ee.embedded.configuration.domain.IntegrationWorkflow;
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectDTO;
+import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserProjectFacade;
+import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.remote.client.facade.RemoteAutomationProjectFacadeClient;
 import com.bytechef.ee.embedded.configuration.remote.client.facade.RemoteConnectedUserProjectFacadeClient;
+import com.bytechef.ee.embedded.configuration.remote.client.facade.RemoteIntegrationWorkflowFacadeClient;
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteAppEventServiceClient;
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteConnectedUserProjectDeploymentResolverClient;
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteConnectedUserProjectServiceClient;
@@ -36,6 +41,7 @@ import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegr
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegrationInstanceServiceClient;
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegrationInstanceWorkflowServiceClient;
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegrationServiceClient;
+import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegrationWorkflowServiceClient;
 import com.bytechef.ee.embedded.configuration.remote.grpc.AppEventRemoteServiceGrpcServer;
 import com.bytechef.ee.embedded.configuration.remote.grpc.AutomationWorkflowProjectFacadeRemoteServiceGrpcServer;
 import com.bytechef.ee.embedded.configuration.remote.grpc.ConnectedUserProjectDeploymentResolverRemoteServiceGrpcServer;
@@ -47,6 +53,8 @@ import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationInstanceCon
 import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationInstanceRemoteServiceGrpcServer;
 import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationInstanceWorkflowRemoteServiceGrpcServer;
 import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationRemoteServiceGrpcServer;
+import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationWorkflowFacadeRemoteServiceGrpcServer;
+import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationWorkflowRemoteServiceGrpcServer;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserIntegrationInstancesRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceRemoteServiceGrpc;
 import com.bytechef.ee.embedded.configuration.service.AppEventService;
@@ -56,9 +64,11 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigu
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
+import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.grpc.BindableService;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
@@ -69,12 +79,15 @@ import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.grpc.server.exception.GrpcExceptionHandlerInterceptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -84,8 +97,13 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class EmbeddedConfigurationRemoteServiceGrpcWireTest {
 
+    private static final String DEFINITION = """
+        {"label":"Live Workflow","tasks":[
+            {"name":"logger_1","type":"logger/v1/info","parameters":{"text":"hello"}}]}
+        """;
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder()
         .build();
 
@@ -104,6 +122,8 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
     private final IntegrationInstanceWorkflowService integrationInstanceWorkflowService =
         mock(IntegrationInstanceWorkflowService.class);
     private final IntegrationService integrationService = mock(IntegrationService.class);
+    private final IntegrationWorkflowFacade integrationWorkflowFacade = mock(IntegrationWorkflowFacade.class);
+    private final IntegrationWorkflowService integrationWorkflowService = mock(IntegrationWorkflowService.class);
 
     private FixedGrpcChannels fixedGrpcChannels;
     private ManagedChannel managedChannel;
@@ -134,7 +154,11 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
                 embeddedConfigurationProtoMapper),
             new IntegrationInstanceWorkflowRemoteServiceGrpcServer(
                 integrationInstanceWorkflowService, embeddedConfigurationProtoMapper),
-            new IntegrationRemoteServiceGrpcServer(integrationService, embeddedConfigurationProtoMapper))) {
+            new IntegrationRemoteServiceGrpcServer(integrationService, embeddedConfigurationProtoMapper),
+            new IntegrationWorkflowFacadeRemoteServiceGrpcServer(
+                integrationWorkflowFacade, embeddedConfigurationProtoMapper),
+            new IntegrationWorkflowRemoteServiceGrpcServer(integrationWorkflowService,
+                embeddedConfigurationProtoMapper))) {
 
             inProcessServerBuilder.addService(ServerInterceptors.intercept(bindableService, serverInterceptor));
         }
@@ -244,6 +268,45 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
     }
 
     @Test
+    void testIntegrationInstanceConfigurationLookups() {
+        IntegrationInstanceConfiguration integrationInstanceConfiguration = new IntegrationInstanceConfiguration();
+
+        integrationInstanceConfiguration.setEnabled(true);
+        integrationInstanceConfiguration.setEnvironment(Environment.PRODUCTION);
+        integrationInstanceConfiguration.setId(5L);
+        integrationInstanceConfiguration.setIntegrationId(7L);
+
+        when(integrationInstanceConfigurationService.isIntegrationInstanceConfigurationEnabled(5L)).thenReturn(true);
+        when(integrationInstanceConfigurationService.isIntegrationInstanceConfigurationEnabled(6L)).thenReturn(false);
+        when(integrationInstanceConfigurationService.getIntegrationInstanceConfigurations(
+            Environment.PRODUCTION, 7L, 3L))
+                .thenReturn(List.of(integrationInstanceConfiguration));
+        when(integrationInstanceConfigurationService.getIntegrationInstanceConfigurations(null, null, null))
+            .thenReturn(List.of(integrationInstanceConfiguration));
+        when(integrationInstanceConfigurationService.getIntegrationInstanceConfigurations(
+            Environment.DEVELOPMENT, null, null))
+                .thenReturn(List.of());
+
+        RemoteIntegrationInstanceConfigurationServiceClient remoteIntegrationInstanceConfigurationServiceClient =
+            new RemoteIntegrationInstanceConfigurationServiceClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteIntegrationInstanceConfigurationServiceClient.isIntegrationInstanceConfigurationEnabled(5L))
+            .isTrue();
+        assertThat(remoteIntegrationInstanceConfigurationServiceClient.isIntegrationInstanceConfigurationEnabled(6L))
+            .isFalse();
+        assertThat(remoteIntegrationInstanceConfigurationServiceClient.getIntegrationInstanceConfigurations(
+            Environment.PRODUCTION, 7L, 3L))
+                .usingRecursiveFieldByFieldElementComparator()
+                .containsExactly(integrationInstanceConfiguration);
+        assertThat(remoteIntegrationInstanceConfigurationServiceClient.getIntegrationInstanceConfigurations(
+            null, null, null))
+                .usingRecursiveFieldByFieldElementComparator()
+                .containsExactly(integrationInstanceConfiguration);
+        assertThat(remoteIntegrationInstanceConfigurationServiceClient.getIntegrationInstanceConfigurations(
+            Environment.DEVELOPMENT, null, null)).isEmpty();
+    }
+
+    @Test
     void testIntegrationInstanceConfigurationWorkflowCalls() {
         IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
             new IntegrationInstanceConfigurationWorkflow();
@@ -290,6 +353,48 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
         assertThat(client.getIntegrationInstanceConfigurationWorkflowConnections(5L, "workflow-1", "airtable_1"))
             .extracting(IntegrationInstanceConfigurationWorkflowConnection::getConnectionId)
             .containsExactly(4L, 5L);
+    }
+
+    @Test
+    void testIntegrationInstanceConfigurationWorkflowLookups() {
+        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
+            new IntegrationInstanceConfigurationWorkflow();
+
+        integrationInstanceConfigurationWorkflow.setConnections(List.of(connection(4L)));
+        integrationInstanceConfigurationWorkflow.setEnabled(true);
+        integrationInstanceConfigurationWorkflow.setId(11L);
+        integrationInstanceConfigurationWorkflow.setInputs(Map.of("count", 5));
+        integrationInstanceConfigurationWorkflow.setIntegrationInstanceConfigurationId(5L);
+        integrationInstanceConfigurationWorkflow.setWorkflowId("workflow-1");
+
+        when(integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflow(11L))
+            .thenReturn(integrationInstanceConfigurationWorkflow);
+        when(integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflow(99L))
+            .thenThrow(new IllegalArgumentException("Integration instance configuration workflow not found"));
+        when(integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflows(5L))
+            .thenReturn(List.of(integrationInstanceConfigurationWorkflow));
+        when(integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflows(6L))
+            .thenReturn(List.of());
+        when(integrationInstanceConfigurationWorkflowService.isIntegrationInstanceWorkflowEnabled(5L, "workflow-1"))
+            .thenReturn(true);
+        when(integrationInstanceConfigurationWorkflowService.isIntegrationInstanceWorkflowEnabled(5L, "workflow-2"))
+            .thenReturn(false);
+
+        RemoteIntegrationInstanceConfigurationConfigurationWorkflowServiceClient client =
+            new RemoteIntegrationInstanceConfigurationConfigurationWorkflowServiceClient(
+                fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(client.getIntegrationInstanceConfigurationWorkflow(11L)).usingRecursiveComparison()
+            .isEqualTo(integrationInstanceConfigurationWorkflow);
+        assertThatThrownBy(() -> client.getIntegrationInstanceConfigurationWorkflow(99L))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Integration instance configuration workflow not found");
+        assertThat(client.getIntegrationInstanceConfigurationWorkflows(5L))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(integrationInstanceConfigurationWorkflow);
+        assertThat(client.getIntegrationInstanceConfigurationWorkflows(6L)).isEmpty();
+        assertThat(client.isIntegrationInstanceWorkflowEnabled(5L, "workflow-1")).isTrue();
+        assertThat(client.isIntegrationInstanceWorkflowEnabled(5L, "workflow-2")).isFalse();
     }
 
     @Test
@@ -346,6 +451,70 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
     }
 
     @Test
+    void testIntegrationInstanceCalls() {
+        IntegrationInstance integrationInstance = integrationInstance();
+
+        when(integrationInstanceService.getIntegrationInstance(17L)).thenReturn(integrationInstance);
+        when(integrationInstanceService.fetchIntegrationInstance(7L, "airtable", Environment.PRODUCTION))
+            .thenReturn(Optional.of(integrationInstance));
+        when(integrationInstanceService.fetchIntegrationInstance(7L, "slack", Environment.PRODUCTION))
+            .thenReturn(Optional.empty());
+        when(integrationInstanceService.getIntegrationInstance(7L, "workflow-1", Environment.PRODUCTION))
+            .thenReturn(integrationInstance);
+        when(integrationInstanceService.getIntegrationInstances(List.of(17L))).thenReturn(List.of(integrationInstance));
+        when(integrationInstanceService.getIntegrationInstanceConfigurationIntegrationInstances(List.of(11L)))
+            .thenReturn(List.of(integrationInstance));
+        when(integrationInstanceService.getIntegrationInstanceConfigurationIntegrationInstances(List.of()))
+            .thenReturn(List.of());
+
+        RemoteIntegrationInstanceServiceClient remoteIntegrationInstanceServiceClient =
+            new RemoteIntegrationInstanceServiceClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteIntegrationInstanceServiceClient.getIntegrationInstance(17L))
+            .usingRecursiveComparison()
+            .isEqualTo(integrationInstance);
+        assertThat(remoteIntegrationInstanceServiceClient.fetchIntegrationInstance(
+            7L, "airtable", Environment.PRODUCTION))
+                .get()
+                .usingRecursiveComparison()
+                .isEqualTo(integrationInstance);
+        assertThat(remoteIntegrationInstanceServiceClient.fetchIntegrationInstance(
+            7L, "slack", Environment.PRODUCTION)).isEmpty();
+        assertThat(remoteIntegrationInstanceServiceClient.getIntegrationInstance(
+            7L, "workflow-1", Environment.PRODUCTION))
+                .usingRecursiveComparison()
+                .isEqualTo(integrationInstance);
+        assertThat(remoteIntegrationInstanceServiceClient.getIntegrationInstances(List.of(17L)))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(integrationInstance);
+        assertThat(remoteIntegrationInstanceServiceClient.getIntegrationInstanceConfigurationIntegrationInstances(
+            List.of(11L)))
+                .usingRecursiveFieldByFieldElementComparator()
+                .containsExactly(integrationInstance);
+        assertThat(remoteIntegrationInstanceServiceClient.getIntegrationInstanceConfigurationIntegrationInstances(
+            List.of())).isEmpty();
+    }
+
+    @Test
+    void testGetUnknownIntegrationInstanceIsAnIllegalArgument() {
+        when(integrationInstanceService.getIntegrationInstance(99L))
+            .thenThrow(new IllegalArgumentException("Integration instance not found"));
+        when(integrationInstanceService.getIntegrationInstance(7L, "workflow-2", Environment.PRODUCTION))
+            .thenThrow(new IllegalArgumentException("Integration instance not found"));
+
+        RemoteIntegrationInstanceServiceClient remoteIntegrationInstanceServiceClient =
+            new RemoteIntegrationInstanceServiceClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThatThrownBy(() -> remoteIntegrationInstanceServiceClient.getIntegrationInstance(99L))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Integration instance not found");
+        assertThatThrownBy(() -> remoteIntegrationInstanceServiceClient.getIntegrationInstance(
+            7L, "workflow-2", Environment.PRODUCTION))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Integration instance not found");
+    }
+
+    @Test
     void testGetIntegrationInstanceWorkflow() {
         IntegrationInstanceWorkflow integrationInstanceWorkflow = new IntegrationInstanceWorkflow();
 
@@ -363,6 +532,135 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
         assertThat(remoteIntegrationInstanceWorkflowServiceClient.getIntegrationInstanceWorkflow(12L, "workflow-1"))
             .usingRecursiveComparison()
             .isEqualTo(integrationInstanceWorkflow);
+    }
+
+    @Test
+    void testIntegrationInstanceWorkflowLookups() {
+        IntegrationInstanceWorkflow integrationInstanceWorkflow = new IntegrationInstanceWorkflow();
+
+        integrationInstanceWorkflow.setEnabled(true);
+        integrationInstanceWorkflow.setId(13L);
+        integrationInstanceWorkflow.setInputs(Map.of("count", 5));
+        integrationInstanceWorkflow.setIntegrationInstanceConfigurationWorkflowId(11L);
+        integrationInstanceWorkflow.setIntegrationInstanceId(12L);
+
+        when(integrationInstanceWorkflowService.getIntegrationInstanceWorkflows(12L))
+            .thenReturn(List.of(integrationInstanceWorkflow));
+        when(integrationInstanceWorkflowService.getIntegrationInstanceWorkflows(14L)).thenReturn(List.of());
+        when(integrationInstanceWorkflowService.fetchIntegrationInstanceWorkflow(12L, "workflow-1"))
+            .thenReturn(Optional.of(integrationInstanceWorkflow));
+        when(integrationInstanceWorkflowService.fetchIntegrationInstanceWorkflow(12L, "workflow-2"))
+            .thenReturn(Optional.empty());
+
+        RemoteIntegrationInstanceWorkflowServiceClient remoteIntegrationInstanceWorkflowServiceClient =
+            new RemoteIntegrationInstanceWorkflowServiceClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteIntegrationInstanceWorkflowServiceClient.getIntegrationInstanceWorkflows(12L))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(integrationInstanceWorkflow);
+        assertThat(remoteIntegrationInstanceWorkflowServiceClient.getIntegrationInstanceWorkflows(14L)).isEmpty();
+        assertThat(remoteIntegrationInstanceWorkflowServiceClient.fetchIntegrationInstanceWorkflow(12L, "workflow-1"))
+            .get()
+            .usingRecursiveComparison()
+            .isEqualTo(integrationInstanceWorkflow);
+        assertThat(remoteIntegrationInstanceWorkflowServiceClient.fetchIntegrationInstanceWorkflow(12L, "workflow-2"))
+            .isEmpty();
+    }
+
+    @Test
+    void testIntegrationWorkflowLookups() {
+        IntegrationWorkflow integrationWorkflow = integrationWorkflow(31L, "workflow-1");
+        String workflowUuid = integrationWorkflow.getUuidAsString();
+
+        when(integrationWorkflowService.getWorkflowId(12L, workflowUuid)).thenReturn("workflow-1");
+        when(integrationWorkflowService.getLastWorkflowId(workflowUuid)).thenReturn("workflow-2");
+        when(integrationWorkflowService.getLastWorkflowId(workflowUuid, Environment.PRODUCTION))
+            .thenReturn("workflow-3");
+        when(integrationWorkflowService.fetchLastWorkflowId(workflowUuid, Environment.PRODUCTION))
+            .thenReturn(Optional.of("workflow-3"));
+        when(integrationWorkflowService.fetchLastWorkflowId(workflowUuid, Environment.DEVELOPMENT))
+            .thenReturn(Optional.empty());
+        when(integrationWorkflowService.getWorkflowIntegrationWorkflow("workflow-1")).thenReturn(integrationWorkflow);
+
+        RemoteIntegrationWorkflowServiceClient remoteIntegrationWorkflowServiceClient =
+            new RemoteIntegrationWorkflowServiceClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteIntegrationWorkflowServiceClient.getWorkflowId(12L, workflowUuid)).isEqualTo("workflow-1");
+        assertThat(remoteIntegrationWorkflowServiceClient.getLastWorkflowId(workflowUuid)).isEqualTo("workflow-2");
+        assertThat(remoteIntegrationWorkflowServiceClient.getLastWorkflowId(workflowUuid, Environment.PRODUCTION))
+            .isEqualTo("workflow-3");
+        assertThat(remoteIntegrationWorkflowServiceClient.fetchLastWorkflowId(workflowUuid, Environment.PRODUCTION))
+            .contains("workflow-3");
+        assertThat(remoteIntegrationWorkflowServiceClient.fetchLastWorkflowId(workflowUuid, Environment.DEVELOPMENT))
+            .isEmpty();
+        assertThat(remoteIntegrationWorkflowServiceClient.getWorkflowIntegrationWorkflow("workflow-1"))
+            .usingRecursiveComparison()
+            .isEqualTo(integrationWorkflow);
+    }
+
+    @Test
+    void testGetIntegrationWorkflows() {
+        IntegrationWorkflow integrationWorkflow = integrationWorkflow(31L, "workflow-1");
+        IntegrationWorkflow otherIntegrationWorkflow = integrationWorkflow(32L, "workflow-2");
+
+        when(integrationWorkflowService.getIntegrationWorkflows())
+            .thenReturn(List.of(integrationWorkflow, otherIntegrationWorkflow));
+        when(integrationWorkflowService.getIntegrationWorkflows(7L)).thenReturn(List.of(integrationWorkflow));
+        when(integrationWorkflowService.getIntegrationWorkflows(List.of(7L, 8L)))
+            .thenReturn(List.of(integrationWorkflow, otherIntegrationWorkflow));
+        when(integrationWorkflowService.getIntegrationWorkflows(List.of())).thenReturn(List.of());
+
+        RemoteIntegrationWorkflowServiceClient remoteIntegrationWorkflowServiceClient =
+            new RemoteIntegrationWorkflowServiceClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteIntegrationWorkflowServiceClient.getIntegrationWorkflows())
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(integrationWorkflow, otherIntegrationWorkflow);
+        assertThat(remoteIntegrationWorkflowServiceClient.getIntegrationWorkflows(7L))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(integrationWorkflow);
+        assertThat(remoteIntegrationWorkflowServiceClient.getIntegrationWorkflows(List.of(7L, 8L)))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(integrationWorkflow, otherIntegrationWorkflow);
+        assertThat(remoteIntegrationWorkflowServiceClient.getIntegrationWorkflows(List.of())).isEmpty();
+    }
+
+    @Test
+    void testGetIntegrationWorkflowDTOs() {
+        IntegrationWorkflowDTO integrationWorkflowDTO = new IntegrationWorkflowDTO(
+            workflow("workflow-1"), integrationWorkflow(31L, "workflow-1"));
+
+        when(integrationWorkflowFacade.getIntegrationWorkflows()).thenReturn(List.of(integrationWorkflowDTO));
+
+        RemoteIntegrationWorkflowFacadeClient remoteIntegrationWorkflowFacadeClient =
+            new RemoteIntegrationWorkflowFacadeClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteIntegrationWorkflowFacadeClient.getIntegrationWorkflows()).singleElement()
+            .usingRecursiveComparison()
+            .isEqualTo(integrationWorkflowDTO);
+    }
+
+    @Test
+    void testGetUnknownIntegrationWorkflowIsAnIllegalArgument() {
+        when(integrationWorkflowService.getWorkflowId(12L, "unknown"))
+            .thenThrow(new IllegalArgumentException("Workflow not found for uuid: unknown"));
+        when(integrationWorkflowService.getLastWorkflowId("unknown"))
+            .thenThrow(new IllegalArgumentException("Workflow not found for uuid: unknown"));
+        when(integrationWorkflowService.getWorkflowIntegrationWorkflow("unknown"))
+            .thenThrow(new IllegalArgumentException("Workflow not found for id: unknown"));
+
+        RemoteIntegrationWorkflowServiceClient remoteIntegrationWorkflowServiceClient =
+            new RemoteIntegrationWorkflowServiceClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThatThrownBy(() -> remoteIntegrationWorkflowServiceClient.getWorkflowId(12L, "unknown"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Workflow not found for uuid: unknown");
+        assertThatThrownBy(() -> remoteIntegrationWorkflowServiceClient.getLastWorkflowId("unknown"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Workflow not found for uuid: unknown");
+        assertThatThrownBy(() -> remoteIntegrationWorkflowServiceClient.getWorkflowIntegrationWorkflow("unknown"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Workflow not found for id: unknown");
     }
 
     @Test
@@ -455,6 +753,18 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
         assertThat(remoteConnectedUserProjectServiceClient.containsProjectDeployment(1052L)).isTrue();
     }
 
+    @Test
+    void testFetchConnectedUserId() {
+        when(connectedUserProjectService.fetchConnectedUserId(1051L)).thenReturn(Optional.of(7L));
+        when(connectedUserProjectService.fetchConnectedUserId(1052L)).thenReturn(Optional.empty());
+
+        RemoteConnectedUserProjectServiceClient remoteConnectedUserProjectServiceClient =
+            new RemoteConnectedUserProjectServiceClient(fixedGrpcChannels);
+
+        assertThat(remoteConnectedUserProjectServiceClient.fetchConnectedUserId(1051L)).contains(7L);
+        assertThat(remoteConnectedUserProjectServiceClient.fetchConnectedUserId(1052L)).isEmpty();
+    }
+
     private static IntegrationInstance integrationInstance() {
         IntegrationInstance integrationInstance = new IntegrationInstance();
 
@@ -471,6 +781,32 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
         ReflectionTestUtils.setField(integrationInstance, "lastModifiedDate", Instant.parse("2026-10-27T11:30:00Z"));
 
         return integrationInstance;
+    }
+
+    private static Workflow workflow(String id) {
+        Workflow workflow = new Workflow(
+            id, DEFINITION, Workflow.Format.JSON, Instant.parse("2026-10-26T11:00:00Z"), Map.of("source", "test"));
+
+        workflow.setVersion(3);
+
+        return workflow;
+    }
+
+    private static IntegrationWorkflow integrationWorkflow(long id, String workflowId) {
+        IntegrationWorkflow integrationWorkflow = new IntegrationWorkflow(
+            7L, 2, workflowId, UUID.fromString("5f0c3f1e-6a0b-4c3e-9d1a-2b7e8f9a0c1d"));
+
+        integrationWorkflow.setPermissionExpression("hasRole('ADMIN')");
+        integrationWorkflow.setVersion(3);
+
+        ReflectionTestUtils.setField(integrationWorkflow, "id", id);
+        ReflectionTestUtils.setField(integrationWorkflow, "createdBy", "admin@localhost.com");
+        ReflectionTestUtils.setField(integrationWorkflow, "createdDate", Instant.parse("2026-10-26T10:00:00Z"));
+        ReflectionTestUtils.setField(integrationWorkflow, "lastModifiedBy", "user@localhost.com");
+        ReflectionTestUtils.setField(
+            integrationWorkflow, "lastModifiedDate", LocalDateTime.parse("2026-10-27T11:30:00"));
+
+        return integrationWorkflow;
     }
 
     private static IntegrationInstanceConfigurationWorkflowConnection connection(long connectionId) {

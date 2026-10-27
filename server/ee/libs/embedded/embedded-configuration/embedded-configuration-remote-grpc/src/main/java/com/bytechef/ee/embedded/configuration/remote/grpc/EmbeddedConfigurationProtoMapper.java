@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.embedded.configuration.remote.grpc;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.ee.embedded.configuration.domain.AppEvent;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
@@ -15,7 +16,9 @@ import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigur
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigurationWorkflowConnection;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceWorkflow;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationVersion;
+import com.bytechef.ee.embedded.configuration.domain.IntegrationWorkflow;
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectDTO;
+import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteAppEvent;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteAutomationWorkflowProject;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteAutomationWorkflowProjects;
@@ -25,11 +28,19 @@ import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegratio
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceConfigurationWorkflow;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceConfigurationWorkflowConnection;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceConfigurationWorkflowConnections;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceConfigurationWorkflows;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceConfigurations;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceWorkflow;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceWorkflows;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstances;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationWorkflow;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationWorkflowDTO;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationWorkflowDTOs;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationWorkflows;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrations;
+import com.bytechef.ee.platform.configuration.remote.grpc.PlatformConfigurationProtoMapper;
 import com.bytechef.ee.remote.grpc.ProtoJsonMapper;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -46,9 +57,11 @@ import tools.jackson.databind.ObjectMapper;
  */
 public class EmbeddedConfigurationProtoMapper {
 
+    private final PlatformConfigurationProtoMapper platformConfigurationProtoMapper;
     private final ProtoJsonMapper protoJsonMapper;
 
     public EmbeddedConfigurationProtoMapper(ObjectMapper objectMapper) {
+        this.platformConfigurationProtoMapper = new PlatformConfigurationProtoMapper(objectMapper);
         this.protoJsonMapper = new ProtoJsonMapper(
             objectMapper.rebuild()
                 .addMixIn(Integration.class, IntegrationMixIn.class)
@@ -61,6 +74,7 @@ public class EmbeddedConfigurationProtoMapper {
                 .addMixIn(IntegrationInstance.class, NoArgsCreatorMixIn.class)
                 .addMixIn(IntegrationInstanceWorkflow.class, NoArgsCreatorMixIn.class)
                 .addMixIn(IntegrationVersion.class, NoArgsCreatorMixIn.class)
+                .addMixIn(IntegrationWorkflow.class, IntegrationWorkflowMixIn.class)
                 .build());
     }
 
@@ -76,6 +90,16 @@ public class EmbeddedConfigurationProtoMapper {
             .map(remoteAutomationWorkflowProject -> protoJsonMapper.toObject(
                 remoteAutomationWorkflowProject, AutomationProjectDTO.class))
             .toList();
+    }
+
+    public static Environment toEnvironment(int ordinal) {
+        Environment[] environments = Environment.values();
+
+        if (ordinal < 0 || ordinal >= environments.length) {
+            throw new IllegalArgumentException("Unknown environment: " + ordinal);
+        }
+
+        return environments[ordinal];
     }
 
     public Integration toIntegration(RemoteIntegration remoteIntegration) {
@@ -104,6 +128,15 @@ public class EmbeddedConfigurationProtoMapper {
             remoteIntegrationInstanceConfigurationWorkflow, IntegrationInstanceConfigurationWorkflow.class);
     }
 
+    public List<IntegrationInstanceConfigurationWorkflow> toIntegrationInstanceConfigurationWorkflows(
+        RemoteIntegrationInstanceConfigurationWorkflows remoteIntegrationInstanceConfigurationWorkflows) {
+
+        return remoteIntegrationInstanceConfigurationWorkflows.getIntegrationInstanceConfigurationWorkflowsList()
+            .stream()
+            .map(this::toIntegrationInstanceConfigurationWorkflow)
+            .toList();
+    }
+
     public IntegrationInstanceConfigurationWorkflowConnection toIntegrationInstanceConfigurationWorkflowConnection(
         RemoteIntegrationInstanceConfigurationWorkflowConnection remoteConnection) {
 
@@ -120,11 +153,14 @@ public class EmbeddedConfigurationProtoMapper {
             .toList();
     }
 
+    public IntegrationInstance toIntegrationInstance(RemoteIntegrationInstance remoteIntegrationInstance) {
+        return protoJsonMapper.toObject(remoteIntegrationInstance, IntegrationInstance.class);
+    }
+
     public List<IntegrationInstance> toIntegrationInstances(RemoteIntegrationInstances remoteIntegrationInstances) {
         return remoteIntegrationInstances.getIntegrationInstancesList()
             .stream()
-            .map(remoteIntegrationInstance -> protoJsonMapper.toObject(
-                remoteIntegrationInstance, IntegrationInstance.class))
+            .map(this::toIntegrationInstance)
             .toList();
     }
 
@@ -132,6 +168,50 @@ public class EmbeddedConfigurationProtoMapper {
         RemoteIntegrationInstanceWorkflow remoteIntegrationInstanceWorkflow) {
 
         return protoJsonMapper.toObject(remoteIntegrationInstanceWorkflow, IntegrationInstanceWorkflow.class);
+    }
+
+    public List<IntegrationInstanceWorkflow> toIntegrationInstanceWorkflows(
+        RemoteIntegrationInstanceWorkflows remoteIntegrationInstanceWorkflows) {
+
+        return remoteIntegrationInstanceWorkflows.getIntegrationInstanceWorkflowsList()
+            .stream()
+            .map(this::toIntegrationInstanceWorkflow)
+            .toList();
+    }
+
+    public IntegrationWorkflow toIntegrationWorkflow(RemoteIntegrationWorkflow remoteIntegrationWorkflow) {
+        return protoJsonMapper.toObject(remoteIntegrationWorkflow, IntegrationWorkflow.class);
+    }
+
+    public IntegrationWorkflowDTO toIntegrationWorkflowDTO(RemoteIntegrationWorkflowDTO remoteIntegrationWorkflowDTO) {
+        IntegrationWorkflow integrationWorkflow = new IntegrationWorkflow(
+            remoteIntegrationWorkflowDTO.getIntegrationWorkflowId());
+
+        integrationWorkflow.setIntegrationVersion(remoteIntegrationWorkflowDTO.getIntegrationVersion());
+
+        if (remoteIntegrationWorkflowDTO.hasWorkflowUuid()) {
+            integrationWorkflow.setUuid(remoteIntegrationWorkflowDTO.getWorkflowUuid());
+        }
+
+        Workflow workflow = platformConfigurationProtoMapper.toWorkflow(remoteIntegrationWorkflowDTO.getWorkflow());
+
+        return new IntegrationWorkflowDTO(workflow, integrationWorkflow);
+    }
+
+    public List<IntegrationWorkflowDTO> toIntegrationWorkflowDTOs(
+        RemoteIntegrationWorkflowDTOs remoteIntegrationWorkflowDTOs) {
+
+        return remoteIntegrationWorkflowDTOs.getIntegrationWorkflowsList()
+            .stream()
+            .map(this::toIntegrationWorkflowDTO)
+            .toList();
+    }
+
+    public List<IntegrationWorkflow> toIntegrationWorkflows(RemoteIntegrationWorkflows remoteIntegrationWorkflows) {
+        return remoteIntegrationWorkflows.getIntegrationWorkflowsList()
+            .stream()
+            .map(this::toIntegrationWorkflow)
+            .toList();
     }
 
     public List<Integration> toIntegrations(RemoteIntegrations remoteIntegrations) {
@@ -188,6 +268,25 @@ public class EmbeddedConfigurationProtoMapper {
         return protoJsonMapper.toProto(integrationInstanceWorkflow, RemoteIntegrationInstanceWorkflow.newBuilder());
     }
 
+    public RemoteIntegrationWorkflow toProto(IntegrationWorkflow integrationWorkflow) {
+        return protoJsonMapper.toProto(integrationWorkflow, RemoteIntegrationWorkflow.newBuilder());
+    }
+
+    public RemoteIntegrationWorkflowDTO toProto(IntegrationWorkflowDTO integrationWorkflowDTO) {
+        RemoteIntegrationWorkflowDTO.Builder builder = RemoteIntegrationWorkflowDTO.newBuilder()
+            .setIntegrationVersion(integrationWorkflowDTO.getIntegrationVersion())
+            .setIntegrationWorkflowId(integrationWorkflowDTO.getIntegrationWorkflowId())
+            .setWorkflow(platformConfigurationProtoMapper.toProto(integrationWorkflowDTO.getWorkflow()));
+
+        String workflowUuid = integrationWorkflowDTO.getWorkflowUuid();
+
+        if (workflowUuid != null) {
+            builder.setWorkflowUuid(workflowUuid);
+        }
+
+        return builder.build();
+    }
+
     public RemoteAutomationWorkflowProjects toRemoteAutomationWorkflowProjects(
         List<AutomationProjectDTO> automationProjectDTOs) {
 
@@ -217,12 +316,54 @@ public class EmbeddedConfigurationProtoMapper {
         return builder.build();
     }
 
+    public RemoteIntegrationInstanceConfigurationWorkflows toRemoteIntegrationInstanceConfigurationWorkflows(
+        List<IntegrationInstanceConfigurationWorkflow> integrationInstanceConfigurationWorkflows) {
+
+        return RemoteIntegrationInstanceConfigurationWorkflows.newBuilder()
+            .addAllIntegrationInstanceConfigurationWorkflows(
+                integrationInstanceConfigurationWorkflows.stream()
+                    .map(this::toProto)
+                    .toList())
+            .build();
+    }
+
     public RemoteIntegrationInstanceConfigurations toRemoteIntegrationInstanceConfigurations(
         List<IntegrationInstanceConfiguration> integrationInstanceConfigurations) {
 
         return RemoteIntegrationInstanceConfigurations.newBuilder()
             .addAllIntegrationInstanceConfigurations(
                 integrationInstanceConfigurations.stream()
+                    .map(this::toProto)
+                    .toList())
+            .build();
+    }
+
+    public RemoteIntegrationInstanceWorkflows toRemoteIntegrationInstanceWorkflows(
+        List<IntegrationInstanceWorkflow> integrationInstanceWorkflows) {
+
+        return RemoteIntegrationInstanceWorkflows.newBuilder()
+            .addAllIntegrationInstanceWorkflows(
+                integrationInstanceWorkflows.stream()
+                    .map(this::toProto)
+                    .toList())
+            .build();
+    }
+
+    public RemoteIntegrationWorkflowDTOs toRemoteIntegrationWorkflowDTOs(
+        List<IntegrationWorkflowDTO> integrationWorkflowDTOs) {
+
+        return RemoteIntegrationWorkflowDTOs.newBuilder()
+            .addAllIntegrationWorkflows(
+                integrationWorkflowDTOs.stream()
+                    .map(this::toProto)
+                    .toList())
+            .build();
+    }
+
+    public RemoteIntegrationWorkflows toRemoteIntegrationWorkflows(List<IntegrationWorkflow> integrationWorkflows) {
+        return RemoteIntegrationWorkflows.newBuilder()
+            .addAllIntegrationWorkflows(
+                integrationWorkflows.stream()
                     .map(this::toProto)
                     .toList())
             .build();
@@ -269,6 +410,17 @@ public class EmbeddedConfigurationProtoMapper {
             @JsonProperty("workflowConnectionKey") String workflowConnectionKey,
             @JsonProperty("workflowNodeName") String workflowNodeName) {
         }
+    }
+
+    @JsonIgnoreProperties("uuidAsString")
+    private abstract static class IntegrationWorkflowMixIn {
+
+        @JsonCreator
+        IntegrationWorkflowMixIn() {
+        }
+
+        @JsonProperty("uuid")
+        abstract void setUuid(String uuid);
     }
 
     private abstract static class NoArgsCreatorMixIn {

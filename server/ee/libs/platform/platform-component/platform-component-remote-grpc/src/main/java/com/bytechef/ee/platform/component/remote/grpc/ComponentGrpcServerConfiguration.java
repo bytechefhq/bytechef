@@ -8,11 +8,15 @@
 package com.bytechef.ee.platform.component.remote.grpc;
 
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
+import com.bytechef.platform.component.service.UnifiedApiDefinitionService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,6 +43,29 @@ public class ComponentGrpcServerConfiguration {
         ActionDefinitionService actionDefinitionService, ComponentProtoMapper componentProtoMapper) {
 
         return new ActionDefinitionRemoteServiceGrpcServer(actionDefinitionService, componentProtoMapper);
+    }
+
+    @Bean
+    ClusterElementDefinitionFacadeRemoteServiceGrpcServer clusterElementDefinitionFacadeRemoteServiceGrpcServer(
+        ClusterElementDefinitionFacade clusterElementDefinitionFacade, ComponentProtoMapper componentProtoMapper) {
+
+        return new ClusterElementDefinitionFacadeRemoteServiceGrpcServer(
+            clusterElementDefinitionFacade, componentProtoMapper);
+    }
+
+    @Bean
+    ClusterElementDefinitionRemoteServiceGrpcServer clusterElementDefinitionRemoteServiceGrpcServer(
+        ClusterElementDefinitionService clusterElementDefinitionService, ComponentProtoMapper componentProtoMapper) {
+
+        return new ClusterElementDefinitionRemoteServiceGrpcServer(
+            clusterElementDefinitionService, componentProtoMapper);
+    }
+
+    @Bean
+    ComponentDefinitionFacadeRemoteServiceGrpcServer componentDefinitionFacadeRemoteServiceGrpcServer(
+        ComponentDefinitionFacade componentDefinitionFacade, ComponentProtoMapper componentProtoMapper) {
+
+        return new ComponentDefinitionFacadeRemoteServiceGrpcServer(componentDefinitionFacade, componentProtoMapper);
     }
 
     @Bean
@@ -72,5 +99,12 @@ public class ComponentGrpcServerConfiguration {
         TriggerDefinitionService triggerDefinitionService, ComponentProtoMapper componentProtoMapper) {
 
         return new TriggerDefinitionRemoteServiceGrpcServer(triggerDefinitionService, componentProtoMapper);
+    }
+
+    @Bean
+    UnifiedApiDefinitionRemoteServiceGrpcServer unifiedApiDefinitionRemoteServiceGrpcServer(
+        UnifiedApiDefinitionService unifiedApiDefinitionService, ComponentProtoMapper componentProtoMapper) {
+
+        return new UnifiedApiDefinitionRemoteServiceGrpcServer(unifiedApiDefinitionService, componentProtoMapper);
     }
 }
