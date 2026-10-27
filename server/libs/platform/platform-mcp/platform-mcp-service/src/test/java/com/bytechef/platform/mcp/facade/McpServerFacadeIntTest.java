@@ -846,6 +846,27 @@ class McpServerFacadeIntTest {
         }
 
         @Test
+        void testGetMcpServerSecretKeyRequiresEditor() {
+            long mcpServerId = mcpServer.getId();
+
+            assertThatThrownBy(() -> securedMcpServerFacade.getMcpServerSecretKey(mcpServerId))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(any(), eq(mcpServerId), eq("McpServer"), eq("MCP_EDIT"));
+        }
+
+        @Test
+        void testGetMcpServerSecretKeyReturnsTheKeyToAnEditor() {
+            long mcpServerId = mcpServer.getId();
+
+            when(permissionEvaluator.hasPermission(any(), eq(mcpServerId), eq("McpServer"), eq("MCP_EDIT")))
+                .thenReturn(true);
+
+            assertThat(securedMcpServerFacade.getMcpServerSecretKey(mcpServerId))
+                .isEqualTo(mcpServer.getSecretKey());
+        }
+
+        @Test
         void testDeleteMcpComponentRequiresEditor() {
             assertThatThrownBy(() -> securedMcpServerFacade.deleteMcpComponent(4L))
                 .isInstanceOf(AccessDeniedException.class);
