@@ -34,6 +34,7 @@ import com.bytechef.automation.assetfile.service.AssetFileVersionService;
 import com.bytechef.automation.assetfile.web.graphql.AssetFileGraphQlController;
 import com.bytechef.automation.assetfile.web.rest.AssetFilePublicDownloadController;
 import com.bytechef.automation.assetfile.web.rest.AssetFileRestController;
+import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.web.rest.WorkflowApiController;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
@@ -86,6 +87,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.TestPropertySource;
 
@@ -180,6 +182,12 @@ class ServerApplicationIntTest {
         assertThat(applicationContext.getBeanNamesForType(KnowledgeBaseDocumentChunkFacade.class)).isEmpty();
         assertThat(applicationContext.getBeanNamesForType(WorkspaceKnowledgeBaseFacade.class)).isEmpty();
         assertThat(applicationContext.getBeanNamesForType(KnowledgeBasePromotionContributor.class)).isEmpty();
+    }
+
+    @Test
+    void testAutomationMethodSecurityExpressionHandlerIsRegistered() {
+        assertThat(applicationContext.getBean(MethodSecurityExpressionHandler.class))
+            .isInstanceOf(AutomationMethodSecurityExpressionHandler.class);
     }
 
     @Test

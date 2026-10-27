@@ -13,12 +13,16 @@ import com.bytechef.ee.remote.grpc.interceptor.ServiceTokenServerInterceptor;
 import com.bytechef.ee.remote.grpc.interceptor.TenantContextServerInterceptor;
 import com.bytechef.ee.remote.grpc.interceptor.UserContextServerInterceptor;
 import io.grpc.BindableService;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
@@ -34,12 +38,19 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Secures every gRPC service a microservice serves with the internal service token and its tenant, refuses to serve
- * without a token or, unless the trusted-network switch is on, without TLS, and resolves discovery targets.
+ * without a token or, unless the trusted-network switch is on, without TLS, refuses to start a microservice that calls
+ * another one without a token, and resolves discovery targets.
  *
  * @version ee
  */
 @Configuration
 public class GrpcRemoteConfiguration {
+
+    static final int SERVICE_TOKEN_INTERCEPTOR_ORDER = 100;
+
+    static final int TENANT_CONTEXT_INTERCEPTOR_ORDER = 200;
+
+    static final int USER_CONTEXT_INTERCEPTOR_ORDER = 300;
 
     @Bean
     GrpcDiscoveryNameResolverRegistration grpcDiscoveryNameResolverRegistration(
@@ -49,17 +60,42 @@ public class GrpcRemoteConfiguration {
     }
 
     @Bean
+    SmartInitializingSingleton grpcClientSecurityCheck(
+        ApplicationProperties applicationProperties, ConfigurableListableBeanFactory beanFactory) {
+
+        return () -> {
+            String[] managedGrpcChannelsBeanNames = beanFactory.getBeanNamesForType(
+                ManagedGrpcChannels.class, false, false);
+
+            boolean callsAnotherMicroservice = Arrays.stream(managedGrpcChannelsBeanNames)
+                .anyMatch(beanName -> beanFactory.getDependentBeans(beanName).length > 0);
+
+            if (!callsAnotherMicroservice) {
+                return;
+            }
+
+            ApplicationProperties.Remote remote = applicationProperties.getRemote();
+
+            ApplicationProperties.Remote.Grpc grpc = remote.getGrpc();
+
+            if (StringUtils.isBlank(grpc.getServiceToken())) {
+                throw new IllegalStateException(
+                    "bytechef.remote.grpc.service-token must be set to call another microservice");
+            }
+        };
+    }
+
+    @Bean
     SmartInitializingSingleton grpcServerSecurityCheck(
         ApplicationProperties applicationProperties, Environment environment, ListableBeanFactory beanFactory) {
 
         return () -> {
-            boolean servesBytechefService = beanFactory.getBeansOfType(BindableService.class)
-                .values()
-                .stream()
-                .anyMatch(bindableService -> StringUtils.startsWith(
-                    bindableService.getClass()
-                        .getName(),
-                    "com.bytechef."));
+            Map<String, BindableService> bindableServiceMap = beanFactory.getBeansOfType(BindableService.class);
+
+            Collection<BindableService> bindableServices = bindableServiceMap.values();
+
+            boolean servesBytechefService = bindableServices.stream()
+                .anyMatch(GrpcRemoteConfiguration::isBytechefService);
 
             if (!servesBytechefService) {
                 return;
@@ -98,6 +134,7 @@ public class GrpcRemoteConfiguration {
     }
 
     @Bean
+    @Order(SERVICE_TOKEN_INTERCEPTOR_ORDER)
     @GlobalServerInterceptor
     ServiceTokenServerInterceptor serviceTokenServerInterceptor(ApplicationProperties applicationProperties) {
         ApplicationProperties.Remote remote = applicationProperties.getRemote();
@@ -108,15 +145,23 @@ public class GrpcRemoteConfiguration {
     }
 
     @Bean
+    @Order(TENANT_CONTEXT_INTERCEPTOR_ORDER)
     @GlobalServerInterceptor
     TenantContextServerInterceptor tenantContextServerInterceptor() {
         return new TenantContextServerInterceptor();
     }
 
     @Bean
+    @Order(USER_CONTEXT_INTERCEPTOR_ORDER)
     @GlobalServerInterceptor
     UserContextServerInterceptor userContextServerInterceptor() {
         return new UserContextServerInterceptor();
+    }
+
+    private static boolean isBytechefService(BindableService bindableService) {
+        Class<? extends BindableService> bindableServiceClass = bindableService.getClass();
+
+        return StringUtils.startsWith(bindableServiceClass.getName(), "com.bytechef.");
     }
 
     @Configuration(proxyBeanMethods = false)
