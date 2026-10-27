@@ -4372,6 +4372,7 @@ public class ApplicationProperties {
     public static class Embedded {
 
         private List<String> allowedParentOrigins = List.of();
+        private Pages pages = new Pages();
 
         /**
          * Delivery of connected user trigger subscription events to the developer's webhook endpoint
@@ -4382,6 +4383,10 @@ public class ApplicationProperties {
             return allowedParentOrigins;
         }
 
+        public Pages getPages() {
+            return pages;
+        }
+
         public TriggerSubscription getTriggerSubscription() {
             return triggerSubscription;
         }
@@ -4390,8 +4395,25 @@ public class ApplicationProperties {
             this.allowedParentOrigins = allowedParentOrigins;
         }
 
+        public void setPages(Pages pages) {
+            this.pages = pages;
+        }
+
         public void setTriggerSubscription(TriggerSubscription triggerSubscription) {
             this.triggerSubscription = triggerSubscription;
+        }
+
+        public static class Pages {
+
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
         }
 
         public static class TriggerSubscription {

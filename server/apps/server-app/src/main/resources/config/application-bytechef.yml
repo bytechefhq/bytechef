@@ -225,6 +225,9 @@ bytechef:
     # Origins allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages (EE), e.g.
     # https://app.example.com,https://admin.example.com. Empty lets any origin embed them.
     allowed-parent-origins: []
+    pages:
+      # Whether this app opens the Automation Hub, Workflow Builder and Integration Marketplace pages (ee) default: true
+      enabled: true
     trigger-subscription:
       # Trigger subscriptions a connected user may have, 0 for no limit
       max-per-connected-user: 100

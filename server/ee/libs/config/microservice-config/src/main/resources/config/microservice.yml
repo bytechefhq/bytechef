@@ -329,6 +329,8 @@ bytechef:
   # Edition (CE - Community Edition | EE - Enterprise Edition) default: EE
   edition: EE
   embedded:
+    pages:
+      enabled: false
     trigger-subscription:
       # Trigger subscriptions a connected user may have, 0 for no limit
       max-per-connected-user: 100
