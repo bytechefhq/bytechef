@@ -9,6 +9,9 @@ configurations.testFixturesImplementation {
 dependencies {
     implementation("org.apache.commons:commons-lang3")
     implementation("org.springframework:spring-context")
+    implementation("org.springframework.security:spring-security-core")
+    implementation("org.springframework:spring-webmvc")
+    implementation("jakarta.servlet:jakarta.servlet-api")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework.boot:spring-boot-starter-grpc-server")
     api("com.google.protobuf:protobuf-java")
