@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
@@ -29,7 +30,7 @@ import org.springframework.test.context.TestPropertySource;
  */
 @SpringBootTest
 @Import({
-    PostgreSQLContainerConfiguration.class
+    PostgreSQLContainerConfiguration.class, RedisContainerConfiguration.class
 })
 public class SchedulerApplicationIntTest {
 
@@ -63,6 +64,12 @@ public class SchedulerApplicationIntTest {
         assertThat(serviceNames).contains(
             "bytechef.platform.scheduler.remote.v1.TriggerSchedulerRemoteService",
             "bytechef.platform.scheduler.remote.v1.ConnectionRefreshSchedulerRemoteService");
+        assertThat(serviceNames).doesNotContain(
+            "bytechef.platform.configuration.remote.v1.WorkflowRemoteService",
+            "bytechef.automation.configuration.remote.v1.ProjectRemoteService",
+            "bytechef.atlas.execution.remote.v1.JobRemoteService",
+            "bytechef.platform.connection.remote.v1.ConnectionRemoteService",
+            "bytechef.platform.component.remote.v1.ComponentDefinitionRemoteService");
     }
 
     @Nested
