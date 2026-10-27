@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.ee.embedded.configuration.domain.AppEvent;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
+import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigurationWorkflow;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigurationWorkflowConnection;
@@ -32,6 +33,7 @@ import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteConnec
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteConnectedUserProjectServiceClient;
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegrationInstanceConfigurationConfigurationWorkflowServiceClient;
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegrationInstanceConfigurationServiceClient;
+import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegrationInstanceServiceClient;
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegrationInstanceWorkflowServiceClient;
 import com.bytechef.ee.embedded.configuration.remote.client.service.RemoteIntegrationServiceClient;
 import com.bytechef.ee.embedded.configuration.remote.grpc.AppEventRemoteServiceGrpcServer;
@@ -42,12 +44,16 @@ import com.bytechef.ee.embedded.configuration.remote.grpc.ConnectedUserProjectRe
 import com.bytechef.ee.embedded.configuration.remote.grpc.EmbeddedConfigurationProtoMapper;
 import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationInstanceConfigurationRemoteServiceGrpcServer;
 import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationInstanceConfigurationWorkflowRemoteServiceGrpcServer;
+import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationInstanceRemoteServiceGrpcServer;
 import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationInstanceWorkflowRemoteServiceGrpcServer;
 import com.bytechef.ee.embedded.configuration.remote.grpc.IntegrationRemoteServiceGrpcServer;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserIntegrationInstancesRequest;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceRemoteServiceGrpc;
 import com.bytechef.ee.embedded.configuration.service.AppEventService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationWorkflowService;
+import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
@@ -58,8 +64,11 @@ import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.ServerInterceptor;
 import io.grpc.ServerInterceptors;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,6 +76,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.grpc.server.exception.GrpcExceptionHandlerInterceptor;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -90,6 +100,7 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
         mock(IntegrationInstanceConfigurationService.class);
     private final IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService =
         mock(IntegrationInstanceConfigurationWorkflowService.class);
+    private final IntegrationInstanceService integrationInstanceService = mock(IntegrationInstanceService.class);
     private final IntegrationInstanceWorkflowService integrationInstanceWorkflowService =
         mock(IntegrationInstanceWorkflowService.class);
     private final IntegrationService integrationService = mock(IntegrationService.class);
@@ -119,6 +130,8 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
                 integrationInstanceConfigurationService, embeddedConfigurationProtoMapper),
             new IntegrationInstanceConfigurationWorkflowRemoteServiceGrpcServer(
                 integrationInstanceConfigurationWorkflowService, embeddedConfigurationProtoMapper),
+            new IntegrationInstanceRemoteServiceGrpcServer(integrationInstanceService,
+                embeddedConfigurationProtoMapper),
             new IntegrationInstanceWorkflowRemoteServiceGrpcServer(
                 integrationInstanceWorkflowService, embeddedConfigurationProtoMapper),
             new IntegrationRemoteServiceGrpcServer(integrationService, embeddedConfigurationProtoMapper))) {
@@ -163,6 +176,19 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
     }
 
     @Test
+    void testGetIntegrationsByIds() {
+        when(integrationService.getIntegrations(List.of(7L, 8L))).thenReturn(List.of(integration(7L), integration(8L)));
+        when(integrationService.getIntegrations(List.of())).thenReturn(List.of());
+
+        RemoteIntegrationServiceClient remoteIntegrationServiceClient = new RemoteIntegrationServiceClient(
+            fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteIntegrationServiceClient.getIntegrations(List.of(7L, 8L))).extracting(Integration::getId)
+            .containsExactly(7L, 8L);
+        assertThat(remoteIntegrationServiceClient.getIntegrations(List.of())).isEmpty();
+    }
+
+    @Test
     void testGetUnknownIntegrationFailsWithItsMessage() {
         when(integrationService.getIntegration(7L)).thenThrow(new IllegalArgumentException("Integration 7 not found"));
 
@@ -191,6 +217,30 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
         assertThat(remoteIntegrationInstanceConfigurationServiceClient.getIntegrationInstanceConfiguration(5L))
             .usingRecursiveComparison()
             .isEqualTo(integrationInstanceConfiguration);
+    }
+
+    @Test
+    void testGetIntegrationInstanceConfigurationsByIds() {
+        IntegrationInstanceConfiguration integrationInstanceConfiguration = new IntegrationInstanceConfiguration();
+
+        integrationInstanceConfiguration.setEnvironment(Environment.PRODUCTION);
+        integrationInstanceConfiguration.setId(5L);
+        integrationInstanceConfiguration.setIntegrationId(7L);
+
+        when(integrationInstanceConfigurationService.getIntegrationInstanceConfigurations(List.of(5L)))
+            .thenReturn(List.of(integrationInstanceConfiguration));
+        when(integrationInstanceConfigurationService.getIntegrationInstanceConfigurations(List.of()))
+            .thenReturn(List.of());
+
+        RemoteIntegrationInstanceConfigurationServiceClient remoteIntegrationInstanceConfigurationServiceClient =
+            new RemoteIntegrationInstanceConfigurationServiceClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteIntegrationInstanceConfigurationServiceClient.getIntegrationInstanceConfigurations(
+            List.of(5L)))
+                .usingRecursiveFieldByFieldElementComparator()
+                .containsExactly(integrationInstanceConfiguration);
+        assertThat(remoteIntegrationInstanceConfigurationServiceClient.getIntegrationInstanceConfigurations(List.of()))
+            .isEmpty();
     }
 
     @Test
@@ -253,6 +303,46 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
 
         assertThat(client.isConnectionUsed(7L)).isTrue();
         assertThat(client.isConnectionUsed(8L)).isFalse();
+    }
+
+    @Test
+    void testGetConnectedUserIntegrationInstances() {
+        IntegrationInstance integrationInstance = integrationInstance();
+
+        when(integrationInstanceService.getConnectedUserIntegrationInstances(7L, true))
+            .thenReturn(List.of(integrationInstance));
+        when(integrationInstanceService.getConnectedUserIntegrationInstances(7L, Environment.PRODUCTION))
+            .thenReturn(List.of(integrationInstance));
+        when(integrationInstanceService.getConnectedUserIntegrationInstances(7L))
+            .thenReturn(List.of());
+
+        RemoteIntegrationInstanceServiceClient remoteIntegrationInstanceServiceClient =
+            new RemoteIntegrationInstanceServiceClient(fixedGrpcChannels, JSON_MAPPER);
+
+        assertThat(remoteIntegrationInstanceServiceClient.getConnectedUserIntegrationInstances(7L, true))
+            .usingRecursiveFieldByFieldElementComparator()
+            .containsExactly(integrationInstance);
+        assertThat(remoteIntegrationInstanceServiceClient.getConnectedUserIntegrationInstances(
+            7L, Environment.PRODUCTION))
+                .usingRecursiveFieldByFieldElementComparator()
+                .containsExactly(integrationInstance);
+        assertThat(remoteIntegrationInstanceServiceClient.getConnectedUserIntegrationInstances(7L)).isEmpty();
+    }
+
+    @Test
+    void testGetConnectedUserIntegrationInstancesWithUnknownEnvironmentIsAnInvalidArgument() {
+        IntegrationInstanceRemoteServiceGrpc.IntegrationInstanceRemoteServiceBlockingStub stub =
+            IntegrationInstanceRemoteServiceGrpc.newBlockingStub(managedChannel);
+        ConnectedUserIntegrationInstancesRequest request = ConnectedUserIntegrationInstancesRequest.newBuilder()
+            .setConnectedUserId(7L)
+            .setEnvironment(Environment.values().length)
+            .build();
+
+        assertThatThrownBy(() -> stub.getConnectedUserIntegrationInstances(request))
+            .isInstanceOfSatisfying(
+                StatusRuntimeException.class,
+                exception -> assertThat(exception.getStatus()
+                    .getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT));
     }
 
     @Test
@@ -363,6 +453,24 @@ class EmbeddedConfigurationRemoteServiceGrpcWireTest {
 
         assertThat(remoteConnectedUserProjectServiceClient.containsProjectDeployment(1051L)).isFalse();
         assertThat(remoteConnectedUserProjectServiceClient.containsProjectDeployment(1052L)).isTrue();
+    }
+
+    private static IntegrationInstance integrationInstance() {
+        IntegrationInstance integrationInstance = new IntegrationInstance();
+
+        integrationInstance.setConnectedUserId(7L);
+        integrationInstance.setConnectionId(21L);
+        integrationInstance.setEnabled(true);
+        integrationInstance.setId(17L);
+        integrationInstance.setIntegrationInstanceConfigurationId(11L);
+        integrationInstance.setVersion(2);
+
+        ReflectionTestUtils.setField(integrationInstance, "createdBy", "admin@localhost.com");
+        ReflectionTestUtils.setField(integrationInstance, "createdDate", Instant.parse("2026-10-26T10:00:00Z"));
+        ReflectionTestUtils.setField(integrationInstance, "lastModifiedBy", "user@localhost.com");
+        ReflectionTestUtils.setField(integrationInstance, "lastModifiedDate", Instant.parse("2026-10-27T11:30:00Z"));
+
+        return integrationInstance;
     }
 
     private static IntegrationInstanceConfigurationWorkflowConnection connection(long connectionId) {
