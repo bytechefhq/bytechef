@@ -22,6 +22,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.json.ProblemDetailJacksonMixin;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationTrustResolver;
+import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 import tools.jackson.databind.ObjectMapper;
@@ -33,6 +39,15 @@ import tools.jackson.databind.cfg.MapperBuilder;
 public class GrpcStatusHandlerExceptionResolver implements HandlerExceptionResolver, Ordered {
 
     private static final Logger log = LoggerFactory.getLogger(GrpcStatusHandlerExceptionResolver.class);
+
+    private static final String ACCESS_DENIED_DETAIL = "Access denied";
+
+    private static final String ACCESS_DENIED_ERROR_CODE = "ACCESS_DENIED";
+
+    private static final AuthenticationTrustResolver AUTHENTICATION_TRUST_RESOLVER =
+        new AuthenticationTrustResolverImpl();
+
+    private static final String ERROR_CODE_PROPERTY = "errorCode";
 
     private final ObjectMapper objectMapper;
 
@@ -59,6 +74,10 @@ public class GrpcStatusHandlerExceptionResolver implements HandlerExceptionResol
 
         Status status = statusRuntimeException.getStatus();
 
+        if (status.getCode() == Status.Code.PERMISSION_DENIED) {
+            return resolvePermissionDenied(httpServletRequest, httpServletResponse, statusRuntimeException);
+        }
+
         HttpStatus httpStatus = toHttpStatus(status.getCode());
 
         if (httpStatus.is5xxServerError()) {
@@ -75,6 +94,39 @@ public class GrpcStatusHandlerExceptionResolver implements HandlerExceptionResol
             httpStatus, status.getDescription() == null ? httpStatus.getReasonPhrase() : status.getDescription());
 
         problemDetail.setInstance(URI.create(httpServletRequest.getRequestURI()));
+
+        writeProblemDetail(httpServletResponse, problemDetail);
+
+        return new ModelAndView();
+    }
+
+    private ModelAndView resolvePermissionDenied(
+        HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse,
+        StatusRuntimeException statusRuntimeException) {
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        Authentication authentication = securityContext.getAuthentication();
+
+        Status status = statusRuntimeException.getStatus();
+
+        if (AUTHENTICATION_TRUST_RESOLVER.isAnonymous(authentication) ||
+            AUTHENTICATION_TRUST_RESOLVER.isRememberMe(authentication)) {
+
+            throw new AccessDeniedException(status.getDescription(), statusRuntimeException);
+        }
+
+        log.warn(
+            "Remote call for {} was denied: {}", httpServletRequest.getRequestURI(), status.getDescription());
+
+        if (httpServletResponse.isCommitted()) {
+            return new ModelAndView();
+        }
+
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ACCESS_DENIED_DETAIL);
+
+        problemDetail.setInstance(URI.create(httpServletRequest.getRequestURI()));
+        problemDetail.setProperty(ERROR_CODE_PROPERTY, ACCESS_DENIED_ERROR_CODE);
 
         writeProblemDetail(httpServletResponse, problemDetail);
 

@@ -13,6 +13,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-cache")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-jms")
     implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
@@ -57,7 +58,6 @@ dependencies {
             .filter { it.path.startsWith(":server:libs:modules:components") }
             .filterNot { it.path in setOf(
                 ":server:libs:modules:components:ai:agent:chat-memory:chat-memory-builtin",
-                ":server:libs:modules:components:data-stream",
                 ":server:libs:modules:components:deepgram",
                 ":server:libs:modules:components:example") }
             .sortedBy { it.path }
@@ -72,6 +72,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-recorder"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-remote-client"))
     implementation(project(":server:ee:libs:config:observability-config"))
+    implementation(project(":server:ee:libs:config:tenant-multi-data-config"))
     implementation(project(":server:ee:libs:core:discovery:discovery-metadata-api"))
     implementation(project(":server:ee:libs:core:discovery:discovery-redis"))
     implementation(project(":server:ee:libs:automation:automation-component-rule:automation-component-rule-workspace"))
@@ -80,6 +81,8 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-remote-grpc"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-aws-batch"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-kubernetes"))
+    implementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-configuration:platform-code-workflow-configuration-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-file-storage:platform-code-workflow-file-storage-impl"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-enforcer"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-remote-client"))
@@ -90,8 +93,14 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-remote-grpc"))
 
+    implementation(project(":server:ee:libs:modules:components:api-platform"))
     implementation(project(":server:ee:libs:modules:components:app-event"))
+    implementation(project(":server:ee:libs:modules:components:code-workflow"))
     implementation(project(":server:ee:libs:modules:components:connected-user-workflow"))
+    implementation(project(":server:ee:libs:modules:components:field-mapping"))
+    implementation(project(":server:ee:libs:modules:components:request"))
+
+    runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("io.grpc:grpc-api")
     testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
