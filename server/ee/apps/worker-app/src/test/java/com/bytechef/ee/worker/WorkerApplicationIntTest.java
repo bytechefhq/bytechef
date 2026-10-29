@@ -11,13 +11,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.platform.component.rule.remote.client.service.RemoteComponentRuleSettingsServiceClient;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
+import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import io.grpc.BindableService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 
 /**
@@ -26,10 +31,15 @@ import org.springframework.core.env.Environment;
  * @author Ivica Cardic
  */
 @SpringBootTest(classes = WorkerApplication.class)
+@Import(PostgreSQLContainerConfiguration.class)
 public class WorkerApplicationIntTest {
 
     @Autowired
     private ApplicationContext applicationContext;
+
+    @Autowired
+    @Qualifier("componentDefinitionService")
+    private ComponentDefinitionService componentDefinitionService;
 
     @Autowired
     private Environment environment;
@@ -52,6 +62,27 @@ public class WorkerApplicationIntTest {
     public void testComponentRuleSettingsAreReadFromTheConfigurationApp() {
         assertThat(applicationContext.getBean(ComponentRuleSettingsService.class))
             .isInstanceOf(RemoteComponentRuleSettingsServiceClient.class);
+    }
+
+    @Test
+    void testEnterpriseComponentsAreOffered() {
+        List<String> componentNames = componentDefinitionService.getComponentDefinitions()
+            .stream()
+            .map(ComponentDefinition::getName)
+            .toList();
+
+        assertThat(componentNames).contains("apiPlatform", "appEvent", "codeWorkflow", "fieldMapping", "request");
+    }
+
+    @Test
+    void testDataStreamComponentIsOffered() {
+        List<String> componentNames = componentDefinitionService.getComponentDefinitions()
+            .stream()
+            .map(ComponentDefinition::getName)
+            .toList();
+
+        assertThat(componentNames).contains("dataStream");
+        assertThat(applicationContext.containsBean("dataStreamJob")).isTrue();
     }
 
     @Test
@@ -87,7 +118,8 @@ public class WorkerApplicationIntTest {
             "bytechef.atlas.execution.remote.v1.JobRemoteService",
             "bytechef.platform.connection.remote.v1.ConnectionRemoteService",
             "bytechef.platform.workflow.task.dispatcher.remote.v1.TaskDispatcherDefinitionRemoteService",
-            "bytechef.platform.scheduler.remote.v1.TriggerSchedulerRemoteService");
+            "bytechef.platform.scheduler.remote.v1.TriggerSchedulerRemoteService",
+            "bytechef.platform.codeworkflow.configuration.remote.v1.CodeWorkflowContainerRemoteService");
     }
 
     @Test

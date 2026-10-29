@@ -12,9 +12,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.data.jdbc.wrapper.EncryptedMapWrapper;
+import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
 import com.bytechef.ee.platform.user.remote.client.service.RemoteUserServiceClient;
 import com.bytechef.ee.platform.user.remote.grpc.UserRemoteServiceGrpcServer;
 import com.bytechef.ee.remote.grpc.interceptor.ServiceTokenServerInterceptor;
+import com.bytechef.file.storage.FileStorageServiceRegistry;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -26,6 +29,7 @@ import io.grpc.ServerInterceptors;
 import io.grpc.netty.NettyServerBuilder;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterAll;
@@ -40,6 +44,7 @@ import org.springframework.data.jdbc.core.convert.JdbcCustomConversions;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
  * @version ee
@@ -117,6 +122,14 @@ public class ConfigurationApplicationIntTest {
     }
 
     @Test
+    void testJdbcConvertsFileEntries() {
+        JdbcCustomConversions jdbcCustomConversions = applicationContext.getBean(JdbcCustomConversions.class);
+
+        assertThat(jdbcCustomConversions.hasCustomWriteTarget(FileEntry.class)).isTrue();
+        assertThat(jdbcCustomConversions.hasCustomReadTarget(String.class, FileEntry.class)).isTrue();
+    }
+
+    @Test
     void testApiKeyAndConnectedUserGrpcServicesAreServed() {
         List<String> serviceNames = applicationContext.getBeansOfType(BindableService.class)
             .values()
@@ -170,10 +183,42 @@ public class ConfigurationApplicationIntTest {
             "bytechef.platform.configuration.remote.v1.ComponentConnectionFacadeRemoteService",
             "bytechef.platform.configuration.remote.v1.WorkflowRemoteService",
             "bytechef.platform.configuration.remote.v1.WorkflowTestConfigurationRemoteService",
-            "bytechef.platform.notification.remote.v1.NotificationRemoteService");
+            "bytechef.platform.notification.remote.v1.NotificationRemoteService",
+            "bytechef.platform.codeworkflow.configuration.remote.v1.CodeWorkflowContainerRemoteService");
         assertThat(serviceNames).doesNotContain(
             "bytechef.atlas.execution.remote.v1.JobRemoteService",
             "bytechef.platform.workflow.execution.remote.v1.TriggerExecutionRemoteService");
+    }
+
+    @Test
+    void testCodeWorkflowFilesAreStoredWithEveryFileStorageProvider() {
+        FileStorageServiceRegistry fileStorageServiceRegistry = applicationContext.getBean(
+            FileStorageServiceRegistry.class);
+
+        assertThat(fileStorageServiceRegistry.getFileStorageService("FILESYSTEM")).isNotNull();
+        assertThat(fileStorageServiceRegistry.getFileStorageService("JDBC")).isNotNull();
+
+        CodeWorkflowFileStorage codeWorkflowFileStorage = applicationContext.getBean(CodeWorkflowFileStorage.class);
+
+        FileEntry fileEntry = codeWorkflowFileStorage.storeCodeWorkflowFile(
+            "workflows.js", "({name: 'test'})".getBytes(StandardCharsets.UTF_8));
+
+        assertThat(fileEntry.getName()).isEqualTo("workflows.js");
+    }
+
+    @Test
+    void testCodeWorkflowProjectDeployEndpointIsServed() {
+        RequestMappingHandlerMapping requestMappingHandlerMapping = applicationContext.getBean(
+            "requestMappingHandlerMapping", RequestMappingHandlerMapping.class);
+
+        List<String> patterns = requestMappingHandlerMapping.getHandlerMethods()
+            .keySet()
+            .stream()
+            .flatMap(requestMappingInfo -> requestMappingInfo.getPatternValues()
+                .stream())
+            .toList();
+
+        assertThat(patterns).contains("/api/automation/v1/projects/deploy");
     }
 
     @Test

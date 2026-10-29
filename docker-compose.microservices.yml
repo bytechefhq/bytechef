@@ -13,6 +13,9 @@
 #     :server:ee:apps:scheduler-app:bootJar :server:ee:apps:webhook-app:bootJar :server:ee:apps:worker-app:bootJar
 #   (cd client && npm run build)
 #   docker compose -f docker-compose.microservices.yml up -d --build --wait
+#
+# coordinator-app and worker-app run 2 and 3 replicas; set BYTECHEF_COORDINATOR_REPLICAS and
+# BYTECHEF_WORKER_REPLICAS to change that.
 
 x-bytechef-environment: &bytechef-environment
   BYTECHEF_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
@@ -32,7 +35,8 @@ x-bytechef-environment: &bytechef-environment
   BYTECHEF_SECURITY_REMEMBER_ME_KEY: ${BYTECHEF_SECURITY_REMEMBER_ME_KEY:?Set BYTECHEF_SECURITY_REMEMBER_ME_KEY}
   BYTECHEF_SESSION_STORE: redis
   BYTECHEF_TENANT_MODE: ${BYTECHEF_TENANT_MODE:-single}
-  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
+  MALLOC_ARENA_MAX: 2
   SERVER_PORT: 8080
   SPRING_DATA_REDIS_HOST: redis
   SPRING_DATA_REDIS_PORT: 6379
@@ -87,7 +91,7 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
       RABBITMQ_DEFAULT_USER: bytechef
     healthcheck:
-      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      test: [ "CMD", "nc", "-z", "localhost", "5672" ]
       interval: 5s
       timeout: 10s
       retries: 20
@@ -168,6 +172,8 @@ services:
       target: app
       args:
         APP_NAME: coordinator-app
+    deploy:
+      replicas: ${BYTECHEF_COORDINATOR_REPLICAS:-2}
 
   execution-app:
     <<: *bytechef-app
@@ -208,6 +214,8 @@ services:
       target: app
       args:
         APP_NAME: worker-app
+    deploy:
+      replicas: ${BYTECHEF_WORKER_REPLICAS:-3}
 
 volumes:
   file-storage:
