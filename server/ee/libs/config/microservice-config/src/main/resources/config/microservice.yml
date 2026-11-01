@@ -293,6 +293,12 @@ bytechef:
     # principal, environment, API key and connected user) on each server instance; zero or a negative value
     # records every request (EE)
     credential-usage-interval: 1h
+    # Whether principals are masked (e.g. a***@example.com) when audit events are read through the API (EE)
+    mask-principals: false
+    # Cron expression of the audit retention job, evaluated in the JVM default time zone (EE)
+    retention-cron: 0 0 2 * * *
+    # Number of days audit events are kept; zero or a negative value disables the purge (EE)
+    retention-days: 365
   cache:
     # Cache provider (CAFFEINE) default: CAFFEINE
     provider: CAFFEINE
@@ -400,6 +406,8 @@ bytechef:
     # Messaging provider between Coordinator and Workers (AMQP | JMS | KAFKA | REDIS) default: REDIS
     provider: REDIS
   oauth2:
+    authorization-server:
+      enabled: false
     #    predefinedApps:
     #      mailchimp:
     #        clientId: 123456789
