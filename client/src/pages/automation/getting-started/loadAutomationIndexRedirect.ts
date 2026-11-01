@@ -24,7 +24,7 @@ import resolveAutomationIndexRedirect, {
     AUTOMATION_DEPLOYMENTS_ROUTE_PATH,
 } from './resolveAutomationIndexRedirect';
 
-const ensureApplicationInfoLoaded = async () => {
+export const ensureApplicationInfoLoaded = async () => {
     const {application, getApplicationInfo} = applicationInfoStore.getState();
 
     if (!application) {
