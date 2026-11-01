@@ -61,7 +61,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * @author Ivica Cardic
@@ -191,7 +190,7 @@ class WorkflowNodeScriptFacadeIntTest {
     @Autowired
     private ClusterElementDefinitionService clusterElementDefinitionService;
 
-    @MockitoBean
+    @Autowired
     private CodeEditorScriptInputFacade codeEditorScriptInputFacade;
 
     @Autowired
