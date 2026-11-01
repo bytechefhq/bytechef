@@ -9,6 +9,7 @@ package com.bytechef.ee.remote.grpc.interceptor;
 
 import com.bytechef.ee.remote.grpc.security.RemotePrincipalCodec;
 import com.bytechef.platform.security.web.authentication.AbstractApiKeyAuthenticationToken;
+import com.bytechef.platform.security.web.authentication.PlatformUserAuthentication;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
 import io.grpc.ClientCall;
@@ -78,7 +79,8 @@ public class UserContextClientInterceptor implements ClientInterceptor {
         if (authentication instanceof AbstractApiKeyAuthenticationToken apiKeyAuthenticationToken) {
             putApiKeyUser(apiKeyAuthenticationToken, metadata);
         } else if (authentication instanceof UsernamePasswordAuthenticationToken ||
-            authentication instanceof RememberMeAuthenticationToken) {
+            authentication instanceof RememberMeAuthenticationToken ||
+            authentication instanceof PlatformUserAuthentication) {
 
             putUser(authentication, metadata);
         }

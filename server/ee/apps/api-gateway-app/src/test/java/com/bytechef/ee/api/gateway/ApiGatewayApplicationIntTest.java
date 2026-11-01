@@ -16,6 +16,7 @@ import com.bytechef.ee.platform.user.remote.grpc.proto.FetchUserResponse;
 import com.bytechef.ee.platform.user.remote.grpc.proto.UserRemoteServiceGrpc;
 import com.bytechef.ee.remote.grpc.discovery.DiscoveryClientNameResolver;
 import com.bytechef.ee.remote.grpc.interceptor.ServiceTokenClientInterceptor;
+import com.bytechef.platform.user.scheduler.UserCleanupScheduler;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
@@ -27,14 +28,21 @@ import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.audit.AuditEventRepository;
+import org.springframework.boot.actuate.info.InfoEndpoint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
@@ -50,7 +58,13 @@ import org.springframework.test.context.ActiveProfiles;
 public class ApiGatewayApplicationIntTest {
 
     @Autowired
+    private ObjectProvider<AuditEventRepository> auditEventRepositoryProvider;
+
+    @Autowired
     private ApplicationContext applicationContext;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private DiscoveryClient discoveryClient;
@@ -59,7 +73,25 @@ public class ApiGatewayApplicationIntTest {
     private Environment environment;
 
     @Autowired
+    private InfoEndpoint infoEndpoint;
+
+    @Autowired
+    private UserCleanupScheduler userCleanupScheduler;
+
+    @Autowired
     private UserService userService;
+
+    @Test
+    void testAuditEventsAreSentToExecutionApp() {
+        AuditEventRepository auditEventRepository = auditEventRepositoryProvider.getIfAvailable();
+
+        assertThat(auditEventRepository).isNotNull();
+
+        Class<?> auditEventRepositoryClass = AopUtils.getTargetClass(auditEventRepository);
+
+        assertThat(auditEventRepositoryClass.getName()).isEqualTo(
+            "com.bytechef.ee.platform.audit.remote.client.RemoteAuditEventRepositoryClient");
+    }
 
     @Test
     void testContextLoads() {
@@ -80,6 +112,17 @@ public class ApiGatewayApplicationIntTest {
         assertThat(environment.getProperty("info.signUp.activationRequired")).isEqualTo("false");
         assertThat(environment.getProperty("info.signUp.enabled")).isEqualTo("true");
         assertThat(environment.getProperty("info.socialLogin.enabled")).isEqualTo("false");
+    }
+
+    @Test
+    void testAuthorizationServerIsOffByDefault() {
+        assertThat(environment.getProperty("bytechef.oauth2.authorization-server.enabled")).isEqualTo("false");
+        assertThat(infoEndpoint.info())
+            .extractingByKey("oauth2")
+            .isEqualTo(
+                Map.of(
+                    "authorizationServer", Map.of("enabled", "false"),
+                    "resourceServer", Map.of("externalIssuer", "false")));
     }
 
     @Test
@@ -118,6 +161,18 @@ public class ApiGatewayApplicationIntTest {
         assertThat(serviceNames).contains(
             "bytechef.platform.user.remote.v1.AuthorityRemoteService",
             "bytechef.platform.user.remote.v1.UserRemoteService");
+    }
+
+    @Test
+    void testUserCleanupJobTakesItsSchedulerLock() {
+        userCleanupScheduler.removeOldPersistentTokens();
+
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.shedlock WHERE name = 'removeOldPersistentTokens'", Integer.class))
+                    .isEqualTo(1);
     }
 
     @Test
