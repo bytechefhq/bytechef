@@ -62,6 +62,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,6 +73,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockReset;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -914,6 +922,90 @@ class AiAgentTestApiControllerIntTest {
             assertThat(sseStreamBridge).isNotNull();
 
             return new TestStream(future, mvcResult, sseStreamBridge);
+        }
+    }
+
+    @ContextConfiguration(classes = {
+        AiAgentTestApiControllerTestConfiguration.class, MethodSecurityEnforcement.MethodSecurityConfiguration.class
+    })
+    @Nested
+    class MethodSecurityEnforcement {
+
+        private static final String WORKFLOW_ID = "workflow-1";
+
+        @Autowired
+        private AiAgentTestApiController aiAgentTestApiController;
+
+        @Autowired
+        private PermissionService permissionService;
+
+        @BeforeEach
+        void beforeEach() {
+            SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+            securityContext.setAuthentication(
+                new UsernamePasswordAuthenticationToken("alice", "credentials", List.of()));
+
+            SecurityContextHolder.setContext(securityContext);
+        }
+
+        @AfterEach
+        void afterEach() {
+            SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        void testTestAiAgentDeniesWhenTheWorkflowEditScopeInTheRequestedEnvironmentIsRefused() {
+            AiAgentTestRequest aiAgentTestRequest = createRequest(Environment.PRODUCTION.ordinal());
+
+            assertThatThrownBy(() -> aiAgentTestApiController.testAiAgent(aiAgentTestRequest))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionService).hasWorkflowScopeIfProjectWorkflow(
+                WORKFLOW_ID, "WORKFLOW_EDIT", Environment.PRODUCTION);
+            verifyNoInteractions(aiAgentTestFacade);
+        }
+
+        @Test
+        void testTestAiAgentAllowsWhenTheWorkflowEditScopeInTheRequestedEnvironmentIsGranted() {
+            when(permissionService.hasWorkflowScopeIfProjectWorkflow(
+                WORKFLOW_ID, "WORKFLOW_EDIT", Environment.PRODUCTION)).thenReturn(true);
+
+            SseEmitter sseEmitter = aiAgentTestApiController.testAiAgent(
+                createRequest(Environment.PRODUCTION.ordinal()));
+
+            assertThat(sseEmitter).isNotNull();
+
+            verify(aiAgentTestFacade, timeout(5000)).executeAiAgentAction(
+                WORKFLOW_ID, "aiAgent_1", Environment.PRODUCTION.ordinal(), "conversation-1", "hello", List.of());
+        }
+
+        @Test
+        void testTestAiAgentDeniesAnEnvironmentOutsideTheEnum() {
+            when(permissionService.hasWorkflowScopeIfProjectWorkflow(anyString(), anyString(), any()))
+                .thenReturn(true);
+
+            AiAgentTestRequest aiAgentTestRequest = createRequest(Environment.values().length);
+
+            assertThatThrownBy(() -> aiAgentTestApiController.testAiAgent(aiAgentTestRequest))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionService, never()).hasWorkflowScopeIfProjectWorkflow(anyString(), anyString(), any());
+            verifyNoInteractions(aiAgentTestFacade);
+        }
+
+        private static AiAgentTestRequest createRequest(long environmentId) {
+            return new AiAgentTestRequest(WORKFLOW_ID, "aiAgent_1", environmentId, "conversation-1", "hello", null);
+        }
+
+        @EnableMethodSecurity
+        @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
+        static class MethodSecurityConfiguration {
+
+            @Bean
+            PermissionService permissionService() {
+                return mock(PermissionService.class, MockReset.withSettings(MockReset.AFTER));
+            }
         }
     }
 }

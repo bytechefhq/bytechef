@@ -75,6 +75,7 @@ import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import com.bytechef.platform.workflow.test.facade.PausedTestRuns.PausedTestRun;
 import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
+import com.bytechef.platform.workflow.test.service.TestJobRegistry;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
@@ -155,6 +156,9 @@ class TestWorkflowExecutorTest {
 
     @Mock
     private TaskFileStorage taskFileStorage;
+
+    @Mock
+    private TestJobRegistry testJobRegistry;
 
     @Mock
     private WorkflowNodeOutputFacade workflowNodeOutputFacade;
@@ -1033,6 +1037,19 @@ class TestWorkflowExecutorTest {
     }
 
     @Test
+    void testTransientRunIsRegisteredUnderItsSavedWorkflow() {
+        String transientWorkflowId = mockStartedTransientRun();
+
+        testWorkflowExecutor.executeTransientAsync(
+            transientWorkflowId, Map.of(), WORKFLOW_ID, ENVIRONMENT_ID, key -> {}, key -> payload -> {},
+            (key, future) -> {}, key -> {});
+
+        verify(testJobRegistry).register(JOB_ID, WORKFLOW_ID, ENVIRONMENT_ID);
+
+        assertRunIsCleanedUp(transientWorkflowId);
+    }
+
+    @Test
     void testRunWhoseFutureCallbackThrowsIsStoppedAndCleanedUp() {
         String transientWorkflowId = mockStartedTransientRun();
 
@@ -1408,7 +1425,8 @@ class TestWorkflowExecutorTest {
     private TestWorkflowExecutor createTestWorkflowExecutor(Executor testRunExecutor) {
         return new TestWorkflowExecutorImpl(
             componentDefinitionService, contextService, mock(EditorTempFileStorage.class), evaluator, jobService,
-            jobSyncExecutor, taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
+            jobSyncExecutor, taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testJobRegistry,
+            workflowService,
             workflowNodeOutputFacade, workflowTestConfigurationService, taskStateFacade, testRunExecutor,
             transientTestWorkflows);
     }
