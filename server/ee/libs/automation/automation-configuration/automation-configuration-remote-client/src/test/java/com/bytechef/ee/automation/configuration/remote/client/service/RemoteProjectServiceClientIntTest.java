@@ -121,7 +121,7 @@ class RemoteProjectServiceClientIntTest {
     void testGetUnknownProjectFailsWithTheServerError() {
         assertThatThrownBy(() -> remoteProjectServiceClient.getProject(Long.MAX_VALUE))
             .isInstanceOf(StatusRuntimeException.class)
-            .hasMessage("INTERNAL: NoSuchElementException: No value present");
+            .hasMessage("INTERNAL: NoSuchElementException: Project " + Long.MAX_VALUE + " not found");
     }
 
     @Test
@@ -146,6 +146,20 @@ class RemoteProjectServiceClientIntTest {
         assertThat(remoteProjectServiceClient.getProjects())
             .extracting(Project::getId)
             .containsExactly(alphaProject.getId(), betaProject.getId());
+    }
+
+    @Test
+    void testFetchWorkflowProject() {
+        Project project = automationConfigurationIntTestData.createProject("Workflow Project", workspace.getId());
+
+        ProjectWorkflow projectWorkflow = automationConfigurationIntTestData.createProjectWorkflow(
+            project.getId(), 1, "Live Workflow", UUID.randomUUID());
+
+        assertThat(remoteProjectServiceClient.fetchWorkflowProject(projectWorkflow.getWorkflowId()))
+            .get()
+            .extracting(Project::getId, Project::getWorkspaceId)
+            .containsExactly(project.getId(), workspace.getId());
+        assertThat(remoteProjectServiceClient.fetchWorkflowProject("missing-workflow")).isEmpty();
     }
 
     @Test

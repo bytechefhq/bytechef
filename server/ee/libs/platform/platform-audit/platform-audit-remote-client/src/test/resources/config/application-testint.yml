@@ -3,4 +3,7 @@ spring:
     contexts: mono
 
 bytechef:
+  audit:
+    credential-usage-interval: 1h
+    enabled: true
   edition: ee
