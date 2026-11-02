@@ -111,7 +111,9 @@ class ProjectWorkflowTestFacadeTest {
             .getAnnotation(PreAuthorize.class);
 
         assertThat(preAuthorize).isNotNull();
-        assertThat(preAuthorize.value()).isEqualTo("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')");
+        assertThat(preAuthorize.value()).isEqualTo(
+            "hasWorkflowScopeInEnvironment(#workflowId, 'WORKFLOW_EDIT', " +
+                "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)");
         assertThat(ProjectWorkflowTestFacadeImpl.class.isAnnotationPresent(Transactional.class)).isFalse();
     }
 }

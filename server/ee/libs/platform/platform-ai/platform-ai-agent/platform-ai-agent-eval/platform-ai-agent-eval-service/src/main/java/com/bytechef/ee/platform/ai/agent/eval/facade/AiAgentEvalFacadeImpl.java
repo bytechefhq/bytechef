@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.ai.agent.eval.facade;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.ee.platform.ai.agent.eval.audit.AiAgentEvalAuditEvents;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentJudgeType;
 import com.bytechef.ee.platform.ai.agent.eval.constant.AiAgentScenarioType;
 import com.bytechef.ee.platform.ai.agent.eval.domain.AiAgentEvalResult;
@@ -42,6 +43,8 @@ import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioJudgeServic
 import com.bytechef.ee.platform.ai.agent.eval.service.AiAgentScenarioToolSimulationService;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.tool.util.ToolNameUtils;
+import com.bytechef.platform.audit.AuditData;
+import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -135,6 +138,11 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_JUDGE_CREATED, data = {
+        @AuditData(key = "aiAgentJudgeId", value = "#result?.id"),
+        @AuditData(key = "workflowId", value = "#workflowId"),
+        @AuditData(key = "workflowNodeName", value = "#workflowNodeName")
+    })
     @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')")
     public AiAgentJudge createAgentJudge(
         String workflowId, String workflowNodeName, AiAgentJudgeInputDTO judgeInput, boolean judgeModelEditable) {
@@ -160,6 +168,10 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_JUDGE_CREATED, data = {
+        @AuditData(key = "aiAgentScenarioJudgeId", value = "#result?.id"),
+        @AuditData(key = "aiAgentEvalScenarioId", value = "#scenarioId")
+    })
     @PreAuthorize("hasPermission(#scenarioId, 'AiAgentEvalScenario', 'WORKFLOW_EDIT')")
     public AiAgentScenarioJudge createScenarioJudge(
         long scenarioId, AiAgentJudgeInputDTO judgeInput, boolean judgeModelEditable) {
@@ -168,6 +180,9 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_EVAL_SCENARIO_CREATED, data = {
+        @AuditData(key = "aiAgentEvalTestId", value = "#testId")
+    })
     @PreAuthorize("hasPermission(#testId, 'AiAgentEvalTest', 'WORKFLOW_EDIT')")
     public List<AiAgentEvalScenarioDTO> createScenarios(
         long testId, List<AiAgentEvalScenarioInputDTO> scenarioInputs) {
@@ -212,6 +227,12 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_EVAL_TEST_CREATED, data = {
+        @AuditData(key = "aiAgentEvalTestId", value = "#result?.id"),
+        @AuditData(key = "name", value = "#name"),
+        @AuditData(key = "workflowId", value = "#workflowId"),
+        @AuditData(key = "workflowNodeName", value = "#workflowNodeName")
+    })
     @PreAuthorize("hasPermission(#workflowId, 'Workflow', 'WORKFLOW_EDIT')")
     public AiAgentEvalTest createTest(
         String workflowId, String workflowNodeName, String name, @Nullable String description) {
@@ -229,30 +250,45 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_JUDGE_DELETED, data = {
+        @AuditData(key = "aiAgentJudgeId", value = "#judgeId")
+    })
     @PreAuthorize("hasPermission(#judgeId, 'AiAgentJudge', 'WORKFLOW_EDIT')")
     public void deleteAgentJudge(long judgeId) {
         aiAgentJudgeService.deleteAiAgentJudge(judgeId);
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_EVAL_SCENARIO_DELETED, data = {
+        @AuditData(key = "aiAgentEvalScenarioId", value = "#scenarioId")
+    })
     @PreAuthorize("hasPermission(#scenarioId, 'AiAgentEvalScenario', 'WORKFLOW_EDIT')")
     public void deleteScenario(long scenarioId) {
         aiAgentEvalScenarioService.deleteAiAgentEvalScenario(scenarioId);
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_JUDGE_DELETED, data = {
+        @AuditData(key = "aiAgentScenarioJudgeId", value = "#judgeId")
+    })
     @PreAuthorize("hasPermission(#judgeId, 'AiAgentScenarioJudge', 'WORKFLOW_EDIT')")
     public void deleteScenarioJudge(long judgeId) {
         aiAgentScenarioJudgeService.deleteAiAgentScenarioJudge(judgeId);
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_EVAL_TEST_DELETED, data = {
+        @AuditData(key = "aiAgentEvalTestId", value = "#testId")
+    })
     @PreAuthorize("hasPermission(#testId, 'AiAgentEvalTest', 'WORKFLOW_EDIT')")
     public void deleteTest(long testId) {
         aiAgentEvalTestService.deleteAiAgentEvalTest(testId);
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_TOOL_SIMULATION_DELETED, data = {
+        @AuditData(key = "aiAgentScenarioToolSimulationId", value = "#toolSimulationId")
+    })
     @PreAuthorize("hasPermission(#toolSimulationId, 'AiAgentScenarioToolSimulation', 'WORKFLOW_EDIT')")
     public void deleteToolSimulation(long toolSimulationId) {
         aiAgentScenarioToolSimulationService.deleteAiAgentScenarioToolSimulation(toolSimulationId);
@@ -380,6 +416,10 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_TOOL_SIMULATION_CREATED, data = {
+        @AuditData(key = "aiAgentScenarioToolSimulationId", value = "#result?.id"),
+        @AuditData(key = "aiAgentEvalScenarioId", value = "#scenarioId")
+    })
     @PreAuthorize("hasPermission(#scenarioId, 'AiAgentEvalScenario', 'WORKFLOW_EDIT')")
     public AiAgentScenarioToolSimulation saveToolSimulation(
         long scenarioId, AiAgentToolSimulationInputDTO toolSimulationInput) {
@@ -429,6 +469,9 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_JUDGE_UPDATED, data = {
+        @AuditData(key = "aiAgentJudgeId", value = "#judgeId")
+    })
     @PreAuthorize("hasPermission(#judgeId, 'AiAgentJudge', 'WORKFLOW_EDIT')")
     public AiAgentJudge updateAgentJudge(long judgeId, AiAgentJudgeInputDTO judgeInput, boolean judgeModelEditable) {
         AiAgentJudge aiAgentJudge = aiAgentJudgeService.getAgentJudge(judgeId);
@@ -456,6 +499,9 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_EVAL_SCENARIO_UPDATED, data = {
+        @AuditData(key = "aiAgentEvalScenarioId", value = "#scenarioId")
+    })
     @PreAuthorize("hasPermission(#scenarioId, 'AiAgentEvalScenario', 'WORKFLOW_EDIT')")
     public AiAgentEvalScenario updateScenario(long scenarioId, AiAgentEvalScenarioInputDTO scenarioInput) {
         AiAgentEvalScenario aiAgentEvalScenario = aiAgentEvalScenarioService.getAgentEvalScenario(scenarioId);
@@ -467,6 +513,9 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_JUDGE_UPDATED, data = {
+        @AuditData(key = "aiAgentScenarioJudgeId", value = "#judgeId")
+    })
     @PreAuthorize("hasPermission(#judgeId, 'AiAgentScenarioJudge', 'WORKFLOW_EDIT')")
     public AiAgentScenarioJudge updateScenarioJudge(
         long judgeId, AiAgentJudgeInputDTO judgeInput, boolean judgeModelEditable) {
@@ -500,6 +549,10 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_EVAL_TEST_UPDATED, data = {
+        @AuditData(key = "aiAgentEvalTestId", value = "#testId"),
+        @AuditData(key = "name", value = "#name")
+    })
     @PreAuthorize("hasPermission(#testId, 'AiAgentEvalTest', 'WORKFLOW_EDIT')")
     public AiAgentEvalTest updateTest(long testId, @Nullable String name, @Nullable String description) {
         AiAgentEvalTest aiAgentEvalTest = aiAgentEvalTestService.getAgentEvalTest(testId);
@@ -516,6 +569,9 @@ class AiAgentEvalFacadeImpl implements AiAgentEvalFacade {
     }
 
     @Override
+    @Audited(event = AiAgentEvalAuditEvents.AI_AGENT_SCENARIO_TOOL_SIMULATION_UPDATED, data = {
+        @AuditData(key = "aiAgentScenarioToolSimulationId", value = "#toolSimulationId")
+    })
     @PreAuthorize("hasPermission(#toolSimulationId, 'AiAgentScenarioToolSimulation', 'WORKFLOW_EDIT')")
     public AiAgentScenarioToolSimulation updateToolSimulation(
         long toolSimulationId, AiAgentToolSimulationInputDTO toolSimulationInput) {

@@ -86,6 +86,7 @@ import com.bytechef.platform.workflow.test.dto.WorkflowTestRunDTO;
 import com.bytechef.platform.workflow.test.exception.WorkflowTestErrorType;
 import com.bytechef.platform.workflow.test.facade.PausedTestRuns.PausedTestRun;
 import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
+import com.bytechef.platform.workflow.test.service.TestJobRegistry;
 import com.bytechef.platform.workflow.test.util.TestRunInteractionUtils;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
@@ -118,6 +119,7 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.prepost.PreAuthorize;
 import tools.jackson.core.type.TypeReference;
 
 /**
@@ -151,6 +153,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
     private final TaskStateFacade taskStateFacade;
+    private final TestJobRegistry testJobRegistry;
     private final Executor testRunExecutor;
     private final TransientTestWorkflows transientTestWorkflows;
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
@@ -163,8 +166,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         EditorTempFileStorage editorTempFileStorage, Evaluator evaluator, JobService jobService,
         JobSyncExecutor jobSyncExecutor,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
-        TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage, WorkflowService workflowService,
-        WorkflowNodeOutputFacade workflowNodeOutputFacade,
+        TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage, TestJobRegistry testJobRegistry,
+        WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         WorkflowTestConfigurationService workflowTestConfigurationService, TaskStateFacade taskStateFacade,
         Executor testRunExecutor, TransientTestWorkflows transientTestWorkflows) {
 
@@ -183,6 +186,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         this.taskExecutionService = taskExecutionService;
         this.taskFileStorage = taskFileStorage;
         this.taskStateFacade = taskStateFacade;
+        this.testJobRegistry = testJobRegistry;
         this.testRunExecutor = testRunExecutor;
         this.transientTestWorkflows = transientTestWorkflows;
         this.workflowService = workflowService;
@@ -191,6 +195,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId)")
     public void executeAsync(
         String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId,
         Consumer<String> afterStartCallback, Function<String, SseStreamBridge> sseStreamBridgeFactory,
@@ -207,11 +212,13 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         }
 
         startStreamedRun(
-            jobParametersDTO, workflowTestParameters.triggerName(), afterStartCallback, sseStreamBridgeFactory,
-            afterFutureCallback, whenCompleteCallback);
+            jobParametersDTO, workflowId, environmentId, workflowTestParameters.triggerName(), afterStartCallback,
+            sseStreamBridgeFactory, afterFutureCallback, whenCompleteCallback);
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#savedWorkflowId, 'WORKFLOW_EDIT', " +
+        "#testRunEnvironmentId)")
     public void executeTransientAsync(
         String transientWorkflowId, Map<String, Object> inputs, String savedWorkflowId, long testRunEnvironmentId,
         Consumer<String> afterStartCallback, Function<String, SseStreamBridge> sseStreamBridgeFactory,
@@ -229,13 +236,13 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
                 MetadataConstants.TEST_RUN_ENVIRONMENT_ID, testRunEnvironmentId));
 
         startStreamedRun(
-            jobParametersDTO, workflowTestParameters.triggerName(), afterStartCallback, sseStreamBridgeFactory,
-            afterFutureCallback, whenCompleteCallback);
+            jobParametersDTO, savedWorkflowId, testRunEnvironmentId, workflowTestParameters.triggerName(),
+            afterStartCallback, sseStreamBridgeFactory, afterFutureCallback, whenCompleteCallback);
     }
 
     private void startStreamedRun(
-        JobParametersDTO jobParametersDTO, @Nullable String triggerName, Consumer<String> afterStartCallback,
-        Function<String, SseStreamBridge> sseStreamBridgeFactory,
+        JobParametersDTO jobParametersDTO, String savedWorkflowId, long environmentId, @Nullable String triggerName,
+        Consumer<String> afterStartCallback, Function<String, SseStreamBridge> sseStreamBridgeFactory,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
         Consumer<String> whenCompleteCallback) {
 
@@ -284,12 +291,15 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             throw throwable;
         }
 
+        testJobRegistry.register(jobId, savedWorkflowId, environmentId);
+
         JobStream jobStream = Objects.requireNonNull(jobStreamReference.get(), "jobStream");
 
         streamRun(jobId, jobStream, testRunOwner, cancelled, false, afterFutureCallback, whenCompleteCallback);
     }
 
     @Override
+    @PreAuthorize("hasPermission(#jobId, 'TestJob', 'WORKFLOW_EDIT')")
     public TestRunResumeOutcome resumeAsync(
         long jobId, Map<String, Object> resumeData, Function<String, SseStreamBridge> sseStreamBridgeFactory,
         BiConsumer<String, CompletableFuture<WorkflowTestExecutionDTO>> afterFutureCallback,
@@ -436,6 +446,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId)")
     public WorkflowTestExecutionDTO executeSync(
         String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId) {
 
@@ -443,10 +454,12 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             workflowId, inputs, triggerName, environmentId);
 
         return new WorkflowTestExecutionDTO(
-            execute(workflowTestParameters.jobParametersDTO()), workflowTestParameters.triggerExecutionDTO());
+            execute(workflowTestParameters.jobParametersDTO(), workflowId, environmentId),
+            workflowTestParameters.triggerExecutionDTO());
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId)")
     public WorkflowTestRunDTO executeSync(
         String workflowId, Map<String, Object> inputs, @Nullable String triggerName, long environmentId,
         boolean timeLimited) {
@@ -457,6 +470,8 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             workflowId, inputs, triggerName, environmentId);
 
         long jobId = jobSyncExecutor.startJob(workflowTestParameters.jobParametersDTO());
+
+        testJobRegistry.register(jobId, workflowId, environmentId);
 
         if (!timeLimited) {
             JobDTO jobDTO = await(jobId);
@@ -470,6 +485,13 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#jobId, 'TestJob', 'WORKFLOW_EDIT')")
+    public void attach(long jobId) {
+        // The guard is the whole operation: the events are buffered by the caller, not here.
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#jobId, 'TestJob', 'WORKFLOW_EDIT')")
     public void stop(long jobId) {
         if (!requestStop(jobId)) {
             if (pausedTestRuns.discard(jobId)) {
@@ -1170,8 +1192,10 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         }
     }
 
-    private JobDTO execute(JobParametersDTO jobParametersDTO) {
+    private JobDTO execute(JobParametersDTO jobParametersDTO, String workflowId, long environmentId) {
         long jobId = jobSyncExecutor.startJob(jobParametersDTO);
+
+        testJobRegistry.register(jobId, workflowId, environmentId);
 
         return await(jobId);
     }
