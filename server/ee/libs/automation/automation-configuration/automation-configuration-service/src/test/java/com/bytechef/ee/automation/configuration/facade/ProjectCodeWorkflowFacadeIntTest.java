@@ -218,8 +218,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
         authenticate(AuthorityConstants.USER);
 
-        grantWorkspaceScope("PROJECT_CREATE", true);
-        grantWorkspaceScope("DEPLOYMENT_PUSH", true);
+        allowSave();
     }
 
     @AfterEach
@@ -228,32 +227,46 @@ class ProjectCodeWorkflowFacadeIntTest {
     }
 
     @Test
-    void testSaveRequiresProjectCreateInTheWorkspace() {
-        ThrowingCallable call = () -> projectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA);
+    void testSaveNeedsProjectCreateAndProjectPublishInTheWorkspace() {
+        ThrowingCallable save = () -> projectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA);
 
-        assertNotDenied(call);
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_CREATE")).thenReturn(false);
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_PUBLISH")).thenReturn(false);
 
-        grantWorkspaceScope("PROJECT_CREATE", false);
+        assertDenied(save);
 
-        assertDenied(call);
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_CREATE")).thenReturn(true);
+
+        assertDenied(save);
+
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_PUBLISH")).thenReturn(true);
+
+        assertNotDenied(save);
     }
 
     @Test
-    void testSaveWithEnableAlsoRequiresDeploymentPushInTheWorkspace() {
-        ThrowingCallable enableCall = () -> projectCodeWorkflowFacade.save(
+    void testSaveWithEnableAlsoNeedsDeploymentCreateAndDeploymentEditInTheEnvironment() {
+        ThrowingCallable save = () -> projectCodeWorkflowFacade.save(
             WORKSPACE_ID, new byte[0], Language.JAVA, Environment.STAGING, true);
-        ThrowingCallable noEnableCall = () -> projectCodeWorkflowFacade.save(
-            WORKSPACE_ID, new byte[0], Language.JAVA, Environment.STAGING, false);
 
-        grantWorkspaceScope("DEPLOYMENT_PUSH", false);
+        allowSave();
 
-        assertDenied(enableCall);
-        assertNotDenied(noEnableCall);
+        assertDenied(save);
+
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "DEPLOYMENT_CREATE", Environment.STAGING))
+            .thenReturn(true);
+
+        assertDenied(save);
+
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "DEPLOYMENT_EDIT", Environment.STAGING))
+            .thenReturn(true);
+
+        assertNotDenied(save);
     }
 
     @Test
     void testSaveUpdatesTheSameNamedProjectOfTheCallerWorkspace() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         Project project = new Project();
 
@@ -278,7 +291,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveCreatesAProjectInTheCallerWorkspaceWhenItHasNoProjectOfThatName() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         Project createdProject = new Project();
 
@@ -334,7 +347,7 @@ class ProjectCodeWorkflowFacadeIntTest {
         stubCodeProject(project);
 
         when(permissionService.hasResourceScope(5L, "Project", "WORKFLOW_EDIT")).thenReturn(false);
-        when(permissionService.hasResourceScope(5L, "Project", "DEPLOYMENT_PUSH")).thenReturn(true);
+        when(permissionService.hasResourceScope(5L, "Project", "PROJECT_PUBLISH")).thenReturn(true);
 
         assertThatThrownBy(() -> saveProjectNamed("Orders")).isInstanceOf(AccessDeniedException.class);
 
@@ -353,7 +366,7 @@ class ProjectCodeWorkflowFacadeIntTest {
         stubCodeProject(project);
 
         when(permissionService.hasResourceScope(5L, "Project", "WORKFLOW_EDIT")).thenReturn(true);
-        when(permissionService.hasResourceScope(5L, "Project", "DEPLOYMENT_PUSH")).thenReturn(false);
+        when(permissionService.hasResourceScope(5L, "Project", "PROJECT_PUBLISH")).thenReturn(false);
 
         assertThatThrownBy(() -> saveProjectNamed("Orders")).isInstanceOf(AccessDeniedException.class);
 
@@ -423,7 +436,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithoutEnableLeavesDeploymentsAlone() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubPublishOfNewProject();
 
@@ -436,7 +449,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableCreatesAnEnabledDeploymentOfThePublishedVersion() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSaveAndEnable(Environment.STAGING);
 
         stubPublishOfNewProject();
         stubDeploymentCreation();
@@ -461,7 +474,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableLeavesAWorkflowThatNeedsAConnectionDisabled() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSaveAndEnable(Environment.STAGING);
 
         stubPublishOfNewProject();
         stubDeploymentCreation();
@@ -485,7 +498,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableLeavesAWorkflowThatNeedsARequiredInputDisabled() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSaveAndEnable(Environment.STAGING);
 
         stubPublishOfNewProject();
         stubDeploymentCreation();
@@ -505,7 +518,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableMovesTheExistingDeploymentToThePublishedVersion() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSaveAndEnable(Environment.STAGING);
 
         stubMoveToVersionTwo();
 
@@ -543,7 +556,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableLeavesANewWorkflowThatNeedsAConnectionDisabledWhenMoving() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSaveAndEnable(Environment.STAGING);
 
         stubMoveToVersionTwo();
 
@@ -565,7 +578,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableCarriesAWorkflowWhoseNewVersionAddsARequiredInputForwardDisabled() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSaveAndEnable(Environment.STAGING);
 
         stubMoveToVersionTwo();
 
@@ -591,7 +604,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableKeepsACarriedWorkflowEnabledWhenItsRequiredInputIsAlreadySet() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSaveAndEnable(Environment.STAGING);
 
         stubMoveToVersionTwo();
 
@@ -612,7 +625,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableCarriesAWorkflowWhoseNewVersionAddsARequiredConnectionForwardDisabled() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSaveAndEnable(Environment.STAGING);
 
         stubMoveToVersionTwo();
 
@@ -636,7 +649,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableKeepsACarriedWorkflowEnabledWhenItsRequiredConnectionIsAlreadySet() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSaveAndEnable(Environment.STAGING);
 
         stubMoveToVersionTwo(List.of(new ProjectDeploymentWorkflowConnection(41L, "slack", "slack_1")));
 
@@ -673,7 +686,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testFirstUploadAddsEveryWorkflowToTheDraftAndPublishesIt() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         when(projectService.create(any(Project.class))).thenAnswer(invocation -> newProject());
 
@@ -698,7 +711,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testReUploadKeepsWorkflowIdsByNameDropsRemovedWorkflowsAndAddsNewOnes() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         Project project = publishedProject(1);
 
@@ -916,14 +929,14 @@ class ProjectCodeWorkflowFacadeIntTest {
         when(workflowService.getWorkflow(anyString()))
             .thenAnswer(invocation -> new Workflow(invocation.getArgument(0), "{\"tasks\":[]}", Workflow.Format.JSON));
         when(environmentService.getEnvironment(anyLong())).thenCallRealMethod();
-        when(permissionService.hasResourceScope(any(), eq("Project"), eq("DEPLOYMENT_PUSH"))).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("Project"), eq("PROJECT_PUBLISH"))).thenReturn(true);
         when(permissionService.hasResourceScope(any(), eq("ProjectDeployment"), eq("DEPLOYMENT_PUSH")))
             .thenReturn(true);
     }
 
     private void allowDeployIntoProject() {
         when(permissionService.hasResourceScope(any(), eq("Project"), eq("WORKFLOW_EDIT"))).thenReturn(true);
-        when(permissionService.hasResourceScope(any(), eq("Project"), eq("DEPLOYMENT_PUSH"))).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("Project"), eq("PROJECT_PUBLISH"))).thenReturn(true);
         when(permissionService.hasResourceScope(any(), eq("ProjectDeployment"), eq("DEPLOYMENT_PUSH")))
             .thenReturn(true);
     }
@@ -1062,8 +1075,19 @@ class ProjectCodeWorkflowFacadeIntTest {
         stubCodeWorkflowContainer();
     }
 
-    private void grantWorkspaceScope(String scope, boolean granted) {
-        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", scope)).thenReturn(granted);
+    private void allowSave() {
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_CREATE")).thenReturn(true);
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_PUBLISH")).thenReturn(true);
+    }
+
+    private void allowSaveAndEnable(Environment environment) {
+        allowSave();
+
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "DEPLOYMENT_CREATE", environment)).thenReturn(true);
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "DEPLOYMENT_EDIT", environment)).thenReturn(true);
+        when(permissionService.hasResourceScope(anyLong(), anyString(), eq("DEPLOYMENT_CREATE"))).thenReturn(true);
+        when(permissionService.hasResourceScope(anyLong(), anyString(), eq("DEPLOYMENT_EDIT"))).thenReturn(true);
+        when(permissionService.canUseConnectionInWorkflow(anyLong(), anyString(), any())).thenReturn(true);
     }
 
     private static void assertDenied(ThrowingCallable call) {
