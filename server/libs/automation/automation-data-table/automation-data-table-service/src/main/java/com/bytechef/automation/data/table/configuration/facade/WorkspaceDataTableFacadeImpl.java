@@ -21,6 +21,7 @@ import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.data.table.audit.DataTableAuditEvents;
+import com.bytechef.platform.data.table.audit.DataTableAuditMapper;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
@@ -103,25 +104,44 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_COLUMN_ADDED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "columnName", value = "#columnSpec.name"),
+        @AuditData(key = "columnType", value = "#columnSpec.type"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
     public void addColumn(long dataTableId, ColumnSpec columnSpec, long environmentId) {
         dataTableService.addColumn(dataTableId, columnSpec, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_COLUMN_TYPE_CHANGED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "columnName", value = "#columnName"),
+        @AuditData(key = "columnType", value = "#columnType"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
     public void changeColumnType(long dataTableId, String columnName, ColumnType columnType, long environmentId) {
         dataTableService.changeColumnType(dataTableId, columnName, columnType, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_COLUMN_LINK_CHANGED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "columnName", value = "#columnName"),
+        @AuditData(key = "targetDataTableId", value = "#linkSpec.targetDataTableId"),
+        @AuditData(key = "onDelete", value = "#linkSpec.onDelete"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
     public void changeLinkColumn(long dataTableId, String columnName, LinkSpec linkSpec, long environmentId) {
         dataTableService.changeLinkColumn(dataTableId, columnName, linkSpec, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DATA_TABLE_CREATE')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'DATA_TABLE_CREATE', #environmentId)")
     @Audited(event = DataTableAuditEvents.DATA_TABLE_CREATED, data = {
         @AuditData(key = "name", value = "#name"),
         @AuditData(key = "workspaceId", value = "#workspaceId"),
@@ -134,13 +154,17 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
-    public void dropTable(long dataTableId, long environmentId) {
-        dataTableService.dropTable(dataTableId, environmentId);
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_DELETE', #environmentId)")
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_DELETED, mapper = DataTableAuditMapper.class, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
+    public boolean dropTable(long dataTableId, long environmentId) {
+        return dataTableService.dropTable(dataTableId, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_CREATE', #environmentId)")
     @Audited(event = DataTableAuditEvents.DATA_TABLE_DUPLICATED, data = {
         @AuditData(key = "sourceDataTableId", value = "#dataTableId"),
         @AuditData(key = "newName", value = "#newName"),
@@ -162,8 +186,8 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DATA_TABLE_VIEW')")
-    public List<Tag> getDataTableTags(long workspaceId) {
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'DATA_TABLE_VIEW', #environmentId)")
+    public List<Tag> getDataTableTags(long workspaceId, long environmentId) {
         List<Long> dataTableIds = dataTableService.getWorkspaceDataTables(workspaceId)
             .stream()
             .map(DataTable::getId)
@@ -180,7 +204,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'DATA_TABLE_VIEW', #environmentId)")
     public List<DataTableInfo> listTables(long workspaceId, long environmentId) {
         return dataTableService.listTables(workspaceId, environmentId);
     }
@@ -192,27 +216,41 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_COLUMN_REMOVED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "columnName", value = "#columnName"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
     public void removeColumn(long dataTableId, String columnName, long environmentId) {
         dataTableService.removeColumn(dataTableId, columnName, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_COLUMN_RENAMED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "fromColumnName", value = "#fromColumnName"),
+        @AuditData(key = "toColumnName", value = "#newName"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
     public void renameColumn(long dataTableId, String fromColumnName, String newName, long environmentId) {
-        dataTableService.renameColumn(
-            dataTableId, fromColumnName, newName, environmentId);
+        dataTableService.renameColumn(dataTableId, fromColumnName, newName, environmentId);
     }
 
     @Override
     @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_RENAMED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "newName", value = "#newName")
+    })
     public void renameTable(long dataTableId, String newName) {
         dataTableService.renameTable(dataTableId, newName);
     }
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public List<DataTableRow> listRows(long dataTableId, int limit, int offset, long environmentId) {
         return dataTableRowService.listRows(dataTableId, limit, offset,
             environmentId);
@@ -220,7 +258,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public List<DataTableRow> listRows(
         long dataTableId, int limit, int offset, List<String> expand, long environmentId) {
 
@@ -230,7 +268,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public List<DataTableLinkOption> getLinkOptions(
         long dataTableId, String columnName, @Nullable String search, int limit, long environmentId) {
 
@@ -305,33 +343,37 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public DataTableRow insertRow(long dataTableId, Map<String, Object> values, long environmentId) {
         return dataTableRowFacade.insertRow(dataTableId, values, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public DataTableRow updateRow(long dataTableId, long rowId, Map<String, Object> values, long environmentId) {
         return dataTableRowFacade.updateRow(
             dataTableId, rowId, values, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public boolean deleteRow(long dataTableId, long rowId, long environmentId) {
         return dataTableRowService.deleteRow(dataTableId, rowId, environmentId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_EXPORTED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
     public String exportCsv(long dataTableId, long environmentId) {
         return dataTableRowService.exportCsv(dataTableId, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public int importCsv(long dataTableId, String csv, long environmentId) {
         return dataTableRowFacade.importCsv(dataTableId, csv, environmentId);
     }
@@ -346,14 +388,14 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public List<Webhook> listWebhooks(long dataTableId, long environmentId) {
         return dataTableWebhookService.listWebhooks(dataTableId, environmentId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public DataTableInfo getTable(long dataTableId, long environmentId) {
         return dataTableService.fetchDataTableInfo(dataTableId, environmentId)
             .orElseThrow(() -> new DataTableException(
@@ -369,7 +411,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public Page<DataTableRow> listRows(
         long dataTableId, DataTableRowConditions conditions, List<DataTableRowSort> sorts, int pageNumber,
         int pageSize, long environmentId) {
@@ -379,7 +421,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public Page<DataTableRow> listRows(
         long dataTableId, DataTableRowConditions conditions, List<DataTableRowSort> sorts, int pageNumber,
         int pageSize, List<String> expand, long environmentId) {
@@ -401,14 +443,14 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public DataTableRow getRow(long dataTableId, long rowId, long environmentId) {
         return getRow(dataTableId, rowId, List.of(), environmentId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public DataTableRow getRow(long dataTableId, long rowId, List<String> expand, long environmentId) {
         DataTableRow dataTableRow = dataTableRowService.getRow(dataTableId, rowId, expand, environmentId);
 
@@ -421,14 +463,14 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_VIEW', #environmentId)")
     public Optional<DataTableRow> fetchRowByExternalId(long dataTableId, String externalId, long environmentId) {
         return dataTableRowService.fetchRowByExternalId(
             dataTableId, externalId, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public DataTableRow insertRow(
         long dataTableId, Map<String, Object> values, @Nullable String externalId, long environmentId) {
 
@@ -437,7 +479,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public DataTableRow updateRow(
         long dataTableId, long rowId, Map<String, Object> values, @Nullable ExternalIdPatch externalIdPatch,
         long environmentId) {
@@ -450,14 +492,14 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public UpsertResult upsertRow(long dataTableId, String externalId, Map<String, Object> values, long environmentId) {
         return dataTableRowFacade.upsertRow(
             dataTableId, externalId, values, environmentId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public boolean deleteRowByExternalId(long dataTableId, String externalId, long environmentId) {
         Optional<DataTableRow> dataTableRowOptional = dataTableRowService.fetchRowByExternalId(
             dataTableId, externalId, environmentId);
@@ -468,7 +510,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public List<DataTableRow> insertRows(
         long dataTableId, List<NewRow> newRows, CreateStrategy createStrategy, long environmentId) {
 
@@ -477,7 +519,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public List<Long> deleteRows(long dataTableId, List<Long> rowIds, long environmentId) {
         if (rowIds.isEmpty()) {
             return List.of();
@@ -493,7 +535,7 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
+    @PreAuthorize("hasResourceScopeInEnvironmentId(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT', #environmentId)")
     public long clearRows(long dataTableId, long environmentId) {
         List<DataTableRow> deletedDataTableRows = dataTableRowService.deleteAllRows(
             dataTableId, environmentId);
@@ -503,8 +545,8 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'DATA_TABLE_VIEW')")
-    public Map<Long, List<Tag>> getTagsByTableId(long workspaceId) {
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'DATA_TABLE_VIEW', #environmentId)")
+    public Map<Long, List<Tag>> getTagsByTableId(long workspaceId, long environmentId) {
         Map<Long, List<Long>> tagIdsByTableId = dataTableTagService.getTagIdsByTableId();
 
         List<DataTable> workspaceDataTables = dataTableService.getWorkspaceDataTables(workspaceId);
