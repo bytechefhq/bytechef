@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.config.ApplicationProperties.Ai.Memory.Redis;
 import com.bytechef.config.ApplicationProperties.Oauth2;
 import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
+import com.bytechef.config.ApplicationProperties.Security.ConnectedUserAuthorizationMode;
 import com.bytechef.platform.ai.llm.Provider;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -619,6 +620,13 @@ class ApplicationPropertiesTest {
             .bindOrCreate(
                 "bytechef", Bindable.of(ApplicationProperties.class),
                 new NoUnboundElementsBindHandler(BindHandler.DEFAULT, new UnboundElementsSourceFilter()));
+    }
+
+    @Test
+    void testConnectedUserAuthorizationModeDefaultsToEnforce() {
+        ApplicationProperties.Security security = new ApplicationProperties.Security();
+
+        assertThat(security.getConnectedUserAuthorizationMode()).isEqualTo(ConnectedUserAuthorizationMode.ENFORCE);
     }
 
     private static ApplicationProperties.Ai.Provider.Chat bindChat(Map<String, String> properties) {
