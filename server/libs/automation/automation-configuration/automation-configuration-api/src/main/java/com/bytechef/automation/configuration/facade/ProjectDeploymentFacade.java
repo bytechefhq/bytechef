@@ -75,7 +75,7 @@ public interface ProjectDeploymentFacade {
      */
     ProjectDeploymentWorkflow getProjectDeploymentWorkflow(long projectDeploymentId, String workflowUuid);
 
-    List<Tag> getProjectDeploymentTags();
+    List<Tag> getProjectDeploymentTags(long id, Long environmentId);
 
     List<ProjectDeploymentWorkflowSettingsDTO> getProjectDeploymentWorkflowSettings(long id);
 
