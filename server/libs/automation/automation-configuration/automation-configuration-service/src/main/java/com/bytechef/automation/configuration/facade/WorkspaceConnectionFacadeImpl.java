@@ -25,6 +25,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
 import com.bytechef.automation.configuration.dto.ConnectionWorkflowDTO;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -38,11 +39,12 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
+import com.bytechef.platform.connection.security.ConnectionSecrets;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.tag.domain.Tag;
-import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -69,14 +71,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade {
 
+    private static final String CONNECTION_EDIT = "CONNECTION_EDIT";
+    private static final String CONNECTION_TYPE = "Connection";
+
     private final ConnectionFacade connectionFacade;
     private final ConnectionLifecycleFacade connectionLifecycleFacade;
     private final ConnectionService connectionService;
+    private final PermissionService permissionService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
-    private final TagService tagService;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final WorkspaceConnectionService workspaceConnectionService;
@@ -84,26 +89,35 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     @SuppressFBWarnings("EI")
     public WorkspaceConnectionFacadeImpl(
         ConnectionFacade connectionFacade, ConnectionLifecycleFacade connectionLifecycleFacade,
-        ConnectionService connectionService, ProjectDeploymentService projectDeploymentService,
+        ConnectionService connectionService, PermissionService permissionService,
+        ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService, TagService tagService, WorkflowService workflowService,
+        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkspaceConnectionService workspaceConnectionService) {
 
         this.connectionFacade = connectionFacade;
         this.connectionLifecycleFacade = connectionLifecycleFacade;
         this.connectionService = connectionService;
+        this.permissionService = permissionService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
-        this.tagService = tagService;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workspaceConnectionService = workspaceConnectionService;
     }
 
     @Override
+    @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_CREATED, data = {
+        @AuditData(key = "workspaceId", value = "#workspaceId"),
+        @AuditData(key = "connectionId", value = "#result"),
+        @AuditData(key = "name", value = "#connectionDTO.name"),
+        @AuditData(key = "componentName", value = "#connectionDTO.componentName"),
+        @AuditData(key = "environmentId", value = "#connectionDTO.environmentId")
+    })
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'CONNECTION_CREATE', #connectionDTO.environmentId)")
     public long create(long workspaceId, ConnectionDTO connectionDTO) {
         long connectionId = connectionFacade.create(connectionDTO, PlatformType.AUTOMATION);
 
@@ -113,8 +127,12 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     }
 
     @Override
+    @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_DELETED, data = {
+        @AuditData(key = "connectionId", value = "#connectionId")
+    })
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_DELETE')")
     public void delete(long connectionId) {
-        requireAutomationConnection(connectionId);
+        requireAutomationConnectionUnlessConnectedUser(connectionId);
 
         workspaceConnectionService.deleteWorkspaceConnection(connectionId);
 
@@ -151,14 +169,20 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     }
 
     @Override
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_VIEW')")
     @Transactional(readOnly = true)
     public ConnectionDTO getConnection(long connectionId) {
-        requireAutomationConnection(connectionId);
+        requireAutomationConnectionUnlessConnectedUser(connectionId);
 
-        return connectionFacade.getConnection(connectionId);
+        ConnectionDTO connectionDTO = connectionFacade.getConnection(connectionId);
+
+        return canSeeCredentials(
+            connectionDTO, permissionService.hasResourceScope(connectionId, CONNECTION_TYPE, CONNECTION_EDIT))
+                ? connectionDTO : connectionDTO.withoutCredentials();
     }
 
     @Override
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'CONNECTION_VIEW', #environmentId)")
     @Transactional(readOnly = true)
     public List<Long> getConnectionIds(long workspaceId, long environmentId) {
         Set<Long> workspaceConnectionIds = new HashSet<>(
@@ -179,6 +203,7 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     }
 
     @Override
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'CONNECTION_VIEW', #environmentId)")
     public List<ConnectionDTO> getConnections(
         long workspaceId, String componentName, Integer connectionVersion, Long environmentId, Long tagId) {
 
@@ -189,14 +214,29 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
             return List.of();
         }
 
-        return connectionFacade.getConnections(
+        List<ConnectionDTO> connectionDTOs = connectionFacade.getConnections(
             componentName, connectionVersion, connectionIds, tagId, environmentId, PlatformType.AUTOMATION);
+
+        Map<Integer, Boolean> canEditByEnvironmentId = new HashMap<>();
+        List<ConnectionDTO> redactedConnectionDTOs = new ArrayList<>();
+
+        for (ConnectionDTO connectionDTO : connectionDTOs) {
+            boolean canEdit = canEditByEnvironmentId.computeIfAbsent(
+                connectionDTO.environmentId(),
+                connectionEnvironmentId -> permissionService.hasResourceScope(
+                    connectionDTO.id(), CONNECTION_TYPE, CONNECTION_EDIT));
+
+            redactedConnectionDTOs.add(
+                canSeeCredentials(connectionDTO, canEdit) ? connectionDTO : connectionDTO.withoutCredentials());
+        }
+
+        return redactedConnectionDTOs;
     }
 
     @Override
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'CONNECTION_VIEW', #environmentId)")
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW')")
-    public List<Tag> getConnectionTags(long workspaceId) {
+    public List<Tag> getConnectionTags(long workspaceId, Long environmentId) {
         List<Long> connectionIds = CollectionUtils.map(
             workspaceConnectionService.getWorkspaceConnections(workspaceId), WorkspaceConnection::getConnectionId);
 
@@ -204,14 +244,12 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
             return List.of();
         }
 
-        List<Connection> connections = connectionService.getConnections(connectionIds);
-
-        return tagService.getTags(
-            connections.stream()
-                .filter(connection -> connection.getType() == PlatformType.AUTOMATION)
-                .flatMap(connection -> CollectionUtils.stream(connection.getTagIds()))
-                .distinct()
-                .toList());
+        return connectionFacade.getConnections(null, null, connectionIds, null, environmentId, PlatformType.AUTOMATION)
+            .stream()
+            .flatMap(connectionDTO -> connectionDTO.tags()
+                .stream())
+            .distinct()
+            .toList();
     }
 
     @Override
@@ -230,7 +268,7 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
 
     @Override
     @Transactional(readOnly = true)
-    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW')")
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_VIEW')")
     public List<ConnectionWorkflowDTO> getConnectionWorkflows(long connectionId) {
         requireAutomationConnection(connectionId);
 
@@ -246,13 +284,23 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     }
 
     @Override
+    @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_UPDATED, data = {
+        @AuditData(key = "connectionId", value = "#connectionId"),
+        @AuditData(key = "name", value = "#name")
+    })
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT')")
     public void update(long connectionId, String name, List<Tag> tags, int version) {
-        requireAutomationConnection(connectionId);
+        requireAutomationConnectionUnlessConnectedUser(connectionId);
 
         connectionFacade.update(connectionId, name, tags, version);
     }
 
     @Override
+    @Audited(event = WorkspaceConnectionAuditEvents.CONNECTION_UPDATED, data = {
+        @AuditData(key = "connectionId", value = "#connectionId"),
+        @AuditData(key = "name", value = "#name")
+    })
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT')")
     public void update(
         long connectionId, String name, Map<String, ?> connectionParameters, List<Tag> tags, int version) {
 
@@ -262,8 +310,9 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
     }
 
     @Override
+    @PreAuthorize("hasPermission(#connectionId, 'Connection', 'CONNECTION_EDIT')")
     public void updateConnectionTags(long connectionId, List<Tag> tags) {
-        requireAutomationConnection(connectionId);
+        requireAutomationConnectionUnlessConnectedUser(connectionId);
 
         connectionFacade.update(connectionId, tags);
     }
@@ -277,6 +326,15 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         requireAutomationConnection(connectionId);
 
         connectionFacade.updateCredentials(connectionId, parameters, version);
+    }
+
+    private static boolean canSeeCredentials(ConnectionDTO connectionDTO, boolean canEdit) {
+        if (!canEdit) {
+            return false;
+        }
+
+        return NonPlatformUserAuthentication.isCurrent() ||
+            ConnectionSecrets.isCurrentUserCreator(connectionDTO.createdBy());
     }
 
     private static @Nullable String getWorkflowUuid(@Nullable ProjectWorkflow projectWorkflow) {
@@ -406,5 +464,13 @@ public class WorkspaceConnectionFacadeImpl implements WorkspaceConnectionFacade 
         if (connection.getType() != PlatformType.AUTOMATION) {
             throw new NoSuchElementException("Connection does not exist for id=" + connectionId);
         }
+    }
+
+    private void requireAutomationConnectionUnlessConnectedUser(long connectionId) {
+        if (NonPlatformUserAuthentication.isCurrent()) {
+            return;
+        }
+
+        requireAutomationConnection(connectionId);
     }
 }

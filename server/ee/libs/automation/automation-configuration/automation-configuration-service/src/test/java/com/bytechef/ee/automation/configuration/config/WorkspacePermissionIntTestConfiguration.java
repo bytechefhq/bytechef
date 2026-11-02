@@ -20,14 +20,18 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditMapper;
 import com.bytechef.ee.automation.configuration.security.scope.A2aPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ApiKeyPermissionScopeProvider;
+import com.bytechef.ee.automation.configuration.security.scope.ConnectionPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.DeploymentPermissionScopeProvider;
+import com.bytechef.ee.automation.configuration.security.scope.ExecutionPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.McpPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ProjectPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.WorkflowPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.service.CustomRoleScopeResolver;
+import com.bytechef.ee.automation.configuration.service.EmbeddedScopeCacheService;
 import com.bytechef.ee.automation.configuration.service.PermissionScopeRegistry;
 import com.bytechef.ee.automation.configuration.service.PermissionServiceImpl;
 import com.bytechef.ee.automation.configuration.service.WorkspaceScopeCache;
+import com.bytechef.encryption.Encryption;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
@@ -68,8 +72,9 @@ import tools.jackson.databind.ObjectMapper;
 @EnableMethodSecurity
 @Import({
     A2aPermissionScopeProvider.class, ApiKeyPermissionScopeProvider.class, CacheConfiguration.class,
-    CurrentUserResolverImpl.class, DeploymentPermissionScopeProvider.class,
-    EmbeddedOwnerContributorsTestConfiguration.class, LiquibaseConfiguration.class, McpPermissionScopeProvider.class,
+    ConnectionPermissionScopeProvider.class, CurrentUserResolverImpl.class, DeploymentPermissionScopeProvider.class,
+    EmbeddedOwnerContributorsTestConfiguration.class, EmbeddedScopeCacheService.class,
+    ExecutionPermissionScopeProvider.class, LiquibaseConfiguration.class, McpPermissionScopeProvider.class,
     PermissionScopeRegistry.class, PermissionServiceImpl.class, PostgreSQLContainerConfiguration.class,
     ProjectCallback.class, ProjectPermissionScopeProvider.class, ProjectServiceImpl.class,
     ProjectWorkflowCallback.class,
@@ -82,6 +87,16 @@ public class WorkspacePermissionIntTestConfiguration {
 
     public static final long CUSTOM_ROLE_ID = 900L;
     public static final String CUSTOM_ROLE_SCOPE = "PROJECT_SETTINGS";
+
+    @Bean
+    ApplicationProperties applicationProperties() {
+        return new ApplicationProperties();
+    }
+
+    @Bean
+    Encryption encryption() {
+        return mock(Encryption.class);
+    }
 
     @Bean
     CustomRoleScopeResolver customRoleScopeResolver() {
