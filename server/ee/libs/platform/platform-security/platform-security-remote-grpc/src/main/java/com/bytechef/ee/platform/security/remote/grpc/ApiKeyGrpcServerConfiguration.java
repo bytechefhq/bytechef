@@ -13,8 +13,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Serves API key lookups over gRPC from the microservice that owns API keys.
- *
  * @version ee
  */
 @Configuration
