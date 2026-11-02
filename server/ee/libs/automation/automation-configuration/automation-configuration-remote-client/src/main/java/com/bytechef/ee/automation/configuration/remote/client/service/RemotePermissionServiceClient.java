@@ -91,6 +91,11 @@ public class RemotePermissionServiceClient implements PermissionService {
     }
 
     @Override
+    public boolean isAuthorizationSkipped() {
+        return AutomationAuthorizationContext.isSkipChecks();
+    }
+
+    @Override
     public boolean isResourceOwner(String resourceType, long id) {
         throw new UnsupportedOperationException();
     }
