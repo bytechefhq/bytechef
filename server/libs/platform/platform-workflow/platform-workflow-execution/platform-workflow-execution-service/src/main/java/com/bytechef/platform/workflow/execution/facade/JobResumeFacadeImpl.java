@@ -27,16 +27,21 @@ import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.platform.audit.AuditData;
+import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ApprovalFormInputs;
 import com.bytechef.platform.component.definition.QuestionFormInputs;
 import com.bytechef.platform.component.definition.Respondents.Place;
 import com.bytechef.platform.component.definition.SuspendUtils;
 import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
+import com.bytechef.platform.workflow.execution.audit.JobApprovalAuditEvents;
+import com.bytechef.platform.workflow.execution.audit.JobApprovalAuditMapper;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.exception.JobRestartRejectedException;
@@ -65,6 +70,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -132,16 +138,22 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     }
 
     @Override
+    @Audited(
+        event = JobApprovalAuditEvents.JOB_APPROVAL_CANCELLED, mapper = JobApprovalAuditMapper.class,
+        data = @AuditData(key = "jobId", value = "#jobId"))
+    @PreAuthorize("hasPermission(#jobId, 'Job', 'DEPLOYMENT_EDIT')")
     public boolean cancelApproval(long jobId) {
         return cancelSuspendedJob(jobId, JobSuspends::isAwaitingApproval);
     }
 
     @Override
+    @PreAuthorize("hasPermission(#jobId, 'Job', 'DEPLOYMENT_EDIT')")
     public boolean cancelSubflowWait(long jobId) {
         return cancelSuspendedJob(jobId, JobSuspends::isAwaitingSubflow);
     }
 
     @Override
+    @PreAuthorize("hasPermission(#jobId, 'Job', 'DEPLOYMENT_EDIT')")
     public boolean cancelSuspendedJob(long jobId) {
         return cancelSuspendedJob(jobId, SuspendedJobs::isSuspended);
     }
@@ -241,7 +253,11 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED ||
             subflowJobStatus == Job.Status.WAITING) {
 
-            jobFacade.stopJob(subflowJobId);
+            SecurityUtils.runAsSystem(() -> {
+                jobFacade.stopJob(subflowJobId);
+
+                return null;
+            });
         }
     }
 
@@ -300,6 +316,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     // Propagation.NEVER is set because every attempt needs a transaction of its own: a lost versioned save marks its
     // transaction for rollback, and the next attempt must read the job again.
     @Override
+    @PreAuthorize("hasPermission(#jobId, 'Job', 'DEPLOYMENT_EDIT')")
     @Transactional(propagation = Propagation.NEVER)
     public void restartFailedJob(long jobId, @Nullable Instant failedStartDate) {
         AtomicReference<OptimisticLockingFailureException> lastExceptionReference = new AtomicReference<>();
@@ -354,6 +371,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#jobId, 'Job', 'DEPLOYMENT_EDIT')")
     public void restartJob(long jobId, @Nullable String restartedBy) {
         transactionOperations.executeWithoutResult(transactionStatus -> {
             Job job = jobService.getJob(jobId);
