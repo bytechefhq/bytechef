@@ -198,11 +198,13 @@ bytechef:
     brave:
       enabled: false
     copilot:
-      enabled: true
+      enabled: false
       # Default LLM provider of the Copilot when the user has not selected one; empty uses the catalog default
       provider:
     firecrawl:
       base-url: https://api.firecrawl.dev/v2
+      enabled: false
+    hub:
       enabled: false
     knowledge-base:
       enabled: false
@@ -210,6 +212,9 @@ bytechef:
       subscriptions:
         document-chunk-update-events: 1
         document-process-events: 1
+    mcp:
+      server:
+        enabled: true
     memory:
       aws:
         bucket-prefix: bytechef-chat-memory
