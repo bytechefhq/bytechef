@@ -27,6 +27,7 @@ import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
 import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.CredentialAuthenticationEventPublisher;
+import com.bytechef.platform.security.web.authentication.ExternalIssuerAuthentication;
 import com.bytechef.platform.security.web.authentication.PlatformUserAuthentication;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerDisabledException;
@@ -416,7 +417,9 @@ class TenantAwareJwtAuthenticationFilterTest {
                 .getAuthentication()));
 
         assertThat(authorityNames(authentication.get())).doesNotContain("ROLE_ADMIN");
-        assertThat(authentication.get()).isNotInstanceOf(PlatformUserAuthentication.class);
+        assertThat(authentication.get())
+            .isInstanceOf(ExternalIssuerAuthentication.class)
+            .isNotInstanceOf(PlatformUserAuthentication.class);
     }
 
     @Test

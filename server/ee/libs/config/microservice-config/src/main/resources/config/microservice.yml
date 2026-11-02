@@ -198,11 +198,15 @@ bytechef:
     brave:
       enabled: false
     copilot:
-      enabled: true
+      # The Copilot runs only in the monolith server-app; no distributed app hosts its endpoints
+      enabled: false
       # Default LLM provider of the Copilot when the user has not selected one; empty uses the catalog default
       provider:
     firecrawl:
       base-url: https://api.firecrawl.dev/v2
+      enabled: false
+    hub:
+      # Whether the AI Hub is enabled
       enabled: false
     knowledge-base:
       enabled: false
@@ -210,6 +214,10 @@ bytechef:
       subscriptions:
         document-chunk-update-events: 1
         document-process-events: 1
+    mcp:
+      server:
+        # Whether the management MCP server is enabled
+        enabled: true
     memory:
       aws:
         bucket-prefix: bytechef-chat-memory

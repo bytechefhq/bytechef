@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.ai.a2a.web.graphql.A2aServerGraphQlController;
 import com.bytechef.commons.data.jdbc.wrapper.EncryptedMapWrapper;
 import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
 import com.bytechef.ee.platform.user.remote.client.service.RemoteUserServiceClient;
@@ -19,6 +20,7 @@ import com.bytechef.ee.remote.grpc.interceptor.ServiceTokenServerInterceptor;
 import com.bytechef.file.storage.FileStorageServiceRegistry;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.message.broker.MessageBroker;
+import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -103,6 +105,43 @@ public class ConfigurationApplicationIntTest {
     }
 
     @Test
+    void testManagementAndAutomationMcpServersAreProtected() {
+        List<String> scopes = applicationContext.getBeansOfType(McpEndpoint.class)
+            .values()
+            .stream()
+            .map(McpEndpoint::getScope)
+            .toList();
+
+        assertThat(scopes).containsExactlyInAnyOrder("mcp:automation", "mcp:management");
+    }
+
+    @Test
+    void testWorkflowExecutionsAreReadFromExecutionApp() throws ClassNotFoundException {
+        Object projectWorkflowExecutionFacade = applicationContext.getBean(
+            Class.forName("com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade"));
+
+        assertThat(AopUtils.getTargetClass(projectWorkflowExecutionFacade)
+            .getName()).isEqualTo(
+                "com.bytechef.ee.automation.workflow.execution.remote.client.facade."
+                    + "RemoteProjectWorkflowExecutionFacadeClient");
+    }
+
+    @Test
+    void testExternalInvocationsAreSentToExecutionApp() {
+        assertThat(
+            applicationContext.containsBean("remoteExternalInvocationEventListener")).isTrue();
+    }
+
+    @Test
+    void testJobCompletionIsAwaitedThroughTheMessageBroker() throws ClassNotFoundException {
+        Object jobCompletionAwaiter = applicationContext.getBean(
+            Class.forName("com.bytechef.platform.workflow.execution.JobCompletionAwaiter"));
+
+        assertThat(AopUtils.getTargetClass(jobCompletionAwaiter)
+            .getName()).isEqualTo("com.bytechef.platform.webhook.executor.JobCompletionAwaiterImpl");
+    }
+
+    @Test
     void testAuditEventsAreSentToExecutionApp() {
         AuditEventRepository auditEventRepository = auditEventRepositoryProvider.getIfAvailable();
 
@@ -121,6 +160,12 @@ public class ConfigurationApplicationIntTest {
 
     @Test
     void testContextLoads() {
+    }
+
+    @Test
+    void testA2aServersAreServed() {
+        assertThat(applicationContext.containsBean("a2AServerController")).isTrue();
+        assertThat(applicationContext.getBeanNamesForType(A2aServerGraphQlController.class)).hasSize(1);
     }
 
     @Test
