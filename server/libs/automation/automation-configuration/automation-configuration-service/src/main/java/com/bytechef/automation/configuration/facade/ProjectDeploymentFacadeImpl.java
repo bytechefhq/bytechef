@@ -480,7 +480,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         @AuditData(key = "projectId", value = "#projectId"),
         @AuditData(key = "name", value = "#name")
     })
-    @PreAuthorize("hasPermission(#projectId, 'Project', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasResourceScopeInEnvironment(#projectId, 'Project', 'DEPLOYMENT_CREATE', #environment)")
     public DeployedProject deployProject(
         long projectId, int projectVersion, Environment environment, @Nullable String name,
         @Nullable String description, @Nullable UUID uuid) {
