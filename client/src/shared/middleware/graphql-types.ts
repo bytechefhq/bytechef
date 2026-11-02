@@ -643,6 +643,7 @@ export type AiProviderModel = {
 
 export type AiSkill = {
   __typename?: 'AiSkill';
+  createdBy?: Maybe<Scalars['String']['output']>;
   /** Epoch milliseconds (UTC) */
   createdDate?: Maybe<Scalars['Long']['output']>;
   description?: Maybe<Scalars['String']['output']>;
@@ -1154,6 +1155,18 @@ export type BooleanProperty = Property & {
   type: PropertyType;
 };
 
+/**
+ * A fixed role tier and everything it grants. The tiers nest (VIEWER ⊆ EDITOR ⊆ ADMIN), so `scopes` is
+ * the full set a role holds, inherited scopes included, not the delta over the tier below.
+ */
+export type BuiltInRole = {
+  __typename?: 'BuiltInRole';
+  /** The role: VIEWER, EDITOR or ADMIN */
+  name: Scalars['String']['output'];
+  /** Every scope name the role grants, in the catalogue's order */
+  scopes: Array<Scalars['String']['output']>;
+};
+
 export type Category = {
   __typename?: 'Category';
   id?: Maybe<Scalars['ID']['output']>;
@@ -1661,6 +1674,13 @@ export type CreateAiAgentInput = {
   workspaceId: Scalars['ID']['input'];
 };
 
+export type CreateCustomRoleInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+  /** Permission scope names to grant (must be names registered by the server's PermissionScopeProvider SPI) */
+  scopes: Array<Scalars['String']['input']>;
+};
+
 export type CreateDataSyncInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   projectId?: InputMaybe<Scalars['ID']['input']>;
@@ -1674,6 +1694,11 @@ export type CreateDataTableInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   environmentId: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
+};
+
+export type CreateEmbeddedApiKeyInput = {
+  environmentId: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
 };
 
 export type CreateEmbeddedMcpServerInput = {
@@ -1763,6 +1788,17 @@ export type CustomComponentTriggerDefinition = {
   description?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   title?: Maybe<Scalars['String']['output']>;
+};
+
+/** A custom permission role (EE) with a user-defined set of permission scopes */
+export type CustomRole = {
+  __typename?: 'CustomRole';
+  createdDate?: Maybe<Scalars['String']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  /** Permission scope names granted by this role (e.g., WORKFLOW_VIEW, PROJECT_CREATE) */
+  scopes: Array<Scalars['String']['output']>;
 };
 
 export type DataSync = {
@@ -2145,6 +2181,24 @@ export type EmbeddedSearchResult = {
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
   type: EmbeddedSearchAssetType;
+};
+
+export type EmbeddedUser = {
+  __typename?: 'EmbeddedUser';
+  createdDate?: Maybe<Scalars['String']['output']>;
+  /** Custom role ID, null if using a built-in role */
+  customRoleId?: Maybe<Scalars['ID']['output']>;
+  /** Built-in embedded role, null if using a custom role */
+  embeddedRole?: Maybe<WorkspaceRole>;
+  /** The environment this role applies to, or null when it applies to every environment */
+  environment?: Maybe<EnvironmentEnum>;
+  /** Membership row id, or null for an inherited entry which has no row */
+  id?: Maybe<Scalars['ID']['output']>;
+  /** True when the entry is a tenant admin, who administers the embedded side and has no row */
+  inherited: Scalars['Boolean']['output'];
+  /** The person behind the membership, or null when no account answers to `userId` */
+  user?: Maybe<WorkspaceUserInfo>;
+  userId: Scalars['ID']['output'];
 };
 
 export type EndpointDefinitionInput = {
@@ -3050,6 +3104,23 @@ export type Mutation = {
   addAiAgentChannel: AiAgentChannel;
   addAiAgentElement: AiAgentElement;
   addDataTableColumn: Scalars['Boolean']['output'];
+  /** Add a user as an embedded member with a built-in role. */
+  addEmbeddedUser: EmbeddedUser;
+  /** Add an existing user, found by email, as an embedded member with a built-in role. */
+  addEmbeddedUserByEmail: EmbeddedUser;
+  /**
+   * Add a user to a workspace. Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of the
+   * workspace, so a member holding it in only some of them is denied. Supply exactly one of `role` or
+   * `customRoleId`. Every custom role is tenant-global and assignable in any workspace, so the only
+   * requirement on `customRoleId` is that the role exists.
+   */
+  addWorkspaceUser: WorkspaceUser;
+  /**
+   * Replace a member's built-in role with a custom one. The role must exist; every custom role is
+   * tenant-global and assignable in any workspace. Requires the WORKSPACE_MEMBER_MANAGE scope in every
+   * environment of the workspace.
+   */
+  assignWorkspaceUserCustomRole: WorkspaceUser;
   /** Archives the caller's active workflow chats in the environment. Returns the number archived. */
   bulkArchiveWorkflowChatAiHubChats: Scalars['Int']['output'];
   cancelAiAgentEvalRun: AiAgentEvalRun;
@@ -3088,8 +3159,11 @@ export type Mutation = {
   createAutomationProjectWorkflow: Scalars['ID']['output'];
   createCodeWorkflow: Scalars['ID']['output'];
   createCustomComponent: CustomComponent;
+  /** Create a tenant-global custom role, assignable in every workspace. Requires tenant admin. */
+  createCustomRole: CustomRole;
   createDataSync: DataSync;
   createDataTable: Scalars['Boolean']['output'];
+  createEmbeddedApiKey?: Maybe<Scalars['String']['output']>;
   createEmbeddedMcpComponent?: Maybe<McpComponent>;
   createEmbeddedMcpServer?: Maybe<McpServer>;
   createIdentityProvider: IdentityProviderType;
@@ -3164,6 +3238,8 @@ export type Mutation = {
   deleteConnectedUserMcpServer?: Maybe<Scalars['Boolean']['output']>;
   deleteConnectedUserProjectWorkflow?: Maybe<Scalars['Boolean']['output']>;
   deleteCustomComponent: Scalars['Boolean']['output'];
+  /** Delete a custom role. Fails if it is still assigned to any member. Requires tenant admin. */
+  deleteCustomRole: Scalars['Boolean']['output'];
   deleteDataSync: Scalars['Boolean']['output'];
   deleteDataTableRow: Scalars['Boolean']['output'];
   /**
@@ -3171,6 +3247,7 @@ export type Mutation = {
    * an Embedded owner. Admin only.
    */
   deleteEmbeddedAiAutoMemory: Scalars['Boolean']['output'];
+  deleteEmbeddedApiKey?: Maybe<Scalars['Boolean']['output']>;
   deleteEmbeddedMcpComponent?: Maybe<Scalars['Boolean']['output']>;
   deleteEmbeddedMcpServer?: Maybe<Scalars['Boolean']['output']>;
   deleteEmbeddedMcpTool?: Maybe<Scalars['Boolean']['output']>;
@@ -3241,7 +3318,18 @@ export type Mutation = {
   importProjectTemplate: Scalars['ID']['output'];
   importWorkflowTemplate: Scalars['ID']['output'];
   insertDataTableRow: DataTableRow;
+  /**
+   * Invite a user, who sets their own password on the mailed invitation link.
+   * Optionally place the invitee into workspaces; an empty or omitted list provisions an account
+   * belonging to no workspace, which is how a second tenant admin is created.
+   */
   inviteUser: Scalars['Boolean']['output'];
+  /**
+   * Invite someone into a workspace by email, provisioning a tenant account and mailing a claim link
+   * when no account exists yet. An address that already has an account is reused, not rejected.
+   * Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of the workspace.
+   */
+  inviteWorkspaceUser: WorkspaceUser;
   /**
    * Link a resource in the target environment to the source, so that promoting the source updates it instead of
    * creating a new one.
@@ -3262,7 +3350,25 @@ export type Mutation = {
    */
   recordReferencedAiHubChatArtifact: AiHubChatArtifact;
   removeDataTableColumn: Scalars['Boolean']['output'];
+  /** Remove a user from the embedded members. */
+  removeEmbeddedUser: Scalars['Boolean']['output'];
+  /** Remove an embedded member's role in one environment. */
+  removeEmbeddedUserEnvironmentRole: Scalars['Boolean']['output'];
   removeFileInSkill: AiSkill;
+  /**
+   * Remove a user from a workspace. Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of
+   * the workspace.
+   */
+  removeWorkspaceUser: Scalars['Boolean']['output'];
+  /**
+   * Remove a member's role in one environment, denying them there. Removing their last
+   * environment role turns it into a workspace-wide role, so the member keeps that role in
+   * every environment; that widening requires the WORKSPACE_MEMBER_MANAGE scope in every
+   * environment. Fails when the member holds no role specific to that environment, including
+   * a member whose access there comes from a workspace-wide role. Requires the
+   * WORKSPACE_MEMBER_MANAGE scope in the named environment.
+   */
+  removeWorkspaceUserEnvironmentRole: Scalars['Boolean']['output'];
   renameDataTable: Scalars['Boolean']['output'];
   renameDataTableColumn: Scalars['Boolean']['output'];
   /**
@@ -3290,6 +3396,16 @@ export type Mutation = {
   saveWorkflowTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
   sendTriggerSubscriptionTestEvent: TriggerSubscriptionTestEventResult;
   setDataSyncElement: DataSyncElement;
+  /** Give an embedded member a role in one environment. */
+  setEmbeddedUserEnvironmentRole: EmbeddedUser;
+  /**
+   * Give a member a role in one environment. The first such call switches the member from a
+   * single workspace-wide role to per-environment roles, deleting their workspace-wide row.
+   * Environments the member has no row for are then denied. Fails when the user is not a member
+   * of the workspace; add them first. Supply exactly one of `role` or `customRoleId`. Requires
+   * the WORKSPACE_MEMBER_MANAGE scope in the named environment.
+   */
+  setWorkspaceUserEnvironmentRole: WorkspaceUser;
   startAiAgentEvalRun: AiAgentEvalRun;
   startDiscoverEndpoints: EndpointDiscoveryResult;
   startGenerateForEndpoints: GenerationJobStatus;
@@ -3373,6 +3489,8 @@ export type Mutation = {
    */
   updateConnectionCredentials: Scalars['Boolean']['output'];
   updateCustomComponentSource: CustomComponent;
+  /** Update a custom role. Requires tenant admin. */
+  updateCustomRole: CustomRole;
   updateDataSync: DataSync;
   updateDataSyncElement: Scalars['Boolean']['output'];
   updateDataSyncTrigger: Scalars['Boolean']['output'];
@@ -3383,12 +3501,15 @@ export type Mutation = {
    * or is not an Embedded owner, and with CONFLICT when it changed since expectedVersion. Admin only.
    */
   updateEmbeddedAiAutoMemory: EmbeddedAiAutoMemory;
+  updateEmbeddedApiKey?: Maybe<ApiKey>;
   updateEmbeddedMcpComponent?: Maybe<McpComponent>;
   updateEmbeddedMcpServer?: Maybe<McpServer>;
   updateEmbeddedMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   updateEmbeddedMcpServerUrl?: Maybe<McpServer>;
   updateEmbeddedMcpTool?: Maybe<McpTool>;
   updateEmbeddedMcpToolEnabled?: Maybe<McpTool>;
+  /** Update an embedded member's role. */
+  updateEmbeddedUserRole: EmbeddedUser;
   updateIdentityProvider: IdentityProviderType;
   updateIntegrationCodeWorkflowSource: Scalars['Boolean']['output'];
   updateIntegrationWorkflowPermissionExpression?: Maybe<IntegrationWorkflow>;
@@ -3417,6 +3538,11 @@ export type Mutation = {
   updateWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
   updateWorkspaceApiKey: Scalars['Boolean']['output'];
   updateWorkspaceMcpToolEnabled?: Maybe<McpTool>;
+  /**
+   * Update a workspace user's role. Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of
+   * the workspace.
+   */
+  updateWorkspaceUserRole: WorkspaceUser;
   upgradeAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
 };
 
@@ -3433,6 +3559,33 @@ export type MutationAddAiAgentElementArgs = {
 
 export type MutationAddDataTableColumnArgs = {
   input: AddColumnInput;
+};
+
+
+export type MutationAddEmbeddedUserArgs = {
+  role: WorkspaceRole;
+  userId: Scalars['ID']['input'];
+};
+
+
+export type MutationAddEmbeddedUserByEmailArgs = {
+  email: Scalars['String']['input'];
+  role: WorkspaceRole;
+};
+
+
+export type MutationAddWorkspaceUserArgs = {
+  customRoleId?: InputMaybe<Scalars['ID']['input']>;
+  role?: InputMaybe<WorkspaceRole>;
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationAssignWorkspaceUserCustomRoleArgs = {
+  customRoleId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -3634,6 +3787,11 @@ export type MutationCreateCustomComponentArgs = {
 };
 
 
+export type MutationCreateCustomRoleArgs = {
+  input: CreateCustomRoleInput;
+};
+
+
 export type MutationCreateDataSyncArgs = {
   input: CreateDataSyncInput;
 };
@@ -3641,6 +3799,11 @@ export type MutationCreateDataSyncArgs = {
 
 export type MutationCreateDataTableArgs = {
   input: CreateDataTableInput;
+};
+
+
+export type MutationCreateEmbeddedApiKeyArgs = {
+  input: CreateEmbeddedApiKeyInput;
 };
 
 
@@ -3890,6 +4053,11 @@ export type MutationDeleteCustomComponentArgs = {
 };
 
 
+export type MutationDeleteCustomRoleArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteDataSyncArgs = {
   id: Scalars['ID']['input'];
 };
@@ -3905,6 +4073,11 @@ export type MutationDeleteEmbeddedAiAutoMemoryArgs = {
   id: Scalars['ID']['input'];
   principalId: Scalars['ID']['input'];
   principalType: AiAutoMemoryPrincipalType;
+};
+
+
+export type MutationDeleteEmbeddedApiKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -4241,6 +4414,15 @@ export type MutationInsertDataTableRowArgs = {
 export type MutationInviteUserArgs = {
   email: Scalars['String']['input'];
   role: Scalars['String']['input'];
+  workspaces?: InputMaybe<Array<WorkspaceAssignmentInput>>;
+};
+
+
+export type MutationInviteWorkspaceUserArgs = {
+  customRoleId?: InputMaybe<Scalars['ID']['input']>;
+  email: Scalars['String']['input'];
+  role?: InputMaybe<WorkspaceRole>;
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4296,9 +4478,33 @@ export type MutationRemoveDataTableColumnArgs = {
 };
 
 
+export type MutationRemoveEmbeddedUserArgs = {
+  userId: Scalars['ID']['input'];
+};
+
+
+export type MutationRemoveEmbeddedUserEnvironmentRoleArgs = {
+  environment: EnvironmentEnum;
+  userId: Scalars['ID']['input'];
+};
+
+
 export type MutationRemoveFileInSkillArgs = {
   id: Scalars['ID']['input'];
   path: Scalars['String']['input'];
+};
+
+
+export type MutationRemoveWorkspaceUserArgs = {
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationRemoveWorkspaceUserEnvironmentRoleArgs = {
+  environment: EnvironmentEnum;
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4416,6 +4622,22 @@ export type MutationSendTriggerSubscriptionTestEventArgs = {
 
 export type MutationSetDataSyncElementArgs = {
   input: SetDataSyncElementInput;
+};
+
+
+export type MutationSetEmbeddedUserEnvironmentRoleArgs = {
+  environment: EnvironmentEnum;
+  role: WorkspaceRole;
+  userId: Scalars['ID']['input'];
+};
+
+
+export type MutationSetWorkspaceUserEnvironmentRoleArgs = {
+  customRoleId?: InputMaybe<Scalars['ID']['input']>;
+  environment: EnvironmentEnum;
+  role?: InputMaybe<WorkspaceRole>;
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4751,6 +4973,12 @@ export type MutationUpdateCustomComponentSourceArgs = {
 };
 
 
+export type MutationUpdateCustomRoleArgs = {
+  id: Scalars['ID']['input'];
+  input: UpdateCustomRoleInput;
+};
+
+
 export type MutationUpdateDataSyncArgs = {
   input: UpdateDataSyncInput;
 };
@@ -4778,6 +5006,11 @@ export type MutationUpdateDataTableTagsArgs = {
 
 export type MutationUpdateEmbeddedAiAutoMemoryArgs = {
   input: UpdateEmbeddedAiAutoMemoryInput;
+};
+
+
+export type MutationUpdateEmbeddedApiKeyArgs = {
+  input: UpdateEmbeddedApiKeyInput;
 };
 
 
@@ -4814,6 +5047,12 @@ export type MutationUpdateEmbeddedMcpToolArgs = {
 export type MutationUpdateEmbeddedMcpToolEnabledArgs = {
   enabled: Scalars['Boolean']['input'];
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateEmbeddedUserRoleArgs = {
+  role: WorkspaceRole;
+  userId: Scalars['ID']['input'];
 };
 
 
@@ -4978,6 +5217,13 @@ export type MutationUpdateWorkspaceMcpToolEnabledArgs = {
 };
 
 
+export type MutationUpdateWorkspaceUserRoleArgs = {
+  role: WorkspaceRole;
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationUpgradeAutomationProjectConfigurationConnectedUsersArgs = {
   connectedUserIds: Array<Scalars['ID']['input']>;
   targetId: Scalars['ID']['input'];
@@ -5101,6 +5347,18 @@ export type PendingApproval = {
   formUrl?: Maybe<Scalars['String']['output']>;
   jobId: Scalars['ID']['output'];
   workflowLabel: Scalars['String']['output'];
+};
+
+/**
+ * The permission scopes one module contributed, so a role editor groups them under the module's heading
+ * instead of presenting one undifferentiated list.
+ */
+export type PermissionScopeGroup = {
+  __typename?: 'PermissionScopeGroup';
+  /** The owning module, as a scope-style name (e.g. WORKSPACE, API_KEY) */
+  name: Scalars['String']['output'];
+  /** The module's scope names, in the order the module declares them */
+  scopes: Array<Scalars['String']['output']>;
 };
 
 export enum PlatformType {
@@ -5542,6 +5800,12 @@ export type Query = {
   automationProjectWorkflowProvidableValues: AutomationProjectConfigurationWorkflowProvidableValues;
   automationProjects: Array<AutomationProject>;
   automationSearch: Array<SearchResult>;
+  /**
+   * The built-in workspace roles and every scope each grants, least privileged first. Requires
+   * authentication: like the scope catalogue, this is static metadata about what the server was built
+   * with, identical for every tenant.
+   */
+  builtInRoles: Array<BuiltInRole>;
   clusterElementComponentConnections: Array<ComponentConnection>;
   clusterElementDefinition: ClusterElementDefinition;
   clusterElementDefinitions: Array<ClusterElementDefinition>;
@@ -5591,6 +5855,13 @@ export type Query = {
   customComponentDefinition?: Maybe<CustomComponentDefinition>;
   customComponentSource: Scalars['String']['output'];
   customComponents: Array<CustomComponent>;
+  /**
+   * List every custom role in the tenant. Roles are tenant-global: defined once, assignable in any
+   * workspace. Pass a workspaceId to read as that workspace's member manager (requires the
+   * WORKSPACE_MEMBER_MANAGE scope there — the id is authorization context, not a filter), or omit it
+   * for the tenant-admin management view.
+   */
+  customRoles: Array<CustomRole>;
   dataSync?: Maybe<DataSync>;
   dataSyncDeployments: Array<DataSyncDeployment>;
   dataSyncVersions: Array<DataSyncVersion>;
@@ -5613,6 +5884,8 @@ export type Query = {
   embeddedAiAutoMemories: Array<EmbeddedAiAutoMemory>;
   /** The connected users holding at least one memory in the environment. Admin only. */
   embeddedAiAutoMemoryConnectedUsers: Array<EmbeddedAiAutoMemoryConnectedUser>;
+  embeddedApiKey?: Maybe<ApiKey>;
+  embeddedApiKeys?: Maybe<Array<Maybe<ApiKey>>>;
   embeddedGettingStarted: EmbeddedGettingStarted;
   embeddedGettingStartedCompleted: Scalars['Boolean']['output'];
   embeddedMcpComponentsByServerId?: Maybe<Array<Maybe<McpComponent>>>;
@@ -5620,6 +5893,8 @@ export type Query = {
   embeddedMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   embeddedMcpToolsByComponentId?: Maybe<Array<Maybe<McpTool>>>;
   embeddedSearch: Array<EmbeddedSearchResult>;
+  /** List the embedded members of the tenant. Requires the embedded member view scope. */
+  embeddedUsers: Array<EmbeddedUser>;
   endpointDiscoveryStatus?: Maybe<EndpointDiscoveryResult>;
   /**
    * Preview what promoting a resource into another environment will do (create vs. update, the changes to its assets,
@@ -5684,10 +5959,27 @@ export type Query = {
   mcpTool?: Maybe<McpTool>;
   mcpTools?: Maybe<Array<Maybe<McpTool>>>;
   mcpToolsByComponentId?: Maybe<Array<Maybe<McpTool>>>;
+  /**
+   * Returns the embedded scope names the current user holds. With `environment`, only the scopes held in that
+   * environment. Without it, the scopes held in at least one environment.
+   */
+  myEmbeddedScopes: Array<Scalars['String']['output']>;
+  /** Returns the workspace role name for the current user in the given workspace */
   myWorkspaceRole?: Maybe<Scalars['String']['output']>;
+  /**
+   * Returns the permission scope names the current user has in the given workspace. With `environment`, only the
+   * scopes the user holds in that environment, and none when they hold no role there. Without it, the scopes held
+   * in any environment.
+   */
   myWorkspaceScopes: Array<Scalars['String']['output']>;
   oauth2ConsentClient?: Maybe<OAuth2ConsentClient>;
   pendingApprovals?: Maybe<Array<Maybe<PendingApproval>>>;
+  /**
+   * Every permission scope the server recognises, grouped by the module that owns it, for composing a
+   * role. Requires authentication: this is static metadata about what the server was built with,
+   * identical for every tenant.
+   */
+  permissionScopeGroups: Array<PermissionScopeGroup>;
   preBuiltProjectTemplates: Array<ProjectTemplate>;
   preBuiltWorkflowTemplates: Array<WorkflowTemplate>;
   project?: Maybe<Project>;
@@ -5738,6 +6030,8 @@ export type Query = {
   workspaceMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   workspaceMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   workspaceProjectDeployments: Array<ProjectDeployment>;
+  /** List all users of a workspace. Requires the WORKSPACE_VIEW scope. */
+  workspaceUsers: Array<WorkspaceUser>;
 };
 
 
@@ -6359,6 +6653,11 @@ export type QueryCustomComponentSourceArgs = {
 };
 
 
+export type QueryCustomRolesArgs = {
+  workspaceId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
 export type QueryDataSyncArgs = {
   id: Scalars['ID']['input'];
 };
@@ -6405,11 +6704,13 @@ export type QueryDataTableRowsPageArgs = {
 
 
 export type QueryDataTableTagsArgs = {
+  environmentId: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
 };
 
 
 export type QueryDataTableTagsByTableArgs = {
+  environmentId: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
 };
 
@@ -6453,6 +6754,16 @@ export type QueryEmbeddedAiAutoMemoriesArgs = {
 
 export type QueryEmbeddedAiAutoMemoryConnectedUsersArgs = {
   environment: Scalars['Int']['input'];
+};
+
+
+export type QueryEmbeddedApiKeyArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryEmbeddedApiKeysArgs = {
+  environmentId: Scalars['ID']['input'];
 };
 
 
@@ -6610,11 +6921,13 @@ export type QueryKnowledgeBaseEmbeddingActiveArgs = {
 
 
 export type QueryKnowledgeBaseTagsArgs = {
+  environmentId: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
 };
 
 
 export type QueryKnowledgeBaseTagsByKnowledgeBaseArgs = {
+  environmentId: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
 };
 
@@ -6723,6 +7036,11 @@ export type QueryMcpToolArgs = {
 
 export type QueryMcpToolsByComponentIdArgs = {
   mcpComponentId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
+export type QueryMyEmbeddedScopesArgs = {
+  environment?: InputMaybe<EnvironmentEnum>;
 };
 
 
@@ -7043,6 +7361,11 @@ export enum ReasoningEffort {
   Medium = 'MEDIUM',
   Off = 'OFF'
 }
+
+
+export type QueryWorkspaceUsersArgs = {
+  workspaceId: Scalars['ID']['input'];
+};
 
 export type RecordReferencedAiHubChatArtifactInput = {
   artifactId: Scalars['String']['input'];
@@ -7429,6 +7752,13 @@ export type UpdateConnectionCredentialsInput = {
   version: Scalars['Int']['input'];
 };
 
+export type UpdateCustomRoleInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+  /** Permission scope names to grant (must be names registered by the server's PermissionScopeProvider SPI) */
+  scopes: Array<Scalars['String']['input']>;
+};
+
 export type UpdateDataSyncElementInput = {
   connectionId?: InputMaybe<Scalars['ID']['input']>;
   id: Scalars['ID']['input'];
@@ -7467,6 +7797,11 @@ export type UpdateEmbeddedAiAutoMemoryInput = {
   /** The memory's principalType. */
   principalType: AiAutoMemoryPrincipalType;
   title?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UpdateEmbeddedApiKeyInput = {
+  id: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
 };
 
 export type UpdateKnowledgeBaseDocumentTagsInput = {
@@ -7707,4 +8042,46 @@ export type WorkflowValidationResult = {
   errors: Array<Scalars['String']['output']>;
   nodeIssues: Array<NodeValidationIssue>;
   warnings: Array<Scalars['String']['output']>;
+};
+
+export type WorkspaceAssignmentInput = {
+  /** WorkspaceRole name, e.g. ADMIN, EDITOR or VIEWER */
+  roleName: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+export enum WorkspaceRole {
+  Admin = 'ADMIN',
+  Editor = 'EDITOR',
+  Viewer = 'VIEWER'
+}
+
+export type WorkspaceUser = {
+  __typename?: 'WorkspaceUser';
+  createdDate?: Maybe<Scalars['String']['output']>;
+  /** Custom role ID (EE only), null if using a built-in role */
+  customRoleId?: Maybe<Scalars['ID']['output']>;
+  /** The environment this role applies to, or null when it applies to every environment */
+  environment?: Maybe<EnvironmentEnum>;
+  /** Membership row id, or null for an inherited entry which has no row */
+  id?: Maybe<Scalars['ID']['output']>;
+  /**
+   * True when the entry is not a stored membership but a tenant admin, who administers every workspace.
+   * Such entries are locked: their role cannot be changed and they cannot be removed, because there is
+   * no row to change. Revoke tenant admin instead.
+   */
+  inherited: Scalars['Boolean']['output'];
+  /** The person behind the membership, or null when no account answers to `userId` */
+  user?: Maybe<WorkspaceUserInfo>;
+  userId: Scalars['ID']['output'];
+  workspaceId: Scalars['ID']['output'];
+  /** Built-in workspace role, null if using a custom role */
+  workspaceRole?: Maybe<WorkspaceRole>;
+};
+
+export type WorkspaceUserInfo = {
+  __typename?: 'WorkspaceUserInfo';
+  email: Scalars['String']['output'];
+  firstName?: Maybe<Scalars['String']['output']>;
+  lastName?: Maybe<Scalars['String']['output']>;
 };
