@@ -43,6 +43,9 @@ dependencies {
     implementation(project(":server:libs:core:commons:commons-data"))
     implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:core:evaluator:evaluator-impl"))
+    implementation(project(":server:libs:core:encryption:encryption-filesystem"))
+    implementation(project(":server:libs:core:encryption:encryption-impl"))
+    implementation(project(":server:libs:core:encryption:encryption-property"))
     implementation(project(":server:libs:core:file-storage:file-storage-filesystem-impl"))
     implementation(project(":server:libs:core:message:message-broker:message-broker-amqp"))
     implementation(project(":server:libs:core:message:message-broker:message-broker-kafka"))
@@ -60,6 +63,7 @@ dependencies {
 
     implementation(project(":server:ee:libs:atlas:atlas-execution:atlas-execution-remote-grpc"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-remote-client"))
+    implementation(project(":server:ee:libs:automation:automation-task:automation-task-remote-client"))
     implementation(project(":server:ee:libs:config:microservice-config"))
     implementation(project(":server:ee:libs:automation:automation-workflow:automation-workflow-execution:automation-workflow-execution-remote-grpc"))
     implementation(project(":server:ee:libs:platform:platform-audit:platform-audit-remote-grpc"))

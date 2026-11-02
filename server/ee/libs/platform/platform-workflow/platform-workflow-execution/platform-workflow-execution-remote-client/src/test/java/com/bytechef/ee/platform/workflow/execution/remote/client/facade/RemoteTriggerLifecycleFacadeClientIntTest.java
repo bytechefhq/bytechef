@@ -9,7 +9,9 @@ package com.bytechef.ee.platform.workflow.execution.remote.client.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.schedule.ScheduleComponentHandler;
@@ -26,9 +28,11 @@ import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.scheduler.QuartzTriggerScheduler;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacadeImpl;
-import com.bytechef.platform.workflow.execution.service.TriggerStateService;
+import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.ServerInterceptors;
@@ -37,6 +41,7 @@ import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +53,7 @@ import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.grpc.server.exception.GrpcExceptionHandlerInterceptor;
@@ -90,7 +96,7 @@ class RemoteTriggerLifecycleFacadeClientIntTest {
     private TriggerLifecycleFacade triggerLifecycleFacade;
 
     @MockitoBean
-    private TriggerStateService triggerStateService;
+    private TriggerStateFacade triggerStateFacade;
 
     private ManagedChannel managedChannel;
     private RemoteTriggerLifecycleFacadeClient remoteTriggerLifecycleFacadeClient;
@@ -157,7 +163,7 @@ class RemoteTriggerLifecycleFacadeClientIntTest {
             Map.of("expression", "30 9 ? * MON-FRI", "timezone", "Europe/Zagreb"), null);
 
         assertThat(scheduler.checkExists(jobKey)).isFalse();
-        verifyNoInteractions(triggerStateService);
+        verifyNoInteractions(triggerStateFacade);
     }
 
     @Test
@@ -179,7 +185,7 @@ class RemoteTriggerLifecycleFacadeClientIntTest {
             "workflow-1", WORKFLOW_EXECUTION_ID, new WorkflowNodeType("beamer", 1, "newPost"), Map.of(), null);
 
         assertThat(scheduler.checkExists(jobKey)).isFalse();
-        verifyNoInteractions(triggerStateService);
+        verifyNoInteractions(triggerStateFacade);
     }
 
     @Test
@@ -189,7 +195,7 @@ class RemoteTriggerLifecycleFacadeClientIntTest {
             Map.of("count", 5), null, "https://example.com/webhooks/abc", 7L);
 
         assertThat(scheduler.getJobGroupNames()).isEmpty();
-        verifyNoInteractions(triggerStateService);
+        verifyNoInteractions(triggerStateFacade);
     }
 
     @Test
@@ -208,7 +214,7 @@ class RemoteTriggerLifecycleFacadeClientIntTest {
             "workflow-1", WORKFLOW_EXECUTION_ID, new WorkflowNodeType("missingComponent", 1, "missingTrigger"),
             Map.of(), null);
 
-        verifyNoInteractions(triggerStateService);
+        verifyNoInteractions(triggerStateFacade);
     }
 
     @TestConfiguration
@@ -217,10 +223,15 @@ class RemoteTriggerLifecycleFacadeClientIntTest {
         @Bean
         TriggerLifecycleFacade triggerLifecycleFacade(
             TriggerScheduler triggerScheduler, TriggerDefinitionFacade triggerDefinitionFacade,
-            TriggerDefinitionService triggerDefinitionService, TriggerStateService triggerStateService) {
+            TriggerDefinitionService triggerDefinitionService, TriggerStateFacade triggerStateFacade) {
+
+            JobPrincipalAccessor jobPrincipalAccessor = mock(JobPrincipalAccessor.class);
+
+            when(jobPrincipalAccessor.getType()).thenReturn(PlatformType.AUTOMATION);
 
             return new TriggerLifecycleFacadeImpl(
-                triggerScheduler, triggerDefinitionFacade, triggerDefinitionService, triggerStateService);
+                new ConcurrentMapCacheManager(), new JobPrincipalAccessorRegistry(List.of(jobPrincipalAccessor)),
+                triggerScheduler, triggerDefinitionFacade, triggerDefinitionService, triggerStateFacade);
         }
 
         @Bean

@@ -39,7 +39,7 @@ spring:
             - id: execution-app
               uri: lb://execution-app
               predicates:
-                - Path=/api/automation/internal/workflow-executions/**,/api/automation/internal/workspaces/*/workflow-executions/**,/api/automation/internal/trigger-form/**,/api/platform/internal/jobs/**,/api/platform/internal/trigger-executions/**,/api/platform/internal/approval-form/**,/api/embedded/internal/workflow-executions/**,/api/embedded/v1/*/tools/**,/api/embedded/v1/*/components/*/versions/*/actions/**
+                - Path=/api/automation/internal/workflow-executions/**,/api/automation/internal/workspaces/*/workflow-executions/**,/api/automation/internal/trigger-form/**,/api/platform/internal/jobs/**,/api/platform/internal/trigger-executions/**,/api/platform/internal/approval-form/**,/api/embedded/internal/workflow-executions/**,/api/embedded/v1/*/tools/**,/api/embedded/v1/*/workflow-executions/**,/api/embedded/v1/*/components/*/versions/*/actions/**
             - id: webhook-app
               uri: lb://webhook-app
               predicates:
@@ -51,7 +51,7 @@ spring:
             - id: configuration-app
               uri: lb://configuration-app
               predicates:
-                - Path=/api/automation/**,/api/management/**,/api/platform/**,/api/embedded/**,/graphql,/icons/**
+                - Path=/api/ai/agent-skills/**,/api/automation/**,/api/management/**,/api/platform/**,/api/embedded/**,/graphql,/icons/**
 
 bytechef:
   mail:
