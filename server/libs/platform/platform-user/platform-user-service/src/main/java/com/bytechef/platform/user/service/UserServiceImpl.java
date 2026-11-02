@@ -615,6 +615,12 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<User> getUsersByAuthorityName(String authorityName) {
+        return userRepository.findAllByAuthorityName(authorityName);
+    }
+
+    @Override
     public User getCurrentUser() {
         return fetchCurrentUser()
             .orElseThrow(UserNotFoundException::new);
