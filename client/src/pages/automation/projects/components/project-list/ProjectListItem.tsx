@@ -5,6 +5,8 @@ import ProjectListItemTabs, {
     ProjectListItemTabType,
 } from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {useProjectListItemActions} from '@/pages/automation/projects/components/project-list/useProjectListItemActions';
+import {useProjectListItemScopes} from '@/pages/automation/projects/hooks/useProjectListItemScopes';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import {ProjectGitConfigurationI} from '@/shared/edition/project-git/projectGitApi';
 import {Project, Tag} from '@/shared/middleware/automation/configuration';
@@ -55,12 +57,16 @@ const ProjectListItem = ({
 
     const [searchParams] = useSearchParams();
 
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
     const {deploymentDialogOpen, dialogs, menu, tabActions, updateProjectTagsMutation} = useProjectListItemActions({
         activeTab,
         onTabChange,
         project,
         projectGitConfiguration,
     });
+
+    const {canEditProject} = useProjectListItemScopes(currentWorkspaceId);
 
     const deploymentCount = project.developmentDeploymentCount;
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
@@ -188,6 +194,7 @@ const ProjectListItem = ({
                                                 },
                                             })}
                                             id={project.id!}
+                                            readOnly={!canEditProject}
                                             remainingTags={remainingTags}
                                             tags={project.tags}
                                             updateTagsMutation={updateProjectTagsMutation}
