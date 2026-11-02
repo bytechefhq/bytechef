@@ -1176,6 +1176,9 @@ Responses:
 | `401 Unauthorized` | The API key is unknown in that environment, is not a workspace API key, belongs to no workspace or to a workspace its owner has left, or `X-ENVIRONMENT` is not a valid environment. |
 | `403 Forbidden` | `workspaceId` is not the key's workspace, or the key's owner is not an editor or admin there. |
 
+With Enterprise Edition role-based access control, which is on the upcoming release track, the deploy endpoint
+requires both `PROJECT_CREATE` and `PROJECT_PUBLISH` on the workspace. A caller without them gets HTTP 403.
+
 A second endpoint, `POST /api/automation/v1/projects/{id}/git/pull`, pulls a project from its configured Git
 repository instead of taking an upload.
 
