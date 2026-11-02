@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.configuration.service;
 
+import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
 import com.bytechef.platform.annotation.ConditionalOnCEVersion;
@@ -30,8 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
@@ -51,7 +52,7 @@ import org.springframework.stereotype.Service;
 public class PermissionServiceImpl implements PermissionService {
 
     private final CurrentUserResolver currentUserResolver;
-    private final Map<String, ResourceOwnershipResolver> resourceOwnershipResolvers;
+    private final Map<String, List<ResourceOwnershipResolver>> resourceOwnershipResolvers;
 
     @SuppressFBWarnings("EI")
     public PermissionServiceImpl(
@@ -59,7 +60,7 @@ public class PermissionServiceImpl implements PermissionService {
 
         this.currentUserResolver = currentUserResolver;
         this.resourceOwnershipResolvers = resourceOwnershipResolvers.stream()
-            .collect(Collectors.toMap(ResourceOwnershipResolver::resourceType, Function.identity()));
+            .collect(Collectors.groupingBy(ResourceOwnershipResolver::resourceType));
     }
 
     @Override
@@ -140,13 +141,11 @@ public class PermissionServiceImpl implements PermissionService {
             return true;
         }
 
-        ResourceOwnershipResolver resolver = resourceOwnershipResolvers.get(resourceType);
-
-        if (resolver == null) {
+        if (!resourceOwnershipResolvers.containsKey(resourceType)) {
             return false;
         }
 
-        ResourceOwner resourceOwner = resolver.resolveOwner(id);
+        ResourceOwner resourceOwner = resolveOwner(resourceType, id);
 
         OptionalLong ownerUserId = resourceOwner.ownerUserId();
 
@@ -172,14 +171,17 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
-    public OptionalLong fetchResourceWorkspaceId(Serializable id, String resourceType) {
-        ResourceOwnershipResolver resourceOwnershipResolver = resourceOwnershipResolvers.get(resourceType);
+    public boolean isAuthorizationSkipped() {
+        return AutomationAuthorizationContext.isSkipChecks();
+    }
 
-        if (resourceOwnershipResolver == null) {
+    @Override
+    public OptionalLong fetchResourceWorkspaceId(Serializable id, String resourceType) {
+        if (!resourceOwnershipResolvers.containsKey(resourceType)) {
             return OptionalLong.empty();
         }
 
-        ResourceOwner resourceOwner = resourceOwnershipResolver.resolveOwner(id);
+        ResourceOwner resourceOwner = resolveOwner(resourceType, id);
 
         return resourceOwner.workspaceId();
     }
@@ -232,6 +234,11 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
+    public boolean canUseEmbeddedConnection(long connectionId, Environment environment) {
+        return hasResourceScope(connectionId, "Connection", "CONNECTION_VIEW");
+    }
+
+    @Override
     public Set<String> getMyWorkspaceScopes(long workspaceId) {
         return Collections.emptySet();
     }
@@ -256,5 +263,50 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public void evictAllWorkspaceScopeCache() {
+    }
+
+    @Override
+    public boolean hasEmbeddedScope(String scope) {
+        return false;
+    }
+
+    @Override
+    public boolean hasEmbeddedScope(String scope, Environment environment) {
+        return false;
+    }
+
+    @Override
+    public boolean hasEmbeddedScopeInEveryEnvironment(String scope) {
+        return false;
+    }
+
+    @Override
+    public boolean isEmbeddedMember() {
+        return false;
+    }
+
+    @Override
+    public Set<String> getMyEmbeddedScopes(@Nullable Environment environment) {
+        return Set.of();
+    }
+
+    @Override
+    public void evictEmbeddedScopeCache(long userId) {
+    }
+
+    @Override
+    public void evictAllEmbeddedScopeCache() {
+    }
+
+    private ResourceOwner resolveOwner(String resourceType, Serializable id) {
+        for (ResourceOwnershipResolver resourceOwnershipResolver : resourceOwnershipResolvers.get(resourceType)) {
+            ResourceOwner resourceOwner = resourceOwnershipResolver.resolveOwner(id);
+
+            if (!resourceOwner.isUnknown()) {
+                return resourceOwner;
+            }
+        }
+
+        return ResourceOwner.unknown();
     }
 }
