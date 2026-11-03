@@ -51,7 +51,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -102,11 +101,12 @@ public class WorkflowTestApiController implements WorkflowTestApi {
     }
 
     @GetMapping(value = "/workflow-tests/{jobId}/attach", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    @PreAuthorize("hasPermission(#jobId, 'TestJob', 'WORKFLOW_EDIT')")
     @SuppressFBWarnings(
         value = "CRLF_INJECTION_LOGS",
         justification = "jobId is Long (no CRLF), exception messages sanitized with StringUtils.sanitize")
     public SseEmitter attachWorkflowTest(@PathVariable Long jobId) {
+        testWorkflowExecutor.attach(jobId);
+
         final String key = getStreamKey(TenantCacheKeyUtils.getKey(jobId));
         final SseEmitter emitter = new SseEmitter(TimeUnit.MINUTES.toMillis(30));
 

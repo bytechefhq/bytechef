@@ -63,14 +63,11 @@ import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.github.benmanes.caffeine.cache.Cache;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentMap;
@@ -80,15 +77,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -96,13 +89,6 @@ import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.bean.override.mockito.MockReset;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
@@ -861,6 +847,17 @@ class WorkflowTestApiControllerIntTest {
     }
 
     @Test
+    void testAttachWorkflowTestStopsWhenTheExecutorRefusesTheAttach() {
+        doThrow(new AccessDeniedException("Access Denied")).when(testWorkflowExecutor)
+            .attach(7L);
+
+        assertThatThrownBy(() -> controller.attachWorkflowTest(7L))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(testWorkflowExecutor).attach(7L);
+    }
+
+    @Test
     void testStartPassesPausable() throws Exception {
         mockMvc.perform(
             post("/internal/workflows/{id}/tests", "wf-pausable")
@@ -1343,72 +1340,6 @@ class WorkflowTestApiControllerIntTest {
 
         private void send(String event) {
             sseStreamBridge.onEvent(getEvent(event, jobId));
-        }
-    }
-
-    @ContextConfiguration(classes = {
-        WorkflowTestApiControllerTestConfiguration.class, MethodSecurityEnforcement.MethodSecurityConfiguration.class
-    })
-    @Nested
-    class MethodSecurityEnforcement {
-
-        private static final long JOB_ID = 7L;
-
-        @Autowired
-        private PermissionService permissionService;
-
-        @BeforeEach
-        void beforeEach() {
-            SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
-
-            securityContext.setAuthentication(
-                new UsernamePasswordAuthenticationToken("alice", "credentials", List.of()));
-
-            SecurityContextHolder.setContext(securityContext);
-        }
-
-        @AfterEach
-        void afterEach() {
-            SecurityContextHolder.clearContext();
-        }
-
-        @Test
-        void testAttachWorkflowTestDeniesWhenTheTestJobEditScopeIsRefused() {
-            assertThatThrownBy(() -> controller.attachWorkflowTest(JOB_ID))
-                .isInstanceOf(AccessDeniedException.class);
-
-            verify(permissionService).hasResourceScope(JOB_ID, "TestJob", "WORKFLOW_EDIT");
-        }
-
-        @Test
-        void testAttachWorkflowTestAllowsWhenTheTestJobEditScopeIsGranted() {
-            when(permissionService.hasResourceScope(JOB_ID, "TestJob", "WORKFLOW_EDIT")).thenReturn(true);
-
-            assertThat(controller.attachWorkflowTest(JOB_ID)).isNotNull();
-        }
-
-        @Test
-        void testEveryGuardedMethodHasAnEvaluatedCase() {
-            Set<String> guardedMethodNames = Arrays.stream(WorkflowTestApiController.class.getDeclaredMethods())
-                .filter(method -> method.isAnnotationPresent(PreAuthorize.class))
-                .map(Method::getName)
-                .collect(Collectors.toSet());
-
-            // Starting and stopping a test are checked on TestWorkflowExecutor; attaching reads only this controller's
-            // own state, so its check stays here.
-            Set<String> coveredMethodNames = Set.of("attachWorkflowTest");
-
-            assertThat(coveredMethodNames).isEqualTo(guardedMethodNames);
-        }
-
-        @EnableMethodSecurity(proxyTargetClass = true)
-        @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
-        static class MethodSecurityConfiguration {
-
-            @Bean
-            PermissionService permissionService() {
-                return mock(PermissionService.class, MockReset.withSettings(MockReset.AFTER));
-            }
         }
     }
 }
