@@ -6574,11 +6574,6 @@ public class ApplicationProperties implements InitializingBean {
     public static class Security {
 
         /**
-         * Connected-user authorization mode (log | enforce)
-         */
-        private ConnectedUserAuthorizationMode connectedUserAuthorizationMode = ConnectedUserAuthorizationMode.ENFORCE;
-
-        /**
          * Content Security Policy header value
          */
         private String contentSecurityPolicy;
@@ -6610,10 +6605,6 @@ public class ApplicationProperties implements InitializingBean {
          */
         private TwoFactorAuthentication twoFactorAuthentication = new TwoFactorAuthentication();
 
-        public ConnectedUserAuthorizationMode getConnectedUserAuthorizationMode() {
-            return connectedUserAuthorizationMode;
-        }
-
         public String getContentSecurityPolicy() {
             return contentSecurityPolicy;
         }
@@ -6624,10 +6615,6 @@ public class ApplicationProperties implements InitializingBean {
 
         public RememberMe getRememberMe() {
             return rememberMe;
-        }
-
-        public void setConnectedUserAuthorizationMode(ConnectedUserAuthorizationMode connectedUserAuthorizationMode) {
-            this.connectedUserAuthorizationMode = connectedUserAuthorizationMode;
         }
 
         public void setContentSecurityPolicy(String contentSecurityPolicy) {
@@ -6685,13 +6672,6 @@ public class ApplicationProperties implements InitializingBean {
             public void setEnabled(boolean enabled) {
                 this.enabled = enabled;
             }
-        }
-
-        /**
-         * How a connected user's authorization decisions are applied.
-         */
-        public enum ConnectedUserAuthorizationMode {
-            LOG, ENFORCE
         }
 
         /**

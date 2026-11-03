@@ -8,7 +8,7 @@
 package com.bytechef.ee.embedded.webhook.public_.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.commons.util.OptionalUtils;
+import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentications;
 import com.bytechef.ee.embedded.webhook.facade.AppEventTriggerFacade;
 import com.bytechef.ee.embedded.webhook.public_.web.rest.converter.CaseInsensitiveEnumPropertyEditorSupport;
 import com.bytechef.ee.embedded.webhook.public_.web.rest.model.EnvironmentModel;
@@ -17,7 +17,6 @@ import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
@@ -65,7 +64,7 @@ public class AppEventTriggerApiController implements AppEventTriggerApi {
         String externalUserId, String eventName, String idempotencyKey, @Nullable EnvironmentModel xEnvironment,
         @Nullable Object body) {
 
-        SecurityUtils.checkCurrentUserLogin(externalUserId);
+        ConnectedUserAuthentications.requireCurrentExternalUserId(externalUserId);
 
         checkIdempotencyKey(idempotencyKey);
 
@@ -88,7 +87,7 @@ public class AppEventTriggerApiController implements AppEventTriggerApi {
     public ResponseEntity<Void> fireFrontendAppEvent(
         String eventName, String idempotencyKey, @Nullable EnvironmentModel xEnvironment, @Nullable Object body) {
 
-        String externalUserId = OptionalUtils.get(SecurityUtils.fetchCurrentUserLogin(), "User not found");
+        String externalUserId = ConnectedUserAuthentications.getCurrentExternalUserId();
 
         return fireAppEvent(externalUserId, eventName, idempotencyKey, xEnvironment, body);
     }

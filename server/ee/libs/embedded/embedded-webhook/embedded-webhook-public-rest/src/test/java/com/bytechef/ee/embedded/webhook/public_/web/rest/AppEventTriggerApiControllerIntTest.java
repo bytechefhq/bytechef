@@ -23,6 +23,7 @@ import com.bytechef.ee.embedded.configuration.exception.AppEventErrorType;
 import com.bytechef.ee.embedded.webhook.facade.AppEventTriggerFacade;
 import com.bytechef.ee.embedded.webhook.public_.web.rest.config.EmbeddedWebhookPublicRestSharedMocks;
 import com.bytechef.ee.embedded.webhook.public_.web.rest.config.EmbeddedWebhookPublicRestTestConfiguration;
+import com.bytechef.ee.embedded.webhook.public_.web.rest.config.WithMockConnectedUser;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -46,7 +47,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -65,7 +65,7 @@ import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
 })
 @WebMvcTest(AppEventTriggerApiController.class)
 @EmbeddedWebhookPublicRestSharedMocks
-@WithMockUser(username = "user-1")
+@WithMockConnectedUser(externalUserId = "user-1")
 class AppEventTriggerApiControllerIntTest {
 
     private static final String BODY = "{\"orderId\": 17}";
