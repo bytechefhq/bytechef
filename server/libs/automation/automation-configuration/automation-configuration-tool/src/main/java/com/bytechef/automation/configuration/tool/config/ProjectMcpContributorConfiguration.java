@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.automation.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
@@ -38,8 +39,10 @@ import org.springframework.core.annotation.Order;
 @Configuration
 public class ProjectMcpContributorConfiguration {
 
-    private static final Set<String> EXCLUDED_TOOL_NAMES = Set.of(
-        "createProjectWorkflow", "getProjectStatus", "searchProjects");
+    private static final Set<String> EXCLUDED_TOOL_NAMES = Set.of("getProjectStatus", "searchProjects");
+
+    private static final Set<String> ENVIRONMENT_SCOPED_TOOL_NAMES = Set.of(
+        "updateWorkflow", "saveWorkflowTestConnection");
 
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -64,9 +67,16 @@ public class ProjectMcpContributorConfiguration {
             for (ToolCallback toolCallback : ToolCallbacks.from(tools.toArray())) {
                 ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
-                if (!EXCLUDED_TOOL_NAMES.contains(toolDefinition.name())) {
-                    toolCallbacks.add(toolCallback);
+                String name = toolDefinition.name();
+
+                if (EXCLUDED_TOOL_NAMES.contains(name)) {
+                    continue;
                 }
+
+                toolCallbacks.add(
+                    ENVIRONMENT_SCOPED_TOOL_NAMES.contains(name)
+                        ? new EnvironmentScopedToolCallback(toolCallback)
+                        : toolCallback);
             }
 
             return toolCallbacks;

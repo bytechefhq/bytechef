@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.automation.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
@@ -27,6 +28,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 /**
@@ -42,8 +44,19 @@ class ProjectMcpContributorConfigurationTest {
         List<String> toolNames = getToolNames(createContributor(true));
 
         assertThat(toolNames)
-            .contains("listProjects", "createProject", "getWorkflow", "listWorkspaces")
-            .doesNotContain("createProjectWorkflow", "getProjectStatus", "searchProjects");
+            .contains("listProjects", "createProject", "getWorkflow", "updateWorkflow", "listWorkspaces")
+            .doesNotContain("getProjectStatus", "searchProjects");
+    }
+
+    @Test
+    void testWrapsOnlyTheWorkflowScopedWritesWithAnEnvironment() {
+        List<ToolCallback> toolCallbacks = createContributor(true).getToolCallbacks();
+
+        assertThat(toolCallbacks)
+            .filteredOn(toolCallback -> toolCallback instanceof EnvironmentScopedToolCallback)
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactlyInAnyOrder("updateWorkflow", "saveWorkflowTestConnection");
     }
 
     @Test
@@ -56,7 +69,8 @@ class ProjectMcpContributorConfigurationTest {
 
         if (withTools) {
             beanFactory.registerSingleton("projectTools", mock(ProjectTools.class));
-            beanFactory.registerSingleton("projectWorkflowLifecycleTools", mock(ProjectWorkflowLifecycleTools.class));
+            beanFactory.registerSingleton(
+                "projectWorkflowLifecycleTools", mock(ProjectWorkflowLifecycleTools.class));
             beanFactory.registerSingleton("workspaceTools", mock(WorkspaceTools.class));
         }
 
