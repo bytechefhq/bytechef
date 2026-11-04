@@ -113,6 +113,38 @@ class CopilotAgentMcpContributorConfigurationTest {
     }
 
     @Test
+    void testInstructionsNameTheServedAgentToolsAndCarryTheirOwnText() {
+        AgentToolCatalog agentToolCatalog = catalogOf(
+            intelligentDefinitionWithInstructions("buildWorkflow", "Build workflow text.",
+                AgentToolScope.MANAGEMENT_MCP),
+            intelligentDefinitionWithInstructions("authorSkill", null, AgentToolScope.MANAGEMENT_MCP),
+            intelligentDefinitionWithInstructions("writeScript", "Write script text."),
+            intelligentDefinitionWithInstructions("importWorkflow", "Import workflow text.",
+                AgentToolScope.MANAGEMENT_MCP));
+
+        McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
+            emptyProvider(), agentToolCatalog, workspaceFacade);
+
+        List<String> instructions = contributor.getInstructions(Set.of("buildWorkflow", "authorSkill"));
+
+        assertThat(instructions).hasSize(2);
+        assertThat(instructions.getFirst())
+            .startsWith("Agent tools (buildWorkflow, authorSkill) run an inner AI agent");
+        assertThat(instructions.get(1)).isEqualTo("Build workflow text.");
+    }
+
+    @Test
+    void testInstructionsAreEmptyWhenNoAgentToolIsServed() {
+        McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
+            emptyProvider(),
+            catalogOf(intelligentDefinitionWithInstructions("buildWorkflow", "Build workflow text.",
+                AgentToolScope.MANAGEMENT_MCP)),
+            workspaceFacade);
+
+        assertThat(contributor.getInstructions(Set.of("listProjects"))).isEmpty();
+    }
+
+    @Test
     void contributesNothingWhenAllAbsent() {
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
             emptyProvider(), catalogOf(), workspaceFacade);

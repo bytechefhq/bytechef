@@ -20,12 +20,15 @@ import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ask.SubAgentQuestionRenderer;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
+import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
@@ -43,20 +46,63 @@ public class CopilotAgentMcpContributorConfiguration {
         ObjectProvider<ReadSkillsTools> readSkillsToolsProvider, AgentToolCatalog agentToolCatalog,
         WorkspaceFacade workspaceFacade) {
 
-        return () -> {
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
+        return new McpServerToolCallbackContributor() {
 
-            readSkillsToolsProvider.ifAvailable(
-                readSkillsTools -> toolCallbacks.addAll(List.of(ToolCallbacks.from(readSkillsTools))));
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
 
-            toolCallbacks.addAll(
-                agentToolCatalog.getByScope(
-                    AgentToolScope.MANAGEMENT_MCP, AgentToolVariant.BUILD, (chatClient, definition) -> chatClient,
-                    (toolCallback, definition) -> new WorkspaceScopedSubAgentToolCallback(toolCallback,
-                        workspaceFacade),
-                    SubAgentQuestionRenderer.PLAIN_TEXT));
+                readSkillsToolsProvider.ifAvailable(
+                    readSkillsTools -> toolCallbacks.addAll(List.of(ToolCallbacks.from(readSkillsTools))));
 
-            return toolCallbacks;
+                toolCallbacks.addAll(
+                    agentToolCatalog.getByScope(
+                        AgentToolScope.MANAGEMENT_MCP, AgentToolVariant.BUILD,
+                        (chatClient, definition) -> chatClient,
+                        (toolCallback, definition) -> new WorkspaceScopedSubAgentToolCallback(toolCallback,
+                            workspaceFacade),
+                        SubAgentQuestionRenderer.PLAIN_TEXT));
+
+                return toolCallbacks;
+            }
+
+            @Override
+            public List<String> getInstructions(Set<String> toolNames) {
+                List<AgentToolDefinition> servedDefinitions = agentToolCatalog
+                    .getDefinitions(AgentToolScope.MANAGEMENT_MCP)
+                    .stream()
+                    .filter(definition -> toolNames.contains(definition.name()))
+                    .toList();
+
+                if (servedDefinitions.isEmpty()) {
+                    return List.of();
+                }
+
+                List<String> instructions = new ArrayList<>();
+
+                instructions.add(agentToolsInstructions(servedDefinitions));
+
+                for (AgentToolDefinition definition : servedDefinitions) {
+                    String definitionInstructions = definition.instructions(toolNames);
+
+                    if (definitionInstructions != null) {
+                        instructions.add(definitionInstructions);
+                    }
+                }
+
+                return instructions;
+            }
         };
+    }
+
+    private static String agentToolsInstructions(List<AgentToolDefinition> definitions) {
+        String names = definitions.stream()
+            .map(AgentToolDefinition::name)
+            .collect(Collectors.joining(", "));
+
+        return "Agent tools (" + names + ") run an inner AI agent and may take minutes; call them for judgment "
+            + "work, not for CRUD. Each call is independent and re-reads current state (e.g. the workflow) rather "
+            + "than remembering earlier calls, so iterate by calling the tool again with the next instruction and "
+            + "restate any context it still needs.";
     }
 }
