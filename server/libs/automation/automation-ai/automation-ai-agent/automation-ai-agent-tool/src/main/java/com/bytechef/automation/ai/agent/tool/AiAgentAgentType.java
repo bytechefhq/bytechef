@@ -25,7 +25,8 @@ import com.bytechef.ai.copilot.util.Mode;
 public enum AiAgentAgentType implements AgentType {
 
     AI_AGENT_ASK(AiAgentCopilotSource.AI_AGENT, Mode.ASK),
-    AI_AGENT_BUILD(AiAgentCopilotSource.AI_AGENT, Mode.BUILD);
+    AI_AGENT_BUILD(AiAgentCopilotSource.AI_AGENT, Mode.BUILD),
+    BUILD_AI_AGENT("buildAiAgent");
 
     private final String key;
 
