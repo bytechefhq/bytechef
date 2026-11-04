@@ -40,6 +40,11 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(classes = NotificationRemoteClientIntTestConfiguration.class)
 class RemoteNotificationServiceClientIntTest {
 
+    // The database keeps microseconds, a created notification may still have nanoseconds
+    private static final String[] DATE_FIELDS = {
+        "createdDate", "lastModifiedDate"
+    };
+
     private static final long JOB_CANCELLED_EVENT_ID = 1L;
     private static final long JOB_FAILED_EVENT_ID = 4L;
 
@@ -97,7 +102,7 @@ class RemoteNotificationServiceClientIntTest {
         List<Notification> notifications = remoteNotificationServiceClient.getNotifications();
 
         assertThat(notifications)
-            .usingRecursiveFieldByFieldElementComparator()
+            .usingRecursiveFieldByFieldElementComparatorIgnoringFields(DATE_FIELDS)
             .containsExactlyInAnyOrder(failedJobsNotification, cancelledJobsNotification);
 
         Notification readFailedJobsNotification = notifications.stream()
@@ -121,10 +126,26 @@ class RemoteNotificationServiceClientIntTest {
             notification("Cancelled jobs", Notification.Type.WEBHOOK, List.of(JOB_CANCELLED_EVENT_ID)));
 
         assertThat(remoteNotificationServiceClient.getNotifications(NotificationEvent.Type.JOB_FAILED))
-            .usingRecursiveFieldByFieldElementComparator()
+            .usingRecursiveFieldByFieldElementComparatorIgnoringFields(DATE_FIELDS)
             .containsExactly(failedJobsNotification);
         assertThat(remoteNotificationServiceClient.getNotifications(NotificationEvent.Type.JOB_COMPLETED))
             .isEmpty();
+    }
+
+    @Test
+    void testGetNotificationsCarriesTheSecretSettings() {
+        Notification webhookNotification = notification(
+            "Failed jobs webhook", Notification.Type.WEBHOOK, List.of(JOB_FAILED_EVENT_ID));
+
+        webhookNotification.setSecretSettings(Map.of("signingSecret", "whsec_test"));
+
+        notificationService.create(webhookNotification);
+
+        Notification readWebhookNotification = remoteNotificationServiceClient.getNotifications()
+            .getFirst();
+
+        assertThat(readWebhookNotification.getSecretSettings()).isEqualTo(Map.of("signingSecret", "whsec_test"));
+        assertThat(readWebhookNotification.getSetting("signingSecret")).isEqualTo("whsec_test");
     }
 
     @Test
