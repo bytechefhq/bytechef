@@ -23,10 +23,13 @@ import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,43 +42,6 @@ import org.springframework.web.servlet.function.ServerResponse;
 @Configuration
 @ConditionalOnProperty(name = "bytechef.ai.mcp.server.enabled", havingValue = "true", matchIfMissing = true)
 public class ManagementMcpServerConfiguration {
-
-    static final String INSTRUCTIONS =
-        """
-            ByteChef management server. Two kinds of tools: ordinary tools are deterministic CRUD; call them \
-            directly. Agent tools (buildWorkflow, importWorkflow, authorSkill, debugWorkflowExecution, \
-            configureMcpServer) run an inner AI agent and may take minutes; call them for judgment work, not \
-            for CRUD.
-            To build a workflow: createProject (if needed) → buildWorkflow with a plain-language instruction \
-            and the projectId for a new workflow or the workflowId for an existing one. To import an external \
-            workflow (n8n, Make, Zapier, Workato): createProject (if needed) → importWorkflow with the source \
-            definition and the projectId for a new workflow or the workflowId for an existing one. \
-            buildWorkflow and importWorkflow are the only ways to create or author workflow content: they \
-            create the workflow themselves and look up components, actions, triggers and task dispatchers \
-            themselves, so there are no separate tools for those. Each intelligent-tool call is independent \
-            and re-reads current state (e.g. the workflow) rather than remembering earlier calls, so iterate \
-            by calling the tool again with the next instruction and restate any context it still needs.
-            To find something, listProjects and listWorkflows take an optional query that matches names and \
-            descriptions; searchWorkflows without a projectId searches the workflows of every project in a \
-            workspace. getProject also reports publication state, the last version and deployments. \
-            Skills are read-only here (getAiSkills, getAiSkill, getAiSkillFilePaths, getAiSkillFileContent); \
-            author or change a skill with authorSkill.
-            To expose workflows over MCP: createMcpServer(name, environment, enabled?), leaving enabled unset \
-            or false, since a server with any unmapped attached workflow cannot be enabled; then \
-            createMcpProject(mcpServerId, projectId, projectVersion, workflowIds) to attach a published \
-            project version's workflows (the server must already exist); then configureMcpServer(mcpServerId) \
-            to synthesize each attached workflow's tool mapping (tool name, tool description, fromAi(...) \
-            input expressions); then updateMcpServer(mcpServerId, enabled=true) to bring it online. That last \
-            call FAILS with a typed error naming the still-unmapped workflows if any attached workflow lacks a \
-            toolName or a required fromAi mapping; that is the enable-guard working as intended, not a bug, \
-            so call configureMcpServer again and retry. listMcpServers resolves a user-named server to its \
-            numeric id. configureMcpServer never creates the server, attaches workflows to it, or enables it; \
-            those are the flat tools above.
-            Tools that work within a workspace (listProjects, createProject, searchWorkflows without a \
-            projectId, and the MCP server, deployment \
-            and knowledge-base tools) take a workspaceId, and several also take an environment (DEVELOPMENT, \
-            STAGING or PRODUCTION, default DEVELOPMENT). Call listWorkspaces first to find the workspace id. \
-            Tools that take a project or workflow id act on that object directly.""";
 
     private final List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors;
 
@@ -118,11 +84,6 @@ public class ManagementMcpServerConfiguration {
         return createMcpAsyncServer(canonicalWebMvcStreamableHttpServerTransportProvider());
     }
 
-    List<McpServerFeatures.AsyncToolSpecification> toolSpecifications() {
-        return ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(
-            List.of(toolCallbackProvider().getToolCallbacks()));
-    }
-
     ToolCallbackProvider toolCallbackProvider() {
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
@@ -133,10 +94,33 @@ public class ManagementMcpServerConfiguration {
         return ToolCallbackProvider.from(toolCallbacks);
     }
 
+    List<McpServerFeatures.AsyncToolSpecification> toolSpecifications() {
+        return ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(
+            List.of(toolCallbackProvider().getToolCallbacks()));
+    }
+
+    String instructions() {
+        Set<String> toolNames = new LinkedHashSet<>();
+
+        for (ToolCallback toolCallback : toolCallbackProvider().getToolCallbacks()) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            toolNames.add(toolDefinition.name());
+        }
+
+        List<String> contributedInstructions = new ArrayList<>();
+
+        for (McpServerToolCallbackContributor contributor : mcpServerToolCallbackContributors) {
+            contributedInstructions.addAll(contributor.getInstructions(Set.copyOf(toolNames)));
+        }
+
+        return ManagementMcpInstructions.build(toolNames, contributedInstructions);
+    }
+
     private McpAsyncServer createMcpAsyncServer(WebMvcStreamableServerTransportProvider transportProvider) {
         return McpServer.async(transportProvider)
             .serverInfo("mcp-server", "1.0.0")
-            .instructions(INSTRUCTIONS)
+            .instructions(instructions())
             .capabilities(
                 McpSchema.ServerCapabilities.builder()
                     .resources(false, true)
