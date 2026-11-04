@@ -6,6 +6,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-notification:platform-notification-remote-grpc"))
 
     testImplementation("io.grpc:grpc-inprocess")
+    testImplementation("io.micrometer:micrometer-core")
     testImplementation(testFixtures(project(":server:ee:libs:core:remote:remote-grpc")))
     testImplementation("org.eclipse.angus:angus-mail")
     testImplementation("org.springframework:spring-context-support")
@@ -16,6 +17,7 @@ dependencies {
     testImplementation(project(":server:libs:config:jackson-config"))
     testImplementation(project(":server:libs:config:liquibase-config"))
     testImplementation(project(":server:libs:core:commons:commons-data"))
+    testImplementation(project(":server:libs:core:encryption:encryption-impl"))
     testImplementation(project(":server:libs:platform:platform-mail"))
     testImplementation(project(":server:libs:platform:platform-notification:platform-notification-delivery"))
     testImplementation(project(":server:libs:platform:platform-notification:platform-notification-service"))

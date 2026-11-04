@@ -9,6 +9,9 @@ package com.bytechef.ee.coordinator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.platform.data.storage.DataStorage;
+import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
+import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,7 @@ import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 
 /**
@@ -28,6 +32,7 @@ import org.springframework.core.env.Environment;
  */
 @SpringBootTest
 @EnableAutoConfiguration
+@Import(RedisContainerConfiguration.class)
 public class CoordinatorApplicationIntTest {
 
     @Autowired
@@ -38,6 +43,12 @@ public class CoordinatorApplicationIntTest {
 
     @Autowired
     private Environment environment;
+
+    @Autowired
+    private ObjectProvider<DataStorage> dataStorageProvider;
+
+    @Autowired
+    private ObjectProvider<JdbcDataStorageService> jdbcDataStorageServiceProvider;
 
     @Test
     void testAuditEventsAreSentToExecutionApp() {
@@ -53,6 +64,19 @@ public class CoordinatorApplicationIntTest {
 
     @Test
     void testContextLoads() {
+    }
+
+    @Test
+    void testDataStorageIsReadFromExecutionApp() {
+        JdbcDataStorageService jdbcDataStorageService = jdbcDataStorageServiceProvider.getIfAvailable();
+
+        assertThat(jdbcDataStorageService).isNotNull();
+
+        Class<?> jdbcDataStorageServiceClass = AopUtils.getTargetClass(jdbcDataStorageService);
+
+        assertThat(jdbcDataStorageServiceClass.getName()).isEqualTo(
+            "com.bytechef.ee.platform.data.storage.db.remote.client.service.RemoteJdbcDataStorageServiceClient");
+        assertThat(dataStorageProvider.getIfAvailable()).isNotNull();
     }
 
     @Test
