@@ -191,7 +191,7 @@ public class ManagementMcpServerConfiguration {
             contributedInstructions.addAll(contributor.getInstructions(Set.copyOf(toolNames)));
         }
 
-        return ManagementMcpInstructions.build(toolNames, contributedInstructions);
+        return ManagementMcpInstructions.build(contributedInstructions);
     }
 
     private McpAsyncServer createMcpAsyncServer(WebMvcStreamableServerTransportProvider transportProvider) {
