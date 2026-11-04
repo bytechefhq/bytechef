@@ -25,11 +25,14 @@ import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.automation.configuration.tool.config.ProjectMcpContributorConfiguration;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -39,6 +42,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ManagementMcpServerConfigurationIntTest {
 
     private static final List<String> WORKSPACE_SCOPED_TOOL_NAMES = List.of(
@@ -112,7 +116,7 @@ class ManagementMcpServerConfigurationIntTest {
             assertThat(context).hasNotFailed();
 
             assertThat(getToolNames(context.getBean(ManagementMcpServerConfiguration.class)))
-                .contains("deleteWorkflow", "saveWorkflowTestConnection", "updateWorkflow")
+                .contains("deleteWorkflow", "saveWorkflowTestConnection", "updateWorkflow", "createProjectWorkflow")
                 .doesNotContain(
                     "getActionDefinition", "listComponents", "getTaskProperties",
                     "listTaskDispatchers", "updateScriptComponentCode");
@@ -128,7 +132,7 @@ class ManagementMcpServerConfigurationIntTest {
                 .containsExactlyInAnyOrder(
                     "listWorkspaces", "listProjects", "getProject", "createProject", "updateProject",
                     "deleteProject", "publishProject", "getWorkflow", "listWorkflows", "searchWorkflows",
-                    "deleteWorkflow", "saveWorkflowTestConnection", "updateWorkflow");
+                    "deleteWorkflow", "saveWorkflowTestConnection", "updateWorkflow", "createProjectWorkflow");
         });
     }
 
@@ -138,8 +142,63 @@ class ManagementMcpServerConfigurationIntTest {
             assertThat(context).hasNotFailed();
 
             assertThat(getToolNames(context.getBean(ManagementMcpServerConfiguration.class)))
-                .doesNotContain("createProjectWorkflow", "searchProjects", "getProjectStatus");
+                .doesNotContain("searchProjects", "getProjectStatus");
         });
+    }
+
+    @Test
+    void testWorkflowScopedWritesAcceptAnEnvironment() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            ManagementMcpServerConfiguration configuration = context.getBean(ManagementMcpServerConfiguration.class);
+
+            assertThat(Arrays.stream(configuration.toolCallbackProvider()
+                .getToolCallbacks())
+                .map(ToolCallback::getToolDefinition)
+                .filter(definition -> List.of("updateWorkflow", "saveWorkflowTestConnection")
+                    .contains(definition.name())))
+                        .hasSize(2)
+                        .allSatisfy(definition -> assertThat(definition.inputSchema()).contains("\"environment\""));
+        });
+    }
+
+    @Test
+    void testServesTheInstructionsAContributorSuppliesForItsTools() {
+        ToolCallback contributedToolCallback = mock(ToolCallback.class);
+
+        when(contributedToolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("getWorkflowBuildInstructions")
+                .description("d")
+                .inputSchema("{\"type\":\"object\"}")
+                .build());
+
+        McpServerToolCallbackContributor contributor = new McpServerToolCallbackContributor() {
+
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                return List.of(contributedToolCallback);
+            }
+
+            @Override
+            public List<String> getInstructions(Set<String> toolNames) {
+                return toolNames.contains("getWorkflowBuildInstructions")
+                    ? List.of("To author a workflow yourself: call getWorkflowBuildInstructions.") : List.of();
+            }
+        };
+
+        applicationContextRunner
+            .withBean(McpServerToolCallbackContributor.class, () -> contributor)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+
+                ManagementMcpServerConfiguration configuration = context.getBean(
+                    ManagementMcpServerConfiguration.class);
+
+                assertThat(configuration.instructions()).contains(
+                    "To author a workflow yourself: call getWorkflowBuildInstructions.");
+            });
     }
 
     @Test
