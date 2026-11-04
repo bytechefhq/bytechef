@@ -44,31 +44,79 @@ public class McpServerMcpContributorConfiguration {
         ObjectProvider<McpServerToolCallbacksFactory> mcpServerToolCallbacksFactoryProvider,
         WorkspaceFacade workspaceFacade) {
 
-        return () -> {
-            McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = mcpServerToolCallbacksFactoryProvider
-                .getIfAvailable();
+        return new McpServerToolCallbackContributor() {
 
-            if (mcpServerToolCallbacksFactory == null) {
-                return List.of();
-            }
-
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
-
-            for (ToolCallback toolCallback : mcpServerToolCallbacksFactory.writeToolCallbacks()) {
-                String name = toolCallback.getToolDefinition()
-                    .name();
-
-                if (!MCP_SERVER_TOOL_NAMES.contains(name)) {
-                    continue;
+            @Override
+            public List<String> getInstructions(Set<String> toolNames) {
+                if (!toolNames.containsAll(MCP_SERVER_TOOL_NAMES)) {
+                    return List.of();
                 }
 
-                toolCallbacks.add(
-                    WORKSPACE_SCOPED_MCP_TOOL_NAMES.contains(name)
-                        ? new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade)
-                        : toolCallback);
+                return List.of(mcpServerInstructions(toolNames));
             }
 
-            return toolCallbacks;
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = mcpServerToolCallbacksFactoryProvider
+                    .getIfAvailable();
+
+                if (mcpServerToolCallbacksFactory == null) {
+                    return List.of();
+                }
+
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+                for (ToolCallback toolCallback : mcpServerToolCallbacksFactory.writeToolCallbacks()) {
+                    String name = toolCallback.getToolDefinition()
+                        .name();
+
+                    if (!MCP_SERVER_TOOL_NAMES.contains(name)) {
+                        continue;
+                    }
+
+                    toolCallbacks.add(
+                        WORKSPACE_SCOPED_MCP_TOOL_NAMES.contains(name)
+                            ? new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade)
+                            : toolCallback);
+                }
+
+                return toolCallbacks;
+            }
         };
+    }
+
+    static String mcpServerInstructions(Set<String> names) {
+        StringBuilder sb = new StringBuilder();
+
+        sb.append(
+            """
+                To expose workflows over MCP: createMcpServer(name, environment, enabled?), leaving enabled \
+                unset or false, since a server with any unmapped attached workflow cannot be enabled; then \
+                createMcpProject(mcpServerId, projectId, projectVersion, workflowIds) to attach a published \
+                project version's workflows (the server must already exist); then\s""");
+
+        if (names.contains("configureMcpServer")) {
+            sb.append(
+                """
+                    configureMcpServer(mcpServerId) to synthesize each attached workflow's tool mapping (tool \
+                    name, tool description, fromAi(...) input expressions); then updateMcpServer(mcpServerId, \
+                    enabled=true) to bring it online. That last call FAILS with a typed error naming the \
+                    still-unmapped workflows if any attached workflow lacks a toolName or a required fromAi \
+                    mapping; that is the enable-guard working as intended, not a bug, so call \
+                    configureMcpServer again and retry. listMcpServers resolves a user-named server to its \
+                    numeric id. configureMcpServer never creates the server, attaches workflows to it, or \
+                    enables it; those are the flat tools above.""");
+        } else {
+            sb.append(
+                """
+                    set each attached workflow's tool mapping (tool name, tool description, fromAi(...) input \
+                    expressions) in the ByteChef UI before enabling; then updateMcpServer(mcpServerId, \
+                    enabled=true) to bring it online. That last call FAILS with a typed error naming the \
+                    still-unmapped workflows if any attached workflow lacks a toolName or a required fromAi \
+                    mapping; that is the enable-guard working as intended, not a bug. listMcpServers resolves a \
+                    user-named server to its numeric id.""");
+        }
+
+        return sb.toString();
     }
 }
