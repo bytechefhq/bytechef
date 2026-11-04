@@ -1,0 +1,1 @@
+{"name": "bytechef", "owner": {"name": "ByteChef"}, "plugins": [{"name": "bytechef", "source": "./claude-code-plugin/bytechef", "description": "Build ByteChef workflows from coding agents"}]}
