@@ -29,6 +29,7 @@ import com.bytechef.ai.agent.AgentRunErrorCode;
 import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
+import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.commons.util.JsonUtils;
@@ -170,7 +171,8 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
             log.warn("{}: resolving the chat model failed", getClass().getSimpleName(), exception);
 
             throw new AGUIException(
-                "Could not resolve the AI model for this Copilot run: " + exception.getMessage(), exception);
+                "Could not resolve the AI model for this Copilot run: " + ToolErrors.toUserFacingDetail(exception),
+                exception);
         }
 
         if (override != null) {

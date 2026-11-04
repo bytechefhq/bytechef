@@ -22,6 +22,7 @@ import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.IncompleteChatModelSelectionException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
+import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
@@ -157,7 +158,8 @@ public class CopilotChatClientResolver implements OverrideChatClientResolver {
 
     private static ChatModelUnavailableException unresolvable(long environmentId, RuntimeException exception) {
         return new ChatModelUnavailableException(
-            "Could not resolve the AI model in environment %d: %s".formatted(environmentId, exception.getMessage()),
+            "Could not resolve the AI model in environment %d: %s".formatted(environmentId,
+                ToolErrors.toUserFacingDetail(exception)),
             exception);
     }
 }
