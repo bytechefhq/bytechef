@@ -16,11 +16,21 @@
 
 package com.bytechef.automation.connection.tool.config;
 
+import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.automation.ai.tool.WorkspaceConnectionScopedToolCallback;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
+import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.connection.tool.ConnectionTools;
+import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
+import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.tool.ComponentTools;
+import com.bytechef.platform.component.tool.LookupComponentPropertyOptionsToolCallback;
+import com.bytechef.platform.component.tool.PropertyOptionsResolver;
+import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import java.util.ArrayList;
@@ -32,6 +42,8 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 
 /**
  * @author Ivica Cardic
@@ -44,10 +56,18 @@ public class WorkflowAuthoringMcpContributorConfiguration {
     private static final String WORKFLOW_BUILD_INSTRUCTIONS_TOOL_NAME = "getWorkflowBuildInstructions";
 
     @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE + 1)
     McpServerToolCallbackContributor workflowAuthoringMcpContributor(
         ObjectProvider<ComponentTools> componentToolsProvider, ObjectProvider<TaskTools> taskToolsProvider,
         ObjectProvider<WorkflowInstructionTools> workflowInstructionToolsProvider,
-        ObjectProvider<ConnectionTools> connectionToolsProvider, WorkspaceFacade workspaceFacade) {
+        ObjectProvider<ConnectionTools> connectionToolsProvider,
+        ObjectProvider<ActionDefinitionService> actionDefinitionServiceProvider,
+        ObjectProvider<ActionDefinitionFacade> actionDefinitionFacadeProvider,
+        ObjectProvider<TriggerDefinitionService> triggerDefinitionServiceProvider,
+        ObjectProvider<TriggerDefinitionFacade> triggerDefinitionFacadeProvider,
+        ObjectProvider<PropertyOptionsResolver> propertyOptionsResolverProvider,
+        ObjectProvider<ScopedConnectionGuard> scopedConnectionGuardProvider,
+        ObjectProvider<WorkspaceConnectionFacade> workspaceConnectionFacadeProvider, WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
 
@@ -88,6 +108,32 @@ public class WorkflowAuthoringMcpContributorConfiguration {
                     }
                 }
 
+                ActionDefinitionService actionDefinitionService = actionDefinitionServiceProvider.getIfAvailable();
+                ActionDefinitionFacade actionDefinitionFacade = actionDefinitionFacadeProvider.getIfAvailable();
+                TriggerDefinitionService triggerDefinitionService = triggerDefinitionServiceProvider.getIfAvailable();
+                TriggerDefinitionFacade triggerDefinitionFacade = triggerDefinitionFacadeProvider.getIfAvailable();
+                PropertyOptionsResolver propertyOptionsResolver = propertyOptionsResolverProvider.getIfAvailable();
+                ScopedConnectionGuard scopedConnectionGuard = scopedConnectionGuardProvider.getIfAvailable();
+                WorkspaceConnectionFacade workspaceConnectionFacade =
+                    workspaceConnectionFacadeProvider.getIfAvailable();
+
+                if (actionDefinitionService != null && actionDefinitionFacade != null
+                    && triggerDefinitionService != null &&
+                    triggerDefinitionFacade != null && propertyOptionsResolver != null && scopedConnectionGuard != null
+                    &&
+                    workspaceConnectionFacade != null) {
+
+                    ToolCallback lookupToolCallback = new LookupComponentPropertyOptionsToolCallback(
+                        actionDefinitionService, actionDefinitionFacade, triggerDefinitionService,
+                        triggerDefinitionFacade,
+                        propertyOptionsResolver, ToolStateVisibilityMetrics.NOOP, scopedConnectionGuard);
+
+                    toolCallbacks.add(
+                        new WorkspaceScopedFlatToolCallback(
+                            new WorkspaceConnectionScopedToolCallback(lookupToolCallback, workspaceConnectionFacade),
+                            workspaceFacade));
+                }
+
                 return toolCallbacks;
             }
         };
@@ -110,6 +156,12 @@ public class WorkflowAuthoringMcpContributorConfiguration {
 
         if (!lookups.isEmpty()) {
             steps.add("look up components, actions and triggers with " + String.join(", ", lookups));
+        }
+
+        if (names.contains("lookupPropertyOptions")) {
+            steps.add(
+                "lookupPropertyOptions for the real options of a property whose definition shows lookupRequired "
+                    + "(pass the connectionId of one of the workspace's connections when the component needs one)");
         }
 
         steps.add("createProjectWorkflow to create an empty workflow in a project");
