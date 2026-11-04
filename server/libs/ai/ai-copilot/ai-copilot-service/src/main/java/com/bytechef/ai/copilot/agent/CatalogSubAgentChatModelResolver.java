@@ -19,6 +19,7 @@ package com.bytechef.ai.copilot.agent;
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.IncompleteChatModelSelectionException;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
+import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ai.tool.catalog.SubAgentModelRequest;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
@@ -110,7 +111,8 @@ public class CatalogSubAgentChatModelResolver implements SubAgentChatModelResolv
 
     private static ChatModelUnavailableException unresolvable(long environmentId, RuntimeException exception) {
         return new ChatModelUnavailableException(
-            "Could not resolve the AI model in environment %d: %s".formatted(environmentId, exception.getMessage()),
+            "Could not resolve the AI model in environment %d: %s".formatted(environmentId,
+                ToolErrors.toUserFacingDetail(exception)),
             exception);
     }
 }
