@@ -122,7 +122,8 @@ public class InteractivePickerToolCallbacksImpl implements InteractivePickerTool
             new CreateConnectionToolCallback(componentDefinitionService));
     }
 
-    private ToolCallback listConnectionsForComponent() {
+    @Override
+    public ToolCallback listConnectionsForComponent() {
         List<AgentConnectionLister> connectionListers = new ArrayList<>();
 
         connectionListers.add(new WorkspaceAgentConnectionLister(workspaceConnectionFacade, propertyOptionsResolver));
