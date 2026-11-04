@@ -29,8 +29,10 @@ import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +44,9 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class McpServerMcpContributorConfigurationTest {
+
+    private static final Set<String> MCP_SERVER_TOOL_NAMES = Set.of(
+        "listMcpServers", "createMcpServer", "updateMcpServer", "createMcpProject");
 
     private final McpServerMcpContributorConfiguration configuration =
         new McpServerMcpContributorConfiguration();
@@ -88,8 +93,37 @@ class McpServerMcpContributorConfigurationTest {
             verify(workspaceMcpServerFacade).getWorkspaceMcpServers(7L);
         }
 
-        @SuppressWarnings("unchecked")
+        @Test
+        void testPointsToTheUiForToolMappingsWithoutConfigureMcpServer() {
+            assertThat(getContributor().getInstructions(MCP_SERVER_TOOL_NAMES))
+                .singleElement(InstanceOfAssertFactories.STRING)
+                .contains("To expose workflows over MCP", "in the ByteChef UI before enabling")
+                .doesNotContain("configureMcpServer", "updateMcpProjectWorkflowParameters", "\u2014");
+        }
+
+        @Test
+        void testNamesConfigureMcpServerWhenRegistered() {
+            Set<String> toolNames = new HashSet<>(MCP_SERVER_TOOL_NAMES);
+
+            toolNames.add("configureMcpServer");
+
+            assertThat(getContributor().getInstructions(toolNames))
+                .singleElement(InstanceOfAssertFactories.STRING)
+                .contains("configureMcpServer(mcpServerId)")
+                .doesNotContain("updateMcpProjectWorkflowParameters");
+        }
+
+        @Test
+        void testSuppliesNoInstructionsWithoutAllItsTools() {
+            assertThat(getContributor().getInstructions(Set.of("listMcpServers", "createMcpServer"))).isEmpty();
+        }
+
         private List<ToolCallback> getToolCallbacks() {
+            return getContributor().getToolCallbacks();
+        }
+
+        @SuppressWarnings("unchecked")
+        private McpServerToolCallbackContributor getContributor() {
             McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = new McpServerToolCallbacksFactory(
                 mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class), workspaceMcpServerFacade);
 
@@ -97,10 +131,7 @@ class McpServerMcpContributorConfigurationTest {
 
             when(provider.getIfAvailable()).thenReturn(mcpServerToolCallbacksFactory);
 
-            McpServerToolCallbackContributor contributor = configuration.mcpServerCrudMcpContributor(
-                provider, workspaceFacade);
-
-            return contributor.getToolCallbacks();
+            return configuration.mcpServerCrudMcpContributor(provider, workspaceFacade);
         }
     }
 }
