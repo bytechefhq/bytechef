@@ -30,6 +30,8 @@ import com.bytechef.cli.client.automationapp.api.AppDeploymentApi;
 import com.bytechef.cli.client.automationapp.api.AppInstanceApi;
 import com.bytechef.cli.client.automationapp.api.AppWorkflowBindingApi;
 import com.bytechef.cli.client.automationapp.api.WorkspaceConnectionApi;
+import com.bytechef.cli.client.automationdatatable.api.DataTableApi;
+import com.bytechef.cli.client.automationdatatable.api.DataTableRowApi;
 import com.bytechef.cli.core.config.CliConfig;
 import com.bytechef.cli.core.config.Environment;
 import com.bytechef.cli.core.error.CliException;
@@ -145,6 +147,24 @@ final class AutomationClientFactory {
         return new ApiCollectionEndpointApi(apiPlatformApiClient(config));
     }
 
+    static com.bytechef.cli.client.automationdatatable.ApiClient dataTableApiClient(CliConfig config) {
+        com.bytechef.cli.client.automationdatatable.ApiClient apiClient =
+            new com.bytechef.cli.client.automationdatatable.ApiClient();
+
+        apiClient.updateBaseUri(AuthInterceptor.baseUri(config, AUTOMATION_API_PATH));
+        apiClient.setRequestInterceptor(new AuthInterceptor(config));
+
+        return apiClient;
+    }
+
+    static DataTableApi dataTableApi(CliConfig config) {
+        return new DataTableApi(dataTableApiClient(config));
+    }
+
+    static DataTableRowApi dataTableRowApi(CliConfig config) {
+        return new DataTableRowApi(dataTableApiClient(config));
+    }
+
     static CliException toCliException(ApiException exception) {
         if (exception.getCode() == UpgradeRequired.STATUS) {
             return UpgradeRequired.toCliException(exception.getResponseBody());
@@ -197,6 +217,10 @@ final class AutomationClientFactory {
         return toCliException(
             exception.getCode(), exception.getMessage(), exception.getResponseBody(),
             unauthorizedHint(Environment.DEVELOPMENT), NEUTRAL_FORBIDDEN_HINT);
+    }
+
+    static CliException toCliException(com.bytechef.cli.client.automationdatatable.ApiException exception) {
+        return toCliException(exception.getCode());
     }
 
     private static CliException toCliException(
