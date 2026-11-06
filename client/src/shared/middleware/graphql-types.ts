@@ -1922,6 +1922,20 @@ export type KnowledgeBaseTagsEntry = {
   tags: Array<Tag>;
 };
 
+export type LicenceType = {
+  __typename?: 'LicenceType';
+  allowedJobs: Scalars['Long']['output'];
+  currentMonthJobUsage: Scalars['Long']['output'];
+  expiresAt?: Maybe<Scalars['String']['output']>;
+  features: Array<Scalars['String']['output']>;
+  holderEmail?: Maybe<Scalars['String']['output']>;
+  holderName?: Maybe<Scalars['String']['output']>;
+  id?: Maybe<Scalars['String']['output']>;
+  issuedAt?: Maybe<Scalars['String']['output']>;
+  maxUsers?: Maybe<Scalars['Int']['output']>;
+  status: Scalars['String']['output'];
+};
+
 export enum LinkDeleteRule {
   Block = 'BLOCK',
   Clear = 'CLEAR'
@@ -2291,6 +2305,7 @@ export type Mutation = {
   deleteKnowledgeBase?: Maybe<Scalars['Boolean']['output']>;
   deleteKnowledgeBaseDocument?: Maybe<Scalars['Boolean']['output']>;
   deleteKnowledgeBaseDocumentChunk?: Maybe<Scalars['Boolean']['output']>;
+  deleteLicence: Scalars['Boolean']['output'];
   deleteMcpAutomationProjectConfiguration?: Maybe<Scalars['Boolean']['output']>;
   deleteMcpAutomationProjectConfigurationWorkflow?: Maybe<Scalars['Boolean']['output']>;
   deleteMcpComponent?: Maybe<Scalars['Boolean']['output']>;
@@ -2435,6 +2450,7 @@ export type Mutation = {
   updateWorkspaceApiKey: Scalars['Boolean']['output'];
   updateWorkspaceMcpToolEnabled?: Maybe<McpTool>;
   upgradeAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
+  uploadLicence: LicenceType;
 };
 
 
@@ -3612,6 +3628,11 @@ export type MutationUpgradeAutomationProjectConfigurationConnectedUsersArgs = {
   workflowInputs?: InputMaybe<Array<ConfigurationMoveWorkflowInputs>>;
 };
 
+
+export type MutationUploadLicenceArgs = {
+  contents: Scalars['String']['input'];
+};
+
 export type NodeValidationIssue = {
   __typename?: 'NodeValidationIssue';
   kind: WorkflowIssueKind;
@@ -4109,6 +4130,7 @@ export type Query = {
   knowledgeBaseTags?: Maybe<Array<Tag>>;
   knowledgeBaseTagsByKnowledgeBase?: Maybe<Array<KnowledgeBaseTagsEntry>>;
   knowledgeBases?: Maybe<Array<Maybe<KnowledgeBase>>>;
+  licence?: Maybe<LicenceType>;
   managementMcpServerCanonicalUrl: Scalars['String']['output'];
   managementMcpServerUrl?: Maybe<Scalars['String']['output']>;
   mcpAutomationProjectConfigurationToolWorkflowUuids: Array<Scalars['String']['output']>;
