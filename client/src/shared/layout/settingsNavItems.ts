@@ -116,6 +116,10 @@ const organizationNavItems: SettingsNavItemI[] = [
         href: `${ORGANIZATION_SETTINGS_PATH}/audit-events`,
         title: 'Audit Events',
     },
+    {
+        href: `${ORGANIZATION_SETTINGS_PATH}/license`,
+        title: 'License',
+    },
 ];
 
 export function getSettingsNavItems(mode: PlatformType): SettingsNavItemI[] {

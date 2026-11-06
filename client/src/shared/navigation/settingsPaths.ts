@@ -13,6 +13,7 @@ export const ORGANIZATION_SETTINGS_PAGES: readonly string[] = [
     'registered-clients',
     'admin-api-keys',
     'audit-events',
+    'license',
 ];
 
 export const AI_PROVIDERS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai-providers`;
