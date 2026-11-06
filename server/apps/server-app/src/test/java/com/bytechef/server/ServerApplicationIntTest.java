@@ -26,6 +26,14 @@ import com.bytechef.ai.copilot.service.CopilotVectorStoreService;
 import com.bytechef.ai.copilot.web.rest.CopilotApiController;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.atlas.worker.task.handler.TaskHandlerRegistry;
+import com.bytechef.automation.assetfile.facade.AssetFileFacade;
+import com.bytechef.automation.assetfile.facade.AssetFileSystemFacade;
+import com.bytechef.automation.assetfile.service.AssetFileService;
+import com.bytechef.automation.assetfile.service.AssetFileTagService;
+import com.bytechef.automation.assetfile.service.AssetFileVersionService;
+import com.bytechef.automation.assetfile.web.graphql.AssetFileGraphQlController;
+import com.bytechef.automation.assetfile.web.rest.AssetFilePublicDownloadController;
+import com.bytechef.automation.assetfile.web.rest.AssetFileRestController;
 import com.bytechef.automation.configuration.web.rest.WorkflowApiController;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
@@ -84,6 +92,16 @@ import org.springframework.test.context.TestPropertySource;
 })
 class ServerApplicationIntTest {
 
+    private static final Class<?>[] ASSET_FILE_TYPES = {
+        AssetFileFacade.class, AssetFileGraphQlController.class, AssetFilePublicDownloadController.class,
+        AssetFileRestController.class, AssetFileService.class,
+        AssetFileSystemFacade.class, AssetFileTagService.class, AssetFileVersionService.class
+    };
+
+    private static final String[] ASSET_FILE_BEAN_NAMES = {
+        "assetFileFileStorage", "assetFileSearchAssetProvider", "assetFile_v1_ComponentHandler"
+    };
+
     private static final Class<?>[] WEBHOOK_ENDPOINT_TYPES = {
         WebhookTriggerController.class, CallbackController.class, ApprovalController.class,
         JobResumeController.class, FileEntryController.class, WebhookWebSocketConfiguration.class,
@@ -116,6 +134,19 @@ class ServerApplicationIntTest {
             "SELECT lock_name FROM qrtz_locks", String.class);
 
         assertThat(lockNames).contains("TRIGGER_ACCESS");
+    }
+
+    @Test
+    void testAssetFileBeansPresentByDefault() {
+        for (Class<?> type : ASSET_FILE_TYPES) {
+            assertThat(applicationContext.getBeanNamesForType(type)).as(type.getSimpleName())
+                .isNotEmpty();
+        }
+
+        for (String beanName : ASSET_FILE_BEAN_NAMES) {
+            assertThat(applicationContext.containsBean(beanName)).as(beanName)
+                .isTrue();
+        }
     }
 
     @Test
@@ -202,6 +233,29 @@ class ServerApplicationIntTest {
             null, null, tableName.toUpperCase(Locale.ROOT), null)) {
 
             return resultSet.next();
+        }
+    }
+
+    @Nested
+    @TestPropertySource(properties = {
+        "bytechef.asset-file.enabled=false", "spring.quartz.scheduler-name=assetFileDisabledScheduler"
+    })
+    class AssetFileDisabled {
+
+        @Autowired
+        private ApplicationContext assetFileDisabledApplicationContext;
+
+        @Test
+        void testAssetFileBeansNotPresentWhenFeatureDisabled() {
+            for (Class<?> type : ASSET_FILE_TYPES) {
+                assertThat(assetFileDisabledApplicationContext.getBeanNamesForType(type)).as(type.getSimpleName())
+                    .isEmpty();
+            }
+
+            for (String beanName : ASSET_FILE_BEAN_NAMES) {
+                assertThat(assetFileDisabledApplicationContext.containsBean(beanName)).as(beanName)
+                    .isFalse();
+            }
         }
     }
 

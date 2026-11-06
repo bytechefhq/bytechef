@@ -80,6 +80,36 @@ class ApplicationPropertiesTest {
     }
 
     @Test
+    void testBindsTheAssetFileSettingsWithoutUnknownProperties() {
+        Map<String, String> properties = new HashMap<>();
+
+        properties.put("bytechef.asset-file.enabled", "false");
+        properties.put("bytechef.asset-file.max-file-size-bytes", "26214400");
+        properties.put("bytechef.asset-file.max-text-edit-bytes", "1048576");
+        properties.put("bytechef.asset-file.max-versions-per-file", "-1");
+        properties.put("bytechef.asset-file.per-workspace-total-bytes", "1073741824");
+        properties.put("bytechef.asset-file.sharing.public-link-enabled", "true");
+
+        Binder binder = new Binder(new MapConfigurationPropertySource(properties));
+
+        ApplicationProperties applicationProperties = binder.bind(
+            "bytechef", Bindable.of(ApplicationProperties.class), new NoUnboundElementsBindHandler(BindHandler.DEFAULT))
+            .get();
+
+        ApplicationProperties.AssetFile assetFile = applicationProperties.getAssetFile();
+
+        assertThat(assetFile.isEnabled()).isFalse();
+        assertThat(assetFile.getMaxFileSizeBytes()).isEqualTo(26_214_400L);
+        assertThat(assetFile.getMaxTextEditBytes()).isEqualTo(1_048_576L);
+        assertThat(assetFile.getMaxVersionsPerFile()).isEqualTo(-1);
+        assertThat(assetFile.getPerWorkspaceTotalBytes()).isEqualTo(1_073_741_824L);
+
+        ApplicationProperties.AssetFile.Sharing sharing = assetFile.getSharing();
+
+        assertThat(sharing.isPublicLinkEnabled()).isTrue();
+    }
+
+    @Test
     void testBindsTheApprovalAndExecutionMonitorSettingsWithoutUnknownProperties() {
         Map<String, String> properties = new HashMap<>();
 

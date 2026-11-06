@@ -133,6 +133,20 @@ bytechef:
       required: false
       # Base64 signing secret (at least 32 bytes); derived from the encryption key when unset
       # secret:
+  asset-file:
+    # Whether asset files (the Files page, its APIs and the Asset File component) are available default: true
+    enabled: true
+    # Largest single asset file in bytes; a negative value disables the limit default: 26214400
+    max-file-size-bytes: 26214400
+    # Largest asset file in bytes that can be opened for text editing default: 1048576
+    max-text-edit-bytes: 1048576
+    # Number of versions kept per asset file; a negative value keeps all versions default: 10
+    max-versions-per-file: 10
+    # Total asset file bytes per workspace and environment; a negative value disables the limit default: 1073741824
+    per-workspace-total-bytes: 1073741824
+    sharing:
+      # Whether asset files can be shared through public download links default: true
+      public-link-enabled: true
   async:
     # Upper bound on concurrent @Async tasks on the default executor (mail, notifications, background work).
     # There is no queue: a submitter waits for a permit. Workflow task and trigger execution are bounded

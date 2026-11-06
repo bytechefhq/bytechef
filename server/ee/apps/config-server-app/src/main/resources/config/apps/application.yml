@@ -29,6 +29,8 @@ info:
       uiHost: ${bytechef.analytics.postHog.uiHost:}
   application:
     edition: ${bytechef.edition:}
+  assetFile:
+    enabled: ${bytechef.asset-file.enabled:false}
   docs:
     changelogUrl: ${docs.changelog-url:}
     communitySupportUrl: ${docs.community-support-url:}
@@ -261,6 +263,9 @@ bytechef:
       required: false
       # Base64 signing secret (at least 32 bytes); derived from the encryption key when unset
       # secret:
+  asset-file:
+    # Asset files run only in the monolith server-app; no distributed app hosts their service
+    enabled: false
   async:
     # Upper bound on concurrent @Async tasks on the default executor. There is no queue: a submitter waits for a
     # permit. Workflow task and trigger execution are bounded separately by bytechef.worker.task.*.
