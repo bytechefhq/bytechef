@@ -26,6 +26,8 @@ export const buildSearchResultRoute = (
         case SearchAssetType.ApiCollection:
         case SearchAssetType.ApiEndpoint:
             return listPath('/automation/api-platform/api-collections');
+        case SearchAssetType.AssetFile:
+            return `/automation/asset-files/${result.id}`;
         case SearchAssetType.Connection:
             return listPath('/automation/connections');
         case SearchAssetType.DataTable:

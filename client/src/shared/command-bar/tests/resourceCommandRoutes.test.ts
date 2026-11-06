@@ -23,6 +23,10 @@ describe('buildSearchResultRoute', () => {
         expect(buildSearchResultRoute({id: '3', type: SearchAssetType.DataTable})).toBe('/automation/datatables/3');
     });
 
+    it('routes an asset file to its detail page', () => {
+        expect(buildSearchResultRoute({id: '7', type: SearchAssetType.AssetFile})).toBe('/automation/asset-files/7');
+    });
+
     it('routes a type with no detail route to its list page', () => {
         expect(buildSearchResultRoute({id: '4', type: SearchAssetType.Connection})).toBe('/automation/connections');
         expect(buildSearchResultRoute({id: '4', type: SearchAssetType.Deployment})).toBe('/automation/deployments');
