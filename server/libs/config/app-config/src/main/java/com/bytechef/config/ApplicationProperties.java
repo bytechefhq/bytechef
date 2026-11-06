@@ -67,6 +67,8 @@ public class ApplicationProperties {
 
     private Approval approval = new Approval();
 
+    private AssetFile assetFile = new AssetFile();
+
     /**
      * Default @Async executor configuration
      */
@@ -284,6 +286,10 @@ public class ApplicationProperties {
         return approval;
     }
 
+    public AssetFile getAssetFile() {
+        return assetFile;
+    }
+
     public Async getAsync() {
         return async;
     }
@@ -466,6 +472,10 @@ public class ApplicationProperties {
 
     public void setApproval(Approval approval) {
         this.approval = approval;
+    }
+
+    public void setAssetFile(AssetFile assetFile) {
+        this.assetFile = assetFile;
     }
 
     public void setAsync(Async async) {
@@ -3447,6 +3457,82 @@ public class ApplicationProperties {
 
             public void setSecret(String secret) {
                 this.secret = secret;
+            }
+        }
+    }
+
+    public static class AssetFile {
+
+        private boolean enabled;
+
+        private long maxFileSizeBytes;
+
+        private long maxTextEditBytes;
+
+        private int maxVersionsPerFile;
+
+        private long perWorkspaceTotalBytes;
+
+        private Sharing sharing = new Sharing();
+
+        public long getMaxFileSizeBytes() {
+            return maxFileSizeBytes;
+        }
+
+        public long getMaxTextEditBytes() {
+            return maxTextEditBytes;
+        }
+
+        public int getMaxVersionsPerFile() {
+            return maxVersionsPerFile;
+        }
+
+        public long getPerWorkspaceTotalBytes() {
+            return perWorkspaceTotalBytes;
+        }
+
+        public Sharing getSharing() {
+            return sharing;
+        }
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public void setMaxFileSizeBytes(long maxFileSizeBytes) {
+            this.maxFileSizeBytes = maxFileSizeBytes;
+        }
+
+        public void setMaxTextEditBytes(long maxTextEditBytes) {
+            this.maxTextEditBytes = maxTextEditBytes;
+        }
+
+        public void setMaxVersionsPerFile(int maxVersionsPerFile) {
+            this.maxVersionsPerFile = maxVersionsPerFile;
+        }
+
+        public void setPerWorkspaceTotalBytes(long perWorkspaceTotalBytes) {
+            this.perWorkspaceTotalBytes = perWorkspaceTotalBytes;
+        }
+
+        public void setSharing(Sharing sharing) {
+            this.sharing = sharing;
+        }
+
+        public static class Sharing {
+
+            private boolean publicLinkEnabled;
+
+            public boolean isPublicLinkEnabled() {
+                return publicLinkEnabled;
+            }
+
+            public void setPublicLinkEnabled(boolean publicLinkEnabled) {
+                this.publicLinkEnabled = publicLinkEnabled;
             }
         }
     }

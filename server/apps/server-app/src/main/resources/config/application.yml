@@ -55,6 +55,8 @@ info:
     customerPortalUrl: ${billing.stripe.customer-portal-url:}
   application:
     edition: ${bytechef.edition:}
+  assetFile:
+    enabled: ${bytechef.asset-file.enabled:true}
   audit:
     enabled: ${bytechef.audit.enabled:false}
   component:
@@ -308,8 +310,8 @@ spring:
     username: ${bytechef.rabbitmq.username}
   servlet:
     multipart:
-      max-file-size: 50MB
-      max-request-size: 50MB
+      max-file-size: 64MB
+      max-request-size: 80MB
   shell:
     interactive:
       enabled: false

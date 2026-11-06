@@ -18,6 +18,7 @@ import com.bytechef.ee.automation.configuration.security.scope.A2aPermissionScop
 import com.bytechef.ee.automation.configuration.security.scope.AgentPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.AiHubPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ApiKeyPermissionScopeProvider;
+import com.bytechef.ee.automation.configuration.security.scope.AssetFilePermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.DataTablePermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.DeploymentPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.KnowledgeBasePermissionScopeProvider;
@@ -155,7 +156,8 @@ class PermissionScopeRegistryTest {
             List.<PermissionScopeProvider>of(
                 new A2aPermissionScopeProvider(), new AgentPermissionScopeProvider(),
                 new AiHubPermissionScopeProvider(), new ApiKeyPermissionScopeProvider(),
-                new DataTablePermissionScopeProvider(), new DeploymentPermissionScopeProvider(),
+                new AssetFilePermissionScopeProvider(), new DataTablePermissionScopeProvider(),
+                new DeploymentPermissionScopeProvider(),
                 new KnowledgeBasePermissionScopeProvider(), new McpPermissionScopeProvider(),
                 new ProjectPermissionScopeProvider(), new WorkflowPermissionScopeProvider()));
 
@@ -178,6 +180,15 @@ class PermissionScopeRegistryTest {
             assertThat(gatedScopeNames)
                 .as("no PermissionScopeProvider may declare a scope that no @PreAuthorize gate or permission check enforces")
                 .containsAll(registeredScopeNames);
+        }
+
+        @Test
+        void testAssetFileScopesAreGrantedFromViewerAndEditor() {
+            assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER)).contains("ASSET_FILE_VIEW");
+            assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.EDITOR)).contains(
+                "ASSET_FILE_VIEW", "ASSET_FILE_CREATE", "ASSET_FILE_EDIT");
+            assertThat(shippedPermissionScopeRegistry.getScopeNames(WorkspaceRole.VIEWER)).doesNotContain(
+                "ASSET_FILE_CREATE", "ASSET_FILE_EDIT");
         }
 
         @Test

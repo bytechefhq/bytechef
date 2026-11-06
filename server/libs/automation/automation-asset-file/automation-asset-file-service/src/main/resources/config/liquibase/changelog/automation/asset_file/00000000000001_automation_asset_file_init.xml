@@ -28,7 +28,7 @@
             <column name="environment" type="INT">
                 <constraints nullable="false"/>
             </column>
-            <column name="public_link_token" type="VARCHAR(64)"/>
+            <column name="public_link_token" type="VARCHAR(256)"/>
             <column name="workspace_id" type="BIGINT">
                 <constraints nullable="false"/>
             </column>

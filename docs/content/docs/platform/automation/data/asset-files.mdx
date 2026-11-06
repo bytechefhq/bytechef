@@ -8,6 +8,10 @@ comingSoon: true
 
 Asset files are scoped to a workspace and an environment. Use the environment selector in the left sidebar header to switch between Development, Staging, and Production.
 
+In the Enterprise Edition, workspace Viewers can browse, preview and download files; uploading, editing, restoring versions, tagging, sharing and deleting need the Editor role (the `ASSET_FILE_VIEW`, `ASSET_FILE_CREATE` and `ASSET_FILE_EDIT` scopes).
+
+Asset Files are on by default. To turn them off for the whole instance, set `bytechef.asset-file.enabled=false` (`BYTECHEF_ASSET_FILE_ENABLED=false`): the Files page, its APIs, public download links and the Asset File component are then unavailable. Asset Files run in the single ByteChef server application; a distributed Enterprise Edition deployment has them turned off.
+
 ## Upload files
 
 Drag files onto the page's upload zone, or click the zone to select files. Uploaded files carry an **Upload** source badge, which distinguishes them from files produced by an AI Hub conversation or a workflow.

@@ -215,6 +215,17 @@ fragment while this heading was hidden - give it back.
 | `BYTECHEF_WEBHOOK_DISCORD_PUBLIC_KEY` | Public key of the Discord app whose Interactions Endpoint URL is `<public-url>/discord/interactivity`. It verifies the signature of the Approve and Discard button callbacks; set the same key on the Discord connection | - |
 | `BYTECHEF_WEBHOOK_WHATSAPP_VERIFY_TOKEN` | Token that Meta sends back when it verifies the WhatsApp interactivity webhook at `<public-url>/whatsapp/interactivity`. Without it, the verification request is refused | - |
 
+## Asset File Configuration
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_ASSET_FILE_ENABLED` | Enable or disable Asset Files: the Files page, its APIs, public download links and the Asset File component | `true` |
+| `BYTECHEF_ASSET_FILE_MAX_FILE_SIZE_BYTES` | Largest single asset file in bytes. A negative value disables the limit | `26214400` (25 MB) |
+| `BYTECHEF_ASSET_FILE_MAX_TEXT_EDIT_BYTES` | Largest asset file in bytes that can be opened for text editing | `1048576` (1 MB) |
+| `BYTECHEF_ASSET_FILE_MAX_VERSIONS_PER_FILE` | Number of versions kept per asset file. A negative value keeps all versions | `10` |
+| `BYTECHEF_ASSET_FILE_PER_WORKSPACE_TOTAL_BYTES` | Total asset file bytes per workspace and environment. A negative value disables the limit | `1073741824` (1 GB) |
+| `BYTECHEF_ASSET_FILE_SHARING_PUBLIC_LINK_ENABLED` | Allow asset files to be shared through public download links | `true` |
+
 ## Audit Configuration
 
 Audit events are an Enterprise Edition feature, see [Audit Events](/platform/settings/audit-events).

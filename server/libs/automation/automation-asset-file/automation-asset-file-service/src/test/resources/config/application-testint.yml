@@ -1,0 +1,13 @@
+bytechef:
+  asset-file:
+    enabled: true
+    max-file-size-bytes: 1024
+    max-text-edit-bytes: 1048576
+    max-versions-per-file: 10
+    per-workspace-total-bytes: 1500
+    sharing:
+      public-link-enabled: true
+
+spring:
+  liquibase:
+    contexts: configuration,connection,execution
