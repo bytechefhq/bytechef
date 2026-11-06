@@ -7,8 +7,12 @@
 
 package com.bytechef.worker;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
 
 /**
  * @version ee
@@ -18,7 +22,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest(classes = WorkerApplication.class)
 public class WorkerApplicationIntTest {
 
+    @Autowired
+    private ApplicationContext applicationContext;
+
     @Test
     public void testContextLoads() {
+    }
+
+    @Test
+    public void testAssetFileComponentIsNotRegistered() {
+        assertThat(applicationContext.containsBean("assetFile_v1_ComponentHandler")).isFalse();
     }
 }
