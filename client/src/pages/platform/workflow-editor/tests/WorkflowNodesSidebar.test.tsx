@@ -4,9 +4,13 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import WorkflowNodesSidebar from '../components/WorkflowNodesSidebar';
 
 const hoisted = vi.hoisted(() => ({
+    applicationInfo: {ai: {knowledgeBase: {enabled: false}}, assetFile: {enabled: true}},
     lastWorkflowNodesTabsProps: {} as Record<string, unknown>,
     mockFilterResult: {
-        componentsWithActions: [{actionsCount: 3, name: 'gmail', triggersCount: 1, version: 1}],
+        componentsWithActions: [
+            {actionsCount: 7, name: 'assetFile', triggersCount: 0, version: 1},
+            {actionsCount: 3, name: 'gmail', triggersCount: 1, version: 1},
+        ],
         filter: '',
         isSearchFetching: false,
         setFilter: vi.fn(),
@@ -23,7 +27,8 @@ vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
 }));
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
-    useApplicationInfoStore: () => false,
+    useApplicationInfoStore: (selector: (state: typeof hoisted.applicationInfo) => unknown) =>
+        selector(hoisted.applicationInfo),
 }));
 
 vi.mock('../components/workflow-nodes-tabs/WorkflowNodesTabs', () => ({
@@ -33,6 +38,11 @@ vi.mock('../components/workflow-nodes-tabs/WorkflowNodesTabs', () => ({
         return <div data-testid="workflow-nodes-tabs">Tabs</div>;
     },
 }));
+
+const actionComponentNames = () =>
+    (hoisted.lastWorkflowNodesTabsProps.actionComponentDefinitions as Array<{name: string}>).map(
+        (componentDefinition) => componentDefinition.name
+    );
 
 const renderWorkflowNodesSidebar = () =>
     render(
@@ -49,6 +59,7 @@ describe('WorkflowNodesSidebar', () => {
     beforeEach(() => {
         windowResizeObserver();
 
+        hoisted.applicationInfo.assetFile.enabled = true;
         hoisted.lastWorkflowNodesTabsProps = {};
         hoisted.mockFilterResult.filter = '';
         hoisted.mockFilterResult.isSearchFetching = false;
@@ -82,5 +93,19 @@ describe('WorkflowNodesSidebar', () => {
         renderWorkflowNodesSidebar();
 
         expect(hoisted.lastWorkflowNodesTabsProps.showSearchMatchCounts).toBe(false);
+    });
+
+    it('should list the Asset File component while asset files are enabled', () => {
+        renderWorkflowNodesSidebar();
+
+        expect(actionComponentNames()).toContain('assetFile');
+    });
+
+    it('should hide the Asset File component when asset files are disabled', () => {
+        hoisted.applicationInfo.assetFile.enabled = false;
+
+        renderWorkflowNodesSidebar();
+
+        expect(actionComponentNames()).toEqual(['gmail']);
     });
 });

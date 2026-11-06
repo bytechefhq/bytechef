@@ -1,0 +1,290 @@
+import {fireEvent, render, screen} from '@testing-library/react';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+import AssetFileViewer from '../AssetFileViewer';
+
+const {useAssetFileContentMock} = vi.hoisted(() => ({
+    useAssetFileContentMock: vi.fn(),
+}));
+
+vi.mock('../useAssetFileContent', () => ({
+    default: useAssetFileContentMock,
+}));
+
+vi.mock('@/shared/components/MonacoEditorWrapper', () => ({
+    default: ({
+        defaultLanguage,
+        onChange,
+        onMount,
+        options,
+        value,
+    }: {
+        defaultLanguage: string;
+        onChange: (value: string | undefined) => void;
+        onMount: () => void;
+        options?: {readOnly?: boolean};
+        value: string;
+    }) => (
+        <div
+            data-language={defaultLanguage}
+            data-readonly={String(!!options?.readOnly)}
+            data-testid="monaco-editor-mock"
+        >
+            {value}
+
+            <button onClick={() => onChange('changed')} type="button">
+                change
+            </button>
+
+            <button onClick={() => onChange(undefined)} type="button">
+                clear
+            </button>
+
+            <button onClick={() => onMount()} type="button">
+                mount
+            </button>
+        </div>
+    ),
+}));
+
+const mockContent = (content: string, mimeType: string) =>
+    useAssetFileContentMock.mockReturnValue({content, loading: false, mimeType});
+
+const MARKDOWN_CONTENT = `# Spec
+
+| Decision | Choice |
+|---|---|
+| Handover triggers | Explicit request |
+| Auto-release | Never |
+
+- [x] Attach knowledge base
+`;
+
+describe('AssetFileViewer markdown preview', () => {
+    beforeEach(() => {
+        useAssetFileContentMock.mockReturnValue({
+            content: MARKDOWN_CONTENT,
+            loading: false,
+            mimeType: 'text/markdown',
+        });
+    });
+
+    it('renders a GFM pipe table as a table instead of a paragraph of pipes', () => {
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        const preview = screen.getByTestId('asset-file-markdown-preview');
+
+        expect(preview.querySelector('table')).not.toBeNull();
+        expect(preview.querySelectorAll('tbody tr')).toHaveLength(2);
+        expect(screen.getByText('Handover triggers')).toBeInTheDocument();
+    });
+
+    it('renders a GFM task list as checkboxes', () => {
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        const preview = screen.getByTestId('asset-file-markdown-preview');
+
+        expect(preview.querySelector('input[type="checkbox"]')).not.toBeNull();
+    });
+});
+
+describe('AssetFileViewer states', () => {
+    it('renders the loading state', () => {
+        useAssetFileContentMock.mockReturnValue({content: '', loading: true, mimeType: ''});
+
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        expect(screen.getByText('Loading…')).toBeInTheDocument();
+    });
+
+    it('renders the error message', () => {
+        useAssetFileContentMock.mockReturnValue({
+            content: '',
+            error: 'Failed to load file (404)',
+            loading: false,
+            mimeType: 'text/plain',
+        });
+
+        render(<AssetFileViewer fileId="1" name="notes.txt" viewMode="preview" />);
+
+        expect(screen.getByText('Failed to load file (404)')).toBeInTheDocument();
+    });
+});
+
+describe('AssetFileViewer binary previews', () => {
+    it('renders an image for image mime types regardless of view mode', () => {
+        mockContent('', 'image/png');
+
+        render(<AssetFileViewer fileId="2" name="screenshot.png" viewMode="editor" />);
+
+        expect(screen.getByTestId('asset-file-image')).toHaveAttribute(
+            'src',
+            '/api/automation/internal/asset-files/2/content'
+        );
+    });
+
+    it('renders a download link for PowerPoint presentations', () => {
+        mockContent('', 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+
+        render(<AssetFileViewer fileId="3" name="deck.pptx" viewMode="preview" />);
+
+        expect(screen.getByText('PowerPoint presentation')).toBeInTheDocument();
+        expect(screen.getByTestId('asset-file-download')).toHaveAttribute('download', 'deck.pptx');
+    });
+
+    it('renders an inline iframe for PDF files', () => {
+        mockContent('', 'application/pdf');
+
+        render(<AssetFileViewer fileId="4" name="report.pdf" viewMode="split" />);
+
+        expect(screen.getByTestId('asset-file-iframe')).toHaveAttribute(
+            'src',
+            '/api/automation/internal/asset-files/4/content?disposition=inline'
+        );
+    });
+
+    it('renders a generic iframe with a download link for other binary files', () => {
+        mockContent('', 'application/zip');
+
+        render(<AssetFileViewer fileId="5" name="archive.zip" viewMode="preview" />);
+
+        expect(screen.getByTitle('archive.zip')).toHaveAttribute(
+            'src',
+            '/api/automation/internal/asset-files/5/content'
+        );
+        expect(screen.getByText('application/zip')).toBeInTheDocument();
+        expect(screen.getByTestId('asset-file-download')).toHaveAttribute('download', 'archive.zip');
+    });
+
+    it('labels a file without a mime type as unknown', () => {
+        mockContent('', '');
+
+        render(<AssetFileViewer fileId="6" name="blob" viewMode="preview" />);
+
+        expect(screen.getByText('unknown type')).toBeInTheDocument();
+    });
+});
+
+describe('AssetFileViewer text previews', () => {
+    it('renders a sandboxed iframe for HTML files', () => {
+        mockContent('<h1>hi</h1>', 'text/html');
+
+        render(<AssetFileViewer fileId="7" name="page.html" viewMode="preview" />);
+
+        const iframe = screen.getByTitle('page.html');
+
+        expect(screen.getByTestId('asset-file-html-preview')).toContainElement(iframe);
+        expect(iframe).toHaveAttribute('sandbox', '');
+        expect(iframe).toHaveAttribute('srcdoc', '<h1>hi</h1>');
+    });
+
+    it('renders plain text in a pre block', () => {
+        mockContent('just text', 'text/plain');
+
+        render(<AssetFileViewer fileId="8" name="notes.txt" viewMode="preview" />);
+
+        expect(screen.getByText('just text').tagName).toBe('PRE');
+    });
+
+    it('prefers the editor content over the fetched content', () => {
+        mockContent('fetched', 'text/plain');
+
+        render(<AssetFileViewer editorContent="edited" fileId="8" name="notes.txt" viewMode="preview" />);
+
+        expect(screen.getByText('edited')).toBeInTheDocument();
+        expect(screen.queryByText('fetched')).not.toBeInTheDocument();
+    });
+
+    it('parses quoted fields, escaped quotes and CRLF line endings in CSV files', () => {
+        mockContent('name,quote\r\n"Doe, Jane","say ""hi"""\r\nlast,row', 'text/csv');
+
+        render(<AssetFileViewer fileId="9" name="data.csv" viewMode="preview" />);
+
+        const rows = screen.getByTestId('asset-file-csv-preview').querySelectorAll('tr');
+
+        expect(rows).toHaveLength(3);
+        expect(screen.getByText('Doe, Jane')).toBeInTheDocument();
+        expect(screen.getByText('say "hi"')).toBeInTheDocument();
+        expect(screen.getByText('row')).toBeInTheDocument();
+        expect(screen.queryByText(/Preview truncated/)).not.toBeInTheDocument();
+    });
+
+    it('detects CSV files by extension and truncates long previews', () => {
+        const content = Array.from({length: 600}, (_, index) => `row${index},value`).join('\n');
+
+        mockContent(content, 'text/plain');
+
+        render(<AssetFileViewer fileId="10" name="large.csv" viewMode="preview" />);
+
+        expect(screen.getByTestId('asset-file-csv-preview').querySelectorAll('tr')).toHaveLength(500);
+        expect(screen.getByText(/Preview truncated to the first 500 rows/)).toBeInTheDocument();
+    });
+});
+
+describe('AssetFileViewer editor', () => {
+    it('renders an editable editor that reports content changes', () => {
+        const handleEditorContentChange = vi.fn();
+
+        mockContent('{"a":1}', 'application/json');
+
+        render(
+            <AssetFileViewer
+                fileId="11"
+                name="data.json"
+                onEditorContentChange={handleEditorContentChange}
+                viewMode="editor"
+            />
+        );
+
+        const editor = screen.getByTestId('monaco-editor-mock');
+
+        expect(editor).toHaveAttribute('data-language', 'json');
+        expect(editor).toHaveAttribute('data-readonly', 'false');
+
+        fireEvent.click(screen.getByText('change'));
+        fireEvent.click(screen.getByText('clear'));
+        fireEvent.click(screen.getByText('mount'));
+
+        expect(handleEditorContentChange).toHaveBeenNthCalledWith(1, 'changed');
+        expect(handleEditorContentChange).toHaveBeenNthCalledWith(2, '');
+    });
+
+    it('renders a read-only editor without a change handler', () => {
+        mockContent('text', 'text/plain');
+
+        render(<AssetFileViewer fileId="12" name="notes.txt" viewMode="editor" />);
+
+        expect(screen.getByTestId('monaco-editor-mock')).toHaveAttribute('data-readonly', 'true');
+
+        fireEvent.click(screen.getByText('change'));
+    });
+
+    it('renders the editor next to the preview in split mode', () => {
+        mockContent('# Title', 'text/markdown');
+
+        render(<AssetFileViewer fileId="13" name="spec.md" viewMode="split" />);
+
+        expect(screen.getByTestId('monaco-editor-mock')).toHaveAttribute('data-language', 'markdown');
+        expect(screen.getByTestId('asset-file-markdown-preview')).toBeInTheDocument();
+    });
+
+    it.each([
+        ['text/html', 'page.html', 'html'],
+        ['text/css', 'style.css', 'css'],
+        ['text/javascript', 'script.js', 'javascript'],
+        ['text/x-python', 'script.py', 'python'],
+        ['text/x-java', 'Main.java', 'java'],
+        ['text/yaml', 'config.yaml', 'yaml'],
+        ['text/plain', 'query.sql', 'sql'],
+        ['text/plain', 'component.TSX', 'typescript'],
+        ['text/plain', 'config.yml', 'yaml'],
+        ['text/plain', 'notes.txt', 'plaintext'],
+        ['text/plain', 'README', 'plaintext'],
+    ])('picks the editor language for %s %s', (mimeType, name, language) => {
+        mockContent('content', mimeType);
+
+        render(<AssetFileViewer fileId="14" name={name} viewMode="editor" />);
+
+        expect(screen.getByTestId('monaco-editor-mock')).toHaveAttribute('data-language', language);
+    });
+});

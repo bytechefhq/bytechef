@@ -69,6 +69,7 @@ const WorkflowNodesPopoverMenuComponentList = memo(
         const {componentsWithActions, filter, isSearchFetching, setFilter, trimmedFilter} =
             useFilteredComponentDefinitions(componentDefinitions);
 
+        const assetFileEnabled = useApplicationInfoStore((state) => state.assetFile.enabled);
         const knowledgeBaseEnabled = useApplicationInfoStore((state) => state.ai.knowledgeBase.enabled);
 
         const filteredActionComponentDefinitions = useMemo(() => {
@@ -78,7 +79,8 @@ const WorkflowNodesPopoverMenuComponentList = memo(
 
             let actionComponents = componentsWithActions
                 .filter(({actionsCount}) => actionsCount && actionsCount > 0)
-                .filter(({name}) => (!knowledgeBaseEnabled && name !== 'knowledgeBase') || knowledgeBaseEnabled);
+                .filter(({name}) => (!knowledgeBaseEnabled && name !== 'knowledgeBase') || knowledgeBaseEnabled)
+                .filter(({name}) => assetFileEnabled || name !== 'assetFile');
 
             if (clusterElementType) {
                 actionComponents = actionComponents.filter((component) =>
@@ -87,7 +89,7 @@ const WorkflowNodesPopoverMenuComponentList = memo(
             }
 
             return actionComponents;
-        }, [componentsWithActions, clusterElementType, knowledgeBaseEnabled]);
+        }, [assetFileEnabled, componentsWithActions, clusterElementType, knowledgeBaseEnabled]);
 
         const filteredTaskDispatcherDefinitions = useMemo(
             () =>

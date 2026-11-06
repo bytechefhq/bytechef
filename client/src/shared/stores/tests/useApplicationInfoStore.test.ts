@@ -24,6 +24,10 @@ describe('applicationInfoStore', () => {
             expect(ai.knowledgeBase.enabled).toBe(false);
         });
 
+        it('defaults asset files to enabled before getApplicationInfo resolves', () => {
+            expect(applicationInfoStore.getInitialState().assetFile.enabled).toBe(true);
+        });
+
         it('defaults custom component Java uploads to enabled before getApplicationInfo resolves', () => {
             const {component} = applicationInfoStore.getState();
 
@@ -167,6 +171,30 @@ describe('applicationInfoStore', () => {
 
             expect(mcpServerCatalog.enabled).toBe(true);
             expect(workflowTemplates.enabled).toBe(true);
+        });
+
+        it('turns asset files off when the actuator info says false', async () => {
+            mockActuatorInfo({...ACTUATOR_INFO, assetFile: {enabled: 'false'}});
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            expect(applicationInfoStore.getState().assetFile.enabled).toBe(false);
+        });
+
+        it('keeps asset files on when the actuator info says true', async () => {
+            mockActuatorInfo({...ACTUATOR_INFO, assetFile: {enabled: 'true'}});
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            expect(applicationInfoStore.getState().assetFile.enabled).toBe(true);
+        });
+
+        it('keeps asset files on when the field is missing', async () => {
+            mockActuatorInfo(ACTUATOR_INFO);
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            expect(applicationInfoStore.getState().assetFile.enabled).toBe(true);
         });
 
         it('leaves blank or missing docs URLs undefined', async () => {

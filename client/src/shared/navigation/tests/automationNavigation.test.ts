@@ -4,6 +4,7 @@ import {describe, expect, it} from 'vitest';
 
 const baseFilter = {
     aiHubEnabled: true,
+    assetFileEnabled: true,
     currentEnvironmentId: 0,
     edition: EditionType.EE,
     gettingStartedVisible: false,
@@ -31,6 +32,7 @@ describe('filterAutomationNavigation', () => {
 
         expect(navigation.find((navItem) => navItem.href === '/automation/ai-hub')?.badge).toBe('Beta');
         expect(navigation.find((navItem) => navItem.href === '/automation/api-platform')?.badge).toBe('Beta');
+        expect(navigation.find((navItem) => navItem.href === '/automation/asset-files')?.badge).toBe('Beta');
         expect(navigation.find((navItem) => navItem.href === '/automation/projects')?.badge).toBeUndefined();
     });
 
@@ -95,6 +97,20 @@ describe('filterAutomationNavigation', () => {
 
         expect(hrefs).toContain('/automation/api-platform/api-collections2');
         expect(hrefs).not.toContain('/automation/api-platform');
+    });
+
+    it('shows the Files entry while asset files are enabled', () => {
+        const hrefs = filterAutomationNavigation(baseFilter).map((navItem) => navItem.href);
+
+        expect(hrefs).toContain('/automation/asset-files');
+    });
+
+    it('drops the Files entry when asset files are disabled', () => {
+        const hrefs = filterAutomationNavigation({...baseFilter, assetFileEnabled: false}).map(
+            (navItem) => navItem.href
+        );
+
+        expect(hrefs).not.toContain('/automation/asset-files');
     });
 
     it('opens the redesigned Data Tables page when it is enabled', () => {
