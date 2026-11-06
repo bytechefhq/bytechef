@@ -1,0 +1,21 @@
+query GetAssetFile($id: ID!) {
+    assetFile(id: $id) {
+        createdBy
+        createdDate
+        description
+        downloadUrl
+        environmentId
+        id
+        lastModifiedBy
+        lastModifiedDate
+        mimeType
+        name
+        publicLinkUrl
+        sizeBytes
+        source
+        tags {
+            id
+            name
+        }
+    }
+}

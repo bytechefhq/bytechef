@@ -31,6 +31,9 @@ export interface ApplicationInfoI {
     application: {
         edition: EditionType;
     } | null;
+    assetFile: {
+        enabled: boolean;
+    };
     audit: {
         enabled: boolean;
     };
@@ -144,6 +147,9 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                             postHog: json.analytics.postHog,
                         },
                         application: json.application,
+                        assetFile: {
+                            enabled: json.assetFile?.enabled !== 'false',
+                        },
                         audit: {
                             enabled: json.audit?.enabled === 'true',
                         },
@@ -229,6 +235,9 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                     },
                 },
                 application: null,
+                assetFile: {
+                    enabled: true,
+                },
                 audit: {
                     enabled: false,
                 },

@@ -51,9 +51,10 @@ const CommandBarDialog = lazy(() => import('@/components/CommandBar/CommandBarDi
 function App() {
     const commandBarOpen = useCommandBarStore((state) => state.open);
 
-    const {ai, billingEnabled, edition} = useApplicationInfoStore(
+    const {ai, assetFileEnabled, billingEnabled, edition} = useApplicationInfoStore(
         useShallow((state) => ({
             ai: state.ai,
+            assetFileEnabled: state.assetFile.enabled,
             billingEnabled: state.billing.enabled,
             edition: state.application?.edition,
         }))
@@ -129,13 +130,22 @@ function App() {
         () =>
             filterAutomationNavigation({
                 aiHubEnabled: ai.hub.enabled,
+                assetFileEnabled,
                 currentEnvironmentId,
                 edition,
                 gettingStartedVisible: showAutomationGettingStarted,
                 knowledgeBaseEnabled: ai.knowledgeBase.enabled,
                 redesignedListsEnabled: ff_7980,
             }),
-        [ai.hub.enabled, ai.knowledgeBase.enabled, currentEnvironmentId, edition, ff_7980, showAutomationGettingStarted]
+        [
+            ai.hub.enabled,
+            ai.knowledgeBase.enabled,
+            assetFileEnabled,
+            currentEnvironmentId,
+            edition,
+            ff_7980,
+            showAutomationGettingStarted,
+        ]
     );
 
     const filteredEmbeddedNavigation = useMemo(

@@ -85,6 +85,7 @@ const AutomationExternalInvocations = lazy(() =>
         default: module.AutomationExternalInvocations,
     }))
 );
+const AssetFiles = lazy(() => import('@/pages/automation/asset-files/AssetFiles'));
 const AutomationExecutions = lazy(() =>
     import('@/pages/automation/workflow-executions/WorkflowExecutions').then((module) => ({
         default: module.WorkflowExecutions,
@@ -717,6 +718,18 @@ export const redirectAutomationIndex = async (queryClient: QueryClient) => {
     return redirect(automationIndexRedirectPath);
 };
 
+export const redirectWhenAssetFilesDisabled = async () => {
+    await ensureApplicationInfoLoaded();
+
+    const {assetFile} = applicationInfoStore.getState();
+
+    if (!assetFile.enabled) {
+        return redirect('/automation');
+    }
+
+    return null;
+};
+
 export const getRouter = (queryClient: QueryClient) =>
     createBrowserRouter([
         {
@@ -1283,6 +1296,28 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'knowledge-bases/:id',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper>
+                                                <AssetFiles />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    loader: redirectWhenAssetFilesDisabled,
+                                    path: 'asset-files',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper>
+                                                <AssetFiles />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    loader: redirectWhenAssetFilesDisabled,
+                                    path: 'asset-files/:fileId',
                                 },
                                 {
                                     children: [

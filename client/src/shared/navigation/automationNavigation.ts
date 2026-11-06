@@ -3,6 +3,7 @@ import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {EditionType} from '@/shared/stores/useApplicationInfoStore';
 import {
     ActivityIcon,
+    FileTextIcon,
     FolderIcon,
     HammerIcon,
     HistoryIcon,
@@ -100,11 +101,18 @@ export const automationNavigation: NavigationType[] = [
         icon: VectorSquareIcon,
         name: 'Knowledge Base',
     },
+    {
+        badge: 'Beta',
+        href: '/automation/asset-files',
+        icon: FileTextIcon,
+        name: 'Files',
+    },
     {href: '/automation/chats', icon: MessageSquareIcon, name: 'Chats'},
 ];
 
 interface AutomationNavigationFilterI {
     aiHubEnabled: boolean;
+    assetFileEnabled: boolean;
     currentEnvironmentId: number;
     edition: EditionType | undefined;
     gettingStartedVisible: boolean;
@@ -128,6 +136,7 @@ export const toRedesignedListPath = (path: string): string => REDESIGNED_LIST_HR
 
 export const filterAutomationNavigation = ({
     aiHubEnabled,
+    assetFileEnabled,
     currentEnvironmentId,
     edition,
     gettingStartedVisible,
@@ -166,6 +175,10 @@ export const filterAutomationNavigation = ({
 
             if (navItem.href === '/automation/knowledge-bases') {
                 return knowledgeBaseEnabled;
+            }
+
+            if (navItem.href === '/automation/asset-files') {
+                return assetFileEnabled;
             }
 
             if (navItem.href === '/automation/external-invocations') {
