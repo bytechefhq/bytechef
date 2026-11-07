@@ -19,8 +19,9 @@ package com.bytechef.automation.data.table.tool.config;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
+import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
 import com.bytechef.automation.data.table.tool.DataTableAgentType;
-import com.bytechef.automation.data.table.tool.agent.DataTableSpringAIAgent;
+import com.bytechef.automation.data.table.tool.DataTableCopilotSource;
 import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -55,13 +56,13 @@ public class DataTableAgentConfiguration {
     private final State state = new State();
 
     @Bean
-    DataTableSpringAIAgent dataTableAskSpringAIAgent(
+    SliceSpringAIAgent dataTableAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, DataTableToolCallbacksFactory dataTableToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        return DataTableSpringAIAgent.builder()
+        return SliceSpringAIAgent.builder(DataTableCopilotSource.DATA_TABLE.name())
             .agentId(DataTableAgentType.DATA_TABLE_ASK.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
@@ -74,13 +75,13 @@ public class DataTableAgentConfiguration {
     }
 
     @Bean
-    DataTableSpringAIAgent dataTableBuildSpringAIAgent(
+    SliceSpringAIAgent dataTableBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, DataTableToolCallbacksFactory dataTableToolCallbacksFactory,
         SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        return DataTableSpringAIAgent.builder()
+        return SliceSpringAIAgent.builder(DataTableCopilotSource.DATA_TABLE.name())
             .agentId(DataTableAgentType.DATA_TABLE_BUILD.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)

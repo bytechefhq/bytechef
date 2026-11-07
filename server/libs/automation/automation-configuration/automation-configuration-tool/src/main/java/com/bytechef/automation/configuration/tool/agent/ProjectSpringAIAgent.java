@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.data.table.tool.agent;
+package com.bytechef.automation.configuration.tool.agent;
 
 import com.agui.core.agent.RunAgentInput;
 import com.agui.core.context.Context;
@@ -29,7 +29,7 @@ import java.util.Map;
 /**
  * @author Ivica Cardic
  */
-public class DataTableSpringAIAgent extends CopilotSpringAIAgent {
+public class ProjectSpringAIAgent extends CopilotSpringAIAgent {
 
     private static final String ADDITIONAL_RULES =
         """
@@ -39,12 +39,12 @@ public class DataTableSpringAIAgent extends CopilotSpringAIAgent {
             - If state.workflowExecutionError is not empty, there is an error and you must instruct the user on how to fix it. The user can't modify the code, only the input parameters. If it's impossible to fix the error, instruct the user to raise an issue on our GitHub https://github.com/bytechefhq/bytechef/issues.
             """;
 
-    protected DataTableSpringAIAgent(Builder<DataTableSpringAIAgent> builder) throws AGUIException {
+    protected ProjectSpringAIAgent(Builder<ProjectSpringAIAgent> builder) throws AGUIException {
         super(builder);
     }
 
-    public static Builder<DataTableSpringAIAgent> builder() {
-        return new Builder<>(DataTableSpringAIAgent::new);
+    public static Builder<ProjectSpringAIAgent> builder() {
+        return new Builder<>(ProjectSpringAIAgent::new);
     }
 
     @Override
@@ -54,6 +54,35 @@ public class DataTableSpringAIAgent extends CopilotSpringAIAgent {
 
     @Override
     protected SystemMessage createSystemMessage(State state, List<Context> contexts) {
-        return buildSystemMessage(state, contexts, ADDITIONAL_RULES);
+        return buildSystemMessage(state, contexts, createScopeAndIntentMessage(state), ADDITIONAL_RULES);
+    }
+
+    private String createScopeAndIntentMessage(State state) {
+        if (!(state.get("parameters") instanceof Map<?, ?> parameters)) {
+            return "";
+        }
+
+        StringBuilder message = new StringBuilder();
+
+        Object projectId = parameters.get("projectId");
+
+        if (projectId != null) {
+            message.append(
+                "The user is working in the project with id %s. Create and modify workflows in that project unless they name a different one."
+                    .formatted(projectId));
+        }
+
+        String agentId = getAgentId();
+
+        if ("generate_workflow".equals(parameters.get("intent")) && !agentId.endsWith("_ask")) {
+            if (!message.isEmpty()) {
+                message.append("\n");
+            }
+
+            message.append(
+                "The user opened this conversation to create a new workflow. Do not wait for a detailed brief — open by asking what the workflow should do, then build it.");
+        }
+
+        return message.toString();
     }
 }
