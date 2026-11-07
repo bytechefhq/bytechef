@@ -1,9 +1,43 @@
 import {AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {toArtifactType} from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
 import {aiHubTabsStore, getTabResourceId} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {ProjectApi} from '@/shared/middleware/automation/configuration';
+import {toast} from 'sonner';
 
 export function isAiAgentArtifactType(type: string): boolean {
     return type === 'AI_AGENT';
+}
+
+export function isCodeWorkflowArtifactType(type: string): boolean {
+    return type === 'CODE_WORKFLOW';
+}
+
+export function isCustomComponentArtifactType(type: string): boolean {
+    return type === 'CUSTOM_COMPONENT';
+}
+
+export async function openCodeWorkflowArtifactTab(projectId: string, name: string, language?: string): Promise<void> {
+    if (language) {
+        aiHubTabsStore.getState().openCodeWorkflowTab({language, name, projectId});
+
+        return;
+    }
+
+    try {
+        const project = await new ProjectApi().getProject({id: Number(projectId)});
+
+        if (!project.codeWorkflowLanguage) {
+            toast.error(`"${name}" is no longer a code workflow.`);
+
+            return;
+        }
+
+        aiHubTabsStore.getState().openCodeWorkflowTab({language: project.codeWorkflowLanguage, name, projectId});
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+
+        toast.error(`Failed to open "${name}": ${message}`);
+    }
 }
 
 export function isDataTableArtifactType(type: string): boolean {
@@ -46,6 +80,20 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
         aiHubTabsStore
             .getState()
             .openAiAgentTab({aiAgentId: artifact.artifactId, name: artifact.artifactName}, {addToContext: false});
+
+        return;
+    }
+
+    if (isCustomComponentArtifactType(artifact.type)) {
+        aiHubTabsStore
+            .getState()
+            .openCustomComponentTab({customComponentId: artifact.artifactId, name: artifact.artifactName});
+
+        return;
+    }
+
+    if (isCodeWorkflowArtifactType(artifact.type)) {
+        void openCodeWorkflowArtifactTab(artifact.artifactId, artifact.artifactName);
 
         return;
     }
@@ -93,7 +141,11 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
 }
 
 export function isArtifactClickable(artifact: AiHubChatArtifactI): boolean {
-    if (isAiAgentArtifactType(artifact.type)) {
+    if (
+        isAiAgentArtifactType(artifact.type) ||
+        isCodeWorkflowArtifactType(artifact.type) ||
+        isCustomComponentArtifactType(artifact.type)
+    ) {
         return true;
     }
 
