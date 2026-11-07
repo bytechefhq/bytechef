@@ -21,6 +21,8 @@ import com.bytechef.component.definition.AgentChannelComponentDefinition;
 import com.bytechef.component.definition.AgentChannelDefinition;
 import com.bytechef.component.definition.AgentReplyDefinition;
 import com.bytechef.component.definition.AgentRequestDefinition;
+import com.bytechef.component.definition.ClusterElementDefinition;
+import com.bytechef.component.definition.RiskLevel;
 import com.bytechef.component.definition.TriggerDefinition;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -39,6 +41,7 @@ final class ComponentDefinitionMixIns {
         AgentChannelDefinition.class, AgentChannelDefinitionMixIn.class,
         AgentReplyDefinition.class, AgentReplyDefinitionMixIn.class,
         AgentRequestDefinition.class, AgentRequestDefinitionMixIn.class,
+        ClusterElementDefinition.class, ClusterElementDefinitionMixIn.class,
         TriggerDefinition.class, TriggerDefinitionMixIn.class);
 
     private ComponentDefinitionMixIns() {
@@ -52,6 +55,9 @@ final class ComponentDefinitionMixIns {
 
         @JsonInclude(JsonInclude.Include.NON_ABSENT)
         Optional<AgentReplyDefinition> getAgentReplyDefinition();
+
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        Optional<RiskLevel> getRiskLevel();
     }
 
     private interface AgentChannelComponentDefinitionMixIn {
@@ -88,6 +94,12 @@ final class ComponentDefinitionMixIns {
 
         @JsonInclude(JsonInclude.Include.NON_ABSENT)
         Optional<String> getUnverifiedPathsReason();
+    }
+
+    private interface ClusterElementDefinitionMixIn {
+
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        Optional<RiskLevel> getRiskLevel();
     }
 
     private interface TriggerDefinitionMixIn {
