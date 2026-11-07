@@ -69,7 +69,13 @@ public class RemoteProjectServiceClient implements ProjectService {
 
     @Override
     public Optional<Project> fetchWorkflowProject(String workflowId) {
-        throw new UnsupportedOperationException();
+        return Optional.ofNullable(
+            loadBalancedRestClient.get(
+                uriBuilder -> uriBuilder
+                    .host(CONFIGURATION_APP)
+                    .path(PROJECT_SERVICE + "/fetch-workflow-project/{workflowId}")
+                    .build(workflowId),
+                Project.class));
     }
 
     @Override

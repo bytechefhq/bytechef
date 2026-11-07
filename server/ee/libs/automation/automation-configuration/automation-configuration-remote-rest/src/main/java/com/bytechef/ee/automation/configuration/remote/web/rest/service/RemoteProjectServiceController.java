@@ -57,6 +57,20 @@ public class RemoteProjectServiceController {
 
     @RequestMapping(
         method = RequestMethod.GET,
+        value = "/fetch-workflow-project/{workflowId}",
+        produces = {
+            "application/json"
+        })
+    public ResponseEntity<Project> fetchWorkflowProject(@PathVariable String workflowId) {
+        return projectService.fetchWorkflowProject(workflowId)
+            .map(ResponseEntity::ok)
+            .orElse(
+                ResponseEntity.noContent()
+                    .build());
+    }
+
+    @RequestMapping(
+        method = RequestMethod.GET,
         value = "/get-workflow-project/{workflowId}",
         produces = {
             "application/json"

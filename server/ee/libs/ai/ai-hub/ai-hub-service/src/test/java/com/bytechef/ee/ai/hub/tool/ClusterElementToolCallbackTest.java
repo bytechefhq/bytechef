@@ -29,6 +29,9 @@ import com.bytechef.automation.connection.tool.WorkspaceAgentConnectionLister;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
@@ -36,6 +39,7 @@ import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -43,6 +47,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
 
 /**
@@ -63,9 +68,11 @@ class ClusterElementToolCallbackTest {
     private final ClusterElementDefinitionFacade clusterElementDefinitionFacade =
         mock(ClusterElementDefinitionFacade.class);
     private final ConnectionDefinitionService connectionDefinitionService = mock(ConnectionDefinitionService.class);
+    private final ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
     private final WorkspaceConnectionFacade workspaceConnectionFacade = mock(WorkspaceConnectionFacade.class);
 
     private ClusterElementToolCallback clusterElementToolCallback;
+    private WorkspaceAgentConnectionLister workspaceAgentConnectionLister;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -76,11 +83,83 @@ class ClusterElementToolCallbackTest {
             .thenAnswer(invocation -> invocation.getArgument(1, Supplier.class)
                 .get());
 
-        clusterElementToolCallback = new ClusterElementToolCallback(
-            "slack_sendMessage", "Send a Slack message", "slack", 1, "sendMessage", clusterElementDefinitionService,
-            clusterElementDefinitionFacade, connectionDefinitionService,
-            new WorkspaceAgentConnectionLister(
-                workspaceConnectionFacade, new PropertyOptionsResolver(securityContextRehydrator)));
+        workspaceAgentConnectionLister = new WorkspaceAgentConnectionLister(
+            workspaceConnectionFacade, new PropertyOptionsResolver(securityContextRehydrator));
+
+        clusterElementToolCallback = createClusterElementToolCallback(List.of());
+    }
+
+    @Test
+    void testABlockingComponentRuleDeniesTheCallWithoutRunningTheTool() {
+        when(workspaceConnectionFacade.getConnections(WORKSPACE_ID, "slack", null, ENVIRONMENT_ID, null))
+            .thenReturn(List.of(connection(11L, "Team Slack")));
+        when(componentRuleEnforcer.enforceBeforeCall(any()))
+            .thenReturn(new Decision.Block("Tool 'sendMessage' of component 'slack' was blocked.", List.of()));
+
+        ClusterElementToolCallback ruleEnforcingToolCallback = createClusterElementToolCallback(
+            List.of(componentRuleEnforcer));
+
+        String result = ruleEnforcingToolCallback.call("{\"text\":\"hi\"}", toolContext(WORKSPACE_ID));
+
+        assertThat(result)
+            .contains("\"blocked\":true")
+            .contains("was blocked");
+        verify(clusterElementDefinitionFacade, never()).executeTool(
+            anyString(), anyInt(), anyString(), anyMap(), any(), anyLong(), any());
+
+        ArgumentCaptor<ToolCall> toolCallArgumentCaptor = ArgumentCaptor.forClass(ToolCall.class);
+
+        verify(componentRuleEnforcer).enforceBeforeCall(toolCallArgumentCaptor.capture());
+
+        ToolCall toolCall = toolCallArgumentCaptor.getValue();
+
+        assertThat(toolCall.componentName()).isEqualTo("slack");
+        assertThat(toolCall.toolName()).isEqualTo("sendMessage");
+        assertThat(toolCall.toolCallName()).isEqualTo("slack_sendMessage");
+        assertThat(toolCall.inputParameters()).isEqualTo(Map.of("text", "hi"));
+        assertThat(toolCall.connectionId()).isEqualTo(11L);
+        assertThat(toolCall.workspaceId()).isEqualTo(WORKSPACE_ID);
+        assertThat(toolCall.platformType()).isEqualTo(PlatformType.AUTOMATION);
+    }
+
+    @Test
+    void testAComponentRuleRequiringApprovalDeniesTheCallBecauseTheChatCannotPause() {
+        when(workspaceConnectionFacade.getConnections(WORKSPACE_ID, "slack", null, ENVIRONMENT_ID, null))
+            .thenReturn(List.of(connection(11L, "Team Slack")));
+        when(componentRuleEnforcer.enforceBeforeCall(any()))
+            .thenReturn(
+                new Decision.RequireApproval(
+                    List.of(7L), "Approve tool call: slack_sendMessage", "Rule 7", Instant.now(), List.of()));
+
+        ClusterElementToolCallback ruleEnforcingToolCallback = createClusterElementToolCallback(
+            List.of(componentRuleEnforcer));
+
+        String result = ruleEnforcingToolCallback.call("{\"text\":\"hi\"}", toolContext(WORKSPACE_ID));
+
+        assertThat(result)
+            .contains("\"blocked\":true")
+            .contains("Approve tool call: slack_sendMessage")
+            .contains("cannot pause for an approval");
+        verify(clusterElementDefinitionFacade, never()).executeTool(
+            anyString(), anyInt(), anyString(), anyMap(), any(), anyLong(), any());
+    }
+
+    @Test
+    void testAnAllowedCallRunsTheToolAndRecordsTheAfterPhase() {
+        when(workspaceConnectionFacade.getConnections(WORKSPACE_ID, "slack", null, ENVIRONMENT_ID, null))
+            .thenReturn(List.of(connection(11L, "Team Slack")));
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new Decision.Allow());
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), anyMap(), eq(11L), eq(ENVIRONMENT_ID), eq(PlatformType.AUTOMATION)))
+                .thenReturn(Map.of("ok", true));
+
+        ClusterElementToolCallback ruleEnforcingToolCallback = createClusterElementToolCallback(
+            List.of(componentRuleEnforcer));
+
+        String result = ruleEnforcingToolCallback.call("{\"text\":\"hi\"}", toolContext(WORKSPACE_ID));
+
+        assertThat(result).isEqualTo("{\"ok\":true}");
+        verify(componentRuleEnforcer).recordAfterCall(any(), eq(Map.of("ok", true)));
     }
 
     @Test
@@ -184,7 +263,8 @@ class ClusterElementToolCallbackTest {
 
         ClusterElementToolCallback withoutConnection = new ClusterElementToolCallback(
             "slack_sendMessage", "Send a Slack message", "slack", 1, "sendMessage", clusterElementDefinitionService,
-            clusterElementDefinitionFacade, noConnectionDefinitionService, mock(AgentConnectionLister.class));
+            clusterElementDefinitionFacade, noConnectionDefinitionService, mock(AgentConnectionLister.class),
+            List.of());
 
         assertThat(withoutConnection.getToolDefinition()
             .inputSchema()).doesNotContain("\"connectionId\"");
@@ -243,6 +323,15 @@ class ClusterElementToolCallbackTest {
         verify(clusterElementDefinitionService, times(1)).getClusterElementDefinition("slack", 1, "sendMessage");
         verify(clusterElementDefinitionFacade, never()).executeTool(
             anyString(), anyInt(), anyString(), anyMap(), anyLong(), anyLong(), any());
+    }
+
+    private ClusterElementToolCallback createClusterElementToolCallback(
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+
+        return new ClusterElementToolCallback(
+            "slack_sendMessage", "Send a Slack message", "slack", 1, "sendMessage", clusterElementDefinitionService,
+            clusterElementDefinitionFacade, connectionDefinitionService, workspaceAgentConnectionLister,
+            componentRuleEnforcers);
     }
 
     private static ToolContext toolContext(long workspaceId) {

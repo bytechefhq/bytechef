@@ -366,7 +366,7 @@ class AiAgentChatActionTest {
 
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager()));
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(true),
@@ -396,7 +396,7 @@ class AiAgentChatActionTest {
 
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager()));
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false, false, true),
@@ -424,7 +424,7 @@ class AiAgentChatActionTest {
 
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager()));
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of()));
         ActionContext actionContext = createRecordingActionContext(new AtomicReference<>());
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
@@ -452,7 +452,7 @@ class AiAgentChatActionTest {
 
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager()));
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
@@ -734,7 +734,7 @@ class AiAgentChatActionTest {
             eq("testComponent"), eq(1), eq("testGuardrail"))).thenReturn(guardrailsFunction);
 
         AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager());
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of());
 
         AtomicReference<ActionContext.Suspend> firstTurnSuspend = new AtomicReference<>();
 
@@ -1230,7 +1230,7 @@ class AiAgentChatActionTest {
         return AiAgentChatAction.of(
             mock(AiAgentToolFacade.class),
             createClusterElementDefinitionService(createChatModel(prompts, responseFunction), chatMemoryResult),
-            createToolCallingManager());
+            createToolCallingManager(), List.of());
     }
 
     private static ActionContextAware createRecordingActionContext(
@@ -1281,7 +1281,7 @@ class AiAgentChatActionTest {
         }
 
         return AiAgentChatAction.of(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager());
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of());
     }
 
     private static MultipleConnectionsPerformFunction getPerformFunction(

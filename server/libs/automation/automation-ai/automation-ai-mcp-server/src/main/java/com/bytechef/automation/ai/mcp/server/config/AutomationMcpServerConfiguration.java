@@ -31,6 +31,7 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
@@ -131,7 +132,7 @@ public class AutomationMcpServerConfiguration {
         @Value("${bytechef.public-url}") @Nullable String publicUrl,
         TaskExecutionService taskExecutionService, ExternalInvocationRecorder externalInvocationRecorder,
         WorkflowService workflowService, WorkspaceMcpServerService workspaceMcpServerService,
-        @Qualifier("workerExecutor") Executor workerExecutor) {
+        @Qualifier("workerExecutor") Executor workerExecutor, List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         return new AutomationMcpToolFacade(
             approvalTokensObjectProvider, clusterElementDefinitionFacade, clusterElementDefinitionService,
@@ -140,7 +141,7 @@ public class AutomationMcpServerConfiguration {
             mcpProjectWorkflowService, mcpServerService, mcpToolService, principalJobFacade,
             projectDeploymentWorkflowService, publicUrl, taskExecutionService,
             durableTaskFileStorage, externalInvocationRecorder, workflowService, workspaceMcpServerService,
-            workerExecutor);
+            workerExecutor, componentRuleEnforcers);
     }
 
     @Bean

@@ -34,6 +34,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.commons.util.ConvertUtils;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.evaluator.Evaluator;
@@ -49,7 +50,11 @@ import com.bytechef.platform.component.definition.SuspendUtils;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -119,6 +124,9 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
     private static final Logger log = LoggerFactory.getLogger(AutomationMcpToolFacade.class);
 
     private static final String APPROVAL_REQUIRED_STATUS = "approval_required";
+    private static final String NON_SUSPENDABLE_APPROVAL_REASON =
+        "an MCP server tool call cannot pause for an approval. Ask an administrator to change the rule, or run the " +
+            "tool from a workflow agent instead.";
     private static final long RESUME_POLL_INTERVAL_MILLIS = 500;
 
     static final Duration REMOTE_TOOLS_EXPIRE_AFTER_ACCESS = Duration.ofHours(1);
@@ -128,6 +136,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
 
     private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
+    private final List<ComponentRuleEnforcer> componentRuleEnforcers;
     private final ConnectionService connectionService;
     private final ObjectProvider<ApprovalTokens> approvalTokensObjectProvider;
     private final JobCompletionAwaiter jobCompletionAwaiter;
@@ -162,13 +171,15 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         @Nullable String publicUrl, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
         ExternalInvocationRecorder externalInvocationRecorder, WorkflowService workflowService,
-        WorkspaceMcpServerService workspaceMcpServerService, Executor remoteToolsExecutor) {
+        WorkspaceMcpServerService workspaceMcpServerService, Executor remoteToolsExecutor,
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         super(evaluator);
 
         this.approvalTokensObjectProvider = approvalTokensObjectProvider;
         this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
+        this.componentRuleEnforcers = List.copyOf(componentRuleEnforcers);
         this.connectionService = connectionService;
         this.jobCompletionAwaiter = jobCompletionAwaiter;
         this.jobResumeFacade = jobResumeFacade;
@@ -445,6 +456,22 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
 
             Map<String, Object> remoteArguments = arguments == null ? Map.of() : arguments;
 
+            ToolCall toolCall = new ToolCall(
+                componentName, clusterElementName, toolName, remoteArguments, connectionId, null, null, null, null,
+                PlatformType.AUTOMATION, null, workspaceId);
+
+            Decision decision = ComponentRuleEnforcerUtils.enforceBeforeCall(componentRuleEnforcers, toolCall);
+
+            Optional<Map<String, Object>> denialOptional = ComponentRuleEnforcerUtils.fetchNonSuspendableDenial(
+                decision, NON_SUSPENDABLE_APPROVAL_REASON);
+
+            if (denialOptional.isPresent()) {
+                return McpSchema.CallToolResult.builder()
+                    .textContent(List.of(JsonUtils.write(denialOptional.get())))
+                    .isError(true)
+                    .build();
+            }
+
             ExternalInvocationEvent.Builder eventBuilder = ExternalInvocationEvent
                 .builder(
                     PlatformType.AUTOMATION, ExternalInvocationSource.MCP_SERVER, ExternalInvocationKind.COMPONENT,
@@ -475,6 +502,8 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
 
                     return ExternalInvocationStatus.ERROR;
                 });
+
+            ComponentRuleEnforcerUtils.recordAfterCall(componentRuleEnforcers, toolCall, callToolResult);
 
             return callToolResult;
         } catch (RuntimeException exception) {
@@ -565,7 +594,24 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
                 resolvedParameters.put(entry.getKey(), resolveParameterValue(entry.getValue(), request));
             }
 
-            return externalInvocationRecorder.record(
+            Map<String, Object> inputParameters = ToolParameterDefaultsUtils.mergeParameters(
+                ToolParameterDefaultsUtils.removeClearedDefaults(propertyDefaults, parameters),
+                MapUtils.concat(request, resolvedParameters));
+
+            ToolCall toolCall = new ToolCall(
+                componentName, clusterElementName, toolName, inputParameters, connectionId, null, null, null, null,
+                PlatformType.AUTOMATION, null, workspaceId);
+
+            Decision decision = ComponentRuleEnforcerUtils.enforceBeforeCall(componentRuleEnforcers, toolCall);
+
+            Optional<Map<String, Object>> denialOptional = ComponentRuleEnforcerUtils.fetchNonSuspendableDenial(
+                decision, NON_SUSPENDABLE_APPROVAL_REASON);
+
+            if (denialOptional.isPresent()) {
+                return denialOptional.get();
+            }
+
+            Object result = externalInvocationRecorder.record(
                 ExternalInvocationEvent
                     .builder(PlatformType.AUTOMATION, ExternalInvocationSource.MCP_SERVER,
                         ExternalInvocationKind.COMPONENT,
@@ -578,11 +624,12 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
                     .mcpServerId(mcpServerId)
                     .workspaceId(workspaceId),
                 () -> clusterElementDefinitionFacade.executeTool(
-                    componentName, componentVersion, clusterElementName,
-                    ToolParameterDefaultsUtils.mergeParameters(
-                        ToolParameterDefaultsUtils.removeClearedDefaults(propertyDefaults, parameters),
-                        MapUtils.concat(request, resolvedParameters)),
-                    connectionId, mcpServer.getEnvironmentId(), PlatformType.AUTOMATION));
+                    componentName, componentVersion, clusterElementName, inputParameters, connectionId,
+                    mcpServer.getEnvironmentId(), PlatformType.AUTOMATION));
+
+            ComponentRuleEnforcerUtils.recordAfterCall(componentRuleEnforcers, toolCall, result);
+
+            return result;
         };
     }
 

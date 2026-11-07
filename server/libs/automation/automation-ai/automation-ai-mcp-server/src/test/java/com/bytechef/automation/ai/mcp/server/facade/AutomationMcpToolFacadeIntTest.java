@@ -69,6 +69,9 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
@@ -199,17 +202,7 @@ class AutomationMcpToolFacadeIntTest {
 
         reset(mcpProjectServiceTarget, mcpServerServiceTarget, mcpToolServiceTarget);
 
-        ExternalInvocationRecorder externalInvocationRecorder = new ExternalInvocationRecorderImpl(
-            publishedEvents::add, mock(ObjectProvider.class));
-
-        facade = new AutomationMcpToolFacade(
-            (ObjectProvider<ApprovalTokens>) mock(ObjectProvider.class), clusterElementDefinitionFacade,
-            clusterElementDefinitionService, connectionService, mock(Evaluator.class), jobCompletionAwaiter,
-            jobResumeFacade,
-            jobService, mcpComponentService, mcpProjectService, mcpProjectWorkflowService, mcpServerService,
-            mcpToolService, principalJobFacade, projectDeploymentWorkflowService, "https://example.com",
-            taskExecutionService, taskFileStorage, externalInvocationRecorder, workflowService,
-            workspaceMcpServerService, Runnable::run);
+        facade = createFacade(List.of());
     }
 
     @AfterEach
@@ -737,6 +730,131 @@ class AutomationMcpToolFacadeIntTest {
     }
 
     @Test
+    void testABlockingComponentRuleDeniesAComponentToolCallWithoutRunningIt() {
+        ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+        when(componentRuleEnforcer.enforceBeforeCall(any()))
+            .thenReturn(new Decision.Block("Tool 'sendMessage' of component 'slack' was blocked.", List.of()));
+
+        facade = createFacade(List.of(componentRuleEnforcer));
+
+        FunctionToolCallback<Map<String, Object>, Object> functionToolCallback = givenListedTool(Optional.of(4L));
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+
+        String result = functionToolCallback.call("{\"text\": \"hi\"}");
+
+        assertThat(result)
+            .contains("\"blocked\":true")
+            .contains("was blocked");
+        verify(clusterElementDefinitionFacade, never())
+            .executeTool(anyString(), anyInt(), anyString(), any(), any(), anyLong(), any());
+
+        ArgumentCaptor<ToolCall> toolCallArgumentCaptor = ArgumentCaptor.forClass(ToolCall.class);
+
+        verify(componentRuleEnforcer).enforceBeforeCall(toolCallArgumentCaptor.capture());
+
+        ToolCall toolCall = toolCallArgumentCaptor.getValue();
+
+        assertThat(toolCall.componentName()).isEqualTo("slack");
+        assertThat(toolCall.toolName()).isEqualTo("sendMessage");
+        Map<String, ?> inputParameters = toolCall.inputParameters();
+
+        assertThat(inputParameters.get("text")).isEqualTo("hi");
+        assertThat(toolCall.workspaceId()).isEqualTo(4L);
+        assertThat(toolCall.platformType()).isEqualTo(PlatformType.AUTOMATION);
+    }
+
+    @Test
+    void testAComponentRuleRequiringApprovalDeniesAComponentToolCallBecauseTheMcpServerCannotPause() {
+        ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+        when(componentRuleEnforcer.enforceBeforeCall(any()))
+            .thenReturn(
+                new Decision.RequireApproval(
+                    List.of(7L), "Approve tool call: SLACK_SEND_MESSAGE", "Rule 7", Instant.now(), List.of()));
+
+        facade = createFacade(List.of(componentRuleEnforcer));
+
+        FunctionToolCallback<Map<String, Object>, Object> functionToolCallback = givenListedTool();
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+
+        String result = functionToolCallback.call("{}");
+
+        assertThat(result)
+            .contains("\"blocked\":true")
+            .contains("Approve tool call: SLACK_SEND_MESSAGE")
+            .contains("cannot pause for an approval");
+        verify(clusterElementDefinitionFacade, never())
+            .executeTool(anyString(), anyInt(), anyString(), any(), any(), anyLong(), any());
+    }
+
+    @Test
+    void testAnAllowedComponentToolCallRunsAndRecordsTheAfterPhase() {
+        ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new Decision.Allow());
+
+        facade = createFacade(List.of(componentRuleEnforcer));
+
+        FunctionToolCallback<Map<String, Object>, Object> functionToolCallback = givenListedTool();
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), any(), isNull(), anyLong(), eq(PlatformType.AUTOMATION)))
+                .thenReturn(Map.of("ok", true));
+
+        functionToolCallback.call("{}");
+
+        verify(componentRuleEnforcer).recordAfterCall(any(), eq(Map.of("ok", true)));
+    }
+
+    @Test
+    void testABlockingComponentRuleDeniesARemoteToolCallWithoutCallingTheRemoteServer() {
+        ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+        when(componentRuleEnforcer.enforceBeforeCall(any()))
+            .thenReturn(new Decision.Block("Tool 'mcpTools' of component 'mcpClient' was blocked.", List.of()));
+
+        facade = createFacade(List.of(componentRuleEnforcer));
+
+        stubMcpServer = StubMcpServer.start();
+
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), stubMcpServer.getPort());
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+
+        McpSchema.CallToolResult callToolResult = callRemoteTool(
+            mcpTool, StubMcpServer.SEARCH_PAGES, Map.of("query", "roadmap"));
+
+        assertThat(callToolResult.isError()).isTrue();
+        assertThat(getText(callToolResult))
+            .contains("\"blocked\":true")
+            .contains("was blocked");
+        assertThat(stubMcpServer.getCallToolRequests()).isEmpty();
+
+        ArgumentCaptor<ToolCall> toolCallArgumentCaptor = ArgumentCaptor.forClass(ToolCall.class);
+
+        verify(componentRuleEnforcer).enforceBeforeCall(toolCallArgumentCaptor.capture());
+
+        ToolCall toolCall = toolCallArgumentCaptor.getValue();
+
+        assertThat(toolCall.componentName()).isEqualTo("mcpClient");
+        assertThat(toolCall.toolName()).isEqualTo("mcpTools");
+        assertThat(toolCall.toolCallName()).isEqualTo(StubMcpServer.SEARCH_PAGES);
+        assertThat(toolCall.inputParameters()).isEqualTo(Map.of("query", "roadmap"));
+    }
+
+    @Test
     void testCallOfToolDisabledAfterListingIsRejected() {
         FunctionToolCallback<Map<String, Object>, Object> functionToolCallback = givenListedTool();
 
@@ -1095,7 +1213,7 @@ class AutomationMcpToolFacadeIntTest {
             mcpProjectService, mcpProjectWorkflowService, mcpServerService, mcpToolService, principalJobFacade,
             projectDeploymentWorkflowService, "https://example.com", taskExecutionService, taskFileStorage,
             externalInvocationRecorder, workflowService, workspaceMcpServerService,
-            Runnable::run);
+            Runnable::run, List.of());
 
         ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
 
@@ -1535,6 +1653,20 @@ class AutomationMcpToolFacadeIntTest {
 
             return toolCallbacks.getFirst();
         }
+    }
+
+    private AutomationMcpToolFacade createFacade(List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        ExternalInvocationRecorder externalInvocationRecorder = new ExternalInvocationRecorderImpl(
+            publishedEvents::add, mock(ObjectProvider.class));
+
+        return new AutomationMcpToolFacade(
+            (ObjectProvider<ApprovalTokens>) mock(ObjectProvider.class), clusterElementDefinitionFacade,
+            clusterElementDefinitionService, connectionService, mock(Evaluator.class), jobCompletionAwaiter,
+            jobResumeFacade,
+            jobService, mcpComponentService, mcpProjectService, mcpProjectWorkflowService, mcpServerService,
+            mcpToolService, principalJobFacade, projectDeploymentWorkflowService, "https://example.com",
+            taskExecutionService, taskFileStorage, externalInvocationRecorder, workflowService,
+            workspaceMcpServerService, Runnable::run, componentRuleEnforcers);
     }
 
     private ExternalInvocationEvent captureRecordedExternalInvocationEvent() {

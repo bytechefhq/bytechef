@@ -622,7 +622,7 @@ class AutomationMcpServerConfigurationIntTest {
             mcpToolService, mock(PrincipalJobFacade.class), mock(ProjectDeploymentWorkflowService.class),
             "https://example.com", mock(TaskExecutionService.class), mock(TaskFileStorage.class),
             new ExternalInvocationRecorderImpl(event -> {}, mock(ObjectProvider.class)), mock(WorkflowService.class),
-            workspaceMcpServerService, Runnable::run);
+            workspaceMcpServerService, Runnable::run, List.of());
     }
 
     private static String getToolName(McpServerFeatures.AsyncToolSpecification toolSpecification) {
