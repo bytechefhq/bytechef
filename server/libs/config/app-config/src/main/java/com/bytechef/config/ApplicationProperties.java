@@ -6902,8 +6902,8 @@ public class ApplicationProperties {
     public static class WebhookDelivery {
 
         /**
-         * Hosts that notification webhook, Slack and trigger subscription URLs may use even when they resolve to a
-         * private or loopback address, matched exactly and ignoring case
+         * Hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use
+         * even when they resolve to a private or loopback address, matched exactly and ignoring case
          */
         private List<String> allowedHosts = List.of();
 
