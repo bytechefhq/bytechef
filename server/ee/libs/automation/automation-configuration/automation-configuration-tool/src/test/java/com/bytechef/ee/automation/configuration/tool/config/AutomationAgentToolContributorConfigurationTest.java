@@ -36,13 +36,17 @@ import org.springframework.beans.factory.ObjectProvider;
 final class AutomationAgentToolContributorConfigurationTest {
 
     @Test
-    void testContributesTwoDefinitionsWithExpectedNamesAndAgentTypeKeys() {
+    void testContributesTheBuildAndReadOnlyDefinitionsWithExpectedNamesAndAgentTypeKeys() {
         List<AgentToolDefinition> definitions = definitionsWithAllProvidersPresent();
 
-        assertThat(definitions).hasSize(2);
-
         assertThat(definitions).extracting(AgentToolDefinition::name)
-            .containsExactly("buildCustomComponent", "buildCodeWorkflow");
+            .containsExactly("buildCustomComponent", "buildCodeWorkflow", "explainCustomComponent",
+                "explainCodeWorkflow");
+
+        assertThat(definitionNamed(definitions, "explainCustomComponent").agentType())
+            .isEqualTo(CustomComponentAgentType.EXPLAIN_CUSTOM_COMPONENT);
+        assertThat(definitionNamed(definitions, "explainCodeWorkflow").agentType())
+            .isEqualTo(CodeWorkflowAgentType.EXPLAIN_CODE_WORKFLOW);
 
         assertThat(definitionNamed(definitions, "buildCustomComponent").agentType())
             .isEqualTo(CustomComponentAgentType.BUILD_CUSTOM_COMPONENT);
@@ -65,13 +69,51 @@ final class AutomationAgentToolContributorConfigurationTest {
     }
 
     @Test
-    void testChatClientFactoryIsPresentForBothVariantsWhenBeansPresent() {
+    void testChatClientFactoryIsPresentForBothVariantsOfTheBuildDefinitionsWhenBeansPresent() {
         List<AgentToolDefinition> definitions = definitionsWithAllProvidersPresent();
 
-        for (AgentToolDefinition definition : definitions) {
+        for (String name : List.of("buildCustomComponent", "buildCodeWorkflow")) {
+            AgentToolDefinition definition = definitionNamed(definitions, name);
+
             assertThat(definition.chatClientFactory(AgentToolVariant.ASK)).isNotNull();
             assertThat(definition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
         }
+    }
+
+    @Test
+    void testReadOnlyDefinitionsRouteOnlyToTheAskSubAgents() {
+        AgentToolChatClientFactory customComponentAskFactory = mock(AgentToolChatClientFactory.class);
+        AgentToolChatClientFactory codeWorkflowAskFactory = mock(AgentToolChatClientFactory.class);
+
+        AgentToolContributor contributor = automationAgentToolContributor(
+            present(customComponentAskFactory), present(mock(AgentToolChatClientFactory.class)),
+            present(codeWorkflowAskFactory), present(mock(AgentToolChatClientFactory.class)),
+            present(mock(SubAgentChatModelResolver.class)));
+
+        List<AgentToolDefinition> definitions = contributor.getAgentToolDefinitions();
+
+        AgentToolDefinition explainCustomComponent = definitionNamed(definitions, "explainCustomComponent");
+
+        assertThat(explainCustomComponent.chatClientFactory(AgentToolVariant.ASK))
+            .isSameAs(customComponentAskFactory);
+        assertThat(explainCustomComponent.chatClientFactory(AgentToolVariant.BUILD)).isNull();
+
+        AgentToolDefinition explainCodeWorkflow = definitionNamed(definitions, "explainCodeWorkflow");
+
+        assertThat(explainCodeWorkflow.chatClientFactory(AgentToolVariant.ASK)).isSameAs(codeWorkflowAskFactory);
+        assertThat(explainCodeWorkflow.chatClientFactory(AgentToolVariant.BUILD)).isNull();
+    }
+
+    @Test
+    void testReadOnlyDefinitionsCreateReadOnlyNamedToolCallbacks() {
+        List<AgentToolDefinition> definitions = definitionsWithAllProvidersPresent();
+
+        assertThat(definitionNamed(definitions, "explainCustomComponent").create(chatModel -> mock(ChatClient.class))
+            .getToolDefinition()
+            .name()).isEqualTo("explainCustomComponent");
+        assertThat(definitionNamed(definitions, "explainCodeWorkflow").create(chatModel -> mock(ChatClient.class))
+            .getToolDefinition()
+            .name()).isEqualTo("explainCodeWorkflow");
     }
 
     @Test
@@ -163,7 +205,8 @@ final class AutomationAgentToolContributorConfigurationTest {
             new CodeWorkflowAgentToolContributorConfiguration().codeWorkflowAgentToolContributor(
                 codeWorkflowAskFactoryProvider, codeWorkflowBuildFactoryProvider, chatModelResolverProvider);
 
-        List<String> order = List.of("buildCustomComponent", "buildCodeWorkflow");
+        List<String> order = List.of(
+            "buildCustomComponent", "buildCodeWorkflow", "explainCustomComponent", "explainCodeWorkflow");
 
         return () -> Stream.of(contributor1, contributor2)
             .flatMap(contributor -> contributor.getAgentToolDefinitions()

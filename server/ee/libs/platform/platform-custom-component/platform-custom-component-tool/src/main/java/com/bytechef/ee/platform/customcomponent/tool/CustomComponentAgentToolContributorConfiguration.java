@@ -40,12 +40,24 @@ public class CustomComponentAgentToolContributorConfiguration {
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
                 "buildCustomComponent", CustomComponentAgentType.BUILD_CUSTOM_COMPONENT,
-                Set.of(AgentToolScope.MANAGEMENT_MCP),
+                Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP),
                 variant -> factoryForVariant(
                     variant, customComponentAskFactoryProvider, customComponentBuildFactoryProvider),
-                chatClientFactory -> new CustomComponentAgentToolCallback(chatClientFactory, chatModelResolver)));
+                chatClientFactory -> new CustomComponentAgentToolCallback(chatClientFactory, chatModelResolver)),
+            new SimpleAgentToolDefinition(
+                "explainCustomComponent", CustomComponentAgentType.EXPLAIN_CUSTOM_COMPONENT,
+                Set.of(AgentToolScope.AI_HUB_ASK),
+                variant -> askFactory(variant, customComponentAskFactoryProvider),
+                chatClientFactory -> CustomComponentAgentToolCallback.readOnly(chatClientFactory, chatModelResolver)));
 
         return () -> definitions;
+    }
+
+    @Nullable
+    private static AgentToolChatClientFactory askFactory(
+        AgentToolVariant variant, ObjectProvider<AgentToolChatClientFactory> askProvider) {
+
+        return variant == AgentToolVariant.ASK ? askProvider.getIfAvailable() : null;
     }
 
     @Nullable

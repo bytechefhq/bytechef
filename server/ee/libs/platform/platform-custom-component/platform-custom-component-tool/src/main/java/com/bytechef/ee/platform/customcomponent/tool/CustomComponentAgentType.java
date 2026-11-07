@@ -26,7 +26,8 @@ public enum CustomComponentAgentType implements AgentType {
 
     CUSTOM_COMPONENT_ASK(CustomComponentCopilotSource.CUSTOM_COMPONENT, Mode.ASK),
     CUSTOM_COMPONENT_BUILD(CustomComponentCopilotSource.CUSTOM_COMPONENT, Mode.BUILD),
-    BUILD_CUSTOM_COMPONENT("buildCustomComponent");
+    BUILD_CUSTOM_COMPONENT("buildCustomComponent"),
+    EXPLAIN_CUSTOM_COMPONENT("explainCustomComponent");
 
     private final String key;
 
