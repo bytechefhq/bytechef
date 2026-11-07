@@ -403,6 +403,22 @@ delete, rename), not edits inside a workflow. Create, update, duplicate, delete,
 rules (PV-1...). Before changing any of these paths, read `.agents/project-versioning.md`: it lists each rule, the
 decisions behind it and the test that enforces it.
 
+### Component Rules (EE)
+
+`server/ee/libs/platform/platform-component-rule/` governs **AI agent tool calls**, not workflow action
+executions. A rule is keyed on `(componentName, toolName, workspaceId)` of a TOOLS cluster element and enforced by
+`RuleEnforcingToolCallback`, which `ClusterElementToolCallbacks.build()` wraps around every tool callback an agent
+can call. That wrapper must never become a `DelegatingToolCallback`, or the gate's resume unwrap strips the rule
+check. AI Hub chats (`ClusterElementToolCallback`) and the workspace MCP server (`AutomationMcpToolFacade`) run
+tools directly and enforce through `ComponentRuleEnforcerUtils` instead; neither can pause, so `REQUIRE_APPROVAL`
+denies there. A rule-raised approval resolved with no identified reviewer (chat card, form, inbox, link,
+Mattermost) counts as rejected; approvals still go to the agent node's channels, not to admins. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an unevaluable
+condition; `strict` inverts that per rule. A failed rule or workspace lookup denies the call. Rules and
+settings are never cached, so a change applies to the next tool call on every node. A null `workspace_id` means
+every workspace in the tenant. The page is Settings → Current Workspace → Agent Rules. See
+`.agents/component-rules.md`, including how worker-app reads the rules from configuration-app on a distributed
+deployment.
+
 ### Spring Boot Project Conventions
 
 - **Integration Test Naming**: All integration test classes must end with "IntTest" suffix (e.g., `WorkflowFacadeIntTest.java`)
