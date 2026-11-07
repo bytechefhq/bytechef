@@ -25,6 +25,7 @@ import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -38,6 +39,8 @@ public class WorkflowExecutionAgentToolContributorConfiguration {
 
     @Bean
     public AgentToolContributor workflowExecutionAgentToolContributor(
+        @Qualifier("workflowExecutionAskSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> workflowExecutionAskFactoryProvider,
         @Qualifier("workflowExecutionBuildSubAgentChatClientFactory") //
         ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider,
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
@@ -48,10 +51,21 @@ public class WorkflowExecutionAgentToolContributorConfiguration {
             new SimpleAgentToolDefinition(
                 "debugWorkflowExecution", WorkflowExecutionAgentType.DEBUG_WORKFLOW_EXECUTION,
                 Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP),
-                variant -> variant == AgentToolVariant.BUILD
-                    ? workflowExecutionBuildFactoryProvider.getIfAvailable() : null,
+                variant -> factoryForVariant(
+                    variant, workflowExecutionAskFactoryProvider, workflowExecutionBuildFactoryProvider),
                 chatClientFactory -> new WorkflowExecutionAgentToolCallback(chatClientFactory, chatModelResolver)));
 
         return () -> definitions;
+    }
+
+    @Nullable
+    private static AgentToolChatClientFactory factoryForVariant(
+        AgentToolVariant variant, ObjectProvider<AgentToolChatClientFactory> askProvider,
+        ObjectProvider<AgentToolChatClientFactory> buildProvider) {
+
+        return switch (variant) {
+            case ASK -> askProvider.getIfAvailable();
+            case BUILD -> buildProvider.getIfAvailable();
+        };
     }
 }
