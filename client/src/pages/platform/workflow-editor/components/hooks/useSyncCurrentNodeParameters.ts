@@ -5,6 +5,7 @@ import isEqual from 'react-fast-compare';
 
 import useWorkflowDataStore from '../../stores/useWorkflowDataStore';
 import useWorkflowNodeDetailsPanelStore from '../../stores/useWorkflowNodeDetailsPanelStore';
+import {getClusterRootTask} from '../../utils/getClusterRootTask';
 import {getTask} from '../../utils/getTask';
 
 const useSyncCurrentNodeParameters = (mainClusterRootName?: string) => {
@@ -23,7 +24,7 @@ const useSyncCurrentNodeParameters = (mainClusterRootName?: string) => {
         const findDefinitionNode = () => {
             if (clusterElement) {
                 const clusterRootTask = mainClusterRootName
-                    ? getTask({tasks, workflowNodeName: mainClusterRootName})
+                    ? getClusterRootTask({tasks, triggers, workflowNodeName: mainClusterRootName})
                     : undefined;
 
                 return (
