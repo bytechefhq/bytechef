@@ -35,6 +35,7 @@ export interface CodeWorkflowSourceEditorProps {
     isLoading: boolean;
     isSaving: boolean;
     language: string;
+    onCopilotClick?: () => void;
     onSave: (content: string) => Promise<unknown>;
     onTestConfigurationClick?: () => void;
     source?: string;
@@ -107,6 +108,7 @@ const CodeWorkflowSourceEditor = ({
     isLoading,
     isSaving,
     language,
+    onCopilotClick,
     onSave,
     onTestConfigurationClick,
     source,
@@ -117,6 +119,7 @@ const CodeWorkflowSourceEditor = ({
     const [model, setModel] = useState<editor.ITextModel>();
 
     const latestSourceRef = useRef(source ?? '');
+    const onCopilotClickRef = useRef(onCopilotClick);
     const submittedSourceRef = useRef<string | undefined>(undefined);
 
     const {reset, setCodeWorkflowHeaderState} = useCodeWorkflowHeaderStore(
@@ -166,10 +169,18 @@ const CodeWorkflowSourceEditor = ({
             });
     };
 
+    const handleCopilotClick = () => onCopilotClickRef.current?.();
+
+    const hasCopilotClick = onCopilotClick !== undefined;
+
     const handleSourceChange = (value: string | undefined) => {
         setIsSourceDirty(true);
         latestSourceRef.current = value ?? '';
     };
+
+    useEffect(() => {
+        onCopilotClickRef.current = onCopilotClick;
+    }, [onCopilotClick]);
 
     useEffect(() => {
         const submittedSource = submittedSourceRef.current;
@@ -193,6 +204,7 @@ const CodeWorkflowSourceEditor = ({
         setCodeWorkflowHeaderState({
             dirty: isSourceDirty,
             language,
+            onCopilotClick: hasCopilotClick ? handleCopilotClick : undefined,
             onSaveClick: handleSave,
             onTestConfigurationClick,
             saving: isSaving,
@@ -201,7 +213,15 @@ const CodeWorkflowSourceEditor = ({
 
         return () => reset();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [headerless, isSourceDirty, isSaving, language, onTestConfigurationClick, testConfigurationDisabled]);
+    }, [
+        hasCopilotClick,
+        headerless,
+        isSourceDirty,
+        isSaving,
+        language,
+        onTestConfigurationClick,
+        testConfigurationDisabled,
+    ]);
 
     return (
         <LayoutContainer

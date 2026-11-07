@@ -1,12 +1,16 @@
 import CodeWorkflowSourceEditor from '@/pages/platform/code-workflow/CodeWorkflowSourceEditor';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useCodeWorkflowSourceQuery, useUpdateCodeWorkflowSourceMutation} from '@/shared/middleware/graphql';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {useQueryClient} from '@tanstack/react-query';
+import {useEffect} from 'react';
 
 interface ProjectCodeWorkflowDetailProps {
     headerless?: boolean;
     invalidateWorkflowQueries?: () => void;
     language: string;
+    onCopilotClick?: () => void;
     onTestConfigurationClick?: () => void;
     projectId: string;
     testConfigurationDisabled?: boolean;
@@ -17,6 +21,7 @@ const ProjectCodeWorkflowDetail = ({
     headerless,
     invalidateWorkflowQueries,
     language,
+    onCopilotClick,
     onTestConfigurationClick,
     projectId,
     testConfigurationDisabled,
@@ -39,6 +44,12 @@ const ProjectCodeWorkflowDetail = ({
         },
     });
 
+    useEffect(() => {
+        return useCopilotPostTurnRegistry.getState().register(Source.CODE_WORKFLOW, () => {
+            queryClient.invalidateQueries({queryKey: ['codeWorkflowSource', {projectId}]});
+        });
+    }, [projectId, queryClient]);
+
     return (
         <CodeWorkflowSourceEditor
             error={sourceError}
@@ -46,6 +57,7 @@ const ProjectCodeWorkflowDetail = ({
             isLoading={sourceLoading}
             isSaving={updateCodeWorkflowSourceMutation.isPending}
             language={language}
+            onCopilotClick={onCopilotClick}
             onSave={(content) => updateCodeWorkflowSourceMutation.mutateAsync({content, projectId})}
             onTestConfigurationClick={onTestConfigurationClick}
             source={sourceData?.codeWorkflowSource ?? undefined}

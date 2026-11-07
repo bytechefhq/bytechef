@@ -4,6 +4,7 @@ import {devtools} from 'zustand/middleware';
 export interface CodeWorkflowHeaderStateI {
     dirty: boolean;
     language?: string;
+    onCopilotClick?: () => void;
     onSaveClick?: () => void;
     onTestConfigurationClick?: () => void;
     reset: () => void;
@@ -17,12 +18,14 @@ const useCodeWorkflowHeaderStore = create<CodeWorkflowHeaderStateI>()(
         (set) => ({
             dirty: false,
             language: undefined,
+            onCopilotClick: undefined,
             onSaveClick: undefined,
             onTestConfigurationClick: undefined,
             reset: () =>
                 set(() => ({
                     dirty: false,
                     language: undefined,
+                    onCopilotClick: undefined,
                     onSaveClick: undefined,
                     onTestConfigurationClick: undefined,
                     saving: false,

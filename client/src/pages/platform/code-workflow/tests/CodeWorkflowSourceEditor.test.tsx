@@ -442,4 +442,40 @@ describe('CodeWorkflowSourceEditor', () => {
             expect(useCodeWorkflowHeaderStore.getState().onTestConfigurationClick).toBe(onTestConfigurationClick);
         });
     });
+
+    it('publishes a Copilot handler that calls the latest one passed in', async () => {
+        const firstHandler = vi.fn();
+        const secondHandler = vi.fn();
+
+        const {rerender} = render(
+            <CodeWorkflowSourceEditor
+                headerless
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onCopilotClick={firstHandler}
+                onSave={vi.fn()}
+                source="saved"
+            />
+        );
+
+        rerender(
+            <CodeWorkflowSourceEditor
+                headerless
+                isLoading={false}
+                isSaving={false}
+                language={CodeWorkflowLanguage.Javascript}
+                onCopilotClick={secondHandler}
+                onSave={vi.fn()}
+                source="saved"
+            />
+        );
+
+        act(() => {
+            useCodeWorkflowHeaderStore.getState().onCopilotClick?.();
+        });
+
+        expect(firstHandler).not.toHaveBeenCalled();
+        expect(secondHandler).toHaveBeenCalledTimes(1);
+    });
 });
