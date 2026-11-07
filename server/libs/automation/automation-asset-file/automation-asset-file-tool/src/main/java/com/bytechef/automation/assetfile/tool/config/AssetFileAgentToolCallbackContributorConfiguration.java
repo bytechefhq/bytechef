@@ -20,6 +20,7 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,6 +30,10 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class AssetFileAgentToolCallbackContributorConfiguration {
+
+    private static final Set<String> PINNED_TOOL_NAMES = Set.of(
+        "cloneAssetFile", "createAssetFile", "createAssetFileFromUrl", "createBinaryAssetFile", "getAssetFileContent",
+        "listAssetFiles", "updateAssetFileContent");
 
     @Bean
     public AgentToolCallbackContributor assetFileAgentToolCallbackContributor(
@@ -42,8 +47,10 @@ public class AssetFileAgentToolCallbackContributorConfiguration {
             }
 
             return switch (scope) {
-                case AI_HUB -> ContributedToolCallback.of(assetFileToolCallbacksFactory.writeToolCallbacks());
-                case AI_HUB_ASK -> ContributedToolCallback.of(assetFileToolCallbacksFactory.readToolCallbacks());
+                case AI_HUB -> ContributedToolCallback.of(assetFileToolCallbacksFactory.writeToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
+                case AI_HUB_ASK -> ContributedToolCallback.of(assetFileToolCallbacksFactory.readToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
                 default -> List.of();
             };
         };

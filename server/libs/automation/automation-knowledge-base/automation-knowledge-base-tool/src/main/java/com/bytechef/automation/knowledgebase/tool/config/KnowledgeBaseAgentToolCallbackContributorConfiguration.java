@@ -20,6 +20,7 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.automation.knowledgebase.tool.knowledgebase.KnowledgeBaseToolCallbacksFactory;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,6 +30,10 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class KnowledgeBaseAgentToolCallbackContributorConfiguration {
+
+    private static final Set<String> PINNED_TOOL_NAMES = Set.of(
+        "addKnowledgeBaseDocument", "cloneKnowledgeBase", "createKnowledgeBase", "listKnowledgeBases",
+        "queryKnowledgeBase");
 
     @Bean
     public AgentToolCallbackContributor knowledgeBaseAgentToolCallbackContributor(
@@ -42,8 +47,10 @@ public class KnowledgeBaseAgentToolCallbackContributorConfiguration {
             }
 
             return switch (scope) {
-                case AI_HUB -> ContributedToolCallback.of(knowledgeBaseToolCallbacksFactory.writeToolCallbacks());
-                case AI_HUB_ASK -> ContributedToolCallback.of(knowledgeBaseToolCallbacksFactory.readToolCallbacks());
+                case AI_HUB -> ContributedToolCallback.of(knowledgeBaseToolCallbacksFactory.writeToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
+                case AI_HUB_ASK -> ContributedToolCallback.of(knowledgeBaseToolCallbacksFactory.readToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
                 default -> List.of();
             };
         };
