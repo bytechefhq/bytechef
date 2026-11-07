@@ -8,93 +8,114 @@
 package com.bytechef.ee.ai.hub.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
+ *
  * @author Ivica Cardic
  */
 class OpenCodeWorkflowTabToolCallbackTest {
 
+    private static final String TOOL_INPUT =
+        "{\"projectId\":\"7\",\"language\":\"JAVASCRIPT\",\"name\":\"My Code Workflow\"}";
+
+    private static final ToolContext TOOL_CONTEXT = new ToolContext(
+        new AiHubToolInvocationContext(7L, 42L, null, null, 0L, "thread-9").toToolContext());
+
+    private final AiHubChatArtifactRecorder artifactRecorder = mock(AiHubChatArtifactRecorder.class);
+    private final JsonMapper jsonMapper = new JsonMapper();
+    private final AiHubWorkspaceResources workspaceResources = mock(AiHubWorkspaceResources.class);
+
     @Test
-    void testCallReturnsOpenedResult() {
-        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(null);
+    void testToolDefinitionName() {
+        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(
+            workspaceResources, null);
 
-        String result = callback.call(
-            "{\"projectId\":\"7\",\"language\":\"JAVASCRIPT\",\"name\":\"My Code Workflow\"}", null);
-
-        assertThat(result).contains("\"opened\":true")
-            .contains("\"projectId\":\"7\"")
-            .contains("\"language\":\"JAVASCRIPT\"")
-            .contains("My Code Workflow");
+        assertThat(callback.getToolDefinition()
+            .name()).isEqualTo("openCodeWorkflowTab");
     }
 
     @Test
-    void testCallRecordsCodeWorkflowReferenceWhenRecorderPresent() {
-        AiHubChatArtifactRecorder artifactRecorder = mock(AiHubChatArtifactRecorder.class);
+    void testCallOpensAndRecordsAVisibleCodeWorkflow() {
+        when(workspaceResources.isCodeWorkflowProjectVisible(7L)).thenReturn(true);
 
-        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(artifactRecorder);
+        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(
+            workspaceResources, artifactRecorder);
 
-        ToolContext toolContext = new ToolContext(
-            new AiHubToolInvocationContext(7L, 42L, null, null, 0L, "thread-9").toToolContext());
+        JsonNode resultJsonNode = jsonMapper.readTree(callback.call(TOOL_INPUT, TOOL_CONTEXT));
 
-        callback.call(
-            "{\"projectId\":\"7\",\"language\":\"JAVASCRIPT\",\"name\":\"My Code Workflow\"}", toolContext);
+        assertThat(resultJsonNode.get("opened")
+            .asBoolean()).isTrue();
+        assertThat(resultJsonNode.get("projectId")
+            .asText()).isEqualTo("7");
+        assertThat(resultJsonNode.get("language")
+            .asText()).isEqualTo("JAVASCRIPT");
+        assertThat(resultJsonNode.get("name")
+            .asText()).isEqualTo("My Code Workflow");
 
         verify(artifactRecorder).recordReference(
             "thread-9", 42L, "CODE_WORKFLOW_REFERENCED", "7", "My Code Workflow");
     }
 
     @Test
-    void testCallDoesNotRecordWhenRecorderAbsent() {
-        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(null);
+    void testCallOpensAVisibleCodeWorkflowWithoutARecorder() {
+        when(workspaceResources.isCodeWorkflowProjectVisible(7L)).thenReturn(true);
 
-        ToolContext toolContext = new ToolContext(
-            new AiHubToolInvocationContext(7L, 42L, null, null, 0L, "thread-9").toToolContext());
+        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(
+            workspaceResources, null);
 
-        String result = callback.call(
-            "{\"projectId\":\"7\",\"language\":\"JAVASCRIPT\",\"name\":\"My Code Workflow\"}", toolContext);
+        JsonNode resultJsonNode = jsonMapper.readTree(callback.call(TOOL_INPUT, TOOL_CONTEXT));
 
-        assertThat(result).contains("\"opened\":true");
+        assertThat(resultJsonNode.get("opened")
+            .asBoolean()).isTrue();
     }
 
     @Test
-    void testCallReturnsToolErrorWhenProjectIdBlank() {
-        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(null);
+    void testCallReturnsErrorAndRecordsNothingForAProjectThatIsNotAVisibleCodeWorkflow() {
+        when(workspaceResources.isCodeWorkflowProjectVisible(7L)).thenReturn(false);
 
-        String result = callback.call(
-            "{\"projectId\":\"\",\"language\":\"JAVASCRIPT\",\"name\":\"My Code Workflow\"}", null);
+        assertErrorWithoutRecord(TOOL_INPUT);
 
-        assertThat(result).contains("projectId is required");
+        verify(workspaceResources).isCodeWorkflowProjectVisible(7L);
     }
 
     @Test
-    void testCallReturnsToolErrorWhenLanguageBlank() {
-        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(null);
+    void testCallReturnsErrorForANonNumericProjectId() {
+        assertErrorWithoutRecord("{\"projectId\":\"project-7\",\"language\":\"JAVASCRIPT\",\"name\":\"Bad\"}");
 
-        String result = callback.call(
-            "{\"projectId\":\"7\",\"language\":\"\",\"name\":\"My Code Workflow\"}", null);
-
-        assertThat(result).contains("language is required");
+        verifyNoInteractions(workspaceResources);
     }
 
     @Test
-    void testCallReturnsToolErrorWhenNameBlank() {
-        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(null);
+    void testCallReturnsErrorWhenRequiredFieldsAreMissing() {
+        assertErrorWithoutRecord("{\"projectId\":\"\",\"language\":\"JAVASCRIPT\",\"name\":\"My Code Workflow\"}");
+        assertErrorWithoutRecord("{\"projectId\":\"7\",\"language\":\"\",\"name\":\"My Code Workflow\"}");
+        assertErrorWithoutRecord("{\"projectId\":\"7\",\"language\":\"JAVASCRIPT\",\"name\":\"\"}");
 
-        String result = callback.call(
-            "{\"projectId\":\"7\",\"language\":\"JAVASCRIPT\",\"name\":\"\"}", null);
-
-        assertThat(result).contains("name is required");
+        verifyNoInteractions(workspaceResources);
     }
 
-    @Test
-    void testToolDefinitionName() {
-        assertThat(new OpenCodeWorkflowTabToolCallback(null).getToolDefinition()
-            .name()).isEqualTo("openCodeWorkflowTab");
+    private void assertErrorWithoutRecord(String toolInput) {
+        OpenCodeWorkflowTabToolCallback callback = new OpenCodeWorkflowTabToolCallback(
+            workspaceResources, artifactRecorder);
+
+        JsonNode resultJsonNode = jsonMapper.readTree(callback.call(toolInput, TOOL_CONTEXT));
+
+        assertThat(resultJsonNode.has("error")).isTrue();
+        assertThat(resultJsonNode.has("opened")).isFalse();
+
+        verify(artifactRecorder, never()).recordReference(anyString(), any(), anyString(), anyString(), anyString());
     }
 }

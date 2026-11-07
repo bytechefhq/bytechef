@@ -44,12 +44,16 @@ public class OpenCodeWorkflowTabToolCallback implements ToolCallback {
             "required": ["projectId", "language", "name"]
         }""";
 
-    private final JsonMapper jsonMapper = new JsonMapper();
     private final @Nullable AiHubChatArtifactRecorder artifactRecorder;
+    private final JsonMapper jsonMapper = new JsonMapper();
+    private final AiHubWorkspaceResources workspaceResources;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public OpenCodeWorkflowTabToolCallback(@Nullable AiHubChatArtifactRecorder artifactRecorder) {
+    public OpenCodeWorkflowTabToolCallback(
+        AiHubWorkspaceResources workspaceResources, @Nullable AiHubChatArtifactRecorder artifactRecorder) {
+
         this.artifactRecorder = artifactRecorder;
+        this.workspaceResources = workspaceResources;
     }
 
     @Override
@@ -86,15 +90,28 @@ public class OpenCodeWorkflowTabToolCallback implements ToolCallback {
                 return toolError("name is required");
             }
 
+            if (!isVisible(input.projectId())) {
+                return toolError(
+                    "Code workflow project " + input.projectId() + " was not found. Check the project id.");
+            }
+
             recordArtifact(toolContext, input);
 
             return jsonMapper.writeValueAsString(
                 new OpenCodeWorkflowTabOutput(true, input.projectId(), input.language(), input.name()));
         } catch (JacksonException exception) {
-            return toolError("Invalid tool input: " + exception.getMessage());
+            return ToolErrors.invalidInput(exception);
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(
                 jsonMapper, OpenCodeWorkflowTabToolCallback.class, "openCodeWorkflowTab", exception);
+        }
+    }
+
+    private boolean isVisible(String projectId) {
+        try {
+            return workspaceResources.isCodeWorkflowProjectVisible(Long.parseLong(projectId));
+        } catch (NumberFormatException exception) {
+            return false;
         }
     }
 

@@ -8,16 +8,19 @@
 package com.bytechef.ee.automation.configuration.tool.hub;
 
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -36,6 +39,7 @@ import org.springframework.stereotype.Component;
 public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResources {
 
     private final ObjectProvider<AiAgentFacade> aiAgentFacadeProvider;
+    private final ObjectProvider<ProjectCodeWorkflowFacade> projectCodeWorkflowFacadeProvider;
     private final ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider;
     private final ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider;
     private final ObjectProvider<ProjectWorkflowService> projectWorkflowServiceProvider;
@@ -43,11 +47,13 @@ public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResource
     @SuppressFBWarnings("EI")
     public AutomationAiHubWorkspaceResources(
         ObjectProvider<AiAgentFacade> aiAgentFacadeProvider,
+        ObjectProvider<ProjectCodeWorkflowFacade> projectCodeWorkflowFacadeProvider,
         ObjectProvider<ProjectDeploymentFacade> projectDeploymentFacadeProvider,
         ObjectProvider<ProjectWorkflowFacade> projectWorkflowFacadeProvider,
         ObjectProvider<ProjectWorkflowService> projectWorkflowServiceProvider) {
 
         this.aiAgentFacadeProvider = aiAgentFacadeProvider;
+        this.projectCodeWorkflowFacadeProvider = projectCodeWorkflowFacadeProvider;
         this.projectDeploymentFacadeProvider = projectDeploymentFacadeProvider;
         this.projectWorkflowFacadeProvider = projectWorkflowFacadeProvider;
         this.projectWorkflowServiceProvider = projectWorkflowServiceProvider;
@@ -106,6 +112,11 @@ public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResource
     }
 
     @Override
+    public boolean hasCodeWorkflows() {
+        return projectCodeWorkflowFacadeProvider.getIfAvailable() != null;
+    }
+
+    @Override
     public boolean isAiAgentVisible(long aiAgentId) {
         AiAgentFacade aiAgentFacade = aiAgentFacadeProvider.getIfAvailable();
 
@@ -117,6 +128,24 @@ public class AutomationAiHubWorkspaceResources implements AiHubWorkspaceResource
             aiAgentFacade.getAgent(aiAgentId);
 
             return true;
+        } catch (AccessDeniedException | IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean isCodeWorkflowProjectVisible(long projectId) {
+        ProjectCodeWorkflowFacade projectCodeWorkflowFacade = projectCodeWorkflowFacadeProvider.getIfAvailable();
+
+        if (projectCodeWorkflowFacade == null) {
+            return false;
+        }
+
+        try {
+            List<Project> codeWorkflowProjects = projectCodeWorkflowFacade.getCodeWorkflowProjects();
+
+            return codeWorkflowProjects.stream()
+                .anyMatch(project -> Objects.equals(project.getId(), projectId));
         } catch (AccessDeniedException | IllegalArgumentException exception) {
             return false;
         }

@@ -74,6 +74,7 @@ import com.bytechef.ee.automation.configuration.tool.CheckWorkflowAgentToolCallb
 import com.bytechef.ee.platform.component.rule.ComponentRuleService;
 import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
 import com.bytechef.ee.platform.component.rule.tool.config.ComponentRuleAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
@@ -127,6 +128,7 @@ public final class AiHubAgentFixtures {
     public final AiHubChatService chatService = mock(AiHubChatService.class);
     public final AiHubChatAccessPolicy chatAccessPolicy = mock(AiHubChatAccessPolicy.class);
     public final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
+    public final CustomComponentFacade customComponentFacade = mock(CustomComponentFacade.class);
     public final ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
         new ApiCollectionToolCallbacksFactory(mock(ApiCollectionFacade.class));
     public final ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory =
@@ -188,6 +190,7 @@ public final class AiHubAgentFixtures {
     @SuppressWarnings("unchecked")
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
         when(workspaceResources.hasAiAgents()).thenReturn(true);
+        when(workspaceResources.hasCodeWorkflows()).thenReturn(true);
         when(policy.isGatedByDefault(anyString())).thenAnswer(
             invocation -> AiHubToolApprovalDefaults.isGatedByPrefix(invocation.getArgument(0, String.class)));
         when(securityContextRehydrator.withUserSecurityContext(any(), any()))
@@ -286,9 +289,9 @@ public final class AiHubAgentFixtures {
 
     public AiHubModeToolCallbacks buildToolCallbacks() {
         return configuration.aiHubBuildToolCallbacks(
-            agentToolCallbackContributorProvider(), agentToolCatalog, workspaceResources,
-            workspaceScopedToolCallbackFactory, chatService, chatAccessPolicy, artifactRecorder, policy,
-            availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
+            agentToolCallbackContributorProvider(), availableProvider(customComponentFacade), agentToolCatalog,
+            workspaceResources, workspaceScopedToolCallbackFactory, chatService, chatAccessPolicy, artifactRecorder,
+            policy, availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
     }
 
     @SuppressWarnings("unchecked")

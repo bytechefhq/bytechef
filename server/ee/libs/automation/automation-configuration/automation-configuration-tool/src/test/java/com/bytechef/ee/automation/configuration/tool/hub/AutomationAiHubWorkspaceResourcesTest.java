@@ -14,11 +14,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources.ChatWorkflow;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -37,19 +39,22 @@ final class AutomationAiHubWorkspaceResourcesTest {
     private static final long WORKSPACE_ID = 7L;
 
     private final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
+    private final ProjectCodeWorkflowFacade projectCodeWorkflowFacade = mock(ProjectCodeWorkflowFacade.class);
     private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     private final ProjectWorkflowFacade projectWorkflowFacade = mock(ProjectWorkflowFacade.class);
     private final ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
 
     private final AutomationAiHubWorkspaceResources workspaceResources = new AutomationAiHubWorkspaceResources(
         providerOf(AiAgentFacade.class, aiAgentFacade),
+        providerOf(ProjectCodeWorkflowFacade.class, projectCodeWorkflowFacade),
         providerOf(ProjectDeploymentFacade.class, projectDeploymentFacade),
         providerOf(ProjectWorkflowFacade.class, projectWorkflowFacade),
         providerOf(ProjectWorkflowService.class, projectWorkflowService));
 
     private final AutomationAiHubWorkspaceResources emptyWorkspaceResources = new AutomationAiHubWorkspaceResources(
-        providerOf(AiAgentFacade.class, null), providerOf(ProjectDeploymentFacade.class, null),
-        providerOf(ProjectWorkflowFacade.class, null), providerOf(ProjectWorkflowService.class, null));
+        providerOf(AiAgentFacade.class, null), providerOf(ProjectCodeWorkflowFacade.class, null),
+        providerOf(ProjectDeploymentFacade.class, null), providerOf(ProjectWorkflowFacade.class, null),
+        providerOf(ProjectWorkflowService.class, null));
 
     @Test
     void testFetchChatWorkflowMapsTheFacadeChatWorkflow() {
@@ -125,9 +130,11 @@ final class AutomationAiHubWorkspaceResourcesTest {
     }
 
     @Test
-    void testHasAiAgentsFollowsFacadeAvailability() {
+    void testHasAiAgentsAndCodeWorkflowsFollowFacadeAvailability() {
         assertThat(workspaceResources.hasAiAgents()).isTrue();
+        assertThat(workspaceResources.hasCodeWorkflows()).isTrue();
         assertThat(emptyWorkspaceResources.hasAiAgents()).isFalse();
+        assertThat(emptyWorkspaceResources.hasCodeWorkflows()).isFalse();
     }
 
     @Test
@@ -154,6 +161,32 @@ final class AutomationAiHubWorkspaceResourcesTest {
     @Test
     void testIsAiAgentVisibleIsFalseWithoutTheAiAgentFacade() {
         assertThat(emptyWorkspaceResources.isAiAgentVisible(12L)).isFalse();
+    }
+
+    @Test
+    void testIsCodeWorkflowProjectVisibleWhenTheProjectIsListed() {
+        when(projectCodeWorkflowFacade.getCodeWorkflowProjects()).thenReturn(List.of(project(3L), project(7L)));
+
+        assertThat(workspaceResources.isCodeWorkflowProjectVisible(7L)).isTrue();
+    }
+
+    @Test
+    void testIsCodeWorkflowProjectVisibleIsFalseForAnUnlistedProject() {
+        when(projectCodeWorkflowFacade.getCodeWorkflowProjects()).thenReturn(List.of(project(3L)));
+
+        assertThat(workspaceResources.isCodeWorkflowProjectVisible(7L)).isFalse();
+    }
+
+    @Test
+    void testIsCodeWorkflowProjectVisibleIsFalseWhenAccessIsDenied() {
+        when(projectCodeWorkflowFacade.getCodeWorkflowProjects()).thenThrow(new AccessDeniedException("denied"));
+
+        assertThat(workspaceResources.isCodeWorkflowProjectVisible(7L)).isFalse();
+    }
+
+    @Test
+    void testIsCodeWorkflowProjectVisibleIsFalseWithoutTheCodeWorkflowFacade() {
+        assertThat(emptyWorkspaceResources.isCodeWorkflowProjectVisible(7L)).isFalse();
     }
 
     @Test
@@ -190,6 +223,14 @@ final class AutomationAiHubWorkspaceResourcesTest {
         return new ProjectDeploymentFacade.ChatWorkflow(
             projectDeploymentId, projectId, "Project " + projectId, 1001L, workflowExecutionId, "wf-1",
             workflowLabel);
+    }
+
+    private static Project project(long id) {
+        Project project = new Project();
+
+        project.setId(id);
+
+        return project;
     }
 
     private static <T> ObjectProvider<T> providerOf(Class<T> type, @Nullable T bean) {

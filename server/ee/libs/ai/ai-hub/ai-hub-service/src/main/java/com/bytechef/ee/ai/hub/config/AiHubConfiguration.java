@@ -49,6 +49,7 @@ import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.ee.ai.hub.util.Mode;
+import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
@@ -127,7 +128,8 @@ public class AiHubConfiguration {
     @Bean(defaultCandidate = false)
     AiHubModeToolCallbacks aiHubBuildToolCallbacks(
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
-        AgentToolCatalog agentToolCatalog, AiHubWorkspaceResources workspaceResources,
+        ObjectProvider<CustomComponentFacade> customComponentFacadeProvider, AgentToolCatalog agentToolCatalog,
+        AiHubWorkspaceResources workspaceResources,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService chatService,
         AiHubChatAccessPolicy chatAccessPolicy, AiHubChatArtifactRecorder aiHubChatArtifactRecorder,
         AiHubToolApprovalPolicy toolApprovalPolicy,
@@ -146,9 +148,10 @@ public class AiHubConfiguration {
             toolCallbacks, List.of(new OpenWorkflowTabToolCallback(workspaceResources, aiHubChatArtifactRecorder)));
         addPinned(
             toolCallbacks,
-            List.of(
-                new OpenCustomComponentTabToolCallback(aiHubChatArtifactRecorder),
-                new OpenCodeWorkflowTabToolCallback(aiHubChatArtifactRecorder)));
+            openCustomComponentTabToolCallbacks(customComponentFacadeProvider, aiHubChatArtifactRecorder));
+        addPinned(
+            toolCallbacks,
+            openCodeWorkflowTabToolCallbacks(workspaceResources, aiHubChatArtifactRecorder));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(chatService, chatAccessPolicy)));
         addUnpinned(
             toolCallbacks,
@@ -348,6 +351,29 @@ public class AiHubConfiguration {
             (chatClient, definition) -> AiHubGatedToolFilterAdvisor.filter(chatClient, toolApprovalPolicy),
             (toolCallback, definition) -> workspaceScopedToolCallbackFactory.create(
                 new UserRequestForwardingToolCallback(toolCallback)));
+    }
+
+    static List<ToolCallback> openCustomComponentTabToolCallbacks(
+        ObjectProvider<CustomComponentFacade> customComponentFacadeProvider,
+        @Nullable AiHubChatArtifactRecorder aiHubChatArtifactRecorder) {
+
+        CustomComponentFacade customComponentFacade = customComponentFacadeProvider.getIfAvailable();
+
+        if (customComponentFacade == null) {
+            return List.of();
+        }
+
+        return List.of(new OpenCustomComponentTabToolCallback(customComponentFacade, aiHubChatArtifactRecorder));
+    }
+
+    static List<ToolCallback> openCodeWorkflowTabToolCallbacks(
+        AiHubWorkspaceResources workspaceResources, @Nullable AiHubChatArtifactRecorder aiHubChatArtifactRecorder) {
+
+        if (!workspaceResources.hasCodeWorkflows()) {
+            return List.of();
+        }
+
+        return List.of(new OpenCodeWorkflowTabToolCallback(workspaceResources, aiHubChatArtifactRecorder));
     }
 
     private static void addPinned(

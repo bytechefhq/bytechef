@@ -28,7 +28,11 @@ public interface AiHubWorkspaceResources {
 
     boolean hasAiAgents();
 
+    boolean hasCodeWorkflows();
+
     boolean isAiAgentVisible(long aiAgentId);
+
+    boolean isCodeWorkflowProjectVisible(long projectId);
 
     boolean isWorkflowInProject(String workflowId, String projectId);
 

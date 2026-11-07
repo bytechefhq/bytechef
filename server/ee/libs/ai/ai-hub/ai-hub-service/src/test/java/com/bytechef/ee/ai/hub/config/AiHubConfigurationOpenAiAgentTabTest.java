@@ -26,17 +26,30 @@ class AiHubConfigurationOpenAiAgentTabTest {
     void testOpenAiAgentTabIsRegisteredOnlyWhenAiAgentsAreAvailable() {
         assertThat(
             AiHubConfiguration.openAiAgentTabToolCallbacks(
-                workspaceResources(true), mock(AiHubChatArtifactRecorder.class)))
+                workspaceResources(true, false), mock(AiHubChatArtifactRecorder.class)))
                     .extracting(toolCallback -> toolCallback.getToolDefinition()
                         .name())
                     .containsExactly("openAiAgentTab");
-        assertThat(AiHubConfiguration.openAiAgentTabToolCallbacks(workspaceResources(false), null)).isEmpty();
+        assertThat(AiHubConfiguration.openAiAgentTabToolCallbacks(workspaceResources(false, false), null)).isEmpty();
     }
 
-    private static AiHubWorkspaceResources workspaceResources(boolean hasAiAgents) {
+    @Test
+    void testOpenCodeWorkflowTabIsRegisteredOnlyWhenCodeWorkflowsAreAvailable() {
+        assertThat(
+            AiHubConfiguration.openCodeWorkflowTabToolCallbacks(
+                workspaceResources(false, true), mock(AiHubChatArtifactRecorder.class)))
+                    .extracting(toolCallback -> toolCallback.getToolDefinition()
+                        .name())
+                    .containsExactly("openCodeWorkflowTab");
+        assertThat(AiHubConfiguration.openCodeWorkflowTabToolCallbacks(workspaceResources(false, false), null))
+            .isEmpty();
+    }
+
+    private static AiHubWorkspaceResources workspaceResources(boolean hasAiAgents, boolean hasCodeWorkflows) {
         AiHubWorkspaceResources workspaceResources = mock(AiHubWorkspaceResources.class);
 
         when(workspaceResources.hasAiAgents()).thenReturn(hasAiAgents);
+        when(workspaceResources.hasCodeWorkflows()).thenReturn(hasCodeWorkflows);
 
         return workspaceResources;
     }
