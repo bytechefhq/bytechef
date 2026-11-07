@@ -8,6 +8,7 @@ export const ORGANIZATION_SETTINGS_PAGES: readonly string[] = [
     'ai/web-search',
     'mcp-server',
     'component-policies',
+    'components',
     'custom-components',
     'api-connectors',
     'notifications',
@@ -21,9 +22,11 @@ export const AI_PROVIDERS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai-prov
 
 export const AI_SKILLS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/ai/skills`;
 
-export const API_CONNECTORS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/api-connectors`;
+export const API_CONNECTORS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/components/api-connectors`;
 
 export const BILLING_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/billing`;
+
+export const CUSTOM_COMPONENTS_SETTINGS_PATH = `${ORGANIZATION_SETTINGS_PATH}/components/custom`;
 
 export const EMBEDDED_MEMORIES_SETTINGS_PATH = '/embedded/settings/ai/memories';
 

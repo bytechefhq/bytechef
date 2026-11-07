@@ -2,7 +2,6 @@ import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {
     AI_PROVIDERS_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
-    API_CONNECTORS_SETTINGS_PATH,
     BILLING_SETTINGS_PATH,
     EMBEDDED_MEMORIES_SETTINGS_PATH,
     MEMORIES_SETTINGS_PATH,
@@ -98,12 +97,8 @@ const organizationNavItems: SettingsNavItemI[] = [
         title: 'Component Policies',
     },
     {
-        href: `${ORGANIZATION_SETTINGS_PATH}/custom-components`,
-        title: 'Custom Components',
-    },
-    {
-        href: API_CONNECTORS_SETTINGS_PATH,
-        title: 'API Connectors',
+        href: `${ORGANIZATION_SETTINGS_PATH}/components`,
+        title: 'Components',
     },
     {
         href: `${ORGANIZATION_SETTINGS_PATH}/notifications`,
