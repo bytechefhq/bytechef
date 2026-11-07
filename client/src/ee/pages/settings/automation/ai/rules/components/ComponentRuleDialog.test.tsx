@@ -13,9 +13,14 @@ beforeAll(() => {
     Element.prototype.releasePointerCapture = vi.fn();
 });
 
-const {authorities, saveMutateMock} = vi.hoisted(() => ({
+const {authorities, copilot, saveMutateMock} = vi.hoisted(() => ({
     authorities: ['ROLE_ADMIN'] as string[],
+    copilot: {enabled: false},
     saveMutateMock: vi.fn(),
+}));
+
+vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) => selector({ai: {copilot}}),
 }));
 
 vi.mock('@/shared/stores/useAuthenticationStore', () => ({
@@ -85,7 +90,23 @@ describe('ComponentRuleDialog', () => {
 
         useWorkspaceStore.setState({currentWorkspaceId: 1});
 
+        copilot.enabled = false;
+
         saveMutateMock.mockReset();
+    });
+
+    it('hides Generate with AI when the Copilot is disabled', () => {
+        renderDialog(existingRule);
+
+        expect(screen.queryByRole('button', {name: 'Generate with AI'})).not.toBeInTheDocument();
+    });
+
+    it('shows Generate with AI when the Copilot is enabled', () => {
+        copilot.enabled = true;
+
+        renderDialog(existingRule);
+
+        expect(screen.getByRole('button', {name: 'Generate with AI'})).toBeEnabled();
     });
 
     it('disables the Block option when the After phase is selected', async () => {

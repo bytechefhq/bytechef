@@ -16,7 +16,9 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/c
 import {Textarea} from '@/components/ui/textarea';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import RiskLevelBadge from '@/ee/pages/settings/automation/ai/rules/components/RiskLevelBadge';
+import useComponentRuleCopilot from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleCopilot';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {AUTHORITIES} from '@/shared/constants';
 import {
     ComponentRuleActionType,
@@ -28,7 +30,9 @@ import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/compo
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useQueryClient} from '@tanstack/react-query';
+import {SparklesIcon} from 'lucide-react';
 import {type ReactNode, useEffect, useMemo, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 const ALL_TOOLS_VALUE = '__all_tools__';
 
@@ -83,6 +87,13 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
 
     const saveComponentRuleMutation = useSaveComponentRuleMutation();
 
+    const {copilotEnabled, copilotPanelOpen, handleCopilotClose, openCopilot} = useComponentRuleCopilot({
+        componentName,
+        currentCondition: condition,
+        onConditionGenerated: setCondition,
+        toolName: toolName === ALL_TOOLS_VALUE ? undefined : toolName,
+    });
+
     const conditionHelpText = useMemo<ReactNode[]>(() => {
         const helpText: ReactNode[] = [
             'A ByteChef formula expression over ',
@@ -115,6 +126,14 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
         setToolName(ALL_TOOLS_VALUE);
     };
 
+    const handleDialogOpenChange = (nextOpen: boolean) => {
+        if (!nextOpen) {
+            handleCopilotClose();
+        }
+
+        onOpenChange(nextOpen);
+    };
+
     const handleSave = () => {
         const normalizedCondition = condition.replace(/\s+/g, ' ').trim();
 
@@ -141,7 +160,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                 onSuccess: () => {
                     void queryClient.invalidateQueries({queryKey: ['ComponentRules']});
 
-                    onOpenChange(false);
+                    handleDialogOpenChange(false);
                 },
             }
         );
@@ -172,8 +191,8 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
     }, [phase, ruleAction]);
 
     return (
-        <Dialog onOpenChange={onOpenChange} open={open}>
-            <DialogContent size="md">
+        <Dialog onOpenChange={handleDialogOpenChange} open={open}>
+            <DialogContent className={twMerge(copilotPanelOpen && 'gap-2 sm:w-[1098px]')} size="md">
                 <DialogMain>
                     <DialogHeader
                         description="Conditionally block, tag, or require human approval for a single agent tool call based on the values it was invoked with."
@@ -358,7 +377,22 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                             </div>
 
                             <div className="flex flex-col gap-2">
-                                <Label htmlFor="component-rule-condition">Condition</Label>
+                                <div className="flex items-center justify-between">
+                                    <Label htmlFor="component-rule-condition">Condition</Label>
+
+                                    {copilotEnabled && (
+                                        <Button
+                                            disabled={!componentName || copilotPanelOpen}
+                                            onClick={openCopilot}
+                                            size="sm"
+                                            type="button"
+                                            variant="ghost"
+                                        >
+                                            <SparklesIcon className="mr-1 size-4" />
+                                            Generate with AI
+                                        </Button>
+                                    )}
+                                </div>
 
                                 <Textarea
                                     className="font-mono text-xs"
@@ -382,6 +416,12 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open}: ComponentRuleD
                         </Button>
                     </DialogFooter>
                 </DialogMain>
+
+                <CopilotPanel
+                    className="rounded-lg border border-stroke-neutral-primary"
+                    onClose={handleCopilotClose}
+                    open={copilotPanelOpen}
+                />
             </DialogContent>
         </Dialog>
     );
