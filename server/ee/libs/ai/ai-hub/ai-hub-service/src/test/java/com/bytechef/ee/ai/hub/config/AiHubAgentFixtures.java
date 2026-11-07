@@ -67,7 +67,9 @@ import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.tool.AiHubChatArtifactRecorder;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
+import com.bytechef.ee.automation.apiplatform.configuration.tool.config.ApiCollectionAgentToolCallbackContributorConfiguration;
 import com.bytechef.ee.automation.configuration.tool.CheckWorkflowAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.platform.component.rule.tool.config.ComponentRuleAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
@@ -314,6 +316,10 @@ public final class AiHubAgentFixtures {
                 availableProvider(dataTableToolCallbacksFactory), availableProvider(null)),
             new KnowledgeBaseAgentToolCallbackContributorConfiguration().knowledgeBaseAgentToolCallbackContributor(
                 availableProvider(knowledgeBaseToolCallbacksFactory)),
+            new ApiCollectionAgentToolCallbackContributorConfiguration().apiCollectionAgentToolCallbackContributor(
+                availableProvider(apiCollectionToolCallbacksFactory)),
+            new ComponentRuleAgentToolCallbackContributorConfiguration().componentRuleAgentToolCallbackContributor(
+                availableProvider(componentRuleToolCallbacksFactory)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
                 .interactivePickerAgentToolCallbackContributor(availableProvider(interactivePickerToolCallbacks)));
     }
@@ -398,6 +404,11 @@ public final class AiHubAgentFixtures {
 
     @SuppressWarnings("unchecked")
     private static ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchAdvisorProvider() {
+        return mock(ObjectProvider.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> ObjectProvider<T> absentProvider() {
         return mock(ObjectProvider.class);
     }
 
