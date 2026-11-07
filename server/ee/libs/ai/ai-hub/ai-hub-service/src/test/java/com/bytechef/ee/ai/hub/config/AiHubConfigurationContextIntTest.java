@@ -354,7 +354,7 @@ public class AiHubConfigurationContextIntTest {
                 AiHubChatFacadeImpl.class, AiHubChatArtifactFacadeImpl.class, AiHubChatTitleGenerator.class,
                 AiHubChatGraphQlController.class, AiHubChatArtifactGraphQlController.class,
                 AiHubToolApprovalGraphQlController.class, AiHubToolApprovalRuleGraphQlController.class,
-                WebhookResumeRegistry.class, WorkflowChatGuard.class)
+                ResearchConfiguration.class, WebhookResumeRegistry.class, WorkflowChatGuard.class)
             .withBean(ChatModel.class, () -> aiHubAgentFixtures.chatModel)
             .withBean(ReadProjectTools.class, () -> aiHubAgentFixtures.readProjectTools)
             .withBean(ReadProjectWorkflowTools.class, () -> aiHubAgentFixtures.readProjectWorkflowTools)

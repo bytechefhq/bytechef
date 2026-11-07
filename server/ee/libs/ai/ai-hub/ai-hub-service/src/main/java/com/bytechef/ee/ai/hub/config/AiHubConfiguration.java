@@ -42,6 +42,7 @@ import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenAiAgentTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
+import com.bytechef.ee.ai.hub.tool.ResearchToolCallbackFactory;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
@@ -151,6 +152,7 @@ public class AiHubConfiguration {
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ResearchToolCallbackFactory researchToolCallbackFactory,
         @Qualifier("aiHubAskToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -158,7 +160,8 @@ public class AiHubConfiguration {
         return buildAgent(
             AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, aiHubAskToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
-            aiHubChatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
+            aiHubChatClientResolver, webSearchToolCallbackProvider, researchToolCallbackFactory,
+            toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -168,6 +171,7 @@ public class AiHubConfiguration {
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ResearchToolCallbackFactory researchToolCallbackFactory,
         @Qualifier("aiHubBuildToolSearchToolCallAdvisor") //
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
@@ -175,7 +179,8 @@ public class AiHubConfiguration {
         return buildAgent(
             AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, aiHubBuildToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
-            aiHubChatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
+            aiHubChatClientResolver, webSearchToolCallbackProvider, researchToolCallbackFactory,
+            toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -311,6 +316,7 @@ public class AiHubConfiguration {
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate aiHubApprovalGate,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, AiHubChatClientResolver aiHubChatClientResolver,
         WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ResearchToolCallbackFactory researchToolCallbackFactory,
         ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
 
@@ -340,6 +346,7 @@ public class AiHubConfiguration {
         }
 
         builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
+        builder.researchToolCallbackFactory(researchToolCallbackFactory);
 
         return builder.build();
     }

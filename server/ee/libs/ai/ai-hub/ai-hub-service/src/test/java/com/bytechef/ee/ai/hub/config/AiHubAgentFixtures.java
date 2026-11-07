@@ -222,7 +222,7 @@ public final class AiHubAgentFixtures {
 
         return aiHubConfiguration.aiHubAskSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, askToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
-            inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
+            inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider, null,
             toolSearchAdvisorProvider());
     }
 
@@ -235,7 +235,7 @@ public final class AiHubAgentFixtures {
 
         return aiHubConfiguration.aiHubBuildSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, buildToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
-            inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
+            inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider, null,
             toolSearchAdvisorProvider());
     }
 
