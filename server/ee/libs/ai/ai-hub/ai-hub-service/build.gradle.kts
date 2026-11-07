@@ -59,6 +59,7 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter")
     testImplementation("org.testcontainers:postgresql")
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
+    testImplementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-tool"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
     testImplementation(project(":server:libs:automation:automation-connection:automation-connection-tool"))
     testImplementation(project(":server:libs:automation:automation-data-table:automation-data-table-tool"))
