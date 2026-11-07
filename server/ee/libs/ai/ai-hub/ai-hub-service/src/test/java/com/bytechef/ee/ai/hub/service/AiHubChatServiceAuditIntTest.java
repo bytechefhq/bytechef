@@ -30,6 +30,7 @@ import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -161,7 +162,8 @@ public class AiHubChatServiceAuditIntTest {
         @Bean
         AiHubChatService aiHubChatService(
             AiHubChatRepository chatRepository, AiHubToolApprovalService approvalService,
-            InFlightAiHubRunRegistry inFlightRunRegistry, PlatformTransactionManager transactionManager) {
+            InFlightAiHubRunRegistry inFlightRunRegistry, PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher eventPublisher) {
 
             AiHubSessionMemory sessionMemory = new AiHubSessionMemory(
                 InMemorySessionRepository.builder()
@@ -172,7 +174,7 @@ public class AiHubChatServiceAuditIntTest {
 
             return new AiHubChatServiceImpl(
                 chatRepository, approvalService, sessionMemory, inFlightRunRegistry, transactionManager,
-                webhookResumeRegistry);
+                webhookResumeRegistry, eventPublisher);
         }
     }
 }

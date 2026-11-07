@@ -43,6 +43,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Limit;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -97,7 +98,8 @@ public class AiHubChatArtifactServiceIntTest {
             chatRepository, new AiHubToolApprovalServiceImpl(approvalRepository),
             new AiHubSessionMemory(InMemorySessionRepository.builder()
                 .build(), null),
-            new InFlightAiHubRunRegistry(), transactionManager, mock(WebhookResumeRegistry.class));
+            new InFlightAiHubRunRegistry(), transactionManager, mock(WebhookResumeRegistry.class),
+            mock(ApplicationEventPublisher.class));
 
         projectWorkflowService = mock(ProjectWorkflowService.class);
 

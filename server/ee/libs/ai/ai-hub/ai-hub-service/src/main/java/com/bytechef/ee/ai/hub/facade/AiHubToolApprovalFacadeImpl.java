@@ -24,7 +24,10 @@ import com.bytechef.ee.ai.hub.exception.NotFoundException;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
+import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
 import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
+import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.audit.AuditData;
@@ -46,6 +49,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -68,6 +72,8 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     private final AiHubChatService chatService;
     private final UserService userService;
     private final AiHubAgents agents;
+    private final ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider;
+    private final ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider;
     private final AiHubContinuationStarter continuationStarter;
     private final SecurityContextRehydrator securityContextRehydrator;
     private final TransactionTemplate transactionTemplate;
@@ -77,18 +83,23 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     @SuppressFBWarnings("EI")
     public AiHubToolApprovalFacadeImpl(
         AiHubToolApprovalService approvalService, AiHubChatService chatService, UserService userService,
-        AiHubAgents agents, AiHubContinuationStarter continuationStarter,
+        AiHubAgents agents, ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
+        ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
+        AiHubContinuationStarter continuationStarter,
         SecurityContextRehydrator securityContextRehydrator, PlatformTransactionManager transactionManager) {
 
         this(
-            approvalService, chatService, userService, agents, continuationStarter,
-            securityContextRehydrator, transactionManager, Clock.systemUTC());
+            approvalService, chatService, userService, agents, globalToolCatalogProvider,
+            clusterElementToolCallbacksProvider, continuationStarter, securityContextRehydrator, transactionManager,
+            Clock.systemUTC());
     }
 
     @SuppressFBWarnings("EI")
     AiHubToolApprovalFacadeImpl(
         AiHubToolApprovalService approvalService, AiHubChatService chatService, UserService userService,
-        AiHubAgents agents, AiHubContinuationStarter continuationStarter,
+        AiHubAgents agents, ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
+        ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
+        AiHubContinuationStarter continuationStarter,
         SecurityContextRehydrator securityContextRehydrator, PlatformTransactionManager transactionManager,
         Clock clock) {
 
@@ -96,6 +107,8 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         this.chatService = chatService;
         this.userService = userService;
         this.agents = agents;
+        this.globalToolCatalogProvider = globalToolCatalogProvider;
+        this.clusterElementToolCallbacksProvider = clusterElementToolCallbacksProvider;
         this.continuationStarter = continuationStarter;
         this.securityContextRehydrator = securityContextRehydrator;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -268,13 +281,44 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     }
 
     private Optional<ToolCallback> findCallback(AiHubToolApproval approval) {
-        AiHubSpringAIAgent agent = agents.get(Mode.valueOf(approval.getMode()));
+        Mode mode = Mode.valueOf(approval.getMode());
+
+        AiHubSpringAIAgent agent = agents.get(mode);
 
         List<ToolCallback> toolCallbacks = agent.getUnwrappedToolCallbacks();
 
-        return toolCallbacks.stream()
+        Optional<ToolCallback> agentCallback = toolCallbacks.stream()
             .filter(callback -> hasName(callback, approval.getToolName()))
             .findFirst();
+
+        if (agentCallback.isPresent()) {
+            return agentCallback;
+        }
+
+        String catalogSessionId = mode == Mode.BUILD
+            ? ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID
+            : ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID;
+
+        Optional<ToolCallback> catalogCallback = globalToolCatalogProvider.orderedStream()
+            .filter(globalToolCatalog -> catalogSessionId.equals(globalToolCatalog.sessionId()))
+            .flatMap(globalToolCatalog -> globalToolCatalog.toolCallbacks()
+                .stream())
+            .filter(callback -> hasName(callback, approval.getToolName()))
+            .findFirst();
+
+        if (catalogCallback.isPresent()) {
+            return catalogCallback;
+        }
+
+        AiHubClusterElementToolCallbacks clusterElementToolCallbacks =
+            clusterElementToolCallbacksProvider.getIfAvailable();
+
+        if (clusterElementToolCallbacks == null) {
+            return Optional.empty();
+        }
+
+        return clusterElementToolCallbacks.findToolCallback(mode, approval.getToolName())
+            .map(ToolCallback.class::cast);
     }
 
     private static boolean hasName(ToolCallback callback, String toolName) {

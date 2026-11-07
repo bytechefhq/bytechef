@@ -43,6 +43,8 @@ import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.SearchDocsTools;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
+import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
@@ -52,10 +54,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -89,56 +96,51 @@ public class AiHubConfiguration {
         this.promptAiHubBuildResource = promptAiHubBuildResource;
     }
 
-    @Bean
-    AiHubSpringAIAgent aiHubAskSpringAIAgent(
-        AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
+    @Bean(defaultCandidate = false)
+    AiHubModeToolCallbacks aiHubAskToolCallbacks(
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         ProjectWorkflowFacade projectWorkflowFacade, AiHubChatService chatService,
-        SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
-        InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
-        @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider)
-        throws AGUIException {
+        @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider) {
 
-        List<ToolCallback> toolCallbacks = new ArrayList<>(
+        List<ContributedToolCallback> toolCallbacks = new ArrayList<>(
             contributedToolCallbacks(agentToolCallbackContributorProvider, AgentToolScope.AI_HUB_ASK));
 
-        toolCallbacks.addAll(
+        addUnpinned(
+            toolCallbacks,
             searchDocsToolCallbacks(embeddingProviderStatusProviderProvider, copilotPgVectorStoreProvider));
-        toolCallbacks.add(new OpenWorkflowTabToolCallback(projectWorkflowFacade, null));
-        toolCallbacks.add(new OpenWorkflowChatTabToolCallback(chatService));
+        addPinned(toolCallbacks, List.of(new OpenWorkflowTabToolCallback(projectWorkflowFacade, null)));
+        addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(chatService)));
 
-        return buildAgent(
-            AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, toolCallbacks, aiHubSessionMemory, chatModel,
-            securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver,
-            webSearchToolCallbackProvider);
+        return new AiHubModeToolCallbacks(toolCallbacks);
     }
 
-    @Bean
-    AiHubSpringAIAgent aiHubBuildSpringAIAgent(
-        AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
+    @Bean(defaultCandidate = false)
+    AiHubModeToolCallbacks aiHubBuildToolCallbacks(
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         AgentToolCatalog agentToolCatalog, ProjectWorkflowFacade projectWorkflowFacade,
         ProjectDeploymentFacade projectDeploymentFacade,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService chatService,
         ToolArtifactRecorder aiHubChatArtifactRecorder, AiHubToolApprovalPolicy toolApprovalPolicy,
-        SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
-        InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
-        @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider)
-        throws AGUIException {
+        @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider) {
 
-        List<ToolCallback> toolCallbacks = new ArrayList<>(
+        List<ContributedToolCallback> toolCallbacks = new ArrayList<>(
             contributedToolCallbacks(agentToolCallbackContributorProvider, AgentToolScope.AI_HUB));
 
-        toolCallbacks.addAll(
+        addUnpinned(
+            toolCallbacks,
             searchDocsToolCallbacks(embeddingProviderStatusProviderProvider, copilotPgVectorStoreProvider));
-        toolCallbacks.add(new OpenWorkflowTabToolCallback(projectWorkflowFacade, aiHubChatArtifactRecorder));
-        toolCallbacks.add(new OpenWorkflowChatTabToolCallback(chatService));
-        toolCallbacks.add(new ListChatWorkflowsToolCallback(projectDeploymentFacade));
-        toolCallbacks.add(new CreateWorkflowChatToolCallback(chatService, projectDeploymentFacade));
+        addPinned(
+            toolCallbacks, List.of(new OpenWorkflowTabToolCallback(projectWorkflowFacade, aiHubChatArtifactRecorder)));
+        addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(chatService)));
+        addUnpinned(
+            toolCallbacks,
+            List.of(
+                new ListChatWorkflowsToolCallback(projectDeploymentFacade),
+                new CreateWorkflowChatToolCallback(chatService, projectDeploymentFacade)));
 
         List<ToolCallback> agentToolCallbacks = agentToolCallbacks(
             agentToolCatalog, AgentToolScope.AI_HUB, AgentToolVariant.BUILD, toolApprovalPolicy,
@@ -146,12 +148,43 @@ public class AiHubConfiguration {
 
         requireAgentToolCallbacks(agentToolCallbacks);
 
-        toolCallbacks.addAll(agentToolCallbacks);
+        addPinned(toolCallbacks, agentToolCallbacks);
+
+        return new AiHubModeToolCallbacks(toolCallbacks);
+    }
+
+    @Bean
+    AiHubSpringAIAgent aiHubAskSpringAIAgent(
+        AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
+        @Qualifier("aiHubAskToolCallbacks") AiHubModeToolCallbacks aiHubAskToolCallbacks,
+        SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
+        InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        @Qualifier("aiHubAskToolSearchToolCallAdvisor") //
+        ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
+        throws AGUIException {
 
         return buildAgent(
-            AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, toolCallbacks, aiHubSessionMemory,
-            chatModel, securityContextRehydrator, approvalGate, inFlightRunRegistry, chatClientResolver,
-            webSearchToolCallbackProvider);
+            AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, aiHubAskToolCallbacks.pinned(),
+            aiHubSessionMemory, chatModel, securityContextRehydrator, approvalGate, inFlightRunRegistry,
+            chatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
+    }
+
+    @Bean
+    AiHubSpringAIAgent aiHubBuildSpringAIAgent(
+        AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
+        @Qualifier("aiHubBuildToolCallbacks") AiHubModeToolCallbacks aiHubBuildToolCallbacks,
+        SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
+        InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        @Qualifier("aiHubBuildToolSearchToolCallAdvisor") //
+        ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
+        throws AGUIException {
+
+        return buildAgent(
+            AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, aiHubBuildToolCallbacks.pinned(),
+            aiHubSessionMemory, chatModel, securityContextRehydrator, approvalGate, inFlightRunRegistry,
+            chatClientResolver, webSearchToolCallbackProvider, toolSearchToolCallAdvisorProvider);
     }
 
     @Bean
@@ -178,15 +211,53 @@ public class AiHubConfiguration {
             builtInSessionStore.closeable());
     }
 
-    static List<ToolCallback> contributedToolCallbacks(
+    @Bean
+    AiHubGlobalToolCatalog aiHubAskGlobalToolCatalog(
+        @Qualifier("aiHubAskToolCallbacks") AiHubModeToolCallbacks aiHubAskToolCallbacks) {
+
+        return new AiHubGlobalToolCatalog(
+            ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, catalogToolCallbacks(aiHubAskToolCallbacks));
+    }
+
+    @Bean
+    AiHubGlobalToolCatalog aiHubBuildGlobalToolCatalog(
+        @Qualifier("aiHubBuildToolCallbacks") AiHubModeToolCallbacks aiHubBuildToolCallbacks) {
+
+        return new AiHubGlobalToolCatalog(
+            ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID, catalogToolCallbacks(aiHubBuildToolCallbacks));
+    }
+
+    static List<ContributedToolCallback> contributedToolCallbacks(
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         AgentToolScope scope) {
 
         return agentToolCallbackContributorProvider.orderedStream()
             .flatMap(agentToolCallbackContributor -> agentToolCallbackContributor.getToolCallbacks(scope)
                 .stream())
-            .map(ContributedToolCallback::toolCallback)
             .toList();
+    }
+
+    static List<ToolCallback> catalogToolCallbacks(AiHubModeToolCallbacks modeToolCallbacks) {
+        Map<String, ToolCallback> toolCallbacks = new LinkedHashMap<>();
+
+        addAbsent(toolCallbacks, modeToolCallbacks.unpinned());
+
+        Set<String> pinnedToolNames = modeToolCallbacks.pinnedToolNames();
+
+        return toolCallbacks.values()
+            .stream()
+            .filter(toolCallback -> !pinnedToolNames.contains(
+                toolCallback.getToolDefinition()
+                    .name()))
+            .toList();
+    }
+
+    private static void addAbsent(Map<String, ToolCallback> toolCallbacksByName, List<ToolCallback> toolCallbacks) {
+        for (ToolCallback toolCallback : toolCallbacks) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            toolCallbacksByName.putIfAbsent(toolDefinition.name(), toolCallback);
+        }
     }
 
     static List<ToolCallback> searchDocsToolCallbacks(
@@ -216,6 +287,22 @@ public class AiHubConfiguration {
                 new UserRequestForwardingToolCallback(toolCallback)));
     }
 
+    private static void addPinned(
+        List<ContributedToolCallback> contributedToolCallbacks, List<ToolCallback> toolCallbacks) {
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            contributedToolCallbacks.add(new ContributedToolCallback(toolCallback, true, false));
+        }
+    }
+
+    private static void addUnpinned(
+        List<ContributedToolCallback> contributedToolCallbacks, List<ToolCallback> toolCallbacks) {
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            contributedToolCallbacks.add(ContributedToolCallback.of(toolCallback));
+        }
+    }
+
     private static void requireAgentToolCallbacks(List<ToolCallback> agentToolCallbacks) {
         if (agentToolCallbacks.isEmpty()) {
             throw new IllegalStateException(
@@ -229,7 +316,8 @@ public class AiHubConfiguration {
         AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
         SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
         InFlightAiHubRunRegistry inFlightRunRegistry, AiHubChatClientResolver chatClientResolver,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider)
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
         throws AGUIException {
 
         AiHubSpringAIAgent.Builder builder = AiHubSpringAIAgent.builder()
@@ -247,6 +335,7 @@ public class AiHubConfiguration {
         builder.advisor(aiHubSessionMemory.createResentUserMessageAdvisor());
         builder.advisor(aiHubSessionMemory.createSessionMemoryAdvisor());
         builder.advisor(aiHubSessionMemory.createTurnEndingToolResultAdvisor(approvalGate::recordToolCallId));
+        toolSearchToolCallAdvisorProvider.ifAvailable(builder::advisor);
 
         builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
 

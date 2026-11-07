@@ -43,6 +43,10 @@ import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
+import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
+import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
+import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
@@ -69,8 +73,10 @@ import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -118,7 +124,9 @@ public class AiHubToolApprovalFacadeIntTest {
     private AiHubSpringAIAgent buildAgent;
     private AiHubChat chat;
     private AiHubChatServiceImpl chatService;
+    private AiHubClusterElementToolCallbacks clusterElementToolCallbacks;
     private AiHubToolApprovalFacadeImpl facade;
+    private List<AiHubGlobalToolCatalog> globalToolCatalogs;
     private ToolCallback gatedDelegate;
     private InFlightAiHubRunRegistry inFlightRunRegistry;
     private SecurityContextRehydrator securityContextRehydrator;
@@ -131,6 +139,7 @@ public class AiHubToolApprovalFacadeIntTest {
         askAgent = mock(AiHubSpringAIAgent.class);
         buildAgent = mock(AiHubSpringAIAgent.class);
         gatedDelegate = callback(TOOL_NAME);
+        globalToolCatalogs = new ArrayList<>();
         inFlightRunRegistry = new InFlightAiHubRunRegistry();
         sessionMemory = new AiHubSessionMemory(InMemorySessionRepository.builder()
             .build(), null);
@@ -152,7 +161,7 @@ public class AiHubToolApprovalFacadeIntTest {
 
         chatService = new AiHubChatServiceImpl(
             chatRepository, approvalService, sessionMemory, inFlightRunRegistry, transactionManager,
-            mock(WebhookResumeRegistry.class));
+            mock(WebhookResumeRegistry.class), mock(ApplicationEventPublisher.class));
 
         chat = chatRepository.save(buildChat());
 
@@ -386,6 +395,76 @@ public class AiHubToolApprovalFacadeIntTest {
     }
 
     @Test
+    public void testApproveFindsACatalogToolOfTheApprovalsMode() {
+        ToolCallback catalogTool = callback("listComponents");
+
+        when(catalogTool.call(anyString(), any())).thenReturn("[]");
+
+        globalToolCatalogs.add(
+            new AiHubGlobalToolCatalog(ToolSearchCatalogFeeder.GLOBAL_BUILD_SESSION_ID, List.of(catalogTool)));
+
+        AiHubToolApproval approval = pendingApproval("listComponents", "BUILD");
+
+        AiHubToolApprovalFacade.Resolution resolution = facade.resolve(WORKSPACE_ID, approval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+
+        verify(catalogTool).call(anyString(), any());
+    }
+
+    @Test
+    public void testApproveIgnoresTheCatalogOfTheOtherMode() {
+        ToolCallback catalogTool = callback("listComponents");
+
+        globalToolCatalogs.add(
+            new AiHubGlobalToolCatalog(ToolSearchCatalogFeeder.GLOBAL_ASK_SESSION_ID, List.of(catalogTool)));
+
+        AiHubToolApproval approval = pendingApproval("listComponents", "BUILD");
+
+        AiHubToolApprovalFacade.Resolution resolution = facade.resolve(WORKSPACE_ID, approval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.FAILED);
+
+        verify(catalogTool, never()).call(anyString(), any());
+    }
+
+    @Test
+    public void testApproveFindsAClusterElementToolThatWritesInBuildMode() {
+        ClusterElementToolCallback clusterElementTool = clusterElementToolCallback("slack", "sendMessage");
+
+        when(clusterElementTool.call(anyString(), any())).thenReturn("{\"ok\":true}");
+
+        useClusterElementTool(clusterElementTool);
+
+        AiHubToolApproval approval = pendingApproval("slack_sendMessage", "BUILD");
+
+        AiHubToolApprovalFacade.Resolution resolution = facade.resolve(WORKSPACE_ID, approval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+
+        verify(clusterElementTool).call(anyString(), any());
+    }
+
+    @Test
+    public void testApproveInAskModeNeverRunsAClusterElementToolThatWrites() {
+        ClusterElementToolCallback clusterElementTool = clusterElementToolCallback("slack", "sendMessage");
+
+        useClusterElementTool(clusterElementTool);
+
+        AiHubToolApproval approval = pendingApproval("slack_sendMessage", "ASK");
+
+        AiHubToolApprovalFacade.Resolution resolution = facade.resolve(WORKSPACE_ID, approval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.FAILED);
+
+        verify(clusterElementTool, never()).call(anyString(), any());
+    }
+
+    @Test
     public void testApprovedExecutionRunsAsTheRequesterWithTheChatsToolContext() {
         AiHubToolApproval approval = pendingApproval(TOOL_NAME, "BUILD");
 
@@ -527,7 +606,8 @@ public class AiHubToolApprovalFacadeIntTest {
             chatStreamer, inFlightRunRegistry, agents, chatService);
 
         return new AiHubToolApprovalFacadeImpl(
-            aiHubToolApprovalService, chatService, userService, agents, continuationStarter,
+            aiHubToolApprovalService, chatService, userService, agents, globalToolCatalogProvider(),
+            clusterElementToolCallbacksProvider(), continuationStarter,
             securityContextRehydrator, transactionManager, clock);
     }
 
@@ -562,6 +642,46 @@ public class AiHubToolApprovalFacadeIntTest {
     private AiHubToolApproval getApproval(long approvalId) {
         return approvalRepository.findById(approvalId)
             .orElseThrow();
+    }
+
+    private void useClusterElementTool(ClusterElementToolCallback clusterElementToolCallback) {
+        clusterElementToolCallbacks = new AiHubClusterElementToolCallbacks(
+            () -> Map.of(clusterElementToolCallback.getToolName(), clusterElementToolCallback));
+    }
+
+    private static ClusterElementToolCallback clusterElementToolCallback(
+        String componentName, String clusterElementName) {
+
+        ClusterElementToolCallback clusterElementToolCallback = mock(ClusterElementToolCallback.class);
+
+        when(clusterElementToolCallback.getToolName()).thenReturn(componentName + "_" + clusterElementName);
+        when(clusterElementToolCallback.getClusterElementName()).thenReturn(clusterElementName);
+        when(clusterElementToolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name(componentName + "_" + clusterElementName)
+                .description(clusterElementName)
+                .inputSchema("{}")
+                .build());
+
+        return clusterElementToolCallback;
+    }
+
+    @SuppressWarnings("unchecked")
+    private ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider() {
+        ObjectProvider<AiHubClusterElementToolCallbacks> objectProvider = mock(ObjectProvider.class);
+
+        when(objectProvider.getIfAvailable()).thenAnswer(invocation -> clusterElementToolCallbacks);
+
+        return objectProvider;
+    }
+
+    @SuppressWarnings("unchecked")
+    private ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider() {
+        ObjectProvider<AiHubGlobalToolCatalog> objectProvider = mock(ObjectProvider.class);
+
+        when(objectProvider.orderedStream()).thenAnswer(invocation -> globalToolCatalogs.stream());
+
+        return objectProvider;
     }
 
     private AiHubToolApproval pendingApproval(String toolName, String mode) {

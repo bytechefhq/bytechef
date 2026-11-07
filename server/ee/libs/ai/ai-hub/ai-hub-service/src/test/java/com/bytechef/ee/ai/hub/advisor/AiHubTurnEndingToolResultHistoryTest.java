@@ -62,6 +62,7 @@ import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -126,7 +127,8 @@ class AiHubTurnEndingToolResultHistoryTest {
 
         chatService = new AiHubChatServiceImpl(
             chatRepository, approvalService, sessionMemory, mock(InFlightAiHubRunRegistry.class),
-            mock(PlatformTransactionManager.class), mock(WebhookResumeRegistry.class));
+            mock(PlatformTransactionManager.class), mock(WebhookResumeRegistry.class),
+            mock(ApplicationEventPublisher.class));
     }
 
     @Test

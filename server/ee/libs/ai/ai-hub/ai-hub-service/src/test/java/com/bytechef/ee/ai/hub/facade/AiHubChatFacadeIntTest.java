@@ -75,6 +75,7 @@ import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -143,7 +144,7 @@ public class AiHubChatFacadeIntTest {
 
         chatService = new AiHubChatServiceImpl(
             chatRepository, toolApprovalService, sessionMemory, inFlightRunRegistry, transactionManager,
-            mock(WebhookResumeRegistry.class));
+            mock(WebhookResumeRegistry.class), mock(ApplicationEventPublisher.class));
 
         chatFacade = chatFacade(chatService, toolApprovalService, List.of(askAgent, buildAgent));
     }
