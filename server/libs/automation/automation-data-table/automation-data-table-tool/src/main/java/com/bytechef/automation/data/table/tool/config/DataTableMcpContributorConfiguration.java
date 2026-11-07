@@ -22,7 +22,9 @@ import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,6 +34,8 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class DataTableMcpContributorConfiguration {
+
+    private static final Set<String> VIEWER_TOOL_NAMES = Set.of("queryDataTable");
 
     @Bean
     McpServerToolCallbackContributor dataTableFlatCrudMcpContributor(
@@ -49,6 +53,12 @@ public class DataTableMcpContributorConfiguration {
             List<ToolCallback> toolCallbacks = new ArrayList<>();
 
             for (ToolCallback toolCallback : dataTableToolCallbacksFactory.writeToolCallbacks()) {
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                if (VIEWER_TOOL_NAMES.contains(toolDefinition.name())) {
+                    continue;
+                }
+
                 toolCallbacks.add(new WorkspaceScopedFlatToolCallback(toolCallback, workspaceFacade));
             }
 
