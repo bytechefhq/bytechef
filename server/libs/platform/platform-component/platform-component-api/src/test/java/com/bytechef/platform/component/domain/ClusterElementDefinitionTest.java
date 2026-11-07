@@ -21,9 +21,12 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.component.definition.RiskLevel;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
@@ -175,6 +178,24 @@ class ClusterElementDefinitionTest {
             List.of(Property.toProperty(string("bar"))));
 
         assertFalse(result.isTestable());
+    }
+
+    @Test
+    void testAToolGetsARiskLevel() {
+        ClusterElementDefinition clusterElementDefinition = new ClusterElementDefinition(
+            clusterElement("deleteRecord").type(TOOLS), "comp", 1, "icon");
+
+        assertEquals(RiskLevel.CRITICAL, clusterElementDefinition.getRiskLevel());
+    }
+
+    @Test
+    void testANonToolHasNoRiskLevel() {
+        ClusterElementType modelType = new ClusterElementType("MODEL", "model", "Model", true, false);
+
+        ClusterElementDefinition clusterElementDefinition = new ClusterElementDefinition(
+            clusterElement("deleteRecord").type(modelType), "comp", 1, "icon");
+
+        assertNull(clusterElementDefinition.getRiskLevel());
     }
 
     private static ClusterElementDefinition createClusterElementDefinition(Object element) {

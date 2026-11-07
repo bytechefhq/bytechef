@@ -184,6 +184,10 @@ public interface ActionDefinition {
         return Optional.empty();
     }
 
+    default Optional<RiskLevel> getRiskLevel() {
+        return Optional.empty();
+    }
+
     /**
      * Returns the human-readable title of the action displayed in the user interface.
      *
