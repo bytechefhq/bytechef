@@ -12,6 +12,7 @@ import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,6 +26,8 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnEEVersion
 public class ApiCollectionAgentToolCallbackContributorConfiguration {
 
+    private static final Set<String> PINNED_TOOL_NAMES = Set.of("createApiCollection", "listApiCollections");
+
     @Bean
     public AgentToolCallbackContributor apiCollectionAgentToolCallbackContributor(
         ObjectProvider<ApiCollectionToolCallbacksFactory> apiCollectionToolCallbacksFactoryProvider) {
@@ -37,8 +40,10 @@ public class ApiCollectionAgentToolCallbackContributorConfiguration {
             }
 
             return switch (scope) {
-                case AI_HUB -> ContributedToolCallback.of(apiCollectionToolCallbacksFactory.writeToolCallbacks());
-                case AI_HUB_ASK -> ContributedToolCallback.of(apiCollectionToolCallbacksFactory.readToolCallbacks());
+                case AI_HUB -> ContributedToolCallback.of(apiCollectionToolCallbacksFactory.writeToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
+                case AI_HUB_ASK -> ContributedToolCallback.of(apiCollectionToolCallbacksFactory.readToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
                 default -> List.of();
             };
         };

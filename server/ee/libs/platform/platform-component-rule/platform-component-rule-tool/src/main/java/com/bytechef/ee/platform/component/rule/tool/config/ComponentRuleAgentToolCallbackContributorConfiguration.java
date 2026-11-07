@@ -12,6 +12,7 @@ import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -25,6 +26,10 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnEEVersion
 public class ComponentRuleAgentToolCallbackContributorConfiguration {
 
+    private static final Set<String> PINNED_TOOL_NAMES = Set.of(
+        "createComponentRule", "describeComponentToolParameters", "listComponentRules",
+        "proposeComponentRuleCondition");
+
     @Bean
     public AgentToolCallbackContributor componentRuleAgentToolCallbackContributor(
         ObjectProvider<ComponentRuleToolCallbacksFactory> componentRuleToolCallbacksFactoryProvider) {
@@ -37,8 +42,10 @@ public class ComponentRuleAgentToolCallbackContributorConfiguration {
             }
 
             return switch (scope) {
-                case AI_HUB -> ContributedToolCallback.of(componentRuleToolCallbacksFactory.writeToolCallbacks());
-                case AI_HUB_ASK -> ContributedToolCallback.of(componentRuleToolCallbacksFactory.readToolCallbacks());
+                case AI_HUB -> ContributedToolCallback.of(componentRuleToolCallbacksFactory.writeToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
+                case AI_HUB_ASK -> ContributedToolCallback.of(componentRuleToolCallbacksFactory.readToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
                 default -> List.of();
             };
         };
