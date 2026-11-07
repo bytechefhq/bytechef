@@ -25,40 +25,64 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.LocalDateTimeUtils;
 import com.bytechef.commons.util.RandomUtils;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.user.config.UserIntTestConfiguration;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
+import com.bytechef.platform.user.exception.TotpLockedException;
+import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
+import dev.samstevens.totp.code.DefaultCodeGenerator;
+import dev.samstevens.totp.exceptions.CodeGenerationException;
+import dev.samstevens.totp.time.SystemTimeProvider;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.data.auditing.DateTimeProvider;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Integration tests for {@link UserService}.
  */
-@SpringBootTest(classes = UserIntTestConfiguration.class)
+@SpringBootTest(
+    classes = UserIntTestConfiguration.class,
+    properties = {
+        "bytechef.security.two-factor-authentication.lockout-duration=15m",
+        "bytechef.security.two-factor-authentication.max-failed-attempts=3"
+    })
 @Transactional
 class UserServiceIntTest {
 
@@ -69,8 +93,16 @@ class UserServiceIntTest {
     private static final String DEFAULT_LASTNAME = "doe";
     private static final String DEFAULT_IMAGEURL = "http://placehold.it/50x50";
     private static final String DEFAULT_LANGKEY = "dummy";
+    private static final String INVALID_TOTP_CODE = "invalid";
     private static final String NEW_PASSWORD = "new-password";
     private static final String REGISTRATION_EMAIL = "johndoe@example.com";
+    private static final String TOTP_SECRET = "ABCDEFGHIJKLMNOP";
+
+    @Autowired
+    private AuthorityRepository authorityRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private CacheManager cacheManager;
@@ -80,6 +112,9 @@ class UserServiceIntTest {
 
     @Autowired
     private PersistentTokenRepository persistentTokenRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @MockitoSpyBean
     private UserRepository userRepository;
@@ -669,6 +704,215 @@ class UserServiceIntTest {
         User savedUser = userRepository.save(user);
 
         return Objects.requireNonNull(savedUser.getId());
+    }
+
+    @Test
+    void testVerifyTotpCodeLocksAfterMaxFailedAttempts() throws CodeGenerationException {
+        long userId = saveTotpUser(0, null);
+
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
+        }
+
+        User lockedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(lockedUser.getFailedTotpAttempts()).isEqualTo(3);
+        assertThat(lockedUser.getTotpLockoutUntil()).isAfter(Instant.now());
+
+        String validTotpCode = generateValidTotpCode();
+
+        assertThatThrownBy(() -> userService.verifyTotpCode(DEFAULT_LOGIN, validTotpCode))
+            .isInstanceOf(TotpLockedException.class);
+    }
+
+    @Test
+    void testVerifyTotpCodeBelowMaxFailedAttemptsDoesNotLock() {
+        long userId = saveTotpUser(0, null);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
+        }
+
+        User unlockedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(unlockedUser.getFailedTotpAttempts()).isEqualTo(2);
+        assertThat(unlockedUser.getTotpLockoutUntil()).isNull();
+    }
+
+    @Test
+    void testVerifyTotpCodeWithValidCodeResetsFailedAttempts() throws CodeGenerationException {
+        long userId = saveTotpUser(2, null);
+
+        assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, generateValidTotpCode())).isTrue();
+
+        User verifiedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(verifiedUser.getFailedTotpAttempts()).isZero();
+        assertThat(verifiedUser.getTotpLockoutUntil()).isNull();
+    }
+
+    @Test
+    void testVerifyTotpCodeAfterLockoutExpiresAcceptsValidCode() throws CodeGenerationException {
+        long userId = saveTotpUser(
+            3, Instant.now()
+                .minus(1, ChronoUnit.MINUTES));
+
+        assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, generateValidTotpCode())).isTrue();
+
+        User verifiedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(verifiedUser.getFailedTotpAttempts()).isZero();
+        assertThat(verifiedUser.getTotpLockoutUntil()).isNull();
+    }
+
+    @Test
+    void testVerifyTotpCodeAfterLockoutExpiresLocksAgainOnInvalidCode() throws CodeGenerationException {
+        long userId = saveTotpUser(
+            3, Instant.now()
+                .minus(1, ChronoUnit.MINUTES));
+
+        assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
+
+        User lockedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(lockedUser.getTotpLockoutUntil()).isAfter(Instant.now());
+
+        String validTotpCode = generateValidTotpCode();
+
+        assertThatThrownBy(() -> userService.verifyTotpCode(DEFAULT_LOGIN, validTotpCode))
+            .isInstanceOf(TotpLockedException.class);
+    }
+
+    @Test
+    void testSavingAnOutdatedUserKeepsTheTotpLockout() {
+        long userId = saveTotpUser(2, null);
+
+        User outdatedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
+
+        userRepository.save(outdatedUser);
+
+        assertThatThrownBy(() -> userService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE))
+            .isInstanceOf(TotpLockedException.class);
+    }
+
+    @Test
+    void testVerifyTotpCodeNeverLocksWhenTheLockoutIsDisabled() throws CodeGenerationException {
+        long userId = saveTotpUser(0, null);
+
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+        ApplicationProperties.Security security = new ApplicationProperties.Security();
+
+        applicationProperties.setSecurity(security);
+
+        ApplicationProperties.Security.TwoFactorAuthentication twoFactorAuthentication =
+            security.getTwoFactorAuthentication();
+
+        twoFactorAuthentication.setLockoutDuration(Duration.ofMinutes(15));
+        twoFactorAuthentication.setMaxFailedAttempts(0);
+
+        UserService unlimitedUserService = new UserServiceImpl(
+            applicationProperties, authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
+            transactionManager, userRepository);
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertThat(unlimitedUserService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
+        }
+
+        User unlockedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(unlockedUser.getTotpLockoutUntil()).isNull();
+        assertThat(unlimitedUserService.verifyTotpCode(DEFAULT_LOGIN, generateValidTotpCode())).isTrue();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "PT0S", "-PT1M"
+    })
+    void testLockoutWithoutAPositiveDurationIsRefused(Duration lockoutDuration) {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+        ApplicationProperties.Security security = new ApplicationProperties.Security();
+
+        applicationProperties.setSecurity(security);
+
+        ApplicationProperties.Security.TwoFactorAuthentication twoFactorAuthentication =
+            security.getTwoFactorAuthentication();
+
+        twoFactorAuthentication.setLockoutDuration(lockoutDuration);
+        twoFactorAuthentication.setMaxFailedAttempts(5);
+
+        assertThatThrownBy(() -> new UserServiceImpl(
+            applicationProperties, authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
+            transactionManager, userRepository))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("lockout-duration");
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void testVerifyTotpCodeCountsParallelInvalidCodes() throws Exception {
+        long userId = saveTotpUser(0, null);
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(8)) {
+            List<Callable<Boolean>> attempts = Collections.nCopies(20, () -> {
+                try {
+                    userService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE);
+
+                    return true;
+                } catch (TotpLockedException totpLockedException) {
+                    return false;
+                }
+            });
+
+            int checkedCodeCount = 0;
+
+            for (Future<Boolean> attempt : executorService.invokeAll(attempts)) {
+                if (attempt.get()) {
+                    checkedCodeCount++;
+                }
+            }
+
+            assertThat(checkedCodeCount).isEqualTo(3);
+
+            User lockedUser = userRepository.findById(userId)
+                .orElseThrow();
+
+            assertThat(lockedUser.getFailedTotpAttempts()).isEqualTo(3);
+            assertThat(lockedUser.getTotpLockoutUntil()).isAfter(Instant.now());
+        } finally {
+            userRepository.deleteById(userId);
+        }
+    }
+
+    private static String generateValidTotpCode() throws CodeGenerationException {
+        SystemTimeProvider systemTimeProvider = new SystemTimeProvider();
+        DefaultCodeGenerator defaultCodeGenerator = new DefaultCodeGenerator();
+
+        return defaultCodeGenerator.generate(TOTP_SECRET, systemTimeProvider.getTime() / 30);
+    }
+
+    private long saveTotpUser(int failedTotpAttempts, Instant totpLockoutUntil) {
+        user.setTotpEnabled(true);
+        user.setTotpSecret(TOTP_SECRET);
+
+        User savedUser = userRepository.save(user);
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        jdbcTemplate.update(
+            "UPDATE \"user\" SET failed_totp_attempts = ?, totp_lockout_until = ? WHERE id = ?", failedTotpAttempts,
+            totpLockoutUntil == null ? null : Timestamp.from(totpLockoutUntil), userId);
+
+        return userId;
     }
 
     private long saveInvitee(Instant createdDate, boolean invited) {

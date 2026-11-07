@@ -31,6 +31,7 @@ public class AccountErrorType extends AbstractErrorType {
     public static final AccountErrorType INVALID_TOTP_CODE = new AccountErrorType(104);
     public static final AccountErrorType INVALID_PASSWORD = new AccountErrorType(105);
     public static final AccountErrorType QR_CODE_GENERATION_FAILED = new AccountErrorType(106);
+    public static final AccountErrorType TOTP_LOCKED = new AccountErrorType(107);
 
     private AccountErrorType(int errorKey) {
         super(AdminUserDTO.class, errorKey);
