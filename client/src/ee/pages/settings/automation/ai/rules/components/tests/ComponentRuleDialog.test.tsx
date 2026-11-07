@@ -1,6 +1,7 @@
 import ComponentRuleDialog from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleDialog';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {ComponentRuleActionType, ComponentRulePhase} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
@@ -14,9 +15,19 @@ beforeAll(() => {
     Element.prototype.releasePointerCapture = vi.fn();
 });
 
-const {saveMutateMock, saveMutation} = vi.hoisted(() => ({
+const {copilot, saveMutateMock, saveMutation} = vi.hoisted(() => ({
+    copilot: {enabled: false},
     saveMutateMock: vi.fn(),
     saveMutation: {isPending: false},
+}));
+
+vi.mock('@/shared/components/copilot/CopilotPanel', () => ({
+    default: ({open, source}: {open: boolean; source?: string}) =>
+        open ? <div data-testid="copilot-panel">{source ?? 'no source'}</div> : null,
+}));
+
+vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) => selector({ai: {copilot}}),
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
@@ -127,9 +138,35 @@ describe('ComponentRuleDialog', () => {
     beforeEach(() => {
         useWorkspaceStore.setState({currentWorkspaceId: 1});
 
+        copilot.enabled = false;
+
         saveMutateMock.mockReset();
 
         saveMutation.isPending = false;
+    });
+
+    it('hides Generate with AI when the Copilot is disabled', () => {
+        renderDialog(existingRule);
+
+        expect(screen.queryByRole('button', {name: 'Generate with AI'})).not.toBeInTheDocument();
+    });
+
+    it('shows Generate with AI when the Copilot is enabled', () => {
+        copilot.enabled = true;
+
+        renderDialog(existingRule);
+
+        expect(screen.getByRole('button', {name: 'Generate with AI'})).toBeEnabled();
+    });
+
+    it('opens the Copilot without the Build switch, so only Save persists the rule', async () => {
+        copilot.enabled = true;
+
+        renderDialog(existingRule);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Generate with AI'}));
+
+        expect(screen.getByTestId('copilot-panel')).toHaveTextContent(Source.COMPONENT_RULE);
     });
 
     it('disables the Block option when the After phase is selected', async () => {
