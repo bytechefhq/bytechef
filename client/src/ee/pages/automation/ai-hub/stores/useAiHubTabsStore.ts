@@ -10,6 +10,23 @@ export interface AiHubAiAgentTabI {
     name: string;
 }
 
+export interface AiHubCodeWorkflowTabI {
+    excludedFromContext?: boolean;
+    id: string;
+    kind: 'codeWorkflow';
+    language: string;
+    name: string;
+    projectId: string;
+}
+
+export interface AiHubCustomComponentTabI {
+    customComponentId: string;
+    excludedFromContext?: boolean;
+    id: string;
+    kind: 'customComponent';
+    name: string;
+}
+
 export interface AiHubDataTableTabI {
     dataTableId: string;
     environmentId: number;
@@ -29,12 +46,24 @@ export interface AiHubWorkflowTabI {
     workflowId: string;
 }
 
-export type AiHubTabType = AiHubAiAgentTabI | AiHubDataTableTabI | AiHubWorkflowTabI;
+export type AiHubTabType =
+    AiHubAiAgentTabI | AiHubCodeWorkflowTabI | AiHubCustomComponentTabI | AiHubDataTableTabI | AiHubWorkflowTabI;
 
 export type AiHubTabKindType = AiHubTabType['kind'];
 
 export interface OpenAiAgentTabArgsI {
     aiAgentId: string;
+    name: string;
+}
+
+export interface OpenCodeWorkflowTabArgsI {
+    language: string;
+    name: string;
+    projectId: string;
+}
+
+export interface OpenCustomComponentTabArgsI {
+    customComponentId: string;
     name: string;
 }
 
@@ -63,6 +92,10 @@ export function getTabResourceId(tab: AiHubTabType): string {
     switch (tab.kind) {
         case 'aiAgent':
             return tab.aiAgentId;
+        case 'codeWorkflow':
+            return tab.projectId;
+        case 'customComponent':
+            return tab.customComponentId;
         case 'dataTable':
             return tab.dataTableId;
         case 'workflow':
@@ -83,6 +116,8 @@ interface AiHubTabsStateI {
     chatsSidebarPeeking: boolean;
     closeTab: (tabId: string) => void;
     openAiAgentTab: (aiAgent: OpenAiAgentTabArgsI, options?: OpenTabOptionsI) => string;
+    openCodeWorkflowTab: (codeWorkflow: OpenCodeWorkflowTabArgsI) => string;
+    openCustomComponentTab: (customComponent: OpenCustomComponentTabArgsI) => string;
     openDataTableTab: (dataTable: OpenDataTableTabArgsI, options?: OpenTabOptionsI) => string;
     openTabs: AiHubTabType[];
     openWorkflowTab: (workflow: OpenWorkflowTabArgsI, options?: OpenTabOptionsI) => string;
@@ -165,6 +200,89 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                             aiAgentId,
                             id: getRandomId(),
                             kind: 'aiAgent',
+                            name,
+                        };
+
+                        tabIdToReturn = newTab.id;
+
+                        return {
+                            ...state,
+                            activeTabId: newTab.id,
+                            openTabs: [...state.openTabs, newTab],
+                            rightPanelOpen: true,
+                        };
+                    });
+
+                    return tabIdToReturn;
+                },
+                openCodeWorkflowTab: ({language, name, projectId}) => {
+                    let tabIdToReturn = '';
+
+                    set((state) => {
+                        const existing = state.openTabs.find(
+                            (tab) => tab.kind === 'codeWorkflow' && tab.projectId === projectId
+                        );
+
+                        if (existing) {
+                            tabIdToReturn = existing.id;
+
+                            return {
+                                ...state,
+                                activeTabId: existing.id,
+                                openTabs: state.openTabs.map((tab) =>
+                                    tab.id === existing.id && tab.kind === 'codeWorkflow'
+                                        ? {...tab, excludedFromContext: false, language, name}
+                                        : tab
+                                ),
+                                rightPanelOpen: true,
+                            };
+                        }
+
+                        const newTab: AiHubCodeWorkflowTabI = {
+                            id: getRandomId(),
+                            kind: 'codeWorkflow',
+                            language,
+                            name,
+                            projectId,
+                        };
+
+                        tabIdToReturn = newTab.id;
+
+                        return {
+                            ...state,
+                            activeTabId: newTab.id,
+                            openTabs: [...state.openTabs, newTab],
+                            rightPanelOpen: true,
+                        };
+                    });
+
+                    return tabIdToReturn;
+                },
+                openCustomComponentTab: ({customComponentId, name}) => {
+                    let tabIdToReturn = '';
+
+                    set((state) => {
+                        const existing = state.openTabs.find(
+                            (tab) => tab.kind === 'customComponent' && tab.customComponentId === customComponentId
+                        );
+
+                        if (existing) {
+                            tabIdToReturn = existing.id;
+
+                            return {
+                                ...state,
+                                activeTabId: existing.id,
+                                openTabs: state.openTabs.map((tab) =>
+                                    tab.id === existing.id ? {...tab, excludedFromContext: false, name} : tab
+                                ),
+                                rightPanelOpen: true,
+                            };
+                        }
+
+                        const newTab: AiHubCustomComponentTabI = {
+                            customComponentId,
+                            id: getRandomId(),
+                            kind: 'customComponent',
                             name,
                         };
 
