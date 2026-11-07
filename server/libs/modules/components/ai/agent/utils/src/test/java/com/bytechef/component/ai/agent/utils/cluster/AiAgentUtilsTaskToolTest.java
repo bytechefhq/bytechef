@@ -26,6 +26,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
@@ -41,6 +43,8 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallSco
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
@@ -48,6 +52,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -128,6 +133,48 @@ class AiAgentUtilsTaskToolTest {
         assertThat(events).extracting(event -> event.record()
             .componentName())
             .containsOnly("httpClient");
+    }
+
+    @Test
+    void testASubagentToolThatRequiresApprovalIsBlockedInsteadOfSuspending() {
+        AiAgentToolFacade aiAgentToolFacade = mock(AiAgentToolFacade.class);
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+        when(clusterElementDefinitionService.<MultipleConnectionsToolFunction>getClusterElement(
+            eq("httpClient"), eq(1), eq("get")))
+                .thenReturn(mock(MultipleConnectionsToolFunction.class));
+        when(aiAgentToolFacade.getFunctionToolCallback(any(ClusterElement.class), anyMap(), any(), any()))
+            .thenReturn(namedToolCallback("get"));
+
+        Instant now = Instant.now();
+
+        when(componentRuleEnforcer.checkBeforeCall(any())).thenReturn(
+            new Decision.RequireApproval(List.of(7L), "Approve the request", "Rule 7", now.plusSeconds(3600)));
+
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+
+        ClusterElement subagentClusterElement = new ClusterElement(
+            null, null,
+            Map.of(
+                "clusterElements",
+                Map.of("tools", List.of(Map.of("name", "httpClient_9", "type", "httpClient/v1/get", "parameters",
+                    Map.of())))),
+            null, "aiAgentUtils/v1/subagentTool", Map.of("subagentName", "Analyst"), "subagent_1");
+
+        List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
+            aiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer))
+                .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), actionContext);
+
+        String result = toolCallbacks.getFirst()
+            .call("{}");
+
+        assertThat(result)
+            .contains("\"blocked\":true")
+            .contains("subagent cannot pause for an approval");
+
+        verify(actionContext, never()).suspend(any());
+        verify(actionContext, never()).getApprovalLinks(any());
     }
 
     @Test
