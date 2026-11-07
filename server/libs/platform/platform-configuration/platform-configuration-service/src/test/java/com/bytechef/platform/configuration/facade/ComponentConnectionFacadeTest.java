@@ -16,6 +16,9 @@
 
 package com.bytechef.platform.configuration.facade;
 
+import static com.bytechef.platform.configuration.facade.TriggerClusterRootWorkflowFixture.TRIGGER_NAME;
+import static com.bytechef.platform.configuration.facade.TriggerClusterRootWorkflowFixture.VOICE_AGENT_NAME;
+import static com.bytechef.platform.configuration.facade.TriggerClusterRootWorkflowFixture.WORKFLOW_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doCallRealMethod;
@@ -24,17 +27,30 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.ConnectionDefinition;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.configuration.workflow.connection.ComponentConnectionFactoryResolver;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * @author Ivica Cardic
  */
-@ExtendWith(ObjectMapperSetupExtension.class)
+@ExtendWith({
+    MockitoExtension.class, ObjectMapperSetupExtension.class
+})
 class ComponentConnectionFacadeTest {
 
     private static final String WORKFLOW_DEFINITION = """
@@ -59,7 +75,28 @@ class ComponentConnectionFacadeTest {
             ]
         }""";
 
+    @Mock
+    private ClusterElementDefinitionService clusterElementDefinitionService;
+
+    @Mock
+    private ComponentDefinitionService componentDefinitionService;
+
+    @Mock
+    private ComponentConnectionFactoryResolver componentConnectionFactoryResolver;
+
+    @Mock
+    private WorkflowService workflowService;
+
+    private ComponentConnectionFacadeImpl componentConnectionFacadeImpl;
+
     private final ComponentConnectionFacade componentConnectionFacade = mock(ComponentConnectionFacade.class);
+
+    @BeforeEach
+    void setUp() {
+        componentConnectionFacadeImpl = new ComponentConnectionFacadeImpl(
+            clusterElementDefinitionService, List.of(), componentDefinitionService,
+            componentConnectionFactoryResolver, workflowService);
+    }
 
     @Test
     void testGetRequiredComponentConnectionsSkipsOptionalConnectionsAndDisabledTasks() {
@@ -88,6 +125,34 @@ class ComponentConnectionFacadeTest {
         assertThat(componentConnectionFacade.getComponentConnections(workflow))
             .extracting(ComponentConnection::workflowNodeName)
             .containsExactly("trigger_1", "slack_1", "http_1", "loop_2", "jira_1");
+    }
+
+    @Test
+    void testGetClusterElementComponentConnectionsResolvesVoiceAgentUnderTrigger() {
+        when(workflowService.getWorkflow(WORKFLOW_ID)).thenReturn(TriggerClusterRootWorkflowFixture.workflow());
+        when(clusterElementDefinitionService.getClusterElementType("browser", 1, "VOICEAGENT"))
+            .thenReturn(new ClusterElementType("VOICE_AGENT", "voiceAgent", "Voice Agent"));
+
+        ComponentDefinition deepgramComponentDefinition = mock(ComponentDefinition.class);
+
+        when(deepgramComponentDefinition.getConnection()).thenReturn(mock(ConnectionDefinition.class));
+        when(deepgramComponentDefinition.getName()).thenReturn("deepgram");
+        when(deepgramComponentDefinition.getVersion()).thenReturn(1);
+        when(deepgramComponentDefinition.isConnectionRequired()).thenReturn(true);
+        when(componentDefinitionService.fetchComponentDefinition("deepgram", 1))
+            .thenReturn(Optional.of(deepgramComponentDefinition));
+
+        List<ComponentConnection> componentConnections =
+            componentConnectionFacadeImpl.getClusterElementComponentConnections(
+                WORKFLOW_ID, TRIGGER_NAME, "voiceAgent", VOICE_AGENT_NAME);
+
+        assertThat(componentConnections)
+            .singleElement()
+            .satisfies(componentConnection -> {
+                assertThat(componentConnection.componentName()).isEqualTo("deepgram");
+                assertThat(componentConnection.key()).isEqualTo(VOICE_AGENT_NAME);
+                assertThat(componentConnection.required()).isTrue();
+            });
     }
 
     private static List<ComponentConnection> componentConnections(String workflowNodeName) {
