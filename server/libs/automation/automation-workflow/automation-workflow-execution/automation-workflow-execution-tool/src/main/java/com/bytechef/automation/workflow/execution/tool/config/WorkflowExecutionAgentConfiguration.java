@@ -175,7 +175,7 @@ public class WorkflowExecutionAgentConfiguration {
         ChatModel chatModel, String systemPrompt, WorkflowExecutionTools workflowExecutionTools,
         ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools) {
 
-        return ChatClient.builder(chatModel)
+        return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(systemPrompt)
             .defaultTools(
                 workflowExecutionTools, readProjectWorkflowTools, componentTools, workflowValidatorTools,

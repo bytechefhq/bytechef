@@ -1,8 +1,8 @@
 dependencies {
     implementation("org.apache.commons:commons-lang3")
-    implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.slf4j:slf4j-api")
     implementation("org.springframework.ai:spring-ai-model")
+    implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework.data:spring-data-jdbc")
     implementation("org.springframework.security:spring-security-core")
     implementation("tools.jackson.core:jackson-databind")
