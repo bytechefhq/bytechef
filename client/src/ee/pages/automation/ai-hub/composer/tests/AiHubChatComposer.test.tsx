@@ -10,15 +10,46 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubChatComposer from '../AiHubChatComposer';
 
-const {cancelRunMock, chatArtifactsRef, composerTextRef, currentChatKindRef, currentWorkspaceIdRef, setTextMock} =
-    vi.hoisted(() => ({
-        cancelRunMock: vi.fn(),
-        chatArtifactsRef: {current: [] as Array<{artifactId: string; type: string}>},
-        composerTextRef: {current: ''},
-        currentChatKindRef: {current: 'STANDARD' as 'STANDARD' | 'WORKFLOW_CHAT'},
-        currentWorkspaceIdRef: {current: 3 as number | undefined},
-        setTextMock: vi.fn(),
-    }));
+const {
+    cancelRunMock,
+    chatArtifactsRef,
+    composerTextRef,
+    currentChatKindRef,
+    currentWorkspaceIdRef,
+    pushToTalkRef,
+    setTextMock,
+    startPushToTalkMock,
+    stopPushToTalkMock,
+    toastErrorMock,
+} = vi.hoisted(() => ({
+    cancelRunMock: vi.fn(),
+    chatArtifactsRef: {current: [] as Array<{artifactId: string; type: string}>},
+    composerTextRef: {current: ''},
+    currentChatKindRef: {current: 'STANDARD' as 'STANDARD' | 'WORKFLOW_CHAT'},
+    currentWorkspaceIdRef: {current: 3 as number | undefined},
+    pushToTalkRef: {
+        current: {
+            chatId: undefined as string | undefined,
+            environmentId: undefined as number | undefined,
+            isRecording: false,
+            isStarting: false,
+            isTranscribing: false,
+            onError: undefined as ((error: Error) => void) | undefined,
+            onTranscript: undefined as ((text: string) => void) | undefined,
+            workspaceId: undefined as number | undefined,
+        },
+    },
+    setTextMock: vi.fn(),
+    startPushToTalkMock: vi.fn(),
+    stopPushToTalkMock: vi.fn(),
+    toastErrorMock: vi.fn(),
+}));
+
+vi.mock('sonner', () => ({
+    toast: {
+        error: toastErrorMock,
+    },
+}));
 
 vi.mock('@assistant-ui/react', () => ({
     ComposerPrimitive: {
@@ -59,6 +90,41 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     }),
 }));
 
+vi.mock('@/ee/pages/automation/ai-hub/composer/hooks/usePushToTalk', () => ({
+    usePushToTalk: ({
+        chatId,
+        environmentId,
+        onError,
+        onTranscript,
+        workspaceId,
+    }: {
+        chatId: string | undefined;
+        environmentId: number;
+        onError?: (error: Error) => void;
+        onTranscript: (text: string) => void;
+        workspaceId: number | undefined;
+    }) => {
+        pushToTalkRef.current.chatId = chatId;
+        pushToTalkRef.current.environmentId = environmentId;
+        pushToTalkRef.current.onError = onError;
+        pushToTalkRef.current.onTranscript = onTranscript;
+        pushToTalkRef.current.workspaceId = workspaceId;
+
+        return {
+            isRecording: pushToTalkRef.current.isRecording,
+            isStarting: pushToTalkRef.current.isStarting,
+            isTranscribing: pushToTalkRef.current.isTranscribing,
+            start: startPushToTalkMock,
+            stop: stopPushToTalkMock,
+        };
+    },
+}));
+
+vi.mock('@/shared/stores/useEnvironmentStore', () => ({
+    useEnvironmentStore: (selector: (state: {currentEnvironmentId: number}) => unknown) =>
+        selector({currentEnvironmentId: 2}),
+}));
+
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: (selector: (state: {currentWorkspaceId: number | undefined}) => unknown) =>
         selector({currentWorkspaceId: currentWorkspaceIdRef.current}),
@@ -91,6 +157,16 @@ describe('AiHubChatComposer', () => {
         composerTextRef.current = '';
         currentChatKindRef.current = 'STANDARD';
         currentWorkspaceIdRef.current = 3;
+        pushToTalkRef.current = {
+            chatId: undefined,
+            environmentId: undefined,
+            isRecording: false,
+            isStarting: false,
+            isTranscribing: false,
+            onError: undefined,
+            onTranscript: undefined,
+            workspaceId: undefined,
+        };
 
         aiHubStore.setState({chatId: 'thread-7', messages: [], mode: MODE.BUILD});
         aiHubChatsStore.setState({currentChatId: 7});
@@ -334,6 +410,106 @@ describe('AiHubChatComposer', () => {
             fireEvent.click(screen.getByRole('button', {name: 'Stop generating'}));
 
             expect(cancelRunMock).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('push-to-talk', () => {
+        it('starts recording when the mic is clicked', () => {
+            renderComposer();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Start voice input'}));
+
+            expect(startPushToTalkMock).toHaveBeenCalledTimes(1);
+            expect(stopPushToTalkMock).not.toHaveBeenCalled();
+        });
+
+        it('stops recording when the mic is clicked while recording', () => {
+            pushToTalkRef.current.isRecording = true;
+
+            renderComposer();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Stop voice input'}));
+
+            expect(stopPushToTalkMock).toHaveBeenCalledTimes(1);
+            expect(startPushToTalkMock).not.toHaveBeenCalled();
+        });
+
+        it('disables the mic while the clip is transcribed', () => {
+            pushToTalkRef.current.isTranscribing = true;
+
+            renderComposer();
+
+            expect(screen.getByRole('button', {name: 'Start voice input'})).toBeDisabled();
+        });
+
+        it('disables the mic while the browser asks for the microphone', () => {
+            pushToTalkRef.current.isStarting = true;
+
+            renderComposer();
+
+            expect(screen.getByRole('button', {name: 'Start voice input'})).toBeDisabled();
+        });
+
+        it('transcribes for the current chat, environment and workspace', () => {
+            renderComposer();
+
+            expect(pushToTalkRef.current.chatId).toBe('thread-7');
+            expect(pushToTalkRef.current.environmentId).toBe(2);
+            expect(pushToTalkRef.current.workspaceId).toBe(3);
+        });
+
+        it.each([undefined, 0])('disables the mic while the workspace id is %s', (workspaceId) => {
+            currentWorkspaceIdRef.current = workspaceId;
+
+            renderComposer();
+
+            expect(screen.getByRole('button', {name: 'Start voice input'})).toBeDisabled();
+        });
+
+        it('appends the transcript to the draft', () => {
+            composerTextRef.current = 'Build a workflow';
+
+            renderComposer();
+
+            pushToTalkRef.current.onTranscript?.('that syncs leads');
+
+            expect(setTextMock).toHaveBeenCalledWith('Build a workflow that syncs leads');
+        });
+
+        it('puts the transcript into an empty draft as is', () => {
+            renderComposer();
+
+            pushToTalkRef.current.onTranscript?.('hello');
+
+            expect(setTextMock).toHaveBeenCalledWith('hello');
+        });
+
+        it('shows a toast when microphone access is denied', () => {
+            renderComposer();
+
+            pushToTalkRef.current.onError?.(new DOMException('Permission denied', 'NotAllowedError'));
+
+            expect(toastErrorMock).toHaveBeenCalledWith(expect.stringContaining('Microphone access was denied'));
+        });
+
+        it('shows a toast when the transcription request fails', () => {
+            renderComposer();
+
+            pushToTalkRef.current.onError?.(new Error('Transcription failed with status 500'));
+
+            expect(toastErrorMock).toHaveBeenCalledWith('Voice input failed: Transcription failed with status 500');
+        });
+
+        it('shows the server message when the speech-to-text key is missing', () => {
+            renderComposer();
+
+            pushToTalkRef.current.onError?.(
+                new Error('Speech-to-text is unavailable: the OpenAI API key is not configured.')
+            );
+
+            expect(toastErrorMock).toHaveBeenCalledWith(
+                'Voice input failed: Speech-to-text is unavailable: the OpenAI API key is not configured.'
+            );
         });
     });
 });
