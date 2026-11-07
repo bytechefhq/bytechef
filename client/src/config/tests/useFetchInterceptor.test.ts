@@ -453,6 +453,24 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
+        it('skips toast for a failed transcription, which the composer reports itself', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'Speech-to-text is unavailable', title: 'Error'},
+                status: 400,
+                url: 'http://localhost/api/platform/internal/ai/transcribe',
+            });
+
+            hoisted.registeredHandlers!.response(response);
+
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        });
+
         it('skips toast for a failed AI Hub status poll', async () => {
             renderHook(() => useFetchInterceptor());
 
