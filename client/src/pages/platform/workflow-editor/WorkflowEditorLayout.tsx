@@ -342,6 +342,7 @@ const WorkflowEditorLayout = ({
                             integrationId={integrationId}
                             invalidateWorkflowQueries={invalidateWorkflowQueries}
                             language={codeWorkflowLanguage}
+                            onCopilotClick={showCopilot ? handleCopilotClick : undefined}
                             onTestConfigurationClick={() => setShowCodeWorkflowTestConfigurationDialog(true)}
                             testConfigurationDisabled={testConfigurationDisabled}
                             workflowId={workflow.id}
@@ -353,6 +354,7 @@ const WorkflowEditorLayout = ({
                             headerless
                             invalidateWorkflowQueries={invalidateWorkflowQueries}
                             language={codeWorkflowLanguage}
+                            onCopilotClick={showCopilot ? handleCopilotClick : undefined}
                             onTestConfigurationClick={() => setShowCodeWorkflowTestConfigurationDialog(true)}
                             projectId={projectId}
                             testConfigurationDisabled={testConfigurationDisabled}

@@ -360,4 +360,53 @@ describe('CustomComponentDetail', () => {
 
         expect(hoisted.mockNavigate).toHaveBeenCalledWith('/custom-components/99');
     });
+
+    it('reports the new draft id instead of navigating when the detail is mounted with a component id', async () => {
+        hoisted.mockUseCustomComponentQuery.mockReturnValue({
+            data: {
+                customComponent: {
+                    componentVersion: 1,
+                    description: null,
+                    enabled: true,
+                    id: '1',
+                    language: CustomComponentLanguage.Javascript,
+                    name: 'my-component',
+                    status: CustomComponentStatus.Published,
+                    title: 'My Component',
+                },
+            },
+            error: null,
+            isLoading: false,
+        });
+        hoisted.mockUseCustomComponentSourceQuery.mockReturnValue({
+            data: {customComponentSource: 'console.log("hi");'},
+            error: null,
+            isLoading: false,
+        });
+
+        let onSuccess: ((result: unknown, variables: unknown) => void) | undefined;
+
+        hoisted.mockUseUpdateCustomComponentSourceMutation.mockImplementation(
+            (options: {onSuccess?: (result: unknown, variables: unknown) => void}) => {
+                onSuccess = options?.onSuccess;
+
+                return {isPending: false, mutate: vi.fn()};
+            }
+        );
+
+        const onCustomComponentIdChange = vi.fn();
+
+        render(
+            <MemoryRouter>
+                <CustomComponentDetail customComponentId="1" onCustomComponentIdChange={onCustomComponentIdChange} />
+            </MemoryRouter>
+        );
+
+        await screen.findByTestId('monaco-editor-mock');
+
+        onSuccess?.({updateCustomComponentSource: {id: '99'}}, {content: 'console.log("hi");', id: '1'});
+
+        expect(onCustomComponentIdChange).toHaveBeenCalledWith('99');
+        expect(hoisted.mockNavigate).not.toHaveBeenCalled();
+    });
 });
