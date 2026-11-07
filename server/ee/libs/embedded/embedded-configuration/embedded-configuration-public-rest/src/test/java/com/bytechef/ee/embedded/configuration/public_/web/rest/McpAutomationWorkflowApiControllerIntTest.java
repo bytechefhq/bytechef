@@ -245,6 +245,6 @@ class McpAutomationWorkflowApiControllerIntTest {
     }
 
     private static WorkflowTriggerDTO trigger(String type, boolean disabled) {
-        return new WorkflowTriggerDTO(List.of(), null, disabled, Map.of(), "trigger_1", null, Map.of(), null, type);
+        return new WorkflowTriggerDTO(null, false, List.of(), null, disabled, Map.of(), "trigger_1", null, Map.of(), null, type);
     }
 }
