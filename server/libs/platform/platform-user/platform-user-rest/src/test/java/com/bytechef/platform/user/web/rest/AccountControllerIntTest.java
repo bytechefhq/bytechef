@@ -1405,9 +1405,7 @@ class AccountControllerIntTest {
             .perform(
                 post("/api/send-activation-email").content("send-activation-email-unknown@example.com")
                     .with(csrf()))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.entityClass").value("User"))
-            .andExpect(jsonPath("$.errorKey").value(UserErrorType.USER_NOT_FOUND.getErrorKey()));
+            .andExpect(status().isNoContent());
 
         verify(mailService, never()).sendActivationEmail(any());
     }
