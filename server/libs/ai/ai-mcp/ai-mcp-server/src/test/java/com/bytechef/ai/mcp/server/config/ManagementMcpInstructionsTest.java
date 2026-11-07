@@ -29,7 +29,7 @@ class ManagementMcpInstructionsTest {
     @Test
     void testContributedInstructionsFollowTheOverviewAndPrecedeSearch() {
         String instructions = ManagementMcpInstructions.build(
-            List.of("First contributed paragraph.", "Second contributed paragraph."));
+            List.of("First contributed paragraph.", "Second contributed paragraph."), List.of());
 
         int first = instructions.indexOf("First contributed paragraph.");
         int second = instructions.indexOf("Second contributed paragraph.");
@@ -40,7 +40,31 @@ class ManagementMcpInstructionsTest {
     }
 
     @Test
+    void testDescribesEachViewerInTheGivenOrder() {
+        String instructions = ManagementMcpInstructions.build(
+            List.of(),
+            List.of(
+                ManagementMcpInstructions.WORKFLOW_EDITOR_VIEWER_INSTRUCTION,
+                "queryDataTable shows the rows of a data table"));
+
+        assertThat(instructions)
+            .contains(
+                "render as a viewer: getWorkflow shows a workflow's canvas (find its id by name with listWorkflows "
+                    + "or searchWorkflows); queryDataTable shows the rows of a data table. When the user asks to see",
+                "instead of repeating the content.");
+        assertThat(instructions.indexOf("render as a viewer")).isGreaterThan(instructions.indexOf("To find something"));
+    }
+
+    @Test
+    void testOmitsTheViewerParagraphWithoutViewers() {
+        assertThat(ManagementMcpInstructions.build(List.of(), List.of())).doesNotContain("render as a viewer");
+    }
+
+    @Test
     void testContainsNoEmDash() {
-        assertThat(ManagementMcpInstructions.build(List.of())).doesNotContain("—");
+        assertThat(
+            ManagementMcpInstructions.build(
+                List.of(), List.of(ManagementMcpInstructions.WORKFLOW_EDITOR_VIEWER_INSTRUCTION)))
+                    .doesNotContain("—");
     }
 }
