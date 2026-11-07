@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.embedded.configuration.tool;
 
+import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.ai.tool.context.ToolEnvironmentContext;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.exception.IntegrationWorkflowErrorType;
@@ -85,7 +86,7 @@ public class IntegrationWorkflowTools {
 
             return toIntegrationWorkflowInfo(integrationWorkflowDTO);
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "getWorkflow(" + workflowId + ")", "Failed to get workflow", exception,
                 IntegrationWorkflowErrorType.GET_WORKFLOW);
         }
@@ -109,7 +110,7 @@ public class IntegrationWorkflowTools {
 
             return workflowInfos;
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "listWorkflows(" + integrationId + ")", "Failed to list integration workflows", exception,
                 IntegrationWorkflowErrorType.LIST_WORKFLOWS);
         }
@@ -151,7 +152,7 @@ public class IntegrationWorkflowTools {
 
             return matchingWorkflows;
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "searchWorkflows(" + query + ", " + integrationId + ")", "Failed to search workflows", exception,
                 IntegrationWorkflowErrorType.SEARCH_WORKFLOWS);
         }
@@ -185,7 +186,7 @@ public class IntegrationWorkflowTools {
                 integrationWorkflowDTO.getCreatedDate(),
                 integrationWorkflowDTO.getLastModifiedDate());
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "createIntegrationWorkflow(" + integrationId + ")", "Failed to create integration workflow",
                 exception, IntegrationWorkflowErrorType.CREATE_WORKFLOW);
         }
@@ -210,7 +211,7 @@ public class IntegrationWorkflowTools {
 
             return "Workflow '" + workflowName + "' (ID: " + workflowId + ") has been successfully deleted.";
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "deleteWorkflow(" + workflowId + ")", "Failed to delete workflow", exception,
                 IntegrationWorkflowErrorType.DELETE_WORKFLOW);
         }
@@ -257,7 +258,7 @@ public class IntegrationWorkflowTools {
                 updatedIntegrationWorkflowDTO.getId(), updatedIntegrationWorkflowDTO.getIntegrationWorkflowId(),
                 updatedIntegrationWorkflowDTO.getLabel(), updatedIntegrationWorkflowDTO.getVersion(), warnings);
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "updateWorkflow(" + workflowId + ", " + version + ")", "Failed to update workflow", exception,
                 IntegrationWorkflowErrorType.UPDATE_WORKFLOW);
         }

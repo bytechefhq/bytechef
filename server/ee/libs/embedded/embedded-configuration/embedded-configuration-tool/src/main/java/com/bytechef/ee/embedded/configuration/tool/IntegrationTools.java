@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.embedded.configuration.tool;
 
+import com.bytechef.ai.agent.tool.ToolFailures;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationVersion.Status;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationDTO;
 import com.bytechef.ee.embedded.configuration.exception.IntegrationErrorType;
@@ -56,7 +57,7 @@ public class IntegrationTools {
 
             return integrationInfos;
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "listIntegrations()", "Failed to list integrations", exception,
                 IntegrationErrorType.LIST_INTEGRATIONS);
         }
@@ -76,7 +77,7 @@ public class IntegrationTools {
 
             return getIntegrationDetailInfo(integrationDTO);
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "getIntegration(" + integrationId + ")", "Failed to get integration", exception,
                 IntegrationErrorType.GET_INTEGRATION);
         }
@@ -112,7 +113,7 @@ public class IntegrationTools {
 
             return matchingIntegrations;
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "searchIntegrations(" + query + ")", "Failed to search integrations", exception,
                 IntegrationErrorType.SEARCH_INTEGRATIONS);
         }
@@ -131,10 +132,10 @@ public class IntegrationTools {
 
         try {
             IntegrationDTO integrationDTO = new IntegrationDTO(
-                null, componentName, componentVersion, null, null, StringUtils.trimToNull(description), null, null,
-                null, List.of(), List.of(), null, null, null, null, null,
-                multipleInstances != null && multipleInstances,
-                StringUtils.trimToNull(name), null, List.of(), null, 0);
+                null, false, null, componentName, componentVersion, null, null, StringUtils.trimToNull(description),
+                null, null, null, List.of(), List.of(), null, null, null, null, null,
+                multipleInstances != null && multipleInstances, StringUtils.trimToNull(name), null, List.of(), null, 0,
+                false);
 
             long integrationId = integrationFacade.createIntegration(integrationDTO);
 
@@ -148,7 +149,7 @@ public class IntegrationTools {
 
             return getIntegrationInfo(createdIntegrationDTO);
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "createIntegration(" + componentName + ", " + componentVersion + ", " + name + ")",
                 "Failed to create integration", exception, IntegrationErrorType.CREATE_INTEGRATION);
         }
@@ -168,12 +169,14 @@ public class IntegrationTools {
             String newDescription = description != null ? description : existing.description();
 
             IntegrationDTO integrationDTO = new IntegrationDTO(
-                existing.category(), existing.componentName(), existing.componentVersion(), existing.createdBy(),
-                existing.createdDate(), newDescription, existing.developmentConfigurationCount(),
-                existing.icon(), existing.id(), existing.integrationVersions(), existing.integrationWorkflowIds(),
+                existing.category(), existing.codeWorkflow(), existing.codeWorkflowLanguage(), existing.componentName(),
+                existing.componentVersion(), existing.createdBy(), existing.createdDate(), newDescription,
+                existing.developmentConfigurationCount(), existing.icon(), existing.id(),
+                existing.integrationVersions(), existing.integrationWorkflowIds(),
                 existing.lastModifiedBy(), existing.lastModifiedDate(), existing.lastPublishedDate(),
                 existing.lastStatus(), existing.lastIntegrationVersion(), existing.multipleInstances(), newName,
-                existing.permissionExpression(), existing.tags(), existing.title(), existing.version());
+                existing.permissionExpression(), existing.tags(), existing.title(), existing.version(),
+                existing.unpublishedChanges());
 
             integrationFacade.updateIntegration(integrationDTO);
 
@@ -185,7 +188,7 @@ public class IntegrationTools {
 
             return getIntegrationInfo(updatedIntegrationDTO);
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "updateIntegration(" + integrationId + ", " + name + ")", "Failed to update integration",
                 exception, IntegrationErrorType.UPDATE_INTEGRATION);
         }
@@ -210,7 +213,7 @@ public class IntegrationTools {
             return "Integration '" + name + "' (ID: " + integrationId +
                 ") has been successfully deleted along with all its workflows.";
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "deleteIntegration(" + integrationId + ")", "Failed to delete integration", exception,
                 IntegrationErrorType.DELETE_INTEGRATION);
         }
@@ -231,7 +234,7 @@ public class IntegrationTools {
 
             return "Integration (ID: " + integrationId + ") has been successfully published.";
         } catch (RuntimeException exception) {
-            throw EmbeddedToolFailures.toExecutionException(
+            throw ToolFailures.toExecutionException(
                 log, "publishIntegration(" + integrationId + ", " + description + ")", "Failed to publish integration",
                 exception, IntegrationErrorType.PUBLISH_INTEGRATION);
         }
