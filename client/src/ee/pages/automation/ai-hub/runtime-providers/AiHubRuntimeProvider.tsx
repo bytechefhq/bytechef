@@ -112,6 +112,12 @@ type OpenChatTabResultType =
 
 type OpenAiAgentTabResultType = {aiAgentId: string; name: string; opened: true} | {error: string; opened: false};
 
+type OpenCodeWorkflowTabResultType =
+    {language: string; name: string; opened: true; projectId: string} | {error: string; opened: false};
+
+type OpenCustomComponentTabResultType =
+    {customComponentId: string; name: string; opened: true} | {error: string; opened: false};
+
 type OpenWorkflowTabResultType =
     | {name: string; opened: true; projectId: string; projectWorkflowId: number; workflowId: string}
     | {error: string; opened: false};
@@ -119,6 +125,39 @@ type OpenWorkflowTabResultType =
 interface ToolCallErrorResultI {
     error: string;
 }
+
+const validateOpenCodeWorkflowTabResult = (raw: unknown): OpenCodeWorkflowTabResultType | null => {
+    if (typeof raw !== 'object' || raw === null) {
+        return null;
+    }
+
+    const record = raw as Record<string, unknown>;
+
+    if (
+        record.opened === true &&
+        typeof record.projectId === 'string' &&
+        typeof record.language === 'string' &&
+        typeof record.name === 'string'
+    ) {
+        return {language: record.language, name: record.name, opened: true, projectId: record.projectId};
+    }
+
+    return {error: typeof record.error === 'string' ? record.error : 'tool reported opened:false', opened: false};
+};
+
+const validateOpenCustomComponentTabResult = (raw: unknown): OpenCustomComponentTabResultType | null => {
+    if (typeof raw !== 'object' || raw === null) {
+        return null;
+    }
+
+    const record = raw as Record<string, unknown>;
+
+    if (record.opened === true && typeof record.customComponentId === 'string' && typeof record.name === 'string') {
+        return {customComponentId: record.customComponentId, name: record.name, opened: true};
+    }
+
+    return {error: typeof record.error === 'string' ? record.error : 'tool reported opened:false', opened: false};
+};
 
 const validateOpenAiAgentTabResult = (raw: unknown): OpenAiAgentTabResultType | null => {
     if (typeof raw !== 'object' || raw === null) {
@@ -363,6 +402,7 @@ interface BuildSubscriberDepsI {
     onRunStarted?: () => void;
     onTurnInFlight?: (threadId: string) => void;
     onAiAgentMutated?: () => void;
+    onCodeResourceMutated?: () => void;
     onWorkflowMutated?: (toolResultContent: string) => void;
     runLifecycle?: {onSettle: () => void};
     turnAbortSignal?: AbortSignal;
@@ -397,6 +437,8 @@ const AI_AGENT_MUTATING_TOOL_NAMES = new Set([
     'updateAiAgent',
     'updateAiAgentElement',
 ]);
+
+const CODE_RESOURCE_MUTATING_TOOL_NAMES = new Set(['buildCodeWorkflow', 'buildCustomComponent']);
 
 const WORKFLOW_MUTATING_TOOL_NAMES = new Set([
     'buildWorkflow',
@@ -435,6 +477,20 @@ export function invalidateAiHubWorkflowQueries(queryClient: QueryClient, toolRes
             void queryClient.invalidateQueries({queryKey: ProjectWorkflowKeys.projectWorkflows(projectId)});
         }
     });
+}
+
+export function invalidateAiHubCodeResourceQueries(queryClient: QueryClient): void {
+    const {openTabs} = aiHubTabsStore.getState();
+
+    if (openTabs.some((tab) => tab.kind === 'codeWorkflow')) {
+        void queryClient.invalidateQueries({queryKey: ['codeWorkflowSource']});
+    }
+
+    if (openTabs.some((tab) => tab.kind === 'customComponent')) {
+        void queryClient.invalidateQueries({queryKey: ['customComponent']});
+        void queryClient.invalidateQueries({queryKey: ['customComponentSource']});
+        void queryClient.invalidateQueries({queryKey: ['customComponents']});
+    }
 }
 
 export function invalidateAiHubDataTableQueries(queryClient: QueryClient): void {
@@ -480,6 +536,7 @@ export const buildAiHubSubscriber = ({
     getLastUserMessage,
     onAiAgentMutated,
     onChatOpened,
+    onCodeResourceMutated,
     onRunStarted,
     onTurnInFlight,
     onWorkflowMutated,
@@ -571,6 +628,54 @@ export const buildAiHubSubscriber = ({
         }
 
         aiHubTabsStore.getState().openAiAgentTab({aiAgentId: parsed.aiAgentId, name: parsed.name});
+    };
+
+    const openCodeWorkflowTab = (toolCallName: string, toolResultContent: string) => {
+        const parsed = validateOpenCodeWorkflowTabResult(
+            parseJson<unknown>(toolResultContent, 'openCodeWorkflowTab result')
+        );
+
+        if (parsed === null) {
+            console.warn(`[AiHub] ${toolCallName}: unparseable result`, toolResultContent);
+
+            recordToolFailure(toolCallName, 'unparseable result');
+
+            return;
+        }
+
+        if (!parsed.opened) {
+            recordToolFailure(toolCallName, parsed.error);
+
+            return;
+        }
+
+        aiHubTabsStore
+            .getState()
+            .openCodeWorkflowTab({language: parsed.language, name: parsed.name, projectId: parsed.projectId});
+    };
+
+    const openCustomComponentTab = (toolCallName: string, toolResultContent: string) => {
+        const parsed = validateOpenCustomComponentTabResult(
+            parseJson<unknown>(toolResultContent, 'openCustomComponentTab result')
+        );
+
+        if (parsed === null) {
+            console.warn(`[AiHub] ${toolCallName}: unparseable result`, toolResultContent);
+
+            recordToolFailure(toolCallName, 'unparseable result');
+
+            return;
+        }
+
+        if (!parsed.opened) {
+            recordToolFailure(toolCallName, parsed.error);
+
+            return;
+        }
+
+        aiHubTabsStore
+            .getState()
+            .openCustomComponentTab({customComponentId: parsed.customComponentId, name: parsed.name});
     };
 
     const openChat = (toolCallName: string, toolResultContent: string) => {
@@ -779,10 +884,18 @@ export const buildAiHubSubscriber = ({
                 onAiAgentMutated?.();
             }
 
+            if (toolCallName !== undefined && CODE_RESOURCE_MUTATING_TOOL_NAMES.has(toolCallName)) {
+                onCodeResourceMutated?.();
+            }
+
             if (toolCallName === 'openWorkflowTab') {
                 openWorkflowTab(toolCallName, toolResultContent);
             } else if (toolCallName === 'openAiAgentTab') {
                 openAiAgentTab(toolCallName, toolResultContent);
+            } else if (toolCallName === 'openCodeWorkflowTab') {
+                openCodeWorkflowTab(toolCallName, toolResultContent);
+            } else if (toolCallName === 'openCustomComponentTab') {
+                openCustomComponentTab(toolCallName, toolResultContent);
             } else if (toolCallName === 'openWorkflowChatTab') {
                 openChat(toolCallName, toolResultContent);
             } else {
@@ -1021,6 +1134,8 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         void refreshAgentAfterExternalChange(queryClient);
     }, [queryClient]);
 
+    const handleCodeResourceMutated = useCallback(() => invalidateAiHubCodeResourceQueries(queryClient), [queryClient]);
+
     const handleWorkflowMutated = useCallback(
         (toolResultContent: string) => invalidateAiHubWorkflowQueries(queryClient, toolResultContent),
         [queryClient]
@@ -1087,6 +1202,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     chatId: threadId,
                     getLastUserMessage: () => getLastUserMessageText(useAiHubStore.getState().messages),
                     onAiAgentMutated: handleAiAgentMutated,
+                    onCodeResourceMutated: handleCodeResourceMutated,
                     onWorkflowMutated: handleWorkflowMutated,
                     runLifecycle: {onSettle: () => aiHubRunStateStore.getState().setChatRunning(threadId, false)},
                 });
@@ -1140,6 +1256,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             addMessage,
             appendToLastAssistantMessage,
             handleAiAgentMutated,
+            handleCodeResourceMutated,
             handleWorkflowMutated,
             reloadEndedRunTranscript,
         ]
@@ -1341,6 +1458,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             getLastUserMessage: () => input,
             onAiAgentMutated: handleAiAgentMutated,
             onChatOpened: handleChatOpened,
+            onCodeResourceMutated: handleCodeResourceMutated,
             onRunStarted: () => useAiHubStore.getState().markPendingToolApprovalsSuperseded(),
             onTurnInFlight: handleTurnInFlight,
             onWorkflowMutated: handleWorkflowMutated,

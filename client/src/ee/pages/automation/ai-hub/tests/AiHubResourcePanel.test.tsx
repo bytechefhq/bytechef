@@ -17,6 +17,13 @@ vi.mock('@/ee/pages/automation/ai-hub/AiHubWorkflowViewer', () => ({
 }));
 
 const hoisted = vi.hoisted(() => ({
+    codeWorkflowDetailProps: {current: null as Record<string, unknown> | null},
+    customComponentDetailProps: {
+        current: null as {
+            customComponentId?: string;
+            onCustomComponentIdChange?: (customComponentId: string) => void;
+        } | null,
+    },
     pickerProps: {
         current: null as {onSelect: (selection: ResourcePickerSelectionType) => void; workspaceId: number} | null,
     },
@@ -31,6 +38,22 @@ vi.mock('@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu', () =>
         hoisted.pickerProps.current = props;
 
         return <div data-testid="resource-picker-menu">{props.trigger}</div>;
+    },
+}));
+
+vi.mock('@/ee/pages/settings/platform/custom-components/CustomComponentDetail', () => ({
+    default: (props: {customComponentId?: string; onCustomComponentIdChange?: (customComponentId: string) => void}) => {
+        hoisted.customComponentDetailProps.current = props;
+
+        return <div data-testid="custom-component-detail">{`custom-component:${props.customComponentId}`}</div>;
+    },
+}));
+
+vi.mock('@/pages/platform/code-workflow/ProjectCodeWorkflowDetail', () => ({
+    default: (props: Record<string, unknown>) => {
+        hoisted.codeWorkflowDetailProps.current = props;
+
+        return <div data-testid="code-workflow-detail">{`code-workflow:${String(props.projectId)}`}</div>;
     },
 }));
 
@@ -80,6 +103,70 @@ describe('AiHubResourcePanel', () => {
         renderPanel();
 
         expect(screen.getByTestId('workflow-viewer')).toHaveTextContent('workflow:22');
+    });
+
+    it('renders the code workflow editor with its own header so its Save button shows', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+            ],
+        });
+
+        renderPanel();
+
+        expect(screen.getByTestId('code-workflow-detail')).toHaveTextContent('code-workflow:11');
+        expect(hoisted.codeWorkflowDetailProps.current).not.toHaveProperty('headerless');
+    });
+
+    it('points the custom component tab at the draft a save created', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cc',
+            openTabs: [{customComponentId: 'cc-1', id: 'tab-cc', kind: 'customComponent', name: 'My Component'}],
+        });
+
+        renderPanel();
+
+        expect(screen.getByTestId('custom-component-detail')).toHaveTextContent('custom-component:cc-1');
+
+        act(() => {
+            hoisted.customComponentDetailProps.current?.onCustomComponentIdChange?.('cc-2');
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({customComponentId: 'cc-2', id: 'tab-cc'});
+        expect(aiHubTabsStore.getState().activeTabId).toBe('tab-cc');
+        expect(screen.getByTestId('custom-component-detail')).toHaveTextContent('custom-component:cc-2');
+    });
+
+    it('keeps the unsaved editors mounted while another tab is active', () => {
+        aiHubTabsStore.setState({
+            activeTabId: 'tab-cw',
+            openTabs: [
+                {id: 'tab-cw', kind: 'codeWorkflow', language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'},
+                {customComponentId: 'cc-1', id: 'tab-cc', kind: 'customComponent', name: 'My Component'},
+                workflowTab('2', 'Leads', 22),
+            ],
+        });
+
+        renderPanel();
+
+        const codeWorkflowDetail = screen.getByTestId('code-workflow-detail');
+        const customComponentDetail = screen.getByTestId('custom-component-detail');
+
+        expect(codeWorkflowDetail.parentElement).not.toHaveClass('hidden');
+        expect(customComponentDetail.parentElement).toHaveClass('hidden');
+
+        fireEvent.click(screen.getByRole('button', {name: 'Leads'}));
+
+        expect(screen.getByTestId('workflow-viewer')).toHaveTextContent('workflow:22');
+        expect(screen.getByTestId('code-workflow-detail')).toBe(codeWorkflowDetail);
+        expect(codeWorkflowDetail.parentElement).toHaveClass('hidden');
+
+        fireEvent.click(screen.getByRole('button', {name: 'My Component'}));
+
+        expect(screen.queryByTestId('workflow-viewer')).not.toBeInTheDocument();
+        expect(screen.getByTestId('custom-component-detail')).toBe(customComponentDetail);
+        expect(customComponentDetail.parentElement).not.toHaveClass('hidden');
     });
 
     it('activates a tab from its label', () => {

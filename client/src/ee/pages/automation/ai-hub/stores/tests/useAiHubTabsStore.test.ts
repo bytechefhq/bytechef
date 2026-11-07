@@ -212,6 +212,72 @@ describe('useAiHubTabsStore', () => {
         expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).not.toBe(true);
     });
 
+    it('opens a custom component tab and dedups it by customComponentId', () => {
+        let firstTabId = '';
+        let secondTabId = '';
+
+        act(() => {
+            firstTabId = aiHubTabsStore
+                .getState()
+                .openCustomComponentTab({customComponentId: 'cc-1', name: 'My Component'});
+
+            secondTabId = aiHubTabsStore
+                .getState()
+                .openCustomComponentTab({customComponentId: 'cc-1', name: 'Renamed Component'});
+        });
+
+        const {activeTabId, openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(secondTabId).toBe(firstTabId);
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({
+            customComponentId: 'cc-1',
+            kind: 'customComponent',
+            name: 'Renamed Component',
+        });
+        expect(getTabResourceId(openTabs[0]!)).toBe('cc-1');
+        expect(activeTabId).toBe(firstTabId);
+        expect(rightPanelOpen).toBe(true);
+    });
+
+    it('points a custom component tab at a new component id and keeps the tab active', () => {
+        let tabId = '';
+
+        act(() => {
+            tabId = aiHubTabsStore.getState().openCustomComponentTab({customComponentId: 'cc-1', name: 'My Component'});
+
+            aiHubTabsStore.getState().updateCustomComponentTabId(tabId, 'cc-2');
+        });
+
+        const {activeTabId, openTabs} = aiHubTabsStore.getState();
+
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({customComponentId: 'cc-2', id: tabId, kind: 'customComponent'});
+        expect(activeTabId).toBe(tabId);
+    });
+
+    it('opens a code workflow tab and dedups it by projectId', () => {
+        let firstTabId = '';
+        let secondTabId = '';
+
+        act(() => {
+            firstTabId = aiHubTabsStore
+                .getState()
+                .openCodeWorkflowTab({language: 'PYTHON', name: 'My Code Workflow', projectId: '11'});
+
+            secondTabId = aiHubTabsStore
+                .getState()
+                .openCodeWorkflowTab({language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'});
+        });
+
+        const {openTabs} = aiHubTabsStore.getState();
+
+        expect(secondTabId).toBe(firstTabId);
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({kind: 'codeWorkflow', language: 'JAVASCRIPT', projectId: '11'});
+        expect(getTabResourceId(openTabs[0]!)).toBe('11');
+    });
+
     it('opens a data table tab and focuses it again when the same table is opened twice', () => {
         let firstTabId = '';
         let secondTabId = '';
