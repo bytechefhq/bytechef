@@ -18,5 +18,7 @@ public enum AiHubChatArtifactType {
     AI_AGENT,
     FILE,
     BINARY_FILE,
-    DATA_TABLE
+    DATA_TABLE,
+    CODE_WORKFLOW,
+    CUSTOM_COMPONENT
 }
