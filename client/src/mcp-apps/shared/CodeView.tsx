@@ -3,10 +3,14 @@ import {useMemo} from 'react';
 
 import 'highlight.js/styles/github.css';
 
-import {FileDataI} from './extractFileData';
+export interface CodeDataI {
+    language?: string;
+    name?: string;
+    source: string;
+}
 
 interface CodeViewProps {
-    data: FileDataI;
+    data: CodeDataI;
 }
 
 export default function CodeView({data}: CodeViewProps) {

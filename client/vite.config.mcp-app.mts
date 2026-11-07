@@ -9,6 +9,8 @@ import svgr from 'vite-plugin-svgr';
 
 const MCP_APP_NAMES = [
     'ai-agent-viewer',
+    'code-workflow-viewer',
+    'custom-component-viewer',
     'data-table-viewer',
     'file-viewer',
     'workflow-editor',

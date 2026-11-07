@@ -1,15 +1,15 @@
 import '@/styles/index.css';
 
 import '../shared/mcpApp.css';
+import CodeView, {CodeDataI} from '../shared/CodeView';
 import McpAppWidgetRoot from '../shared/McpAppWidgetRoot';
 import {isFixtureMode} from '../shared/isFixtureMode';
 import {renderMcpApp} from '../shared/renderMcpApp';
-import CodeView from './CodeView';
-import {FileDataI, extractFileData} from './extractFileData';
+import {extractFileData} from './extractFileData';
 import {SAMPLE_FILE} from './fixtures/sampleFile';
 
 renderMcpApp(
-    <McpAppWidgetRoot<FileDataI>
+    <McpAppWidgetRoot<CodeDataI>
         appName="ByteChef File Viewer"
         appTitle="File"
         extractData={extractFileData}
