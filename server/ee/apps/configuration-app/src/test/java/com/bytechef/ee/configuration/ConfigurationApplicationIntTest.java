@@ -21,9 +21,12 @@ import com.bytechef.file.storage.FileStorageServiceRegistry;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.validator.web.graphql.WorkflowValidatorGraphQlController;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
@@ -182,6 +185,44 @@ public class ConfigurationApplicationIntTest {
     }
 
     @Test
+    void testDataTableTriggersCanReadTheStateOfAutomationAndEmbeddedWorkflows() {
+        JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry = applicationContext.getBean(
+            JobPrincipalAccessorRegistry.class);
+
+        assertThat(jobPrincipalAccessorRegistry.fetchJobPrincipalAccessor(PlatformType.AUTOMATION)).isPresent();
+        assertThat(jobPrincipalAccessorRegistry.fetchJobPrincipalAccessor(PlatformType.EMBEDDED)).isPresent();
+    }
+
+    @Test
+    void testKnowledgeBaseGrpcServiceIsNotServedWhileKnowledgeBaseIsDisabled() {
+        List<String> serviceNames = applicationContext.getBeansOfType(BindableService.class)
+            .values()
+            .stream()
+            .map(bindableService -> bindableService.bindService()
+                .getServiceDescriptor()
+                .getName())
+            .toList();
+
+        assertThat(serviceNames).isNotEmpty()
+            .doesNotContain("bytechef.platform.knowledgebase.remote.v1.KnowledgeBaseRemoteService");
+    }
+
+    @Test
+    void testDataTablesQueryIsServed() {
+        assertThat(applicationContext.containsBean("dataTableGraphQlController")).isTrue();
+    }
+
+    @Test
+    void testDataSyncsQueryIsServed() {
+        assertThat(applicationContext.containsBean("dataSyncGraphQlController")).isTrue();
+    }
+
+    @Test
+    void testValidateWorkflowQueryIsServed() {
+        assertThat(applicationContext.getBeanNamesForType(WorkflowValidatorGraphQlController.class)).hasSize(1);
+    }
+
+    @Test
     void testContextLoads() {
     }
 
@@ -276,6 +317,7 @@ public class ConfigurationApplicationIntTest {
             "bytechef.platform.configuration.remote.v1.WorkflowRemoteService",
             "bytechef.platform.configuration.remote.v1.WorkflowTestConfigurationRemoteService",
             "bytechef.platform.notification.remote.v1.NotificationRemoteService",
+            "bytechef.platform.data.table.remote.v1.DataTableRemoteService",
             "bytechef.platform.codeworkflow.configuration.remote.v1.CodeWorkflowContainerRemoteService");
         assertThat(serviceNames).doesNotContain(
             "bytechef.atlas.execution.remote.v1.JobRemoteService",

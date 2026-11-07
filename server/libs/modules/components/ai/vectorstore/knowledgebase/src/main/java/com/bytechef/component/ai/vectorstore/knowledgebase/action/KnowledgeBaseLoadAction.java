@@ -41,11 +41,7 @@ import com.bytechef.platform.component.definition.ai.vectorstore.DocumentTransfo
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
-import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
-import com.bytechef.platform.knowledgebase.file.storage.KnowledgeBaseFileStorage;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentChunkService;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentService;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
+import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentLoader;
 import java.util.List;
 import java.util.Map;
 import org.springframework.ai.document.DocumentReader;
@@ -69,16 +65,9 @@ public final class KnowledgeBaseLoadAction {
     public static ActionDefinition of(
         org.springframework.ai.vectorstore.VectorStore vectorStore,
         ClusterElementDefinitionService clusterElementDefinitionService,
-        KnowledgeBaseDocumentChunkService knowledgeBaseDocumentChunkService,
-        KnowledgeBaseDocumentFacade knowledgeBaseDocumentFacade,
-        KnowledgeBaseDocumentService knowledgeBaseDocumentService, KnowledgeBaseFileStorage knowledgeBaseFileStorage,
-        KnowledgeBaseResolver knowledgeBaseResolver,
-        KnowledgeBaseService knowledgeBaseService) {
+        KnowledgeBaseDocumentLoader knowledgeBaseDocumentLoader, KnowledgeBaseResolver knowledgeBaseResolver) {
 
-        VectorStore kbVectorStore = createVectorStore(
-            knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade, knowledgeBaseDocumentService,
-            knowledgeBaseFileStorage,
-            knowledgeBaseService, vectorStore);
+        VectorStore kbVectorStore = createVectorStore(knowledgeBaseDocumentLoader, vectorStore);
 
         return action(LOAD)
             .title("Load Data")
