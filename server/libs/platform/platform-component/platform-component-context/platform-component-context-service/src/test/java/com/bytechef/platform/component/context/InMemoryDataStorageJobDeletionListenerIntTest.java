@@ -19,6 +19,7 @@ package com.bytechef.platform.component.context;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.atlas.coordinator.event.DeleteJobEvent;
+import com.bytechef.cache.LocalCaches;
 import com.bytechef.cache.SharedCacheSupport;
 import com.bytechef.cache.SharedCaches;
 import com.bytechef.cache.config.CacheConfiguration;
@@ -48,7 +49,8 @@ class InMemoryDataStorageJobDeletionListenerIntTest {
         StaticListableBeanFactory staticListableBeanFactory = new StaticListableBeanFactory();
 
         CacheConfiguration cacheConfiguration = new CacheConfiguration(
-            new StandardEnvironment(), staticListableBeanFactory.getBeanProvider(SharedCacheSupport.class),
+            new StandardEnvironment(), staticListableBeanFactory.getBeanProvider(LocalCaches.class),
+            staticListableBeanFactory.getBeanProvider(SharedCacheSupport.class),
             staticListableBeanFactory.getBeanProvider(SharedCaches.class));
 
         CacheManager cacheManager = cacheConfiguration.cacheManager();
