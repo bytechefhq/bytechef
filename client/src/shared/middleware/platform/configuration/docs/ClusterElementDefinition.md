@@ -16,6 +16,7 @@ Name | Type
 `outputDefined` | boolean
 `outputFunctionDefined` | boolean
 `outputSchemaDefined` | boolean
+`riskLevel` | string
 `title` | string
 `toolsProvider` | boolean
 `type` | string
@@ -38,6 +39,7 @@ const example = {
   "outputDefined": null,
   "outputFunctionDefined": null,
   "outputSchemaDefined": null,
+  "riskLevel": null,
   "title": null,
   "toolsProvider": null,
   "type": null,
