@@ -54,6 +54,7 @@ import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.tool.AiHubChatArtifactRecorder;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.automation.configuration.tool.CheckWorkflowAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
@@ -229,6 +230,27 @@ public final class AiHubAgentFixtures {
             sessionMemory, defaultChatModel, buildToolCallbacks(), securityContextRehydrator, approvalGate,
             inFlightRunRegistryProvider(), overrideChatClientResolverProvider, webSearchToolCallbackProviderProvider(),
             toolSearchAdvisorProvider());
+    }
+
+    public AiHubModeToolCallbacks askToolCallbacks() {
+        return configuration.aiHubAskToolCallbacks(
+            agentToolCallbackContributorProvider(), workspaceResources, chatService, chatAccessPolicy,
+            availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
+    }
+
+    public AiHubGlobalToolCatalog askGlobalToolCatalog() {
+        return configuration.aiHubAskGlobalToolCatalog(askToolCallbacks());
+    }
+
+    public AiHubGlobalToolCatalog buildGlobalToolCatalog() {
+        return configuration.aiHubBuildGlobalToolCatalog(buildToolCallbacks());
+    }
+
+    public AiHubModeToolCallbacks buildToolCallbacks() {
+        return configuration.aiHubBuildToolCallbacks(
+            agentToolCallbackContributorProvider(), agentToolCatalog, workspaceResources,
+            workspaceScopedToolCallbackFactory, chatService, chatAccessPolicy, artifactRecorder, policy,
+            availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
     }
 
     @SuppressWarnings("unchecked")
