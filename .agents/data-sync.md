@@ -43,7 +43,10 @@ ProjectWorkflowType.DATA_SYNC)`, its uuid stored on the `data_sync` row, then th
 the same ordering `AiAgentFacadeImpl.createAgent` uses, because the uuid column is not null and the
 generated definition needs the saved row's id for `metadata.dataSyncId`.
 
-`ProjectWorkflowFacadeImpl.validateNotGeneratedWorkflow` refuses update, delete, duplicate and
+`GeneratedProjectWorkflowUpdateGuard` refuses the workflow editor's direct writes to any `isGenerated()`
+workflow, so a sync's draft changes only through the Data Sync. The wording comes from
+`ProjectWorkflowType.getGeneratedMessage`, whose exhaustive switch stops compiling until a new generated type has
+a message. `ProjectWorkflowFacadeImpl.validateNotGeneratedWorkflow` refuses update, delete, duplicate and
 `exportSharedWorkflow` of every `isGenerated()` workflow, naming the agent or the Data Sync in its message.
 
 Generated workflows are filtered out with `isGenerated()` in `ProjectWorkflowFacadeImpl.getProjectWorkflows()`
