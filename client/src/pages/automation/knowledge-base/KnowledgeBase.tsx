@@ -5,10 +5,13 @@ import KnowledgeBaseInfoCard from '@/pages/automation/knowledge-base/components/
 import KnowledgeBaseLeftSidebarNav from '@/pages/automation/knowledge-base/components/KnowledgeBaseLeftSidebarNav';
 import KnowledgeBaseTabs from '@/pages/automation/knowledge-base/components/KnowledgeBaseTabs';
 import useKnowledgeBase from '@/pages/automation/knowledge-base/hooks/useKnowledgeBase';
+import useKnowledgeBaseCopilotRefresh from '@/pages/automation/knowledge-base/hooks/useKnowledgeBaseCopilotRefresh';
 import CreateKnowledgeBaseDialog from '@/pages/automation/knowledge-bases/components/CreateKnowledgeBaseDialog';
 import KnowledgeBaseEmbeddingInactiveEmptyState from '@/pages/automation/knowledge-bases/components/KnowledgeBaseEmbeddingInactiveEmptyState';
 import useKnowledgeBaseEmbeddingActive from '@/pages/automation/knowledge-bases/components/hooks/useKnowledgeBaseEmbeddingActive';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import CopilotButton from '@/shared/components/copilot/CopilotButton';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -23,9 +26,20 @@ const KnowledgeBase = () => {
 
     const initialLoadComplete = useInitialLoadComplete(embeddingActiveLoading);
 
+    useKnowledgeBaseCopilotRefresh();
+
     return (
         <LayoutContainer
-            header={<KnowledgeBaseHeader knowledgeBaseName={knowledgeBase?.name} />}
+            header={
+                <KnowledgeBaseHeader
+                    knowledgeBaseName={knowledgeBase?.name}
+                    right={
+                        embeddingActive && (
+                            <CopilotButton parameters={{knowledgeBaseId}} source={Source.KNOWLEDGE_BASE} />
+                        )
+                    }
+                />
+            }
             leftSidebarBody={embeddingActive && <KnowledgeBaseLeftSidebarNav />}
             leftSidebarHeader={
                 <Header

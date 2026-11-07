@@ -8,6 +8,7 @@ import KnowledgeBaseSearchInterface from '@/pages/automation/knowledge-base/comp
 import UploadKnowledgeBaseDocumentDialog from '@/pages/automation/knowledge-base/components/UploadKnowledgeBaseDocumentDialog';
 import useKnowledgeBasesListPath from '@/pages/automation/knowledge-base/components/hooks/useKnowledgeBasesListPath';
 import useKnowledgeBase from '@/pages/automation/knowledge-base/hooks/useKnowledgeBase';
+import useKnowledgeBaseCopilotRefresh from '@/pages/automation/knowledge-base/hooks/useKnowledgeBaseCopilotRefresh';
 import CreateKnowledgeBaseDialog from '@/pages/automation/knowledge-bases/components/CreateKnowledgeBaseDialog';
 import KnowledgeBaseEmbeddingInactiveEmptyState from '@/pages/automation/knowledge-bases/components/KnowledgeBaseEmbeddingInactiveEmptyState';
 import useKnowledgeBaseEmbeddingActive from '@/pages/automation/knowledge-bases/components/hooks/useKnowledgeBaseEmbeddingActive';
@@ -15,6 +16,8 @@ import useServerList from '@/pages/automation/servers2/hooks/useServerList';
 import {SERVER_SORT_KEYS, type ServerListEntryI} from '@/pages/automation/servers2/utils/serverStatus';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ListPageBreadcrumbItem from '@/shared/components/ListPageBreadcrumbItem';
+import CopilotButton from '@/shared/components/copilot/CopilotButton';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import Header from '@/shared/layout/Header';
@@ -46,6 +49,8 @@ const KnowledgeBase2 = () => {
     const {embeddingActive, isLoading: embeddingActiveLoading} = useKnowledgeBaseEmbeddingActive();
 
     const listPath = useKnowledgeBasesListPath();
+
+    useKnowledgeBaseCopilotRefresh();
 
     const documentEntries = useMemo(
         () =>
@@ -149,6 +154,8 @@ const KnowledgeBase2 = () => {
                                 knowledgeBaseId={knowledgeBaseId}
                                 trigger={uploadButton}
                             />
+
+                            <CopilotButton parameters={{knowledgeBaseId}} source={Source.KNOWLEDGE_BASE} />
 
                             <KnowledgeBaseDropdownMenu knowledgeBase={knowledgeBase} />
                         </div>

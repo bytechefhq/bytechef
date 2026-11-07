@@ -1,4 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode} from 'react';
@@ -200,6 +203,34 @@ describe('KnowledgeBase2', () => {
         );
         expect(screen.getByRole('button', {name: 'Upload'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'More Knowledge Base Actions'})).toBeInTheDocument();
+    });
+
+    it('opens the Copilot for the knowledge base of the page', async () => {
+        applicationInfoStore.setState((state) => ({ai: {...state.ai, copilot: {...state.ai.copilot, enabled: true}}}));
+
+        renderPage();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Ask Copilot'}));
+
+        expect(useCopilotStore.getState().context).toMatchObject({
+            parameters: {knowledgeBaseId: '1051'},
+            source: Source.KNOWLEDGE_BASE,
+        });
+    });
+
+    it('refreshes the knowledge base after a Copilot turn', () => {
+        const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries').mockResolvedValue();
+
+        renderPage();
+
+        useCopilotPostTurnRegistry.getState().runFor(Source.KNOWLEDGE_BASE);
+
+        expect(invalidateQueriesSpy.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+            ['knowledgeBase'],
+            ['knowledgeBases'],
+        ]);
+
+        invalidateQueriesSpy.mockRestore();
     });
 
     it('lists the documents by name, one line each', () => {
