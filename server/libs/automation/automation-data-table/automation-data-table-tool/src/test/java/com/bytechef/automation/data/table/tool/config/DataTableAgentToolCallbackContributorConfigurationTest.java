@@ -17,10 +17,14 @@ import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.automation.data.table.tool.DataTableTools;
+import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 
 /**
@@ -29,13 +33,57 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 class DataTableAgentToolCallbackContributorConfigurationTest {
 
+    private static final Set<String> EXPECTED_READ_NAMES =
+        Set.of("listDataTables", "queryDataTable", "aggregateDataTable");
+
+    private static final Set<String> EXPECTED_MUTATION_NAMES = Set.of(
+        "addDataTableRow", "updateDataTableRow", "deleteDataTableRow", "addDataTableColumn", "createDataTable",
+        "createDataTableFromCsv", "cloneDataTable", "dropDataTable");
+
+    @Test
+    void testReadModeReturnsExactlyTheReadNames() {
+        List<ToolCallback> toolCallbacks = toolCallbacks(present(), AgentToolScope.AI_HUB_ASK);
+
+        assertThat(toolCallbacks)
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactlyInAnyOrderElementsOf(EXPECTED_READ_NAMES);
+    }
+
+    @Test
+    void testWriteModeReturnsTheReadAndMutationNames() {
+        List<ToolCallback> toolCallbacks = toolCallbacks(present(), AgentToolScope.AI_HUB);
+
+        assertThat(toolCallbacks)
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactlyInAnyOrderElementsOf(union(EXPECTED_READ_NAMES, EXPECTED_MUTATION_NAMES));
+    }
+
+    @Test
+    void testAbsentFactoryReturnsEmptyListForBothModes() {
+        assertThat(toolCallbacks(absent(), AgentToolScope.AI_HUB_ASK)).isEmpty();
+        assertThat(toolCallbacks(absent(), AgentToolScope.AI_HUB)).isEmpty();
+    }
+
+    @Test
+    void testHubScopesPinEveryToolExceptTheDestructiveOnes() {
+        AgentToolCallbackContributor agentToolCallbackContributor = contributor(present(), absentDataTableTools());
+
+        assertThat(agentToolCallbackContributor.getToolCallbacks(AgentToolScope.AI_HUB))
+            .filteredOn(ContributedToolCallback::pinned)
+            .extracting(ContributedToolCallback::name)
+            .doesNotContain("deleteDataTableRow", "dropDataTable")
+            .contains("listDataTables", "createDataTable");
+    }
+
     @Test
     void testWorkflowBuilderScopeContributesTheDataTableTools() {
         DataTableTools dataTableTools =
             new DataTableTools(absentWorkspaceDataTableFacade(), mock(WorkspaceFacade.class));
 
-        List<ContributedToolCallback> contributedToolCallbacks = contributor(presentDataTableTools(dataTableTools))
-            .getToolCallbacks(AgentToolScope.WORKFLOW_BUILDER);
+        List<ContributedToolCallback> contributedToolCallbacks = contributor(absent(), presentDataTableTools(
+            dataTableTools)).getToolCallbacks(AgentToolScope.WORKFLOW_BUILDER);
 
         assertThat(contributedToolCallbacks)
             .isNotEmpty()
@@ -49,23 +97,16 @@ class DataTableAgentToolCallbackContributorConfigurationTest {
 
     @Test
     void testWorkflowBuilderScopeIsEmptyWithoutTheDataTableTools() {
-        assertThat(contributor(absentDataTableTools()).getToolCallbacks(AgentToolScope.WORKFLOW_BUILDER)).isEmpty();
+        assertThat(contributor(present(), absentDataTableTools()).getToolCallbacks(
+            AgentToolScope.WORKFLOW_BUILDER)).isEmpty();
     }
 
-    @Test
-    void testHubScopesContributeNothing() {
-        DataTableTools dataTableTools =
-            new DataTableTools(absentWorkspaceDataTableFacade(), mock(WorkspaceFacade.class));
+    private static AgentToolCallbackContributor contributor(
+        ObjectProvider<DataTableToolCallbacksFactory> factoryProvider,
+        ObjectProvider<DataTableTools> dataTableToolsProvider) {
 
-        AgentToolCallbackContributor agentToolCallbackContributor = contributor(presentDataTableTools(dataTableTools));
-
-        assertThat(agentToolCallbackContributor.getToolCallbacks(AgentToolScope.AI_HUB)).isEmpty();
-        assertThat(agentToolCallbackContributor.getToolCallbacks(AgentToolScope.AI_HUB_ASK)).isEmpty();
-    }
-
-    private static AgentToolCallbackContributor contributor(ObjectProvider<DataTableTools> dataTableToolsProvider) {
         return new DataTableAgentToolCallbackContributorConfiguration().dataTableAgentToolCallbackContributor(
-            dataTableToolsProvider);
+            factoryProvider, dataTableToolsProvider);
     }
 
     @SuppressWarnings("unchecked")
@@ -85,5 +126,42 @@ class DataTableAgentToolCallbackContributorConfigurationTest {
     @SuppressWarnings("unchecked")
     private static ObjectProvider<WorkspaceDataTableFacade> absentWorkspaceDataTableFacade() {
         return mock(ObjectProvider.class);
+    }
+
+    private static Set<String> union(Set<String> first, Set<String> second) {
+        Set<String> union = new HashSet<>(first);
+
+        union.addAll(second);
+
+        return union;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<DataTableToolCallbacksFactory> present() {
+        DataTableToolCallbacksFactory factory = new DataTableToolCallbacksFactory(mock(WorkspaceDataTableFacade.class));
+
+        ObjectProvider<DataTableToolCallbacksFactory> provider = mock(ObjectProvider.class);
+
+        when(provider.getIfAvailable()).thenReturn(factory);
+
+        return provider;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ObjectProvider<DataTableToolCallbacksFactory> absent() {
+        return mock(ObjectProvider.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ToolCallback>
+        toolCallbacks(ObjectProvider<DataTableToolCallbacksFactory> provider, AgentToolScope scope) {
+        AgentToolCallbackContributor agentToolCallbackContributor =
+            new DataTableAgentToolCallbackContributorConfiguration().dataTableAgentToolCallbackContributor(provider,
+                mock(ObjectProvider.class));
+
+        return agentToolCallbackContributor.getToolCallbacks(scope)
+            .stream()
+            .map(ContributedToolCallback::toolCallback)
+            .toList();
     }
 }
