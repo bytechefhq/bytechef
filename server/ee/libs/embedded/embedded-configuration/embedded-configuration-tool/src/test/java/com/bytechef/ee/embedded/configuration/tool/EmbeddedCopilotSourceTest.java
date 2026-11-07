@@ -26,7 +26,7 @@ class EmbeddedCopilotSourceTest {
         assertThat(EmbeddedCopilotSource.values())
             .filteredOn(source -> source.name()
                 .endsWith("_EMBEDDED"))
-            .hasSize(2)
+            .hasSize(3)
             .allMatch(source -> EmbeddedCopilotWorkflowOwners.INTEGRATION.equals(source.workflowOwner()));
     }
 
