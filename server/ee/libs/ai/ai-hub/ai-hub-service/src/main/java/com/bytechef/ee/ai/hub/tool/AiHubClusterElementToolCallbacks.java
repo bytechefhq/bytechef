@@ -16,6 +16,7 @@ import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.ee.ai.hub.util.ToolNameNormalizer;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import java.util.LinkedHashMap;
@@ -46,12 +47,13 @@ public final class AiHubClusterElementToolCallbacks {
     public static AiHubClusterElementToolCallbacks of(
         ClusterElementDefinitionService clusterElementDefinitionService,
         ClusterElementDefinitionFacade clusterElementDefinitionFacade,
-        ConnectionDefinitionService connectionDefinitionService, AgentConnectionLister connectionLister) {
+        ConnectionDefinitionService connectionDefinitionService, AgentConnectionLister connectionLister,
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         return new AiHubClusterElementToolCallbacks(
             () -> build(
                 clusterElementDefinitionService, clusterElementDefinitionFacade, connectionDefinitionService,
-                connectionLister));
+                connectionLister, componentRuleEnforcers));
     }
 
     public static boolean isReadOnly(String clusterElementName) {
@@ -71,7 +73,8 @@ public final class AiHubClusterElementToolCallbacks {
     private static Map<String, ClusterElementToolCallback> build(
         ClusterElementDefinitionService clusterElementDefinitionService,
         ClusterElementDefinitionFacade clusterElementDefinitionFacade,
-        ConnectionDefinitionService connectionDefinitionService, AgentConnectionLister connectionLister) {
+        ConnectionDefinitionService connectionDefinitionService, AgentConnectionLister connectionLister,
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         List<ClusterElementDefinition> clusterElementDefinitions =
             clusterElementDefinitionService.getClusterElementDefinitionStubs(BaseToolFunction.TOOLS);
@@ -92,7 +95,7 @@ public final class AiHubClusterElementToolCallbacks {
                 toolName, summary, clusterElementDefinition.getComponentName(),
                 clusterElementDefinition.getComponentVersion(), clusterElementDefinition.getName(),
                 clusterElementDefinitionService, clusterElementDefinitionFacade, connectionDefinitionService,
-                connectionLister);
+                connectionLister, componentRuleEnforcers);
 
             ClusterElementToolCallback existingToolCallback = toolCallbacks.get(toolName);
 

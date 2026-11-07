@@ -76,6 +76,8 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-remote-rest"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-aws-batch"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-kubernetes"))
+    implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-enforcer"))
+    implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-connection:platform-connection-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-remote-client"))
@@ -87,6 +89,7 @@ dependencies {
     implementation(project(":server:ee:libs:modules:components:app-event"))
     implementation(project(":server:ee:libs:modules:components:connected-user-workflow"))
 
+    testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
     testImplementation(project(":server:libs:core:message:message-broker:message-broker-memory"))
     testImplementation(project(":server:libs:test:test-int-support"))
 }

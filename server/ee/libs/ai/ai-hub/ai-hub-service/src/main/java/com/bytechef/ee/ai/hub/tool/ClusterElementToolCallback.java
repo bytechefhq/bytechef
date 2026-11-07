@@ -16,8 +16,12 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MemoizationUtils;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
+import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
 import com.bytechef.platform.component.util.JsonSchemaGeneratorUtils;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -25,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -45,6 +50,10 @@ public class ClusterElementToolCallback implements ToolCallback {
 
     static final String EMPTY_INPUT_SCHEMA = "{\"type\":\"object\",\"properties\":{}}";
 
+    static final String NON_SUSPENDABLE_APPROVAL_REASON =
+        "an AI Hub chat cannot pause for an approval. Ask an administrator to change the rule, or run the tool from " +
+            "a workflow agent instead.";
+
     private static final Logger log = LoggerFactory.getLogger(ClusterElementToolCallback.class);
 
     private final String toolName;
@@ -54,6 +63,7 @@ public class ClusterElementToolCallback implements ToolCallback {
     private final String clusterElementName;
     private final Supplier<String> inputSchemaSupplier;
     private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
+    private final List<ComponentRuleEnforcer> componentRuleEnforcers;
     private final ConnectionDefinitionService connectionDefinitionService;
     private final AgentConnectionLister connectionLister;
 
@@ -62,7 +72,8 @@ public class ClusterElementToolCallback implements ToolCallback {
         String toolName, String description, String componentName, int componentVersion, String clusterElementName,
         ClusterElementDefinitionService clusterElementDefinitionService,
         ClusterElementDefinitionFacade clusterElementDefinitionFacade,
-        ConnectionDefinitionService connectionDefinitionService, AgentConnectionLister connectionLister) {
+        ConnectionDefinitionService connectionDefinitionService, AgentConnectionLister connectionLister,
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         this.toolName = toolName;
         this.description = description;
@@ -70,6 +81,7 @@ public class ClusterElementToolCallback implements ToolCallback {
         this.componentVersion = componentVersion;
         this.clusterElementName = clusterElementName;
         this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
+        this.componentRuleEnforcers = List.copyOf(componentRuleEnforcers);
         this.connectionDefinitionService = connectionDefinitionService;
         this.connectionLister = connectionLister;
         this.inputSchemaSupplier = MemoizationUtils.memoize(
@@ -134,9 +146,24 @@ public class ClusterElementToolCallback implements ToolCallback {
                 return connectionResolution.error();
             }
 
+            ToolCall toolCall = new ToolCall(
+                componentName, clusterElementName, toolName, inputParameters, connectionResolution.connectionId(),
+                null, null, null, null, PlatformType.AUTOMATION, null, invocationContext.workspaceId());
+
+            Decision decision = ComponentRuleEnforcerUtils.enforceBeforeCall(componentRuleEnforcers, toolCall);
+
+            Optional<Map<String, Object>> denialOptional = ComponentRuleEnforcerUtils.fetchNonSuspendableDenial(
+                decision, NON_SUSPENDABLE_APPROVAL_REASON);
+
+            if (denialOptional.isPresent()) {
+                return JsonUtils.write(denialOptional.get());
+            }
+
             Object result = clusterElementDefinitionFacade.executeTool(
                 componentName, componentVersion, clusterElementName, inputParameters,
                 connectionResolution.connectionId(), environmentId, PlatformType.AUTOMATION);
+
+            ComponentRuleEnforcerUtils.recordAfterCall(componentRuleEnforcers, toolCall, result);
 
             return JsonUtils.write(result);
         } catch (JacksonException exception) {

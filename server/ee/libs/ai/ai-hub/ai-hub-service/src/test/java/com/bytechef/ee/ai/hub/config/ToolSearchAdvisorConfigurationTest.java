@@ -377,12 +377,12 @@ class ToolSearchAdvisorConfigurationTest {
                 "slack_sendMessage",
                 new ClusterElementToolCallback(
                     "slack_sendMessage", "Send a message", "slack", 1, "sendMessage", clusterElementDefinitionService,
-                    clusterElementDefinitionFacade, connectionDefinitionService, connectionLister),
+                    clusterElementDefinitionFacade, connectionDefinitionService, connectionLister, List.of()),
                 "slack_listChannels",
                 new ClusterElementToolCallback(
                     "slack_listChannels", "List channels", "slack", 1, "listChannels",
                     clusterElementDefinitionService, clusterElementDefinitionFacade, connectionDefinitionService,
-                    connectionLister)));
+                    connectionLister, List.of())));
     }
 
     private static AssistantMessage toolCallMessage(String toolName, String callId) {

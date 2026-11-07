@@ -30,6 +30,7 @@ import com.bytechef.ee.ai.hub.toolsearch.ToolSearchSessionEvictor;
 import com.bytechef.ee.ai.hub.toolsearch.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
@@ -117,7 +118,8 @@ public class ToolSearchAdvisorConfiguration {
         ObjectProvider<ClusterElementDefinitionFacade> clusterElementDefinitionFacadeProvider,
         ObjectProvider<ConnectionDefinitionService> connectionDefinitionServiceProvider,
         @Qualifier("workspaceAgentConnectionLister") //
-        ObjectProvider<AgentConnectionLister> workspaceAgentConnectionListerProvider) {
+        ObjectProvider<AgentConnectionLister> workspaceAgentConnectionListerProvider,
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         ClusterElementDefinitionService clusterElementDefinitionService =
             clusterElementDefinitionServiceProvider.getIfAvailable();
@@ -137,7 +139,7 @@ public class ToolSearchAdvisorConfiguration {
 
         return AiHubClusterElementToolCallbacks.of(
             clusterElementDefinitionService, clusterElementDefinitionFacade, connectionDefinitionService,
-            workspaceAgentConnectionLister);
+            workspaceAgentConnectionLister, componentRuleEnforcers);
     }
 
     @Bean(defaultCandidate = false)

@@ -18,6 +18,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ComponentRuleSettingsService {
 
+    void deleteWorkspaceOverride(long workspaceId);
+
     ComponentRuleSettings getSettings(@Nullable Long workspaceId);
 
     Optional<ComponentRuleSettings> fetchWorkspaceOverride(@Nullable Long workspaceId);

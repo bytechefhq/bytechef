@@ -9,6 +9,9 @@ package com.bytechef.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ee.platform.component.rule.remote.client.service.RemoteComponentRuleSettingsServiceClient;
+import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -32,5 +35,16 @@ public class WorkerApplicationIntTest {
     @Test
     public void testAssetFileComponentIsNotRegistered() {
         assertThat(applicationContext.containsBean("assetFile_v1_ComponentHandler")).isFalse();
+    }
+
+    @Test
+    public void testComponentRuleEnforcerIsReachable() {
+        assertThat(applicationContext.getBeansOfType(ComponentRuleEnforcer.class)).isNotEmpty();
+    }
+
+    @Test
+    public void testComponentRuleSettingsAreReadFromTheConfigurationApp() {
+        assertThat(applicationContext.getBean(ComponentRuleSettingsService.class))
+            .isInstanceOf(RemoteComponentRuleSettingsServiceClient.class);
     }
 }

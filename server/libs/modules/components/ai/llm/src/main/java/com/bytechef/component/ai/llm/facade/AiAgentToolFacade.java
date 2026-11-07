@@ -126,20 +126,24 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         return builder.build();
     }
 
+    public Map<String, Object> resolveToolParameters(Map<String, ?> parameters, Map<String, Object> request) {
+        Map<String, Object> modelRequest = removeSubagentConversationId(request);
+
+        Map<String, Object> resolvedParameters = new HashMap<>();
+
+        for (Map.Entry<String, ?> entry : parameters.entrySet()) {
+            resolvedParameters.put(entry.getKey(), resolveParameterValue(entry.getValue(), modelRequest));
+        }
+
+        return MapUtils.concat(modelRequest, resolvedParameters);
+    }
+
     private Function<Map<String, Object>, Object> getFromAiToolCallbackFunction(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> parameters,
         @Nullable ComponentConnection componentConnection, ActionContext context) {
 
         return request -> {
-            Map<String, Object> modelRequest = removeSubagentConversationId(request);
-
-            Map<String, Object> resolvedParameters = new HashMap<>();
-
-            for (Map.Entry<String, ?> entry : parameters.entrySet()) {
-                resolvedParameters.put(entry.getKey(), resolveParameterValue(entry.getValue(), modelRequest));
-            }
-
-            Map<String, Object> toolParameters = MapUtils.concat(modelRequest, resolvedParameters);
+            Map<String, Object> toolParameters = resolveToolParameters(parameters, request);
 
             if (context instanceof ActionContextAware actionContextAware) {
                 return clusterElementDefinitionService.executeTool(
@@ -159,15 +163,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         @Nullable String subagentConversationId, ActionContext context) {
 
         return request -> {
-            Map<String, Object> modelRequest = removeSubagentConversationId(request);
-
-            Map<String, Object> resolvedParameters = new HashMap<>();
-
-            for (Map.Entry<String, ?> entry : parameters.entrySet()) {
-                resolvedParameters.put(entry.getKey(), resolveParameterValue(entry.getValue(), modelRequest));
-            }
-
-            Map<String, Object> toolParameters = new HashMap<>(MapUtils.concat(modelRequest, resolvedParameters));
+            Map<String, Object> toolParameters = new HashMap<>(resolveToolParameters(parameters, request));
 
             if (subagentConversationId != null) {
                 toolParameters.put(SUBAGENT_CONVERSATION_ID, subagentConversationId);

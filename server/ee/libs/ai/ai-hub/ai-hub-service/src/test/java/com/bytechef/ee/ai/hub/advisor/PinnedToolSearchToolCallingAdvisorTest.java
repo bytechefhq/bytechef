@@ -209,7 +209,7 @@ class PinnedToolSearchToolCallingAdvisorTest {
         ClusterElementToolCallback lazyCallback = new ClusterElementToolCallback(
             "slack_sendMessage", "Send a Slack message", "slack", 1, "sendMessage", clusterElementDefinitionService,
             mock(ClusterElementDefinitionFacade.class), mock(ConnectionDefinitionService.class),
-            mock(AgentConnectionLister.class));
+            mock(AgentConnectionLister.class), List.of());
 
         AiHubApprovalGate aiHubApprovalGate = new AiHubApprovalGate(
             mock(AiHubToolApprovalPolicy.class), mock(AiHubToolApprovalService.class), mock(AiHubChatService.class));
