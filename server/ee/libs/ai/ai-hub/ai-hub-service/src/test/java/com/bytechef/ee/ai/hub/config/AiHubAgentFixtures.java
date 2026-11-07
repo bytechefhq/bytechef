@@ -25,6 +25,9 @@ import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
 import com.bytechef.automation.ai.agent.tool.config.AiAgentAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.ai.tool.AutomationWorkspaceScopedToolCallbackFactory;
+import com.bytechef.automation.assetfile.service.AssetFileFacade;
+import com.bytechef.automation.assetfile.tool.AssetFileToolCallbacksFactory;
+import com.bytechef.automation.assetfile.tool.config.AssetFileAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -43,6 +46,12 @@ import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
 import com.bytechef.automation.configuration.tool.config.ProjectAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.connection.tool.InteractivePickerToolCallbacksImpl;
 import com.bytechef.automation.connection.tool.config.InteractivePickerAgentToolCallbackContributorConfiguration;
+import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
+import com.bytechef.automation.data.table.tool.config.DataTableAgentToolCallbackContributorConfiguration;
+import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
+import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
+import com.bytechef.automation.knowledgebase.tool.config.KnowledgeBaseAgentToolCallbackContributorConfiguration;
+import com.bytechef.automation.knowledgebase.tool.knowledgebase.KnowledgeBaseToolCallbacksFactory;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
 import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionAgentToolCallbackContributorConfiguration;
@@ -72,6 +81,8 @@ import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.component.tool.config.ComponentAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
+import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
+import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseFacade;
 import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
 import com.bytechef.platform.workflow.tool.config.TaskDispatcherAgentToolCallbackContributorConfiguration;
 import java.util.ArrayList;
@@ -105,6 +116,14 @@ public final class AiHubAgentFixtures {
     public final AiHubToolApprovalService aiHubToolApprovalService = mock(AiHubToolApprovalService.class);
     public final AiHubChatService aiHubChatService = mock(AiHubChatService.class);
     public final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
+    public final AssetFileToolCallbacksFactory assetFileToolCallbacksFactory = new AssetFileToolCallbacksFactory(
+        mock(AssetFileFacade.class), null);
+    public final DataTableToolCallbacksFactory dataTableToolCallbacksFactory = new DataTableToolCallbacksFactory(
+        mock(WorkspaceDataTableFacade.class));
+    public final KnowledgeBaseToolCallbacksFactory knowledgeBaseToolCallbacksFactory =
+        new KnowledgeBaseToolCallbacksFactory(
+            mock(WorkspaceKnowledgeBaseFacade.class), mock(KnowledgeBaseFacade.class),
+            mock(KnowledgeBaseDocumentFacade.class));
     public final ChatModel chatModel = mock(ChatModel.class);
     public final ComponentTools componentTools = mock(ComponentTools.class);
     public final TaskDispatcherTools taskDispatcherTools = new TaskDispatcherTools(null);
@@ -265,6 +284,12 @@ public final class AiHubAgentFixtures {
                 availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore)),
             new AiAgentAgentToolCallbackContributorConfiguration().aiAgentAgentToolCallbackContributor(
                 aiAgentToolCallbacksFactoryProvider()),
+            new AssetFileAgentToolCallbackContributorConfiguration().assetFileAgentToolCallbackContributor(
+                availableProvider(assetFileToolCallbacksFactory)),
+            new DataTableAgentToolCallbackContributorConfiguration().dataTableAgentToolCallbackContributor(
+                availableProvider(dataTableToolCallbacksFactory), availableProvider(null)),
+            new KnowledgeBaseAgentToolCallbackContributorConfiguration().knowledgeBaseAgentToolCallbackContributor(
+                availableProvider(knowledgeBaseToolCallbacksFactory)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
                 .interactivePickerAgentToolCallbackContributor(availableProvider(interactivePickerToolCallbacks)));
     }
