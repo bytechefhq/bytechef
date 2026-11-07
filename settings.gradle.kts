@@ -645,6 +645,7 @@ include("server:libs:modules:task-dispatchers:terminate")
 include("server:libs:test:test-support")
 include("server:libs:test:test-architecture")
 include("server:libs:test:test-int-support")
+include("server:libs:test:voice-test-support")
 
 include("sdks:backend:java:automation:project-api")
 include("sdks:backend:java:component-api")
