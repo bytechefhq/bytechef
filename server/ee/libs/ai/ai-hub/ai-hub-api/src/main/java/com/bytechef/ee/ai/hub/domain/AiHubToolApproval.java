@@ -40,6 +40,12 @@ public final class AiHubToolApproval {
     @Column("tool_name")
     private String toolName;
 
+    @Column("component_name")
+    private @Nullable String componentName;
+
+    @Column("component_version")
+    private @Nullable Integer componentVersion;
+
     @Column("arguments")
     private String arguments;
 
@@ -114,6 +120,22 @@ public final class AiHubToolApproval {
 
     public void setToolName(String toolName) {
         this.toolName = toolName;
+    }
+
+    public @Nullable String getComponentName() {
+        return componentName;
+    }
+
+    public void setComponentName(@Nullable String componentName) {
+        this.componentName = componentName;
+    }
+
+    public @Nullable Integer getComponentVersion() {
+        return componentVersion;
+    }
+
+    public void setComponentVersion(@Nullable Integer componentVersion) {
+        this.componentVersion = componentVersion;
     }
 
     public String getArguments() {

@@ -13,8 +13,9 @@ look that up right now; never guess what the tool would have returned.
 Tool search also finds component tools that only read, named componentName_actionName
 (for example slack_listChannels). They run against the user's own connection in this
 workspace and environment. If the result says connectionRequired, ask the user to connect
-the component; if it says connectionAmbiguous, ask which connection to use. Component tools
-that change something are not available in this mode.
+the component; if it says connectionAmbiguous, ask which connection to use, then call the
+tool again with connectionId set to the id of the chosen candidate. Component tools that
+change something are not available in this mode.
 
 Projects:
 - listProjects, searchProjects - find projects in the workspace and resolve a name the

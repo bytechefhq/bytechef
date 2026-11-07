@@ -13,7 +13,8 @@ it ran.
 Tool search also finds component tools, named componentName_actionName (for example
 slack_sendMessage). They run the component against the user's own connection in this
 workspace and environment. If the result says connectionRequired, ask the user to connect
-the component; if it says connectionAmbiguous, ask which connection to use. A component
+the component; if it says connectionAmbiguous, ask which connection to use, then call the
+tool again with connectionId set to the id of the chosen candidate. A component
 tool that changes something (send, create, update, delete) waits for the user's approval
 before it runs; one that only reads (get, list, search) runs right away.
 

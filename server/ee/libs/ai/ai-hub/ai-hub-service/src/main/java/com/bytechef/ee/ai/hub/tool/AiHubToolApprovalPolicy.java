@@ -102,5 +102,14 @@ public class AiHubToolApprovalPolicy {
 
             return required.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName);
         }
+
+        public boolean isComponentToolGated(String toolName, String clusterElementName) {
+            if (exempt.contains(toolName)) {
+                return false;
+            }
+
+            return required.contains(toolName) || ToolApprovalDefaults.isComponentToolGatedByDefault(
+                clusterElementName);
+        }
     }
 }
