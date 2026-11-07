@@ -24,9 +24,4 @@ import com.bytechef.ai.copilot.util.Source;
 public enum McpServerCopilotSource implements Source {
 
     MCP_SERVER;
-
-    @Override
-    public boolean isBuildOnly() {
-        return true;
-    }
 }
