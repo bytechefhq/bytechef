@@ -33,8 +33,8 @@ import useWorkflowNodeDetailsPanelStore from '../stores/useWorkflowNodeDetailsPa
 import {mapHandlePosition} from '../utils/directionUtils';
 import getClusterElementIconStatuses from '../utils/getClusterElementIconStatuses';
 import getClusterRootOutcome from '../utils/getClusterRootOutcome';
+import {getClusterRootTask} from '../utils/getClusterRootTask';
 import {getNodeLabel} from '../utils/getNodeLabel';
-import {getTask} from '../utils/getTask';
 import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClassName';
 import {GRAPH_MEMBER_BOX_WIDTH, GRAPH_MEMBER_NOMINAL_SIZE} from '../utils/graph/graphFrameGeometry';
 import {
@@ -248,9 +248,10 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
                 return;
             }
 
-            const workflowDefinitionTasks = JSON.parse(workflow.definition).tasks;
-            const mainClusterRootTask = getTask({
-                tasks: workflowDefinitionTasks,
+            const workflowDefinition = JSON.parse(workflow.definition);
+            const mainClusterRootTask = getClusterRootTask({
+                tasks: workflowDefinition.tasks,
+                triggers: workflowDefinition.triggers,
                 workflowNodeName: data.workflowNodeName,
             });
 
@@ -348,8 +349,8 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
             onResetPosition={handleResetPosition}
             onSwitch={handleSwitch}
             onToggleDisabled={handleToggleDisabledClick}
-            showCopyAction
-            showCutAction
+            showCopyAction={nodeActionAvailability.copy}
+            showCutAction={nodeActionAvailability.cut}
             showDeleteAction={nodeActionAvailability.delete}
             showDisableAction={nodeActionAvailability.disable}
             showInfoAction
@@ -382,8 +383,8 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
                 onResetPosition={handleResetPosition}
                 onSwitch={handleSwitch}
                 onToggleDisabled={handleToggleDisabledClick}
-                showCopyAction
-                showCutAction
+                showCopyAction={nodeActionAvailability.copy}
+                showCutAction={nodeActionAvailability.cut}
                 showDeleteAction={nodeActionAvailability.delete}
                 showDisableAction={nodeActionAvailability.disable}
                 showInfoAction
@@ -640,7 +641,8 @@ const AiAgentNode = ({data, id}: {data: NodeDataType; id: string}) => {
                                 styles.handleVisible,
                                 layoutDirection === 'LR'
                                     ? '-left-px rounded-l-xs rounded-r-none'
-                                    : '-top-px rounded-t-xs rounded-b-none'
+                                    : '-top-px rounded-t-xs rounded-b-none',
+                                data.trigger && 'hidden'
                             )}
                             isConnectable={false}
                             position={mapHandlePosition(Position.Top, layoutDirection)}

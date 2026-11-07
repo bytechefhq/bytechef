@@ -15,6 +15,7 @@ import {
     AssistantRuntimeProvider,
     AuiConfig,
     CompositeAttachmentAdapter,
+    RealtimeVoiceAdapter,
     SimpleImageAttachmentAdapter,
     SimpleTextAttachmentAdapter,
     type SuggestionConfig,
@@ -61,9 +62,11 @@ export interface WorkflowTestChatRuntimeProviderHandleI {
 export function WorkflowTestChatRuntimeProvider({
     children,
     ref,
+    voiceAdapter,
 }: Readonly<{
     children: ReactNode;
     ref?: Ref<WorkflowTestChatRuntimeProviderHandleI>;
+    voiceAdapter?: RealtimeVoiceAdapter;
 }>) {
     const [isRunning, setIsRunning] = useState(false);
 
@@ -251,6 +254,7 @@ export function WorkflowTestChatRuntimeProvider({
                 new SimpleImageAttachmentAdapter(),
                 new SimpleTextAttachmentAdapter(),
             ]),
+            ...(voiceAdapter ? {voice: voiceAdapter} : {}),
         },
         convertMessage,
         isRunning,

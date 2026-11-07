@@ -9,11 +9,15 @@ export default function upsertTrigger(triggers: WorkflowTrigger[], newTrigger: W
 
     const existingTrigger = triggers[existingIndex];
 
-    const keepDisabled = !!existingTrigger.disabled && existingTrigger.type === newTrigger.type;
+    const isSameType = existingTrigger.type === newTrigger.type;
+
+    const keepDisabled = !!existingTrigger.disabled && isSameType;
+    const keptClusterElements = isSameType ? existingTrigger.clusterElements : undefined;
 
     const mergedTrigger: WorkflowTrigger = {
         ...newTrigger,
         ...(keepDisabled && {disabled: true}),
+        clusterElements: newTrigger.clusterElements ?? keptClusterElements,
         metadata: newTrigger.metadata ?? existingTrigger.metadata,
     };
 
