@@ -64,6 +64,11 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter")
     testImplementation("org.testcontainers:postgresql")
     testImplementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-api"))
+    testImplementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-api"))
+    testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
+    testImplementation(project(":server:libs:core:evaluator:evaluator-api"))
+    testImplementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-tool"))
+    testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-tool"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-tool"))
     testImplementation(project(":server:libs:automation:automation-asset-file:automation-asset-file-tool"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
@@ -91,6 +96,8 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-service"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-api"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-service"))
+    testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
+    testImplementation(project(":server:libs:platform:platform-knowledge-base:platform-knowledge-base-api"))
 
     testRuntimeOnly("org.postgresql:postgresql")
 }
