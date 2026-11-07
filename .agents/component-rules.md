@@ -161,8 +161,36 @@ Two gaps remain:
   `UnsupportedOperationException` and returns `ComponentRuleSettings.DEFAULT`, so worker-app never sees observe
   mode or a custom approval expiry. Audit events from worker-app are not recorded either.
 
+## AI authoring tools and the rule copilot
+
+GraphQL is not the only write path.
+`server/ee/libs/platform/platform-component-rule/platform-component-rule-tool/.../tool/componentrule/` holds four tool
+callbacks, built by `ComponentRuleToolCallbacksFactory`: `listComponentRules`, `describeComponentToolParameters` and
+`proposeComponentRuleCondition` (the read list), plus `createComponentRule` (the write list adds it).
+`proposeComponentRuleCondition` persists nothing; it only validates a condition, so it sits on the read list and the
+Ask agent can answer "how would I write this rule" without a mode switch. `listComponentRules` and
+`createComponentRule` go through `ComponentRuleFacade`, never `ComponentRuleService`, so a tool call gets the same
+`@PreAuthorize(ADMIN)` check and `COMPONENT_RULE_CHANGED` audit event as the settings page.
+
+`ComponentRuleAgentConfiguration` (same module, `tool/config/`) registers the factory and the `component_rule_ask` /
+`component_rule_build` Copilot agents. It is gated on `@ConditionalOnEEVersion` plus Copilot OR AI Hub enabled, since
+both surfaces consume the factory. `ComponentRuleAgentToolCallbackContributorConfiguration` contributes the read list
+to the `AI_HUB_ASK` scope and the write list to `AI_HUB`, pinned rather than catalog-demoted; `AiHubConfiguration`
+collects them from those scopes. The rule dialog shows a **Generate with AI** button only when
+`ai.copilot.enabled` is on. It opens a Copilot panel inside the dialog, in Ask mode scoped to the chosen component and
+tool (`useComponentRuleCopilot`); a second click while the panel is open does nothing, and closing the panel or the
+dialog restores the conversation that was active before. A valid `proposeComponentRuleCondition` result is dropped into
+the condition field, and nothing is saved until the admin clicks Save.
+
+`CreateComponentRuleToolCallback` resolves the workspace from `AgentToolInvocationContext.fromToolContext(...)` and has
+no `workspaceId` field on its schema: the model choosing the workspace would be guessing. An unresolvable workspace
+returns a tool error and writes nothing. There is no tenant-wide fallback here, because a tenant-wide rule from a tool
+would be exactly the silent widening the design forbids; a tenant-wide rule stays creatable only through the settings
+page's admin-gated "Apply to all workspaces" checkbox. `ListComponentRulesToolCallback` returns the workspace's rules
+plus the tenant-wide ones, each carrying its own `workspaceId`; when the workspace cannot be resolved it narrows to
+tenant-wide only, matching the enforcer.
+
 ## Not on this branch
 
-The 0_732 version of this feature also has AI authoring tools and a Copilot rule-builder agent, an approval-task
-backstop channel, a `RULE_BLOCKED` tool-invocation log event, and a tabbed Settings → AI → Agents page. None of
-those are here.
+The 0_732 version of this feature also has an approval-task backstop channel, a `RULE_BLOCKED` tool-invocation log
+event, and a tabbed Settings → AI → Agents page. None of those are here.
