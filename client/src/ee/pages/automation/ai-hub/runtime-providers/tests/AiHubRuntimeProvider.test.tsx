@@ -25,6 +25,7 @@ import {
     getLastUserMessageText,
     getOptimisticTurnMarker,
     hasLivePropertyOptionPicker,
+    invalidateAiHubCodeResourceQueries,
     invalidateAiHubWorkflowQueries,
     isCachedWorkflowChat,
     isForbiddenTurnError,
@@ -470,6 +471,91 @@ describe('buildAiHubSubscriber', () => {
             );
 
             expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        });
+    });
+
+    describe('code resource open-tab tools', () => {
+        it('opens a custom component tab when the openCustomComponentTab tool result arrives', () => {
+            deliverToolResult(
+                createSubscriber(),
+                'call-cc',
+                'openCustomComponentTab',
+                JSON.stringify({customComponentId: 'cc-1', name: 'My Component', opened: true})
+            );
+
+            expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({
+                customComponentId: 'cc-1',
+                kind: 'customComponent',
+                name: 'My Component',
+            });
+        });
+
+        it('opens a code workflow tab when the openCodeWorkflowTab tool result arrives', () => {
+            deliverToolResult(
+                createSubscriber(),
+                'call-cw',
+                'openCodeWorkflowTab',
+                JSON.stringify({language: 'PYTHON', name: 'My Code Workflow', opened: true, projectId: '11'})
+            );
+
+            expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({
+                kind: 'codeWorkflow',
+                language: 'PYTHON',
+                name: 'My Code Workflow',
+                projectId: '11',
+            });
+        });
+
+        it('opens no tab when the tool reports opened:false', () => {
+            deliverToolResult(
+                createSubscriber(),
+                'call-cc',
+                'openCustomComponentTab',
+                JSON.stringify({error: 'customComponentId is required', opened: false})
+            );
+
+            expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        });
+    });
+
+    describe('code resource-mutating tools', () => {
+        it('notifies onCodeResourceMutated after buildCodeWorkflow and buildCustomComponent finish', () => {
+            const onCodeResourceMutated = vi.fn();
+            const subscriber = createSubscriber({onCodeResourceMutated});
+
+            deliverToolResult(subscriber, 'call-cw', 'buildCodeWorkflow', 'Code workflow updated.');
+            deliverToolResult(subscriber, 'call-cc', 'buildCustomComponent', 'Custom component updated.');
+            deliverToolResult(subscriber, 'call-other', 'listProjects', '[]');
+
+            expect(onCodeResourceMutated).toHaveBeenCalledTimes(2);
+        });
+
+        it('refreshes the open code workflow and custom component editors', () => {
+            const queryClient = new QueryClient();
+            const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+            aiHubTabsStore.getState().openCodeWorkflowTab({language: 'JAVASCRIPT', name: 'Code', projectId: '11'});
+            aiHubTabsStore.getState().openCustomComponentTab({customComponentId: 'cc-1', name: 'Component'});
+
+            const subscriber = createSubscriber({
+                onCodeResourceMutated: () => invalidateAiHubCodeResourceQueries(queryClient),
+            });
+
+            deliverToolResult(subscriber, 'call-cw', 'buildCodeWorkflow', 'Code workflow updated.');
+
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['codeWorkflowSource']});
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['customComponent']});
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['customComponentSource']});
+            expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: ['customComponents']});
+        });
+
+        it('does not invalidate the code resource queries when no code resource tab is open', () => {
+            const queryClient = new QueryClient();
+            const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+            invalidateAiHubCodeResourceQueries(queryClient);
+
+            expect(invalidateQueriesSpy).not.toHaveBeenCalled();
         });
     });
 
