@@ -56,8 +56,16 @@ export interface CodeEditorCopilotParametersI {
     language: string;
 }
 
+export interface DataTableCopilotParametersI {
+    dataTableId?: string;
+}
+
 export interface IntentCopilotParametersI {
     intent: string;
+}
+
+export interface KnowledgeBaseCopilotParametersI {
+    knowledgeBaseId?: string;
 }
 
 export interface WorkflowCodeEditorCopilotParametersI {
@@ -91,7 +99,9 @@ export type CopilotContextParametersType =
     | Record<string, never>
     | AiAgentCopilotParametersI
     | CodeEditorCopilotParametersI
+    | DataTableCopilotParametersI
     | IntentCopilotParametersI
+    | KnowledgeBaseCopilotParametersI
     | WorkflowBuilderCopilotParametersI
     | WorkflowCodeEditorCopilotParametersI
     | WorkflowEditorCopilotParametersI
