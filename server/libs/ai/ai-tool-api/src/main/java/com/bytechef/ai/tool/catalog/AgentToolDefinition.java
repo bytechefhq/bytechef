@@ -42,6 +42,10 @@ public interface AgentToolDefinition {
         return true;
     }
 
+    default boolean workspaceScoped() {
+        return true;
+    }
+
     @Nullable
     default String instructions(Set<String> toolNames) {
         return null;

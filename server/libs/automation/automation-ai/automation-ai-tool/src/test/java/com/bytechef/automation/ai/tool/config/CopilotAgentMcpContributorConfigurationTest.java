@@ -27,12 +27,14 @@ import com.bytechef.ai.agent.tool.AgentType;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolCatalogImpl;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.ai.tool.ask.SubAgentQuestionRenderer;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
@@ -41,6 +43,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -173,6 +176,32 @@ class CopilotAgentMcpContributorConfigurationTest {
                 .inputSchema()).contains("workspaceId"));
     }
 
+    @Test
+    void testAgentToolsOutsideAWorkspaceTakeOnlyAnEnvironment() {
+        AgentToolCatalog agentToolCatalog = catalogOf(
+            intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP),
+            new FakeAgentToolDefinition(
+                intelligentDefinition("buildEmbeddedIntegrationWorkflow", AgentToolScope.MANAGEMENT_MCP),
+                false));
+
+        McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
+            emptyProvider(), agentToolCatalog, workspaceFacade);
+
+        Map<String, ToolCallback> toolCallbacksByName = contributor.getToolCallbacks()
+            .stream()
+            .collect(Collectors.toMap(toolCallback -> toolCallback.getToolDefinition()
+                .name(), toolCallback -> toolCallback));
+
+        assertThat(toolCallbacksByName.get("buildWorkflow")).isInstanceOf(WorkspaceScopedSubAgentToolCallback.class);
+
+        ToolCallback integrationToolCallback = toolCallbacksByName.get("buildEmbeddedIntegrationWorkflow");
+
+        assertThat(integrationToolCallback).isInstanceOf(EnvironmentScopedToolCallback.class);
+        assertThat(integrationToolCallback.getToolDefinition()
+            .inputSchema()).contains("environment")
+                .doesNotContain("workspaceId");
+    }
+
     private static AgentToolDefinition intelligentDefinition(String name, AgentToolScope... scopes) {
         return intelligentDefinitionWithInstructions(name, null, scopes);
     }
@@ -224,6 +253,18 @@ class CopilotAgentMcpContributorConfigurationTest {
         private final Set<AgentToolScope> scopes;
         private final ToolCallback toolCallback;
         private final @Nullable String instructions;
+        private final boolean workspaceScoped;
+
+        private FakeAgentToolDefinition(AgentToolDefinition definition, boolean workspaceScoped) {
+            FakeAgentToolDefinition fakeAgentToolDefinition = (FakeAgentToolDefinition) definition;
+
+            this.name = fakeAgentToolDefinition.name;
+            this.chatClientFactoriesByVariant = fakeAgentToolDefinition.chatClientFactoriesByVariant;
+            this.scopes = fakeAgentToolDefinition.scopes;
+            this.toolCallback = fakeAgentToolDefinition.toolCallback;
+            this.instructions = fakeAgentToolDefinition.instructions;
+            this.workspaceScoped = workspaceScoped;
+        }
 
         private FakeAgentToolDefinition(
             String name, Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant,
@@ -234,6 +275,7 @@ class CopilotAgentMcpContributorConfigurationTest {
             this.scopes = Set.copyOf(scopes);
             this.toolCallback = toolCallback;
             this.instructions = instructions;
+            this.workspaceScoped = true;
         }
 
         @Override
@@ -266,6 +308,11 @@ class CopilotAgentMcpContributorConfigurationTest {
         @Nullable
         public String instructions(Set<String> toolNames) {
             return instructions;
+        }
+
+        @Override
+        public boolean workspaceScoped() {
+            return workspaceScoped;
         }
     }
 }
