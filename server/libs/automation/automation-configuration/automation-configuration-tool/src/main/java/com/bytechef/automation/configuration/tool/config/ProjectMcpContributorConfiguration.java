@@ -16,15 +16,20 @@
 
 package com.bytechef.automation.configuration.tool.config;
 
+import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowMcpTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
+import com.bytechef.commons.util.JsonUtils;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -39,6 +44,12 @@ import org.springframework.core.annotation.Order;
  */
 @Configuration
 public class ProjectMcpContributorConfiguration {
+
+    static final String WORKFLOW_EDITOR_URI = "ui://bytechef/workflow-editor";
+
+    private static final String DEFINITION = "definition";
+
+    private static final String GET_WORKFLOW_TOOL_NAME = "getWorkflow";
 
     private static final String CREATE_PROJECT_WORKFLOW_TOOL_NAME = "createProjectWorkflow";
 
@@ -55,45 +66,86 @@ public class ProjectMcpContributorConfiguration {
         ObjectProvider<ProjectWorkflowMcpTools> projectWorkflowMcpToolsProvider,
         ObjectProvider<WorkspaceTools> workspaceToolsProvider) {
 
-        return () -> {
-            List<Object> tools = new ArrayList<>();
+        return new McpServerToolCallbackContributor() {
 
-            ProjectWorkflowMcpTools projectWorkflowMcpTools = projectWorkflowMcpToolsProvider.getIfAvailable();
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                List<Object> tools = new ArrayList<>();
 
-            projectToolsProvider.ifAvailable(tools::add);
-            projectWorkflowLifecycleToolsProvider.ifAvailable(tools::add);
-            workspaceToolsProvider.ifAvailable(tools::add);
+                ProjectWorkflowMcpTools projectWorkflowMcpTools = projectWorkflowMcpToolsProvider.getIfAvailable();
 
-            if (tools.isEmpty()) {
-                return List.of();
-            }
+                projectToolsProvider.ifAvailable(tools::add);
+                projectWorkflowLifecycleToolsProvider.ifAvailable(tools::add);
+                workspaceToolsProvider.ifAvailable(tools::add);
 
-            List<ToolCallback> toolCallbacks = new ArrayList<>();
-
-            for (ToolCallback toolCallback : ToolCallbacks.from(tools.toArray())) {
-                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
-
-                String name = toolDefinition.name();
-
-                if (EXCLUDED_TOOL_NAMES.contains(name) ||
-                    (projectWorkflowMcpTools != null && CREATE_PROJECT_WORKFLOW_TOOL_NAME.equals(name))) {
-
-                    continue;
+                if (tools.isEmpty()) {
+                    return List.of();
                 }
 
-                toolCallbacks.add(
-                    ENVIRONMENT_SCOPED_TOOL_NAMES.contains(name)
-                        ? new EnvironmentScopedToolCallback(toolCallback)
-                        : toolCallback);
-            }
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
 
-            if (projectWorkflowMcpTools != null) {
-                for (ToolCallback toolCallback : ToolCallbacks.from(projectWorkflowMcpTools)) {
-                    toolCallbacks.add(new EnvironmentScopedToolCallback(toolCallback));
+                for (ToolCallback toolCallback : ToolCallbacks.from(tools.toArray())) {
+                    ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                    String name = toolDefinition.name();
+
+                    if (EXCLUDED_TOOL_NAMES.contains(name) ||
+                        (projectWorkflowMcpTools != null && CREATE_PROJECT_WORKFLOW_TOOL_NAME.equals(name))) {
+
+                        continue;
+                    }
+
+                    toolCallbacks.add(
+                        ENVIRONMENT_SCOPED_TOOL_NAMES.contains(name)
+                            ? new EnvironmentScopedToolCallback(toolCallback)
+                            : toolCallback);
                 }
+
+                if (projectWorkflowMcpTools != null) {
+                    for (ToolCallback toolCallback : ToolCallbacks.from(projectWorkflowMcpTools)) {
+                        toolCallbacks.add(new EnvironmentScopedToolCallback(toolCallback));
+                    }
+                }
+
+                return toolCallbacks;
             }
 
-            return toolCallbacks;
+            @Override
+            public Map<String, McpAppUiDescriptor> getMcpAppUiDescriptors() {
+                return Map.of(
+                    GET_WORKFLOW_TOOL_NAME,
+                    new McpAppUiDescriptor(
+                        WORKFLOW_EDITOR_URI, "ByteChef Workflow Editor",
+                        "Read-only workflow canvas rendered while workflows are built via MCP tools",
+                        "getWorkflow shows a workflow's canvas (find its id by name with listWorkflows or " +
+                            "searchWorkflows)",
+                        ProjectMcpContributorConfiguration::shapeWorkflow));
+            }
         };
+    }
+
+    static @Nullable Map<String, Object> shapeWorkflow(String resultText) {
+        Map<String, ?> result = JsonUtils.readMap(resultText);
+
+        Map<String, ?> definition = toDefinition(result.get(DEFINITION));
+
+        if (definition == null) {
+            return null;
+        }
+
+        return Map.of(DEFINITION, definition);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static @Nullable Map<String, ?> toDefinition(@Nullable Object definition) {
+        if (definition instanceof String string && StringUtils.isNotBlank(string)) {
+            return JsonUtils.readMap(string);
+        }
+
+        if (definition instanceof Map<?, ?> map) {
+            return (Map<String, ?>) map;
+        }
+
+        return null;
     }
 }

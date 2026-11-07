@@ -17,6 +17,7 @@
 package com.bytechef.ai.mcp.server.spi;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.ai.tool.ToolCallback;
 
@@ -30,6 +31,10 @@ import org.springframework.ai.tool.ToolCallback;
 public interface McpServerToolCallbackContributor {
 
     List<ToolCallback> getToolCallbacks();
+
+    default Map<String, McpAppUiDescriptor> getMcpAppUiDescriptors() {
+        return Map.of();
+    }
 
     default List<String> getInstructions(Set<String> toolNames) {
         return List.of();
