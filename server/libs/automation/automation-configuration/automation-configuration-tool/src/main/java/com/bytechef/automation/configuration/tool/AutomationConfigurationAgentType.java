@@ -29,6 +29,12 @@ public enum AutomationConfigurationAgentType implements AgentType {
     WORKFLOW_CODE_EDITOR_ASK(AutomationConfigurationCopilotSource.WORKFLOW_CODE_EDITOR, Mode.ASK),
     WORKFLOW_CODE_EDITOR_BUILD(AutomationConfigurationCopilotSource.WORKFLOW_CODE_EDITOR, Mode.BUILD),
     CONVERTER_BUILD(AutomationConfigurationCopilotSource.CONVERTER, Mode.BUILD),
+    PROJECT_ASK(AutomationConfigurationCopilotSource.PROJECT, Mode.ASK),
+    PROJECT_BUILD(AutomationConfigurationCopilotSource.PROJECT, Mode.BUILD),
+    DEPLOYMENT_ASK(AutomationConfigurationCopilotSource.DEPLOYMENT, Mode.ASK),
+    DEPLOYMENT_BUILD(AutomationConfigurationCopilotSource.DEPLOYMENT, Mode.BUILD),
+    PROJECT_DEPLOYMENT_ASK(AutomationConfigurationCopilotSource.PROJECT_DEPLOYMENT, Mode.ASK),
+    PROJECT_DEPLOYMENT_BUILD(AutomationConfigurationCopilotSource.PROJECT_DEPLOYMENT, Mode.BUILD),
     BUILD_WORKFLOW("buildWorkflow"),
     IMPORT_WORKFLOW("importWorkflow");
 

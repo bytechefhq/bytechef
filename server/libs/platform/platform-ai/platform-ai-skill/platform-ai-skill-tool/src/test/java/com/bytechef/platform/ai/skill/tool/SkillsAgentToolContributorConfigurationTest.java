@@ -56,6 +56,12 @@ class SkillsAgentToolContributorConfigurationTest {
         assertThat(definition.chatClientFactory(AgentToolVariant.BUILD)).isSameAs(skillsBuildFactory);
     }
 
+    @Test
+    void testAuthorSkillSuppliesItsInstructions() {
+        assertThat(authorSkillDefinition().instructions(Set.of("authorSkill")))
+            .contains("author or change a skill with authorSkill");
+    }
+
     private AgentToolDefinition authorSkillDefinition() {
         List<AgentToolDefinition> definitions = new SkillsAgentToolContributorConfiguration()
             .skillsAgentToolContributor(
