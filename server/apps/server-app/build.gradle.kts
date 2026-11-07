@@ -381,6 +381,8 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-agent:platform-ai-agent-eval:platform-ai-agent-eval-graphql"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-agent:platform-ai-agent-eval:platform-ai-agent-eval-service"))
     implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-agent:platform-ai-agent-eval:platform-ai-agent-eval-tool"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-stt:platform-ai-stt-rest"))
+    implementation(project(":server:ee:libs:platform:platform-ai:platform-ai-stt:platform-ai-stt-service"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-service"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-file-storage:platform-ai-skill-file-storage-impl"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-graphql"))
@@ -446,6 +448,7 @@ dependencies {
     runtimeOnly("com.h2database:h2")
     runtimeOnly("com.zaxxer:HikariCP")
     runtimeOnly("org.postgresql:postgresql")
+    runtimeOnly(project(":server:ee:libs:platform:platform-ai:platform-ai-stt:platform-ai-stt-openai"))
 
     testImplementation(libs.io.swagger.parser.v3.swagger.parser)
     testImplementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
