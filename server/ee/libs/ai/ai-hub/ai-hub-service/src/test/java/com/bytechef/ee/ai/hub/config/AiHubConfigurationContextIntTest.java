@@ -63,6 +63,7 @@ import com.bytechef.ee.ai.hub.web.graphql.AiHubChatArtifactGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubChatGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalRuleGraphQlController;
+import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.configuration.service.PropertyService;
@@ -368,6 +369,7 @@ public class AiHubConfigurationContextIntTest {
                     mock(ProjectWorkflowService.class)))
             .withBean(InteractivePickerToolCallbacks.class, () -> aiHubAgentFixtures.interactivePickerToolCallbacks)
             .withBean(AgentToolCatalog.class, () -> aiHubAgentFixtures.agentToolCatalog)
+            .withBean(CustomComponentFacade.class, () -> aiHubAgentFixtures.customComponentFacade)
             .withBean(ProjectWorkflowFacade.class, () -> aiHubAgentFixtures.projectWorkflowFacade)
             .withBean(DataTableService.class, () -> mock(DataTableService.class))
             .withBean(ProjectWorkflowService.class, () -> mock(ProjectWorkflowService.class))
