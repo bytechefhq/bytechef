@@ -2203,9 +2203,6 @@ class DataSyncFacadeIntTest {
         private ProjectFacade projectFacade;
 
         @MockitoBean
-        private ApplicationProperties applicationProperties;
-
-        @MockitoBean
         private CategoryService categoryService;
 
         @MockitoBean
@@ -2754,6 +2751,11 @@ class DataSyncFacadeIntTest {
         @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
         @Import(ProjectFacadeImpl.class)
         static class MethodSecurityConfiguration {
+
+            @Bean
+            ApplicationProperties applicationProperties() {
+                return new ApplicationProperties();
+            }
 
             @Bean("permissionService")
             PermissionService permissionService() {

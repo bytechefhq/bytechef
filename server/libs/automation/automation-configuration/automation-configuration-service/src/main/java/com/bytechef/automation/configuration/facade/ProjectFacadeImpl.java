@@ -85,7 +85,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -109,6 +108,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
     private static final String CODE_WORKFLOW_ENTRY_PREFIX = "code-workflow.";
 
+    private final BoundedZipReader boundedZipReader;
     private final CategoryService categoryService;
     private final ComponentDefinitionHelper componentDefinitionHelper;
     private final PreBuiltTemplateService preBuiltTemplateService;
@@ -148,6 +148,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         List<ProjectDeleteEventListener> projectDeleteEventListeners,
         List<ProjectContentContributor> projectContentContributors) {
 
+        this.boundedZipReader = BoundedZipReader.of(applicationProperties);
         this.categoryService = categoryService;
         this.componentDefinitionHelper = componentDefinitionHelper;
         this.preBuiltTemplateService = preBuiltTemplateService;
@@ -1057,34 +1058,29 @@ public class ProjectFacadeImpl implements ProjectFacade {
     }
 
     private TemplateFiles readTemplate(byte[] data, boolean sharedTemplate) {
-        try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(data))) {
+        try {
             String projectJson = null;
             String templateJson = null;
             String codeWorkflowLanguage = null;
             String codeWorkflowSource = null;
-            ZipEntry zipEntry;
             List<String> workflowJsons = new ArrayList<>();
             Map<String, byte[]> contentFiles = new LinkedHashMap<>();
 
-            while ((zipEntry = zipInputStream.getNextEntry()) != null) {
-                byte[] entryData = zipInputStream.readAllBytes();
-
-                String name = zipEntry.getName();
+            for (BoundedZipReader.Entry entry : boundedZipReader.read(data)) {
+                String name = entry.name();
 
                 if ("project.json".equals(name)) {
-                    projectJson = new String(entryData, StandardCharsets.UTF_8);
+                    projectJson = new String(entry.data(), StandardCharsets.UTF_8);
                 } else if ("template.json".equals(name)) {
-                    templateJson = new String(entryData, StandardCharsets.UTF_8);
+                    templateJson = new String(entry.data(), StandardCharsets.UTF_8);
                 } else if (name.startsWith(CODE_WORKFLOW_ENTRY_PREFIX)) {
                     codeWorkflowLanguage = name.substring(CODE_WORKFLOW_ENTRY_PREFIX.length());
-                    codeWorkflowSource = new String(entryData, StandardCharsets.UTF_8);
+                    codeWorkflowSource = new String(entry.data(), StandardCharsets.UTF_8);
                 } else if (name.startsWith("workflow-") && name.endsWith(".json")) {
-                    workflowJsons.add(new String(entryData, StandardCharsets.UTF_8));
+                    workflowJsons.add(new String(entry.data(), StandardCharsets.UTF_8));
                 } else if (isContentFile(name)) {
-                    contentFiles.put(name, entryData);
+                    contentFiles.put(name, entry.data());
                 }
-
-                zipInputStream.closeEntry();
             }
 
             if (projectJson == null) {
@@ -1104,6 +1100,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
         } catch (IOException e) {
             throw new ConfigurationException(
                 "The project file is not a valid .zip file.", ProjectErrorType.INVALID_PROJECT_FILE);
+        } catch (IllegalArgumentException e) {
+            throw new ConfigurationException(e.getMessage(), e, ProjectErrorType.INVALID_PROJECT_FILE);
         }
     }
 
