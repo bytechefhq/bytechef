@@ -21,6 +21,7 @@ dependencies {
     implementation(project(":server:libs:ai:ai-agent-api"))
     implementation(project(":server:libs:ai:ai-tool-api"))
     implementation(project(":server:libs:ai:ai-api"))
+    implementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-api"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-tool-api"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-tool-api"))
