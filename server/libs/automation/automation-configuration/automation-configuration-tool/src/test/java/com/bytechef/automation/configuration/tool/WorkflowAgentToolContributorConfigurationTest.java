@@ -207,6 +207,28 @@ class WorkflowAgentToolContributorConfigurationTest {
     }
 
     @Test
+    void testBuildWorkflowInstructionsDoNotDependOnTheServedTools() {
+        AgentToolDefinition buildWorkflowDefinition = definitionNamed(
+            definitionsWithAllProvidersPresent(), "buildWorkflow");
+
+        assertThat(
+            buildWorkflowDefinition.instructions(
+                Set.of("buildWorkflow", "updateWorkflow", "createProjectWorkflow", "getWorkflowBuildInstructions")))
+                    .contains("needs an AI provider", "author the workflow yourself")
+                    .isEqualTo(buildWorkflowDefinition.instructions(Set.of("buildWorkflow")));
+    }
+
+    @Test
+    void testImportWorkflowSuppliesItsInstructions() {
+        AgentToolDefinition importWorkflowDefinition = definitionNamed(
+            definitionsWithAllProvidersPresent(), "importWorkflow");
+
+        assertThat(importWorkflowDefinition.instructions(Set.of("importWorkflow")))
+            .contains("createProject (if needed) → importWorkflow with the source")
+            .contains("the projectId for a new workflow or the workflowId for an existing one");
+    }
+
+    @Test
     void testConverterCreateDoesNotResolveTheFactoryEagerly() {
         AtomicInteger getCount = new AtomicInteger();
 

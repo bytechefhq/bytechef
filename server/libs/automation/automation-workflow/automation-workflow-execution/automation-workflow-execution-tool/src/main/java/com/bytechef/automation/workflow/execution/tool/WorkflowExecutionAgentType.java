@@ -17,15 +17,22 @@
 package com.bytechef.automation.workflow.execution.tool;
 
 import com.bytechef.ai.agent.tool.AgentType;
+import com.bytechef.ai.copilot.util.Mode;
 
 /**
  * @author Ivica Cardic
  */
 public enum WorkflowExecutionAgentType implements AgentType {
 
+    WORKFLOW_EXECUTION_ASK(WorkflowExecutionCopilotSource.WORKFLOW_EXECUTION, Mode.ASK),
+    WORKFLOW_EXECUTION_BUILD(WorkflowExecutionCopilotSource.WORKFLOW_EXECUTION, Mode.BUILD),
     DEBUG_WORKFLOW_EXECUTION("debugWorkflowExecution");
 
     private final String key;
+
+    WorkflowExecutionAgentType(WorkflowExecutionCopilotSource source, Mode mode) {
+        this(source.agentId(mode));
+    }
 
     WorkflowExecutionAgentType(String key) {
         this.key = key;

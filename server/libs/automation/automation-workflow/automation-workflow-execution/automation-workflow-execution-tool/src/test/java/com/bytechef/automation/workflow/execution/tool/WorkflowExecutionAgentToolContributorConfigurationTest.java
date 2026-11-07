@@ -26,8 +26,10 @@ import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionAgentConfiguration;
+import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
@@ -39,39 +41,54 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 
 /**
  * @author Ivica Cardic
  */
 class WorkflowExecutionAgentToolContributorConfigurationTest {
 
+    private static final Resource PROMPT_RESOURCE = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
+
+    private final WorkflowExecutionAgentConfiguration workflowExecutionAgentConfiguration =
+        new WorkflowExecutionAgentConfiguration(
+            PROMPT_RESOURCE, mock(WorkflowValidatorTools.class), mock(WorkflowInstructionTools.class));
+
     @Test
     void testContributesDebugWorkflowExecutionToTheAiHubAndTheManagementMcpServer() {
         AgentToolDefinition definition = debugWorkflowExecutionDefinition(
-            present(mock(AgentToolChatClientFactory.class)));
+            present(mock(AgentToolChatClientFactory.class)), present(mock(AgentToolChatClientFactory.class)));
 
         assertThat(definition.name()).isEqualTo("debugWorkflowExecution");
         assertThat(definition.agentType()).isEqualTo(WorkflowExecutionAgentType.DEBUG_WORKFLOW_EXECUTION);
         assertThat(definition.scopes()).isEqualTo(Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP));
         assertThat(definition.askCapable()).isTrue();
+        assertThat(definition.instructions(Set.of())).isNull();
     }
 
     @Test
-    void testOnlyTheBuildVariantHasAChatClientFactory() {
-        AgentToolDefinition definition = debugWorkflowExecutionDefinition(
-            present(mock(AgentToolChatClientFactory.class)));
+    void testTheAskFactoryReturnsTheBeanClientForANullModelAndRebuildsForAnOverrideModel() {
+        WorkflowExecutionTools workflowExecutionTools = mock(WorkflowExecutionTools.class);
+        ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
+        ComponentTools componentTools = mock(ComponentTools.class);
 
-        assertThat(definition.chatClientFactory(AgentToolVariant.ASK)).isNull();
-        assertThat(definition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
+        ChatClient beanClient = workflowExecutionAgentConfiguration.workflowExecutionAskSubAgentChatClient(
+            mock(ChatModel.class), workflowExecutionTools, readProjectWorkflowTools, componentTools, PROMPT_RESOURCE);
+
+        AgentToolChatClientFactory factory =
+            workflowExecutionAgentConfiguration.workflowExecutionAskSubAgentChatClientFactory(
+                beanClient, workflowExecutionTools, readProjectWorkflowTools, componentTools, PROMPT_RESOURCE);
+
+        AgentToolChatClientFactory askFactory = debugWorkflowExecutionDefinition(
+            present(factory), present(mock(AgentToolChatClientFactory.class)))
+                .chatClientFactory(AgentToolVariant.ASK);
+
+        assertThat(askFactory.get(null)).isSameAs(beanClient);
+        assertThat(askFactory.get(mock(ChatModel.class))).isNotSameAs(beanClient);
     }
 
     @Test
-    void testTheFactoryReturnsTheBeanClientForANullModelAndRebuildsForAnOverrideModel() {
-        WorkflowExecutionAgentConfiguration workflowExecutionAgentConfiguration =
-            new WorkflowExecutionAgentConfiguration(
-                new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8)), mock(WorkflowValidatorTools.class),
-                mock(WorkflowInstructionTools.class));
-
+    void testTheBuildFactoryReturnsTheBeanClientForANullModelAndRebuildsForAnOverrideModel() {
         WorkflowExecutionTools workflowExecutionTools = mock(WorkflowExecutionTools.class);
         ProjectWorkflowTools projectWorkflowTools = mock(ProjectWorkflowTools.class);
         ScriptTools scriptTools = mock(ScriptTools.class);
@@ -84,20 +101,22 @@ class WorkflowExecutionAgentToolContributorConfigurationTest {
             workflowExecutionAgentConfiguration.workflowExecutionBuildSubAgentChatClientFactory(
                 beanClient, workflowExecutionTools, projectWorkflowTools, scriptTools, taskTools);
 
-        AgentToolDefinition definition = debugWorkflowExecutionDefinition(present(factory));
-
-        AgentToolChatClientFactory buildFactory = definition.chatClientFactory(AgentToolVariant.BUILD);
+        AgentToolChatClientFactory buildFactory = debugWorkflowExecutionDefinition(
+            present(mock(AgentToolChatClientFactory.class)), present(factory))
+                .chatClientFactory(AgentToolVariant.BUILD);
 
         assertThat(buildFactory.get(null)).isSameAs(beanClient);
         assertThat(buildFactory.get(mock(ChatModel.class))).isNotSameAs(beanClient);
     }
 
     private static AgentToolDefinition debugWorkflowExecutionDefinition(
+        ObjectProvider<AgentToolChatClientFactory> workflowExecutionAskFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider) {
 
         List<AgentToolDefinition> definitions = new WorkflowExecutionAgentToolContributorConfiguration()
             .workflowExecutionAgentToolContributor(
-                workflowExecutionBuildFactoryProvider, present(mock(SubAgentChatModelResolver.class)))
+                workflowExecutionAskFactoryProvider, workflowExecutionBuildFactoryProvider,
+                present(mock(SubAgentChatModelResolver.class)))
             .getAgentToolDefinitions();
 
         assertThat(definitions).hasSize(1);
