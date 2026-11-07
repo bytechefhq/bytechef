@@ -15,10 +15,14 @@ import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleService;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.stream.Stream;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,15 +38,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class AiHubToolApprovalRuleFacadeImpl implements AiHubToolApprovalRuleFacade {
 
     private final AiHubAgents aiHubAgents;
+    private final ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider;
     private final AiHubToolApprovalRuleService aiHubToolApprovalRuleService;
     private final AiHubToolApprovalPolicy aiHubToolApprovalPolicy;
 
     @SuppressFBWarnings("EI")
     public AiHubToolApprovalRuleFacadeImpl(
-        AiHubAgents aiHubAgents, AiHubToolApprovalRuleService aiHubToolApprovalRuleService,
+        AiHubAgents aiHubAgents, ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
+        AiHubToolApprovalRuleService aiHubToolApprovalRuleService,
         AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
 
         this.aiHubAgents = aiHubAgents;
+        this.globalToolCatalogProvider = globalToolCatalogProvider;
         this.aiHubToolApprovalRuleService = aiHubToolApprovalRuleService;
         this.aiHubToolApprovalPolicy = aiHubToolApprovalPolicy;
     }
@@ -59,9 +66,14 @@ public class AiHubToolApprovalRuleFacadeImpl implements AiHubToolApprovalRuleFac
     public List<String> getDefaultToolNames() {
         List<AiHubSpringAIAgent> allAgents = aiHubAgents.getAll();
 
-        return allAgents.stream()
+        Stream<ToolCallback> agentToolCallbackStream = allAgents.stream()
             .flatMap(agent -> agent.getUnwrappedToolCallbacks()
-                .stream())
+                .stream());
+        Stream<ToolCallback> catalogToolCallbackStream = globalToolCatalogProvider.orderedStream()
+            .flatMap(globalToolCatalog -> globalToolCatalog.toolCallbacks()
+                .stream());
+
+        return Stream.concat(agentToolCallbackStream, catalogToolCallbackStream)
             .map(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .filter(aiHubToolApprovalPolicy::isGatedByDefault)

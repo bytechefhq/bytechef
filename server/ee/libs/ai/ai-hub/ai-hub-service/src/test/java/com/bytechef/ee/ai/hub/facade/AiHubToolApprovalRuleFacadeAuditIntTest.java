@@ -20,6 +20,7 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
@@ -159,11 +160,12 @@ public class AiHubToolApprovalRuleFacadeAuditIntTest {
 
         @Bean
         AiHubToolApprovalRuleFacade aiHubToolApprovalRuleFacade(
+            ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
             AiHubToolApprovalRuleService aiHubToolApprovalRuleService,
             AiHubToolApprovalRuleRepository aiHubToolApprovalRuleRepository) {
 
             return new AiHubToolApprovalRuleFacadeImpl(
-                new AiHubAgents(List.of()), aiHubToolApprovalRuleService,
+                new AiHubAgents(List.of()), globalToolCatalogProvider, aiHubToolApprovalRuleService,
                 new AiHubToolApprovalPolicy(emptyAgentToolCallbackContributorProvider(),
                     aiHubToolApprovalRuleRepository));
         }

@@ -39,6 +39,7 @@ import org.springframework.ai.session.SessionEvent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -80,7 +81,8 @@ public class AiHubToolApprovalExpiryJobIntTest {
         AiHubChatServiceImpl aiHubChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, new InFlightAiHubRunRegistry(),
             transactionManager,
-            new WebhookResumeRegistry(new ConcurrentMapCacheManager(WebhookResumeRegistry.CACHE_NAME)));
+            new WebhookResumeRegistry(new ConcurrentMapCacheManager(WebhookResumeRegistry.CACHE_NAME)),
+            mock(ApplicationEventPublisher.class));
 
         TenantService tenantService = mock(TenantService.class);
 
