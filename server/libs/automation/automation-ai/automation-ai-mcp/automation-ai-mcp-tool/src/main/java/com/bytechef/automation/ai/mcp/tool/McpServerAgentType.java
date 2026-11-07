@@ -24,6 +24,7 @@ import com.bytechef.ai.copilot.util.Mode;
  */
 public enum McpServerAgentType implements AgentType {
 
+    MCP_SERVER_ASK(McpServerCopilotSource.MCP_SERVER, Mode.ASK),
     MCP_SERVER_BUILD(McpServerCopilotSource.MCP_SERVER, Mode.BUILD),
     CONFIGURE_MCP_SERVER("configureMcpServer");
 
