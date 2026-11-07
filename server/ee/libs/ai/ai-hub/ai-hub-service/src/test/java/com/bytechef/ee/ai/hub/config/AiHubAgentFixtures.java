@@ -80,6 +80,7 @@ import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -121,11 +122,17 @@ import org.springframework.core.io.ClassPathResource;
 public final class AiHubAgentFixtures {
 
     static final Map<AgentToolScope, Set<String>> SCOPED_TOOL_NAMES = Map.of(
-        AgentToolScope.AI_HUB, Set.of("buildWorkflow", "importWorkflow"));
+        AgentToolScope.AI_HUB,
+        Set.of("buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow"),
+        AgentToolScope.AI_HUB_ASK, Set.of("explainCodeWorkflow", "explainCustomComponent"));
+
+    private static final Set<String> BUILD_WORKFLOW_TOOL_NAMES = Set.of(
+        "buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow", "explainCustomComponent",
+        "explainCodeWorkflow");
 
     public final AiHubChatArtifactRecorder artifactRecorder = mock(AiHubChatArtifactRecorder.class);
-    public final AiHubToolApprovalService approvalService = mock(AiHubToolApprovalService.class);
-    public final AiHubChatService chatService = mock(AiHubChatService.class);
+    public final AiHubToolApprovalService approvalService;
+    public final AiHubChatService chatService;
     public final AiHubChatAccessPolicy chatAccessPolicy = mock(AiHubChatAccessPolicy.class);
     public final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
     public final CustomComponentFacade customComponentFacade = mock(CustomComponentFacade.class);
@@ -144,7 +151,9 @@ public final class AiHubAgentFixtures {
             mock(WorkspaceKnowledgeBaseFacade.class), mock(KnowledgeBaseFacade.class),
             mock(KnowledgeBaseDocumentFacade.class));
     public final ChatModel chatModel = mock(ChatModel.class);
-    public final ComponentTools componentTools = mock(ComponentTools.class);
+    public final ComponentTools componentTools = new ComponentTools(
+        mock(ActionDefinitionFacade.class), mock(ComponentDefinitionFacade.class),
+        mock(TriggerDefinitionFacade.class), null);
     public final TaskDispatcherTools taskDispatcherTools = new TaskDispatcherTools(null);
     public final TaskTools taskTools = new TaskTools(componentTools, taskDispatcherTools);
     public final PersistedWorkflowChecker persistedWorkflowChecker = mock(PersistedWorkflowChecker.class);
@@ -160,7 +169,7 @@ public final class AiHubAgentFixtures {
             new StaticListableBeanFactory(Map.of("workspaceFacade", workspaceFacade))
                 .getBeanProvider(WorkspaceFacade.class));
 
-    public final AiHubApprovalGate approvalGate = new AiHubApprovalGate(policy, approvalService, chatService);
+    public final AiHubApprovalGate approvalGate;
     public final AgentToolCatalog agentToolCatalog = mock(AgentToolCatalog.class);
     public final InteractivePickerToolCallbacks interactivePickerToolCallbacks;
     public final ProjectTools projectTools = new ProjectTools(
@@ -187,8 +196,18 @@ public final class AiHubAgentFixtures {
     private final AiHubConfiguration configuration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
 
-    @SuppressWarnings("unchecked")
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
+        this(catalogToolNames, mock(AiHubChatService.class), mock(AiHubToolApprovalService.class));
+    }
+
+    @SuppressWarnings("unchecked")
+    public AiHubAgentFixtures(
+        Set<String> catalogToolNames, AiHubChatService chatService, AiHubToolApprovalService approvalService) {
+
+        this.approvalGate = new AiHubApprovalGate(policy, approvalService, chatService);
+        this.approvalService = approvalService;
+        this.chatService = chatService;
+
         when(workspaceResources.hasAiAgents()).thenReturn(true);
         when(workspaceResources.hasCodeWorkflows()).thenReturn(true);
         when(policy.isGatedByDefault(anyString())).thenAnswer(
@@ -208,8 +227,7 @@ public final class AiHubAgentFixtures {
         when(agentToolCatalog.getByScope(
             any(AgentToolScope.class), any(AgentToolVariant.class), any(), any()))
                 .thenAnswer(invocation -> {
-                    Set<String> names = SCOPED_TOOL_NAMES.getOrDefault(
-                        invocation.<AgentToolScope>getArgument(0), Set.of());
+                    Set<String> names = SCOPED_TOOL_NAMES.get(invocation.<AgentToolScope>getArgument(0));
                     BiFunction<ToolCallback, Object, ToolCallback> callbackDecorator = invocation.getArgument(3);
 
                     List<ToolCallback> toolCallbacks = new ArrayList<>();
@@ -225,8 +243,13 @@ public final class AiHubAgentFixtures {
     }
 
     public static AiHubAgentFixtures withBuildWorkflow() {
-        return new AiHubAgentFixtures(
-            Set.of("buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow"));
+        return new AiHubAgentFixtures(BUILD_WORKFLOW_TOOL_NAMES);
+    }
+
+    public static AiHubAgentFixtures withBuildWorkflow(
+        AiHubChatService chatService, AiHubToolApprovalService approvalService) {
+
+        return new AiHubAgentFixtures(BUILD_WORKFLOW_TOOL_NAMES, chatService, approvalService);
     }
 
     public AiHubSpringAIAgent askAgent() throws AGUIException {
@@ -273,42 +296,6 @@ public final class AiHubAgentFixtures {
             toolSearchAdvisorProvider());
     }
 
-    public AiHubModeToolCallbacks askToolCallbacks() {
-        return configuration.aiHubAskToolCallbacks(
-            agentToolCallbackContributorProvider(), workspaceResources, chatService, chatAccessPolicy,
-            availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
-    }
-
-    public AiHubGlobalToolCatalog askGlobalToolCatalog() {
-        return configuration.aiHubAskGlobalToolCatalog(askToolCallbacks());
-    }
-
-    public AiHubGlobalToolCatalog buildGlobalToolCatalog() {
-        return configuration.aiHubBuildGlobalToolCatalog(buildToolCallbacks());
-    }
-
-    public AiHubModeToolCallbacks buildToolCallbacks() {
-        return configuration.aiHubBuildToolCallbacks(
-            agentToolCallbackContributorProvider(), availableProvider(customComponentFacade), agentToolCatalog,
-            workspaceResources, workspaceScopedToolCallbackFactory, chatService, chatAccessPolicy, artifactRecorder,
-            policy, availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
-    }
-
-    @SuppressWarnings("unchecked")
-    private ObjectProvider<InFlightAiHubRunRegistry> inFlightRunRegistryProvider() {
-        ObjectProvider<InFlightAiHubRunRegistry> provider = mock(ObjectProvider.class);
-
-        doAnswer(invocation -> {
-            invocation.<Consumer<InFlightAiHubRunRegistry>>getArgument(0)
-                .accept(inFlightRunRegistry);
-
-            return null;
-        }).when(provider)
-            .ifAvailable(any());
-
-        return provider;
-    }
-
     public List<AgentToolCallbackContributor> agentToolCallbackContributors() {
         return List.of(
             new ProjectAgentToolCallbackContributorConfiguration().projectAgentToolCallbackContributor(
@@ -346,6 +333,43 @@ public final class AiHubAgentFixtures {
         ObjectProvider<AgentToolCallbackContributor> provider = mock(ObjectProvider.class);
 
         when(provider.orderedStream()).thenAnswer(invocation -> agentToolCallbackContributors.stream());
+
+        return provider;
+    }
+
+    public AiHubModeToolCallbacks askToolCallbacks() {
+        return configuration.aiHubAskToolCallbacks(
+            agentToolCallbackContributorProvider(), availableProvider(customComponentFacade), agentToolCatalog,
+            workspaceResources, workspaceScopedToolCallbackFactory, chatService, chatAccessPolicy, policy,
+            availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
+    }
+
+    public AiHubGlobalToolCatalog askGlobalToolCatalog() {
+        return configuration.aiHubAskGlobalToolCatalog(askToolCallbacks());
+    }
+
+    public AiHubGlobalToolCatalog buildGlobalToolCatalog() {
+        return configuration.aiHubBuildGlobalToolCatalog(buildToolCallbacks());
+    }
+
+    public AiHubModeToolCallbacks buildToolCallbacks() {
+        return configuration.aiHubBuildToolCallbacks(
+            agentToolCallbackContributorProvider(), availableProvider(customComponentFacade), agentToolCatalog,
+            workspaceResources, workspaceScopedToolCallbackFactory, chatService, chatAccessPolicy, artifactRecorder,
+            policy, availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
+    }
+
+    @SuppressWarnings("unchecked")
+    private ObjectProvider<InFlightAiHubRunRegistry> inFlightRunRegistryProvider() {
+        ObjectProvider<InFlightAiHubRunRegistry> provider = mock(ObjectProvider.class);
+
+        doAnswer(invocation -> {
+            invocation.<Consumer<InFlightAiHubRunRegistry>>getArgument(0)
+                .accept(inFlightRunRegistry);
+
+            return null;
+        }).when(provider)
+            .ifAvailable(any());
 
         return provider;
     }

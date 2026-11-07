@@ -106,8 +106,10 @@ public class AiHubConfiguration {
     @Bean(defaultCandidate = false)
     AiHubModeToolCallbacks aiHubAskToolCallbacks(
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
-        AiHubWorkspaceResources workspaceResources, AiHubChatService chatService,
-        AiHubChatAccessPolicy chatAccessPolicy,
+        ObjectProvider<CustomComponentFacade> customComponentFacadeProvider, AgentToolCatalog agentToolCatalog,
+        AiHubWorkspaceResources workspaceResources,
+        WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService chatService,
+        AiHubChatAccessPolicy chatAccessPolicy, AiHubToolApprovalPolicy toolApprovalPolicy,
         @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
         @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider) {
@@ -120,7 +122,14 @@ public class AiHubConfiguration {
             searchDocsToolCallbacks(embeddingProviderStatusProviderProvider, copilotPgVectorStoreProvider));
         addPinned(toolCallbacks, openAiAgentTabToolCallbacks(workspaceResources, null));
         addPinned(toolCallbacks, List.of(new OpenWorkflowTabToolCallback(workspaceResources, null)));
+        addPinned(toolCallbacks, openCustomComponentTabToolCallbacks(customComponentFacadeProvider, null));
+        addPinned(toolCallbacks, openCodeWorkflowTabToolCallbacks(workspaceResources, null));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(chatService, chatAccessPolicy)));
+        addPinned(
+            toolCallbacks,
+            agentToolCallbacks(
+                agentToolCatalog, AgentToolScope.AI_HUB_ASK, AgentToolVariant.ASK, toolApprovalPolicy,
+                workspaceScopedToolCallbackFactory));
 
         return new AiHubModeToolCallbacks(toolCallbacks);
     }

@@ -9,9 +9,15 @@ package com.bytechef.ee.ai.hub.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.agui.core.exception.AGUIException;
+import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.NonEmptyToolCallback;
@@ -36,10 +42,11 @@ class AiHubConfigurationToolSetTest {
             .askAgent();
 
         assertThat(toolNames(askAgent)).containsExactlyInAnyOrder(
-            "aggregateDataTable", "askUserQuestion", "checkWorkflow", "describeComponentToolParameters", "getAiAgent",
-            "getAssetFileContent", "getWorkflow", "listAiAgents", "listApiCollections", "listAssetFiles",
-            "listComponentRules", "listDataTables", "listKnowledgeBases", "listProjects", "listWorkflows",
-            "openAiAgentTab", "openWorkflowChatTab", "openWorkflowTab", "proposeComponentRuleCondition",
+            "aggregateDataTable", "askUserQuestion", "checkWorkflow", "describeComponentToolParameters",
+            "explainCodeWorkflow", "explainCustomComponent", "getAiAgent", "getAssetFileContent", "getWorkflow",
+            "listAiAgents", "listApiCollections", "listAssetFiles", "listComponentRules", "listDataTables",
+            "listKnowledgeBases", "listProjects", "listWorkflows", "openAiAgentTab", "openCodeWorkflowTab",
+            "openCustomComponentTab", "openWorkflowChatTab", "openWorkflowTab", "proposeComponentRuleCondition",
             "queryDataTable", "queryKnowledgeBase", "searchAiAgentReferences", "searchAiAgentTools", "searchProjects",
             "searchWorkflows");
     }
@@ -62,8 +69,36 @@ class AiHubConfigurationToolSetTest {
 
         assertThat(contributedToolNames(askToolCallbacks.toolCallbacks())).doesNotContain(
             "createProject", "deleteProject", "createProjectDeployment", "selectConnection", "buildWorkflow",
-            "updateWorkflow", "listChatWorkflows", "createWorkflowChat", "createAiAgent",
-            "addAiAgentElement", "deleteAiAgentChannel");
+            "updateWorkflow", "listChatWorkflows", "createWorkflowChat", "createAiAgent", "addAiAgentElement",
+            "deleteAiAgentChannel", "importWorkflow", "buildCustomComponent",
+            "buildCodeWorkflow");
+    }
+
+    @Test
+    void testAskRequestsOnlyTheReadOnlyDelegatesFromTheAskSubAgents() {
+        AiHubAgentFixtures fixtures = AiHubAgentFixtures.withBuildWorkflow();
+
+        fixtures.askToolCallbacks();
+
+        verify(fixtures.agentToolCatalog).getByScope(
+            eq(AgentToolScope.AI_HUB_ASK), eq(AgentToolVariant.ASK), any(), any());
+        verify(fixtures.agentToolCatalog, never()).getByScope(
+            any(AgentToolScope.class), eq(AgentToolVariant.BUILD), any(), any());
+    }
+
+    @Test
+    void testAskDelegatesAreWorkspaceScoped() throws AGUIException {
+        AiHubSpringAIAgent askAgent = AiHubAgentFixtures.withBuildWorkflow()
+            .askAgent();
+
+        assertThat(askAgent.pinnedToolCallbacks())
+            .filteredOn(
+                toolCallback -> Set.of("explainCustomComponent", "explainCodeWorkflow")
+                    .contains(toolCallback.getToolDefinition()
+                        .name()))
+            .hasSize(2)
+            .allSatisfy(toolCallback -> assertThat(toolCallback).isInstanceOf(
+                WorkspaceScopedSubAgentToolCallback.class));
     }
 
     @Test
@@ -121,8 +156,19 @@ class AiHubConfigurationToolSetTest {
         AiHubModeToolCallbacks buildToolCallbacks = fixtures.buildToolCallbacks();
 
         assertThat(contributedToolNames(buildToolCallbacks.toolCallbacks()))
-            .containsAll(contributedToolNames(askToolCallbacks.toolCallbacks()));
-        assertThat(toolNames(buildToolCallbacks.pinned())).containsAll(toolNames(askToolCallbacks.pinned()));
+            .containsAll(withoutAskOnlyDelegates(contributedToolNames(askToolCallbacks.toolCallbacks())));
+        assertThat(toolNames(buildToolCallbacks.pinned()))
+            .containsAll(withoutAskOnlyDelegates(toolNames(askToolCallbacks.pinned())));
+    }
+
+    @Test
+    void testBuildReplacesEachAskOnlyDelegateWithItsBuildDelegate() {
+        AiHubModeToolCallbacks buildToolCallbacks = AiHubAgentFixtures.withBuildWorkflow()
+            .buildToolCallbacks();
+
+        assertThat(toolNames(buildToolCallbacks.pinned()))
+            .contains("buildCustomComponent", "buildCodeWorkflow")
+            .doesNotContain("explainCustomComponent", "explainCodeWorkflow");
     }
 
     @Test
@@ -189,6 +235,13 @@ class AiHubConfigurationToolSetTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("bytechef.ai.hub.enabled")
             .hasMessageContaining("bytechef.ai.copilot.enabled");
+    }
+
+    private static List<String> withoutAskOnlyDelegates(List<String> toolNames) {
+        return toolNames.stream()
+            .filter(toolName -> !AiHubAgentFixtures.SCOPED_TOOL_NAMES.get(AgentToolScope.AI_HUB_ASK)
+                .contains(toolName))
+            .toList();
     }
 
     private static List<String> toolNames(AiHubSpringAIAgent agent) {
