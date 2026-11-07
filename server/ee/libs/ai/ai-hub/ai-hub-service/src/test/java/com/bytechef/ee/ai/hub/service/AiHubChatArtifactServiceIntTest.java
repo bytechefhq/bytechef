@@ -416,6 +416,56 @@ public class AiHubChatArtifactServiceIntTest {
     }
 
     @Test
+    public void testDeleteRemovesCustomComponentReferencedRow() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.CUSTOM_COMPONENT, AiHubChatArtifactAction.REFERENCED, "7", 1);
+
+        aiHubChatArtifactService.delete(referenced.getId(), WORKSPACE_ID);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isEmpty();
+    }
+
+    @Test
+    public void testDeleteRemovesCodeWorkflowReferencedRow() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.CODE_WORKFLOW, AiHubChatArtifactAction.REFERENCED, "11", 1);
+
+        aiHubChatArtifactService.delete(referenced.getId(), WORKSPACE_ID);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isEmpty();
+    }
+
+    @Test
+    public void testDeleteThrowsForACustomComponentReferenceWhenChatNotViewable() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.CUSTOM_COMPONENT, AiHubChatArtifactAction.REFERENCED, "7", 1);
+
+        assertThatThrownBy(() -> aiHubChatArtifactService.delete(referenced.getId(), OTHER_WORKSPACE_ID))
+            .isInstanceOf(NotFoundException.class);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isPresent();
+    }
+
+    @Test
+    public void testDeleteThrowsForACodeWorkflowReferenceWhenChatNotViewable() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.CODE_WORKFLOW, AiHubChatArtifactAction.REFERENCED, "11", 1);
+
+        assertThatThrownBy(() -> aiHubChatArtifactService.delete(referenced.getId(), OTHER_WORKSPACE_ID))
+            .isInstanceOf(NotFoundException.class);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isPresent();
+    }
+
+    @Test
     public void testDeleteIsIdempotentWhenRowIsGone() {
         AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
 
