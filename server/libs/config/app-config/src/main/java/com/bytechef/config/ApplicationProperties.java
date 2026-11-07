@@ -880,6 +880,7 @@ public class ApplicationProperties {
         private Memory memory = new Memory();
         private ModelCatalog modelCatalog = new ModelCatalog();
         private Provider provider = new Provider();
+        private Stt stt = new Stt();
         private Vectorstore vectorstore = new Vectorstore();
 
         public AgentUtils getAgentUtils() {
@@ -924,6 +925,10 @@ public class ApplicationProperties {
 
         public Provider getProvider() {
             return provider;
+        }
+
+        public Stt getStt() {
+            return stt;
         }
 
         public Vectorstore getVectorstore() {
@@ -972,6 +977,10 @@ public class ApplicationProperties {
 
         public void setProvider(Provider provider) {
             this.provider = provider;
+        }
+
+        public void setStt(Stt stt) {
+            this.stt = stt;
         }
 
         public void setVectorstore(Vectorstore vectorstore) {
@@ -1518,6 +1527,69 @@ public class ApplicationProperties {
 
                 public void setApiKey(String apiKey) {
                     this.apiKey = apiKey;
+                }
+            }
+        }
+
+        public static class Stt {
+
+            public enum Provider {
+                OPENAI
+            }
+
+            private Provider provider;
+
+            private OpenAi openAi = new OpenAi();
+
+            public Provider getProvider() {
+                return provider;
+            }
+
+            public void setProvider(Provider provider) {
+                this.provider = provider;
+            }
+
+            public OpenAi getOpenAi() {
+                return openAi;
+            }
+
+            public void setOpenAi(OpenAi openAi) {
+                this.openAi = openAi;
+            }
+
+            public static class OpenAi {
+
+                private String baseUrl;
+
+                private Options options = new Options();
+
+                public String getBaseUrl() {
+                    return baseUrl;
+                }
+
+                public void setBaseUrl(String baseUrl) {
+                    this.baseUrl = baseUrl;
+                }
+
+                public Options getOptions() {
+                    return options;
+                }
+
+                public void setOptions(Options options) {
+                    this.options = options;
+                }
+
+                public static class Options {
+
+                    private String model;
+
+                    public String getModel() {
+                        return model;
+                    }
+
+                    public void setModel(String model) {
+                        this.model = model;
+                    }
                 }
             }
         }
