@@ -383,6 +383,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-kubernetes"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-graphql"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-service"))
+    implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-tool"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-rest"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-service"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-handler"))
