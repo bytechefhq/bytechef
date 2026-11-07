@@ -28,6 +28,9 @@ public final class ToolApprovalDefaults {
     private static final List<String> READ_ONLY_PREFIXES = List.of(
         "fetch", "find", "get", "list", "lookup", "query", "read", "search");
 
+    private static final List<String> WRITE_MARKERS = List.of(
+        "OrCreate", "OrInsert", "OrReplace", "OrUpdate", "Upsert");
+
     private ToolApprovalDefaults() {
     }
 
@@ -42,8 +45,30 @@ public final class ToolApprovalDefaults {
     }
 
     public static boolean isReadOnlyByPrefix(String toolName) {
+        if (containsWriteMarker(toolName)) {
+            return false;
+        }
+
         for (String prefix : READ_ONLY_PREFIXES) {
             if (toolName.equals(prefix) || startsWithWord(toolName, prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static boolean isComponentToolGatedByDefault(String clusterElementName) {
+        if (clusterElementName.equals("query") || startsWithWord(clusterElementName, "query")) {
+            return true;
+        }
+
+        return !isReadOnlyByPrefix(clusterElementName);
+    }
+
+    private static boolean containsWriteMarker(String toolName) {
+        for (String writeMarker : WRITE_MARKERS) {
+            if (toolName.contains(writeMarker)) {
                 return true;
             }
         }
