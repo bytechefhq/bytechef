@@ -29,6 +29,7 @@ import com.bytechef.platform.user.dto.PasswordChangeDTO;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
+import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
@@ -321,11 +322,7 @@ public class AccountController {
             .orElseThrow(() -> new AccountResourceException(
                 "User could not be found", AccountErrorType.USER_NOT_FOUND));
 
-        boolean valid = userService.verifyTotpCode(user.getLogin(), mfaVerifyRequest.code());
-
-        if (!valid) {
-            throw new AccountResourceException("Invalid TOTP code", AccountErrorType.INVALID_TOTP_CODE);
-        }
+        verifyTotpCode(user, mfaVerifyRequest.code());
 
         userService.enableTotp(user.getLogin());
     }
@@ -341,11 +338,7 @@ public class AccountController {
             throw new AccountResourceException("Invalid password", AccountErrorType.INVALID_PASSWORD);
         }
 
-        boolean valid = userService.verifyTotpCode(user.getLogin(), mfaDisableRequest.code());
-
-        if (!valid) {
-            throw new AccountResourceException("Invalid TOTP code", AccountErrorType.INVALID_TOTP_CODE);
-        }
+        verifyTotpCode(user, mfaDisableRequest.code());
 
         userService.disableTotp(user.getLogin());
     }
@@ -518,6 +511,20 @@ public class AccountController {
 
         if (user.isEmpty()) {
             throw new AccountResourceException("No user was found for this reset key", AccountErrorType.USER_NOT_FOUND);
+        }
+    }
+
+    private void verifyTotpCode(User user, String code) {
+        boolean valid;
+
+        try {
+            valid = userService.verifyTotpCode(user.getLogin(), code);
+        } catch (TotpLockedException totpLockedException) {
+            throw new AccountResourceException(totpLockedException.getMessage(), AccountErrorType.TOTP_LOCKED);
+        }
+
+        if (!valid) {
+            throw new AccountResourceException("Invalid TOTP code", AccountErrorType.INVALID_TOTP_CODE);
         }
     }
 

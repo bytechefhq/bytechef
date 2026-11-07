@@ -32,6 +32,7 @@ import static com.bytechef.platform.ai.llm.Provider.VERTEX_GEMINI;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -43,6 +44,7 @@ import java.util.TreeMap;
 import java.util.function.Supplier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.DeprecatedConfigurationProperty;
+import org.springframework.boot.convert.DurationUnit;
 import org.springframework.util.unit.DataSize;
 
 /**
@@ -6432,12 +6434,33 @@ public class ApplicationProperties {
              */
             private boolean enabled;
 
+            @DurationUnit(ChronoUnit.MINUTES)
+            private Duration lockoutDuration;
+
+            private int maxFailedAttempts;
+
             public boolean isEnabled() {
                 return enabled;
             }
 
+            public Duration getLockoutDuration() {
+                return lockoutDuration;
+            }
+
+            public int getMaxFailedAttempts() {
+                return maxFailedAttempts;
+            }
+
             public void setEnabled(boolean enabled) {
                 this.enabled = enabled;
+            }
+
+            public void setLockoutDuration(Duration lockoutDuration) {
+                this.lockoutDuration = lockoutDuration;
+            }
+
+            public void setMaxFailedAttempts(int maxFailedAttempts) {
+                this.maxFailedAttempts = maxFailedAttempts;
             }
         }
     }

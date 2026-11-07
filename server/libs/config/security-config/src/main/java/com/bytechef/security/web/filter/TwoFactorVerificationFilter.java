@@ -16,6 +16,7 @@
 
 package com.bytechef.security.web.filter;
 
+import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TwoFactorAuthentication;
 import jakarta.servlet.FilterChain;
@@ -23,8 +24,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -37,7 +40,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Handles {@code POST /api/mfa/verify} requests. Reads the TOTP code from the request body, verifies it against the
- * user's stored secret, and either restores the primary authentication or returns 401.
+ * user's stored secret, and restores the primary authentication, returns 400 when the code is wrong, or returns 429
+ * when verification is locked.
  *
  * @author Ivica Cardic
  */
@@ -91,7 +95,22 @@ public class TwoFactorVerificationFilter extends OncePerRequestFilter {
             return;
         }
 
-        boolean valid = userService.verifyTotpCode(userDetails.getUsername(), code);
+        boolean valid;
+
+        try {
+            valid = userService.verifyTotpCode(userDetails.getUsername(), code);
+        } catch (TotpLockedException totpLockedException) {
+            response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+
+            objectMapper.writeValue(
+                response.getOutputStream(),
+                Map.of(
+                    "title", "Verification locked", "detail", totpLockedException.getMessage(), "status",
+                    HttpStatus.TOO_MANY_REQUESTS.value()));
+
+            return;
+        }
 
         if (valid) {
             securityContext.setAuthentication(twoFactorAuthentication.getPrimary());
@@ -100,7 +119,7 @@ public class TwoFactorVerificationFilter extends OncePerRequestFilter {
 
             response.setStatus(HttpStatus.OK.value());
         } else {
-            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+            response.setStatus(HttpStatus.BAD_REQUEST.value());
         }
     }
 

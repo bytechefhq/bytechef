@@ -16,11 +16,13 @@
 
 package com.bytechef.platform.security.config;
 
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jdbc.config.AuditingJdbcConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.user.service.UserServiceImpl;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
@@ -40,6 +42,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
         "com.bytechef.platform.security.service"
     })
 @EnableAutoConfiguration
+@EnableConfigurationProperties(ApplicationProperties.class)
 @Import({
     AuditingJdbcConfiguration.class, LiquibaseConfiguration.class, PostgreSQLContainerConfiguration.class,
     UserServiceImpl.class

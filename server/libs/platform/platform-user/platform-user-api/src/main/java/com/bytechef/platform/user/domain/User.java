@@ -29,6 +29,7 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.annotation.ReadOnlyProperty;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
@@ -106,8 +107,16 @@ public class User {
     @Column("reset_key")
     private String resetKey;
 
+    @Column("failed_totp_attempts")
+    @ReadOnlyProperty
+    private int failedTotpAttempts;
+
     @Column("totp_enabled")
     private boolean totpEnabled;
+
+    @Column("totp_lockout_until")
+    @ReadOnlyProperty
+    private Instant totpLockoutUntil;
 
     @Column("totp_secret")
     private String totpSecret;
@@ -164,6 +173,10 @@ public class User {
         return externalId;
     }
 
+    public int getFailedTotpAttempts() {
+        return failedTotpAttempts;
+    }
+
     public Long getId() {
         return id;
     }
@@ -210,6 +223,10 @@ public class User {
 
     public String getResetKey() {
         return resetKey;
+    }
+
+    public Instant getTotpLockoutUntil() {
+        return totpLockoutUntil;
     }
 
     public String getTotpSecret() {

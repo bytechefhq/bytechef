@@ -18,6 +18,7 @@ package com.bytechef.platform.user.service;
 
 import com.bytechef.commons.util.LocalDateTimeUtils;
 import com.bytechef.commons.util.RandomUtils;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.constant.UserConstants;
@@ -29,6 +30,7 @@ import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.InvalidPasswordException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
+import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
@@ -40,6 +42,7 @@ import dev.samstevens.totp.secret.DefaultSecretGenerator;
 import dev.samstevens.totp.secret.SecretGenerator;
 import dev.samstevens.totp.time.SystemTimeProvider;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -79,6 +82,7 @@ public class UserServiceImpl implements UserService {
 
     private final AuthorityRepository authorityRepository;
     private final CacheManager cacheManager;
+    private final ApplicationProperties.Security.TwoFactorAuthentication twoFactorAuthentication;
     private final PasswordEncoder passwordEncoder;
     private final PersistentTokenRepository persistentTokenRepository;
     private final TransactionTemplate suspendingTransactionTemplate;
@@ -86,14 +90,17 @@ public class UserServiceImpl implements UserService {
     private final DefaultCodeVerifier totpCodeVerifier;
     private final UserRepository userRepository;
 
-    @SuppressFBWarnings("EI")
+    @SuppressFBWarnings({
+        "CT_CONSTRUCTOR_THROW", "EI"
+    })
     public UserServiceImpl(
-        AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
-        PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
-        UserRepository userRepository) {
+        ApplicationProperties applicationProperties, AuthorityRepository authorityRepository,
+        CacheManager cacheManager, PasswordEncoder passwordEncoder, PersistentTokenRepository persistentTokenRepository,
+        PlatformTransactionManager transactionManager, UserRepository userRepository) {
 
         this.authorityRepository = authorityRepository;
         this.cacheManager = cacheManager;
+        this.twoFactorAuthentication = getTwoFactorAuthentication(applicationProperties);
         this.passwordEncoder = passwordEncoder;
         this.persistentTokenRepository = persistentTokenRepository;
         this.userRepository = userRepository;
@@ -698,23 +705,34 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public boolean verifyTotpCode(String login, String code) {
-        if (code == null || code.isBlank()) {
+        User user = userRepository.findByLogin(login)
+            .orElse(null);
+
+        if (user == null || user.getTotpSecret() == null) {
             return false;
         }
 
-        return userRepository.findByLogin(login)
-            .map(user -> {
-                String secret = user.getTotpSecret();
+        long userId = Objects.requireNonNull(user.getId());
+        boolean lockoutEnabled = isTotpLockoutEnabled();
 
-                if (secret == null) {
-                    return false;
-                }
+        if (lockoutEnabled) {
+            registerTotpAttempt(userId);
+        }
 
-                return totpCodeVerifier.isValidCode(secret, code);
-            })
-            .orElse(false);
+        if (code == null || code.isBlank() || !totpCodeVerifier.isValidCode(user.getTotpSecret(), code)) {
+            if (lockoutEnabled) {
+                logTotpLockout(userId);
+            }
+
+            return false;
+        }
+
+        if (lockoutEnabled) {
+            userRepository.resetTotpAttempts(userId);
+        }
+
+        return true;
     }
 
     @Override
@@ -731,6 +749,31 @@ public class UserServiceImpl implements UserService {
 
                 this.clearUserCaches(user);
             });
+    }
+
+    private static ApplicationProperties.Security.TwoFactorAuthentication getTwoFactorAuthentication(
+        ApplicationProperties applicationProperties) {
+
+        ApplicationProperties.Security security = applicationProperties.getSecurity();
+
+        if (security == null) {
+            return new ApplicationProperties.Security.TwoFactorAuthentication();
+        }
+
+        ApplicationProperties.Security.TwoFactorAuthentication twoFactorAuthentication =
+            security.getTwoFactorAuthentication();
+
+        Duration lockoutDuration = twoFactorAuthentication.getLockoutDuration();
+
+        if (twoFactorAuthentication.getMaxFailedAttempts() > 0 &&
+            (lockoutDuration == null || !lockoutDuration.isPositive())) {
+
+            throw new IllegalStateException(
+                "bytechef.security.two-factor-authentication.lockout-duration must be positive when " +
+                    "bytechef.security.two-factor-authentication.max-failed-attempts is set");
+        }
+
+        return twoFactorAuthentication;
     }
 
     private User activateRegisteredUser(User user) {
@@ -753,6 +796,31 @@ public class UserServiceImpl implements UserService {
         if (user.getEmail() != null) {
             Objects.requireNonNull(cacheManager.getCache(UserRepository.USERS_BY_EMAIL_CACHE))
                 .evict(TenantCacheKeyUtils.getKey(user.getEmail()));
+        }
+    }
+
+    private boolean isTotpLockoutEnabled() {
+        return twoFactorAuthentication.getMaxFailedAttempts() > 0;
+    }
+
+    private void logTotpLockout(long userId) {
+        userRepository.findById(userId)
+            .map(User::getTotpLockoutUntil)
+            .filter(totpLockoutUntil -> totpLockoutUntil.isAfter(Instant.now()))
+            .ifPresent(totpLockoutUntil -> log.warn(
+                "Two-factor verification of user {} is locked until {} after repeated wrong codes", userId,
+                totpLockoutUntil));
+    }
+
+    private void registerTotpAttempt(long userId) {
+        Instant now = Instant.now();
+
+        int updatedCount = userRepository.registerTotpAttempt(
+            userId, twoFactorAuthentication.getMaxFailedAttempts(), now,
+            now.plus(twoFactorAuthentication.getLockoutDuration()));
+
+        if (updatedCount == 0) {
+            throw new TotpLockedException();
         }
     }
 
