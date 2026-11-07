@@ -21,8 +21,10 @@ import com.agui.core.state.State;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
+import com.bytechef.ee.ai.hub.tool.ResearchToolCallbackFactory;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
@@ -32,12 +34,14 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -115,6 +119,50 @@ class AiHubSpringAIAgentTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .doesNotContain("braveWebSearch");
+    }
+
+    @Test
+    void testOffersTheResearchToolAlongsideTheWebSearchTools() throws AGUIException {
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
+        ToolCallback webSearchToolCallback = namedToolCallback("webSearch");
+
+        when(webSearchToolCallbackProvider.getToolCallbacks(2)).thenReturn(List.of(webSearchToolCallback));
+
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
+            .webSearchToolCallbackProvider(webSearchToolCallbackProvider)
+            .researchToolCallbackFactory(createResearchToolCallbackFactory())
+            .build();
+
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.VERIFIED_ENVIRONMENT_ID, 2L);
+
+        assertThat(aiHubSpringAIAgent.additionalToolCallbacks(createInput(state)))
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactly("webSearch", "research");
+        assertThat(aiHubSpringAIAgent.getUnwrappedToolCallbacks())
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .doesNotContain("research");
+    }
+
+    @Test
+    void testOffersNoResearchToolWithoutWebSearchTools() throws AGUIException {
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
+
+        when(webSearchToolCallbackProvider.getToolCallbacks(2)).thenReturn(List.of());
+
+        AiHubSpringAIAgent aiHubSpringAIAgent = createAgentBuilder()
+            .webSearchToolCallbackProvider(webSearchToolCallbackProvider)
+            .researchToolCallbackFactory(createResearchToolCallbackFactory())
+            .build();
+
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.VERIFIED_ENVIRONMENT_ID, 2L);
+
+        assertThat(aiHubSpringAIAgent.additionalToolCallbacks(createInput(state))).isEmpty();
     }
 
     @Test
@@ -305,6 +353,25 @@ class AiHubSpringAIAgentTest {
 
     private static ToolResponseMessage.ToolResponse toolResponse(String responseData) {
         return new ToolResponseMessage.ToolResponse("call-1", "someTool", responseData);
+    }
+
+    private static ResearchToolCallbackFactory createResearchToolCallbackFactory() {
+        return new ResearchToolCallbackFactory(
+            candidateChatModel -> mock(ChatClient.class), null, null, mock(AiHubChatService.class),
+            new JsonMapper());
+    }
+
+    private static ToolCallback namedToolCallback(String name) {
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name(name)
+                .description("Search the web")
+                .inputSchema("{}")
+                .build());
+
+        return toolCallback;
     }
 
     private static AiHubSpringAIAgent createAgent() throws AGUIException {

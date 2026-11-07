@@ -39,6 +39,7 @@ import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.AiHubToolCallbackWrappers;
 import com.bytechef.ee.ai.hub.tool.NonEmptyToolCallback;
+import com.bytechef.ee.ai.hub.tool.ResearchToolCallbackFactory;
 import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
@@ -90,6 +91,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     private final AiHubChatClientResolver aiHubChatClientResolver;
     private final Mode mode;
     private final List<ToolCallback> unwrappedToolCallbacks;
+    private final @Nullable ResearchToolCallbackFactory researchToolCallbackFactory;
     private final SecurityContextRehydrator securityContextRehydrator;
     private final List<ToolCallback> toolCallbacks;
     private final @Nullable WebSearchToolCallbackProvider webSearchToolCallbackProvider;
@@ -101,6 +103,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         this.aiHubChatClientResolver = Objects.requireNonNull(builder.aiHubChatClientResolver, "chatClientResolver");
         this.mode = Objects.requireNonNull(builder.mode, "mode");
         this.unwrappedToolCallbacks = List.copyOf(builder.pendingToolCallbacks);
+        this.researchToolCallbackFactory = builder.researchToolCallbackFactory;
         this.securityContextRehydrator =
             Objects.requireNonNull(builder.securityContextRehydrator, "securityContextRehydrator");
         this.toolCallbacks = List.copyOf(builder.wrappedToolCallbacks);
@@ -131,8 +134,15 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             return super.additionalToolCallbacks(input);
         }
 
-        return webSearchToolCallbackProvider.getToolCallbacks(environmentOrdinal)
-            .stream()
+        List<ToolCallback> webSearchToolCallbacks = webSearchToolCallbackProvider.getToolCallbacks(environmentOrdinal);
+
+        List<ToolCallback> toolCallbacks = new ArrayList<>(webSearchToolCallbacks);
+
+        if (researchToolCallbackFactory != null && !webSearchToolCallbacks.isEmpty()) {
+            toolCallbacks.add(researchToolCallbackFactory.create(webSearchToolCallbacks));
+        }
+
+        return toolCallbacks.stream()
             .map(toolCallback -> RehydrateContextToolCallback.wrap(
                 NonEmptyToolCallback.wrap(toolCallback), securityContextRehydrator))
             .toList();
@@ -484,6 +494,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         private @Nullable SecurityContextRehydrator securityContextRehydrator;
         private @Nullable AiHubApprovalGate aiHubApprovalGate;
         private @Nullable Mode mode;
+        private @Nullable ResearchToolCallbackFactory researchToolCallbackFactory;
         private @Nullable WebSearchToolCallbackProvider webSearchToolCallbackProvider;
         private final List<ToolCallback> pendingToolCallbacks = new ArrayList<>();
         private final List<ToolCallback> wrappedToolCallbacks = new ArrayList<>();
@@ -507,6 +518,13 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         @SuppressFBWarnings("EI_EXPOSE_REP2")
         public Builder chatClientResolver(AiHubChatClientResolver aiHubChatClientResolver) {
             this.aiHubChatClientResolver = aiHubChatClientResolver;
+
+            return this;
+        }
+
+        @SuppressFBWarnings("EI_EXPOSE_REP2")
+        public Builder researchToolCallbackFactory(@Nullable ResearchToolCallbackFactory researchToolCallbackFactory) {
+            this.researchToolCallbackFactory = researchToolCallbackFactory;
 
             return this;
         }
