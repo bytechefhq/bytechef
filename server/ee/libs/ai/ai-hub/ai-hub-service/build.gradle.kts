@@ -1,4 +1,6 @@
 dependencies {
+    implementation("org.springframework.ai:spring-ai-model")
+    implementation("org.springframework.ai:spring-ai-client-chat")
     annotationProcessor(rootProject.libs.com.google.auto.service.auto.service)
 
     implementation("com.github.ben-manes.caffeine:caffeine")
@@ -48,6 +50,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-webhook:platform-webhook-api"))
     implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-api"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
+    implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-api"))
 
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-service"))
