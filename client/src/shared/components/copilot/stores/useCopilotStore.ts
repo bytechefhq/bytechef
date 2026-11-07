@@ -56,6 +56,11 @@ export interface CodeEditorCopilotParametersI {
     language: string;
 }
 
+export interface ComponentRuleCopilotParametersI {
+    componentName?: string;
+    toolName?: string;
+}
+
 export interface DataTableCopilotParametersI {
     dataTableId?: string;
 }
@@ -99,6 +104,7 @@ export type CopilotContextParametersType =
     | Record<string, never>
     | AiAgentCopilotParametersI
     | CodeEditorCopilotParametersI
+    | ComponentRuleCopilotParametersI
     | DataTableCopilotParametersI
     | IntentCopilotParametersI
     | KnowledgeBaseCopilotParametersI
