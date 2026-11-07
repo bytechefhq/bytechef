@@ -1,0 +1,7 @@
+mutation ResetComponentRuleSettings($workspaceId: ID!) {
+    resetComponentRuleSettings(workspaceId: $workspaceId) {
+        observeMode
+        approvalExpiresInHours
+        inherited
+    }
+}
