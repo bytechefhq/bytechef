@@ -26,6 +26,27 @@ import org.junit.jupiter.api.Test;
 class ToolApprovalDefaultsTest {
 
     @Test
+    void testAComponentToolThatReadsIsNotGated() {
+        assertThat(ToolApprovalDefaults.isComponentToolGatedByDefault("getRows")).isFalse();
+        assertThat(ToolApprovalDefaults.isComponentToolGatedByDefault("listChannels")).isFalse();
+        assertThat(ToolApprovalDefaults.isComponentToolGatedByDefault("searchIssues")).isFalse();
+        assertThat(ToolApprovalDefaults.isComponentToolGatedByDefault("search")).isFalse();
+    }
+
+    @Test
+    void testAComponentToolThatWritesIsGated() {
+        assertThat(ToolApprovalDefaults.isComponentToolGatedByDefault("sendMessage")).isTrue();
+        assertThat(ToolApprovalDefaults.isComponentToolGatedByDefault("createIssue")).isTrue();
+        assertThat(ToolApprovalDefaults.isComponentToolGatedByDefault("deleteRow")).isTrue();
+    }
+
+    @Test
+    void testAComponentToolWhoseNameOnlyStartsWithAReadWordIsGated() {
+        assertThat(ToolApprovalDefaults.isComponentToolGatedByDefault("getaway")).isTrue();
+        assertThat(ToolApprovalDefaults.isComponentToolGatedByDefault("listen")).isTrue();
+    }
+
+    @Test
     void testADestructiveVerbGatesOnlyAsAWholeWord() {
         assertThat(ToolApprovalDefaults.isGatedByPrefix("deleteProject")).isTrue();
         assertThat(ToolApprovalDefaults.isGatedByPrefix("rollbackProjectDeployment")).isTrue();

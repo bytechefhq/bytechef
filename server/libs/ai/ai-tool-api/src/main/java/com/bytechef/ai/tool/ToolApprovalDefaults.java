@@ -51,6 +51,10 @@ public final class ToolApprovalDefaults {
         return false;
     }
 
+    public static boolean isComponentToolGatedByDefault(String clusterElementName) {
+        return !isReadOnlyByPrefix(clusterElementName);
+    }
+
     private static boolean startsWithWord(String toolName, String prefix) {
         return toolName.startsWith(prefix) && toolName.length() > prefix.length() &&
             Character.isUpperCase(toolName.charAt(prefix.length()));
