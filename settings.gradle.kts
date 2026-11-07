@@ -789,6 +789,7 @@ include("server:ee:libs:platform:platform-custom-component:platform-custom-compo
 include("server:ee:libs:platform:platform-custom-component:platform-custom-component-file-storage:platform-custom-component-file-storage-impl")
 include("server:ee:libs:platform:platform-custom-component:platform-custom-component-handler")
 include("server:ee:libs:platform:platform-custom-component:platform-custom-component-loader")
+include("server:ee:libs:platform:platform-custom-component:platform-custom-component-tool")
 include("server:ee:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-remote-rest")
 include("server:ee:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-remote-client")
 include("server:ee:libs:platform:platform-data-table:platform-data-table-remote-client")
