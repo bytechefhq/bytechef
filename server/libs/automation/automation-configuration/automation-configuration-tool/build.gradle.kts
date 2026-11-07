@@ -41,6 +41,7 @@ dependencies {
     testImplementation("org.mockito:mockito-junit-jupiter")
     testImplementation("org.springframework:spring-webflux")
     testImplementation(testFixtures(project(":server:libs:platform:platform-security-web:platform-security-web-api")))
+    testImplementation(project(":server:libs:ai:ai-copilot:ai-copilot-service"))
     testImplementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-api"))
     testImplementation(project(":server:libs:automation:automation-connection:automation-connection-tool"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
