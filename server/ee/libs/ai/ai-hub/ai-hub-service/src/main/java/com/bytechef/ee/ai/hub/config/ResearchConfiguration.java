@@ -9,9 +9,8 @@ package com.bytechef.ee.ai.hub.config;
 
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.tool.ResearchToolCallbackFactory;
-import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageRecorder;
+import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -22,7 +21,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -36,13 +34,12 @@ public class ResearchConfiguration {
     @Bean
     ResearchToolCallbackFactory researchToolCallbackFactory(
         ChatModel chatModel, ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider,
-        ObjectProvider<ToolUsageRecorder> toolUsageRecorderProvider, AiHubChatService chatService,
-        JsonMapper jsonMapper, @Value("classpath:prompt_research.txt") Resource promptResource) {
+        ObjectProvider<ToolUsageMeter> toolUsageMeterProvider,
+        @Value("classpath:prompt_research.txt") Resource promptResource) {
 
         return new ResearchToolCallbackFactory(
             researchChatClientFactory(chatModel, readPrompt(promptResource)),
-            chatModelResolverProvider.getIfAvailable(), toolUsageRecorderProvider.getIfAvailable(), chatService,
-            jsonMapper);
+            chatModelResolverProvider.getIfAvailable(), toolUsageMeterProvider.getIfAvailable());
     }
 
     static AgentToolChatClientFactory researchChatClientFactory(ChatModel chatModel, String systemPrompt) {

@@ -12,9 +12,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.tool.ResearchToolCallbackFactory;
-import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageRecorder;
+import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -24,7 +23,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -39,8 +37,7 @@ class ResearchConfigurationTest {
     @SuppressWarnings("unchecked")
     void testResearchToolCallbackFactoryCreatesTheResearchTool() {
         ResearchToolCallbackFactory researchToolCallbackFactory = researchConfiguration.researchToolCallbackFactory(
-            mock(ChatModel.class), mock(ObjectProvider.class), mock(ObjectProvider.class),
-            mock(AiHubChatService.class), new JsonMapper(), promptResource());
+            mock(ChatModel.class), mock(ObjectProvider.class), mock(ObjectProvider.class), promptResource());
 
         ToolCallback toolCallback = researchToolCallbackFactory.create(List.of());
 
@@ -52,11 +49,11 @@ class ResearchConfigurationTest {
     @SuppressWarnings("unchecked")
     void testResearchToolCallbackFactoryFailsOnAMissingPrompt() {
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider = mock(ObjectProvider.class);
-        ObjectProvider<ToolUsageRecorder> toolUsageRecorderProvider = mock(ObjectProvider.class);
+        ObjectProvider<ToolUsageMeter> toolUsageMeterProvider = mock(ObjectProvider.class);
 
         assertThatThrownBy(() -> researchConfiguration.researchToolCallbackFactory(
-            mock(ChatModel.class), chatModelResolverProvider, toolUsageRecorderProvider,
-            mock(AiHubChatService.class), new JsonMapper(), new ClassPathResource("missing_prompt_research.txt")))
+            mock(ChatModel.class), chatModelResolverProvider, toolUsageMeterProvider,
+            new ClassPathResource("missing_prompt_research.txt")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("research prompt");
     }

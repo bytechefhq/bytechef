@@ -21,7 +21,6 @@ import com.agui.core.state.State;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
 import com.bytechef.ee.ai.hub.tool.ResearchToolCallbackFactory;
@@ -41,7 +40,6 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -356,9 +354,7 @@ class AiHubSpringAIAgentTest {
     }
 
     private static ResearchToolCallbackFactory createResearchToolCallbackFactory() {
-        return new ResearchToolCallbackFactory(
-            candidateChatModel -> mock(ChatClient.class), null, null, mock(AiHubChatService.class),
-            new JsonMapper());
+        return new ResearchToolCallbackFactory(candidateChatModel -> mock(ChatClient.class), null, null);
     }
 
     private static ToolCallback namedToolCallback(String name) {

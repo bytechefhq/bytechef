@@ -9,15 +9,12 @@ package com.bytechef.ee.ai.hub.tool;
 
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
-import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageRecorder;
-import com.bytechef.ee.platform.ai.tool.usage.tool.MeteredToolCallback;
+import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -27,21 +24,17 @@ import tools.jackson.databind.json.JsonMapper;
 public class ResearchToolCallbackFactory {
 
     private final AgentToolChatClientFactory chatClientFactory;
-    private final AiHubChatService chatService;
     private final @Nullable SubAgentChatModelResolver chatModelResolver;
-    private final JsonMapper jsonMapper;
-    private final @Nullable ToolUsageRecorder toolUsageRecorder;
+    private final @Nullable ToolUsageMeter toolUsageMeter;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public ResearchToolCallbackFactory(
         AgentToolChatClientFactory chatClientFactory, @Nullable SubAgentChatModelResolver chatModelResolver,
-        @Nullable ToolUsageRecorder toolUsageRecorder, AiHubChatService chatService, JsonMapper jsonMapper) {
+        @Nullable ToolUsageMeter toolUsageMeter) {
 
         this.chatClientFactory = chatClientFactory;
         this.chatModelResolver = chatModelResolver;
-        this.toolUsageRecorder = toolUsageRecorder;
-        this.chatService = chatService;
-        this.jsonMapper = jsonMapper;
+        this.toolUsageMeter = toolUsageMeter;
     }
 
     public ToolCallback create(List<ToolCallback> webSearchToolCallbacks) {
@@ -73,13 +66,11 @@ public class ResearchToolCallbackFactory {
 
         String meteredToolName = mapMeteredToolName(toolName);
 
-        if (meteredToolName == null || toolUsageRecorder == null) {
+        if (meteredToolName == null || toolUsageMeter == null) {
             return webSearchToolCallback;
         }
 
-        return new MeteredToolCallback(
-            webSearchToolCallback, meteredToolName, 1, toolUsageRecorder,
-            AiHubToolUsageContextResolver.create(chatService, meteredToolName),
-            MeteredToolCallback.singleStringField("webpageScrape".equals(toolName) ? "url" : "query"), jsonMapper);
+        return toolUsageMeter.meter(
+            webSearchToolCallback, meteredToolName, "webpageScrape".equals(toolName) ? "url" : "query");
     }
 }
