@@ -233,7 +233,19 @@ public class ManagementMcpServerConfiguration {
             contributedInstructions.addAll(contributor.getInstructions(Set.copyOf(toolNames)));
         }
 
-        return ManagementMcpInstructions.build(contributedInstructions);
+        Map<String, McpAppUiDescriptor> descriptors = collectMcpAppUiDescriptors();
+
+        List<String> viewerInstructions = new ArrayList<>();
+
+        for (String toolName : toolNames) {
+            McpAppUiDescriptor descriptor = descriptors.get(toolName);
+
+            if (descriptor != null) {
+                viewerInstructions.add(descriptor.viewerInstruction());
+            }
+        }
+
+        return ManagementMcpInstructions.build(contributedInstructions, viewerInstructions);
     }
 
     private McpAsyncServer createMcpAsyncServer(
