@@ -24,6 +24,7 @@ import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
 import com.bytechef.automation.ai.agent.tool.config.AiAgentAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.ai.tool.AutomationWorkspaceScopedToolCallbackFactory;
+import com.bytechef.automation.assetfile.tool.config.AssetFileAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -43,6 +44,8 @@ import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
 import com.bytechef.automation.configuration.tool.config.ProjectAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.connection.tool.InteractivePickerToolCallbacksImpl;
 import com.bytechef.automation.connection.tool.config.InteractivePickerAgentToolCallbackContributorConfiguration;
+import com.bytechef.automation.data.table.tool.config.DataTableAgentToolCallbackContributorConfiguration;
+import com.bytechef.automation.knowledgebase.tool.config.KnowledgeBaseAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
 import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionAgentToolCallbackContributorConfiguration;
@@ -289,6 +292,12 @@ public final class AiHubAgentFixtures {
                 persistedWorkflowCheckerProvider(), projectServiceProvider()),
             new AiAgentAgentToolCallbackContributorConfiguration().aiAgentAgentToolCallbackContributor(
                 aiAgentToolCallbacksFactoryProvider()),
+            new AssetFileAgentToolCallbackContributorConfiguration().assetFileAgentToolCallbackContributor(
+                availableProvider(assetFileToolCallbacksFactory)),
+            new DataTableAgentToolCallbackContributorConfiguration().dataTableAgentToolCallbackContributor(
+                availableProvider(dataTableToolCallbacksFactory), availableProvider(null)),
+            new KnowledgeBaseAgentToolCallbackContributorConfiguration().knowledgeBaseAgentToolCallbackContributor(
+                availableProvider(knowledgeBaseToolCallbacksFactory)),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
                 .interactivePickerAgentToolCallbackContributor(availableProvider(interactivePickerToolCallbacks)));
     }
@@ -373,6 +382,11 @@ public final class AiHubAgentFixtures {
 
     @SuppressWarnings("unchecked")
     private static ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchAdvisorProvider() {
+        return mock(ObjectProvider.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> ObjectProvider<T> absentProvider() {
         return mock(ObjectProvider.class);
     }
 
