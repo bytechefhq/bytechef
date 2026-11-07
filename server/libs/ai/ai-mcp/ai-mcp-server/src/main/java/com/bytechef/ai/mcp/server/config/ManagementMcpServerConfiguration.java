@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.mcp.server.config;
 
+import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
@@ -23,16 +24,21 @@ import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ai.tool.ToolApprovalDefaults;
 import com.bytechef.automation.getting.started.constant.AutomationGettingStartedConstants;
 import com.bytechef.automation.getting.started.signal.AutomationGettingStartedSignalRecorder;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.mcp.server.McpApps;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -97,13 +103,15 @@ public class ManagementMcpServerConfiguration {
     }
 
     @Bean
-    McpAsyncServer mcpAsyncServer() {
-        return createMcpAsyncServer(webMvcStreamableHttpServerTransportProvider());
+    McpAsyncServer mcpAsyncServer(ApplicationProperties applicationProperties) {
+        return createMcpAsyncServer(
+            webMvcStreamableHttpServerTransportProvider(), applicationProperties.getPublicUrl());
     }
 
     @Bean
-    McpAsyncServer canonicalMcpAsyncServer() {
-        return createMcpAsyncServer(canonicalWebMvcStreamableHttpServerTransportProvider());
+    McpAsyncServer canonicalMcpAsyncServer(ApplicationProperties applicationProperties) {
+        return createMcpAsyncServer(
+            canonicalWebMvcStreamableHttpServerTransportProvider(), applicationProperties.getPublicUrl());
     }
 
     static List<McpServerFeatures.AsyncToolSpecification> attachApprovalHints(
@@ -146,6 +154,36 @@ public class ManagementMcpServerConfiguration {
             .build();
     }
 
+    private Map<String, McpAppUiDescriptor> collectMcpAppUiDescriptors() {
+        Map<String, McpAppUiDescriptor> descriptors = new HashMap<>();
+
+        for (McpServerToolCallbackContributor contributor : mcpServerToolCallbackContributors) {
+            descriptors.putAll(contributor.getMcpAppUiDescriptors());
+        }
+
+        return descriptors;
+    }
+
+    private List<McpServerFeatures.AsyncResourceSpecification> mcpAppResourceSpecifications(String publicUrl) {
+        List<McpServerFeatures.AsyncResourceSpecification> resourceSpecifications = new ArrayList<>();
+
+        Map<String, McpAppUiDescriptor> descriptorsByResourceUri = new LinkedHashMap<>();
+
+        Map<String, McpAppUiDescriptor> mcpAppUiDescriptors = collectMcpAppUiDescriptors();
+
+        for (McpAppUiDescriptor descriptor : mcpAppUiDescriptors.values()) {
+            descriptorsByResourceUri.putIfAbsent(descriptor.resourceUri(), descriptor);
+        }
+
+        for (McpAppUiDescriptor descriptor : descriptorsByResourceUri.values()) {
+            resourceSpecifications.addAll(
+                McpApps.getResourceSpecifications(
+                    descriptor.resourceUri(), descriptor.title(), descriptor.description(), publicUrl));
+        }
+
+        return resourceSpecifications;
+    }
+
     ToolCallbackProvider toolCallbackProvider() {
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
@@ -157,12 +195,16 @@ public class ManagementMcpServerConfiguration {
     }
 
     List<McpServerFeatures.AsyncToolSpecification> toolSpecifications() {
-        return attachApprovalHints(
+        return toolSpecifications(List.of(toolCallbackProvider().getToolCallbacks()));
+    }
+
+    private List<McpServerFeatures.AsyncToolSpecification> toolSpecifications(List<ToolCallback> toolCallbacks) {
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = McpAppToolSpecifications.attachMcpAppUi(
             GettingStartedSignalToolSpecifications.recordSuccessfulCalls(
-                ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(
-                    List.of(toolCallbackProvider().getToolCallbacks())),
-                mcpUsedSignalRecorder),
-            collectApprovalRequiredToolNames());
+                ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(toolCallbacks), mcpUsedSignalRecorder),
+            collectMcpAppUiDescriptors());
+
+        return attachApprovalHints(toolSpecifications, collectApprovalRequiredToolNames());
     }
 
     private Set<String> collectApprovalRequiredToolNames() {
@@ -194,7 +236,9 @@ public class ManagementMcpServerConfiguration {
         return ManagementMcpInstructions.build(contributedInstructions);
     }
 
-    private McpAsyncServer createMcpAsyncServer(WebMvcStreamableServerTransportProvider transportProvider) {
+    private McpAsyncServer createMcpAsyncServer(
+        WebMvcStreamableServerTransportProvider transportProvider, String publicUrl) {
+
         return McpServer.async(transportProvider)
             .serverInfo("mcp-server", "1.0.0")
             .instructions(instructions())
@@ -206,6 +250,7 @@ public class ManagementMcpServerConfiguration {
                     .logging()
                     .build())
             .tools(toolSpecifications())
+            .resources(mcpAppResourceSpecifications(publicUrl))
             .build();
     }
 }

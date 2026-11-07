@@ -19,6 +19,7 @@ package com.bytechef.automation.configuration.tool.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.automation.configuration.tool.ProjectTools;
@@ -28,6 +29,7 @@ import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Map;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +41,9 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class ProjectMcpContributorConfigurationTest {
+
+    private static final String DEFINITION_JSON =
+        "{\"label\":\"Test\",\"triggers\":[{\"name\":\"trigger_1\",\"type\":\"manual/v1/manual\"}],\"tasks\":[]}";
 
     private final ProjectMcpContributorConfiguration configuration = new ProjectMcpContributorConfiguration();
 
@@ -85,6 +90,52 @@ class ProjectMcpContributorConfigurationTest {
     @Test
     void testContributesNothingWhenNoProjectToolBeanIsPresent() {
         assertThat(createContributor(false).getToolCallbacks()).isEmpty();
+    }
+
+    @Test
+    void testContributesTheWorkflowEditorDescriptorForGetWorkflow() {
+        Map<String, McpAppUiDescriptor> descriptors = createContributor(true).getMcpAppUiDescriptors();
+
+        assertThat(descriptors).containsOnlyKeys("getWorkflow");
+
+        McpAppUiDescriptor descriptor = descriptors.get("getWorkflow");
+
+        assertThat(descriptor.resourceUri()).isEqualTo(ProjectMcpContributorConfiguration.WORKFLOW_EDITOR_URI);
+        assertThat(descriptor.viewerInstruction()).startsWith("getWorkflow shows a workflow's canvas");
+    }
+
+    @Test
+    void testWorkflowShaperReadsTheDefinitionStringOfAGetWorkflowResult() {
+        Map<String, Object> structuredContent = ProjectMcpContributorConfiguration.shapeWorkflow(
+            "{\"id\":\"abc\",\"name\":\"Test\",\"definition\":" + JsonUtils.write(DEFINITION_JSON) + "}");
+
+        assertDefinition(structuredContent);
+    }
+
+    @Test
+    void testWorkflowShaperReadsADefinitionObject() {
+        Map<String, Object> structuredContent = ProjectMcpContributorConfiguration.shapeWorkflow(
+            "{\"id\":\"abc\",\"definition\":" + DEFINITION_JSON + "}");
+
+        assertDefinition(structuredContent);
+    }
+
+    @Test
+    void testWorkflowShaperReturnsNullWithoutADefinition() {
+        assertThat(ProjectMcpContributorConfiguration.shapeWorkflow("{\"error\":\"Workflow not found\"}"))
+            .isNull();
+        assertThat(ProjectMcpContributorConfiguration.shapeWorkflow("{\"id\":\"abc\",\"definition\":\" \"}"))
+            .isNull();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void assertDefinition(Map<String, Object> structuredContent) {
+        assertThat(structuredContent).containsOnlyKeys("definition");
+
+        Map<String, Object> definition = (Map<String, Object>) structuredContent.get("definition");
+
+        assertThat(definition).containsEntry("label", "Test");
+        assertThat(definition.get("triggers")).isInstanceOf(List.class);
     }
 
     private McpServerToolCallbackContributor createContributor(boolean withTools) {
