@@ -74,6 +74,8 @@ dependencies {
     testImplementation(project(":server:libs:automation:automation-workflow:automation-workflow-execution:automation-workflow-execution-tool"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-tool"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-tool"))
+    testImplementation(project(":server:ee:libs:automation:automation-asset-file:automation-asset-file-tool"))
+    testImplementation(project(":server:ee:libs:automation:automation-data-table:automation-data-table-tool"))
     testImplementation(project(":server:libs:automation:automation-data-table:automation-data-table-api"))
     testImplementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-api"))
     testImplementation(project(":server:libs:automation:automation-workflow:automation-workflow-execution:automation-workflow-execution-api"))
