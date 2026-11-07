@@ -18,11 +18,13 @@ package com.bytechef.cache.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.cache.LocalCaches;
 import com.bytechef.cache.SharedCacheSupport;
 import com.bytechef.cache.SharedCaches;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Policy;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -96,6 +98,14 @@ class CacheConfigurationIntTest {
                     .withTimeToLive("shared", Duration.ofMinutes(30)))
             .run(context -> assertThat(getExpiresAfterWrite(context.getBean(CacheManager.class), "shared"))
                 .contains(Duration.ofMinutes(30)));
+    }
+
+    @Test
+    void testAppliesTheTimeToLiveOfALocalCache() {
+        contextRunner
+            .withBean(LocalCaches.class, () -> new LocalCaches(Map.of("local", Duration.ofSeconds(10))))
+            .run(context -> assertThat(getExpiresAfterWrite(context.getBean(CacheManager.class), "local"))
+                .contains(Duration.ofSeconds(10)));
     }
 
     static Optional<Duration> getExpiresAfterWrite(CacheManager cacheManager, String cacheName) {
