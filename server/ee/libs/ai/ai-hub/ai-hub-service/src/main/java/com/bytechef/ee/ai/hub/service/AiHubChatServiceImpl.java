@@ -19,6 +19,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.event.AiHubChatDeletedEvent;
 import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
@@ -53,6 +54,7 @@ import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.compaction.CompactionPlan;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -87,6 +89,7 @@ public class AiHubChatServiceImpl implements AiHubChatService {
     private final AiHubChatRepository aiHubChatRepository;
     private final AiHubToolApprovalService aiHubToolApprovalService;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
     private final AiHubSessionMemory aiHubSessionMemory;
     private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private final TransactionTemplate requiresNewTransactionTemplate;
@@ -96,12 +99,14 @@ public class AiHubChatServiceImpl implements AiHubChatService {
     public AiHubChatServiceImpl(
         AiHubChatRepository aiHubChatRepository, AiHubToolApprovalService aiHubToolApprovalService,
         AiHubSessionMemory aiHubSessionMemory, InFlightAiHubRunRegistry inFlightAiHubRunRegistry,
-        PlatformTransactionManager transactionManager, WebhookResumeRegistry webhookResumeRegistry) {
+        PlatformTransactionManager transactionManager, WebhookResumeRegistry webhookResumeRegistry,
+        ApplicationEventPublisher eventPublisher) {
 
         this.requiresNewTransactionTemplate = requiresNewTransactionTemplate(transactionManager);
         this.aiHubChatRepository = aiHubChatRepository;
         this.aiHubToolApprovalService = aiHubToolApprovalService;
         this.clock = Clock.systemUTC();
+        this.eventPublisher = eventPublisher;
         this.aiHubSessionMemory = aiHubSessionMemory;
         this.inFlightAiHubRunRegistry = inFlightAiHubRunRegistry;
         this.webhookResumeRegistry = webhookResumeRegistry;
@@ -666,6 +671,8 @@ public class AiHubChatServiceImpl implements AiHubChatService {
         inFlightAiHubRunRegistry.retireThread(threadId);
 
         aiHubChatRepository.delete(aiHubChat);
+
+        eventPublisher.publishEvent(new AiHubChatDeletedEvent(chatId, threadId));
     }
 
     private void clearPendingWorkflowQuestionOnCommit(String threadId) {
