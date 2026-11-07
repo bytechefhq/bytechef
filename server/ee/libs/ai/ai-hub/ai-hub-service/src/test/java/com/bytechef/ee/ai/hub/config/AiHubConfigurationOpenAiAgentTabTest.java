@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -30,5 +31,16 @@ class AiHubConfigurationOpenAiAgentTabTest {
                         .name())
                     .containsExactly("openAiAgentTab");
         assertThat(AiHubConfiguration.openAiAgentTabToolCallbacks(null, null)).isEmpty();
+    }
+
+    @Test
+    void testOpenCodeWorkflowTabIsRegisteredOnlyWhenCodeWorkflowsAreAvailable() {
+        assertThat(
+            AiHubConfiguration.openCodeWorkflowTabToolCallbacks(
+                mock(ProjectCodeWorkflowFacade.class), mock(ToolArtifactRecorder.class)))
+                    .extracting(toolCallback -> toolCallback.getToolDefinition()
+                        .name())
+                    .containsExactly("openCodeWorkflowTab");
+        assertThat(AiHubConfiguration.openCodeWorkflowTabToolCallbacks(null, null)).isEmpty();
     }
 }
