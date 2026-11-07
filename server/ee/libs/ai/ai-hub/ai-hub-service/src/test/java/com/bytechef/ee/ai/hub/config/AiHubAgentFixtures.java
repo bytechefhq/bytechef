@@ -67,15 +67,18 @@ import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.config.ApiCollectionAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.component.rule.ComponentRuleService;
 import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleToolCallbacksFactory;
 import com.bytechef.ee.platform.component.rule.tool.config.ComponentRuleAgentToolCallbackContributorConfiguration;
+import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.ai.tool.config.SearchDocsAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -117,12 +120,20 @@ import org.springframework.core.io.ClassPathResource;
 public final class AiHubAgentFixtures {
 
     static final Map<AgentToolScope, Set<String>> SCOPED_TOOL_NAMES = Map.of(
-        AgentToolScope.AI_HUB, Set.of("buildWorkflow", "importWorkflow"));
+        AgentToolScope.AI_HUB,
+        Set.of("buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow"),
+        AgentToolScope.AI_HUB_ASK, Set.of("explainCodeWorkflow", "explainCustomComponent"));
+
+    private static final Set<String> BUILD_WORKFLOW_TOOL_NAMES = Set.of(
+        "buildWorkflow", "importWorkflow", "buildCustomComponent", "buildCodeWorkflow", "explainCustomComponent",
+        "explainCodeWorkflow");
 
     public final ToolArtifactRecorder artifactRecorder = mock(ToolArtifactRecorder.class);
-    public final AiHubToolApprovalService aiHubToolApprovalService = mock(AiHubToolApprovalService.class);
-    public final AiHubChatService aiHubChatService = mock(AiHubChatService.class);
+    public final AiHubToolApprovalService aiHubToolApprovalService;
+    public final AiHubChatService aiHubChatService;
     public final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
+    public final CustomComponentFacade customComponentFacade = mock(CustomComponentFacade.class);
+    public final ProjectCodeWorkflowFacade projectCodeWorkflowFacade = mock(ProjectCodeWorkflowFacade.class);
     public final ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
         new ApiCollectionToolCallbacksFactory(mock(ApiCollectionFacade.class));
     public final ComponentRuleToolCallbacksFactory componentRuleToolCallbacksFactory =
@@ -138,7 +149,9 @@ public final class AiHubAgentFixtures {
             mock(WorkspaceKnowledgeBaseFacade.class), mock(KnowledgeBaseFacade.class),
             mock(KnowledgeBaseDocumentFacade.class));
     public final ChatModel chatModel = mock(ChatModel.class);
-    public final ComponentTools componentTools = mock(ComponentTools.class);
+    public final ComponentTools componentTools = new ComponentTools(
+        mock(ActionDefinitionFacade.class), mock(ComponentDefinitionFacade.class),
+        mock(TriggerDefinitionFacade.class), null);
     public final TaskDispatcherTools taskDispatcherTools = new TaskDispatcherTools(null);
     public final TaskTools taskTools = new TaskTools(componentTools, taskDispatcherTools);
     public final AiHubToolApprovalPolicy aiHubToolApprovalPolicy = mock(AiHubToolApprovalPolicy.class);
@@ -152,8 +165,7 @@ public final class AiHubAgentFixtures {
             new StaticListableBeanFactory(Map.of("workspaceFacade", workspaceFacade))
                 .getBeanProvider(WorkspaceFacade.class));
 
-    public final AiHubApprovalGate aiHubApprovalGate =
-        new AiHubApprovalGate(aiHubToolApprovalPolicy, aiHubToolApprovalService, aiHubChatService);
+    public final AiHubApprovalGate aiHubApprovalGate;
     public final AgentToolCatalog agentToolCatalog = mock(AgentToolCatalog.class);
     public final InteractivePickerToolCallbacks interactivePickerToolCallbacks;
     public final ProjectTools projectTools = new ProjectTools(
@@ -181,8 +193,20 @@ public final class AiHubAgentFixtures {
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
     private boolean toolSearchAvailable;
 
-    @SuppressWarnings("unchecked")
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
+        this(catalogToolNames, mock(AiHubChatService.class), mock(AiHubToolApprovalService.class));
+    }
+
+    @SuppressWarnings("unchecked")
+    public AiHubAgentFixtures(
+        Set<String> catalogToolNames, AiHubChatService aiHubChatService,
+        AiHubToolApprovalService aiHubToolApprovalService) {
+
+        this.aiHubApprovalGate =
+            new AiHubApprovalGate(aiHubToolApprovalPolicy, aiHubToolApprovalService, aiHubChatService);
+        this.aiHubToolApprovalService = aiHubToolApprovalService;
+        this.aiHubChatService = aiHubChatService;
+
         when(aiHubToolApprovalPolicy.isGatedByDefault(anyString())).thenAnswer(
             invocation -> ToolApprovalDefaults.isGatedByPrefix(invocation.getArgument(0, String.class)));
         when(securityContextRehydrator.withUserSecurityContext(any(), any()))
@@ -200,8 +224,7 @@ public final class AiHubAgentFixtures {
         when(agentToolCatalog.getByScope(
             any(AgentToolScope.class), any(AgentToolVariant.class), any(), any()))
                 .thenAnswer(invocation -> {
-                    Set<String> names = SCOPED_TOOL_NAMES.getOrDefault(
-                        invocation.<AgentToolScope>getArgument(0), Set.of());
+                    Set<String> names = SCOPED_TOOL_NAMES.get(invocation.<AgentToolScope>getArgument(0));
                     BiFunction<ToolCallback, Object, ToolCallback> callbackDecorator = invocation.getArgument(3);
 
                     List<ToolCallback> toolCallbacks = new ArrayList<>();
@@ -217,7 +240,13 @@ public final class AiHubAgentFixtures {
     }
 
     public static AiHubAgentFixtures withBuildWorkflow() {
-        return new AiHubAgentFixtures(Set.of("buildWorkflow", "importWorkflow"));
+        return new AiHubAgentFixtures(BUILD_WORKFLOW_TOOL_NAMES);
+    }
+
+    public static AiHubAgentFixtures withBuildWorkflow(
+        AiHubChatService aiHubChatService, AiHubToolApprovalService aiHubToolApprovalService) {
+
+        return new AiHubAgentFixtures(BUILD_WORKFLOW_TOOL_NAMES, aiHubChatService, aiHubToolApprovalService);
     }
 
     public AiHubAgentFixtures withToolSearch() {
@@ -255,7 +284,8 @@ public final class AiHubAgentFixtures {
     public AiHubModeToolCallbacks askToolCallbacks() {
         return aiHubConfiguration.aiHubAskToolCallbacks(
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), projectWorkflowFacade,
-            aiHubChatService);
+            customComponentFacade, availableProvider(projectCodeWorkflowFacade), agentToolCatalog,
+            workspaceScopedToolCallbackFactory, aiHubChatService, aiHubToolApprovalPolicy);
     }
 
     public AiHubGlobalToolCatalog askGlobalToolCatalog() {
@@ -269,7 +299,8 @@ public final class AiHubAgentFixtures {
     public AiHubModeToolCallbacks buildToolCallbacks() {
         return aiHubConfiguration.aiHubBuildToolCallbacks(
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), agentToolCatalog,
-            projectWorkflowFacade, projectDeploymentFacade,
+            customComponentFacade, availableProvider(projectCodeWorkflowFacade), projectWorkflowFacade,
+            projectDeploymentFacade,
             workspaceScopedToolCallbackFactory, aiHubChatService, artifactRecorder, aiHubToolApprovalPolicy);
     }
 
