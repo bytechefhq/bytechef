@@ -40,7 +40,7 @@ public class ComponentDefinitionTest {
 
         jsonAssertEquals(
             """
-                {"agentReplyDefinition":null,"batch":false,"beforeResume":null,"beforeSuspend":null,"beforeTimeoutResume":null,"deprecated":false,"description":"description","help":null,"metadata":{},"name":"name","outputDefinition":null,"properties":[],"title":"title","processErrorResponse":null,"workflowNodeDescription":null,"resumePerform":null,"perform":{}}
+                {"agentReplyDefinition":null,"riskLevel":null,"batch":false,"beforeResume":null,"beforeSuspend":null,"beforeTimeoutResume":null,"deprecated":false,"description":"description","help":null,"metadata":{},"name":"name","outputDefinition":null,"properties":[],"title":"title","processErrorResponse":null,"workflowNodeDescription":null,"resumePerform":null,"perform":{}}
                 """,
             action);
     }

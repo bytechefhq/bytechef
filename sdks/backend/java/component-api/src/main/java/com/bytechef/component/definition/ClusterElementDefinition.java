@@ -89,6 +89,10 @@ public interface ClusterElementDefinition<T> {
         return List.of();
     }
 
+    default Optional<RiskLevel> getRiskLevel() {
+        return Optional.empty();
+    }
+
     /**
      * Returns the human-readable title of the cluster element displayed in the user interface.
      *

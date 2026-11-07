@@ -69,6 +69,7 @@ class ComponentDefinitionMixInsTest {
         Map<String, ?> actionMap = firstOf(componentMap, "actions");
 
         assertFalse(actionMap.containsKey("agentReplyDefinition"), actionMap.toString());
+        assertFalse(actionMap.containsKey("riskLevel"), actionMap.toString());
 
         Map<String, ?> triggerMap = firstOf(componentMap, "triggers");
 

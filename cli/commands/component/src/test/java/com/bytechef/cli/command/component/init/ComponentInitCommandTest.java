@@ -101,6 +101,7 @@ class ComponentInitCommandTest {
         assertTrue(definition.contains("\"actions\""), definition);
         assertFalse(definition.contains("\"agentChannels\""), definition);
         assertFalse(definition.contains("\"agentReplyDefinition\""), definition);
+        assertFalse(definition.contains("\"riskLevel\""), definition);
     }
 
     @Test
