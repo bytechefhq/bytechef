@@ -40,6 +40,8 @@ import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
 import com.bytechef.ee.ai.hub.tool.CreateWorkflowChatToolCallback;
 import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenAiAgentTabToolCallback;
+import com.bytechef.ee.ai.hub.tool.OpenCodeWorkflowTabToolCallback;
+import com.bytechef.ee.ai.hub.tool.OpenCustomComponentTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.SearchDocsTools;
@@ -142,6 +144,11 @@ public class AiHubConfiguration {
         addPinned(toolCallbacks, openAiAgentTabToolCallbacks(workspaceResources, aiHubChatArtifactRecorder));
         addPinned(
             toolCallbacks, List.of(new OpenWorkflowTabToolCallback(workspaceResources, aiHubChatArtifactRecorder)));
+        addPinned(
+            toolCallbacks,
+            List.of(
+                new OpenCustomComponentTabToolCallback(aiHubChatArtifactRecorder),
+                new OpenCodeWorkflowTabToolCallback(aiHubChatArtifactRecorder)));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(chatService, chatAccessPolicy)));
         addUnpinned(
             toolCallbacks,
