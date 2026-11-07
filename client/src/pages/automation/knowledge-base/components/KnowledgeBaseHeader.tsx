@@ -1,20 +1,23 @@
 import {Breadcrumb, BreadcrumbItem, BreadcrumbList} from '@/components/ui/breadcrumb';
 import ListPageBreadcrumbItem from '@/shared/components/ListPageBreadcrumbItem';
 import Header from '@/shared/layout/Header';
+import {ReactNode} from 'react';
 
 import useKnowledgeBasesListPath from './hooks/useKnowledgeBasesListPath';
 
 interface KnowledgeBaseHeaderProps {
     knowledgeBaseName: string | undefined;
+    right?: ReactNode;
 }
 
-const KnowledgeBaseHeader = ({knowledgeBaseName}: KnowledgeBaseHeaderProps) => {
+const KnowledgeBaseHeader = ({knowledgeBaseName, right}: KnowledgeBaseHeaderProps) => {
     const listPath = useKnowledgeBasesListPath();
 
     return (
         <Header
             centerTitle
             position="main"
+            right={right}
             title={
                 <Breadcrumb className="min-w-0">
                     <BreadcrumbList className="flex-nowrap">

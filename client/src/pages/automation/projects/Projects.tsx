@@ -10,6 +10,9 @@ import {PROJECTS_DOCUMENTATION_URL, getAutomationJourneySteps} from '@/pages/aut
 import loadProject from '@/pages/automation/project/loadProject';
 import ProjectsFilterTitle from '@/pages/automation/projects/components/ProjectsFilterTitle';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import CopilotButton from '@/shared/components/copilot/CopilotButton';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
@@ -18,6 +21,7 @@ import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetProjectCategoriesQuery} from '@/shared/queries/automation/projectCategories.queries';
 import {useGetProjectTagsQuery} from '@/shared/queries/automation/projectTags.queries';
+import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {ProjectKeys, useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
@@ -44,6 +48,7 @@ const Projects = () => {
     const navigate = useNavigate();
 
     const queryClient = useQueryClient();
+    const registerPostTurn = useCopilotPostTurnRegistry((state) => state.register);
 
     const newProjectActions = useNewProjectActions({onProjectCreated: setNewlyCreatedProjectId});
 
@@ -142,6 +147,13 @@ const Projects = () => {
         void loadProject();
     }, []);
 
+    useEffect(() => {
+        return registerPostTurn(Source.PROJECT, () => {
+            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+            void queryClient.invalidateQueries({queryKey: ProjectWorkflowKeys.workflows});
+        });
+    }, [queryClient, registerPostTurn]);
+
     return (
         <LayoutContainer
             header={
@@ -153,7 +165,13 @@ const Projects = () => {
                         <Header
                             centerTitle={true}
                             position="main"
-                            right={newProjectActions.headerButton}
+                            right={
+                                <div className="flex items-center gap-1">
+                                    <CopilotButton source={Source.PROJECT} />
+
+                                    {newProjectActions.headerButton}
+                                </div>
+                            }
                             title={
                                 <ProjectsFilterTitle
                                     agentsFilter={agentsFilter}
