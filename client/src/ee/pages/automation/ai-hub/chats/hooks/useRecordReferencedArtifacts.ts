@@ -11,6 +11,8 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useRef} from 'react';
 
 const AI_AGENT_TYPE = 'AI_AGENT';
+const CODE_WORKFLOW_TYPE = 'CODE_WORKFLOW';
+const CUSTOM_COMPONENT_TYPE = 'CUSTOM_COMPONENT';
 const DATA_TABLE_TYPE = 'DATA_TABLE';
 const WORKFLOW_TYPE = 'WORKFLOW';
 
@@ -70,6 +72,10 @@ export function toArtifactType(tab: AiHubTabType): string {
     switch (tab.kind) {
         case 'aiAgent':
             return AI_AGENT_TYPE;
+        case 'codeWorkflow':
+            return CODE_WORKFLOW_TYPE;
+        case 'customComponent':
+            return CUSTOM_COMPONENT_TYPE;
         case 'dataTable':
             return DATA_TABLE_TYPE;
         case 'workflow':
