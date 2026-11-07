@@ -27,6 +27,7 @@ import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.automation.configuration.tool.config.ProjectMcpContributorConfiguration;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.modelcontextprotocol.server.McpAsyncServer;
@@ -55,6 +56,7 @@ class ManagementMcpServerConfigurationIntTest {
         "listProjects", "createProject", "searchWorkflows");
 
     private final ApplicationContextRunner noContributorApplicationContextRunner = new ApplicationContextRunner()
+        .withBean(ApplicationProperties.class, ApplicationProperties::new)
         .withUserConfiguration(ManagementMcpServerConfiguration.class, JacksonConfiguration.class)
         .withBean(ObjectMapper.class, () -> JsonMapper.builder()
             .build())

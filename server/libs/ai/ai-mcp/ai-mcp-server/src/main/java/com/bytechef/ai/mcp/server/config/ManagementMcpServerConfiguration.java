@@ -16,17 +16,26 @@
 
 package com.bytechef.ai.mcp.server.config;
 
+import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.mcp.server.McpApps;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -45,6 +54,14 @@ import org.springframework.web.servlet.function.ServerResponse;
 @ConditionalOnProperty(name = "bytechef.ai.mcp.server.enabled", havingValue = "true", matchIfMissing = true)
 @DependsOn(JacksonConfiguration.JSON_UTILS_CONFIGURATION)
 public class ManagementMcpServerConfiguration {
+
+    static final String WORKFLOW_EDITOR_URI = "ui://bytechef/workflow-editor";
+
+    private static final String WORKFLOW_EDITOR_TOOL_NAME = "getWorkflow";
+
+    private static final String DEFINITION = "definition";
+
+    private static final Logger log = LoggerFactory.getLogger(ManagementMcpServerConfiguration.class);
 
     private final List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors;
 
@@ -78,13 +95,253 @@ public class ManagementMcpServerConfiguration {
     }
 
     @Bean
-    McpAsyncServer mcpAsyncServer() {
-        return createMcpAsyncServer(webMvcStreamableHttpServerTransportProvider());
+    McpAsyncServer mcpAsyncServer(ApplicationProperties applicationProperties) {
+        return createMcpAsyncServer(
+            webMvcStreamableHttpServerTransportProvider(), applicationProperties.getPublicUrl());
     }
 
     @Bean
-    McpAsyncServer canonicalMcpAsyncServer() {
-        return createMcpAsyncServer(canonicalWebMvcStreamableHttpServerTransportProvider());
+    McpAsyncServer canonicalMcpAsyncServer(ApplicationProperties applicationProperties) {
+        return createMcpAsyncServer(
+            canonicalWebMvcStreamableHttpServerTransportProvider(), applicationProperties.getPublicUrl());
+    }
+
+    static List<McpServerFeatures.AsyncToolSpecification> attachWorkflowEditorUi(
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications) {
+
+        return attachMcpAppUi(toolSpecifications, Map.of());
+    }
+
+    static List<McpServerFeatures.AsyncToolSpecification> attachMcpAppUi(
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications,
+        Map<String, McpAppUiDescriptor> descriptors) {
+
+        return toolSpecifications.stream()
+            .map(toolSpecification -> {
+                String name = toolSpecification.tool()
+                    .name();
+
+                if (WORKFLOW_EDITOR_TOOL_NAME.equals(name)) {
+                    return toWorkflowEditorToolSpecification(toolSpecification);
+                }
+
+                McpAppUiDescriptor descriptor = descriptors.get(name);
+
+                return descriptor == null
+                    ? toolSpecification
+                    : toMcpAppToolSpecification(toolSpecification, descriptor);
+            })
+            .toList();
+    }
+
+    private Map<String, McpAppUiDescriptor> collectMcpAppUiDescriptors() {
+        Map<String, McpAppUiDescriptor> descriptors = new HashMap<>();
+
+        for (McpServerToolCallbackContributor contributor : mcpServerToolCallbackContributors) {
+            descriptors.putAll(contributor.getMcpAppUiDescriptors());
+        }
+
+        return descriptors;
+    }
+
+    private List<McpServerFeatures.AsyncResourceSpecification> mcpAppResourceSpecifications(String publicUrl) {
+        List<McpServerFeatures.AsyncResourceSpecification> resourceSpecifications =
+            new ArrayList<>(McpApps.getResourceSpecifications(
+                WORKFLOW_EDITOR_URI, "ByteChef Workflow Editor",
+                "Read-only workflow canvas rendered while workflows are built via MCP tools", publicUrl));
+
+        Map<String, McpAppUiDescriptor> descriptorsByResourceUri = new LinkedHashMap<>();
+
+        for (McpAppUiDescriptor descriptor : collectMcpAppUiDescriptors().values()) {
+            descriptorsByResourceUri.putIfAbsent(descriptor.resourceUri(), descriptor);
+        }
+
+        for (McpAppUiDescriptor descriptor : descriptorsByResourceUri.values()) {
+            resourceSpecifications.addAll(
+                McpApps.getResourceSpecifications(
+                    descriptor.resourceUri(), descriptor.title(), descriptor.description()));
+        }
+
+        return resourceSpecifications;
+    }
+
+    private static McpServerFeatures.AsyncToolSpecification toMcpAppToolSpecification(
+        McpServerFeatures.AsyncToolSpecification toolSpecification, McpAppUiDescriptor descriptor) {
+
+        McpSchema.Tool tool = toolSpecification.tool();
+
+        McpSchema.Tool.Builder toolBuilder = McpSchema.Tool.builder(tool.name(), tool.inputSchema())
+            .description(tool.description())
+            .meta(Map.of("ui", Map.of("resourceUri", descriptor.resourceUri())));
+
+        String title = tool.title() == null ? toToolTitle(tool.name()) : tool.title();
+
+        toolBuilder.title(title);
+
+        if (tool.outputSchema() != null) {
+            toolBuilder.outputSchema(tool.outputSchema());
+        }
+
+        if (tool.icons() != null) {
+            toolBuilder.icons(tool.icons());
+        }
+
+        toolBuilder.annotations(McpSchema.ToolAnnotations.builder()
+            .title(title)
+            .readOnlyHint(true)
+            .build());
+
+        var delegateCallHandler = toolSpecification.callHandler();
+
+        return new McpServerFeatures.AsyncToolSpecification(
+            toolBuilder.build(),
+            (exchange, callToolRequest) -> delegateCallHandler.apply(exchange, callToolRequest)
+                .map(callToolResult -> withShapedStructuredContent(callToolResult, descriptor)));
+    }
+
+    static String toToolTitle(String toolName) {
+        String words = toolName.replaceAll("([a-z0-9])([A-Z])", "$1 $2");
+
+        return Character.toUpperCase(words.charAt(0)) + words.substring(1);
+    }
+
+    static McpSchema.CallToolResult withShapedStructuredContent(
+        McpSchema.CallToolResult callToolResult, McpAppUiDescriptor descriptor) {
+
+        if (Boolean.TRUE.equals(callToolResult.isError()) || callToolResult.structuredContent() != null) {
+            return callToolResult;
+        }
+
+        McpSchema.TextContent firstTextContent = callToolResult.content()
+            .stream()
+            .filter(McpSchema.TextContent.class::isInstance)
+            .map(McpSchema.TextContent.class::cast)
+            .findFirst()
+            .orElse(null);
+
+        if (firstTextContent == null) {
+            return callToolResult;
+        }
+
+        Map<String, Object> structuredContent;
+
+        try {
+            structuredContent = descriptor.structuredContentShaper()
+                .apply(firstTextContent.text());
+        } catch (RuntimeException exception) {
+            log.warn("MCP App structuredContent shaper failed for {}; structuredContent omitted",
+                descriptor.resourceUri(), exception);
+
+            return callToolResult;
+        }
+
+        if (structuredContent == null) {
+            return callToolResult;
+        }
+
+        return McpSchema.CallToolResult.builder()
+            .content(callToolResult.content())
+            .structuredContent(structuredContent)
+            .build();
+    }
+
+    private static McpServerFeatures.AsyncToolSpecification toWorkflowEditorToolSpecification(
+        McpServerFeatures.AsyncToolSpecification toolSpecification) {
+
+        McpSchema.Tool tool = toolSpecification.tool();
+
+        McpSchema.Tool.Builder toolBuilder = McpSchema.Tool.builder(tool.name(), tool.inputSchema())
+            .description(tool.description())
+            .meta(McpApps.getToolMeta(WORKFLOW_EDITOR_URI));
+
+        String title = tool.title() == null ? toToolTitle(tool.name()) : tool.title();
+
+        toolBuilder.title(title);
+
+        if (tool.outputSchema() != null) {
+            toolBuilder.outputSchema(tool.outputSchema());
+        }
+
+        if (tool.icons() != null) {
+            toolBuilder.icons(tool.icons());
+        }
+
+        if (WORKFLOW_EDITOR_TOOL_NAME.equals(tool.name())) {
+            toolBuilder.annotations(McpSchema.ToolAnnotations.builder()
+                .title(title)
+                .readOnlyHint(true)
+                .build());
+        } else if (tool.annotations() != null) {
+            toolBuilder.annotations(tool.annotations());
+        }
+
+        var delegateCallHandler = toolSpecification.callHandler();
+
+        return new McpServerFeatures.AsyncToolSpecification(
+            toolBuilder.build(),
+            (exchange, callToolRequest) -> delegateCallHandler.apply(exchange, callToolRequest)
+                .map(ManagementMcpServerConfiguration::withDefinitionStructuredContent));
+    }
+
+    static McpSchema.CallToolResult withDefinitionStructuredContent(McpSchema.CallToolResult callToolResult) {
+        if (Boolean.TRUE.equals(callToolResult.isError()) || callToolResult.structuredContent() != null) {
+            return callToolResult;
+        }
+
+        Map<String, ?> definition = extractDefinition(callToolResult);
+
+        if (definition == null) {
+            return callToolResult;
+        }
+
+        return McpSchema.CallToolResult.builder()
+            .content(callToolResult.content())
+            .structuredContent(Map.of(DEFINITION, definition))
+            .build();
+    }
+
+    private static Map<String, ?> extractDefinition(McpSchema.CallToolResult callToolResult) {
+        McpSchema.TextContent firstTextContent = callToolResult.content()
+            .stream()
+            .filter(McpSchema.TextContent.class::isInstance)
+            .map(McpSchema.TextContent.class::cast)
+            .findFirst()
+            .orElse(null);
+
+        if (firstTextContent != null) {
+            try {
+                Map<String, ?> resultMap = JsonUtils.readMap(firstTextContent.text());
+
+                Map<String, ?> definition = toDefinitionMap(resultMap.get(DEFINITION));
+
+                if (definition != null) {
+                    return definition;
+                }
+            } catch (Exception exception) {
+                if (log.isTraceEnabled()) {
+                    log.trace("Tool result text is not a JSON object; skipping definition extraction", exception);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, ?> toDefinitionMap(Object definition) {
+        try {
+            if (definition instanceof String string && !string.isBlank()) {
+                return JsonUtils.readMap(string);
+            }
+
+            if (definition instanceof Map<?, ?> map) {
+                return (Map<String, ?>) map;
+            }
+        } catch (Exception exception) {
+            log.warn("Workflow definition is not valid JSON; structuredContent.definition will be omitted", exception);
+        }
+
+        return null;
     }
 
     ToolCallbackProvider toolCallbackProvider() {
@@ -98,8 +355,13 @@ public class ManagementMcpServerConfiguration {
     }
 
     List<McpServerFeatures.AsyncToolSpecification> toolSpecifications() {
-        return ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(
-            List.of(toolCallbackProvider().getToolCallbacks()));
+        return toolSpecifications(List.of(toolCallbackProvider().getToolCallbacks()));
+    }
+
+    private List<McpServerFeatures.AsyncToolSpecification> toolSpecifications(List<ToolCallback> toolCallbacks) {
+        return attachMcpAppUi(
+            ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(toolCallbacks),
+            collectMcpAppUiDescriptors());
     }
 
     String instructions() {
@@ -120,7 +382,9 @@ public class ManagementMcpServerConfiguration {
         return ManagementMcpInstructions.build(contributedInstructions);
     }
 
-    private McpAsyncServer createMcpAsyncServer(WebMvcStreamableServerTransportProvider transportProvider) {
+    private McpAsyncServer createMcpAsyncServer(
+        WebMvcStreamableServerTransportProvider transportProvider, String publicUrl) {
+
         return McpServer.async(transportProvider)
             .serverInfo("mcp-server", "1.0.0")
             .instructions(instructions())
@@ -132,6 +396,7 @@ public class ManagementMcpServerConfiguration {
                     .logging()
                     .build())
             .tools(toolSpecifications())
+            .resources(mcpAppResourceSpecifications(publicUrl))
             .build();
     }
 }
