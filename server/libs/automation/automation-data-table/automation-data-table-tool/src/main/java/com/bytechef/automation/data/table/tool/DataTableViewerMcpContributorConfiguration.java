@@ -18,11 +18,16 @@ package com.bytechef.automation.data.table.tool;
 
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
+import com.bytechef.automation.data.table.tool.datatable.QueryDataTableToolCallback;
 import com.bytechef.commons.util.JsonUtils;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,12 +42,24 @@ public class DataTableViewerMcpContributorConfiguration {
     static final String DATA_TABLE_VIEWER_URI = "ui://bytechef/data-table-viewer";
 
     @Bean
-    McpServerToolCallbackContributor dataTableViewerMcpContributor() {
+    McpServerToolCallbackContributor dataTableViewerMcpContributor(
+        ObjectProvider<WorkspaceDataTableFacade> workspaceDataTableFacadeProvider,
+        ObjectProvider<WorkspaceFacade> workspaceFacadeProvider) {
+
         return new McpServerToolCallbackContributor() {
 
             @Override
             public List<ToolCallback> getToolCallbacks() {
-                return List.of();
+                WorkspaceDataTableFacade workspaceDataTableFacade = workspaceDataTableFacadeProvider.getIfAvailable();
+                WorkspaceFacade workspaceFacade = workspaceFacadeProvider.getIfAvailable();
+
+                if (workspaceDataTableFacade == null || workspaceFacade == null) {
+                    return List.of();
+                }
+
+                return List.of(
+                    new WorkspaceScopedFlatToolCallback(
+                        new QueryDataTableToolCallback(workspaceDataTableFacade), workspaceFacade));
             }
 
             @Override
@@ -52,7 +69,7 @@ public class DataTableViewerMcpContributorConfiguration {
                     new McpAppUiDescriptor(
                         DATA_TABLE_VIEWER_URI, "ByteChef Data Table Viewer",
                         "Read-only data table rendered while data tables are queried via MCP tools",
-                        "queryDataTable shows the rows of a data table by its dataTableId (it takes a workspaceId and an environment, and no list tool finds the id, so ask the user for it; the ByteChef UI shows it)",
+                        "queryDataTable shows the rows of a data table by its dataTableId (it takes a workspaceId and an environment; listDataTables finds the id)",
                         DataTableViewerMcpContributorConfiguration::shapeDataTable));
             }
         };

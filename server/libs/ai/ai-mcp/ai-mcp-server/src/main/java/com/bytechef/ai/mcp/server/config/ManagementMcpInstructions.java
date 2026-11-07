@@ -24,15 +24,22 @@ import java.util.List;
  */
 final class ManagementMcpInstructions {
 
+    static final String WORKFLOW_EDITOR_VIEWER_INSTRUCTION =
+        "getWorkflow shows a workflow's canvas (find its id by name with listWorkflows or searchWorkflows)";
+
     private ManagementMcpInstructions() {
     }
 
-    static String build(List<String> contributedInstructions) {
+    static String build(List<String> contributedInstructions, List<String> viewerInstructions) {
         List<String> paragraphs = new ArrayList<>();
 
         paragraphs.add(overview());
         paragraphs.addAll(contributedInstructions);
         paragraphs.add(search());
+
+        if (!viewerInstructions.isEmpty()) {
+            paragraphs.add(viewers(viewerInstructions));
+        }
 
         return String.join("\n", paragraphs);
     }
@@ -52,5 +59,13 @@ final class ManagementMcpInstructions {
             To find something, listProjects and listWorkflows take an optional query that matches names and \
             descriptions; searchWorkflows without a projectId searches the workflows of every project in a \
             workspace. getProject also reports publication state, the last version and deployments.""";
+    }
+
+    private static String viewers(List<String> viewerInstructions) {
+        return "In clients that support MCP Apps these read-only tools render as a viewer: " +
+            String.join("; ", viewerInstructions) +
+            ". When the user asks to see, show, open or review one of these, call its tool rather than describing " +
+            "it from memory; the client already displays the result, so reply with a short summary instead of " +
+            "repeating the content.";
     }
 }
