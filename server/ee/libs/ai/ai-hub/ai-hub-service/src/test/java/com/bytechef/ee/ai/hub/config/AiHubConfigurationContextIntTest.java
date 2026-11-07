@@ -13,10 +13,13 @@ import static org.mockito.Mockito.mock;
 import com.agui.server.LocalAgent;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolCatalogImpl;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
+import com.bytechef.ai.tool.catalog.AgentToolContributor;
+import com.bytechef.automation.assetfile.service.AssetFileFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -26,7 +29,10 @@ import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
+import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
+import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.advisor.AiHubTurnEndingToolResultAdvisor;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatClientResolver;
@@ -59,10 +65,14 @@ import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.PinnedToolSearchToolCallingAdvisor;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchAdvisorConfiguration;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
+import com.bytechef.ee.ai.hub.usage.AiHubToolUsageMeter;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubChatArtifactGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubChatGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalRuleGraphQlController;
+import com.bytechef.ee.automation.assetfile.tool.config.ImageGeneratorAgentToolContributorConfiguration;
+import com.bytechef.ee.automation.assetfile.tool.config.SlideBuilderAgentToolContributorConfiguration;
+import com.bytechef.ee.automation.data.table.tool.config.DataAnalystAgentToolContributorConfiguration;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.configuration.service.PropertyService;
@@ -82,15 +92,20 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.BatchingStrategy;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreProperties;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
@@ -306,6 +321,33 @@ public class AiHubConfigurationContextIntTest {
     }
 
     @Test
+    public void testRegistersTheSubAgentsOnTheBuildAgentOnly() {
+        hubContextRunner(new AiHubAgentFixtures(Set.of()))
+            .withUserConfiguration(
+                AgentToolCatalogConfiguration.class, DataAnalystAgentToolContributorConfiguration.class,
+                ImageGeneratorAgentToolContributorConfiguration.class,
+                SlideBuilderAgentToolContributorConfiguration.class)
+            .withBean(AiHubToolUsageMeter.class)
+            .withBean(AssetFileFacade.class, () -> mock(AssetFileFacade.class))
+            .withBean(ApplicationProperties.class)
+            .withBean(
+                DataTableToolCallbacksFactory.class,
+                () -> new DataTableToolCallbacksFactory(mock(WorkspaceDataTableFacade.class)))
+            .withPropertyValues("bytechef.ai.hub.enabled=true", "bytechef.ai.copilot.enabled=true")
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                assertThat(context.getBeansOfType(ToolCallback.class)).isEmpty();
+
+                List<String> subAgentToolNames = List.of("data_analyst", "image_generator", "slide_builder");
+
+                assertThat(toolNames(context.getBean("aiHubBuildSpringAIAgent", AiHubSpringAIAgent.class)))
+                    .containsAll(subAgentToolNames);
+                assertThat(toolNames(context.getBean("aiHubAskSpringAIAgent", AiHubSpringAIAgent.class)))
+                    .doesNotContainAnyElementsOf(subAgentToolNames);
+            });
+    }
+
+    @Test
     public void testSessionMemorySitsInsideTheToolCallingLoop() {
         hubContextRunner(AiHubAgentFixtures.withBuildWorkflow())
             .withPropertyValues("bytechef.ai.hub.enabled=true", "bytechef.ai.copilot.enabled=true")
@@ -319,6 +361,14 @@ public class AiHubConfigurationContextIntTest {
                 assertThat(sessionMemoryAdvisor).isInstanceOf(MemoryAdvisor.class);
                 assertThat(sessionMemoryAdvisor.getOrder()).isGreaterThan(ToolCallingAdvisor.DEFAULT_ORDER);
             });
+    }
+
+    private static List<String> toolNames(AiHubSpringAIAgent agent) {
+        return agent.getUnwrappedToolCallbacks()
+            .stream()
+            .map(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .toList();
     }
 
     private static List<Object> toolAdvisors(ApplicationContext context, String agentBeanName) {
@@ -386,5 +436,15 @@ public class AiHubConfigurationContextIntTest {
             .withBean(WebhookWorkflowExecutor.class, () -> mock(WebhookWorkflowExecutor.class))
             .withBean(ProjectDeploymentFacade.class, () -> aiHubAgentFixtures.projectDeploymentFacade)
             .withBean(WebSearchToolCallbackProvider.class, () -> mock(WebSearchToolCallbackProvider.class));
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class AgentToolCatalogConfiguration {
+
+        @Bean
+        @Primary
+        AgentToolCatalog realAgentToolCatalog(ObjectProvider<AgentToolContributor> agentToolContributorProvider) {
+            return new AgentToolCatalogImpl(agentToolContributorProvider);
+        }
     }
 }
