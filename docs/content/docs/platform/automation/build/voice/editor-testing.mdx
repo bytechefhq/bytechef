@@ -1,82 +1,130 @@
 ---
 title: Testing Voice In The Editor
-description: Test voice workflows directly from the workflow editor's Playground panel, without deploying or embedding them.
+description: Test voice workflows directly from the workflow editor's test panel, iterating on the Voice Agent cluster element without deploying.
 ee: true
 comingSoon: true
 ---
 
-The workflow editor's **Playground** panel has a microphone button when the open workflow has a
-voice trigger. Use it to speak to the workflow without the chat widget or the AI Hub, for example
-while you adjust prompts, models, and turn-taking behavior.
+The workflow editor's test panel switches to a voice layout when the open workflow's trigger is a
+`browser/v1/voiceSession` with a configured Voice Agent. Use it to iterate on prompts, models, and
+tools without publishing the workflow.
 
-## When the microphone button appears
+## When the mic appears
 
-The button appears when at least one trigger of the open workflow has a **Real-Time Workflow**
-(the `websocketTasks` extension that runs during the voice session):
+The test panel checks two things on the workflow's trigger:
 
-- A workflow with a `browser/v1/voiceSession` trigger shows the button.
-- A workflow without a voice trigger does not.
-- A new workflow shows the button after you add the trigger and save.
+- Its type is `browser/v1/voiceSession`.
+- Its **Voice Agent** slot (the cluster element beside Tools on the trigger) has an element
+  configured.
 
-Testing does not require deployment. The editor test path reads the saved draft workflow
-definition.
+Both true → the panel renders the voice layout and you can start a session. The trigger exists but
+the Voice Agent slot is empty → the panel renders the hint "Add a Voice Agent to the trigger to test
+with voice" instead of a session start control. No voice trigger at all → the panel renders the
+ordinary text chat thread.
 
-## Editor test path and production
+Saving the trigger's configuration is enough - deploying or publishing the workflow is not required.
+The test path reads the workflow's **draft** definition directly.
 
-The editor uses a separate WebSocket endpoint:
+## How testing differs from production voice
+
+The editor's test path is a separate endpoint from the deployed trigger:
 
 ```
-production:   wss://<host>/api/automation/webhooks/{webhookId}/wss
-editor test:  wss://<host>/api/platform/internal/workflow-tests/{workflowId}/wss
+production:   wss://host/api/automation/webhooks/{webhookId}/wss?sessionToken=…
+editor test:  wss://host/api/platform/internal/workflow-tests/{workflowId}/wss?sessionToken=…&environmentId=…
 ```
 
-Both endpoints use the same handler. The editor path:
+Both terminate in the same handler, but the editor path works in an environment the production path
+doesn't need - connections for the trigger's Voice Agent (and any Tools) are resolved from the
+workflow's **test configuration** for that environment, not from a deployment's connection
+bindings. The session token is minted from
+`POST /api/platform/internal/workflow-tests/{workflowId}/voice-session-token?environmentId=…`,
+which requires permission to edit the workflow in that environment, and the token is bound to it:
+the session runs in the environment the token was minted for. An embedded user confined to one
+environment always gets a token for their own environment, whatever the request names, and an
+`environmentId` on the socket upgrade itself is ignored.
 
-- Requires your ByteChef session cookie, so it cannot be embedded cross-origin.
-- Reads the saved draft definition; no deployment is required.
-- Mints session tokens with `POST /api/platform/internal/workflow-tests/{workflowId}/voice-session-token`.
-- Runs the same audio bridge and task chain as production.
+One functional difference matters for iteration: **the editor test path never resumes a dropped
+session.** Production sessions reconnect automatically within a 30-second window after an
+unexpected close; every editor test session ends for good the moment its socket closes, and
+starting the mic again always begins a brand-new session under a fresh id. This is deliberate -
+you don't want a stale test connection quietly resurrected while you're mid-edit. Test sessions do honour the same session limit as
+deployed ones: the trigger's `sessionLimitSeconds`, or the server's 30-minute maximum when it is `0`.
 
-## Run a test session
+## Click flow
 
-1. Click the microphone icon in the **Playground** header. The icon changes to a red microphone-off icon while active.
-2. Grant microphone permission when the browser prompts.
-3. Wait until the status banner changes from **Connecting microphone…** to **Listening… click mic to end.** While the assistant responds, it shows **Assistant is speaking…**.
-4. Speak. Transcripts and assistant responses appear in the chat thread.
-5. Click the microphone-off icon to end the session.
+1. Open the test panel. If the trigger's Voice Agent slot is configured, you'll see the voice
+   layout with a start control.
+2. Start the session and grant microphone permission when the browser prompts. If you've denied it
+   before, re-grant it through the browser's site settings.
+3. The status line tracks the session: connecting, then listening or speaking once the provider
+   responds.
+4. While a tool call is in flight, the status line shows `Looking that up… (<tool name>)`.
+5. If the connection drops mid-test, the status line would show `Reconnecting…` on a normal
+   deployed session - but since the editor test path never resumes, a dropped socket here simply
+   ends the run.
+6. When the session ends, the status line shows `Ended: <reason>` with underscores replaced by
+   spaces (for example `Ended: client closed`, `Ended: session limit`, or `Ended: silence timeout`) -
+   not the raw `endReason` value.
 
-## Iterate on a prompt or model
+## Iteration loop
 
-1. Change the system prompt or LLM model in the Deepgram Voice Agent task.
+1. Edit the Voice Agent element's prompt, greeting, or model.
 2. Save the workflow.
-3. Start a test session and listen to the result.
+3. Start the session, speak, listen to the response.
+4. Repeat.
 
-Each session starts fresh: the previous Deepgram WebSocket closes, a new sub-workflow job starts,
-and chat memory resets. To keep conversation memory across sessions, set a stable `threadId` on
-the agent task. For example, `${callSid}` is unique per session, and a constant such as
-`'editor-test'` is shared by all editor sessions.
-
-## Costs and limits
-
-Editor sessions use real Deepgram minutes and are billed by Deepgram. The 30-minute session limit
-also applies in the editor. End sessions with the microphone-off icon when you are done.
+Each session is independent - there's no cross-session memory beyond what the provider itself keeps
+in-call, and there's no continuation job during iteration (that only fires when a session hosted by
+the *deployed* trigger ends). To see the continuation job's behavior - the transcript and tool calls
+reaching your workflow's later tasks - publish the workflow and test through the deployed webhook
+instead (see the [quickstart](./quickstart)).
 
 ## Browser requirements
 
-Chrome 66+, Firefox 76+, or Safari 14.1+. On unsupported browsers, the button is disabled and its
-tooltip explains why.
+Same as production voice: Chrome 66+, Firefox 76+, or Safari 14.1+, all of which support the
+`AudioWorklet` API the capture path needs.
 
 ## Troubleshooting
 
-| Symptom | Cause and fix |
-|---|---|
-| The microphone button does not appear | The workflow has no voice trigger. Add a `browser/v1/voiceSession` trigger with a Real-Time Workflow. See the [Voice Quickstart](/platform/automation/build/voice/quickstart). |
-| The microphone button is disabled | The browser is unsupported (see the tooltip), or the workflow has not been saved yet. |
-| "Workflow has no websocketTasks defined on its trigger" | The trigger has no Real-Time Workflow. Open the trigger and add the sub-workflow under **Real-Time Workflow**. |
-| Audio works but there is no response | The trigger's sample rate (16000 by default) differs from the Voice Agent's `audioInputSampleRate`. The output rate (`audioOutputSampleRate`, typically 24000) is independent. |
-| Permission denied, or the button does nothing | The browser stored a denial for the origin. Reset it (Chrome: `chrome://settings/content/microphone`; Firefox: **Settings > Privacy & Security > Permissions > Microphone**; Safari: **Settings > Websites > Microphone**) and reload. |
-| The session closes after 30 minutes | The server limits each session to 30 minutes. Start a new session. |
+### No voice layout, just the text chat panel
 
-## Related
+The open workflow's trigger isn't `browser/v1/voiceSession`. Check the trigger's type.
 
-- [Voice Quickstart](/platform/automation/build/voice/quickstart)
+### "Add a Voice Agent to the trigger to test with voice"
+
+The trigger is a voice session trigger, but its Voice Agent slot is empty. Click the slot on the
+trigger's cluster box, pick a provider (Deepgram, OpenAI, or ElevenLabs), and configure it - see the
+[quickstart](./quickstart#step-2---add-the-trigger-and-pick-a-voice-agent).
+
+### Session starts but ends immediately with a provider error
+
+Check the connection selected on the Voice Agent element - an invalid or expired API key surfaces as
+a single `error` event, then the session closes with `endReason: provider_error`. On a deployed
+workflow that start failure still runs the post-call workflow, with an empty transcript; a disabled
+workflow or a trigger with no Voice Agent is refused instead, and nothing runs.
+
+### No audio in either direction
+
+Check the browser's developer console and network tab for the WS connection. If the socket opens but
+no `connected` event follows, the trigger's Voice Agent element failed to start - check the server
+log for "The voice session trigger has no Voice Agent" (an empty slot) or a provider-specific
+connection error.
+
+### Testing an ElevenLabs agent and tools never fire
+
+Client tool names on the ElevenLabs agent must exactly match your ByteChef Tools element names.
+ByteChef logs a warning at session start for every ByteChef tool the ElevenLabs agent has no
+matching client tool for.
+
+### Session ends sooner than expected
+
+Check the trigger's **Silence timeout (seconds)** property - only inbound caller audio resets it, so
+a long stretch of the assistant talking without the caller responding can still trigger it; `0`
+disables the silence timeout entirely. Check **Session limit (seconds)** too - its `0` behaves
+differently: it doesn't disable the limit, it falls back to the server's configured maximum session
+duration instead.
+
+## What's next
+
+- [Voice quickstart](./quickstart) - full workflow setup, providers, and the post-call workflow

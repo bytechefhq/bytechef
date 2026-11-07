@@ -1,139 +1,224 @@
 ---
 title: Voice Quickstart
-description: Build a browser voice workflow with a Deepgram voice agent, test it in the editor, and connect it to the chat widget or AI Hub.
+description: Build a browser voice workflow with a Voice Agent cluster element, test it in the editor, and connect a browser client to it.
 ee: true
 comingSoon: true
 ---
 
-A browser voice workflow lets a user speak to an AI assistant from the browser. This quickstart
-builds a workflow with the **Browser Voice Session** trigger and the Deepgram **Voice Agent**
-action, tests it in the workflow editor, and connects it to a front end.
+Build a workflow that lets a browser speak to an AI voice agent. The **Browser Voice Session**
+trigger hosts the call; a **Voice Agent** cluster element on that trigger answers the caller for as
+long as the session lasts; your workflow's own tasks run afterwards, once, with the finished
+transcript as input.
 
-## Architecture
+## What you'll build
 
 ```
-microphone → ByteChef WebSocket → Deepgram Voice Agent (STT + LLM + TTS) → speaker
+mic --PCM16--> ByteChef WebSocket --> Voice Agent element --> provider (STT+LLM+TTS) --> speaker
+                                          |
+                                (optional Tools, called by the provider mid-call)
+                                          |
+                          call ends --> continuation job --> your workflow's tasks
 ```
 
-The Deepgram **Voice Agent** action runs speech-to-text, LLM reasoning, and text-to-speech at
-Deepgram over a single WebSocket. ByteChef forwards the audio, so you do not configure STT, the
-agent, and TTS as separate tasks. Splitting the chain across providers (for example, Deepgram STT,
-an Anthropic LLM, and ElevenLabs TTS) is possible, but the single-action setup is the recommended
-starting point.
+No workflow job runs while the call is live - the trigger hands the session to the Voice Agent
+element, and your workflow's tasks (summarize the call, notify a channel, write a CRM record, ...)
+run once, after the caller hangs up, as an ordinary job whose input is the session summary.
 
 ## Prerequisites
 
-- ByteChef Enterprise Edition. Browser voice is not available in Community Edition.
-- A Deepgram account and API key, from [console.deepgram.com](https://console.deepgram.com).
-- A browser that supports the `AudioWorklet` API: Chrome 66+, Firefox 76+, or Safari 14.1+.
-- HTTPS, or `http://localhost` for development. Browsers block microphone access on other insecure origins.
+- ByteChef Enterprise (browser voice is not available in Community Edition)
+- An account and API key with one of the supported providers: Deepgram, OpenAI, or ElevenLabs
+- A modern browser: Chrome 66+, Firefox 76+, or Safari 14.1+ (older browsers lack the
+  `AudioWorklet` API browser voice needs)
 
-## Step 1: Create a Deepgram connection
+## Step 1 - Connect a provider
 
-1. Click **Connections** in the main sidebar, then **New Connection**.
-2. Select **Deepgram**, paste the API key, and click **Save**.
+Three providers plug into the Voice Agent slot today. Each is a single all-in-one component: the
+provider does speech-to-text, LLM reasoning and text-to-speech itself, over one WebSocket. ByteChef
+never runs its own LLM during the call - the `aiAgent` component and its memory/guardrails are not
+in the loop while a session is live.
 
-## Step 2: Build the workflow
+| Provider | Where the agent is configured | Tool calling | Output audio rate | Phone calls |
+|---|---|---|---|---|
+| **Deepgram Voice Agent** | In the workflow - prompt, greeting, LLM provider/model, TTS provider/voice | Tools registered as functions per session | Configurable (`outputSampleRate`, default 24 kHz) | Not available here - browser only |
+| **OpenAI Realtime** | In the workflow - model, instructions, voice, greeting | Tools sent in the session config | Fixed at 24 kHz (OpenAI's Realtime API always emits 24 kHz PCM16) | Not available here - use OpenAI Realtime's own SIP telephony |
+| **ElevenLabs Conversational AI** | On ElevenLabs - prompt, voice, LLM and tools all live on the ElevenLabs agent; the workflow only optionally overrides prompt/first message/language | By **name matching**: your ByteChef Tools element names must exactly match the client tool names configured on the ElevenLabs agent | Decided by ElevenLabs, reported back on connect (default assumed 16 kHz) | Not available here - use ElevenLabs' own Twilio import or SIP trunking |
 
-1. Create a workflow.
-2. Add the trigger **Browser** > **Browser Voice Session**.
-3. Configure the trigger:
+None of the three place or receive phone calls through ByteChef. If you need a phone number, use
+the provider's own telephony (ElevenLabs Conversational AI, OpenAI Realtime SIP, or a dedicated
+platform like Vapi/Retell) with ByteChef as the tools and post-call backend behind it - see
+[Limits](#limits) below.
 
-   | Property | Value |
-   |---|---|
-   | **Real-Time Workflow** | Any name, for example `voice-subflow-1` |
-   | **Audio Sample Rate** | 16 kHz |
-   | **Echo Cancellation** | On |
-   | **Noise Suppression** | On |
+Create the connection: **Connections** → **New Connection** → search for **Deepgram**, **OpenAI**,
+or **ElevenLabs** → enter the API key → save.
 
-4. In the trigger's **Real-Time Workflow** editor (the embedded sub-workflow), add **Deepgram** > **Voice Agent** as the only task and configure it:
+## Step 2 - Add the trigger and pick a Voice Agent
 
-   | Property | Description |
-   |---|---|
-   | **System Prompt** | The agent's behavior, for example "You are a helpful assistant. Keep responses concise and natural for spoken delivery." |
-   | **Greeting** | The assistant's opening line, for example "Hi! How can I help?" |
-   | **LLM Provider**, **LLM Model** | The model that generates replies, for example OpenAI `gpt-4o-mini`. |
-   | **TTS Provider**, **TTS Voice** | The voice, for example Deepgram `aura-asteria-en`. |
-   | **Audio Input/Output Encoding** | `linear16`. The input sample rate must match the trigger's sample rate. |
-   | **Connection** | The Deepgram connection from step 1. |
+1. **Workflows** → **New Workflow**.
+2. Add a trigger: search for **Browser** → **Browser Voice Session**.
+3. The trigger renders on the canvas as a cluster-root box with two slots side by side: **Voice
+   Agent** (required, exactly one) and **Tools** (optional, any number). Click the **Voice Agent**
+   slot to open the component picker - it lists only components that declare a Voice Agent cluster
+   element (Deepgram, OpenAI, ElevenLabs). Pick one.
+4. This opens the node details panel for that element. Fill in its properties (system
+   prompt/instructions, greeting, model, and for ElevenLabs the agent to use) and select the
+   connection you created in Step 1.
+5. Configure the trigger's own properties (click the trigger box itself, not the Voice Agent slot):
+   - **Audio Sample Rate** - 16 kHz or 24 kHz, for both inbound mic capture and outbound playback
+     buffering (16 kHz is the default and works with every provider; OpenAI resamples 16 kHz input
+     to the 24 kHz its Realtime API requires internally, so you don't need to match it by hand)
+   - **Echo Cancellation** / **Noise Suppression** - browser-side audio processing, on by default
+   - **Session limit (seconds)** - hard cap on a call's length, default 150 (2.5 minutes); `0` falls
+     back to the server's configured maximum
+   - **Silence timeout (seconds)** - ends the call after this much silence from the caller, default
+     120; `0` disables it
 
-## Step 3: Test in the workflow editor
+## Step 3 - Add Tools (optional)
 
-1. Save the workflow.
-2. Click the microphone icon in the **Playground** panel header. The icon appears only when the workflow has a voice trigger.
-3. Grant microphone permission.
-4. Wait for the greeting, then speak.
+Click the **Tools** slot beside Voice Agent to attach any action as a callable tool, the same way
+you would on an AI Agent task. The provider calls a tool by name mid-conversation; the result goes
+back into the same call so the agent can speak it.
 
-See [Testing voice in the editor](/platform/automation/build/voice/editor-testing) for details and troubleshooting.
+Tools run through the same policy stack as AI Agent tools - Component Rules, the tool execution
+recorder, guardrail redaction - with one exception: **there is no human-in-the-loop inside a call.**
+A voice session has no job to suspend, so a tool that requires approval (an approval-gated
+Component Rule, or a tool that itself raises an approval request) answers with "This action requires
+approval and is not available during a voice call." instead of running. Design voice-callable tools
+to either not need approval or to degrade gracefully when it's unavailable.
 
-## Step 4: Deploy
+For ElevenLabs specifically: the tool must also be declared as a client tool on the ElevenLabs
+agent itself, under the same name as your ByteChef Tools element. ByteChef checks this once per
+session and logs a warning for any mismatch - it never modifies your ElevenLabs agent.
 
-Deploy the project. The deployed workflow gets a webhook URL such as
-`https://<your-host>/api/automation/webhooks/<webhook-id>`. Use this URL in the chat widget, the
-AI Hub voice settings, or another front end.
+## Step 4 - Test from the editor
 
-## Step 5: Connect a front end
+1. Open the workflow in the editor and open the test panel.
+2. Because the trigger is `browser/v1/voiceSession` and its Voice Agent slot is filled in, the panel
+   shows a voice layout instead of the text chat thread. If the Voice Agent slot is still empty, the
+   panel shows "Add a Voice Agent to the trigger to test with voice" instead.
+3. Start the session, grant microphone permission, and speak. The status line reports what's
+   happening - including `Looking that up… (<tool name>)` while a tool call is in flight.
+4. The editor test path reads the workflow's **draft** definition, so you can iterate on the prompt
+   or model and test again without publishing. Unlike production, the editor test path never
+   reconnects - a dropped connection ends that test run outright, and starting the mic again opens a
+   fresh session.
 
-### Chat widget
+## Step 5 - Deploy and use the call in your workflow
 
-```tsx
-import {AutomationChatModal} from '@bytechef/chat';
+Publish the workflow. The trigger's webhook accepts voice-session upgrades the same way it accepts
+whatever else your webhook trigger normally does.
 
-<AutomationChatModal
-    config={{
-        voiceWebhookUrl: 'https://<your-host>/api/automation/webhooks/<webhook-id>',
-        webhookUrl: 'https://<your-host>/api/automation/webhooks/<webhook-id>',
-    }}
-/>
-```
+When the call ends, ByteChef runs the rest of your workflow's tasks once, with the session summary
+as the trigger's output:
 
-If the widget runs inside an `<iframe>`, the iframe must have `allow="microphone"`. Otherwise the
-browser denies microphone access without a prompt:
+- `sessionId`, `startedAt`, `durationSeconds`
+- `endReason` - `client_closed` (the caller hung up, or dropped and did not reconnect within 30 seconds),
+  `session_limit`, `silence_timeout`, `provider_closed` (the voice provider ended the call itself),
+  `provider_error`, or `server_shutdown` (the server stopped mid-call)
+- `transcript` - an ordered list of `{role, text, at}` entries
+- `toolCalls` - an ordered list of `{name, arguments, result, at}` entries
 
-```html
-<iframe src="https://your-site.com/chat" allow="microphone"></iframe>
-```
+A minimal two-task follow-up: summarize the call, then post it somewhere.
 
-See the [widget README](https://github.com/bytechefhq/bytechef/blob/master/sdks/frontend/automation/chat/library/README.md) for the full configuration reference.
+1. **AI Agent → Chat** - prompt: `Summarize this call in two sentences:\n${trigger.transcript}`
+2. **Slack → Send Message** - text: `Voice call ended (${trigger.endReason}): ${steps.summarize.output}`
 
-### AI Hub composer
+## Step 6 - Wire up a frontend
 
-A workspace administrator selects one of two voice routing modes in **AI Hub Settings** (the gear
-icon in the composer). The modes are mutually exclusive: selecting one clears the other.
+The editor test panel (Step 4) is one way to reach the trigger; a deployed workflow is reached directly:
 
-| Mode | How it works | Setup |
-|---|---|---|
-| **Workflow webhook (Path A)** | Voice runs through your workflow's agent, with its system prompt, model, and tools. The AI Hub chat agent, its tools, and its memory are not active during voice. | Select **Workflow webhook (Path A)**, paste the webhook URL from step 4, and click **Save**. |
-| **Native AI Hub voice (Path B)** | Deepgram handles STT and TTS only. The AI Hub agent runs the LLM with the workspace's provider, tools, and chat memory. Voice and text turns in the same chat share session memory. | Create a Deepgram connection, select **Native AI Hub voice (Path B)**, select **Deepgram** as the provider, paste the connection ID, optionally override **Voice ID** (default `aura-asteria-en`), and click **Save**. |
+### Direct WebSocket integration
 
-Then open an AI Hub chat and click the microphone button.
+Mint a single-use session token with `POST /api/automation/webhooks/{webhookId}/voice-session-token`,
+then open `wss://your-instance/api/automation/webhooks/{webhookId}/wss?sessionToken=…`. This is what
+the editor test panel does under the hood.
 
-To use the Deepgram Voice Agent for STT, LLM, and TTS together, use Path A with a workflow that
-contains the Voice Agent action.
+## Limits
 
-### Limitations of native AI Hub voice
-
-- Text-to-speech is buffered per sentence, not per token.
-- The assistant does not stop speaking when the user starts talking (no barge-in).
-- Deepgram is the only supported provider.
-
-## Costs
-
-Deepgram bills voice usage per minute; ByteChef does not meter or charge for voice minutes. Check
-Deepgram's current pricing, and limit concurrent sessions per workspace in production.
+- **Session limit** - the trigger's `sessionLimitSeconds` (default 150s), or the server's configured
+  maximum when the trigger's is `0`.
+- **Silence timeout** - the trigger's `silenceTimeoutSeconds` (default 120s; `0` disables it). Only
+  inbound caller audio resets the timer - the assistant talking does not.
+- **Reconnect** - a browser-side drop that the server didn't initiate is retried automatically (fresh
+  token, same session id) up to three times with backoff. The server keeps a dropped session alive
+  for 30 seconds waiting for that reconnect; a resume attempt outside that window, or with an unknown
+  session id, starts a brand-new session instead. Audio buffered during the gap is dropped, not
+  replayed. Hanging up on purpose is different: the client closes with `client_closed` and the
+  session ends at once, with no resume window.
+- **Multiple server replicas** - a live call is held in memory by the server that accepted its
+  WebSocket, so a reconnect resumes the call only if it reaches that same server. Behind a load
+  balancer with more than one replica, configure session affinity for the voice path
+  `/webhooks/{id}/wss`, for example cookie-based affinity on the ingress. Client-IP affinity also works,
+  but it breaks when the caller's network changes, which is a common cause of the drop itself. A
+  page embedded on another site only sends an affinity cookie set with `SameSite=None; Secure`.
+  Without affinity, a reconnect that lands on another replica starts a new call: the caller hears the
+  greeting again, the original call ends as `client_closed` after 30 seconds, and the post-call
+  workflow runs twice, each run with part of the transcript. Editor test sessions never resume, so
+  they are unaffected.
+- **Disabled workflows** - a voice session for a disabled workflow is refused: minting a session
+  token returns 404, and a socket opened with an earlier token gets an error frame and is closed
+  without a continuation job.
+- **Provider errors** - a provider error ends the session as `provider_error`, except for OpenAI
+  Realtime errors that concern a single client event (`conversation_already_has_active_response`,
+  `invalid_value`), which are logged and the call continues. A
+  rejected `session.update` is always fatal. A provider that cannot connect at all also ends as
+  `provider_error` and still runs the post-call workflow, with an empty transcript - unlike a
+  disabled workflow or a missing Voice Agent, which are refused and run nothing.
+- **Muted callers** - while the caller is muted, the browser sends a keepalive control frame every
+  15 seconds, so muting does not trip the silence timeout. The keepalive never reaches the provider.
+- **No Voice Agent** - a deployed trigger without a Voice Agent refuses the session with an error
+  and a policy close; no post-call run happens, because no call took place.
+- **Session tokens are required** - the webhook WebSocket endpoint only serves voice sessions; an
+  upgrade without a `sessionToken` is refused.
+- **No phone calls.** This trigger is browser-only. See the design spec's Non-goals section
+  (`docs/superpowers/specs/2026-09-08-voice-cluster-element-redesign-design.md`) for what phone
+  voice looks like instead.
 
 ## Troubleshooting
 
-| Symptom | Cause and fix |
-|---|---|
-| The microphone button does not appear | The workflow has no voice trigger with a Real-Time Workflow. Complete step 2. |
-| The microphone button is disabled | The browser does not support `AudioWorklet`. Use a supported browser. |
-| "Voice requires https://" | The page is served over plain HTTP from a host other than `localhost`. Serve ByteChef over HTTPS. |
-| Microphone permission denied | The browser stored a denial for the origin. Reset it in the browser's site settings and reload. |
-| "Invalid or expired session token" | Session tokens are single-use and expire after 60 seconds. Start a new session; check the client clock if it persists. |
-| No audio response | The trigger's sample rate and the Voice Agent's `audioInputSampleRate` differ. Use the same value (typically 16000 for input; output is typically 24000). |
-| The session ends after 30 minutes | The server limits each session to 30 minutes. Start a new session. |
+### The Voice Agent slot has no options
 
-## Related
+The picker only lists components that declare a Voice Agent cluster element. Make sure you created
+a connection for Deepgram, OpenAI, or ElevenLabs first - the component itself is always visible, but
+without a connection you can't save the element.
 
-- [Testing voice in the editor](/platform/automation/build/voice/editor-testing)
+### Test panel shows the text chat, not voice
+
+The trigger isn't `browser/v1/voiceSession`, or its type doesn't match exactly. Check the trigger's
+component and operation.
+
+### Test panel shows "Add a Voice Agent to the trigger to test with voice"
+
+The trigger exists but its Voice Agent slot is empty. Click the slot and pick a provider (Step 2).
+
+### Mic button greyed out or a browser-support message
+
+The browser doesn't support `AudioWorklet`. Upgrade to Chrome 66+, Firefox 76+, or Safari 14.1+.
+
+### "Invalid or expired session token" on WS upgrade
+
+The session token is single-use with a short TTL. This usually means the WS was opened twice with
+the same token, or the client clock is significantly skewed. The editor mints a fresh
+token per session start automatically - this only surfaces with a hand-rolled integration.
+
+### No audio, or the assistant never responds
+
+- Check the browser console and network tab for the WS connection status.
+- Confirm the connection's API key is valid for the chosen provider.
+- For ElevenLabs, confirm the agent id resolves (the picker calls `GET /v1/convai/agents`) and that
+  the agent isn't disabled.
+
+### A tool never runs, and the agent just says it can't help
+
+For ElevenLabs, the client tool name on the ElevenLabs agent must exactly match your ByteChef Tools
+element's name. Check the server logs for a "has no client tool named" warning at session start.
+
+### The agent says an action "requires approval and is not available"
+
+That tool (or a Component Rule covering it) requires human approval, which has no meaning inside a
+live call - there's no job to suspend. Either remove the approval requirement for voice-callable
+tools, or route that action through a text-based workflow instead.
+
+## Next steps
+
+- [Testing voice workflows in the editor](./editor-testing) - the full iteration loop
