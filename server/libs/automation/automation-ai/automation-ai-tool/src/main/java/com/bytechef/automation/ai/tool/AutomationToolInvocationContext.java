@@ -34,7 +34,9 @@ import org.springframework.ai.chat.model.ToolContext;
 /**
  * @author Ivica Cardic
  */
-public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nullable Long environmentId) {
+public record AutomationToolInvocationContext(
+    @Nullable Long workspaceId, @Nullable Long environmentId, @Nullable Long userId, @Nullable String agentSource,
+    @Nullable String lastUserPrompt, @Nullable String threadId) {
 
     private static final Logger log = LoggerFactory.getLogger(AutomationToolInvocationContext.class);
 
@@ -50,6 +52,10 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
     public static final String WORKSPACE_ID_DESCRIPTION =
         "The workspace ID. Optional inside a Copilot chat, which defaults to the chat's workspace; otherwise " +
             "required - call listWorkspaces to find it.";
+
+    public AutomationToolInvocationContext(@Nullable Long workspaceId, @Nullable Long environmentId) {
+        this(workspaceId, environmentId, null, null, null, null);
+    }
 
     public static @Nullable AutomationToolInvocationContext fromToolContext(@Nullable ToolContext toolContext) {
         if (toolContext == null) {
@@ -69,7 +75,13 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
             return null;
         }
 
-        return new AutomationToolInvocationContext(workspaceId, environmentId);
+        Long userId = asLong(map.get(TOOL_CONTEXT_USER_ID_KEY));
+        String agentSource = asString(map.get(TOOL_CONTEXT_AGENT_SOURCE_KEY));
+        String lastUserPrompt = asString(map.get(TOOL_CONTEXT_LAST_USER_PROMPT_KEY));
+        String threadId = asString(map.get(TOOL_CONTEXT_THREAD_ID_KEY));
+
+        return new AutomationToolInvocationContext(
+            workspaceId, environmentId, userId, agentSource, lastUserPrompt, threadId);
     }
 
     public static int resolveEnvironmentOrDefault(@Nullable AutomationToolInvocationContext context) {
@@ -188,5 +200,9 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
         log.warn("Ignoring tool context value of unsupported type {}", valueClass.getName());
 
         return null;
+    }
+
+    private static @Nullable String asString(@Nullable Object value) {
+        return value == null ? null : value.toString();
     }
 }
