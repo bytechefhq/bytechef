@@ -20,6 +20,7 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,6 +30,11 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class AiAgentAgentToolCallbackContributorConfiguration {
+
+    private static final Set<String> PINNED_TOOL_NAMES = Set.of(
+        "addAiAgentChannel", "addAiAgentElement", "createAiAgent", "getAiAgent", "listAiAgents",
+        "searchAiAgentReferences", "searchAiAgentTools", "updateAiAgent", "updateAiAgentElement",
+        "updateAiAgentSettings");
 
     @Bean
     public AgentToolCallbackContributor aiAgentAgentToolCallbackContributor(
@@ -42,8 +48,10 @@ public class AiAgentAgentToolCallbackContributorConfiguration {
             }
 
             return switch (scope) {
-                case AI_HUB -> ContributedToolCallback.of(aiAgentToolCallbacksFactory.writeToolCallbacks());
-                case AI_HUB_ASK -> ContributedToolCallback.of(aiAgentToolCallbacksFactory.readToolCallbacks());
+                case AI_HUB -> ContributedToolCallback.of(aiAgentToolCallbacksFactory.writeToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
+                case AI_HUB_ASK -> ContributedToolCallback.of(aiAgentToolCallbacksFactory.readToolCallbacks(),
+                    PINNED_TOOL_NAMES, Set.of());
                 default -> List.of();
             };
         };
