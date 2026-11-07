@@ -26,7 +26,7 @@ import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
-import com.bytechef.automation.assetfile.tool.AssetFileViewerMcpContributorConfiguration;
+import com.bytechef.automation.assetfile.tool.config.AssetFileViewerMcpContributorConfiguration;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.tool.ProjectTools;
@@ -34,7 +34,7 @@ import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.automation.configuration.tool.config.ProjectMcpContributorConfiguration;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
-import com.bytechef.automation.data.table.tool.DataTableViewerMcpContributorConfiguration;
+import com.bytechef.automation.data.table.tool.config.DataTableMcpContributorConfiguration;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
@@ -419,7 +419,7 @@ class ManagementMcpServerConfigurationIntTest {
 
         private final ApplicationContextRunner viewerApplicationContextRunner = applicationContextRunner
             .withUserConfiguration(AssetFileViewerMcpContributorConfiguration.class,
-                DataTableViewerMcpContributorConfiguration.class)
+                DataTableMcpContributorConfiguration.class)
             .withBean(AssetFileFacade.class, () -> mock(AssetFileFacade.class))
             .withBean(WorkspaceDataTableFacade.class, () -> workspaceDataTableFacade)
             .withBean(WorkspaceFacade.class, () -> workspaceFacade);
@@ -480,7 +480,7 @@ class ManagementMcpServerConfigurationIntTest {
 
                 assertThat(callToolResult.isError()).isNotEqualTo(Boolean.TRUE);
                 assertThat(callToolResult.structuredContent())
-                    .isEqualTo(Map.of("rows", List.of(Map.of("name", "Ada"))));
+                    .isEqualTo(Map.of("rows", List.of(Map.of("rowId", 1, "values", Map.of("name", "Ada")))));
             });
         }
 
