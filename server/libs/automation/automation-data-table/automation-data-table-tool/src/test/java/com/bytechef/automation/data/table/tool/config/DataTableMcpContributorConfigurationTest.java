@@ -39,7 +39,7 @@ class DataTableMcpContributorConfigurationTest {
     private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
 
     @Test
-    void testContributesTheFlatDataTableToolsWhenFactoryPresent() {
+    void testContributesTheFlatDataTableToolsExceptTheViewerOwnedQueryDataTable() {
         McpServerToolCallbackContributor contributor = configuration.dataTableFlatCrudMcpContributor(
             presentDataTableFactory(), workspaceFacade);
 
@@ -47,7 +47,7 @@ class DataTableMcpContributorConfigurationTest {
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .containsExactlyInAnyOrder(
-                "listDataTables", "queryDataTable", "aggregateDataTable", "addDataTableRow", "updateDataTableRow",
+                "listDataTables", "aggregateDataTable", "addDataTableRow", "updateDataTableRow",
                 "deleteDataTableRow", "addDataTableColumn", "createDataTable", "createDataTableFromCsv",
                 "cloneDataTable", "dropDataTable");
     }
