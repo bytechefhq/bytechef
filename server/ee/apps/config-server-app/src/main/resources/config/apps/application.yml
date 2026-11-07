@@ -478,6 +478,10 @@ bytechef:
     code-workflow:
       java:
         enabled: true
+    config:
+      # Property-name prefixes the config() workflow expression function may read (comma-separated); empty denies every
+      # lookup
+      allowed-prefixes:
     execution:
       agent:
         # Maximum nesting depth of sub-workflows called by AI agent tools default: 10
