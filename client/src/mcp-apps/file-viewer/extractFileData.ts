@@ -1,10 +1,5 @@
+import {CodeDataI} from '../shared/CodeView';
 import {toOptionalString, toRecord} from '../shared/toRecord';
-
-export interface FileDataI {
-    language?: string;
-    name?: string;
-    source: string;
-}
 
 const MIME_TYPE_LANGUAGES: Record<string, string> = {
     'application/json': 'json',
@@ -20,7 +15,7 @@ const MIME_TYPE_LANGUAGES: Record<string, string> = {
     'text/yaml': 'yaml',
 };
 
-export function extractFileData(structuredContent: unknown): FileDataI | undefined {
+export function extractFileData(structuredContent: unknown): CodeDataI | undefined {
     const content = toRecord(structuredContent);
 
     if (!content || typeof content.content !== 'string') {
