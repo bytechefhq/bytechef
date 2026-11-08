@@ -53,12 +53,13 @@ describe('Components', () => {
         expect(screen.getByRole('tab', {name: 'API Connectors'})).toBeInTheDocument();
     });
 
-    it('hides the tab bar when the API connectors feature flag is disabled', () => {
+    it('hides the API Connectors tab when the API connectors feature flag is disabled', () => {
         hoisted.mockIsFeatureFlagEnabled.mockReturnValue(false);
 
         renderComponents('custom');
 
-        expect(screen.queryByRole('tab', {name: 'Custom Components'})).not.toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: 'Custom Components'})).toBeInTheDocument();
+        expect(screen.queryByRole('tab', {name: 'API Connectors'})).not.toBeInTheDocument();
     });
 
     it('shows the custom components empty state on the custom tab', () => {

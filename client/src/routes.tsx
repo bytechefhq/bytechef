@@ -523,6 +523,18 @@ const platformSettingsRoutes = {
                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                             <EEVersion>
                                 <LazyLoadWrapper>
+                                    <Components tab="policies" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'policies',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
                                     <ApiConnectorManualPage />
                                 </LazyLoadWrapper>
                             </EEVersion>
