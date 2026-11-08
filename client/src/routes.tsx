@@ -119,7 +119,6 @@ const AutomationProjectCodeWorkflow = lazy(
 );
 const Automation = lazy(() => import('@/ee/pages/embedded/automation/Automation'));
 const ConnectedUsers = lazy(() => import('@/ee/pages/embedded/connected-users/ConnectedUsers'));
-const ComponentPolicies = lazy(() => import('@/ee/pages/settings/platform/component-policies/ComponentPolicies'));
 const Components = lazy(() => import('@/ee/pages/settings/platform/components/Components'));
 const CustomComponentDetail = lazy(
     () => import('@/ee/pages/settings/platform/custom-components/CustomComponentDetail')
@@ -326,18 +325,6 @@ const platformSettingsRoutes = {
             path: 'mcp-server',
         },
         {
-            element: (
-                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                    <EEVersion>
-                        <LazyLoadWrapper>
-                            <ComponentPolicies />
-                        </LazyLoadWrapper>
-                    </EEVersion>
-                </PrivateRoute>
-            ),
-            path: 'component-policies',
-        },
-        {
             children: [
                 {
                     element: <Navigate replace to="custom" />,
@@ -378,6 +365,18 @@ const platformSettingsRoutes = {
                         </PrivateRoute>
                     ),
                     path: 'api-connectors',
+                },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <Components tab="policies" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'policies',
                 },
                 {
                     element: (
