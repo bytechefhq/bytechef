@@ -49,6 +49,7 @@ describe('Components', () => {
     it('renders both tabs when the API connectors feature flag is enabled', () => {
         renderComponents('custom');
 
+        expect(screen.getByRole('tab', {name: 'Component Visibility'})).toBeInTheDocument();
         expect(screen.getByRole('tab', {name: 'Custom Components'})).toBeInTheDocument();
         expect(screen.getByRole('tab', {name: 'API Connectors'})).toBeInTheDocument();
     });
