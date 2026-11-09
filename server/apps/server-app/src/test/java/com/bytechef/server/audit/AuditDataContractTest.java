@@ -285,6 +285,8 @@ class AuditDataContractTest {
         Map.entry("WebSearchProviderFacadeImpl.testWebSearchProvider", CONNECTIVITY_CHECK),
         Map.entry("WorkflowDescriptionCopilotFacadeImpl.generateWorkflowDescription", SUGGESTION),
         Map.entry("WorkflowNodeOutputFacadeImpl.checkWorkflowCache", EDITOR_TEST_DATA),
+        Map.entry("WorkflowValidatorFacadeImpl.validateWorkflow", VALIDATION),
+        Map.entry("WorkflowValidatorFacadeImpl.validateWorkflowById", VALIDATION),
         Map.entry("WorkspaceApiKeyFacadeImpl.create", DELEGATES),
         Map.entry("WorkspaceApiKeyFacadeImpl.delete", DELEGATES),
         Map.entry("WorkspaceConnectionFacadeImpl.updateConnectionTags", TAGS),
