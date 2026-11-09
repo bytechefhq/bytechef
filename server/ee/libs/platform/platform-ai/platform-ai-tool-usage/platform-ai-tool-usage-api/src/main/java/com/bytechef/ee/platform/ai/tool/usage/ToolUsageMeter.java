@@ -7,6 +7,9 @@
 
 package com.bytechef.ee.platform.ai.tool.usage;
 
+import java.util.Map;
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 
 /**
@@ -17,4 +20,7 @@ import org.springframework.ai.tool.ToolCallback;
 public interface ToolUsageMeter {
 
     ToolCallback meter(ToolCallback toolCallback, String meteredToolName, String metadataFieldName);
+
+    void record(
+        @Nullable ToolContext toolContext, String meteredToolName, long durationMs, Map<String, Object> metadata);
 }

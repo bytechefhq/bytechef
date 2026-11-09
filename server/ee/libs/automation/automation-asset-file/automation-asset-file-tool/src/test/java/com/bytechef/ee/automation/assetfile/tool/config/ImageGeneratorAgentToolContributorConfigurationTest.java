@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.assetfile.tool.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.AgentToolScope;
@@ -19,12 +20,14 @@ import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.assetfile.service.AssetFileFacade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.assetfile.tool.AssetFileSubAgentType;
+import com.bytechef.ee.automation.assetfile.tool.image.GenerateImageToolCallback.ImageGenerationMeter;
 import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -65,23 +68,23 @@ class ImageGeneratorAgentToolContributorConfigurationTest {
     }
 
     @Test
-    void testMeterLeavesGenerateImageUnmeteredWithoutAToolUsageMeter() {
-        ToolCallback generateImageToolCallback = mock(ToolCallback.class);
-
-        assertThat(ImageGeneratorAgentToolContributorConfiguration.meter(generateImageToolCallback, null))
-            .isSameAs(generateImageToolCallback);
+    void testImageGenerationMeterIsAbsentWithoutAToolUsageMeter() {
+        assertThat(ImageGeneratorAgentToolContributorConfiguration.imageGenerationMeter(null)).isNull();
     }
 
     @Test
-    void testMeterMetersGenerateImageAsOpenAiImageBySize() {
-        ToolCallback generateImageToolCallback = mock(ToolCallback.class);
-        ToolCallback meteredToolCallback = mock(ToolCallback.class);
+    void testImageGenerationMeterRecordsAnOpenAiImageUsage() {
         ToolUsageMeter toolUsageMeter = mock(ToolUsageMeter.class);
+        ToolContext toolContext = new ToolContext(Map.of("key", "value"));
 
-        when(toolUsageMeter.meter(generateImageToolCallback, "openai_image", "size")).thenReturn(meteredToolCallback);
+        ImageGenerationMeter imageGenerationMeter = ImageGeneratorAgentToolContributorConfiguration
+            .imageGenerationMeter(toolUsageMeter);
 
-        assertThat(ImageGeneratorAgentToolContributorConfiguration.meter(generateImageToolCallback, toolUsageMeter))
-            .isSameAs(meteredToolCallback);
+        assertThat(imageGenerationMeter).isNotNull();
+
+        imageGenerationMeter.record(toolContext, "1024x1792", 5L);
+
+        verify(toolUsageMeter).record(toolContext, "openai_image", 5L, Map.of("size", "1024x1792"));
     }
 
     @SuppressWarnings("unchecked")

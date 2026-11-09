@@ -77,6 +77,24 @@ class AiHubToolUsageMeterTest {
         verify(toolUsageRecorder, never()).recordTool(any(), anyString(), eq(1), anyLong(), any());
     }
 
+    @Test
+    void testRecordRecordsAUsageRow() {
+        when(chatService.findByThreadId("thread-1")).thenReturn(Optional.empty());
+
+        newToolUsageMeter(toolUsageRecorder).record(toolContext(), "openai_image", 5L, Map.of("size", "1024x1792"));
+
+        verify(toolUsageRecorder).recordTool(
+            eq(new ToolUsageContext(3L, 7L, 2, null)), eq("openai_image"), eq(1), eq(5L),
+            eq(Map.of("size", "1024x1792")));
+    }
+
+    @Test
+    void testRecordSkipsACallWithoutAWorkspace() {
+        newToolUsageMeter(toolUsageRecorder).record(null, "openai_image", 5L, Map.of("size", "1024x1024"));
+
+        verify(toolUsageRecorder, never()).recordTool(any(), anyString(), eq(1), anyLong(), any());
+    }
+
     @SuppressWarnings("unchecked")
     private AiHubToolUsageMeter newToolUsageMeter(ToolUsageRecorder toolUsageRecorder) {
         ObjectProvider<ToolUsageRecorder> toolUsageRecorderProvider = mock(ObjectProvider.class);

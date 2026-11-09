@@ -21,12 +21,14 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.automation.assetfile.tool.AssetFileSubAgentType;
 import com.bytechef.ee.automation.assetfile.tool.image.GenerateImageToolCallback;
+import com.bytechef.ee.automation.assetfile.tool.image.GenerateImageToolCallback.ImageGenerationMeter;
 import com.bytechef.ee.automation.assetfile.tool.image.ImageGeneratorToolCallback;
 import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ChatModel;
@@ -58,10 +60,9 @@ public class ImageGeneratorAgentToolContributorConfiguration {
 
         String systemPrompt = readPrompt(promptImageGeneratorResource);
         List<ToolCallback> toolCallbacks = List.of(
-            meter(
-                GenerateImageToolCallback.of(
-                    applicationProperties, assetFileFacade, toolArtifactRecorderProvider.getIfAvailable()),
-                toolUsageMeterProvider.getIfAvailable()));
+            GenerateImageToolCallback.of(
+                applicationProperties, assetFileFacade, toolArtifactRecorderProvider.getIfAvailable(),
+                imageGenerationMeter(toolUsageMeterProvider.getIfAvailable())));
 
         return candidateChatModel -> ToolCallBudget
             .chatClientBuilder(candidateChatModel == null ? chatModel : candidateChatModel)
@@ -88,12 +89,13 @@ public class ImageGeneratorAgentToolContributorConfiguration {
         return () -> definitions;
     }
 
-    static ToolCallback meter(ToolCallback generateImageToolCallback, @Nullable ToolUsageMeter toolUsageMeter) {
+    static @Nullable ImageGenerationMeter imageGenerationMeter(@Nullable ToolUsageMeter toolUsageMeter) {
         if (toolUsageMeter == null) {
-            return generateImageToolCallback;
+            return null;
         }
 
-        return toolUsageMeter.meter(generateImageToolCallback, METERED_TOOL_NAME, "size");
+        return (toolContext, size, durationMs) -> toolUsageMeter.record(
+            toolContext, METERED_TOOL_NAME, durationMs, Map.of("size", size));
     }
 
     private static String readPrompt(Resource resource) {
