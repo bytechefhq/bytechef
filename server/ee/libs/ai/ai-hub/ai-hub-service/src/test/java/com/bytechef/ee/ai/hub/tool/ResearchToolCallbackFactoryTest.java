@@ -15,7 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
+import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageMeter;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;

@@ -13,7 +13,7 @@ import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ee.ai.hub.tool.ResearchToolCallbackFactory;
-import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
+import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageMeter;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -37,7 +37,7 @@ class ResearchConfigurationTest {
     @SuppressWarnings("unchecked")
     void testResearchToolCallbackFactoryCreatesTheResearchTool() {
         ResearchToolCallbackFactory researchToolCallbackFactory = researchConfiguration.researchToolCallbackFactory(
-            mock(ChatModel.class), mock(ObjectProvider.class), mock(ObjectProvider.class), promptResource());
+            mock(ChatModel.class), mock(ObjectProvider.class), mock(ToolUsageMeter.class), promptResource());
 
         ToolCallback toolCallback = researchToolCallbackFactory.create(List.of());
 
@@ -49,10 +49,9 @@ class ResearchConfigurationTest {
     @SuppressWarnings("unchecked")
     void testResearchToolCallbackFactoryFailsOnAMissingPrompt() {
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider = mock(ObjectProvider.class);
-        ObjectProvider<ToolUsageMeter> toolUsageMeterProvider = mock(ObjectProvider.class);
 
         assertThatThrownBy(() -> researchConfiguration.researchToolCallbackFactory(
-            mock(ChatModel.class), chatModelResolverProvider, toolUsageMeterProvider,
+            mock(ChatModel.class), chatModelResolverProvider, mock(ToolUsageMeter.class),
             new ClassPathResource("missing_prompt_research.txt")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("research prompt");

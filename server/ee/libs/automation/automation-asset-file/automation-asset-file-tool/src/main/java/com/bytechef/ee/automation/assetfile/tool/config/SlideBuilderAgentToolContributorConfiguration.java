@@ -22,7 +22,7 @@ import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.automation.assetfile.tool.AssetFileSubAgentType;
 import com.bytechef.ee.automation.assetfile.tool.slide.CreateSlideDeckToolCallback;
 import com.bytechef.ee.automation.assetfile.tool.slide.SlideBuilderToolCallback;
-import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
+import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageMeter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -73,7 +73,7 @@ public class SlideBuilderAgentToolContributorConfiguration {
     @Bean
     AgentToolContributor slideBuilderAgentToolContributor(
         @Qualifier("slideBuilderSubAgentChatClientFactory") //
-        ObjectProvider<AgentToolChatClientFactory> slideBuilderFactoryProvider,
+        AgentToolChatClientFactory slideBuilderChatClientFactory,
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
 
         SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
@@ -81,7 +81,7 @@ public class SlideBuilderAgentToolContributorConfiguration {
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
                 SlideBuilderToolCallback.TOOL_NAME, AssetFileSubAgentType.SLIDE_BUILDER, Set.of(AgentToolScope.AI_HUB),
-                variant -> variant == AgentToolVariant.BUILD ? slideBuilderFactoryProvider.getIfAvailable() : null,
+                variant -> variant == AgentToolVariant.BUILD ? slideBuilderChatClientFactory : null,
                 chatClientFactory -> new SlideBuilderToolCallback(chatClientFactory, chatModelResolver), false));
 
         return () -> definitions;

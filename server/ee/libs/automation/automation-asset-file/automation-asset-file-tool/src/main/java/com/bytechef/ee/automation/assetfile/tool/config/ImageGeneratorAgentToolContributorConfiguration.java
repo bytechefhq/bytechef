@@ -22,13 +22,12 @@ import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.automation.assetfile.tool.AssetFileSubAgentType;
 import com.bytechef.ee.automation.assetfile.tool.image.GenerateImageToolCallback;
 import com.bytechef.ee.automation.assetfile.tool.image.ImageGeneratorToolCallback;
-import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
+import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageMeter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
@@ -47,8 +46,6 @@ import org.springframework.core.io.Resource;
 @ConditionalOnAiHub
 public class ImageGeneratorAgentToolContributorConfiguration {
 
-    static final String METERED_TOOL_NAME = "openai_image";
-
     @Bean
     AgentToolChatClientFactory imageGeneratorSubAgentChatClientFactory(
         ChatModel chatModel, ApplicationProperties applicationProperties, AssetFileFacade assetFileFacade,
@@ -58,9 +55,8 @@ public class ImageGeneratorAgentToolContributorConfiguration {
 
         String systemPrompt = readPrompt(promptImageGeneratorResource);
         List<ToolCallback> toolCallbacks = List.of(
-            meter(
-                GenerateImageToolCallback.of(
-                    applicationProperties, assetFileFacade, toolArtifactRecorderProvider.getIfAvailable()),
+            GenerateImageToolCallback.of(
+                applicationProperties, assetFileFacade, toolArtifactRecorderProvider.getIfAvailable(),
                 toolUsageMeterProvider.getIfAvailable()));
 
         return candidateChatModel -> ToolCallBudget
@@ -73,7 +69,7 @@ public class ImageGeneratorAgentToolContributorConfiguration {
     @Bean
     AgentToolContributor imageGeneratorAgentToolContributor(
         @Qualifier("imageGeneratorSubAgentChatClientFactory") //
-        ObjectProvider<AgentToolChatClientFactory> imageGeneratorFactoryProvider,
+        AgentToolChatClientFactory imageGeneratorChatClientFactory,
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
 
         SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
@@ -82,18 +78,10 @@ public class ImageGeneratorAgentToolContributorConfiguration {
             new SimpleAgentToolDefinition(
                 ImageGeneratorToolCallback.TOOL_NAME, AssetFileSubAgentType.IMAGE_GENERATOR,
                 Set.of(AgentToolScope.AI_HUB),
-                variant -> variant == AgentToolVariant.BUILD ? imageGeneratorFactoryProvider.getIfAvailable() : null,
+                variant -> variant == AgentToolVariant.BUILD ? imageGeneratorChatClientFactory : null,
                 chatClientFactory -> new ImageGeneratorToolCallback(chatClientFactory, chatModelResolver), false));
 
         return () -> definitions;
-    }
-
-    static ToolCallback meter(ToolCallback generateImageToolCallback, @Nullable ToolUsageMeter toolUsageMeter) {
-        if (toolUsageMeter == null) {
-            return generateImageToolCallback;
-        }
-
-        return toolUsageMeter.meter(generateImageToolCallback, METERED_TOOL_NAME, "size");
     }
 
     private static String readPrompt(Resource resource) {

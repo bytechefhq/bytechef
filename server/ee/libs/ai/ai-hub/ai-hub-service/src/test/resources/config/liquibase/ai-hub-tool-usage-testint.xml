@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <include file="classpath:config/liquibase/changelog/core/00000000000001_platform_category_init.xml" relativeToChangelogFile="false" />
+    <include file="classpath:config/liquibase/changelog/core/00000000000001_platform_tag_init.xml" relativeToChangelogFile="false" />
+    <include file="classpath:config/liquibase/changelog/automation/configuration/00000000000001_automation_configuration_init.xml" relativeToChangelogFile="false" />
+    <includeAll path="classpath:config/liquibase/changelog/automation/aihub/" relativeToChangelogFile="false" errorIfMissingOrEmpty="true" />
+    <includeAll path="classpath:config/liquibase/changelog/platform/ai/tool/usage/" relativeToChangelogFile="false" errorIfMissingOrEmpty="true" />
+</databaseChangeLog>

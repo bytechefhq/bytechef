@@ -16,15 +16,19 @@ import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageMeter;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.image.Image;
 import org.springframework.ai.image.ImageGeneration;
@@ -44,7 +48,10 @@ import tools.jackson.core.JacksonException;
  */
 public class GenerateImageToolCallback implements ToolCallback {
 
+    static final String METERED_TOOL_NAME = "openai_image";
     static final String TOOL_NAME = "generateImage";
+
+    private static final Logger log = LoggerFactory.getLogger(GenerateImageToolCallback.class);
 
     private static final String DEFAULT_IMAGE_MODEL_NAME = "dall-e-3";
     private static final String DEFAULT_SIZE = "1024x1024";
@@ -87,21 +94,23 @@ public class GenerateImageToolCallback implements ToolCallback {
     private final AssetFileFacade assetFileFacade;
     private final @Nullable ImageModel imageModel;
     private final String imageModelName;
+    private final @Nullable ToolUsageMeter toolUsageMeter;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     GenerateImageToolCallback(
         @Nullable ImageModel imageModel, String imageModelName, AssetFileFacade assetFileFacade,
-        @Nullable ToolArtifactRecorder artifactRecorder) {
+        @Nullable ToolArtifactRecorder artifactRecorder, @Nullable ToolUsageMeter toolUsageMeter) {
 
         this.artifactRecorder = artifactRecorder;
         this.assetFileFacade = assetFileFacade;
         this.imageModel = imageModel;
         this.imageModelName = imageModelName;
+        this.toolUsageMeter = toolUsageMeter;
     }
 
     public static GenerateImageToolCallback of(
         ApplicationProperties applicationProperties, AssetFileFacade assetFileFacade,
-        @Nullable ToolArtifactRecorder artifactRecorder) {
+        @Nullable ToolArtifactRecorder artifactRecorder, @Nullable ToolUsageMeter toolUsageMeter) {
 
         ApplicationProperties.Ai ai = applicationProperties.getAi();
 
@@ -111,7 +120,7 @@ public class GenerateImageToolCallback implements ToolCallback {
 
         String apiKey = openAi.getApiKey();
 
-        ImageModel imageModel = apiKey == null || apiKey.isBlank()
+        ImageModel imageModel = StringUtils.isBlank(apiKey)
             ? null
             : new OpenAiImageModel(
                 OpenAIOkHttpClient.builder()
@@ -129,8 +138,8 @@ public class GenerateImageToolCallback implements ToolCallback {
         String model = options.getModel();
 
         return new GenerateImageToolCallback(
-            imageModel, model == null || model.isBlank() ? DEFAULT_IMAGE_MODEL_NAME : model, assetFileFacade,
-            artifactRecorder);
+            imageModel, StringUtils.isBlank(model) ? DEFAULT_IMAGE_MODEL_NAME : model, assetFileFacade,
+            artifactRecorder, toolUsageMeter);
     }
 
     String getImageModelName() {
@@ -158,7 +167,7 @@ public class GenerateImageToolCallback implements ToolCallback {
 
             String prompt = input.prompt();
 
-            if (prompt == null || prompt.isBlank()) {
+            if (StringUtils.isBlank(prompt)) {
                 return ToolErrors.toolError("prompt is required and must not be blank");
             }
 
@@ -188,8 +197,12 @@ public class GenerateImageToolCallback implements ToolCallback {
                 .quality("standard")
                 .build();
 
+            long startNanos = System.nanoTime();
+
             ImageResponse response = imageModel.call(
-                new ImagePrompt(style == null || style.isBlank() ? prompt : prompt + " - " + style, options));
+                new ImagePrompt(StringUtils.isBlank(style) ? prompt : prompt + " - " + style, options));
+
+            recordGeneration(toolContext, size, (System.nanoTime() - startNanos) / 1_000_000L);
 
             ImageGeneration result = response.getResult();
 
@@ -201,7 +214,7 @@ public class GenerateImageToolCallback implements ToolCallback {
 
             String b64Json = output.getB64Json();
 
-            if (b64Json == null || b64Json.isBlank()) {
+            if (StringUtils.isBlank(b64Json)) {
                 return ToolErrors.toolError("Image generation returned no image bytes");
             }
 
@@ -234,16 +247,27 @@ public class GenerateImageToolCallback implements ToolCallback {
         }
     }
 
+    private void recordGeneration(@Nullable ToolContext toolContext, String size, long durationMs) {
+        if (toolUsageMeter == null) {
+            return;
+        }
+
+        try {
+            toolUsageMeter.record(toolContext, METERED_TOOL_NAME, durationMs, Map.of("size", size));
+        } catch (RuntimeException exception) {
+            log.warn("Failed to record the usage of a generated image: {}", exception.getMessage(), exception);
+        }
+    }
+
     static String resolveFilename(@Nullable String filename) {
-        if (filename == null || filename.isBlank()) {
+        if (StringUtils.isBlank(filename)) {
             return "generated-image-" + LocalDateTime.now()
                 .format(FILENAME_FORMATTER) + ".png";
         }
 
         String trimmedFilename = filename.trim();
 
-        return trimmedFilename.toLowerCase(Locale.ROOT)
-            .endsWith(".png") ? trimmedFilename : trimmedFilename + ".png";
+        return Strings.CI.endsWith(trimmedFilename, ".png") ? trimmedFilename : trimmedFilename + ".png";
     }
 
     public record GenerateImageInput(

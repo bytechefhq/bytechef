@@ -10,7 +10,6 @@ package com.bytechef.ee.automation.assetfile.tool.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
@@ -19,12 +18,10 @@ import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.assetfile.tool.AssetFileSubAgentType;
-import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -64,26 +61,6 @@ class ImageGeneratorAgentToolContributorConfigurationTest {
             .hasMessageContaining("image generator prompt");
     }
 
-    @Test
-    void testMeterLeavesGenerateImageUnmeteredWithoutAToolUsageMeter() {
-        ToolCallback generateImageToolCallback = mock(ToolCallback.class);
-
-        assertThat(ImageGeneratorAgentToolContributorConfiguration.meter(generateImageToolCallback, null))
-            .isSameAs(generateImageToolCallback);
-    }
-
-    @Test
-    void testMeterMetersGenerateImageAsOpenAiImageBySize() {
-        ToolCallback generateImageToolCallback = mock(ToolCallback.class);
-        ToolCallback meteredToolCallback = mock(ToolCallback.class);
-        ToolUsageMeter toolUsageMeter = mock(ToolUsageMeter.class);
-
-        when(toolUsageMeter.meter(generateImageToolCallback, "openai_image", "size")).thenReturn(meteredToolCallback);
-
-        assertThat(ImageGeneratorAgentToolContributorConfiguration.meter(generateImageToolCallback, toolUsageMeter))
-            .isSameAs(meteredToolCallback);
-    }
-
     @SuppressWarnings("unchecked")
     private AgentToolChatClientFactory newChatClientFactory(Resource promptResource) {
         return configuration.imageGeneratorSubAgentChatClientFactory(
@@ -93,12 +70,8 @@ class ImageGeneratorAgentToolContributorConfigurationTest {
 
     @SuppressWarnings("unchecked")
     private AgentToolDefinition newDefinition(AgentToolChatClientFactory chatClientFactory) {
-        ObjectProvider<AgentToolChatClientFactory> chatClientFactoryProvider = mock(ObjectProvider.class);
-
-        when(chatClientFactoryProvider.getIfAvailable()).thenReturn(chatClientFactory);
-
         List<AgentToolDefinition> definitions = configuration.imageGeneratorAgentToolContributor(
-            chatClientFactoryProvider, mock(ObjectProvider.class))
+            chatClientFactory, mock(ObjectProvider.class))
             .getAgentToolDefinitions();
 
         assertThat(definitions).hasSize(1);

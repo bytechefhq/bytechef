@@ -9,7 +9,9 @@ package com.bytechef.ee.automation.assetfile.tool.image;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -22,9 +24,11 @@ import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageMeter;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -52,6 +56,7 @@ class GenerateImageToolCallbackTest {
     private final AssetFileFacade assetFileFacade = mock(AssetFileFacade.class);
     private final ImageModel imageModel = mock(ImageModel.class);
     private final JsonMapper jsonMapper = new JsonMapper();
+    private final ToolUsageMeter toolUsageMeter = mock(ToolUsageMeter.class);
 
     @Test
     void testCallGeneratesTheImageAndSavesItAsAWorkspaceFile() {
@@ -105,15 +110,43 @@ class GenerateImageToolCallbackTest {
     }
 
     @Test
+    void testCallRecordsTheGeneratedImageWhenSavingItFails() {
+        ToolContext toolContext = toolContext();
+
+        when(imageModel.call(any(ImagePrompt.class))).thenReturn(imageResponse());
+        when(assetFileFacade.createBinaryFromAi(any(), eq(2), any(), any(), any()))
+            .thenThrow(new IllegalStateException("storage unavailable"));
+
+        assertThat(newCallback().call("{\"prompt\":\"a sunrise\",\"size\":\"1024x1792\"}", toolContext))
+            .contains("\"error\"");
+
+        verify(toolUsageMeter).record(eq(toolContext), eq("openai_image"), anyLong(), eq(Map.of("size", "1024x1792")));
+    }
+
+    @Test
+    void testCallSavesTheImageWhenRecordingItsUsageFails() {
+        when(imageModel.call(any(ImagePrompt.class))).thenReturn(imageResponse());
+        when(assetFileFacade.createBinaryFromAi(any(), eq(2), any(), any(), any()))
+            .thenReturn(assetFile());
+        doThrow(new IllegalStateException("recorder unavailable")).when(toolUsageMeter)
+            .record(any(), any(), anyLong(), any());
+
+        JsonNode node = jsonMapper.readTree(newCallback().call("{\"prompt\":\"a sunrise\"}", toolContext()));
+
+        assertThat(node.get("fileId")
+            .asString()).isEqualTo("11");
+    }
+
+    @Test
     void testCallReturnsErrorWithoutAnApiKey() {
         GenerateImageToolCallback callback = GenerateImageToolCallback.of(
-            new ApplicationProperties(), assetFileFacade, artifactRecorder);
+            new ApplicationProperties(), assetFileFacade, artifactRecorder, toolUsageMeter);
 
         assertThat(callback.call("{\"prompt\":\"a sunrise\"}", toolContext()))
             .contains("OpenAI API key not configured");
         assertThat(callback.getImageModelName()).isEqualTo("dall-e-3");
 
-        verifyNoInteractions(assetFileFacade);
+        verifyNoInteractions(assetFileFacade, toolUsageMeter);
     }
 
     @Test
@@ -127,7 +160,7 @@ class GenerateImageToolCallbackTest {
     void testCallReturnsErrorWhenPromptIsBlank() {
         assertThat(newCallback().call("{\"prompt\":\" \"}", toolContext())).contains("prompt is required");
 
-        verifyNoInteractions(imageModel);
+        verifyNoInteractions(imageModel, toolUsageMeter);
     }
 
     @Test
@@ -149,7 +182,8 @@ class GenerateImageToolCallbackTest {
     }
 
     private GenerateImageToolCallback newCallback() {
-        return new GenerateImageToolCallback(imageModel, "dall-e-3", assetFileFacade, artifactRecorder);
+        return new GenerateImageToolCallback(
+            imageModel, "dall-e-3", assetFileFacade, artifactRecorder, toolUsageMeter);
     }
 
     private static AssetFile assetFile() {

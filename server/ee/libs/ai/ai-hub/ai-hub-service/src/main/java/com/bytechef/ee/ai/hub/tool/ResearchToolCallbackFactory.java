@@ -9,7 +9,7 @@ package com.bytechef.ee.ai.hub.tool;
 
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
-import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
+import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageMeter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;

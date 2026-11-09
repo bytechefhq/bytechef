@@ -62,9 +62,9 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.tool.AiHubToolUsageMeter;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
-import com.bytechef.ee.ai.hub.usage.AiHubToolUsageMeter;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubChatArtifactGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubChatGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalGraphQlController;
@@ -326,7 +326,6 @@ public class AiHubConfigurationContextIntTest {
                 AgentToolCatalogConfiguration.class, DataAnalystAgentToolContributorConfiguration.class,
                 ImageGeneratorAgentToolContributorConfiguration.class,
                 SlideBuilderAgentToolContributorConfiguration.class)
-            .withBean(AiHubToolUsageMeter.class)
             .withBean(AssetFileFacade.class, () -> mock(AssetFileFacade.class))
             .withBean(ApplicationProperties.class)
             .withBean(
@@ -404,6 +403,7 @@ public class AiHubConfigurationContextIntTest {
                 AiHubChatGraphQlController.class, AiHubChatArtifactGraphQlController.class,
                 AiHubToolApprovalGraphQlController.class, AiHubToolApprovalRuleGraphQlController.class,
                 ResearchConfiguration.class, WebhookResumeRegistry.class, WorkflowChatGuard.class)
+            .withBean(AiHubToolUsageMeter.class)
             .withBean(ChatModel.class, () -> aiHubAgentFixtures.chatModel)
             .withBean(ReadProjectTools.class, () -> aiHubAgentFixtures.readProjectTools)
             .withBean(ReadProjectWorkflowTools.class, () -> aiHubAgentFixtures.readProjectWorkflowTools)

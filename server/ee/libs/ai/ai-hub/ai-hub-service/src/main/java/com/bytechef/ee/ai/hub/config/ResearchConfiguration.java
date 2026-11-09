@@ -10,7 +10,7 @@ package com.bytechef.ee.ai.hub.config;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ee.ai.hub.tool.ResearchToolCallbackFactory;
-import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
+import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageMeter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -34,12 +34,12 @@ public class ResearchConfiguration {
     @Bean
     ResearchToolCallbackFactory researchToolCallbackFactory(
         ChatModel chatModel, ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider,
-        ObjectProvider<ToolUsageMeter> toolUsageMeterProvider,
+        ToolUsageMeter toolUsageMeter,
         @Value("classpath:prompt_research.txt") Resource promptResource) {
 
         return new ResearchToolCallbackFactory(
             researchChatClientFactory(chatModel, readPrompt(promptResource)),
-            chatModelResolverProvider.getIfAvailable(), toolUsageMeterProvider.getIfAvailable());
+            chatModelResolverProvider.getIfAvailable(), toolUsageMeter);
     }
 
     static AgentToolChatClientFactory researchChatClientFactory(ChatModel chatModel, String systemPrompt) {

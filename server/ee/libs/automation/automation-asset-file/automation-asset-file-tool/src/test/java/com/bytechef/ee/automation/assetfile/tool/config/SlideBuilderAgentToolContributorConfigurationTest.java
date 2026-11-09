@@ -18,7 +18,7 @@ import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.ee.automation.assetfile.tool.AssetFileSubAgentType;
-import com.bytechef.ee.platform.ai.tool.usage.ToolUsageMeter;
+import com.bytechef.ee.platform.ai.tool.usage.service.ToolUsageMeter;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -93,12 +93,8 @@ class SlideBuilderAgentToolContributorConfigurationTest {
 
     @SuppressWarnings("unchecked")
     private AgentToolDefinition newDefinition(AgentToolChatClientFactory chatClientFactory) {
-        ObjectProvider<AgentToolChatClientFactory> chatClientFactoryProvider = mock(ObjectProvider.class);
-
-        when(chatClientFactoryProvider.getIfAvailable()).thenReturn(chatClientFactory);
-
         List<AgentToolDefinition> definitions = configuration.slideBuilderAgentToolContributor(
-            chatClientFactoryProvider, mock(ObjectProvider.class))
+            chatClientFactory, mock(ObjectProvider.class))
             .getAgentToolDefinitions();
 
         assertThat(definitions).hasSize(1);
