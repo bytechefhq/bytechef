@@ -79,6 +79,9 @@ class AuditDataContractTest {
     private static final String RESULT_VARIABLE = "result";
     private static final List<String> READ_METHOD_PREFIXES = List.of(
         "count", "exists", "fetch", "find", "get", "has", "is", "list", "load", "read", "search");
+    private static final String CHAT_ARTIFACT = "chat artifact references are chat content and are not recorded";
+    private static final String CHAT_METADATA = "chat title, pin and archive changes are not recorded";
+    private static final String CHAT_TURN = "chat messages, turns and runs are not recorded";
     private static final String CHUNK_DATA = "knowledge base chunks are document data and are not recorded";
     private static final String DEFINITION_EDIT = "workflow definition edit";
     private static final String DELEGATES = "delegates to an audited method";
@@ -100,6 +103,16 @@ class AuditDataContractTest {
         Map.entry("A2aServerFacadeImpl.updateA2aServerTags", TAGS),
         Map.entry("A2aServerPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("A2aServerPromotionContributor.promote", RECORDED_BY_CALLER),
+        Map.entry("AiHubChatArtifactFacadeImpl.deleteReferencedArtifact", CHAT_ARTIFACT),
+        Map.entry("AiHubChatArtifactFacadeImpl.recordReferencedArtifact", CHAT_ARTIFACT),
+        Map.entry("AiHubChatFacadeImpl.attachTurn", CHAT_TURN),
+        Map.entry("AiHubChatFacadeImpl.cancelRun", CHAT_TURN),
+        Map.entry("AiHubChatFacadeImpl.createChat", DELEGATES),
+        Map.entry("AiHubChatFacadeImpl.deleteChat", DELEGATES),
+        Map.entry("AiHubChatFacadeImpl.generateChatTitle", CHAT_METADATA),
+        Map.entry("AiHubChatFacadeImpl.startTurn", CHAT_TURN),
+        Map.entry("AiHubChatFacadeImpl.truncateChatMessages", CHAT_TURN),
+        Map.entry("AiHubChatFacadeImpl.updateChat", CHAT_METADATA),
         Map.entry("ApiCollectionPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ApiCollectionPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("AutomationConfigurationPromotionContributor.preview", PROMOTION_PREVIEW),
