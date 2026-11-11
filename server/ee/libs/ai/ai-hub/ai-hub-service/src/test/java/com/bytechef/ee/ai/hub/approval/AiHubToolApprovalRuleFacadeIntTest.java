@@ -16,6 +16,7 @@ import com.bytechef.ee.ai.hub.approval.repository.AiHubToolApprovalRuleRepositor
 import com.bytechef.ee.ai.hub.audit.AiHubAuditEvents;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.config.AiHubAuditIntTestConfiguration;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
@@ -157,11 +158,12 @@ public class AiHubToolApprovalRuleFacadeIntTest {
 
         @Bean
         AiHubToolApprovalRuleFacade aiHubToolApprovalRuleFacade(
-            AiHubPinnedToolCallbacks pinnedToolCallbacks, AiHubToolApprovalRuleService ruleService,
+            AiHubPinnedToolCallbacks pinnedToolCallbacks,
+            ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider, AiHubToolApprovalRuleService ruleService,
             WorkspaceAccessChecker workspaceAccessChecker, AiHubToolApprovalRuleRepository ruleRepository) {
 
             return new AiHubToolApprovalRuleFacadeImpl(
-                pinnedToolCallbacks, ruleService, workspaceAccessChecker,
+                pinnedToolCallbacks, globalToolCatalogProvider, ruleService, workspaceAccessChecker,
                 new AiHubToolApprovalPolicyImpl(emptyAgentToolCallbackContributorProvider(), ruleRepository));
         }
 
