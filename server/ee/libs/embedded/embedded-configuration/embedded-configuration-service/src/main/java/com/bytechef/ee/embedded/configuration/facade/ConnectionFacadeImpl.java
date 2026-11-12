@@ -82,6 +82,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectWorkflowService projectWorkflowService;
     private final TagService tagService;
+    private final TriggerSubscriptionManager triggerSubscriptionManager;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
 
@@ -96,7 +97,8 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
         IntegrationService integrationService, IntegrationWorkflowService integrationWorkflowService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
-        ProjectWorkflowService projectWorkflowService, TagService tagService, WorkflowService workflowService,
+        ProjectWorkflowService projectWorkflowService, TagService tagService,
+        TriggerSubscriptionManager triggerSubscriptionManager, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         this.connectedUserConnectionMembership = connectedUserConnectionMembership;
@@ -112,6 +114,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectWorkflowService = projectWorkflowService;
         this.tagService = tagService;
+        this.triggerSubscriptionManager = triggerSubscriptionManager;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
     }
@@ -141,6 +144,10 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     })
     public void deleteConnection(long id) {
         requireAdminConnection(id);
+
+        connectionFacade.checkDeletable(id);
+
+        triggerSubscriptionManager.deleteByConnectionId(id);
 
         connectedUserConnectionService.deleteByConnectionId(id);
 
