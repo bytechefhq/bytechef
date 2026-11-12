@@ -15,11 +15,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
+import com.bytechef.ee.embedded.configuration.domain.TriggerSubscription;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
+import com.bytechef.ee.embedded.configuration.service.TriggerSubscriptionService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.service.ConnectionService;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -41,10 +44,11 @@ class IntegrationInstanceConnectionCleanupTest {
     private final IntegrationInstanceService integrationInstanceService = mock(IntegrationInstanceService.class);
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService =
         mock(ProjectDeploymentWorkflowService.class);
+    private final TriggerSubscriptionService triggerSubscriptionService = mock(TriggerSubscriptionService.class);
     private final IntegrationInstanceConnectionCleanup integrationInstanceConnectionCleanup =
         new IntegrationInstanceConnectionCleanup(
             connectedUserConnectionService, connectionFacade, connectionService, integrationInstanceService,
-            projectDeploymentWorkflowService);
+            projectDeploymentWorkflowService, triggerSubscriptionService);
 
     @Test
     void testDeleteOrKeepForConnectedUserSkipsAConnectionThatNoLongerExists() {
@@ -78,6 +82,18 @@ class IntegrationInstanceConnectionCleanupTest {
 
         verify(connectedUserConnectionService).create(CONNECTED_USER_ID, CONNECTION_ID);
         verify(connectionService, never()).delete(anyLong());
+    }
+
+    @Test
+    void testDeleteOrKeepForConnectedUserKeepsAConnectionATriggerSubscriptionUses() {
+        when(connectionService.fetchConnection(CONNECTION_ID)).thenReturn(Optional.of(new Connection()));
+        when(triggerSubscriptionService.getConnectionTriggerSubscriptions(CONNECTION_ID))
+            .thenReturn(List.of(new TriggerSubscription()));
+
+        integrationInstanceConnectionCleanup.deleteOrKeepForConnectedUser(CONNECTED_USER_ID, CONNECTION_ID);
+
+        verify(connectionService, never()).delete(anyLong());
+        verify(connectedUserConnectionService).create(CONNECTED_USER_ID, CONNECTION_ID);
     }
 
     @Test
