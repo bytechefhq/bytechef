@@ -73,11 +73,11 @@ async function expectOfferedEnvironments(page: Page, offered: string[], notOffer
         .click();
 
     for (const environmentLabel of offered) {
-        await expect(page.getByRole('menuitemradio').filter({hasText: environmentLabel})).toBeVisible();
+        await expect(page.getByRole('menuitemradio', {name: new RegExp(`^${environmentLabel}`)})).toBeVisible();
     }
 
     for (const environmentLabel of notOffered) {
-        await expect(page.getByRole('menuitemradio').filter({hasText: environmentLabel})).toHaveCount(0);
+        await expect(page.getByRole('menuitemradio', {name: new RegExp(`^${environmentLabel}`)})).toHaveCount(0);
     }
 }
 
@@ -144,7 +144,7 @@ test.describe('Embedded per-environment roles', () => {
             });
 
             await test.step('Production configurations can be created', async () => {
-                await expect(page.getByRole('button', {name: 'New Instance Configuration'})).toBeVisible();
+                await expect(page.getByRole('button', {exact: true, name: 'New Configuration'})).toBeVisible();
             });
 
             await test.step('Production connections can be created', async () => {
@@ -246,23 +246,23 @@ test.describe('Embedded per-environment roles', () => {
 
                     await openListPage(
                         page,
-                        '/embedded/configurations',
+                        `/embedded/integrations?integrationId=${embeddedData.integrationId}&tab=configurations`,
                         environmentNames.DEVELOPMENT.configurationName
                     );
 
-                    await expect(page.getByRole('button', {name: 'New Instance Configuration'})).toHaveCount(0);
+                    await expect(page.getByRole('button', {exact: true, name: 'Create Configuration'})).toHaveCount(0);
                 });
 
                 await test.step('Production offers the create controls', async () => {
                     await expectOfferedEnvironments(page, ['DEVELOPMENT', 'STAGING', 'PRODUCTION'], []);
 
-                    await page.getByRole('menuitemradio').filter({hasText: 'PRODUCTION'}).click();
+                    await page.getByRole('menuitemradio', {name: /^PRODUCTION/}).click();
 
-                    await expect(page.getByText(environmentNames.PRODUCTION.configurationName).first()).toBeVisible({
-                        timeout: 30_000,
-                    });
+                    await expectSelectedEnvironmentId(page, ENVIRONMENT_IDS.PRODUCTION);
 
-                    await expect(page.getByRole('button', {name: 'New Instance Configuration'})).toBeVisible();
+                    await openListPage(page, '/embedded/configurations', environmentNames.PRODUCTION.configurationName);
+
+                    await expect(page.getByRole('button', {exact: true, name: 'New Configuration'})).toBeVisible();
 
                     await navigateInApp(page, '/embedded/connections', environmentNames.PRODUCTION.connectionName);
 
