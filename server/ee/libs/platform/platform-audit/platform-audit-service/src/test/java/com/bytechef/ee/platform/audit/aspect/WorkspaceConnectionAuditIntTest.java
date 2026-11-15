@@ -157,6 +157,7 @@ class WorkspaceConnectionAuditIntTest {
     void testUpdateConnectionCredentialsRecordsTheConnectionWithoutTheCredentials() {
         authenticate(AuthorityConstants.ADMIN);
 
+        when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_EDIT")).thenReturn(true);
         when(permissionService.isTenantAdmin()).thenReturn(true);
 
         workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of("token", "secret-token"), 0);
