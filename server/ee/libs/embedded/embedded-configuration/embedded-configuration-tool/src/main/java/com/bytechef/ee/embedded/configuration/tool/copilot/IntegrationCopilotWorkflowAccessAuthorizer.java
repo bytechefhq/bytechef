@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.embedded.configuration.copilot;
+package com.bytechef.ee.embedded.configuration.tool.copilot;
 
 import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
 import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
