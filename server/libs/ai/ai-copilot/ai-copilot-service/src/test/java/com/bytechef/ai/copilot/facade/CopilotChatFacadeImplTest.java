@@ -1,11 +1,20 @@
 /*
  * Copyright 2025 ByteChef
  *
- * Licensed under the ByteChef Enterprise license (the "Enterprise License");
- * you may not use this file except in compliance with the Enterprise License.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
 
-package com.bytechef.ee.ai.copilot.web.rest.facade;
+package com.bytechef.ai.copilot.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -21,7 +30,11 @@ import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.agui.server.spring.AgUiService;
+import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
+import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
+import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer.WorkflowAccessScope;
+import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -29,6 +42,7 @@ import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,8 +55,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
- * @version ee
- *
  * @author Ivica Cardic
  */
 class CopilotChatFacadeImplTest {
@@ -51,7 +63,7 @@ class CopilotChatFacadeImplTest {
     private final PermissionService permissionService = mock(PermissionService.class);
     private final ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
 
-    private final CopilotChatFacadeImpl facade = new CopilotChatFacadeImpl(
+    private final CopilotChatFacadeImpl facade = newFacade(
         agUiService, List.of(localAgent("converter_build"), localAgent("workflow_editor_ask")),
         Optional.of(permissionService), Optional.of(projectWorkflowService), Optional.empty());
 
@@ -112,7 +124,7 @@ class CopilotChatFacadeImplTest {
 
     @Test
     void testChatFailsClosedWhenAuthorizationServicesAbsent() {
-        CopilotChatFacadeImpl facadeWithoutServices = new CopilotChatFacadeImpl(
+        CopilotChatFacadeImpl facadeWithoutServices = newFacade(
             agUiService, List.of(), Optional.empty(), Optional.empty(), Optional.empty());
 
         AgUiParameters parameters = parameters(Map.<String, Object>of("workflowId", "wf1", "mode", "ASK"));
@@ -290,7 +302,7 @@ class CopilotChatFacadeImplTest {
         when(user.getId()).thenReturn(7L);
         when(userService.fetchUserByLogin("someone@localhost.com")).thenReturn(Optional.of(user));
 
-        CopilotChatFacadeImpl facade = new CopilotChatFacadeImpl(
+        CopilotChatFacadeImpl facade = newFacade(
             agUiService, List.of(agent), Optional.empty(), Optional.empty(), Optional.of(userService));
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
@@ -328,7 +340,7 @@ class CopilotChatFacadeImplTest {
     @Test
     void testChatBuildRequiresWorkspaceEditorRole() {
         LocalAgent agent = localAgent("data_table_build");
-        CopilotChatFacadeImpl facade = new CopilotChatFacadeImpl(
+        CopilotChatFacadeImpl facade = newFacade(
             agUiService, List.of(agent), Optional.of(permissionService), Optional.of(projectWorkflowService),
             Optional.empty());
 
@@ -348,7 +360,7 @@ class CopilotChatFacadeImplTest {
     @Test
     void testChatAllowedWhenUserIsWorkspaceMember() {
         LocalAgent agent = localAgent("data_table_ask");
-        CopilotChatFacadeImpl facade = new CopilotChatFacadeImpl(
+        CopilotChatFacadeImpl facade = newFacade(
             agUiService, List.of(agent), Optional.of(permissionService), Optional.of(projectWorkflowService),
             Optional.empty());
 
@@ -377,7 +389,7 @@ class CopilotChatFacadeImplTest {
 
     @Test
     void testChatWorkspaceCheckFailsClosedWhenAuthorizationServicesAbsent() {
-        CopilotChatFacadeImpl facadeWithoutServices = new CopilotChatFacadeImpl(
+        CopilotChatFacadeImpl facadeWithoutServices = newFacade(
             agUiService, List.of(), Optional.empty(), Optional.empty(), Optional.empty());
 
         AgUiParameters parameters = parameters(
@@ -431,7 +443,7 @@ class CopilotChatFacadeImplTest {
 
     @Test
     void testChatRejectsUnregisteredAgentWithClientError() {
-        CopilotChatFacadeImpl facadeWithoutAgents = new CopilotChatFacadeImpl(
+        CopilotChatFacadeImpl facadeWithoutAgents = newFacade(
             agUiService, List.of(), Optional.empty(), Optional.empty(), Optional.empty());
 
         assertThatThrownBy(() -> facadeWithoutAgents.chat("workflow_editor", agUiParameters("ASK")))
@@ -454,8 +466,65 @@ class CopilotChatFacadeImplTest {
     }
 
     private CopilotChatFacadeImpl facadeWith(LocalAgent localAgent) {
+        return newFacade(agUiService, List.of(localAgent), Optional.empty(), Optional.empty(), Optional.empty());
+    }
+
+    private static CopilotChatFacadeImpl newFacade(
+        AgUiService agUiService, List<LocalAgent> localAgents, Optional<PermissionService> permissionService,
+        Optional<ProjectWorkflowService> projectWorkflowService, Optional<UserService> userService) {
+
+        List<CopilotWorkflowAccessAuthorizer> workflowAccessAuthorizers = new ArrayList<>();
+
+        if (permissionService.isPresent() && projectWorkflowService.isPresent()) {
+            workflowAccessAuthorizers.add(
+                projectWorkflowAccessAuthorizer(permissionService.get(), projectWorkflowService.get()));
+        }
+
+        Optional<WorkspaceAccessChecker> workspaceAccessChecker = permissionService.map(
+            CopilotChatFacadeImplTest::workspaceAccessChecker);
+
         return new CopilotChatFacadeImpl(
-            agUiService, List.of(localAgent), Optional.empty(), Optional.empty(), Optional.empty());
+            agUiService, localAgents, workspaceAccessChecker, userService, workflowAccessAuthorizers);
+    }
+
+    private static CopilotWorkflowAccessAuthorizer projectWorkflowAccessAuthorizer(
+        PermissionService permissionService, ProjectWorkflowService projectWorkflowService) {
+
+        return new CopilotWorkflowAccessAuthorizer() {
+
+            @Override
+            public WorkflowOwner workflowOwner() {
+                return WorkflowOwner.DEFAULT;
+            }
+
+            @Override
+            public WorkflowAccessScope authorize(String workflowId, boolean build) {
+                ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
+
+                if (!permissionService.hasWorkspaceScopeForProject(
+                    projectWorkflow.getProjectId(), build ? "WORKFLOW_EDIT" : "WORKFLOW_VIEW")) {
+
+                    throw new AccessDeniedException("Access denied to workflow " + workflowId);
+                }
+
+                return WorkflowAccessScope.NONE;
+            }
+        };
+    }
+
+    private static WorkspaceAccessChecker workspaceAccessChecker(PermissionService permissionService) {
+        return new WorkspaceAccessChecker() {
+
+            @Override
+            public boolean hasWorkspaceRole(long workspaceId, String minimumRole) {
+                return permissionService.hasWorkspaceRole(workspaceId, minimumRole);
+            }
+
+            @Override
+            public boolean hasWorkspaceScope(long workspaceId, String scope) {
+                return permissionService.hasWorkspaceScope(workspaceId, scope);
+            }
+        };
     }
 
     private AgUiParameters parameters(Map<String, Object> stateMap) {
