@@ -28,52 +28,56 @@ import com.bytechef.ai.copilot.agent.McpServerSpringAIAgent;
 import com.bytechef.ai.copilot.agent.SkillsSpringAIAgent;
 import com.bytechef.ai.copilot.agent.WorkflowEditorSpringAIAgent;
 import com.bytechef.ai.copilot.tool.AskUserQuestionToolCallback;
-import com.bytechef.ai.copilot.tool.ConfigureMcpServerToolCallback;
-import com.bytechef.ai.copilot.tool.CopilotSource;
-import com.bytechef.ai.copilot.tool.CreateConnectionToolCallback;
-import com.bytechef.ai.copilot.tool.ListConnectionsForComponentToolCallback;
-import com.bytechef.ai.copilot.tool.LookupActionPropertyOptionsToolCallback;
-import com.bytechef.ai.copilot.tool.LookupComponentPropertyOptionsToolCallback;
-import com.bytechef.ai.copilot.tool.LookupTriggerPropertyOptionsToolCallback;
-import com.bytechef.ai.copilot.tool.PropertyOptionsResolver;
-import com.bytechef.ai.copilot.tool.RehydrateContextToolCallback;
-import com.bytechef.ai.copilot.tool.ScopedConnectionGuard;
-import com.bytechef.ai.copilot.tool.SecurityContextRehydrator;
-import com.bytechef.ai.copilot.tool.SelectConnectionToolCallback;
-import com.bytechef.ai.copilot.tool.SelectPropertyOptionToolCallback;
-import com.bytechef.ai.copilot.tool.SelectTriggerPropertyOptionToolCallback;
 import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
-import com.bytechef.ai.copilot.tool.WorkspaceCopilotConnectionLister;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.copilot.util.SourceRegistry;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.atlas.configuration.service.WorkflowService;
-import com.bytechef.automation.ai.tool.ClusterElementTools;
-import com.bytechef.automation.ai.tool.ProjectWorkflowTools;
-import com.bytechef.automation.ai.tool.ReadProjectTools;
-import com.bytechef.automation.ai.tool.ReadProjectWorkflowTools;
-import com.bytechef.automation.ai.tool.ReadSkillsTools;
-import com.bytechef.automation.ai.tool.ScriptTools;
-import com.bytechef.automation.ai.tool.SkillsTools;
-import com.bytechef.automation.ai.tool.WorkflowExecutionTools;
+import com.bytechef.automation.ai.mcp.tool.ConfigureMcpServerToolCallback;
+import com.bytechef.automation.ai.mcp.tool.McpServerCopilotSource;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.tool.AutomationConfigurationCopilotSource;
+import com.bytechef.automation.configuration.tool.ClusterElementTools;
+import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.ReadProjectTools;
+import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.ScriptTools;
+import com.bytechef.automation.connection.tool.WorkspaceAgentConnectionLister;
+import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
+import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
+import com.bytechef.platform.ai.skill.tool.SkillCopilotSource;
+import com.bytechef.platform.ai.skill.tool.SkillsTools;
 import com.bytechef.platform.ai.tool.BraveWebSearchTools;
-import com.bytechef.platform.ai.tool.ComponentTools;
 import com.bytechef.platform.ai.tool.FirecrawlTools;
-import com.bytechef.platform.ai.tool.TaskTools;
-import com.bytechef.platform.ai.tool.WorkflowInstructionTools;
-import com.bytechef.platform.ai.tool.WorkflowValidatorTools;
+import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
+import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
+import com.bytechef.platform.component.tool.ComponentTools;
+import com.bytechef.platform.component.tool.CreateConnectionToolCallback;
+import com.bytechef.platform.component.tool.ListConnectionsForComponentToolCallback;
+import com.bytechef.platform.component.tool.LookupActionPropertyOptionsToolCallback;
+import com.bytechef.platform.component.tool.LookupComponentPropertyOptionsToolCallback;
+import com.bytechef.platform.component.tool.LookupTriggerPropertyOptionsToolCallback;
+import com.bytechef.platform.component.tool.PlatformComponentCopilotSource;
+import com.bytechef.platform.component.tool.PropertyOptionsResolver;
+import com.bytechef.platform.component.tool.ScopedConnectionGuard;
+import com.bytechef.platform.component.tool.SelectConnectionToolCallback;
+import com.bytechef.platform.component.tool.SelectPropertyOptionToolCallback;
+import com.bytechef.platform.component.tool.SelectTriggerPropertyOptionToolCallback;
+import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
+import com.bytechef.platform.workflow.tool.PlatformWorkflowCopilotSource;
+import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
+import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.io.InputStream;
@@ -230,7 +234,7 @@ public class CopilotConfiguration {
         ComponentTools componentTools, Optional<FirecrawlTools> firecrawlTools,
         Optional<BraveWebSearchTools> braveWebSearchTools, SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
-        String name = CopilotSource.SCRIPT_CODE_EDITOR.name() + "_" + Mode.ASK.name();
+        String name = PlatformWorkflowCopilotSource.SCRIPT_CODE_EDITOR.name() + "_" + Mode.ASK.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(readProjectWorkflowTools, componentTools, workflowValidatorTools, workflowInstructionTools));
@@ -257,7 +261,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = CopilotSource.SCRIPT_CODE_EDITOR.name() + "_" + Mode.BUILD.name();
+        String name = PlatformWorkflowCopilotSource.SCRIPT_CODE_EDITOR.name() + "_" + Mode.BUILD.name();
 
         return CodeEditorSpringAIAgent.builder()
             .agentId(name.toLowerCase())
@@ -282,7 +286,7 @@ public class CopilotConfiguration {
         Optional<BraveWebSearchTools> braveWebSearchTools, SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
 
-        String name = CopilotSource.CLUSTER_ELEMENT.name() + "_" + Mode.ASK.name();
+        String name = PlatformComponentCopilotSource.CLUSTER_ELEMENT.name() + "_" + Mode.ASK.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -311,7 +315,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = CopilotSource.CLUSTER_ELEMENT.name() + "_" + Mode.BUILD.name();
+        String name = PlatformComponentCopilotSource.CLUSTER_ELEMENT.name() + "_" + Mode.BUILD.name();
 
         return ClusterElementSpringAIAgent.builder()
             .agentId(name.toLowerCase())
@@ -361,7 +365,7 @@ public class CopilotConfiguration {
     private List<ToolCallback> interactivePickerToolCallbacks() {
         List<AgentConnectionLister> connectionListers = new ArrayList<>();
 
-        connectionListers.add(new WorkspaceCopilotConnectionLister(workspaceConnectionFacade, propertyOptionsResolver));
+        connectionListers.add(new WorkspaceAgentConnectionLister(workspaceConnectionFacade, propertyOptionsResolver));
 
         AgentConnectionLister embeddedConnectionLister = connectionListerProvider.getIfAvailable();
 
@@ -401,7 +405,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = CopilotSource.WORKFLOW_EDITOR.name() + "_" + Mode.ASK.name();
+        String name = AutomationConfigurationCopilotSource.WORKFLOW_EDITOR.name() + "_" + Mode.ASK.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -438,7 +442,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = CopilotSource.WORKFLOW_EDITOR.name() + "_" + Mode.BUILD.name();
+        String name = AutomationConfigurationCopilotSource.WORKFLOW_EDITOR.name() + "_" + Mode.BUILD.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -469,7 +473,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = CopilotSource.CONVERTER.name() + "_" + Mode.BUILD.name();
+        String name = AutomationConfigurationCopilotSource.CONVERTER.name() + "_" + Mode.BUILD.name();
 
         return ConverterSpringAIAgent.builder()
             .agentId(name.toLowerCase())
@@ -496,7 +500,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = CopilotSource.SKILLS.name() + "_" + Mode.ASK.name();
+        String name = SkillCopilotSource.SKILLS.name() + "_" + Mode.ASK.name();
 
         List<Object> tools = new ArrayList<>(
             List.of(
@@ -525,7 +529,7 @@ public class CopilotConfiguration {
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        String name = CopilotSource.SKILLS.name() + "_" + Mode.BUILD.name();
+        String name = SkillCopilotSource.SKILLS.name() + "_" + Mode.BUILD.name();
 
         return SkillsSpringAIAgent.builder()
             .agentId(name.toLowerCase())
@@ -553,7 +557,7 @@ public class CopilotConfiguration {
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider)
         throws AGUIException {
 
-        String name = CopilotSource.MCP_SERVER.name() + "_" + Mode.BUILD.name();
+        String name = McpServerCopilotSource.MCP_SERVER.name() + "_" + Mode.BUILD.name();
 
         AgentToolChatClientFactory mcpServerChatClientFactory =
             candidateChatModel -> mcpServerBuildSubAgentChatClientFactoryProvider.getObject()

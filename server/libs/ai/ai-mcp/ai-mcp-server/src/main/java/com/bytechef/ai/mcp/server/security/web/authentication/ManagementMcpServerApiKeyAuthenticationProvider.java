@@ -16,8 +16,7 @@
 
 package com.bytechef.ai.mcp.server.security.web.authentication;
 
-import com.bytechef.automation.configuration.service.PermissionService;
-import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
+import com.bytechef.ai.mcp.server.spi.McpApiKeyWorkspaceResolver;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
@@ -51,20 +50,18 @@ public class ManagementMcpServerApiKeyAuthenticationProvider implements Authenti
 
     private final ApiKeyService apiKeyService;
     private final McpApiKeyEntityRepository mcpApiKeyEntityRepository;
-    private final PermissionService permissionService;
+    private final McpApiKeyWorkspaceResolver mcpApiKeyWorkspaceResolver;
     private final PropertyService propertyService;
-    private final WorkspaceApiKeyService workspaceApiKeyService;
 
     @SuppressFBWarnings("EI")
     public ManagementMcpServerApiKeyAuthenticationProvider(
-        ApiKeyService apiKeyService, AuthorityService authorityService, PermissionService permissionService,
-        PropertyService propertyService, UserService userService, WorkspaceApiKeyService workspaceApiKeyService) {
+        ApiKeyService apiKeyService, AuthorityService authorityService, PropertyService propertyService,
+        UserService userService, McpApiKeyWorkspaceResolver mcpApiKeyWorkspaceResolver) {
 
         this.apiKeyService = apiKeyService;
         this.mcpApiKeyEntityRepository = new McpApiKeyEntityRepository(apiKeyService, authorityService, userService);
-        this.permissionService = permissionService;
+        this.mcpApiKeyWorkspaceResolver = mcpApiKeyWorkspaceResolver;
         this.propertyService = propertyService;
-        this.workspaceApiKeyService = workspaceApiKeyService;
     }
 
     @Override
@@ -127,7 +124,7 @@ public class ManagementMcpServerApiKeyAuthenticationProvider implements Authenti
     }
 
     private McpApiKeyEntity bindWorkspace(McpApiKeyEntity mcpApiKeyEntity) {
-        Optional<Long> workspaceIdOptional = workspaceApiKeyService.fetchApiKeyWorkspaceId(
+        Optional<Long> workspaceIdOptional = mcpApiKeyWorkspaceResolver.fetchApiKeyWorkspaceId(
             mcpApiKeyEntity.getApiKeyId());
 
         if (workspaceIdOptional.isEmpty()) {
@@ -144,7 +141,7 @@ public class ManagementMcpServerApiKeyAuthenticationProvider implements Authenti
             workspaceMcpApiKeyEntity, workspaceMcpApiKeyEntity.getAuthorities());
 
         boolean workspaceMember = SecurityUtils.runAs(
-            apiKeyAuthentication, () -> permissionService.getMyWorkspaceRole(workspaceId) != null);
+            apiKeyAuthentication, () -> mcpApiKeyWorkspaceResolver.isCurrentUserWorkspaceMember(workspaceId));
 
         if (!workspaceMember) {
             log.debug(

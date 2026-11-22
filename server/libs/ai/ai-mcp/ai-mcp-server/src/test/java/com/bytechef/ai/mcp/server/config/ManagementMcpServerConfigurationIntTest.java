@@ -21,13 +21,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
-import com.bytechef.automation.ai.tool.ClusterElementTools;
-import com.bytechef.automation.ai.tool.ProjectTools;
-import com.bytechef.automation.ai.tool.ProjectWorkflowTools;
-import com.bytechef.automation.ai.tool.ScriptTools;
-import com.bytechef.platform.ai.tool.ComponentTools;
-import com.bytechef.platform.ai.tool.TaskDispatcherTools;
-import com.bytechef.platform.ai.tool.TaskTools;
+import com.bytechef.automation.configuration.tool.ClusterElementTools;
+import com.bytechef.automation.configuration.tool.ProjectTools;
+import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.ScriptTools;
+import com.bytechef.automation.configuration.tool.config.ProjectMcpContributorConfiguration;
+import com.bytechef.platform.component.tool.ComponentTools;
+import com.bytechef.platform.component.tool.TaskTools;
+import com.bytechef.platform.workflow.tool.TaskDispatcherTools;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import java.util.Arrays;
 import java.util.List;
@@ -50,7 +51,10 @@ class ManagementMcpServerConfigurationIntTest {
         "createProjectWorkflow", "deleteWorkflow", "updateWorkflow", "saveWorkflowTestConnection",
         "updateScriptComponentCode", "updateWorkflowRootProperties", "updateClusterElementTask");
 
-    private final ApplicationContextRunner applicationContextRunner = new ApplicationContextRunner()
+    private final ApplicationContextRunner noContributorApplicationContextRunner = new ApplicationContextRunner()
+        .withUserConfiguration(ManagementMcpServerConfiguration.class);
+
+    private final ApplicationContextRunner applicationContextRunner = noContributorApplicationContextRunner
         .withBean(ComponentTools.class, () -> mock(ComponentTools.class))
         .withBean(ProjectTools.class, () -> mock(ProjectTools.class))
         .withBean(ProjectWorkflowTools.class, () -> mock(ProjectWorkflowTools.class))
@@ -58,7 +62,7 @@ class ManagementMcpServerConfigurationIntTest {
         .withBean(TaskDispatcherTools.class, () -> mock(TaskDispatcherTools.class))
         .withBean(ScriptTools.class, () -> mock(ScriptTools.class))
         .withBean(ClusterElementTools.class, () -> mock(ClusterElementTools.class))
-        .withUserConfiguration(ManagementMcpServerConfiguration.class);
+        .withUserConfiguration(ProjectMcpContributorConfiguration.class);
 
     @Test
     void testToolCallbackProviderIsNotRegisteredAsBean() {
@@ -82,7 +86,7 @@ class ManagementMcpServerConfigurationIntTest {
     }
 
     @Test
-    void testIncludesContributedCallbacksAlongsideDirectTools() {
+    void testIncludesContributedCallbacksAlongsideProjectTools() {
         ToolCallback contributedToolCallback = mock(ToolCallback.class);
 
         when(contributedToolCallback.getToolDefinition()).thenReturn(
@@ -115,7 +119,7 @@ class ManagementMcpServerConfigurationIntTest {
 
     @Test
     void testWorksWithNoContributors() {
-        applicationContextRunner.run(context -> {
+        noContributorApplicationContextRunner.run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context).doesNotHaveBean(McpServerToolCallbackContributor.class);
 
