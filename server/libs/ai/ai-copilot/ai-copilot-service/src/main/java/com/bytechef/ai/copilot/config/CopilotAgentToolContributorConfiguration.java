@@ -27,10 +27,12 @@ import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
+import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import java.util.List;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
@@ -44,42 +46,72 @@ class CopilotAgentToolContributorConfiguration {
 
     @Bean
     AgentToolContributor copilotAgentToolContributor(
-        @Qualifier("workflowEditorBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> workflowEditorBuildFactoryProvider,
-        @Qualifier("converterBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> converterBuildFactoryProvider,
-        @Qualifier("clusterElementBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> clusterElementBuildFactoryProvider,
-        @Qualifier("codeEditorBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> codeEditorBuildFactoryProvider,
-        @Qualifier("skillsBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> skillsBuildFactoryProvider,
-        @Qualifier("workflowExecutionBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider,
+        @Qualifier("workflowEditorAskSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> workflowEditorAskFactoryProvider,
+        @Qualifier("workflowEditorBuildSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> workflowEditorBuildFactoryProvider,
+        @Qualifier("converterBuildSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> converterBuildFactoryProvider,
+        @Qualifier("clusterElementAskSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> clusterElementAskFactoryProvider,
+        @Qualifier("clusterElementBuildSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> clusterElementBuildFactoryProvider,
+        @Qualifier("codeEditorAskSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> codeEditorAskFactoryProvider,
+        @Qualifier("codeEditorBuildSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> codeEditorBuildFactoryProvider,
+        @Qualifier("skillsAskSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> skillsAskFactoryProvider,
+        @Qualifier("skillsBuildSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> skillsBuildFactoryProvider,
+        @Qualifier("workflowExecutionBuildSubAgentChatClientFactory") //
+        ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider,
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
 
         SubAgentChatModelResolver chatModelResolver = chatModelResolverProvider.getIfAvailable();
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
-                "buildWorkflow", CopilotAgentType.BUILD_WORKFLOW.key(), Set.of(AgentToolScope.PROJECT),
-                variant -> workflowEditorBuildFactoryProvider.getIfAvailable(),
+                "buildWorkflow", CopilotAgentType.BUILD_WORKFLOW,
+                Set.of(AgentToolScope.PROJECT),
+                variant -> factoryForVariant(
+                    variant, workflowEditorAskFactoryProvider, workflowEditorBuildFactoryProvider),
                 chatClientFactory -> new ProjectWorkflowAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "importWorkflow", CopilotAgentType.IMPORT_WORKFLOW.key(), Set.of(AgentToolScope.PROJECT),
-                variant -> converterBuildFactoryProvider.getIfAvailable(),
+                "importWorkflow", CopilotAgentType.IMPORT_WORKFLOW, Set.of(AgentToolScope.PROJECT),
+                variant -> variant == AgentToolVariant.BUILD
+                    ? converterBuildFactoryProvider.getIfAvailable() : null,
                 chatClientFactory -> new ConverterAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "configureClusterElement", CopilotAgentType.CONFIGURE_CLUSTER_ELEMENT.key(), Set.of(),
-                variant -> clusterElementBuildFactoryProvider.getIfAvailable(),
+                "configureClusterElement", CopilotAgentType.CONFIGURE_CLUSTER_ELEMENT, Set.of(),
+                variant -> factoryForVariant(
+                    variant, clusterElementAskFactoryProvider, clusterElementBuildFactoryProvider),
                 chatClientFactory -> new ClusterElementAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "writeScript", CopilotAgentType.WRITE_SCRIPT.key(), Set.of(),
-                variant -> codeEditorBuildFactoryProvider.getIfAvailable(),
+                "writeScript", CopilotAgentType.WRITE_SCRIPT, Set.of(),
+                variant -> factoryForVariant(variant, codeEditorAskFactoryProvider, codeEditorBuildFactoryProvider),
                 chatClientFactory -> new CodeEditorAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "authorSkill", CopilotAgentType.SKILLS.key(), Set.of(),
-                variant -> skillsBuildFactoryProvider.getIfAvailable(),
+                "authorSkill", CopilotAgentType.SKILLS, Set.of(),
+                variant -> factoryForVariant(variant, skillsAskFactoryProvider, skillsBuildFactoryProvider),
                 chatClientFactory -> new SkillsAgentToolCallback(chatClientFactory, chatModelResolver)),
             new SimpleAgentToolDefinition(
-                "debugWorkflowExecution", CopilotAgentType.DEBUG_WORKFLOW_EXECUTION.key(), Set.of(),
-                variant -> workflowExecutionBuildFactoryProvider.getIfAvailable(),
+                "debugWorkflowExecution", CopilotAgentType.DEBUG_WORKFLOW_EXECUTION, Set.of(),
+                variant -> variant == AgentToolVariant.BUILD
+                    ? workflowExecutionBuildFactoryProvider.getIfAvailable() : null,
                 chatClientFactory -> new WorkflowExecutionAgentToolCallback(chatClientFactory, chatModelResolver)));
 
         return () -> definitions;
+    }
+
+    @Nullable
+    private static AgentToolChatClientFactory factoryForVariant(
+        AgentToolVariant variant, ObjectProvider<AgentToolChatClientFactory> askProvider,
+        ObjectProvider<AgentToolChatClientFactory> buildProvider) {
+
+        return switch (variant) {
+            case ASK -> askProvider.getIfAvailable();
+            case BUILD -> buildProvider.getIfAvailable();
+        };
     }
 }

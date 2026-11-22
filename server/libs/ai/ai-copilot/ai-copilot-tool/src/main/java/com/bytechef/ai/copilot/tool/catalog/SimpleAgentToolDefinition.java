@@ -16,7 +16,8 @@
 
 package com.bytechef.ai.copilot.tool.catalog;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import com.bytechef.ai.agent.tool.AgentType;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -28,22 +29,21 @@ import org.springframework.ai.tool.ToolCallback;
 public final class SimpleAgentToolDefinition implements AgentToolDefinition {
 
     private final String name;
-    private final String agentTypeKey;
+    private final AgentType agentType;
     private final Set<AgentToolScope> panelScopes;
     private final Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction;
     private final Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory;
 
-    @SuppressFBWarnings("EI_EXPOSE_REP2")
     public SimpleAgentToolDefinition(
-        String name, String agentTypeKey, Set<AgentToolScope> panelScopes,
+        String name, AgentType agentType, Set<AgentToolScope> panelScopes,
         Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
         Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory) {
 
-        this.name = name;
-        this.agentTypeKey = agentTypeKey;
-        this.panelScopes = panelScopes;
-        this.chatClientFactoryFunction = chatClientFactoryFunction;
-        this.toolCallbackFactory = toolCallbackFactory;
+        this.name = Objects.requireNonNull(name, "name");
+        this.agentType = Objects.requireNonNull(agentType, "agentType");
+        this.panelScopes = Set.copyOf(Objects.requireNonNull(panelScopes, "panelScopes"));
+        this.chatClientFactoryFunction = Objects.requireNonNull(chatClientFactoryFunction, "chatClientFactoryFunction");
+        this.toolCallbackFactory = Objects.requireNonNull(toolCallbackFactory, "toolCallbackFactory");
     }
 
     @Override
@@ -52,12 +52,11 @@ public final class SimpleAgentToolDefinition implements AgentToolDefinition {
     }
 
     @Override
-    public String agentTypeKey() {
-        return agentTypeKey;
+    public AgentType agentType() {
+        return agentType;
     }
 
     @Override
-    @SuppressFBWarnings("EI_EXPOSE_REP")
     public Set<AgentToolScope> panelScopes() {
         return panelScopes;
     }

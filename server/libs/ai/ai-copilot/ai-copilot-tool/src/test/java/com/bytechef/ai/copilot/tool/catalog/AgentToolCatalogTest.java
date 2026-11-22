@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.agent.tool.AgentType;
+import com.bytechef.ai.copilot.tool.CopilotAgentType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
@@ -188,7 +190,7 @@ class AgentToolCatalogTest {
 
     private static FakeAgentToolDefinition projectScopedDefinition(ChatClient chatClient) {
         return new FakeAgentToolDefinition(
-            "buildWorkflow", "buildWorkflow", Set.of(AgentToolScope.PROJECT),
+            "buildWorkflow", CopilotAgentType.BUILD_WORKFLOW, Set.of(AgentToolScope.PROJECT),
             Map.of(
                 AgentToolVariant.ASK, (AgentToolChatClientFactory) chatModel -> chatClient,
                 AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient));
@@ -198,7 +200,7 @@ class AgentToolCatalogTest {
         ChatClient chatClient = mock(ChatClient.class);
 
         return new FakeAgentToolDefinition(
-            "mcp_agent", "mcp_agent", Set.of(),
+            "mcp_agent", CopilotAgentType.CONFIGURE_MCP_SERVER, Set.of(),
             Map.of(
                 AgentToolVariant.ASK, (AgentToolChatClientFactory) chatModel -> chatClient,
                 AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient));
@@ -208,7 +210,7 @@ class AgentToolCatalogTest {
         ChatClient chatClient = mock(ChatClient.class);
 
         return new FakeAgentToolDefinition(
-            "importWorkflow", "importWorkflow", Set.of(),
+            "importWorkflow", CopilotAgentType.IMPORT_WORKFLOW, Set.of(),
             Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient));
     }
 
@@ -244,7 +246,7 @@ class AgentToolCatalogTest {
     private static final class FakeAgentToolDefinition implements AgentToolDefinition {
 
         private final String name;
-        private final String agentTypeKey;
+        private final AgentType agentType;
         private final Set<AgentToolScope> panelScopes;
         private final Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant;
         private final ToolCallback toolCallback = mock(ToolCallback.class);
@@ -253,11 +255,11 @@ class AgentToolCatalogTest {
         private ChatClient capturedChatClient;
 
         private FakeAgentToolDefinition(
-            String name, String agentTypeKey, Set<AgentToolScope> panelScopes,
+            String name, AgentType agentType, Set<AgentToolScope> panelScopes,
             Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant) {
 
             this.name = name;
-            this.agentTypeKey = agentTypeKey;
+            this.agentType = agentType;
             this.panelScopes = panelScopes;
             this.chatClientFactoriesByVariant = chatClientFactoriesByVariant;
         }
@@ -268,8 +270,8 @@ class AgentToolCatalogTest {
         }
 
         @Override
-        public String agentTypeKey() {
-            return agentTypeKey;
+        public AgentType agentType() {
+            return agentType;
         }
 
         @Override
@@ -312,8 +314,8 @@ class AgentToolCatalogTest {
         }
 
         @Override
-        public String agentTypeKey() {
-            return name;
+        public AgentType agentType() {
+            return CopilotAgentType.BUILD_WORKFLOW;
         }
 
         @Override
