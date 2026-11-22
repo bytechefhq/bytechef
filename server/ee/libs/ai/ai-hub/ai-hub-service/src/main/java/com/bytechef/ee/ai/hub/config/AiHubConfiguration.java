@@ -104,6 +104,7 @@ public class AiHubConfiguration {
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         AiHubWorkspaceResources workspaceResources, AiHubChatService chatService,
         AiHubChatAccessPolicy chatAccessPolicy,
+        @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
         @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider) {
 
@@ -126,6 +127,7 @@ public class AiHubConfiguration {
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, AiHubChatService chatService,
         AiHubChatAccessPolicy chatAccessPolicy, AiHubChatArtifactRecorder aiHubChatArtifactRecorder,
         AiHubToolApprovalPolicy toolApprovalPolicy,
+        @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
         @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider) {
 
