@@ -17,8 +17,7 @@
 package com.bytechef.ai.mcp.server.security.web.configurer;
 
 import com.bytechef.ai.mcp.server.security.web.authentication.ManagementMcpServerApiKeyAuthenticationProvider;
-import com.bytechef.automation.configuration.service.PermissionService;
-import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
+import com.bytechef.ai.mcp.server.spi.McpApiKeyWorkspaceResolver;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.security.service.ApiKeyService;
@@ -39,15 +38,14 @@ public class ManagementMcpServerSecurityConfigurer extends McpApiKeyHttpConfigur
 
     public ManagementMcpServerSecurityConfigurer(
         ApiKeyService apiKeyService, AuthorityService authorityService, EnvironmentService environmentService,
-        PermissionService permissionService, PropertyService propertyService, UserService userService,
-        WorkspaceApiKeyService workspaceApiKeyService) {
+        PropertyService propertyService, UserService userService,
+        McpApiKeyWorkspaceResolver mcpApiKeyWorkspaceResolver) {
 
         super(
             PATH_PATTERN, MCP_SERVER_SECRET_PATTERN, TENANTLESS_PATH,
             new McpApiKeyAuthenticationConverter(environmentService, "/api/management/"),
             new ManagementMcpServerApiKeyAuthenticationProvider(
-                apiKeyService, authorityService, permissionService, propertyService, userService,
-                workspaceApiKeyService),
+                apiKeyService, authorityService, propertyService, userService, mcpApiKeyWorkspaceResolver),
             AUTHENTICATED_TYPES);
     }
 }

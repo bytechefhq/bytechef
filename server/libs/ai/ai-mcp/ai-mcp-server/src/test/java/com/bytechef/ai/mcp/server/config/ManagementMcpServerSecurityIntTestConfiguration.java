@@ -18,6 +18,7 @@ package com.bytechef.ai.mcp.server.config;
 
 import static org.mockito.Mockito.mock;
 
+import com.bytechef.ai.mcp.server.security.web.TestMcpApiKeyWorkspaceResolver;
 import com.bytechef.ai.mcp.server.security.web.configurer.ManagementMcpServerSecurityConfigurer;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
@@ -144,8 +145,8 @@ public class ManagementMcpServerSecurityIntTestConfiguration {
                 .permitAll())
             .with(
                 new ManagementMcpServerSecurityConfigurer(
-                    apiKeyService, authorityService, environmentService, permissionService,
-                    propertyService, userService, workspaceApiKeyService),
+                    apiKeyService, authorityService, environmentService, propertyService, userService,
+                    new TestMcpApiKeyWorkspaceResolver(permissionService, workspaceApiKeyService)),
                 Customizer.withDefaults())
             .build();
     }

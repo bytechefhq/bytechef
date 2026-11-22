@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
 
 import com.bytechef.ai.mcp.server.config.ManagementMcpServerSecurityIntTestConfiguration;
+import com.bytechef.ai.mcp.server.security.web.TestMcpApiKeyWorkspaceResolver;
 import com.bytechef.automation.ai.a2a.domain.A2aServer;
 import com.bytechef.automation.ai.a2a.server.security.web.configurer.AutomationA2AServerSecurityConfigurer;
 import com.bytechef.automation.ai.a2a.service.A2aServerService;
@@ -650,8 +651,8 @@ class ManagementMcpServerSecurityConfigurerIntTest {
                         .permitAll())
                     .with(
                         new ManagementMcpServerSecurityConfigurer(
-                            apiKeyService, authorityService, environmentService, permissionService,
-                            propertyService, userService, workspaceApiKeyService),
+                            apiKeyService, authorityService, environmentService, propertyService, userService,
+                            new TestMcpApiKeyWorkspaceResolver(permissionService, workspaceApiKeyService)),
                         Customizer.withDefaults())
                     .build();
             }
@@ -1000,8 +1001,8 @@ class ManagementMcpServerSecurityConfigurerIntTest {
                         Customizer.withDefaults())
                     .with(
                         new ManagementMcpServerSecurityConfigurer(
-                            apiKeyService, authorityService, environmentService, permissionService, propertyService,
-                            userService, workspaceApiKeyService),
+                            apiKeyService, authorityService, environmentService, propertyService, userService,
+                            new TestMcpApiKeyWorkspaceResolver(permissionService, workspaceApiKeyService)),
                         Customizer.withDefaults())
                     .build();
             }

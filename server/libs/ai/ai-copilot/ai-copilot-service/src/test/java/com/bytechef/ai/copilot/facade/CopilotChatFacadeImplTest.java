@@ -33,16 +33,14 @@ import com.agui.server.spring.AgUiService;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
-import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer.WorkflowAccessScope;
-import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.tool.security.ProjectCopilotWorkflowAccessAuthorizer;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -473,43 +471,14 @@ class CopilotChatFacadeImplTest {
         AgUiService agUiService, List<LocalAgent> localAgents, Optional<PermissionService> permissionService,
         Optional<ProjectWorkflowService> projectWorkflowService, Optional<UserService> userService) {
 
-        List<CopilotWorkflowAccessAuthorizer> workflowAccessAuthorizers = new ArrayList<>();
-
-        if (permissionService.isPresent() && projectWorkflowService.isPresent()) {
-            workflowAccessAuthorizers.add(
-                projectWorkflowAccessAuthorizer(permissionService.get(), projectWorkflowService.get()));
-        }
+        List<CopilotWorkflowAccessAuthorizer> workflowAccessAuthorizers = List.of(
+            new ProjectCopilotWorkflowAccessAuthorizer(permissionService, projectWorkflowService));
 
         Optional<WorkspaceAccessChecker> workspaceAccessChecker = permissionService.map(
             CopilotChatFacadeImplTest::workspaceAccessChecker);
 
         return new CopilotChatFacadeImpl(
             agUiService, localAgents, workspaceAccessChecker, userService, workflowAccessAuthorizers);
-    }
-
-    private static CopilotWorkflowAccessAuthorizer projectWorkflowAccessAuthorizer(
-        PermissionService permissionService, ProjectWorkflowService projectWorkflowService) {
-
-        return new CopilotWorkflowAccessAuthorizer() {
-
-            @Override
-            public WorkflowOwner workflowOwner() {
-                return WorkflowOwner.DEFAULT;
-            }
-
-            @Override
-            public WorkflowAccessScope authorize(String workflowId, boolean build) {
-                ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
-
-                if (!permissionService.hasWorkspaceScopeForProject(
-                    projectWorkflow.getProjectId(), build ? "WORKFLOW_EDIT" : "WORKFLOW_VIEW")) {
-
-                    throw new AccessDeniedException("Access denied to workflow " + workflowId);
-                }
-
-                return WorkflowAccessScope.NONE;
-            }
-        };
     }
 
     private static WorkspaceAccessChecker workspaceAccessChecker(PermissionService permissionService) {

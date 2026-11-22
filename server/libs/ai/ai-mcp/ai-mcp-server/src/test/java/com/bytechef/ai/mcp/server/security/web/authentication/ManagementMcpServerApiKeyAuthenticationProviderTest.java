@@ -24,6 +24,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.mcp.server.security.web.TestMcpApiKeyWorkspaceResolver;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -68,8 +69,8 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
 
     private final ManagementMcpServerApiKeyAuthenticationProvider managementMcpServerApiKeyAuthenticationProvider =
         new ManagementMcpServerApiKeyAuthenticationProvider(
-            apiKeyService, authorityService, permissionService, propertyService, userService,
-            workspaceApiKeyService);
+            apiKeyService, authorityService, propertyService, userService,
+            new TestMcpApiKeyWorkspaceResolver(permissionService, workspaceApiKeyService));
 
     @BeforeEach
     void beforeEach() {
