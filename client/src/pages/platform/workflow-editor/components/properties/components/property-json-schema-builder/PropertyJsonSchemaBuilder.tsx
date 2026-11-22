@@ -20,9 +20,12 @@ interface PropertyJsonSchemaBuilderProps {
     leadingIcon?: ReactNode;
     name: string;
     onChange?: (newSchema: SchemaRecordType) => void;
+    propertyPath?: string;
     required?: boolean;
     schema?: SchemaRecordType;
     title?: string;
+    workflowId?: string;
+    workflowNodeName?: string;
 }
 
 const PropertyJsonSchemaBuilder = forwardRef<HTMLButtonElement, PropertyJsonSchemaBuilderProps>(
@@ -37,9 +40,12 @@ const PropertyJsonSchemaBuilder = forwardRef<HTMLButtonElement, PropertyJsonSche
             leadingIcon,
             name,
             onChange,
+            propertyPath,
             required,
             schema,
             title,
+            workflowId,
+            workflowNodeName,
         },
         ref
     ) => {
@@ -116,8 +122,11 @@ const PropertyJsonSchemaBuilder = forwardRef<HTMLButtonElement, PropertyJsonSche
                     <PropertyJsonSchemaBuilderSheet
                         onChange={onChange}
                         onClose={() => setShowPropertyJsonSchemaBuilder(false)}
+                        propertyPath={propertyPath}
                         schema={schema}
                         title={title}
+                        workflowId={workflowId}
+                        workflowNodeName={workflowNodeName}
                     />
                 )}
             </>

@@ -1223,8 +1223,11 @@ const Property = ({
 
                                 handleJsonSchemaBuilderChange(value);
                             }}
+                            propertyPath={calculatedPath}
                             schema={parseJsonSchema(inputValue)}
                             title={label || name}
+                            workflowId={workflow.id}
+                            workflowNodeName={currentNode?.name}
                         />
                     )}
 
