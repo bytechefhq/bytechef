@@ -1,13 +1,18 @@
 import Button from '@/components/Button/Button';
 import {Popover, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
+import PropertyCopilotButton from '@/pages/platform/workflow-editor/components/properties/components/property-copilot/PropertyCopilotButton';
 import ExpressionHelpNote from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/ExpressionHelpNote';
 import PropertyMentionsInputEditor from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/PropertyMentionsInputEditor';
+import {buildPropertyMentionsContent} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/propertyMentionDom';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
+import {CLUSTER_ELEMENT_TYPE_TOOLS} from '@/shared/constants';
+import {PropertyCopilotMode} from '@/shared/middleware/graphql-types';
 import {
     ComponentDefinitionBasic,
     TaskDispatcherDefinitionBasic,
     Workflow,
 } from '@/shared/middleware/platform/configuration';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {DataPillType} from '@/shared/types';
 import {Editor} from '@tiptap/react';
 import {MaximizeIcon, SquareFunctionIcon, XIcon} from 'lucide-react';
@@ -42,7 +47,10 @@ interface OutsideInteractionEventI {
 const PROPERTY_OVERLAP_MARGIN = 6;
 
 const keepOpenForDataPillPanel = (event: OutsideInteractionEventI) => {
-    if (event.target instanceof Element && event.target.closest('[data-data-pill-panel]')) {
+    if (
+        event.target instanceof Element &&
+        event.target.closest('[data-data-pill-panel], [data-property-copilot-panel]')
+    ) {
         event.preventDefault();
     }
 };
@@ -71,10 +79,20 @@ const PropertyFormulaEditorPopover = ({
     const [open, setOpen] = useState(false);
 
     const anchorRef = useRef<HTMLDivElement>(null);
+    const copilotAnchorRef = useRef<HTMLDivElement>(null);
     const editorRef = useRef<Editor | null>(null);
     const focusedEditorRef = useRef<Editor | null>(null);
 
     const clearPillTarget = useWorkflowNodeDetailsPanelStore((state) => state.clearPillTarget);
+    const currentNode = useWorkflowNodeDetailsPanelStore((state) => state.currentNode);
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+
+    const showCopilotButton =
+        !!workflow.id &&
+        !!currentNode?.name &&
+        !!path &&
+        !toolProperty &&
+        currentNode.clusterElementType !== CLUSTER_ELEMENT_TYPE_TOOLS;
 
     const releasePillTarget = useCallback(() => {
         if (focusedEditorRef.current) {
@@ -89,6 +107,16 @@ const PropertyFormulaEditorPopover = ({
 
         onEditorFocus(editor);
     };
+
+    const handleCopilotApply = (value: string) => {
+        const rawValue = value.startsWith('=') ? value.substring(1) : value;
+
+        editorRef.current?.commands.setContent(buildPropertyMentionsContent(rawValue, controlType) ?? rawValue, {
+            parseOptions: {preserveWhitespace: 'full'},
+        });
+    };
+
+    const getCopilotHasValue = () => (editorRef.current?.state.doc.textContent.trim().length ?? 0) > 0;
 
     const handleEscapeKeyDown = (event: KeyboardEvent) => {
         if (editorRef.current?.storage.MentionStorage?.suggestionOpen) {
@@ -154,6 +182,21 @@ const PropertyFormulaEditorPopover = ({
 
                     <span className="flex-1">{title}</span>
 
+                    {showCopilotButton && (
+                        <PropertyCopilotButton
+                            anchorRef={copilotAnchorRef}
+                            dynamic
+                            environmentId={currentEnvironmentId}
+                            getHasValue={getCopilotHasValue}
+                            mode={PropertyCopilotMode.Formula}
+                            onApply={handleCopilotApply}
+                            propertyPath={path}
+                            propertyType={type}
+                            workflowId={workflow.id as string}
+                            workflowNodeName={currentNode.name}
+                        />
+                    )}
+
                     <PopoverClose asChild>
                         <Button
                             aria-label="Close formula editor"
@@ -165,7 +208,10 @@ const PropertyFormulaEditorPopover = ({
                     </PopoverClose>
                 </header>
 
-                <div className="property-mentions-editor property-mentions-editor--formula-mode h-60 overflow-auto rounded-md border border-violet-500 bg-surface-neutral-primary dark:border-violet-400 dark:bg-surface-neutral-secondary">
+                <div
+                    className="property-mentions-editor property-mentions-editor--formula-mode h-60 overflow-auto rounded-md border border-violet-500 bg-surface-neutral-primary dark:border-violet-400 dark:bg-surface-neutral-secondary"
+                    ref={copilotAnchorRef}
+                >
                     <PropertyMentionsInputEditor
                         autoFocus
                         cancelPendingSaveRef={cancelPendingSaveRef}
