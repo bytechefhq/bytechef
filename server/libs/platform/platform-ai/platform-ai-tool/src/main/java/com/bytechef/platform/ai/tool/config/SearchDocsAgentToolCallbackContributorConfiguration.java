@@ -37,6 +37,7 @@ public class SearchDocsAgentToolCallbackContributorConfiguration {
 
     @Bean
     public AgentToolCallbackContributor searchDocsAgentToolCallbackContributor(
+        @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
         @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider) {
 

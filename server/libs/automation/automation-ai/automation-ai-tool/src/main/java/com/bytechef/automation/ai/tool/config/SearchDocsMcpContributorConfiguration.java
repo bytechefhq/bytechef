@@ -38,6 +38,7 @@ public class SearchDocsMcpContributorConfiguration {
 
     @Bean
     McpServerToolCallbackContributor searchDocsMcpContributor(
+        @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
         @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider) {
 
