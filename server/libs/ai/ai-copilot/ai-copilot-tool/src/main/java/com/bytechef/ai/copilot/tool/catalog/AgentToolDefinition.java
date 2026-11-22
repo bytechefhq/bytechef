@@ -22,12 +22,12 @@ import org.springframework.ai.tool.ToolCallback;
 /**
  * @author Ivica Cardic
  */
-public interface IntelligentToolDefinition {
+public interface AgentToolDefinition {
 
     String name();
 
     @Nullable
-    IntelligentToolChatClientFactory chatClientFactory(IntelligentToolVariant variant);
+    AgentToolChatClientFactory chatClientFactory(AgentToolVariant variant);
 
-    ToolCallback create(IntelligentToolChatClientFactory chatClientFactory);
+    ToolCallback create(AgentToolChatClientFactory chatClientFactory);
 }

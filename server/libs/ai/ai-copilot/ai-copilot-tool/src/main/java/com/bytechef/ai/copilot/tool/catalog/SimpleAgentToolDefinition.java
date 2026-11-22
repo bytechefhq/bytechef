@@ -24,16 +24,16 @@ import org.springframework.ai.tool.ToolCallback;
 /**
  * @author Ivica Cardic
  */
-public final class SimpleIntelligentToolDefinition implements IntelligentToolDefinition {
+public final class SimpleAgentToolDefinition implements AgentToolDefinition {
 
     private final String name;
-    private final Function<IntelligentToolVariant, IntelligentToolChatClientFactory> chatClientFactoryFunction;
-    private final Function<IntelligentToolChatClientFactory, ToolCallback> toolCallbackFactory;
+    private final Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction;
+    private final Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public SimpleIntelligentToolDefinition(
-        String name, Function<IntelligentToolVariant, IntelligentToolChatClientFactory> chatClientFactoryFunction,
-        Function<IntelligentToolChatClientFactory, ToolCallback> toolCallbackFactory) {
+    public SimpleAgentToolDefinition(
+        String name, Function<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoryFunction,
+        Function<AgentToolChatClientFactory, ToolCallback> toolCallbackFactory) {
 
         this.name = name;
         this.chatClientFactoryFunction = chatClientFactoryFunction;
@@ -47,12 +47,12 @@ public final class SimpleIntelligentToolDefinition implements IntelligentToolDef
 
     @Override
     @Nullable
-    public IntelligentToolChatClientFactory chatClientFactory(IntelligentToolVariant variant) {
+    public AgentToolChatClientFactory chatClientFactory(AgentToolVariant variant) {
         return chatClientFactoryFunction.apply(variant);
     }
 
     @Override
-    public ToolCallback create(IntelligentToolChatClientFactory chatClientFactory) {
+    public ToolCallback create(AgentToolChatClientFactory chatClientFactory) {
         return toolCallbackFactory.apply(chatClientFactory);
     }
 }

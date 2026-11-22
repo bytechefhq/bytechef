@@ -26,7 +26,7 @@ import com.bytechef.ai.copilot.connection.CopilotConnectionLister;
 import com.bytechef.ai.copilot.tool.PropertyOptionsResolver;
 import com.bytechef.ai.copilot.tool.ScopedConnectionGuard;
 import com.bytechef.ai.copilot.tool.SecurityContextRehydrator;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.platform.ai.tool.WorkflowInstructionTools;
 import com.bytechef.platform.ai.tool.WorkflowValidatorTools;
@@ -64,7 +64,7 @@ class CopilotConfigurationTest {
     void testMcpServerBuildAgentIsRegisteredUnderTheMcpServerSourceId() throws AGUIException {
         McpServerSpringAIAgent mcpServerSpringAIAgent = copilotConfiguration.mcpServerBuildSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class),
-            CopilotConfigurationTest.<IntelligentToolChatClientFactory>emptyProvider(),
+            CopilotConfigurationTest.<AgentToolChatClientFactory>emptyProvider(),
             PROMPT_RESOURCE, mock(SecurityContextRehydrator.class),
             CopilotConfigurationTest.<OverrideChatClientResolver>emptyProvider());
 

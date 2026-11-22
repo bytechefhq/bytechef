@@ -16,10 +16,12 @@
 
 package com.bytechef.ai.copilot.tool.catalog;
 
+import java.util.List;
+
 /**
  * @author Ivica Cardic
  */
-public enum IntelligentToolVariant {
+public interface AgentToolContributor {
 
-    BUILD
+    List<AgentToolDefinition> getAgentToolDefinitions();
 }

@@ -43,7 +43,7 @@ import com.bytechef.ai.copilot.tool.SelectPropertyOptionToolCallback;
 import com.bytechef.ai.copilot.tool.SelectTriggerPropertyOptionToolCallback;
 import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
 import com.bytechef.ai.copilot.tool.WorkspaceCopilotConnectionLister;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.copilot.util.Source;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -492,7 +492,7 @@ public class CopilotConfiguration {
     @Bean
     McpServerSpringAIAgent mcpServerBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel,
-        @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<IntelligentToolChatClientFactory> mcpServerBuildSubAgentChatClientFactoryProvider,
+        @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> mcpServerBuildSubAgentChatClientFactoryProvider,
         @Value("classpath:prompt_mcp_server_build.txt") Resource promptMcpServerBuildResource,
         SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
@@ -500,7 +500,7 @@ public class CopilotConfiguration {
 
         String name = Source.MCP_SERVER.name() + "_" + Mode.BUILD.name();
 
-        IntelligentToolChatClientFactory mcpServerChatClientFactory =
+        AgentToolChatClientFactory mcpServerChatClientFactory =
             () -> mcpServerBuildSubAgentChatClientFactoryProvider.getObject()
                 .get();
 
@@ -553,7 +553,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory codeEditorBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory codeEditorBuildSubAgentChatClientFactory(
         @Qualifier("codeEditorBuildSubAgentChatClient") ChatClient codeEditorBuildSubAgentChatClient) {
 
         return () -> codeEditorBuildSubAgentChatClient;
@@ -600,7 +600,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory workflowEditorBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory workflowEditorBuildSubAgentChatClientFactory(
         @Qualifier("workflowEditorBuildSubAgentChatClient") ChatClient workflowEditorBuildSubAgentChatClient) {
 
         return () -> workflowEditorBuildSubAgentChatClient;
@@ -620,7 +620,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory converterBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory converterBuildSubAgentChatClientFactory(
         @Qualifier("converterBuildSubAgentChatClient") ChatClient converterBuildSubAgentChatClient) {
 
         return () -> converterBuildSubAgentChatClient;
@@ -661,7 +661,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory clusterElementBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory clusterElementBuildSubAgentChatClientFactory(
         @Qualifier("clusterElementBuildSubAgentChatClient") ChatClient clusterElementBuildSubAgentChatClient) {
 
         return () -> clusterElementBuildSubAgentChatClient;
@@ -704,7 +704,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory skillsBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory skillsBuildSubAgentChatClientFactory(
         @Qualifier("skillsBuildSubAgentChatClient") ChatClient skillsBuildSubAgentChatClient) {
 
         return () -> skillsBuildSubAgentChatClient;
@@ -724,7 +724,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory workflowExecutionBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory workflowExecutionBuildSubAgentChatClientFactory(
         @Qualifier("workflowExecutionBuildSubAgentChatClient") ChatClient workflowExecutionBuildSubAgentChatClient) {
 
         return () -> workflowExecutionBuildSubAgentChatClient;

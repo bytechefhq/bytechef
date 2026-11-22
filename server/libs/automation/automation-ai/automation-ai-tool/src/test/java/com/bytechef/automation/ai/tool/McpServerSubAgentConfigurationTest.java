@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.copilot.tool.ConfigureMcpServerToolCallback;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import java.lang.reflect.Field;
@@ -49,7 +49,7 @@ final class McpServerSubAgentConfigurationTest {
     void testFactoryReturnsFixedClient() {
         ChatClient fixedChatClient = mock(ChatClient.class);
 
-        IntelligentToolChatClientFactory factory = configuration.mcpServerBuildSubAgentChatClientFactory(
+        AgentToolChatClientFactory factory = configuration.mcpServerBuildSubAgentChatClientFactory(
             fixedChatClient);
 
         assertThat(factory.get()).isSameAs(fixedChatClient);

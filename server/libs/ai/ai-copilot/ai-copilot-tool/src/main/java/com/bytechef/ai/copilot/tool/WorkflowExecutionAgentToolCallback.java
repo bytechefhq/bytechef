@@ -20,7 +20,7 @@ import com.bytechef.ai.agent.tool.AgentType;
 import com.bytechef.ai.agent.tool.CurrentAgentContext;
 import com.bytechef.ai.agent.tool.CurrentAgentContext.AgentBinding;
 import com.bytechef.ai.agent.tool.ToolErrors;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
@@ -62,10 +62,10 @@ public class WorkflowExecutionAgentToolCallback implements ToolCallback {
                 "required": ["request"]
             }""";
 
-    private final IntelligentToolChatClientFactory chatClientFactory;
+    private final AgentToolChatClientFactory chatClientFactory;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public WorkflowExecutionAgentToolCallback(IntelligentToolChatClientFactory chatClientFactory) {
+    public WorkflowExecutionAgentToolCallback(AgentToolChatClientFactory chatClientFactory) {
         this.chatClientFactory = chatClientFactory;
     }
 

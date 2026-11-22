@@ -36,18 +36,18 @@ import org.springframework.beans.factory.ObjectProvider;
 /**
  * @author Ivica Cardic
  */
-class IntelligentToolCatalogTest {
+class AgentToolCatalogTest {
 
     @Test
     void testGetByNamesSkipsDefinitionWithNoFactoryForVariant() {
-        FakeIntelligentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", mock(ChatClient.class));
-        FakeIntelligentToolDefinition mcpAgent = buildDefinition("mcp_agent", mock(ChatClient.class));
-        FakeIntelligentToolDefinition unavailableAgent = new FakeIntelligentToolDefinition("importWorkflow", Map.of());
+        FakeAgentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", mock(ChatClient.class));
+        FakeAgentToolDefinition mcpAgent = buildDefinition("mcp_agent", mock(ChatClient.class));
+        FakeAgentToolDefinition unavailableAgent = new FakeAgentToolDefinition("importWorkflow", Map.of());
 
-        IntelligentToolCatalog catalog = catalogOf(projectWorkflowAgent, mcpAgent, unavailableAgent);
+        AgentToolCatalog catalog = catalogOf(projectWorkflowAgent, mcpAgent, unavailableAgent);
 
         List<ToolCallback> toolCallbacks = catalog.getByNames(
-            Set.of(projectWorkflowAgent.name, mcpAgent.name, unavailableAgent.name), IntelligentToolVariant.BUILD,
+            Set.of(projectWorkflowAgent.name, mcpAgent.name, unavailableAgent.name), AgentToolVariant.BUILD,
             identityChatClientDecorator(), identityToolCallbackDecorator());
 
         assertThat(toolCallbacks).containsExactly(projectWorkflowAgent.toolCallback, mcpAgent.toolCallback);
@@ -55,14 +55,14 @@ class IntelligentToolCatalogTest {
 
     @Test
     void testGetByNamesReturnsOnlyTheMatchingDefinition() {
-        FakeIntelligentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", mock(ChatClient.class));
-        FakeIntelligentToolDefinition mcpAgent = buildDefinition("mcp_agent", mock(ChatClient.class));
-        FakeIntelligentToolDefinition converterAgent = buildDefinition("importWorkflow", mock(ChatClient.class));
+        FakeAgentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", mock(ChatClient.class));
+        FakeAgentToolDefinition mcpAgent = buildDefinition("mcp_agent", mock(ChatClient.class));
+        FakeAgentToolDefinition converterAgent = buildDefinition("importWorkflow", mock(ChatClient.class));
 
-        IntelligentToolCatalog catalog = catalogOf(projectWorkflowAgent, mcpAgent, converterAgent);
+        AgentToolCatalog catalog = catalogOf(projectWorkflowAgent, mcpAgent, converterAgent);
 
         List<ToolCallback> toolCallbacks = catalog.getByNames(
-            Set.of(mcpAgent.name), IntelligentToolVariant.BUILD,
+            Set.of(mcpAgent.name), AgentToolVariant.BUILD,
             identityChatClientDecorator(), identityToolCallbackDecorator());
 
         assertThat(toolCallbacks).containsExactly(mcpAgent.toolCallback);
@@ -70,21 +70,21 @@ class IntelligentToolCatalogTest {
 
     @Test
     void testDecoratorsAreInvokedWithTheMatchingDefinition() {
-        FakeIntelligentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", mock(ChatClient.class));
+        FakeAgentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", mock(ChatClient.class));
 
-        IntelligentToolCatalog catalog = catalogOf(projectWorkflowAgent);
+        AgentToolCatalog catalog = catalogOf(projectWorkflowAgent);
 
-        List<IntelligentToolDefinition> chatClientDecoratorCalls = new ArrayList<>();
-        List<IntelligentToolDefinition> toolCallbackDecoratorCalls = new ArrayList<>();
+        List<AgentToolDefinition> chatClientDecoratorCalls = new ArrayList<>();
+        List<AgentToolDefinition> toolCallbackDecoratorCalls = new ArrayList<>();
 
-        BiFunction<ChatClient, IntelligentToolDefinition, ChatClient> chatClientDecorator =
+        BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator =
             (chatClient, definition) -> {
                 chatClientDecoratorCalls.add(definition);
 
                 return chatClient;
             };
 
-        BiFunction<ToolCallback, IntelligentToolDefinition, ToolCallback> toolCallbackDecorator =
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> toolCallbackDecorator =
             (toolCallback, definition) -> {
                 toolCallbackDecoratorCalls.add(definition);
 
@@ -92,7 +92,7 @@ class IntelligentToolCatalogTest {
             };
 
         catalog.getByNames(
-            Set.of(projectWorkflowAgent.name), IntelligentToolVariant.BUILD, chatClientDecorator,
+            Set.of(projectWorkflowAgent.name), AgentToolVariant.BUILD, chatClientDecorator,
             toolCallbackDecorator);
 
         assertThat(chatClientDecoratorCalls).containsExactly(projectWorkflowAgent);
@@ -104,15 +104,15 @@ class IntelligentToolCatalogTest {
         ChatClient rawChatClient = mock(ChatClient.class);
         ChatClient decoratedChatClient = mock(ChatClient.class);
 
-        FakeIntelligentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", rawChatClient);
+        FakeAgentToolDefinition projectWorkflowAgent = buildDefinition("buildWorkflow", rawChatClient);
 
-        IntelligentToolCatalog catalog = catalogOf(projectWorkflowAgent);
+        AgentToolCatalog catalog = catalogOf(projectWorkflowAgent);
 
-        BiFunction<ChatClient, IntelligentToolDefinition, ChatClient> chatClientDecorator =
+        BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator =
             (chatClient, definition) -> decoratedChatClient;
 
         catalog.getByNames(
-            Set.of(projectWorkflowAgent.name), IntelligentToolVariant.BUILD, chatClientDecorator,
+            Set.of(projectWorkflowAgent.name), AgentToolVariant.BUILD, chatClientDecorator,
             identityToolCallbackDecorator());
 
         assertThat(projectWorkflowAgent.capturedChatClient).isSameAs(decoratedChatClient);
@@ -121,20 +121,20 @@ class IntelligentToolCatalogTest {
     @Test
     void testBuildToolCallbackDoesNotResolveTheRawChatClientFactoryEagerly() {
         AtomicInteger rawFactoryResolutionCount = new AtomicInteger();
-        IntelligentToolChatClientFactory rawChatClientFactory = () -> {
+        AgentToolChatClientFactory rawChatClientFactory = () -> {
             rawFactoryResolutionCount.incrementAndGet();
 
             return mock(ChatClient.class);
         };
 
         ToolCallback toolCallback = mock(ToolCallback.class);
-        LazyIntelligentToolDefinition converterAgent = new LazyIntelligentToolDefinition(
+        LazyAgentToolDefinition converterAgent = new LazyAgentToolDefinition(
             "importWorkflow", rawChatClientFactory, toolCallback);
 
-        IntelligentToolCatalog catalog = catalogOf(converterAgent);
+        AgentToolCatalog catalog = catalogOf(converterAgent);
 
         List<ToolCallback> toolCallbacks = catalog.getByNames(
-            Set.of(converterAgent.name), IntelligentToolVariant.BUILD, identityChatClientDecorator(),
+            Set.of(converterAgent.name), AgentToolVariant.BUILD, identityChatClientDecorator(),
             identityToolCallbackDecorator());
 
         assertThat(toolCallbacks).containsExactly(toolCallback);
@@ -144,41 +144,41 @@ class IntelligentToolCatalogTest {
             .hasValue(0);
     }
 
-    private static FakeIntelligentToolDefinition buildDefinition(String name, ChatClient chatClient) {
-        return new FakeIntelligentToolDefinition(
-            name, Map.of(IntelligentToolVariant.BUILD, (IntelligentToolChatClientFactory) () -> chatClient));
+    private static FakeAgentToolDefinition buildDefinition(String name, ChatClient chatClient) {
+        return new FakeAgentToolDefinition(
+            name, Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) () -> chatClient));
     }
 
-    private static BiFunction<ChatClient, IntelligentToolDefinition, ChatClient> identityChatClientDecorator() {
+    private static BiFunction<ChatClient, AgentToolDefinition, ChatClient> identityChatClientDecorator() {
         return (chatClient, definition) -> chatClient;
     }
 
-    private static BiFunction<ToolCallback, IntelligentToolDefinition, ToolCallback> identityToolCallbackDecorator() {
+    private static BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> identityToolCallbackDecorator() {
         return (toolCallback, definition) -> toolCallback;
     }
 
     @SuppressWarnings("unchecked")
-    private static IntelligentToolCatalog catalogOf(IntelligentToolDefinition... definitions) {
-        IntelligentToolContributor contributor = () -> List.of(definitions);
+    private static AgentToolCatalog catalogOf(AgentToolDefinition... definitions) {
+        AgentToolContributor contributor = () -> List.of(definitions);
 
-        ObjectProvider<IntelligentToolContributor> objectProvider = mock(ObjectProvider.class);
+        ObjectProvider<AgentToolContributor> objectProvider = mock(ObjectProvider.class);
 
         when(objectProvider.orderedStream()).thenReturn(Stream.of(contributor));
 
-        return new IntelligentToolCatalog(objectProvider);
+        return new AgentToolCatalog(objectProvider);
     }
 
-    private static final class FakeIntelligentToolDefinition implements IntelligentToolDefinition {
+    private static final class FakeAgentToolDefinition implements AgentToolDefinition {
 
         private final String name;
-        private final Map<IntelligentToolVariant, IntelligentToolChatClientFactory> chatClientFactoriesByVariant;
+        private final Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant;
         private final ToolCallback toolCallback = mock(ToolCallback.class);
 
         @Nullable
         private ChatClient capturedChatClient;
 
-        private FakeIntelligentToolDefinition(
-            String name, Map<IntelligentToolVariant, IntelligentToolChatClientFactory> chatClientFactoriesByVariant) {
+        private FakeAgentToolDefinition(
+            String name, Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant) {
 
             this.name = name;
             this.chatClientFactoriesByVariant = chatClientFactoriesByVariant;
@@ -191,26 +191,26 @@ class IntelligentToolCatalogTest {
 
         @Override
         @Nullable
-        public IntelligentToolChatClientFactory chatClientFactory(IntelligentToolVariant variant) {
+        public AgentToolChatClientFactory chatClientFactory(AgentToolVariant variant) {
             return chatClientFactoriesByVariant.get(variant);
         }
 
         @Override
-        public ToolCallback create(IntelligentToolChatClientFactory chatClientFactory) {
+        public ToolCallback create(AgentToolChatClientFactory chatClientFactory) {
             capturedChatClient = chatClientFactory.get();
 
             return toolCallback;
         }
     }
 
-    private static final class LazyIntelligentToolDefinition implements IntelligentToolDefinition {
+    private static final class LazyAgentToolDefinition implements AgentToolDefinition {
 
         private final String name;
-        private final IntelligentToolChatClientFactory rawChatClientFactory;
+        private final AgentToolChatClientFactory rawChatClientFactory;
         private final ToolCallback toolCallback;
 
-        private LazyIntelligentToolDefinition(
-            String name, IntelligentToolChatClientFactory rawChatClientFactory, ToolCallback toolCallback) {
+        private LazyAgentToolDefinition(
+            String name, AgentToolChatClientFactory rawChatClientFactory, ToolCallback toolCallback) {
 
             this.name = name;
             this.rawChatClientFactory = rawChatClientFactory;
@@ -223,12 +223,12 @@ class IntelligentToolCatalogTest {
         }
 
         @Override
-        public IntelligentToolChatClientFactory chatClientFactory(IntelligentToolVariant variant) {
+        public AgentToolChatClientFactory chatClientFactory(AgentToolVariant variant) {
             return rawChatClientFactory;
         }
 
         @Override
-        public ToolCallback create(IntelligentToolChatClientFactory chatClientFactory) {
+        public ToolCallback create(AgentToolChatClientFactory chatClientFactory) {
             return toolCallback;
         }
     }

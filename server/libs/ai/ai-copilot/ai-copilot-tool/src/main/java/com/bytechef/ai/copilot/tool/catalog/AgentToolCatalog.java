@@ -30,22 +30,22 @@ import org.springframework.stereotype.Component;
  * @author Ivica Cardic
  */
 @Component
-public class IntelligentToolCatalog {
+public class AgentToolCatalog {
 
-    private final List<IntelligentToolDefinition> definitions;
+    private final List<AgentToolDefinition> definitions;
 
-    public IntelligentToolCatalog(ObjectProvider<IntelligentToolContributor> contributors) {
+    public AgentToolCatalog(ObjectProvider<AgentToolContributor> contributors) {
         this.definitions = contributors.orderedStream()
-            .flatMap(contributor -> contributor.getIntelligentToolDefinitions()
+            .flatMap(contributor -> contributor.getAgentToolDefinitions()
                 .stream())
             .toList();
     }
 
     public List<ToolCallback> getByNames(
         Set<String> names,
-        IntelligentToolVariant variant,
-        BiFunction<ChatClient, IntelligentToolDefinition, ChatClient> chatClientDecorator,
-        BiFunction<ToolCallback, IntelligentToolDefinition, ToolCallback> callbackDecorator) {
+        AgentToolVariant variant,
+        BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator) {
 
         return definitions.stream()
             .filter(definition -> names.contains(definition.name()))
@@ -56,18 +56,18 @@ public class IntelligentToolCatalog {
 
     @Nullable
     private ToolCallback buildToolCallback(
-        IntelligentToolDefinition definition,
-        IntelligentToolVariant variant,
-        BiFunction<ChatClient, IntelligentToolDefinition, ChatClient> chatClientDecorator,
-        BiFunction<ToolCallback, IntelligentToolDefinition, ToolCallback> callbackDecorator) {
+        AgentToolDefinition definition,
+        AgentToolVariant variant,
+        BiFunction<ChatClient, AgentToolDefinition, ChatClient> chatClientDecorator,
+        BiFunction<ToolCallback, AgentToolDefinition, ToolCallback> callbackDecorator) {
 
-        IntelligentToolChatClientFactory rawChatClientFactory = definition.chatClientFactory(variant);
+        AgentToolChatClientFactory rawChatClientFactory = definition.chatClientFactory(variant);
 
         if (rawChatClientFactory == null) {
             return null;
         }
 
-        IntelligentToolChatClientFactory decoratedChatClientFactory =
+        AgentToolChatClientFactory decoratedChatClientFactory =
             () -> chatClientDecorator.apply(rawChatClientFactory.get(), definition);
 
         ToolCallback toolCallback = definition.create(decoratedChatClientFactory);

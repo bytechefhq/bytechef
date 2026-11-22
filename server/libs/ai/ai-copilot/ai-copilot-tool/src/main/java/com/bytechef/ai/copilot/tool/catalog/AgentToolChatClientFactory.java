@@ -16,12 +16,13 @@
 
 package com.bytechef.ai.copilot.tool.catalog;
 
-import java.util.List;
+import org.springframework.ai.chat.client.ChatClient;
 
 /**
  * @author Ivica Cardic
  */
-public interface IntelligentToolContributor {
+@FunctionalInterface
+public interface AgentToolChatClientFactory {
 
-    List<IntelligentToolDefinition> getIntelligentToolDefinitions();
+    ChatClient get();
 }

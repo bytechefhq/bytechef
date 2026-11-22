@@ -17,10 +17,10 @@
 package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.copilot.tool.ConfigureMcpServerToolCallback;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolContributor;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolDefinition;
-import com.bytechef.ai.copilot.tool.catalog.SimpleIntelligentToolDefinition;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolContributor;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolDefinition;
+import com.bytechef.ai.copilot.tool.catalog.SimpleAgentToolDefinition;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -31,14 +31,14 @@ import org.springframework.context.annotation.Configuration;
  * @author Ivica Cardic
  */
 @Configuration
-class McpServerIntelligentToolContributorConfiguration {
+class McpServerAgentToolContributorConfiguration {
 
     @Bean
-    IntelligentToolContributor mcpServerIntelligentToolContributor(
-        @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<IntelligentToolChatClientFactory> mcpServerBuildFactoryProvider) {
+    AgentToolContributor mcpServerAgentToolContributor(
+        @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> mcpServerBuildFactoryProvider) {
 
-        List<IntelligentToolDefinition> definitions = List.of(
-            new SimpleIntelligentToolDefinition(
+        List<AgentToolDefinition> definitions = List.of(
+            new SimpleAgentToolDefinition(
                 "configureMcpServer", variant -> mcpServerBuildFactoryProvider.getIfAvailable(),
                 ConfigureMcpServerToolCallback::new));
 

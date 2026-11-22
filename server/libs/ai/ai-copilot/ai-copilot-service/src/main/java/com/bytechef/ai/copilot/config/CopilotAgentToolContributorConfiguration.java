@@ -22,10 +22,10 @@ import com.bytechef.ai.copilot.tool.ConverterAgentToolCallback;
 import com.bytechef.ai.copilot.tool.ProjectWorkflowAgentToolCallback;
 import com.bytechef.ai.copilot.tool.SkillsAgentToolCallback;
 import com.bytechef.ai.copilot.tool.WorkflowExecutionAgentToolCallback;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolContributor;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolDefinition;
-import com.bytechef.ai.copilot.tool.catalog.SimpleIntelligentToolDefinition;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolContributor;
+import com.bytechef.ai.copilot.tool.catalog.AgentToolDefinition;
+import com.bytechef.ai.copilot.tool.catalog.SimpleAgentToolDefinition;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -36,34 +36,34 @@ import org.springframework.context.annotation.Configuration;
  * @author Ivica Cardic
  */
 @Configuration
-class CopilotIntelligentToolContributorConfiguration {
+class CopilotAgentToolContributorConfiguration {
 
     @Bean
-    IntelligentToolContributor copilotIntelligentToolContributor(
-        @Qualifier("workflowEditorBuildSubAgentChatClientFactory") ObjectProvider<IntelligentToolChatClientFactory> workflowEditorBuildFactoryProvider,
-        @Qualifier("converterBuildSubAgentChatClientFactory") ObjectProvider<IntelligentToolChatClientFactory> converterBuildFactoryProvider,
-        @Qualifier("clusterElementBuildSubAgentChatClientFactory") ObjectProvider<IntelligentToolChatClientFactory> clusterElementBuildFactoryProvider,
-        @Qualifier("codeEditorBuildSubAgentChatClientFactory") ObjectProvider<IntelligentToolChatClientFactory> codeEditorBuildFactoryProvider,
-        @Qualifier("skillsBuildSubAgentChatClientFactory") ObjectProvider<IntelligentToolChatClientFactory> skillsBuildFactoryProvider,
-        @Qualifier("workflowExecutionBuildSubAgentChatClientFactory") ObjectProvider<IntelligentToolChatClientFactory> workflowExecutionBuildFactoryProvider) {
+    AgentToolContributor copilotAgentToolContributor(
+        @Qualifier("workflowEditorBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> workflowEditorBuildFactoryProvider,
+        @Qualifier("converterBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> converterBuildFactoryProvider,
+        @Qualifier("clusterElementBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> clusterElementBuildFactoryProvider,
+        @Qualifier("codeEditorBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> codeEditorBuildFactoryProvider,
+        @Qualifier("skillsBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> skillsBuildFactoryProvider,
+        @Qualifier("workflowExecutionBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> workflowExecutionBuildFactoryProvider) {
 
-        List<IntelligentToolDefinition> definitions = List.of(
-            new SimpleIntelligentToolDefinition(
+        List<AgentToolDefinition> definitions = List.of(
+            new SimpleAgentToolDefinition(
                 "buildWorkflow", variant -> workflowEditorBuildFactoryProvider.getIfAvailable(),
                 ProjectWorkflowAgentToolCallback::new),
-            new SimpleIntelligentToolDefinition(
+            new SimpleAgentToolDefinition(
                 "importWorkflow", variant -> converterBuildFactoryProvider.getIfAvailable(),
                 ConverterAgentToolCallback::new),
-            new SimpleIntelligentToolDefinition(
+            new SimpleAgentToolDefinition(
                 "configureClusterElement", variant -> clusterElementBuildFactoryProvider.getIfAvailable(),
                 ClusterElementAgentToolCallback::new),
-            new SimpleIntelligentToolDefinition(
+            new SimpleAgentToolDefinition(
                 "writeScript", variant -> codeEditorBuildFactoryProvider.getIfAvailable(),
                 CodeEditorAgentToolCallback::new),
-            new SimpleIntelligentToolDefinition(
+            new SimpleAgentToolDefinition(
                 "authorSkill", variant -> skillsBuildFactoryProvider.getIfAvailable(),
                 SkillsAgentToolCallback::new),
-            new SimpleIntelligentToolDefinition(
+            new SimpleAgentToolDefinition(
                 "debugWorkflowExecution", variant -> workflowExecutionBuildFactoryProvider.getIfAvailable(),
                 WorkflowExecutionAgentToolCallback::new));
 
