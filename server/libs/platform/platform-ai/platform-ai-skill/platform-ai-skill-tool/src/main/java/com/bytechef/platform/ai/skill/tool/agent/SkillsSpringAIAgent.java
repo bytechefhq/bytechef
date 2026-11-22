@@ -54,6 +54,21 @@ public class SkillsSpringAIAgent extends CopilotSpringAIAgent {
 
     @Override
     protected SystemMessage createSystemMessage(State state, List<Context> contexts) {
-        return buildSystemMessage(state, contexts, ADDITIONAL_RULES);
+        return buildSystemMessage(state, contexts, createIntentMessage(state), ADDITIONAL_RULES);
+    }
+
+    private String createIntentMessage(State state) {
+        if (!(state.get("parameters") instanceof Map<?, ?> parameters)) {
+            return "";
+        }
+
+        StringBuilder message = new StringBuilder();
+
+        if ("create_skill".equals(parameters.get("intent")) && !getAgentId().endsWith("_ask")) {
+            message.append(
+                "The user opened this conversation to create a new skill. Do not wait for a detailed brief; open by asking what the skill should do, then build it.");
+        }
+
+        return message.toString();
     }
 }
