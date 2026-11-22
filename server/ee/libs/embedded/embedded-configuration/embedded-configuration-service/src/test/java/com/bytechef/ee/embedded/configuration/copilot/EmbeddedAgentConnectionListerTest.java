@@ -12,8 +12,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister.CopilotConnection;
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister.CopilotConnectionRequest;
+import com.bytechef.ai.tool.connection.AgentConnectionLister.AgentConnection;
+import com.bytechef.ai.tool.connection.AgentConnectionLister.AgentConnectionRequest;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserConnectionFacade;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -25,24 +25,24 @@ import org.junit.jupiter.api.Test;
  *
  * @author Ivica Cardic
  */
-class EmbeddedCopilotConnectionListerTest {
+class EmbeddedAgentConnectionListerTest {
 
     private final ConnectedUserConnectionFacade connectedUserConnectionFacade =
         mock(ConnectedUserConnectionFacade.class);
 
-    private final EmbeddedCopilotConnectionLister embeddedCopilotConnectionLister =
-        new EmbeddedCopilotConnectionLister(connectedUserConnectionFacade);
+    private final EmbeddedAgentConnectionLister embeddedAgentConnectionLister =
+        new EmbeddedAgentConnectionLister(connectedUserConnectionFacade);
 
     @Test
     void testSupportsAnExternalUserWithoutWorkspaceOrPlatformUser() {
-        assertThat(embeddedCopilotConnectionLister.supports(request(null, null, "1234567890"))).isTrue();
+        assertThat(embeddedAgentConnectionLister.supports(request(null, null, "1234567890"))).isTrue();
     }
 
     @Test
     void testDoesNotSupportWorkspaceOrPlatformUserRequests() {
-        assertThat(embeddedCopilotConnectionLister.supports(request(7L, null, "1234567890"))).isFalse();
-        assertThat(embeddedCopilotConnectionLister.supports(request(null, 42L, "1234567890"))).isFalse();
-        assertThat(embeddedCopilotConnectionLister.supports(request(null, null, null))).isFalse();
+        assertThat(embeddedAgentConnectionLister.supports(request(7L, null, "1234567890"))).isFalse();
+        assertThat(embeddedAgentConnectionLister.supports(request(null, 42L, "1234567890"))).isFalse();
+        assertThat(embeddedAgentConnectionLister.supports(request(null, null, null))).isFalse();
     }
 
     @Test
@@ -58,23 +58,23 @@ class EmbeddedCopilotConnectionListerTest {
             "1234567890", Environment.DEVELOPMENT, "slack", List.of()))
                 .thenReturn(List.of(connectionDTO));
 
-        List<CopilotConnection> connections = embeddedCopilotConnectionLister.listConnections(
+        List<AgentConnection> connections = embeddedAgentConnectionLister.listConnections(
             request(null, null, "1234567890"));
 
-        assertThat(connections).containsExactly(new CopilotConnection(42L, "My Slack", 0, true));
+        assertThat(connections).containsExactly(new AgentConnection(42L, "My Slack", 0, true));
     }
 
     @Test
     void testRejectsAnUnknownEnvironment() {
-        CopilotConnectionRequest request = new CopilotConnectionRequest(null, null, "1234567890", 99, "slack", null);
+        AgentConnectionRequest request = new AgentConnectionRequest(null, null, "1234567890", 99, "slack", null);
 
-        assertThatThrownBy(() -> embeddedCopilotConnectionLister.listConnections(request))
+        assertThatThrownBy(() -> embeddedAgentConnectionLister.listConnections(request))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("99");
     }
 
-    private static CopilotConnectionRequest request(Long workspaceId, Long userId, String externalUserId) {
-        return new CopilotConnectionRequest(
+    private static AgentConnectionRequest request(Long workspaceId, Long userId, String externalUserId) {
+        return new AgentConnectionRequest(
             workspaceId, userId, externalUserId, Environment.DEVELOPMENT.ordinal(), "slack", null);
     }
 }

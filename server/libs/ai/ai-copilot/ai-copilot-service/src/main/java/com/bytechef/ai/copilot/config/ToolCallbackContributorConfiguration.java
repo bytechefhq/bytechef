@@ -16,9 +16,9 @@
 
 package com.bytechef.ai.copilot.config;
 
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolCatalog;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolVariant;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.catalog.AgentToolCatalog;
+import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.ai.tool.DeploymentToolCallbacksFactory;
 import com.bytechef.automation.ai.tool.McpServerToolCallbacksFactory;
 import com.bytechef.automation.ai.tool.SkillsTools;
@@ -41,7 +41,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class ToolCallbackContributorConfiguration {
 
-    public static final Set<String> INTELLIGENT_TOOL_NAMES = Set.of(
+    public static final Set<String> AGENT_TOOL_NAMES = Set.of(
         "buildWorkflow", "importWorkflow", "configureClusterElement", "writeScript", "authorSkill",
         "debugWorkflowExecution", "configureMcpServer");
 
@@ -55,7 +55,7 @@ public class ToolCallbackContributorConfiguration {
     @Bean
     McpServerToolCallbackContributor copilotAgentToolCallbackContributor(
         ObjectProvider<SkillsTools> skillsToolsProvider,
-        IntelligentToolCatalog intelligentToolCatalog, WorkspaceScopeResolver workspaceScopeResolver) {
+        AgentToolCatalog agentToolCatalog, WorkspaceScopeResolver workspaceScopeResolver) {
 
         return () -> {
             List<ToolCallback> toolCallbacks = new ArrayList<>();
@@ -64,8 +64,8 @@ public class ToolCallbackContributorConfiguration {
                 skillsTools -> toolCallbacks.addAll(List.of(ToolCallbacks.from(skillsTools))));
 
             toolCallbacks.addAll(
-                intelligentToolCatalog.getByNames(
-                    INTELLIGENT_TOOL_NAMES, IntelligentToolVariant.BUILD, (chatClient, definition) -> chatClient,
+                agentToolCatalog.getByNames(
+                    AGENT_TOOL_NAMES, AgentToolVariant.BUILD, (chatClient, definition) -> chatClient,
                     (toolCallback, definition) -> new WorkspaceScopedSubAgentToolCallback(
                         toolCallback, workspaceScopeResolver)));
 

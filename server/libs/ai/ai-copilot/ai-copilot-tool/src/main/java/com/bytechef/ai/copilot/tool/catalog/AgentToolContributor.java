@@ -21,7 +21,7 @@ import java.util.List;
 /**
  * @author Ivica Cardic
  */
-public interface IntelligentToolContributor {
+public interface AgentToolContributor {
 
-    List<IntelligentToolDefinition> getIntelligentToolDefinitions();
+    List<AgentToolDefinition> getAgentToolDefinitions();
 }

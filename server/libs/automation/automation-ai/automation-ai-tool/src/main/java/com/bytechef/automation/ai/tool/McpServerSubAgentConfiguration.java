@@ -16,7 +16,7 @@
 
 package com.bytechef.automation.ai.tool;
 
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import java.io.IOException;
@@ -62,7 +62,7 @@ public class McpServerSubAgentConfiguration {
     @ConditionalOnBean({
         McpProjectWorkflowFacade.class, WorkspaceMcpServerFacade.class
     })
-    IntelligentToolChatClientFactory mcpServerBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory mcpServerBuildSubAgentChatClientFactory(
         @Qualifier("mcpServerBuildSubAgentChatClient") ChatClient mcpServerBuildSubAgentChatClient) {
 
         return () -> mcpServerBuildSubAgentChatClient;

@@ -18,16 +18,15 @@ package com.bytechef.ai.copilot.config;
 
 import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
+import com.bytechef.ai.agent.AgentStateConstants;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.advisor.EnvironmentAwareQuestionAnswerAdvisor;
 import com.bytechef.ai.copilot.agent.ClusterElementSpringAIAgent;
 import com.bytechef.ai.copilot.agent.CodeEditorSpringAIAgent;
 import com.bytechef.ai.copilot.agent.ConverterSpringAIAgent;
 import com.bytechef.ai.copilot.agent.McpServerSpringAIAgent;
-import com.bytechef.ai.copilot.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.SkillsSpringAIAgent;
 import com.bytechef.ai.copilot.agent.WorkflowEditorSpringAIAgent;
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister;
-import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.tool.AskUserQuestionToolCallback;
 import com.bytechef.ai.copilot.tool.ConfigureMcpServerToolCallback;
 import com.bytechef.ai.copilot.tool.CreateConnectionToolCallback;
@@ -43,9 +42,10 @@ import com.bytechef.ai.copilot.tool.SelectPropertyOptionToolCallback;
 import com.bytechef.ai.copilot.tool.SelectTriggerPropertyOptionToolCallback;
 import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
 import com.bytechef.ai.copilot.tool.WorkspaceCopilotConnectionLister;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.copilot.util.Source;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
+import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.ai.tool.ClusterElementTools;
 import com.bytechef.automation.ai.tool.ProjectTools;
@@ -124,7 +124,7 @@ public class CopilotConfiguration {
     private final TriggerDefinitionService triggerDefinitionService;
     private final TriggerDefinitionFacade triggerDefinitionFacade;
     private final PropertyOptionsResolver propertyOptionsResolver;
-    private final ObjectProvider<CopilotConnectionLister> connectionListerProvider;
+    private final ObjectProvider<AgentConnectionLister> connectionListerProvider;
     private final ScopedConnectionGuard scopedConnectionGuard;
     private final JsonMapper jsonMapper = new JsonMapper();
 
@@ -145,7 +145,7 @@ public class CopilotConfiguration {
         ComponentDefinitionService componentDefinitionService, ActionDefinitionService actionDefinitionService,
         ActionDefinitionFacade actionDefinitionFacade, TriggerDefinitionService triggerDefinitionService,
         TriggerDefinitionFacade triggerDefinitionFacade, PropertyOptionsResolver propertyOptionsResolver,
-        ObjectProvider<CopilotConnectionLister> connectionListerProvider,
+        ObjectProvider<AgentConnectionLister> connectionListerProvider,
         ScopedConnectionGuard scopedConnectionGuard) {
 
         this.connectionListerProvider = connectionListerProvider;
@@ -300,15 +300,15 @@ public class CopilotConfiguration {
         VectorStore copilotPgVectorStore, EmbeddingProviderStatusProvider embeddingProviderStatusProvider) {
 
         return new EnvironmentAwareQuestionAnswerAdvisor(
-            copilotPgVectorStore, embeddingProviderStatusProvider, CopilotConstants.STATE_ENVIRONMENT_ID);
+            copilotPgVectorStore, embeddingProviderStatusProvider, AgentStateConstants.STATE_ENVIRONMENT_ID);
     }
 
     private List<ToolCallback> interactivePickerToolCallbacks() {
-        List<CopilotConnectionLister> connectionListers = new ArrayList<>();
+        List<AgentConnectionLister> connectionListers = new ArrayList<>();
 
         connectionListers.add(new WorkspaceCopilotConnectionLister(workspaceConnectionFacade, propertyOptionsResolver));
 
-        CopilotConnectionLister embeddedConnectionLister = connectionListerProvider.getIfAvailable();
+        AgentConnectionLister embeddedConnectionLister = connectionListerProvider.getIfAvailable();
 
         if (embeddedConnectionLister != null) {
             connectionListers.add(embeddedConnectionLister);
@@ -492,7 +492,7 @@ public class CopilotConfiguration {
     @Bean
     McpServerSpringAIAgent mcpServerBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel,
-        @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<IntelligentToolChatClientFactory> mcpServerBuildSubAgentChatClientFactoryProvider,
+        @Qualifier("mcpServerBuildSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> mcpServerBuildSubAgentChatClientFactoryProvider,
         @Value("classpath:prompt_mcp_server_build.txt") Resource promptMcpServerBuildResource,
         SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
@@ -500,7 +500,7 @@ public class CopilotConfiguration {
 
         String name = Source.MCP_SERVER.name() + "_" + Mode.BUILD.name();
 
-        IntelligentToolChatClientFactory mcpServerChatClientFactory =
+        AgentToolChatClientFactory mcpServerChatClientFactory =
             () -> mcpServerBuildSubAgentChatClientFactoryProvider.getObject()
                 .get();
 
@@ -553,7 +553,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory codeEditorBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory codeEditorBuildSubAgentChatClientFactory(
         @Qualifier("codeEditorBuildSubAgentChatClient") ChatClient codeEditorBuildSubAgentChatClient) {
 
         return () -> codeEditorBuildSubAgentChatClient;
@@ -600,7 +600,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory workflowEditorBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory workflowEditorBuildSubAgentChatClientFactory(
         @Qualifier("workflowEditorBuildSubAgentChatClient") ChatClient workflowEditorBuildSubAgentChatClient) {
 
         return () -> workflowEditorBuildSubAgentChatClient;
@@ -620,7 +620,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory converterBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory converterBuildSubAgentChatClientFactory(
         @Qualifier("converterBuildSubAgentChatClient") ChatClient converterBuildSubAgentChatClient) {
 
         return () -> converterBuildSubAgentChatClient;
@@ -661,7 +661,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory clusterElementBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory clusterElementBuildSubAgentChatClientFactory(
         @Qualifier("clusterElementBuildSubAgentChatClient") ChatClient clusterElementBuildSubAgentChatClient) {
 
         return () -> clusterElementBuildSubAgentChatClient;
@@ -704,7 +704,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory skillsBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory skillsBuildSubAgentChatClientFactory(
         @Qualifier("skillsBuildSubAgentChatClient") ChatClient skillsBuildSubAgentChatClient) {
 
         return () -> skillsBuildSubAgentChatClient;
@@ -724,7 +724,7 @@ public class CopilotConfiguration {
     }
 
     @Bean
-    IntelligentToolChatClientFactory workflowExecutionBuildSubAgentChatClientFactory(
+    AgentToolChatClientFactory workflowExecutionBuildSubAgentChatClientFactory(
         @Qualifier("workflowExecutionBuildSubAgentChatClient") ChatClient workflowExecutionBuildSubAgentChatClient) {
 
         return () -> workflowExecutionBuildSubAgentChatClient;

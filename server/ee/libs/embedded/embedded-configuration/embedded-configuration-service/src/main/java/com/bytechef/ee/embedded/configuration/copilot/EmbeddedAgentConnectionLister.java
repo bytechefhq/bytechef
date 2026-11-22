@@ -7,7 +7,7 @@
 
 package com.bytechef.ee.embedded.configuration.copilot;
 
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister;
+import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserConnectionFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -24,22 +24,22 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnEEVersion
-public class EmbeddedCopilotConnectionLister implements CopilotConnectionLister {
+public class EmbeddedAgentConnectionLister implements AgentConnectionLister {
 
     private final ConnectedUserConnectionFacade connectedUserConnectionFacade;
 
     @SuppressFBWarnings("EI")
-    public EmbeddedCopilotConnectionLister(ConnectedUserConnectionFacade connectedUserConnectionFacade) {
+    public EmbeddedAgentConnectionLister(ConnectedUserConnectionFacade connectedUserConnectionFacade) {
         this.connectedUserConnectionFacade = connectedUserConnectionFacade;
     }
 
     @Override
-    public boolean supports(CopilotConnectionRequest request) {
+    public boolean supports(AgentConnectionRequest request) {
         return request.workspaceId() == null && request.userId() == null && request.externalUserId() != null;
     }
 
     @Override
-    public List<CopilotConnection> listConnections(CopilotConnectionRequest request) {
+    public List<AgentConnection> listConnections(AgentConnectionRequest request) {
         Environment[] environments = Environment.values();
 
         if (request.environmentId() < 0 || request.environmentId() >= environments.length) {
@@ -52,7 +52,7 @@ public class EmbeddedCopilotConnectionLister implements CopilotConnectionLister 
             .getConnectedUserConnections(
                 request.externalUserId(), environment, request.componentName(), List.of())
             .stream()
-            .map(connectionDTO -> new CopilotConnection(
+            .map(connectionDTO -> new AgentConnection(
                 connectionDTO.id(), connectionDTO.name(), connectionDTO.environmentId(), connectionDTO.active()))
             .toList();
     }

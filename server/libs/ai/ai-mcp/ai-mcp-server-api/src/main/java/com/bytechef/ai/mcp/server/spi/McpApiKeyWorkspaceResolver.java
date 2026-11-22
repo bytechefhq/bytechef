@@ -14,12 +14,16 @@
  * limitations under the License.
  */
 
-package com.bytechef.ai.copilot.tool.catalog;
+package com.bytechef.ai.mcp.server.spi;
+
+import java.util.Optional;
 
 /**
  * @author Ivica Cardic
  */
-public enum IntelligentToolVariant {
+public interface McpApiKeyWorkspaceResolver {
 
-    BUILD
+    Optional<Long> fetchApiKeyWorkspaceId(long apiKeyId);
+
+    boolean isCurrentUserWorkspaceMember(long workspaceId);
 }

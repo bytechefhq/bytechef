@@ -20,13 +20,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.agui.core.exception.AGUIException;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.McpServerSpringAIAgent;
-import com.bytechef.ai.copilot.agent.OverrideChatClientResolver;
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister;
 import com.bytechef.ai.copilot.tool.PropertyOptionsResolver;
 import com.bytechef.ai.copilot.tool.ScopedConnectionGuard;
 import com.bytechef.ai.copilot.tool.SecurityContextRehydrator;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
+import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.platform.ai.tool.WorkflowInstructionTools;
 import com.bytechef.platform.ai.tool.WorkflowValidatorTools;
@@ -58,13 +58,13 @@ class CopilotConfigurationTest {
         mock(WorkspaceConnectionFacade.class), mock(ComponentDefinitionService.class),
         mock(ActionDefinitionService.class), mock(ActionDefinitionFacade.class), mock(TriggerDefinitionService.class),
         mock(TriggerDefinitionFacade.class), mock(PropertyOptionsResolver.class),
-        CopilotConfigurationTest.<CopilotConnectionLister>emptyProvider(), mock(ScopedConnectionGuard.class));
+        CopilotConfigurationTest.<AgentConnectionLister>emptyProvider(), mock(ScopedConnectionGuard.class));
 
     @Test
     void testMcpServerBuildAgentIsRegisteredUnderTheMcpServerSourceId() throws AGUIException {
         McpServerSpringAIAgent mcpServerSpringAIAgent = copilotConfiguration.mcpServerBuildSpringAIAgent(
             mock(ChatMemory.class), mock(ChatModel.class),
-            CopilotConfigurationTest.<IntelligentToolChatClientFactory>emptyProvider(),
+            CopilotConfigurationTest.<AgentToolChatClientFactory>emptyProvider(),
             PROMPT_RESOURCE, mock(SecurityContextRehydrator.class),
             CopilotConfigurationTest.<OverrideChatClientResolver>emptyProvider());
 
