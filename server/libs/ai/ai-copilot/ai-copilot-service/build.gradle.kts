@@ -118,6 +118,7 @@ dependencies {
     implementation("org.springframework.data:spring-data-jdbc")
     implementation("org.springframework.security:spring-security-core")
     implementation("tools.jackson.core:jackson-databind")
+    implementation(project(":server:libs:ai:ai-tool-api"))
     implementation(project(":server:libs:ai:ai-agent-api"))
     implementation(project(":spring-ai:spring-ag-ui:packages:core"))
     implementation(project(":spring-ai:spring-ag-ui:utils:json"))
@@ -140,10 +141,15 @@ dependencies {
     implementation(project(":server:libs:core:tenant:tenant-api"))
 
     implementation(project(":server:libs:ai:ai-api"))
+    implementation("org.springframework:spring-webmvc")
+    implementation(project(":spring-ai:spring-ag-ui:servers:spring"))
+    implementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-api"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-api"))
     implementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     implementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-api"))
+    implementation(project(":server:libs:platform:platform-api"))
+    implementation(project(":server:libs:platform:platform-user:platform-user-api"))
 
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:platform:platform-mcp:platform-mcp-api"))
