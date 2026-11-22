@@ -45,7 +45,7 @@ class McpServerAgentToolContributorConfiguration {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
-                "configureMcpServer", CopilotAgentType.CONFIGURE_MCP_SERVER.key(), Set.of(),
+                "configureMcpServer", CopilotAgentType.CONFIGURE_MCP_SERVER, Set.of(),
                 variant -> mcpServerBuildFactoryProvider.getIfAvailable(),
                 chatClientFactory -> new ConfigureMcpServerToolCallback(chatClientFactory, chatModelResolver)));
 
