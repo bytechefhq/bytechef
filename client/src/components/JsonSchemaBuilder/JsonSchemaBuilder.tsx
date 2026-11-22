@@ -1,6 +1,6 @@
 import SchemaCreator from '@/components/JsonSchemaBuilder/components/SchemaCreator';
 import {isEmpty} from '@/components/JsonSchemaBuilder/utils/helpers';
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 
 import {SchemaRecordType} from './utils/types';
 
@@ -9,27 +9,18 @@ interface JsonSchemaBuilderProps {
     schema?: SchemaRecordType;
 }
 
+const buildSchema = (schema?: SchemaRecordType): SchemaRecordType =>
+    isEmpty(schema)
+        ? {
+              $schema: 'https://json-schema.org/draft/2020-12/schema',
+              properties: {},
+              required: [],
+              type: 'object',
+          }
+        : {...schema};
+
 const JsonSchemaBuilder = ({onChange, schema}: JsonSchemaBuilderProps) => {
-    const [curSchema, setCurSchema] = useState<SchemaRecordType>();
-
-    useEffect(() => {
-        setCurSchema(
-            isEmpty(schema)
-                ? {
-                      $schema: 'https://json-schema.org/draft/2020-12/schema',
-                      properties: {},
-                      required: [],
-                      type: 'object',
-                  }
-                : {...schema}
-        );
-
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
-    if (!curSchema) {
-        return null;
-    }
+    const [curSchema, setCurSchema] = useState<SchemaRecordType>(() => buildSchema(schema));
 
     return (
         <SchemaCreator
