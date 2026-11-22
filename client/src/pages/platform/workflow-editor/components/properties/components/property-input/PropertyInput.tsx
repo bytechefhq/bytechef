@@ -5,10 +5,11 @@ import {Label} from '@/components/ui/label';
 import PropertyFormulaSwitch from '@/pages/platform/workflow-editor/components/properties/components/PropertyFormulaSwitch';
 import {ERROR_MESSAGES} from '@/shared/errorMessages';
 import {CircleQuestionMarkIcon} from 'lucide-react';
-import {ChangeEvent, InputHTMLAttributes, ReactNode, forwardRef, useEffect, useState} from 'react';
+import {ChangeEvent, InputHTMLAttributes, ReactNode, Ref, forwardRef, useEffect, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 interface PropertyInputProps extends InputHTMLAttributes<HTMLInputElement> {
+    copilotAnchorRef?: Ref<HTMLDivElement>;
     deletePropertyButton?: ReactNode;
     description?: string;
     dynamicSwitch?: ReactNode;
@@ -32,6 +33,7 @@ const PropertyInput = forwardRef<HTMLInputElement, PropertyInputProps>(
     (
         {
             className,
+            copilotAnchorRef,
             deletePropertyButton,
             description,
             disabled,
@@ -117,6 +119,7 @@ const PropertyInput = forwardRef<HTMLInputElement, PropertyInputProps>(
 
                 <div
                     className={twMerge([label && type !== 'hidden' && 'mt-1', leadingIcon && 'relative'])}
+                    ref={copilotAnchorRef}
                     title={title}
                 >
                     <div

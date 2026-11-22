@@ -19,11 +19,13 @@ import PropertyFormulaSwitch from '@/pages/platform/workflow-editor/components/p
 import PropertyMultiSelect from '@/pages/platform/workflow-editor/components/properties/components/PropertyMultiSelect';
 import PropertySelect from '@/pages/platform/workflow-editor/components/properties/components/PropertySelect';
 import PropertyTextArea from '@/pages/platform/workflow-editor/components/properties/components/PropertyTextArea';
+import PropertyCopilotButton from '@/pages/platform/workflow-editor/components/properties/components/property-copilot/PropertyCopilotButton';
 import PropertyInput from '@/pages/platform/workflow-editor/components/properties/components/property-input/PropertyInput';
 import PropertyJsonSchemaBuilder from '@/pages/platform/workflow-editor/components/properties/components/property-json-schema-builder/PropertyJsonSchemaBuilder';
 import PropertyMentionsInput from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/PropertyMentionsInput';
 import {reconstructControlledExpressionValue} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/controlledExpressionValue';
 import {getMentionsInputPlaceholder} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/mentionsInputPlaceholder';
+import {buildPropertyMentionsContent} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/propertyMentionDom';
 import PropertyScriptCodeEditor from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/PropertyScriptCodeEditor';
 import getControlledToolFieldState from '@/pages/platform/workflow-editor/components/properties/getControlledToolFieldState';
 import getPropertyInputPlaceholder from '@/pages/platform/workflow-editor/components/properties/getPropertyInputPlaceholder';
@@ -42,15 +44,18 @@ import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/s
 import {encodeParameters, encodePath, safeResolvePath} from '@/pages/platform/workflow-editor/utils/encodingUtils';
 import getInputHTMLType from '@/pages/platform/workflow-editor/utils/getInputHTMLType';
 import resolveExpressionValue from '@/pages/platform/workflow-editor/utils/resolveExpressionValue';
+import {CLUSTER_ELEMENT_TYPE_TOOLS} from '@/shared/constants';
 import {ERROR_MESSAGES} from '@/shared/errorMessages';
+import {PropertyCopilotMode} from '@/shared/middleware/graphql-types';
 import {
     GetClusterElementParameterDisplayConditions200Response,
     Option,
 } from '@/shared/middleware/platform/configuration';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ArrayPropertyType, PropertyAllType, SelectOptionType} from '@/shared/types';
 import {UseQueryResult} from '@tanstack/react-query';
 import {CircleQuestionMarkIcon, SquareFunctionIcon, XIcon} from 'lucide-react';
-import {KeyboardEvent, MouseEvent, ReactNode, useCallback, useRef, useState} from 'react';
+import {ChangeEvent, KeyboardEvent, MouseEvent, ReactNode, useCallback, useRef, useState} from 'react';
 import {Control, Controller, FieldValues, FormState} from 'react-hook-form';
 import {twMerge} from 'tailwind-merge';
 
@@ -209,6 +214,10 @@ const Property = ({
     const workflowNodeDetailsPanelOpen = useWorkflowNodeDetailsPanelStore(
         (state) => state.workflowNodeDetailsPanelOpen
     );
+
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+
+    const propertyCopilotAnchorRef = useRef<HTMLDivElement>(null);
 
     const clusterElementContext = useClusterElementContext();
 
@@ -391,6 +400,36 @@ const Property = ({
             deletePropertyButton
         );
 
+    const handleCopilotApply = useCallback(
+        (value: string) => {
+            const isFormula = value.startsWith('=');
+            const rawValue = isFormula ? value.substring(1) : value;
+
+            const content = buildPropertyMentionsContent(rawValue, controlType);
+
+            if (isFormula) {
+                setIsFormulaMode(true);
+            }
+
+            editorRef.current?.commands.setContent(content ?? rawValue, {
+                parseOptions: {preserveWhitespace: 'full'},
+            });
+        },
+        [controlType, editorRef, setIsFormulaMode]
+    );
+
+    const getCopilotHasValue = useCallback(
+        () => (editorRef.current?.state.doc.textContent.trim().length ?? 0) > 0,
+        [editorRef]
+    );
+
+    const handleInputCopilotApply = useCallback(
+        (value: string) => handleInputChange({target: {value}} as ChangeEvent<HTMLInputElement>),
+        [handleInputChange]
+    );
+
+    const getInputCopilotHasValue = useCallback(() => String(inputValue ?? '').trim().length > 0, [inputValue]);
+
     if (hidden && !control) {
         return <></>;
     }
@@ -443,8 +482,30 @@ const Property = ({
                 <PropertyMentionsInput
                     cancelPendingSaveRef={editorPendingSaveCancelRef}
                     controlType={controlType === 'CODE_EDITOR' ? 'TEXT' : controlType || 'TEXT'}
+                    copilotAnchorRef={propertyCopilotAnchorRef}
                     defaultValue={parameterValue !== undefined ? parameterValue : defaultValue}
-                    deletePropertyButton={deletePropertyButton}
+                    deletePropertyButton={
+                        <>
+                            {workflow.id &&
+                                currentNode?.name &&
+                                currentNode.clusterElementType !== CLUSTER_ELEMENT_TYPE_TOOLS && (
+                                    <PropertyCopilotButton
+                                        anchorRef={propertyCopilotAnchorRef}
+                                        dynamic={mentionInput}
+                                        environmentId={currentEnvironmentId}
+                                        getHasValue={getCopilotHasValue}
+                                        mode={isFormulaMode ? PropertyCopilotMode.Formula : PropertyCopilotMode.Text}
+                                        onApply={handleCopilotApply}
+                                        propertyPath={calculatedPath ?? name ?? ''}
+                                        propertyType={type}
+                                        workflowId={workflow.id as string}
+                                        workflowNodeName={currentNode.name}
+                                    />
+                                )}
+
+                            {deletePropertyButton}
+                        </>
+                    }
                     description={description}
                     dynamicSwitch={dynamicSwitch}
                     error={hasError}
@@ -1140,7 +1201,30 @@ const Property = ({
 
                     {!control && (isValidControlType || isNumericalInput) && calculatedPath && (
                         <PropertyInput
-                            deletePropertyButton={deletePropertyButton}
+                            copilotAnchorRef={propertyCopilotAnchorRef}
+                            deletePropertyButton={
+                                <>
+                                    {workflow.id &&
+                                        currentNode?.name &&
+                                        !hidden &&
+                                        currentNode.clusterElementType !== CLUSTER_ELEMENT_TYPE_TOOLS && (
+                                            <PropertyCopilotButton
+                                                anchorRef={propertyCopilotAnchorRef}
+                                                dynamic={false}
+                                                environmentId={currentEnvironmentId}
+                                                getHasValue={getInputCopilotHasValue}
+                                                mode={PropertyCopilotMode.Text}
+                                                onApply={handleInputCopilotApply}
+                                                propertyPath={calculatedPath}
+                                                propertyType={type}
+                                                workflowId={workflow.id as string}
+                                                workflowNodeName={currentNode.name}
+                                            />
+                                        )}
+
+                                    {deletePropertyButton}
+                                </>
+                            }
                             description={description}
                             dynamicSwitch={dynamicSwitch}
                             error={hasError}
@@ -1223,7 +1307,7 @@ const Property = ({
 
                                 handleJsonSchemaBuilderChange(value);
                             }}
-                            propertyPath={calculatedPath}
+                            propertyPath={calculatedPath ?? name ?? ''}
                             schema={parseJsonSchema(inputValue)}
                             title={label || name}
                             workflowId={workflow.id}
