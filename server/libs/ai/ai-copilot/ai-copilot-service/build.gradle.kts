@@ -118,16 +118,13 @@ dependencies {
     implementation("org.springframework.data:spring-data-jdbc")
     implementation("org.springframework.security:spring-security-core")
     implementation("tools.jackson.core:jackson-databind")
+    implementation(project(":server:libs:ai:ai-agent-api"))
     implementation(project(":spring-ai:spring-ag-ui:packages:core"))
     implementation(project(":spring-ai:spring-ag-ui:utils:json"))
     implementation(project(":spring-ai:spring-ag-ui:packages:server"))
     implementation(project(":spring-ai:spring-ag-ui:integrations:spring-ai"))
     implementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     implementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-api"))
-    implementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-api"))
-    implementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
-    implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
-    implementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-api"))
     implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:config:pgvector-config"))
     implementation(project(":server:libs:core:commons:commons-util"))
@@ -141,6 +138,13 @@ dependencies {
 
     implementation(project(":server:libs:core:tenant:tenant-api"))
 
+    implementation(project(":server:libs:ai:ai-api"))
+    implementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-api"))
+    implementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
+    implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
+    implementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-api"))
+
+    testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:platform:platform-mcp:platform-mcp-api"))
     testImplementation(project(":server:libs:test:test-support"))
 }

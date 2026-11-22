@@ -23,7 +23,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.agent.tool.AgentType;
+import com.bytechef.ai.copilot.tool.CopilotAgentType;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
@@ -45,6 +48,7 @@ import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentService;
 import com.bytechef.platform.mcp.domain.McpServer;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
@@ -309,7 +313,7 @@ class ToolCallbackContributorConfigurationTest {
                 .build());
 
         return new FakeAgentToolDefinition(
-            name, Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) () -> chatClient),
+            name, Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient),
             toolCallback);
     }
 
@@ -353,6 +357,16 @@ class ToolCallbackContributorConfigurationTest {
         @Override
         public String name() {
             return name;
+        }
+
+        @Override
+        public AgentType agentType() {
+            return CopilotAgentType.BUILD_WORKFLOW;
+        }
+
+        @Override
+        public Set<AgentToolScope> panelScopes() {
+            return Set.of();
         }
 
         @Override
