@@ -30,6 +30,7 @@ import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.ee.ai.hub.advisor.EmptyToolFollowUpAdvisor;
 import com.bytechef.ee.ai.hub.advisor.NonEmptyMessagesAdvisor;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
@@ -546,6 +547,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
         @Override
         public AiHubSpringAIAgent build() throws AGUIException {
+            super.advisor(new EmptyToolFollowUpAdvisor());
             super.advisor(new NonEmptyMessagesAdvisor());
             super.advisor(new SimpleLoggerAdvisor(Integer.MAX_VALUE));
             super.advisor(new TokenUsageLoggerAdvisor(agentId));
