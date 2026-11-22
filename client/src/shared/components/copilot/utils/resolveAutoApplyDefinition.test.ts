@@ -23,7 +23,7 @@ describe('resolveAutoApplyDefinition', () => {
     it('returns null for other sources even in BUILD mode', () => {
         const messages = [assistant('```json\n{"tasks": []}\n```')];
 
-        expect(resolveAutoApplyDefinition(Source.CODE_EDITOR, MODE.BUILD, messages)).toBeNull();
+        expect(resolveAutoApplyDefinition(Source.SCRIPT_CODE_EDITOR, MODE.BUILD, messages)).toBeNull();
     });
 
     it('returns null when there is no assistant message yet', () => {
@@ -48,6 +48,12 @@ describe('resolveAutoApplyDefinition', () => {
 
     it('returns null when the fenced block is not a JSON/YAML document', () => {
         const messages = [assistant('```\njust some notes\n```')];
+
+        expect(resolveAutoApplyDefinition(Source.WORKFLOW_CODE_EDITOR, MODE.BUILD, messages)).toBeNull();
+    });
+
+    it('returns null for a reply cut off before its closing fence', () => {
+        const messages = [user('add a delay step'), assistant('Done.\n```json\n{"tasks": [')];
 
         expect(resolveAutoApplyDefinition(Source.WORKFLOW_CODE_EDITOR, MODE.BUILD, messages)).toBeNull();
     });
