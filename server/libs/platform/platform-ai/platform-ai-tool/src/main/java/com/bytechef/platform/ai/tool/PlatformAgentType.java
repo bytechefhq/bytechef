@@ -25,7 +25,9 @@ import com.bytechef.ai.copilot.util.Mode;
 public enum PlatformAgentType implements AgentType {
 
     JSON_SCHEMA_BUILDER_ASK(PlatformCopilotSource.JSON_SCHEMA_BUILDER, Mode.ASK),
-    JSON_SCHEMA_BUILDER_BUILD(PlatformCopilotSource.JSON_SCHEMA_BUILDER, Mode.BUILD);
+    JSON_SCHEMA_BUILDER_BUILD(PlatformCopilotSource.JSON_SCHEMA_BUILDER, Mode.BUILD),
+    SAMPLE_OUTPUT_ASK(PlatformCopilotSource.SAMPLE_OUTPUT, Mode.ASK),
+    SAMPLE_OUTPUT_BUILD(PlatformCopilotSource.SAMPLE_OUTPUT, Mode.BUILD);
 
     private final String key;
 
