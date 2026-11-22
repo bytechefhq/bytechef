@@ -14,20 +14,14 @@
  * limitations under the License.
  */
 
-package com.bytechef.ai.copilot.tool.catalog;
+package com.bytechef.ai.tool;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
 
 /**
  * @author Ivica Cardic
  */
-public interface IntelligentToolDefinition {
+public interface WorkspaceScopedToolCallbackFactory {
 
-    String name();
-
-    @Nullable
-    IntelligentToolChatClientFactory chatClientFactory(IntelligentToolVariant variant);
-
-    ToolCallback create(IntelligentToolChatClientFactory chatClientFactory);
+    ToolCallback create(ToolCallback delegate);
 }

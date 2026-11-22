@@ -23,12 +23,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolCatalog;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolContributor;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolDefinition;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolVariant;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.catalog.AgentToolCatalog;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
+import com.bytechef.ai.tool.catalog.AgentToolContributor;
+import com.bytechef.ai.tool.catalog.AgentToolDefinition;
+import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
@@ -64,13 +64,13 @@ class ToolCallbackContributorConfigurationTest {
 
     @Test
     void contributesAgentCallbacksWhenChatClientsPresent() {
-        IntelligentToolCatalog intelligentToolCatalog = catalogOf(
+        AgentToolCatalog agentToolCatalog = catalogOf(
             intelligentDefinition("buildWorkflow"), intelligentDefinition("writeScript"),
             intelligentDefinition("configureClusterElement"), intelligentDefinition("authorSkill"),
             intelligentDefinition("debugWorkflowExecution"), intelligentDefinition("importWorkflow"));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), intelligentToolCatalog, mock(WorkspaceScopeResolver.class));
+            emptyProvider(), agentToolCatalog, mock(WorkspaceScopeResolver.class));
 
         assertThat(contributor.getToolCallbacks())
             .extracting(toolCallback -> toolCallback.getToolDefinition()
@@ -90,13 +90,13 @@ class ToolCallbackContributorConfigurationTest {
 
     @Test
     void contributedAgentToolsAcceptWorkspaceId() {
-        IntelligentToolCatalog intelligentToolCatalog = catalogOf(
+        AgentToolCatalog agentToolCatalog = catalogOf(
             intelligentDefinition("buildWorkflow"), intelligentDefinition("writeScript"),
             intelligentDefinition("configureClusterElement"), intelligentDefinition("authorSkill"),
             intelligentDefinition("debugWorkflowExecution"), intelligentDefinition("importWorkflow"));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
-            emptyProvider(), intelligentToolCatalog, mock(WorkspaceScopeResolver.class));
+            emptyProvider(), agentToolCatalog, mock(WorkspaceScopeResolver.class));
 
         assertThat(contributor.getToolCallbacks())
             .allSatisfy(toolCallback -> assertThat(toolCallback.getToolDefinition()
@@ -297,7 +297,7 @@ class ToolCallbackContributorConfigurationTest {
         return mock(ObjectProvider.class);
     }
 
-    private static IntelligentToolDefinition intelligentDefinition(String name) {
+    private static AgentToolDefinition intelligentDefinition(String name) {
         ChatClient chatClient = mock(ChatClient.class);
         ToolCallback toolCallback = mock(ToolCallback.class);
 
@@ -308,22 +308,22 @@ class ToolCallbackContributorConfigurationTest {
                 .inputSchema("{}")
                 .build());
 
-        return new FakeIntelligentToolDefinition(
-            name, Map.of(IntelligentToolVariant.BUILD, (IntelligentToolChatClientFactory) () -> chatClient),
+        return new FakeAgentToolDefinition(
+            name, Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) () -> chatClient),
             toolCallback);
     }
 
-    private static IntelligentToolCatalog catalogOf(IntelligentToolDefinition... definitions) {
-        IntelligentToolContributor contributor = () -> List.of(definitions);
+    private static AgentToolCatalog catalogOf(AgentToolDefinition... definitions) {
+        AgentToolContributor contributor = () -> List.of(definitions);
 
-        return new IntelligentToolCatalog(fixedObjectProvider(contributor));
+        return new AgentToolCatalog(fixedObjectProvider(contributor));
     }
 
     @SuppressWarnings("unchecked")
-    private static ObjectProvider<IntelligentToolContributor> fixedObjectProvider(
-        IntelligentToolContributor contributor) {
+    private static ObjectProvider<AgentToolContributor> fixedObjectProvider(
+        AgentToolContributor contributor) {
 
-        ObjectProvider<IntelligentToolContributor> objectProvider = mock(ObjectProvider.class);
+        ObjectProvider<AgentToolContributor> objectProvider = mock(ObjectProvider.class);
 
         when(objectProvider.orderedStream()).thenReturn(Stream.of(contributor));
 
@@ -335,14 +335,14 @@ class ToolCallbackContributorConfigurationTest {
         return mock(ObjectProvider.class);
     }
 
-    private static final class FakeIntelligentToolDefinition implements IntelligentToolDefinition {
+    private static final class FakeAgentToolDefinition implements AgentToolDefinition {
 
         private final String name;
-        private final Map<IntelligentToolVariant, IntelligentToolChatClientFactory> chatClientFactoriesByVariant;
+        private final Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant;
         private final ToolCallback toolCallback;
 
-        private FakeIntelligentToolDefinition(
-            String name, Map<IntelligentToolVariant, IntelligentToolChatClientFactory> chatClientFactoriesByVariant,
+        private FakeAgentToolDefinition(
+            String name, Map<AgentToolVariant, AgentToolChatClientFactory> chatClientFactoriesByVariant,
             ToolCallback toolCallback) {
 
             this.name = name;
@@ -357,12 +357,12 @@ class ToolCallbackContributorConfigurationTest {
 
         @Override
         @Nullable
-        public IntelligentToolChatClientFactory chatClientFactory(IntelligentToolVariant variant) {
+        public AgentToolChatClientFactory chatClientFactory(AgentToolVariant variant) {
             return chatClientFactoriesByVariant.get(variant);
         }
 
         @Override
-        public ToolCallback create(IntelligentToolChatClientFactory chatClientFactory) {
+        public ToolCallback create(AgentToolChatClientFactory chatClientFactory) {
             return toolCallback;
         }
     }

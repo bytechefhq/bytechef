@@ -16,13 +16,18 @@
 
 package com.bytechef.ai.copilot.tool.catalog;
 
-import org.springframework.ai.chat.client.ChatClient;
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.tool.ToolCallback;
 
 /**
  * @author Ivica Cardic
  */
-@FunctionalInterface
-public interface IntelligentToolChatClientFactory {
+public interface AgentToolDefinition {
 
-    ChatClient get();
+    String name();
+
+    @Nullable
+    AgentToolChatClientFactory chatClientFactory(AgentToolVariant variant);
+
+    ToolCallback create(AgentToolChatClientFactory chatClientFactory);
 }

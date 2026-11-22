@@ -56,7 +56,7 @@ public class ManagementMcpServerConfiguration {
     private static final String INSTRUCTIONS =
         """
             ByteChef management server. Two kinds of tools: ordinary tools are deterministic CRUD — call them \
-            directly; intelligent tools (buildWorkflow, importWorkflow, configureClusterElement, \
+            directly; agent tools (buildWorkflow, importWorkflow, configureClusterElement, \
             writeScript, authorSkill, debugWorkflowExecution, configureMcpServer) run an inner AI agent and \
             may take minutes — call them for judgment work, not for CRUD.
             To build a workflow: createProject (if needed) → createProjectWorkflow → buildWorkflow with \

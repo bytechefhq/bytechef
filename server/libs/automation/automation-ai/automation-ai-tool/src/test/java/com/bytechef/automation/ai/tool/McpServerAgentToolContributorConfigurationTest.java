@@ -20,10 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolContributor;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolDefinition;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolVariant;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
+import com.bytechef.ai.tool.catalog.AgentToolContributor;
+import com.bytechef.ai.tool.catalog.AgentToolDefinition;
+import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
@@ -33,47 +33,47 @@ import org.springframework.beans.factory.ObjectProvider;
 /**
  * @author Ivica Cardic
  */
-final class McpServerIntelligentToolContributorConfigurationTest {
+final class McpServerAgentToolContributorConfigurationTest {
 
-    private final McpServerIntelligentToolContributorConfiguration configuration =
-        new McpServerIntelligentToolContributorConfiguration();
+    private final McpServerAgentToolContributorConfiguration configuration =
+        new McpServerAgentToolContributorConfiguration();
 
     @Test
     void testContributesOneDefinitionWithExpectedName() {
-        List<IntelligentToolDefinition> definitions = definitionsWithProviderPresent();
+        List<AgentToolDefinition> definitions = definitionsWithProviderPresent();
 
         assertThat(definitions).hasSize(1);
 
-        IntelligentToolDefinition definition = definitions.get(0);
+        AgentToolDefinition definition = definitions.get(0);
 
         assertThat(definition.name()).isEqualTo("configureMcpServer");
     }
 
     @Test
     void testChatClientFactoryIsPresentForBuild() {
-        List<IntelligentToolDefinition> definitions = definitionsWithProviderPresent();
+        List<AgentToolDefinition> definitions = definitionsWithProviderPresent();
 
-        IntelligentToolDefinition definition = definitions.get(0);
+        AgentToolDefinition definition = definitions.get(0);
 
-        assertThat(definition.chatClientFactory(IntelligentToolVariant.BUILD)).isNotNull();
+        assertThat(definition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
     }
 
     @Test
     void testChatClientFactoryIsNullForBuildWhenProviderHasNoBean() {
-        IntelligentToolContributor contributor = configuration.mcpServerIntelligentToolContributor(emptyProvider());
+        AgentToolContributor contributor = configuration.mcpServerAgentToolContributor(emptyProvider());
 
-        List<IntelligentToolDefinition> definitions = contributor.getIntelligentToolDefinitions();
+        List<AgentToolDefinition> definitions = contributor.getAgentToolDefinitions();
 
-        IntelligentToolDefinition definition = definitions.get(0);
+        AgentToolDefinition definition = definitions.get(0);
 
-        assertThat(definition.chatClientFactory(IntelligentToolVariant.BUILD)).isNull();
+        assertThat(definition.chatClientFactory(AgentToolVariant.BUILD)).isNull();
     }
 
     @Test
     void testCreateBuildsConfigureMcpServerToolCallbackWithTheExpectedName() {
-        List<IntelligentToolDefinition> definitions = definitionsWithProviderPresent();
+        List<AgentToolDefinition> definitions = definitionsWithProviderPresent();
 
-        IntelligentToolDefinition definition = definitions.get(0);
+        AgentToolDefinition definition = definitions.get(0);
 
         ToolCallback toolCallback = definition.create(() -> mock(ChatClient.class));
 
@@ -81,11 +81,11 @@ final class McpServerIntelligentToolContributorConfigurationTest {
             .name()).isEqualTo("configureMcpServer");
     }
 
-    private List<IntelligentToolDefinition> definitionsWithProviderPresent() {
-        IntelligentToolContributor contributor = configuration.mcpServerIntelligentToolContributor(
-            present(mock(IntelligentToolChatClientFactory.class)));
+    private List<AgentToolDefinition> definitionsWithProviderPresent() {
+        AgentToolContributor contributor = configuration.mcpServerAgentToolContributor(
+            present(mock(AgentToolChatClientFactory.class)));
 
-        return contributor.getIntelligentToolDefinitions();
+        return contributor.getAgentToolDefinitions();
     }
 
     @SuppressWarnings("unchecked")

@@ -20,13 +20,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.connection.CopilotConnectionLister;
 import com.bytechef.ai.copilot.tool.PropertyOptionsResolver;
 import com.bytechef.ai.copilot.tool.ScopedConnectionGuard;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolChatClientFactory;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolContributor;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolDefinition;
-import com.bytechef.ai.copilot.tool.catalog.IntelligentToolVariant;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
+import com.bytechef.ai.tool.catalog.AgentToolContributor;
+import com.bytechef.ai.tool.catalog.AgentToolDefinition;
+import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.automation.ai.tool.ClusterElementTools;
 import com.bytechef.automation.ai.tool.ProjectTools;
 import com.bytechef.automation.ai.tool.ProjectWorkflowTools;
@@ -61,7 +61,7 @@ import org.springframework.core.io.Resource;
 /**
  * @author Ivica Cardic
  */
-final class CopilotIntelligentToolContributorConfigurationTest {
+final class CopilotAgentToolContributorConfigurationTest {
 
     private static final Map<String, String> FIXTURE_KEYS_BY_DEFINITION_NAME = Map.of(
         "buildWorkflow", "workflowEditorBuild",
@@ -71,14 +71,14 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         "authorSkill", "skillsBuild",
         "debugWorkflowExecution", "workflowExecutionBuild");
 
-    private final CopilotIntelligentToolContributorConfiguration configuration =
-        new CopilotIntelligentToolContributorConfiguration();
+    private final CopilotAgentToolContributorConfiguration configuration =
+        new CopilotAgentToolContributorConfiguration();
 
     @Test
     void testContributesSixDefinitionsWithExpectedNames() {
-        List<IntelligentToolDefinition> definitions = definitionsWithAllProvidersPresent();
+        List<AgentToolDefinition> definitions = definitionsWithAllProvidersPresent();
 
-        assertThat(definitions).extracting(IntelligentToolDefinition::name)
+        assertThat(definitions).extracting(AgentToolDefinition::name)
             .containsExactly(
                 "buildWorkflow", "importWorkflow", "configureClusterElement", "writeScript",
                 "authorSkill", "debugWorkflowExecution");
@@ -86,20 +86,20 @@ final class CopilotIntelligentToolContributorConfigurationTest {
 
     @Test
     void testChatClientFactoryIsNullWhenProviderHasNoBean() {
-        IntelligentToolContributor contributor = configuration.copilotIntelligentToolContributor(
-            emptyProvider(), present(mock(IntelligentToolChatClientFactory.class)), emptyProvider(),
-            present(mock(IntelligentToolChatClientFactory.class)),
-            present(mock(IntelligentToolChatClientFactory.class)),
-            present(mock(IntelligentToolChatClientFactory.class)));
+        AgentToolContributor contributor = configuration.copilotAgentToolContributor(
+            emptyProvider(), present(mock(AgentToolChatClientFactory.class)), emptyProvider(),
+            present(mock(AgentToolChatClientFactory.class)),
+            present(mock(AgentToolChatClientFactory.class)),
+            present(mock(AgentToolChatClientFactory.class)));
 
-        List<IntelligentToolDefinition> definitions = contributor.getIntelligentToolDefinitions();
+        List<AgentToolDefinition> definitions = contributor.getAgentToolDefinitions();
 
-        assertThat(definitionNamed(definitions, "buildWorkflow").chatClientFactory(IntelligentToolVariant.BUILD))
+        assertThat(definitionNamed(definitions, "buildWorkflow").chatClientFactory(AgentToolVariant.BUILD))
             .isNull();
         assertThat(
-            definitionNamed(definitions, "configureClusterElement").chatClientFactory(IntelligentToolVariant.BUILD))
+            definitionNamed(definitions, "configureClusterElement").chatClientFactory(AgentToolVariant.BUILD))
                 .isNull();
-        assertThat(definitionNamed(definitions, "importWorkflow").chatClientFactory(IntelligentToolVariant.BUILD))
+        assertThat(definitionNamed(definitions, "importWorkflow").chatClientFactory(AgentToolVariant.BUILD))
             .isNotNull();
     }
 
@@ -107,15 +107,15 @@ final class CopilotIntelligentToolContributorConfigurationTest {
     void testConverterCreateDoesNotResolveTheFactoryEagerly() {
         AtomicInteger getCount = new AtomicInteger();
 
-        IntelligentToolChatClientFactory countingChatClientFactory = () -> {
+        AgentToolChatClientFactory countingChatClientFactory = () -> {
             getCount.incrementAndGet();
 
             return mock(ChatClient.class);
         };
 
-        List<IntelligentToolDefinition> definitions = definitionsWithAllProvidersPresent();
+        List<AgentToolDefinition> definitions = definitionsWithAllProvidersPresent();
 
-        IntelligentToolDefinition converterDefinition = definitionNamed(definitions, "importWorkflow");
+        AgentToolDefinition converterDefinition = definitionNamed(definitions, "importWorkflow");
 
         ToolCallback toolCallback = converterDefinition.create(countingChatClientFactory);
 
@@ -128,8 +128,8 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         RealDefinitions realDefinitions = buildRealDefinitions();
 
         for (Map.Entry<String, String> entry : FIXTURE_KEYS_BY_DEFINITION_NAME.entrySet()) {
-            IntelligentToolChatClientFactory factory = definitionNamed(realDefinitions.definitions(), entry.getKey())
-                .chatClientFactory(IntelligentToolVariant.BUILD);
+            AgentToolChatClientFactory factory = definitionNamed(realDefinitions.definitions(), entry.getKey())
+                .chatClientFactory(AgentToolVariant.BUILD);
 
             assertThat(factory)
                 .as("%s chatClientFactory", entry.getKey())
@@ -144,16 +144,16 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         }
     }
 
-    private List<IntelligentToolDefinition> definitionsWithAllProvidersPresent() {
-        IntelligentToolContributor contributor = configuration.copilotIntelligentToolContributor(
-            present(mock(IntelligentToolChatClientFactory.class)),
-            present(mock(IntelligentToolChatClientFactory.class)),
-            present(mock(IntelligentToolChatClientFactory.class)),
-            present(mock(IntelligentToolChatClientFactory.class)),
-            present(mock(IntelligentToolChatClientFactory.class)),
-            present(mock(IntelligentToolChatClientFactory.class)));
+    private List<AgentToolDefinition> definitionsWithAllProvidersPresent() {
+        AgentToolContributor contributor = configuration.copilotAgentToolContributor(
+            present(mock(AgentToolChatClientFactory.class)),
+            present(mock(AgentToolChatClientFactory.class)),
+            present(mock(AgentToolChatClientFactory.class)),
+            present(mock(AgentToolChatClientFactory.class)),
+            present(mock(AgentToolChatClientFactory.class)),
+            present(mock(AgentToolChatClientFactory.class)));
 
-        return contributor.getIntelligentToolDefinitions();
+        return contributor.getAgentToolDefinitions();
     }
 
     private RealDefinitions buildRealDefinitions() {
@@ -167,7 +167,7 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         DelegateFixture skillsBuild = skillsBuildFixture(copilotConfiguration, defaultChatModel);
         DelegateFixture workflowExecutionBuild = workflowExecutionBuildFixture(copilotConfiguration, defaultChatModel);
 
-        IntelligentToolContributor contributor = configuration.copilotIntelligentToolContributor(
+        AgentToolContributor contributor = configuration.copilotAgentToolContributor(
             present(workflowEditorBuild.factory()), present(converterBuild.factory()),
             present(clusterElementBuild.factory()), present(codeEditorBuild.factory()),
             present(skillsBuild.factory()), present(workflowExecutionBuild.factory()));
@@ -180,7 +180,7 @@ final class CopilotIntelligentToolContributorConfigurationTest {
             Map.entry("skillsBuild", skillsBuild.beanClient()),
             Map.entry("workflowExecutionBuild", workflowExecutionBuild.beanClient()));
 
-        return new RealDefinitions(contributor.getIntelligentToolDefinitions(), beanClientsByKey);
+        return new RealDefinitions(contributor.getAgentToolDefinitions(), beanClientsByKey);
     }
 
     private static DelegateFixture workflowEditorBuildFixture(
@@ -195,7 +195,7 @@ final class CopilotIntelligentToolContributorConfigurationTest {
             chatModel, projectTools, projectWorkflowTools, taskTools, scriptTools,
             new ByteArrayResource("sub agent prompt".getBytes(StandardCharsets.UTF_8)));
 
-        IntelligentToolChatClientFactory factory =
+        AgentToolChatClientFactory factory =
             copilotConfiguration.workflowEditorBuildSubAgentChatClientFactory(beanClient);
 
         return new DelegateFixture(beanClient, factory);
@@ -212,7 +212,7 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         ChatClient beanClient = copilotConfiguration.converterBuildSubAgentChatClient(
             chatModel, projectTools, projectWorkflowTools, taskTools, scriptTools);
 
-        IntelligentToolChatClientFactory factory =
+        AgentToolChatClientFactory factory =
             copilotConfiguration.converterBuildSubAgentChatClientFactory(beanClient);
 
         return new DelegateFixture(beanClient, factory);
@@ -229,7 +229,7 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         ChatClient beanClient = copilotConfiguration.clusterElementBuildSubAgentChatClient(
             chatModel, clusterElementTools, readProjectWorkflowTools, componentTools, taskTools);
 
-        IntelligentToolChatClientFactory factory =
+        AgentToolChatClientFactory factory =
             copilotConfiguration.clusterElementBuildSubAgentChatClientFactory(beanClient);
 
         return new DelegateFixture(beanClient, factory);
@@ -245,7 +245,7 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         ChatClient beanClient = copilotConfiguration.codeEditorBuildSubAgentChatClient(
             chatModel, scriptTools, readProjectWorkflowTools, componentTools);
 
-        IntelligentToolChatClientFactory factory =
+        AgentToolChatClientFactory factory =
             copilotConfiguration.codeEditorBuildSubAgentChatClientFactory(beanClient);
 
         return new DelegateFixture(beanClient, factory);
@@ -261,7 +261,7 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         ChatClient beanClient = copilotConfiguration.skillsBuildSubAgentChatClient(
             chatModel, readProjectTools, readProjectWorkflowTools, skillsTools);
 
-        IntelligentToolChatClientFactory factory =
+        AgentToolChatClientFactory factory =
             copilotConfiguration.skillsBuildSubAgentChatClientFactory(beanClient);
 
         return new DelegateFixture(beanClient, factory);
@@ -278,7 +278,7 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         ChatClient beanClient = copilotConfiguration.workflowExecutionBuildSubAgentChatClient(
             chatModel, workflowExecutionTools, projectWorkflowTools, scriptTools, taskTools);
 
-        IntelligentToolChatClientFactory factory =
+        AgentToolChatClientFactory factory =
             copilotConfiguration.workflowExecutionBuildSubAgentChatClientFactory(beanClient);
 
         return new DelegateFixture(beanClient, factory);
@@ -297,7 +297,7 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         TriggerDefinitionService triggerDefinitionService = mock(TriggerDefinitionService.class);
         TriggerDefinitionFacade triggerDefinitionFacade = mock(TriggerDefinitionFacade.class);
         PropertyOptionsResolver propertyOptionsResolver = mock(PropertyOptionsResolver.class);
-        ObjectProvider<CopilotConnectionLister> connectionListerProvider = emptyProvider();
+        ObjectProvider<AgentConnectionLister> connectionListerProvider = emptyProvider();
         return new CopilotConfiguration(
             promptResource, promptResource, promptResource, promptResource, promptResource, promptResource,
             promptResource, promptResource, promptResource, promptResource, workflowValidatorTools,
@@ -307,8 +307,8 @@ final class CopilotIntelligentToolContributorConfigurationTest {
             new ScopedConnectionGuard(connectionListerProvider));
     }
 
-    private static IntelligentToolDefinition definitionNamed(
-        List<IntelligentToolDefinition> definitions, String name) {
+    private static AgentToolDefinition definitionNamed(
+        List<AgentToolDefinition> definitions, String name) {
 
         return definitions.stream()
             .filter(definition -> definition.name()
@@ -331,10 +331,10 @@ final class CopilotIntelligentToolContributorConfigurationTest {
         return mock(ObjectProvider.class);
     }
 
-    private record DelegateFixture(ChatClient beanClient, IntelligentToolChatClientFactory factory) {
+    private record DelegateFixture(ChatClient beanClient, AgentToolChatClientFactory factory) {
     }
 
-    private record RealDefinitions(List<IntelligentToolDefinition> definitions,
+    private record RealDefinitions(List<AgentToolDefinition> definitions,
         Map<String, ChatClient> beanClientsByKey) {
     }
 }
