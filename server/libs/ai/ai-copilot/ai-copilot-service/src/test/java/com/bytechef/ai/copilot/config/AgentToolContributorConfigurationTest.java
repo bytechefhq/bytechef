@@ -26,7 +26,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacksImpl;
+import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ask.SubAgentAskRelay;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
@@ -44,11 +44,15 @@ import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.automation.configuration.tool.WorkflowAgentToolContributorConfiguration;
+import com.bytechef.automation.configuration.tool.config.ConverterAgentConfiguration;
+import com.bytechef.automation.configuration.tool.config.SkillsAgentConfiguration;
+import com.bytechef.automation.configuration.tool.config.WorkflowEditorAgentConfiguration;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
-import com.bytechef.automation.data.table.tool.DataTableTools;
+import com.bytechef.automation.connection.tool.config.InteractivePickerToolCallbacksImpl;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionAgentToolContributorConfiguration;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionAgentType;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
+import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionAgentConfiguration;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
 import com.bytechef.platform.ai.skill.tool.SkillAgentType;
 import com.bytechef.platform.ai.skill.tool.SkillsAgentToolContributorConfiguration;
@@ -66,10 +70,6 @@ import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.component.tool.TaskTools;
-import com.bytechef.platform.configuration.context.EnvironmentContext;
-import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.workflow.tool.CodeEditorAgentToolContributorConfiguration;
-import com.bytechef.platform.workflow.tool.PlatformWorkflowAgentType;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -97,34 +97,30 @@ import org.springframework.core.io.Resource;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-final class AgentToolContributorConfigurationTest {
+class AgentToolContributorConfigurationTest {
 
     private static final List<DelegateCase> DELEGATE_CASES = List.of(
         new DelegateCase("buildWorkflow", AgentToolVariant.ASK, "workflowEditorAsk"),
         new DelegateCase("buildWorkflow", AgentToolVariant.BUILD, "workflowEditorBuild"),
         new DelegateCase("importWorkflow", AgentToolVariant.BUILD, "converterBuild"),
-        new DelegateCase("writeScript", AgentToolVariant.ASK, "codeEditorAsk"),
-        new DelegateCase("writeScript", AgentToolVariant.BUILD, "codeEditorBuild"),
         new DelegateCase("authorSkill", AgentToolVariant.ASK, "skillsAsk"),
         new DelegateCase("authorSkill", AgentToolVariant.BUILD, "skillsBuild"),
         new DelegateCase("debugWorkflowExecution", AgentToolVariant.BUILD, "workflowExecutionBuild"));
 
     @Test
-    void testContributesFiveDefinitionsWithExpectedNamesAndAgentTypeKeys() {
+    void testContributesFourDefinitionsWithExpectedNamesAndAgentTypeKeys() {
         List<AgentToolDefinition> definitions = definitionsWithAllProvidersPresent();
 
-        assertThat(definitions).hasSize(5);
+        assertThat(definitions).hasSize(4);
 
         assertThat(definitions).extracting(AgentToolDefinition::name)
             .containsExactlyInAnyOrder(
-                "buildWorkflow", "importWorkflow", "writeScript", "authorSkill", "debugWorkflowExecution");
+                "buildWorkflow", "importWorkflow", "authorSkill", "debugWorkflowExecution");
 
         assertThat(definitionNamed(definitions, "buildWorkflow").agentType())
             .isEqualTo(AutomationConfigurationAgentType.BUILD_WORKFLOW);
         assertThat(definitionNamed(definitions, "importWorkflow").agentType())
             .isEqualTo(AutomationConfigurationAgentType.IMPORT_WORKFLOW);
-        assertThat(definitionNamed(definitions, "writeScript").agentType())
-            .isEqualTo(PlatformWorkflowAgentType.WRITE_SCRIPT);
         assertThat(definitionNamed(definitions, "debugWorkflowExecution").agentType())
             .isEqualTo(WorkflowExecutionAgentType.DEBUG_WORKFLOW_EXECUTION);
 
@@ -218,7 +214,6 @@ final class AgentToolContributorConfigurationTest {
                 present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class)),
                 emptyProvider(), emptyProvider()),
             platformAgentToolContributor(
-                emptyProvider(), present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class))));
 
@@ -226,11 +221,6 @@ final class AgentToolContributorConfigurationTest {
 
         assertThat(projectWorkflowDefinition.chatClientFactory(AgentToolVariant.ASK)).isNull();
         assertThat(projectWorkflowDefinition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
-
-        AgentToolDefinition writeScriptDefinition = definitionNamed(definitions, "writeScript");
-
-        assertThat(writeScriptDefinition.chatClientFactory(AgentToolVariant.ASK)).isNull();
-        assertThat(writeScriptDefinition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
     }
 
     @Test
@@ -241,8 +231,7 @@ final class AgentToolContributorConfigurationTest {
             Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
             "debugWorkflowExecution", Set.of(AgentToolScope.MANAGEMENT_MCP),
             "importWorkflow",
-            Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            "writeScript", Set.of());
+            Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT));
 
         for (AgentToolDefinition definition : definitionsWithAllProvidersPresent()) {
             assertThat(definition.scopes())
@@ -313,69 +302,6 @@ final class AgentToolContributorConfigurationTest {
         }
     }
 
-    @Test
-    void testTheAskFactoryAddsTheWebSearchToolsOfTheCurrentEnvironment() {
-        CopilotConfiguration copilotConfiguration = realCopilotConfiguration();
-        ChatModel chatModel = mock(ChatModel.class);
-        ComponentTools componentTools = mock(ComponentTools.class);
-        ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
-
-        when(webSearchToolCallbackProvider.getToolCallbacks(Environment.STAGING.ordinal()))
-            .thenReturn(List.of(mock(ToolCallback.class)));
-
-        ChatClient beanClient = copilotConfiguration.codeEditorAskSubAgentChatClient(
-            chatModel, readProjectWorkflowTools, componentTools);
-
-        AgentToolChatClientFactory factory = copilotConfiguration.codeEditorAskSubAgentChatClientFactory(
-            beanClient, chatModel, readProjectWorkflowTools, componentTools, webSearchToolCallbackProvider);
-
-        EnvironmentContext.set(Environment.STAGING);
-
-        try {
-            assertThat(factory.get(null)).isNotSameAs(beanClient);
-        } finally {
-            EnvironmentContext.clear();
-        }
-
-        assertThat(factory.get(null)).isSameAs(beanClient);
-
-        verify(webSearchToolCallbackProvider).getToolCallbacks(Environment.STAGING.ordinal());
-    }
-
-    @Test
-    void testTheBuildWorkflowFactoryAddsTheWebSearchToolsOfTheCurrentEnvironment() {
-        CopilotConfiguration copilotConfiguration = realCopilotConfiguration();
-        ChatModel chatModel = mock(ChatModel.class);
-        ProjectWorkflowTools projectWorkflowTools = mock(ProjectWorkflowTools.class);
-        ScriptTools scriptTools = mock(ScriptTools.class);
-        TaskTools taskTools = mock(TaskTools.class);
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
-        ObjectProvider<SubAgentAskRelay> subAgentAskRelayProvider = emptySubAgentAskRelayProvider();
-
-        when(webSearchToolCallbackProvider.getToolCallbacks(Environment.PRODUCTION.ordinal()))
-            .thenReturn(List.of(mock(ToolCallback.class)));
-
-        ChatClient beanClient = copilotConfiguration.workflowEditorBuildSubAgentChatClient(
-            chatModel, projectWorkflowTools, taskTools, scriptTools, mock(ComponentTools.class),
-            subAgentAskRelayProvider);
-
-        AgentToolChatClientFactory factory = copilotConfiguration.workflowEditorBuildSubAgentChatClientFactory(
-            beanClient, chatModel, projectWorkflowTools, taskTools, scriptTools, mock(ComponentTools.class),
-            subAgentAskRelayProvider,
-            webSearchToolCallbackProvider);
-
-        EnvironmentContext.set(Environment.PRODUCTION);
-
-        try {
-            assertThat(factory.get(null)).isNotSameAs(beanClient);
-        } finally {
-            EnvironmentContext.clear();
-        }
-
-        assertThat(factory.get(null)).isSameAs(beanClient);
-    }
-
     private List<AgentToolDefinition> definitionsWithAllProvidersPresent() {
         List<AgentToolDefinition> definitions = contributedDefinitions(
             workflowAgentToolContributor(
@@ -386,25 +312,23 @@ final class AgentToolContributorConfigurationTest {
                 emptyProvider(), emptyProvider()),
             platformAgentToolContributor(
                 present(mock(AgentToolChatClientFactory.class)),
-                present(mock(AgentToolChatClientFactory.class)),
-                present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class))));
 
         return definitions;
     }
 
     private RealDefinitions buildRealDefinitions() {
-        CopilotConfiguration copilotConfiguration = realCopilotConfiguration();
         ChatModel defaultChatModel = mock(ChatModel.class);
 
-        DelegateFixture workflowEditorAsk = workflowEditorAskFixture(copilotConfiguration, defaultChatModel);
-        DelegateFixture workflowEditorBuild = workflowEditorBuildFixture(copilotConfiguration, defaultChatModel);
-        DelegateFixture converterBuild = converterBuildFixture(copilotConfiguration, defaultChatModel);
-        DelegateFixture codeEditorAsk = codeEditorAskFixture(copilotConfiguration, defaultChatModel);
-        DelegateFixture codeEditorBuild = codeEditorBuildFixture(copilotConfiguration, defaultChatModel);
-        DelegateFixture skillsAsk = skillsAskFixture(copilotConfiguration, defaultChatModel);
-        DelegateFixture skillsBuild = skillsBuildFixture(copilotConfiguration, defaultChatModel);
-        DelegateFixture workflowExecutionBuild = workflowExecutionBuildFixture(copilotConfiguration, defaultChatModel);
+        DelegateFixture workflowEditorAsk =
+            workflowEditorAskFixture(realWorkflowEditorAgentConfiguration(), defaultChatModel);
+        DelegateFixture workflowEditorBuild =
+            workflowEditorBuildFixture(realWorkflowEditorAgentConfiguration(), defaultChatModel);
+        DelegateFixture converterBuild = converterBuildFixture(realConverterAgentConfiguration(), defaultChatModel);
+        DelegateFixture skillsAsk = skillsAskFixture(realSkillsAgentConfiguration(), defaultChatModel);
+        DelegateFixture skillsBuild = skillsBuildFixture(realSkillsAgentConfiguration(), defaultChatModel);
+        DelegateFixture workflowExecutionBuild =
+            workflowExecutionBuildFixture(realWorkflowExecutionAgentConfiguration(), defaultChatModel);
 
         List<AgentToolDefinition> definitions = contributedDefinitions(
             workflowAgentToolContributor(present(workflowEditorAsk.factory()),
@@ -412,15 +336,13 @@ final class AgentToolContributorConfigurationTest {
                 present(workflowExecutionBuild.factory()), present(mock(SubAgentChatModelResolver.class)),
                 emptyProvider(), emptyProvider()),
             platformAgentToolContributor(
-                present(codeEditorAsk.factory()), present(codeEditorBuild.factory()), present(skillsAsk.factory()),
-                present(skillsBuild.factory()), present(mock(SubAgentChatModelResolver.class))));
+                present(skillsAsk.factory()), present(skillsBuild.factory()),
+                present(mock(SubAgentChatModelResolver.class))));
 
         Map<String, ChatClient> beanClientsByKey = Map.ofEntries(
             Map.entry("workflowEditorAsk", workflowEditorAsk.beanClient()),
             Map.entry("workflowEditorBuild", workflowEditorBuild.beanClient()),
             Map.entry("converterBuild", converterBuild.beanClient()),
-            Map.entry("codeEditorAsk", codeEditorAsk.beanClient()),
-            Map.entry("codeEditorBuild", codeEditorBuild.beanClient()),
             Map.entry("skillsAsk", skillsAsk.beanClient()),
             Map.entry("skillsBuild", skillsBuild.beanClient()),
             Map.entry("workflowExecutionBuild", workflowExecutionBuild.beanClient()));
@@ -429,7 +351,7 @@ final class AgentToolContributorConfigurationTest {
     }
 
     private static DelegateFixture workflowEditorAskFixture(
-        CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
+        WorkflowEditorAgentConfiguration copilotConfiguration, ChatModel chatModel) {
 
         ReadProjectTools readProjectTools = mock(ReadProjectTools.class);
         ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
@@ -449,7 +371,7 @@ final class AgentToolContributorConfigurationTest {
     }
 
     private static DelegateFixture workflowEditorBuildFixture(
-        CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
+        WorkflowEditorAgentConfiguration copilotConfiguration, ChatModel chatModel) {
 
         ProjectWorkflowTools projectWorkflowTools = mock(ProjectWorkflowTools.class);
         TaskTools taskTools = mock(TaskTools.class);
@@ -469,19 +391,8 @@ final class AgentToolContributorConfigurationTest {
         return new DelegateFixture(beanClient, factory);
     }
 
-    @Test
-    void testTheBuildWorkflowSubAgentGetsOnlyTheClusterElementLookups() {
-        List<String> toolNames = CopilotConfiguration.clusterElementLookupToolCallbacks(mock(ComponentTools.class))
-            .stream()
-            .map(toolCallback -> toolCallback.getToolDefinition()
-                .name())
-            .toList();
-
-        assertThat(toolNames).containsExactlyInAnyOrder("getAction", "getClusterElement", "searchClusterElements");
-    }
-
     private static DelegateFixture converterBuildFixture(
-        CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
+        ConverterAgentConfiguration copilotConfiguration, ChatModel chatModel) {
 
         ProjectWorkflowTools projectWorkflowTools = mock(ProjectWorkflowTools.class);
         TaskTools taskTools = mock(TaskTools.class);
@@ -497,39 +408,8 @@ final class AgentToolContributorConfigurationTest {
         return new DelegateFixture(beanClient, factory);
     }
 
-    private static DelegateFixture codeEditorAskFixture(
-        CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
-
-        ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
-        ComponentTools componentTools = mock(ComponentTools.class);
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
-
-        ChatClient beanClient = copilotConfiguration.codeEditorAskSubAgentChatClient(
-            chatModel, readProjectWorkflowTools, componentTools);
-
-        AgentToolChatClientFactory factory = copilotConfiguration.codeEditorAskSubAgentChatClientFactory(
-            beanClient, chatModel, readProjectWorkflowTools, componentTools, webSearchToolCallbackProvider);
-
-        return new DelegateFixture(beanClient, factory);
-    }
-
-    private static DelegateFixture codeEditorBuildFixture(
-        CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
-
-        ScriptTools scriptTools = mock(ScriptTools.class);
-        ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
-        ComponentTools componentTools = mock(ComponentTools.class);
-
-        ChatClient beanClient = copilotConfiguration.codeEditorBuildSubAgentChatClient(
-            chatModel, scriptTools, readProjectWorkflowTools, componentTools);
-
-        AgentToolChatClientFactory factory = copilotConfiguration.codeEditorBuildSubAgentChatClientFactory(
-            beanClient, scriptTools, readProjectWorkflowTools, componentTools);
-
-        return new DelegateFixture(beanClient, factory);
-    }
-
-    private static DelegateFixture skillsAskFixture(CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
+    private static DelegateFixture
+        skillsAskFixture(SkillsAgentConfiguration copilotConfiguration, ChatModel chatModel) {
         ReadProjectTools readProjectTools = mock(ReadProjectTools.class);
         ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
         ReadSkillsTools readSkillsTools = mock(ReadSkillsTools.class);
@@ -546,7 +426,7 @@ final class AgentToolContributorConfigurationTest {
     }
 
     private static DelegateFixture skillsBuildFixture(
-        CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
+        SkillsAgentConfiguration copilotConfiguration, ChatModel chatModel) {
 
         ReadProjectTools readProjectTools = mock(ReadProjectTools.class);
         ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
@@ -563,7 +443,7 @@ final class AgentToolContributorConfigurationTest {
     }
 
     private static DelegateFixture workflowExecutionBuildFixture(
-        CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
+        WorkflowExecutionAgentConfiguration copilotConfiguration, ChatModel chatModel) {
 
         WorkflowExecutionTools workflowExecutionTools = mock(WorkflowExecutionTools.class);
         ProjectWorkflowTools projectWorkflowTools = mock(ProjectWorkflowTools.class);
@@ -578,35 +458,6 @@ final class AgentToolContributorConfigurationTest {
                 beanClient, workflowExecutionTools, projectWorkflowTools, scriptTools, taskTools);
 
         return new DelegateFixture(beanClient, factory);
-    }
-
-    private static CopilotConfiguration realCopilotConfiguration() {
-        Resource promptResource = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
-
-        WorkflowValidatorTools workflowValidatorTools = mock(WorkflowValidatorTools.class);
-        WorkflowInstructionTools workflowInstructionTools = mock(WorkflowInstructionTools.class);
-        ConnectionDefinitionService connectionDefinitionService = mock(ConnectionDefinitionService.class);
-        WorkspaceConnectionFacade workspaceConnectionFacade = mock(WorkspaceConnectionFacade.class);
-        ComponentDefinitionService componentDefinitionService = mock(ComponentDefinitionService.class);
-        ActionDefinitionService actionDefinitionService = mock(ActionDefinitionService.class);
-        ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
-        TriggerDefinitionService triggerDefinitionService = mock(TriggerDefinitionService.class);
-        TriggerDefinitionFacade triggerDefinitionFacade = mock(TriggerDefinitionFacade.class);
-        PropertyOptionsResolver propertyOptionsResolver = mock(PropertyOptionsResolver.class);
-        ObjectProvider<AgentConnectionLister> connectionListerProvider = emptyProvider();
-        ScopedConnectionGuard scopedConnectionGuard =
-            new ScopedConnectionGuard(connectionListerProvider, emptyProvider());
-
-        return new CopilotConfiguration(
-            promptResource, promptResource, promptResource, promptResource, promptResource, promptResource,
-            promptResource, promptResource, promptResource, workflowValidatorTools, workflowInstructionTools,
-            new InteractivePickerToolCallbacksImpl(
-                connectionDefinitionService, workspaceConnectionFacade, componentDefinitionService,
-                actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
-                mock(ClusterElementDefinitionService.class), mock(ClusterElementDefinitionFacade.class),
-                propertyOptionsResolver, connectionListerProvider, scopedConnectionGuard),
-            actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
-            propertyOptionsResolver, scopedConnectionGuard, emptyDataTableToolsProvider());
     }
 
     private static List<AgentToolDefinition> contributedDefinitions(
@@ -676,31 +527,17 @@ final class AgentToolContributorConfigurationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static ObjectProvider<DataTableTools> emptyDataTableToolsProvider() {
+    private static ObjectProvider<AgentToolCallbackContributor> emptyAgentToolCallbackContributorProvider() {
         return mock(ObjectProvider.class);
     }
 
     private static AgentToolContributor platformAgentToolContributor(
-        ObjectProvider<AgentToolChatClientFactory> codeEditorAskFactoryProvider,
-        ObjectProvider<AgentToolChatClientFactory> codeEditorBuildFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> skillsAskFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> skillsBuildFactoryProvider,
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
 
-        AgentToolContributor contributor1 =
-            new CodeEditorAgentToolContributorConfiguration().codeEditorAgentToolContributor(
-                codeEditorAskFactoryProvider, codeEditorBuildFactoryProvider, chatModelResolverProvider);
-        AgentToolContributor contributor2 =
-            new SkillsAgentToolContributorConfiguration().skillsAgentToolContributor(
-                skillsAskFactoryProvider, skillsBuildFactoryProvider, chatModelResolverProvider);
-
-        List<String> order = List.of("writeScript", "authorSkill");
-
-        return () -> Stream.of(contributor1, contributor2)
-            .flatMap(contributor -> contributor.getAgentToolDefinitions()
-                .stream())
-            .sorted(Comparator.comparingInt(definition -> order.indexOf(definition.name())))
-            .toList();
+        return new SkillsAgentToolContributorConfiguration().skillsAgentToolContributor(
+            skillsAskFactoryProvider, skillsBuildFactoryProvider, chatModelResolverProvider);
     }
 
     private static AgentToolContributor workflowAgentToolContributor(
@@ -727,5 +564,62 @@ final class AgentToolContributorConfigurationTest {
                 .stream())
             .sorted(Comparator.comparingInt(definition -> order.indexOf(definition.name())))
             .toList();
+    }
+
+    private static ConverterAgentConfiguration realConverterAgentConfiguration() {
+        Resource promptResource = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
+
+        WorkflowValidatorTools workflowValidatorTools = mock(WorkflowValidatorTools.class);
+        WorkflowInstructionTools workflowInstructionTools = mock(WorkflowInstructionTools.class);
+
+        return new ConverterAgentConfiguration(promptResource, workflowValidatorTools, workflowInstructionTools,
+            emptyAgentToolCallbackContributorProvider());
+    }
+
+    private static SkillsAgentConfiguration realSkillsAgentConfiguration() {
+        Resource promptResource = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
+
+        WorkflowValidatorTools workflowValidatorTools = mock(WorkflowValidatorTools.class);
+        WorkflowInstructionTools workflowInstructionTools = mock(WorkflowInstructionTools.class);
+
+        return new SkillsAgentConfiguration(promptResource, promptResource, workflowValidatorTools,
+            workflowInstructionTools);
+    }
+
+    private static WorkflowEditorAgentConfiguration realWorkflowEditorAgentConfiguration() {
+        Resource promptResource = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
+
+        WorkflowValidatorTools workflowValidatorTools = mock(WorkflowValidatorTools.class);
+        WorkflowInstructionTools workflowInstructionTools = mock(WorkflowInstructionTools.class);
+        ConnectionDefinitionService connectionDefinitionService = mock(ConnectionDefinitionService.class);
+        WorkspaceConnectionFacade workspaceConnectionFacade = mock(WorkspaceConnectionFacade.class);
+        ComponentDefinitionService componentDefinitionService = mock(ComponentDefinitionService.class);
+        ActionDefinitionService actionDefinitionService = mock(ActionDefinitionService.class);
+        ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
+        TriggerDefinitionService triggerDefinitionService = mock(TriggerDefinitionService.class);
+        TriggerDefinitionFacade triggerDefinitionFacade = mock(TriggerDefinitionFacade.class);
+        PropertyOptionsResolver propertyOptionsResolver = mock(PropertyOptionsResolver.class);
+        ObjectProvider<AgentConnectionLister> connectionListerProvider = emptyProvider();
+        ScopedConnectionGuard scopedConnectionGuard =
+            new ScopedConnectionGuard(connectionListerProvider, emptyProvider());
+
+        return new WorkflowEditorAgentConfiguration(promptResource, promptResource, promptResource,
+            workflowValidatorTools, workflowInstructionTools, new InteractivePickerToolCallbacksImpl(
+                connectionDefinitionService, workspaceConnectionFacade, componentDefinitionService,
+                actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
+                mock(ClusterElementDefinitionService.class), mock(ClusterElementDefinitionFacade.class),
+                propertyOptionsResolver, connectionListerProvider, scopedConnectionGuard),
+            actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
+            propertyOptionsResolver, scopedConnectionGuard, emptyAgentToolCallbackContributorProvider());
+    }
+
+    private static WorkflowExecutionAgentConfiguration realWorkflowExecutionAgentConfiguration() {
+        Resource promptResource = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
+
+        WorkflowValidatorTools workflowValidatorTools = mock(WorkflowValidatorTools.class);
+        WorkflowInstructionTools workflowInstructionTools = mock(WorkflowInstructionTools.class);
+
+        return new WorkflowExecutionAgentConfiguration(promptResource, workflowValidatorTools,
+            workflowInstructionTools);
     }
 }

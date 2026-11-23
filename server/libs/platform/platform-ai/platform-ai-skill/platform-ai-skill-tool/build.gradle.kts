@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":server:libs:ai:ai-tool-api"))
     implementation(project(":server:libs:ai:ai-agent-api"))
     implementation(project(":server:libs:ai:ai-api"))
+    implementation(project(":server:libs:ai:ai-copilot:ai-copilot-agent-api"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-api"))
     implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:core:exception:exception-api"))
