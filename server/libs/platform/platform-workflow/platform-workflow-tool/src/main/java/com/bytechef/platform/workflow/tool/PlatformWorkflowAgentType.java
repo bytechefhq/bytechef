@@ -25,8 +25,7 @@ import com.bytechef.ai.copilot.util.Mode;
 public enum PlatformWorkflowAgentType implements AgentType {
 
     SCRIPT_CODE_EDITOR_ASK(PlatformWorkflowCopilotSource.SCRIPT_CODE_EDITOR, Mode.ASK),
-    SCRIPT_CODE_EDITOR_BUILD(PlatformWorkflowCopilotSource.SCRIPT_CODE_EDITOR, Mode.BUILD),
-    WRITE_SCRIPT("writeScript");
+    SCRIPT_CODE_EDITOR_BUILD(PlatformWorkflowCopilotSource.SCRIPT_CODE_EDITOR, Mode.BUILD);
 
     private final String key;
 
