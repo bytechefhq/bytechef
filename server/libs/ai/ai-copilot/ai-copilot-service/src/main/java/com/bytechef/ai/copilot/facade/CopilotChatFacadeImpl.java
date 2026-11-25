@@ -24,6 +24,7 @@ import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
+import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer.WorkflowAccessScope;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.copilot.util.Source;
 import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
@@ -111,18 +112,26 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
 
         boolean build = mode == Mode.BUILD;
 
-        authorizeWorkflowAccess(source.workflowOwner(), stateMap, build);
+        WorkflowAccessScope workflowAccessScope = authorizeWorkflowAccess(source.workflowOwner(), stateMap, build);
+
+        if (workflowAccessScope.workspaceId() != null) {
+            stateMap.put(CopilotConstants.STATE_WORKSPACE_ID, workflowAccessScope.workspaceId());
+        }
 
         authorizeWorkspaceAccess(stateMap, build);
 
         stateMap.remove(CopilotConstants.STATE_AUTHENTICATED_USER_ID);
         stateMap.remove(CopilotConstants.STATE_CONVERSATION_SCOPE);
         stateMap.remove(CopilotConstants.STATE_SCOPED_PROJECT_ID);
+        stateMap.remove(CopilotConstants.STATE_SCOPED_PROJECT_ID);
+
+        if (workflowAccessScope.projectId() != null) {
+            stateMap.put(CopilotConstants.STATE_SCOPED_PROJECT_ID, workflowAccessScope.projectId());
+        }
 
         String login = SecurityUtils.fetchCurrentUserLogin()
             .orElseThrow(() -> new AccessDeniedException("The Copilot run has no authenticated user"));
         String tenantId = TenantContext.getCurrentTenantId();
-        stateMap.remove(CopilotConstants.STATE_SCOPED_PROJECT_ID);
 
         Long userId = injectAuthenticatedUserId(stateMap, login);
 
@@ -164,9 +173,15 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
         return userId.get();
     }
 
-    private void authorizeWorkflowAccess(WorkflowOwner workflowOwner, Map<String, Object> stateMap, boolean build) {
+    private WorkflowAccessScope authorizeWorkflowAccess(
+        WorkflowOwner workflowOwner, Map<String, Object> stateMap, boolean build) {
+
         if (!(stateMap.get("workflowId") instanceof String workflowId) || workflowId.isBlank()) {
-            return;
+            if (workflowOwner.workflowRequired()) {
+                throw new AccessDeniedException("The Copilot run has no workflow");
+            }
+
+            return WorkflowAccessScope.NONE;
         }
 
         CopilotWorkflowAccessAuthorizer workflowAccessAuthorizer = workflowAccessAuthorizerMap.get(workflowOwner);
@@ -176,7 +191,7 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
         }
 
         try {
-            workflowAccessAuthorizer.authorize(workflowId, build);
+            return workflowAccessAuthorizer.authorize(workflowId, build);
         } catch (IllegalArgumentException exception) {
             throw new AccessDeniedException("Access denied to workflow " + workflowId, exception);
         }
