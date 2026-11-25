@@ -341,6 +341,8 @@ const WORKFLOW_MUTATING_TOOL_NAMES = new Set([
     'importWorkflow',
     'publishProject',
     'saveWorkflowTestConnection',
+    'updateScriptComponentCode',
+    'updateWorkflow',
 ]);
 
 export function invalidateAiHubWorkflowQueries(queryClient: QueryClient, toolResultContent?: string): void {
