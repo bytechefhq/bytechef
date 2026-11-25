@@ -26,6 +26,10 @@ public interface Source {
 
     String name();
 
+    default String agentName() {
+        return name();
+    }
+
     default WorkflowOwner workflowOwner() {
         return WorkflowOwner.DEFAULT;
     }
@@ -39,7 +43,7 @@ public interface Source {
     }
 
     default String agentId(Mode mode) {
-        return agentId(name(), resolveMode(mode));
+        return agentId(agentName(), resolveMode(mode));
     }
 
     default Mode resolveMode(@Nullable Mode requestedMode) {
@@ -64,8 +68,8 @@ public interface Source {
         return name.toLowerCase(Locale.ROOT);
     }
 
-    record WorkflowOwner(String name) {
+    record WorkflowOwner(String name, boolean workflowRequired) {
 
-        public static final WorkflowOwner DEFAULT = new WorkflowOwner("DEFAULT");
+        public static final WorkflowOwner DEFAULT = new WorkflowOwner("DEFAULT", false);
     }
 }
