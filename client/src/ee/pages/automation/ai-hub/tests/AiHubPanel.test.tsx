@@ -14,13 +14,14 @@ import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const {
+    artifactsCardStateRef,
     launcherSelectMock,
     mockArchivedChatsDataRef,
     mockChatsDataRef,
     modelPickerPropsRef,
     threadPropsRef,
-    unarchiveMutateMock,
 } = vi.hoisted(() => ({
+    artifactsCardStateRef: {current: {available: false, visible: false}},
     launcherSelectMock: vi.fn(),
     mockArchivedChatsDataRef: {current: [] as AiHubChatI[]},
     mockChatsDataRef: {current: [] as AiHubChatI[]},
@@ -35,7 +36,6 @@ const {
             | undefined,
     },
     threadPropsRef: {current: undefined as {showSuggestions?: boolean} | undefined},
-    unarchiveMutateMock: vi.fn(),
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/messages/AiHubThread', () => ({
@@ -55,7 +55,7 @@ vi.mock('@/ee/pages/automation/ai-hub/artifacts/AiHubArtifactsCard', () => ({
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/artifacts/useAiHubArtifactsCard', () => ({
-    default: () => ({artifacts: [], visible: false, workspaceId: 1}),
+    default: () => ({artifacts: [], ...artifactsCardStateRef.current}),
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers', () => ({
@@ -100,8 +100,6 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
         },
     }),
     useCancelAiHubRunMutation: () => ({mutate: vi.fn()}),
-    useDeleteAiHubChatMutation: () => ({mutate: vi.fn()}),
-    useUpdateAiHubChatMutation: () => ({mutate: unarchiveMutateMock}),
 }));
 
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
@@ -140,13 +138,13 @@ const renderPanel = () =>
 
 beforeEach(() => {
     aiHubTabsStore.setState({rightPanelOpen: false});
-    useAiHubSettingsStore.setState({showToolCalls: false});
 });
 
 afterEach(() => {
     mockArchivedChatsDataRef.current = [];
     mockChatsDataRef.current = [];
-    unarchiveMutateMock.mockReset();
+    artifactsCardStateRef.current = {available: false, visible: false};
+    useAiHubSettingsStore.setState({artifactsCardHidden: false});
     aiHubChatsStore.getState().reset();
 });
 
@@ -259,83 +257,66 @@ describe('AiHubPanel', () => {
     });
 });
 
-describe('AiHubPanel chat options menu', () => {
-    const openMenu = async () => {
-        const user = userEvent.setup();
-
-        renderPanel();
-
-        await user.click(screen.getByRole('button', {name: 'Chat options'}));
-
-        return user;
-    };
-
-    it('offers rename, archive and delete for a chat the caller owns, and no Share item', async () => {
+describe('AiHubPanel header', () => {
+    it('has no chat options menu for a chat the caller owns', () => {
         mockChatsDataRef.current = [buildChat({id: 41, title: 'Some chat'})];
         aiHubChatsStore.getState().setCurrentChatId(41);
 
-        await openMenu();
+        renderPanel();
 
-        expect(await screen.findByRole('menuitem', {name: 'Rename'})).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: 'Archive'})).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: /Share/})).toBeNull();
+        expect(screen.getByRole('heading', {name: 'Some chat'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Chat options'})).toBeNull();
     });
 
-    it('shows an open archived chat with its title and offers unarchive, rename and delete', async () => {
+    it('shows an open archived chat with its title', () => {
         mockArchivedChatsDataRef.current = [
             buildChat({id: 43, status: AiHubChatStatus.Archived, title: 'Archived chat'}),
         ];
         aiHubChatsStore.getState().setCurrentChatId(43);
 
-        const user = await openMenu();
+        renderPanel();
 
-        expect(screen.getByRole('heading', {hidden: true, name: 'Archived chat'})).toBeInTheDocument();
-        expect(await screen.findByRole('menuitem', {name: 'Rename'})).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: 'Archive'})).toBeNull();
+        expect(screen.getByRole('heading', {name: 'Archived chat'})).toBeInTheDocument();
+    });
+});
 
-        await user.click(screen.getByRole('menuitem', {name: 'Unarchive'}));
+describe('AiHubPanel artifacts toggle', () => {
+    it('has no artifacts toggle while the chat has no artifacts', () => {
+        renderPanel();
 
-        expect(unarchiveMutateMock).toHaveBeenCalledWith({
-            input: {id: '43', status: AiHubChatStatus.Active, workspaceId: '1'},
-        });
+        expect(screen.queryByRole('button', {name: /artifacts/})).toBeNull();
     });
 
-    it('offers none of rename/archive/delete for a chat the caller does not own', async () => {
-        mockChatsDataRef.current = [buildChat({id: 42, isOwner: false, title: 'Other chat'})];
-        aiHubChatsStore.getState().setCurrentChatId(42);
+    it('hides the visible artifacts card', async () => {
+        artifactsCardStateRef.current = {available: true, visible: true};
 
-        await openMenu();
+        const user = userEvent.setup();
 
-        expect(await screen.findByRole('menuitem', {name: 'Show tool calls'})).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: 'Rename'})).not.toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: 'Delete'})).not.toBeInTheDocument();
+        renderPanel();
+
+        const toggle = screen.getByRole('button', {name: 'Hide artifacts'});
+
+        expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+        await user.click(toggle);
+
+        expect(useAiHubSettingsStore.getState().artifactsCardHidden).toBe(true);
     });
 
-    it('offers only the tool-call toggle when no chat is current', async () => {
-        await openMenu();
+    it('shows the hidden artifacts card', async () => {
+        artifactsCardStateRef.current = {available: true, visible: false};
+        useAiHubSettingsStore.setState({artifactsCardHidden: true});
 
-        expect(await screen.findByRole('menuitem', {name: 'Show tool calls'})).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: 'Rename'})).not.toBeInTheDocument();
-    });
+        const user = userEvent.setup();
 
-    it('toggles the tool-call cards', async () => {
-        const user = await openMenu();
+        renderPanel();
 
-        await user.click(await screen.findByRole('menuitem', {name: 'Show tool calls'}));
+        const toggle = screen.getByRole('button', {name: 'Show artifacts'});
 
-        expect(useAiHubSettingsStore.getState().showToolCalls).toBe(true);
-    });
+        expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
-    it('opens the rename dialog seeded with the title', async () => {
-        mockChatsDataRef.current = [buildChat({id: 41, title: 'Some chat'})];
-        aiHubChatsStore.getState().setCurrentChatId(41);
+        await user.click(toggle);
 
-        const user = await openMenu();
-
-        await user.click(await screen.findByRole('menuitem', {name: 'Rename'}));
-
-        expect(await screen.findByDisplayValue('Some chat')).toBeInTheDocument();
+        expect(useAiHubSettingsStore.getState().artifactsCardHidden).toBe(false);
     });
 });
