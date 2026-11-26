@@ -27,6 +27,7 @@ export enum Source {
     CUSTOM_COMPONENT = 'CUSTOM_COMPONENT',
     WORKFLOW_EDITOR_EMBEDDED = 'WORKFLOW_EDITOR_EMBEDDED',
     WORKFLOW_EDITOR_EMBEDDED_AUTOMATION = 'WORKFLOW_EDITOR_EMBEDDED_AUTOMATION',
+    WORKFLOW_BUILDER_EMBEDDED = 'WORKFLOW_BUILDER_EMBEDDED',
     WORKFLOW_EXECUTION_EMBEDDED = 'WORKFLOW_EXECUTION_EMBEDDED',
     KNOWLEDGE_BASE = 'KNOWLEDGE_BASE',
     DATA_TABLE = 'DATA_TABLE',
@@ -42,7 +43,10 @@ export enum Source {
 export const isWorkflowEditorSource = (source: Source) =>
     source === Source.WORKFLOW_EDITOR ||
     source === Source.WORKFLOW_EDITOR_EMBEDDED ||
-    source === Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION;
+    source === Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION ||
+    source === Source.WORKFLOW_BUILDER_EMBEDDED;
+
+export const isConnectedUserSource = (source: Source | undefined) => source === Source.WORKFLOW_BUILDER_EMBEDDED;
 
 export interface ScriptCodeEditorCopilotParametersI {
     language: string;
@@ -59,6 +63,10 @@ export interface WorkflowCodeEditorCopilotParametersI {
 export interface WorkflowEditorCopilotParametersI {
     integrationId?: string;
     workflowId?: string;
+}
+
+export interface WorkflowBuilderCopilotParametersI {
+    workflowUuid: string;
 }
 
 export interface WorkflowExecutionCopilotParametersI {
@@ -79,6 +87,7 @@ export type CopilotContextParametersType =
     | Record<string, never>
     | ScriptCodeEditorCopilotParametersI
     | IntentCopilotParametersI
+    | WorkflowBuilderCopilotParametersI
     | WorkflowCodeEditorCopilotParametersI
     | WorkflowEditorCopilotParametersI
     | WorkflowExecutionCopilotParametersI
@@ -116,6 +125,9 @@ interface CopilotStateI {
 
     composerPlaceholder: string | undefined;
     setComposerPlaceholder: (composerPlaceholder: string | undefined) => void;
+
+    pendingPrompt: string | undefined;
+    setPendingPrompt: (pendingPrompt: string | undefined) => void;
 
     setWorkflowExecutionError: (
         workflowExecutionError:
@@ -179,6 +191,9 @@ export const useCopilotStore = create<CopilotStateI>()(
 
         composerPlaceholder: undefined,
         setComposerPlaceholder: (composerPlaceholder) => set({composerPlaceholder}),
+
+        pendingPrompt: undefined,
+        setPendingPrompt: (pendingPrompt) => set({pendingPrompt}),
 
         setWorkflowExecutionError: (error) =>
             set((state) => {
