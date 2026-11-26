@@ -194,8 +194,8 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
                     projectDeploymentWorkflow.createdDate(), projectDeploymentWorkflow.inputs(),
                     projectDeploymentWorkflow.enabled(), projectDeploymentWorkflow.id(),
                     projectDeploymentWorkflow.lastExecutionDate(), projectDeploymentWorkflow.lastExecutionStartDate(),
-                    projectDeploymentWorkflow.lastExecutionStatus(), projectDeploymentWorkflow.lastModifiedBy(),
-                    projectDeploymentWorkflow.lastModifiedDate(),
+                    projectDeploymentWorkflow.lastExecutionStatus(),
+                    projectDeploymentWorkflow.lastModifiedBy(), projectDeploymentWorkflow.lastModifiedDate(),
                     projectDeploymentWorkflow.projectDeploymentId(), projectDeploymentWorkflow.staticWebhookUrl(),
                     projectDeploymentWorkflow.version(), projectWorkflow.getWorkflowId(),
                     projectDeploymentWorkflow.workflowUuid()));
