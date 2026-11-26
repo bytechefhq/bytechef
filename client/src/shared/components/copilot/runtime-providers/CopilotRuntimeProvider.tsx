@@ -9,7 +9,12 @@ import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatT
 import {resolveRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import useCopilotStateContributorRegistry from '@/shared/components/copilot/stores/useCopilotStateContributorRegistry';
-import {Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {
+    Source,
+    WorkflowBuilderCopilotParametersI,
+    isConnectedUserSource,
+    useCopilotStore,
+} from '@/shared/components/copilot/stores/useCopilotStore';
 import useCopilotToolResultHandlerRegistry from '@/shared/components/copilot/stores/useCopilotToolResultHandlerRegistry';
 import {toAgentMessages} from '@/shared/components/copilot/utils/toAgentMessages';
 import {useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
@@ -73,18 +78,36 @@ export function CopilotRuntimeProvider({
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
+    const sourceKey = sourceProp ?? context?.source ?? Source.WORKFLOW_EDITOR;
+
+    const connectedUser = isConnectedUserSource(sourceKey);
+
+    const connectedUserWorkflowUuid = connectedUser
+        ? (context?.parameters as WorkflowBuilderCopilotParametersI | undefined)?.workflowUuid
+        : undefined;
+
     const catalogEnvironment = context?.environmentId ?? currentEnvironmentId;
 
     const {data: providerCatalogData} = useAiProviderCatalogQuery(
         {environment: String(catalogEnvironment)},
-        {enabled: catalogEnvironment >= 0}
+        {enabled: !connectedUser && catalogEnvironment >= 0}
     );
-
-    const sourceKey = sourceProp ?? context?.source ?? Source.WORKFLOW_EDITOR;
 
     const agent = useMemo(() => {
         if (!conversationId) {
             return null;
+        }
+
+        if (connectedUser) {
+            if (!connectedUserWorkflowUuid) {
+                return null;
+            }
+
+            return new HttpAgent({
+                agentId: sourceKey,
+                threadId: conversationId,
+                url: `/api/embedded/v1/automation/workflows/${encodeURIComponent(connectedUserWorkflowUuid)}/copilot/chat`,
+            });
         }
 
         return new HttpAgent({
@@ -95,7 +118,7 @@ export function CopilotRuntimeProvider({
             threadId: conversationId,
             url: `/api/platform/internal/ai/chat/${sourceKey.toLowerCase()}`,
         });
-    }, [conversationId, sourceKey]);
+    }, [connectedUser, connectedUserWorkflowUuid, conversationId, sourceKey]);
 
     const runAgentNow = async () => {
         if (!agent) {
@@ -209,7 +232,7 @@ export function CopilotRuntimeProvider({
             const currentWorkspaceId = useWorkspaceStore.getState().currentWorkspaceId;
 
             const persistedModel =
-                selectedLlmProvider != null && selectedLlmModel != null
+                connectedUser || (selectedLlmProvider != null && selectedLlmModel != null)
                     ? null
                     : resolveRememberedModel(currentWorkspaceId, providerCatalogData?.aiProviderCatalog);
 
