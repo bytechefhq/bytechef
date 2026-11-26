@@ -27,6 +27,7 @@ export enum Source {
     CUSTOM_COMPONENT = 'CUSTOM_COMPONENT',
     WORKFLOW_EDITOR_EMBEDDED = 'WORKFLOW_EDITOR_EMBEDDED',
     WORKFLOW_EDITOR_EMBEDDED_AUTOMATION = 'WORKFLOW_EDITOR_EMBEDDED_AUTOMATION',
+    WORKFLOW_BUILDER_EMBEDDED = 'WORKFLOW_BUILDER_EMBEDDED',
     WORKFLOW_EXECUTION_EMBEDDED = 'WORKFLOW_EXECUTION_EMBEDDED',
     KNOWLEDGE_BASE = 'KNOWLEDGE_BASE',
     DATA_TABLE = 'DATA_TABLE',
@@ -42,7 +43,10 @@ export enum Source {
 export const isWorkflowEditorSource = (source: Source) =>
     source === Source.WORKFLOW_EDITOR ||
     source === Source.WORKFLOW_EDITOR_EMBEDDED ||
-    source === Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION;
+    source === Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION ||
+    source === Source.WORKFLOW_BUILDER_EMBEDDED;
+
+export const isConnectedUserSource = (source: Source | undefined) => source === Source.WORKFLOW_BUILDER_EMBEDDED;
 
 export interface McpServerCopilotParametersI {
     mcpServerId: string;
@@ -65,6 +69,10 @@ export interface WorkflowEditorCopilotParametersI {
     workflowId?: string;
 }
 
+export interface WorkflowBuilderCopilotParametersI {
+    workflowUuid: string;
+}
+
 export interface WorkflowExecutionCopilotParametersI {
     environmentId?: number;
     workflowExecutionId?: number;
@@ -84,6 +92,7 @@ export type CopilotContextParametersType =
     | McpServerCopilotParametersI
     | ScriptCodeEditorCopilotParametersI
     | IntentCopilotParametersI
+    | WorkflowBuilderCopilotParametersI
     | WorkflowCodeEditorCopilotParametersI
     | WorkflowEditorCopilotParametersI
     | WorkflowExecutionCopilotParametersI
