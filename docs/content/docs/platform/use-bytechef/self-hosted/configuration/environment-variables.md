@@ -537,7 +537,11 @@ The system administrator account protects the `/actuator/**` endpoints that expo
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_SCHEDULER_PROVIDER` | Scheduler provider (AWS, QUARTZ) | `QUARTZ` |
+| `BYTECHEF_SCHEDULER_PROVIDER` | Scheduler provider (AWS, JOBRUNR, QUARTZ) | `QUARTZ` |
+| `BYTECHEF_SCHEDULER_JOBRUNR_DASHBOARD_ENABLED` | Start the JobRunr dashboard on coordinator nodes (provider `JOBRUNR` only) | `false` |
+| `BYTECHEF_SCHEDULER_JOBRUNR_DASHBOARD_PORT` | Port of the JobRunr dashboard | `8000` |
+| `BYTECHEF_SCHEDULER_JOBRUNR_DASHBOARD_USERNAME` | Username for basic authentication on the JobRunr dashboard. No authentication when empty | |
+| `BYTECHEF_SCHEDULER_JOBRUNR_DASHBOARD_PASSWORD` | Password for basic authentication on the JobRunr dashboard | |
 | `BYTECHEF_SCHEDULER_QUARTZ_CLUSTERED` | Run Quartz in clustered mode. Required when more than one coordinator runs (EE) | `false` |
 | `BYTECHEF_SCHEDULER_QUARTZ_CLUSTER_CHECKIN_INTERVAL` | How often a clustered Quartz scheduler checks in, in milliseconds | `15000` |
 
