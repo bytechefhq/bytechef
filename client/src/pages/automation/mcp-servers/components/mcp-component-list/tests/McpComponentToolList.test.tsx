@@ -17,16 +17,19 @@ vi.mock('../McpComponentToolListItem', () => ({
         connectionRequired,
         embedded,
         enabledSwitchVisible,
+        unusableByConnectedUsers,
     }: {
         connectionRequired?: boolean;
         embedded?: boolean;
         enabledSwitchVisible?: boolean;
+        unusableByConnectedUsers?: boolean;
     }) => (
         <div
             data-connection-required={String(connectionRequired)}
             data-embedded={String(embedded)}
             data-enabled-switch-visible={String(enabledSwitchVisible)}
             data-testid="tool-list-item"
+            data-unusable-by-connected-users={String(unusableByConnectedUsers)}
         />
     ),
 }));
@@ -90,6 +93,39 @@ describe('McpComponentToolList', () => {
 
         expect(toolListItem).toHaveAttribute('data-embedded', 'true');
         expect(toolListItem).toHaveAttribute('data-enabled-switch-visible', 'false');
+    });
+
+    it('marks an embedded tool that returns a set of tools as not usable by connected users', () => {
+        hoisted.componentDefinition = {
+            clusterElements: [{name: 'createOpportunity', toolsProvider: true, type: 'TOOLS'}],
+            connectionRequired: true,
+        };
+
+        renderList({embedded: true});
+
+        expect(screen.getByTestId('tool-list-item')).toHaveAttribute('data-unusable-by-connected-users', 'true');
+    });
+
+    it('does not mark an embedded tool that performs one action', () => {
+        hoisted.componentDefinition = {
+            clusterElements: [{name: 'createOpportunity', type: 'TOOLS'}],
+            connectionRequired: true,
+        };
+
+        renderList({embedded: true});
+
+        expect(screen.getByTestId('tool-list-item')).toHaveAttribute('data-unusable-by-connected-users', 'false');
+    });
+
+    it('does not mark an automation tool that returns a set of tools', () => {
+        hoisted.componentDefinition = {
+            clusterElements: [{name: 'createOpportunity', toolsProvider: true, type: 'TOOLS'}],
+            connectionRequired: true,
+        };
+
+        renderList();
+
+        expect(screen.getByTestId('tool-list-item')).toHaveAttribute('data-unusable-by-connected-users', 'false');
     });
 
     it('opens the edit dialog from the empty state', async () => {

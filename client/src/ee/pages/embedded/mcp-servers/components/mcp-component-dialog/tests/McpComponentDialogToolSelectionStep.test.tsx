@@ -16,7 +16,7 @@ const hoisted = vi.hoisted(() => ({
         isLoading: false,
     },
     isLoadingComponentDefinition: false,
-    toolElements: [] as Array<{description?: string; name: string; title?: string}>,
+    toolElements: [] as Array<{description?: string; name: string; title?: string; toolsProvider?: boolean}>,
 }));
 
 vi.mock('../hooks/useMcpComponentDialogToolSelectionStep', () => ({
@@ -97,6 +97,19 @@ describe('McpComponentDialogToolSelectionStep', () => {
 
         expect(screen.queryByRole('status', {name: 'Loading tools'})).not.toBeInTheDocument();
         expect(screen.getByText('Send Message')).toBeInTheDocument();
+    });
+
+    it('notes that connected users cannot use an already added tool that returns a set of tools', () => {
+        hoisted.toolElements = [
+            {name: 'remoteTools', title: 'Remote Tools', toolsProvider: true},
+            {name: 'sendMessage', title: 'Send Message'},
+        ];
+
+        renderStep();
+
+        expect(screen.getAllByText('Connected users cannot use this tool, so MCP clients do not see it.')).toHaveLength(
+            1
+        );
     });
 
     describe('inline tool forms', () => {

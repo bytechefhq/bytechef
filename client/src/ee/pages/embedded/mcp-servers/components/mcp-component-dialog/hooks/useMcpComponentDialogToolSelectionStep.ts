@@ -32,9 +32,22 @@ const useMcpComponentDialogToolSelectionStep = ({
         !!selectedComponent
     );
 
+    const existingToolNames = useMemo(
+        () =>
+            new Set(
+                (existingTools?.embeddedMcpToolsByComponentId ?? [])
+                    .filter((existingTool) => existingTool != null)
+                    .map((existingTool) => existingTool!.name)
+            ),
+        [existingTools]
+    );
+
     const toolElements = useMemo(
-        () => componentDefinition?.clusterElements?.filter((element) => element.type === 'TOOLS') || [],
-        [componentDefinition?.clusterElements]
+        () =>
+            componentDefinition?.clusterElements?.filter(
+                (element) => element.type === 'TOOLS' && (!element.toolsProvider || existingToolNames.has(element.name))
+            ) || [],
+        [componentDefinition?.clusterElements, existingToolNames]
     );
 
     const handleToolToggle = (tool: ClusterElementDefinitionBasic, checked: boolean) => {

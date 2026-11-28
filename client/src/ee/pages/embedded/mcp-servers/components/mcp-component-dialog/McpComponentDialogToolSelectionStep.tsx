@@ -86,6 +86,12 @@ const McpComponentDialogToolSelectionStep = ({
                                             {tool.description && (
                                                 <p className="mt-1 text-sm text-muted-foreground">{tool.description}</p>
                                             )}
+
+                                            {tool.toolsProvider && (
+                                                <p className="mt-1 text-sm text-content-warning-primary">
+                                                    Connected users cannot use this tool, so MCP clients do not see it.
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
 
