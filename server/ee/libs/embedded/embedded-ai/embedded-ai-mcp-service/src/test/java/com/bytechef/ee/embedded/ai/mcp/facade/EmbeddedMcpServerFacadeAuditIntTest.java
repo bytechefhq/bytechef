@@ -20,6 +20,7 @@ import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceToolService
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -55,7 +56,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         "bytechef.edition=ee", "bytechef.audit.enabled=true"
     })
 @MockitoBean(types = {
-    ComponentDefinitionService.class, IntegrationInstanceConfigurationService.class, IntegrationService.class,
+    ClusterElementDefinitionService.class, ComponentDefinitionService.class,
+    IntegrationInstanceConfigurationService.class, IntegrationService.class,
     McpComponentService.class, McpIntegrationComponentService.class, McpIntegrationInstanceRowFacade.class,
     McpIntegrationInstanceToolService.class, McpServerService.class, McpToolService.class, PermissionService.class,
     TagService.class

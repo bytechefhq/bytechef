@@ -124,6 +124,49 @@ class ClusterElementDefinitionTest {
     }
 
     @Test
+    void testIsToolsProviderForAToolCallbackProviderFunction() {
+        assertTrue(createClusterElementDefinition(mock(ToolCallbackProviderFunction.class)).isToolsProvider());
+    }
+
+    @Test
+    void testIsToolsProviderForAMultipleConnectionsToolCallbackProviderFunction() {
+        ClusterElementDefinition clusterElementDefinition = createClusterElementDefinition(
+            mock(MultipleConnectionsToolCallbackProviderFunction.class));
+
+        assertTrue(clusterElementDefinition.isToolsProvider());
+    }
+
+    @Test
+    void testIsToolsProviderForAnMcpToolsProviderFunction() {
+        assertTrue(createClusterElementDefinition(mock(McpToolsProviderFunction.class)).isToolsProvider());
+    }
+
+    @Test
+    void testIsToolsProviderIsFalseForAToolFunction() {
+        assertFalse(createClusterElementDefinition(mock(ToolFunction.class)).isToolsProvider());
+    }
+
+    @Test
+    void testProvidesTools() {
+        assertTrue(ClusterElementDefinition.providesTools(mock(ToolCallbackProviderFunction.class)));
+        assertTrue(ClusterElementDefinition.providesTools(mock(MultipleConnectionsToolCallbackProviderFunction.class)));
+        assertTrue(ClusterElementDefinition.providesTools(mock(McpToolsProviderFunction.class)));
+        assertFalse(ClusterElementDefinition.providesTools(mock(ToolFunction.class)));
+        assertFalse(ClusterElementDefinition.providesTools(null));
+    }
+
+    @Test
+    void testWithPrependedPropertiesKeepsToolsProvider() {
+        ClusterElementDefinition clusterElementDefinition = createClusterElementDefinition(
+            mock(ToolCallbackProviderFunction.class));
+
+        ClusterElementDefinition result = clusterElementDefinition.withPrependedProperties(
+            List.of(Property.toProperty(string("bar"))));
+
+        assertTrue(result.isToolsProvider());
+    }
+
+    @Test
     void testWithPrependedPropertiesKeepsTestable() {
         ClusterElementDefinition clusterElementDefinition = createClusterElementDefinition(
             mock(ToolCallbackProviderFunction.class));

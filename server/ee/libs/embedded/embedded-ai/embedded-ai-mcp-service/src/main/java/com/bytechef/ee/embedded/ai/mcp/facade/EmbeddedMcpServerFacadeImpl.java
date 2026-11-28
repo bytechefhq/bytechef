@@ -7,6 +7,8 @@
 
 package com.bytechef.ee.embedded.ai.mcp.facade;
 
+import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
+
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.ee.embedded.ai.mcp.domain.McpIntegrationComponent;
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationComponentService;
@@ -18,7 +20,9 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -35,6 +39,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -50,6 +55,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
 
+    private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ComponentDefinitionService componentDefinitionService;
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final IntegrationService integrationService;
@@ -63,6 +69,7 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
 
     @SuppressFBWarnings("EI")
     public EmbeddedMcpServerFacadeImpl(
+        ClusterElementDefinitionService clusterElementDefinitionService,
         ComponentDefinitionService componentDefinitionService,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationService integrationService, McpComponentService mcpComponentService,
@@ -71,6 +78,7 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
         McpIntegrationInstanceToolService mcpIntegrationInstanceToolService, McpServerService mcpServerService,
         McpToolService mcpToolService, TagService tagService) {
 
+        this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.componentDefinitionService = componentDefinitionService;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
         this.integrationService = integrationService;
@@ -90,6 +98,7 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
 
         getEmbeddedMcpServer(mcpComponent.getMcpServerId());
         checkIntegrationComponent(integrationId, mcpComponent.getComponentName());
+        checkMcpToolsUsableByConnectedUsers(mcpComponent, mcpTools, Set.of());
 
         McpComponent createdMcpComponent = mcpComponentService.create(mcpComponent, mcpTools);
 
@@ -197,8 +206,12 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
             return List.of();
         }
 
-        return componentDefinitionService.getComponentDefinitions(
+        List<ComponentDefinition> componentDefinitions = componentDefinitionService.getComponentDefinitions(
             true, null, null, null, componentNames, PlatformType.EMBEDDED);
+
+        return componentDefinitions.stream()
+            .filter(this::hasToolUsableByConnectedUsers)
+            .toList();
     }
 
     @Override
@@ -241,6 +254,14 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
 
             mcpIntegrationComponentService.create(mcpComponent.getId(), integrationId);
         }
+
+        List<McpTool> addedMcpTools = mcpToolService.getMcpComponentMcpTools(mcpComponent.getId());
+
+        Set<String> addedMcpToolNames = addedMcpTools.stream()
+            .map(McpTool::getName)
+            .collect(Collectors.toSet());
+
+        checkMcpToolsUsableByConnectedUsers(mcpComponent, mcpTools, addedMcpToolNames);
 
         McpComponent updatedMcpComponent = mcpComponentService.update(mcpComponent, requiredAuthorities, mcpTools);
 
@@ -336,6 +357,23 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
         }
     }
 
+    private void checkMcpToolsUsableByConnectedUsers(
+        McpComponent mcpComponent, List<McpTool> mcpTools, Set<String> addedMcpToolNames) {
+
+        Set<String> toolsProviderNames = getToolsProviderNames(
+            mcpComponent.getComponentName(), mcpComponent.getComponentVersion());
+
+        for (McpTool mcpTool : mcpTools) {
+            String mcpToolName = mcpTool.getName();
+
+            if (toolsProviderNames.contains(mcpToolName) && !addedMcpToolNames.contains(mcpToolName)) {
+                throw new IllegalArgumentException(
+                    "Tool %s of component %s returns a set of tools and cannot be used by connected users".formatted(
+                        mcpToolName, mcpComponent.getComponentName()));
+            }
+        }
+    }
+
     private void checkEmbeddedMcpComponent(long mcpComponentId) {
         McpComponent mcpComponent = mcpComponentService.getMcpComponent(mcpComponentId);
 
@@ -349,6 +387,26 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
             .stream()
             .filter(integration -> configuredIntegrationIds.contains(integration.getId()))
             .toList();
+    }
+
+    private Set<String> getToolsProviderNames(String componentName, int componentVersion) {
+        List<ClusterElementDefinition> toolClusterElementDefinitions =
+            clusterElementDefinitionService.getClusterElementDefinitions(componentName, componentVersion, TOOLS);
+
+        return toolClusterElementDefinitions.stream()
+            .filter(ClusterElementDefinition::isToolsProvider)
+            .map(ClusterElementDefinition::getName)
+            .collect(Collectors.toSet());
+    }
+
+    private boolean hasToolUsableByConnectedUsers(ComponentDefinition componentDefinition) {
+        List<ClusterElementDefinition> toolClusterElementDefinitions =
+            clusterElementDefinitionService.getClusterElementDefinitions(
+                componentDefinition.getName(), componentDefinition.getVersion(), TOOLS);
+
+        return toolClusterElementDefinitions.isEmpty() ||
+            toolClusterElementDefinitions.stream()
+                .anyMatch(clusterElementDefinition -> !clusterElementDefinition.isToolsProvider());
     }
 
     private McpServer getEmbeddedMcpServer(long mcpServerId) {
