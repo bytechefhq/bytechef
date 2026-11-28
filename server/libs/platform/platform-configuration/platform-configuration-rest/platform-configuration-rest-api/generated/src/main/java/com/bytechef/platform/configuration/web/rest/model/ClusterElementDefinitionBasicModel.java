@@ -23,7 +23,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "ClusterElementDefinitionBasic", description = "A cluster element basic definition.")
 @JsonTypeName("ClusterElementDefinitionBasic")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-10-16T17:05:21.726625+02:00[Europe/Zagreb]", comments = "Generator version: 7.26.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-28T16:22:22.598333+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class ClusterElementDefinitionBasicModel {
 
   private String componentName;
@@ -45,6 +45,8 @@ public class ClusterElementDefinitionBasicModel {
   private @Nullable Boolean outputSchemaDefined;
 
   private @Nullable String title;
+
+  private @Nullable Boolean toolsProvider;
 
   private String type;
 
@@ -273,6 +275,27 @@ public class ClusterElementDefinitionBasicModel {
     this.title = title;
   }
 
+  public ClusterElementDefinitionBasicModel toolsProvider(@Nullable Boolean toolsProvider) {
+    this.toolsProvider = toolsProvider;
+    return this;
+  }
+
+  /**
+   * Does the cluster element return a set of tools instead of performing one action.
+   * @return toolsProvider
+   */
+  
+  @Schema(name = "toolsProvider", description = "Does the cluster element return a set of tools instead of performing one action.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("toolsProvider")
+  public @Nullable Boolean getToolsProvider() {
+    return toolsProvider;
+  }
+
+  @JsonProperty("toolsProvider")
+  public void setToolsProvider(@Nullable Boolean toolsProvider) {
+    this.toolsProvider = toolsProvider;
+  }
+
   public ClusterElementDefinitionBasicModel type(String type) {
     this.type = type;
     return this;
@@ -313,12 +336,13 @@ public class ClusterElementDefinitionBasicModel {
         Objects.equals(this.outputFunctionDefined, clusterElementDefinitionBasic.outputFunctionDefined) &&
         Objects.equals(this.outputSchemaDefined, clusterElementDefinitionBasic.outputSchemaDefined) &&
         Objects.equals(this.title, clusterElementDefinitionBasic.title) &&
+        Objects.equals(this.toolsProvider, clusterElementDefinitionBasic.toolsProvider) &&
         Objects.equals(this.type, clusterElementDefinitionBasic.type);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(componentName, componentVersion, description, help, name, icon, outputDefined, outputFunctionDefined, outputSchemaDefined, title, type);
+    return Objects.hash(componentName, componentVersion, description, help, name, icon, outputDefined, outputFunctionDefined, outputSchemaDefined, title, toolsProvider, type);
   }
 
   @Override
@@ -335,6 +359,7 @@ public class ClusterElementDefinitionBasicModel {
     sb.append("    outputFunctionDefined: ").append(toIndentedString(outputFunctionDefined)).append("\n");
     sb.append("    outputSchemaDefined: ").append(toIndentedString(outputSchemaDefined)).append("\n");
     sb.append("    title: ").append(toIndentedString(title)).append("\n");
+    sb.append("    toolsProvider: ").append(toIndentedString(toolsProvider)).append("\n");
     sb.append("    type: ").append(toIndentedString(type)).append("\n");
     sb.append("}");
     return sb.toString();
