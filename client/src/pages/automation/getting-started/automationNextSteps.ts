@@ -6,7 +6,7 @@ import {
     STAR_REPOSITORY_ON_GITHUB_DOCUMENTATION_URL,
 } from '../journey/automationJourneySteps';
 
-export function getAutomationNextSteps(guideProjectId?: number): NextStepI[] {
+export function getAutomationNextSteps(guideProjectId?: number, workflowTemplatesEnabled = true): NextStepI[] {
     return [
         {
             description: 'Start workflows from a schedule, a webhook or an app event.',
@@ -26,7 +26,7 @@ export function getAutomationNextSteps(guideProjectId?: number): NextStepI[] {
             href: STAR_REPOSITORY_ON_GITHUB_DOCUMENTATION_URL,
             title: 'Star Repository on GitHub',
         },
-        ...(guideProjectId !== undefined
+        ...(guideProjectId !== undefined && workflowTemplatesEnabled
             ? [
                   {
                       description: 'Start from a ready-made workflow instead of a blank canvas.',

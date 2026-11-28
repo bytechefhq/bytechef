@@ -51,6 +51,7 @@ const ProjectTabButtons = ({
     projectId: number;
 }) => {
     const templatesSubmissionForm = useApplicationInfoStore((state) => state.templatesSubmissionForm.projects);
+    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
     const ff_1039 = useFeatureFlagsStore()('ff-1039');
 
@@ -84,11 +85,13 @@ const ProjectTabButtons = ({
 
                     <DropdownMenuItem icon={<PlusIcon />} label="New Workflow" onSelect={onNewWorkflowClick} />
 
-                    <DropdownMenuItem
-                        icon={<LayoutTemplateIcon />}
-                        label="Workflow from Template"
-                        onSelect={onNewWorkflowFromTemplateClick}
-                    />
+                    {workflowTemplatesEnabled && (
+                        <DropdownMenuItem
+                            icon={<LayoutTemplateIcon />}
+                            label="Workflow from Template"
+                            onSelect={onNewWorkflowFromTemplateClick}
+                        />
+                    )}
 
                     <DropdownMenuItem icon={<UploadIcon />} label="Import Workflow" onSelect={onImportWorkflowClick} />
 

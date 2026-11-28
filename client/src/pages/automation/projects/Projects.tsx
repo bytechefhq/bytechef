@@ -65,6 +65,7 @@ const Projects = () => {
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const isEnterpriseEdition = useApplicationInfoStore((state) => state.application?.edition === EditionType.EE);
+    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
     const [searchParams] = useSearchParams();
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -197,11 +198,13 @@ const Projects = () => {
                                                 }
                                             />
 
-                                            <DropdownMenuItem
-                                                icon={<LayoutTemplateIcon />}
-                                                label="From Template"
-                                                onClick={() => navigate(`templates`)}
-                                            />
+                                            {workflowTemplatesEnabled && (
+                                                <DropdownMenuItem
+                                                    icon={<LayoutTemplateIcon />}
+                                                    label="From Template"
+                                                    onClick={() => navigate(`templates`)}
+                                                />
+                                            )}
 
                                             <DropdownMenuItem
                                                 icon={<UploadIcon />}
@@ -318,11 +321,13 @@ const Projects = () => {
                                             }
                                         />
 
-                                        <DropdownMenuItem
-                                            icon={<LayoutTemplateIcon />}
-                                            label="From Template"
-                                            onClick={() => navigate(`templates`)}
-                                        />
+                                        {workflowTemplatesEnabled && (
+                                            <DropdownMenuItem
+                                                icon={<LayoutTemplateIcon />}
+                                                label="From Template"
+                                                onClick={() => navigate(`templates`)}
+                                            />
+                                        )}
 
                                         <DropdownMenuItem
                                             icon={<UploadIcon />}

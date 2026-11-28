@@ -23,6 +23,7 @@ import {useCreateProjectWorkflowMutation} from '@/shared/mutations/automation/wo
 import {useGetProjectWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {ChevronDownIcon, LayoutTemplateIcon, LoaderCircleIcon, UploadIcon, WorkflowIcon} from 'lucide-react';
 import {useRef, useState} from 'react';
@@ -48,6 +49,8 @@ const ProjectWorkflowList = ({
 
     const hiddenFileInputRef = useRef<HTMLInputElement>(null);
     const converterHiddenFileInputRef = useRef<HTMLInputElement>(null);
+
+    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
     const workflowComponentDefinitions: {
         [key: string]: ComponentDefinitionBasic | undefined;
@@ -182,15 +185,17 @@ const ProjectWorkflowList = ({
                                             </DropdownMenuTrigger>
 
                                             <DropdownMenuContent align="start" alignOffset={alignOffset}>
-                                                <DropdownMenuItem
-                                                    icon={<LayoutTemplateIcon />}
-                                                    label="From Template"
-                                                    onClick={(event) => {
-                                                        event.stopPropagation();
+                                                {workflowTemplatesEnabled && (
+                                                    <DropdownMenuItem
+                                                        icon={<LayoutTemplateIcon />}
+                                                        label="From Template"
+                                                        onClick={(event) => {
+                                                            event.stopPropagation();
 
-                                                        void navigate(`./${project.id}/templates`);
-                                                    }}
-                                                />
+                                                            void navigate(`./${project.id}/templates`);
+                                                        }}
+                                                    />
+                                                )}
 
                                                 <DropdownMenuItem
                                                     icon={<UploadIcon />}

@@ -57,6 +57,9 @@ export interface ApplicationInfoI {
         enabled: boolean;
     };
     loading: boolean;
+    mcpServerCatalog: {
+        enabled: boolean;
+    };
     oauth2: {
         authorizationServer: {
             enabled: boolean;
@@ -84,6 +87,9 @@ export interface ApplicationInfoI {
         codeWorkflow: {
             javaEnabled: boolean;
         };
+    };
+    workflowTemplates: {
+        enabled: boolean;
     };
 
     getApplicationInfo: () => Promise<void>;
@@ -156,6 +162,9 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                             enabled: json.helpHub.enabled === 'true',
                         },
                         loading: false,
+                        mcpServerCatalog: {
+                            enabled: json.mcpServerCatalog?.enabled !== 'false',
+                        },
                         oauth2: {
                             authorizationServer: {
                                 enabled: json.oauth2?.authorizationServer?.enabled === 'true',
@@ -180,6 +189,9 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                             codeWorkflow: {
                                 javaEnabled: json.workflow?.codeWorkflow?.javaEnabled !== 'false',
                             },
+                        },
+                        workflowTemplates: {
+                            enabled: json.workflowTemplates?.enabled !== 'false',
                         },
                     }));
                 }
@@ -245,6 +257,9 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                     enabled: true,
                 },
                 loading: false,
+                mcpServerCatalog: {
+                    enabled: true,
+                },
                 oauth2: {
                     authorizationServer: {
                         enabled: false,
@@ -272,6 +287,9 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                     codeWorkflow: {
                         javaEnabled: true,
                     },
+                },
+                workflowTemplates: {
+                    enabled: true,
                 },
             };
         },

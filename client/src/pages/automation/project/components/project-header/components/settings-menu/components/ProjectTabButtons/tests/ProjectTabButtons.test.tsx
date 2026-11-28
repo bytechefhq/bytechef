@@ -1,6 +1,7 @@
 import {DropdownMenu, DropdownMenuContent} from '@/components/DropdownMenu/DropdownMenu';
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import ProjectTabButtons from '@/pages/automation/project/components/project-header/components/settings-menu/components/ProjectTabButtons/ProjectTabButtons';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
@@ -19,6 +20,8 @@ let queryClient: QueryClient;
 
 beforeEach(() => {
     queryClient = createTestQueryClient();
+
+    applicationInfoStore.setState({workflowTemplates: {enabled: true}});
 });
 
 afterEach(() => {
@@ -150,6 +153,15 @@ describe('ProjectTabButtons Export Functionality', () => {
 
         await userEvent.click(screen.getByRole('menuitem', {name: 'Import n8n Workflow'}));
         expect(mockProps.onImportN8nWorkflowClick).toHaveBeenCalled();
+    });
+
+    it('should hide Workflow from Template when workflow templates are turned off', () => {
+        applicationInfoStore.setState({workflowTemplates: {enabled: false}});
+
+        renderProjectTabButtons();
+
+        expect(screen.getByRole('menuitem', {name: 'New Workflow'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Workflow from Template'})).not.toBeInTheDocument();
     });
 
     it('should disable Import n8n Workflow when no AI provider is enabled', () => {

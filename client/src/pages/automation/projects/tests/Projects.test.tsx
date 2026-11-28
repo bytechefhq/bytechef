@@ -11,6 +11,7 @@ const mockProjectsState = vi.hoisted(() => ({
     edition: 'CE',
     navigate: vi.fn(),
     projects: [] as unknown[],
+    workflowTemplatesEnabled: true,
 }));
 
 vi.mock('react-router-dom', async () => {
@@ -41,6 +42,7 @@ vi.mock('@/shared/stores/useApplicationInfoStore', async () => {
                 analytics: {enabled: false, postHog: {apiKey: '', host: ''}},
                 application: {edition: mockProjectsState.edition},
                 featureFlags: {},
+                workflowTemplates: {enabled: mockProjectsState.workflowTemplatesEnabled},
             };
 
             return selector ? selector(state) : state;
@@ -134,6 +136,7 @@ beforeEach(() => {
     mockProjectsState.edition = 'CE';
     mockProjectsState.navigate.mockClear();
     mockProjectsState.projects = [];
+    mockProjectsState.workflowTemplatesEnabled = true;
 });
 
 afterEach(() => {
@@ -366,6 +369,17 @@ describe('Projects menus', () => {
             await userEvent.click(screen.getByRole('menuitem', {name: 'From Template'}));
 
             expect(mockProjectsState.navigate).toHaveBeenCalledWith('templates');
+        });
+
+        it('should hide From Template when workflow templates are turned off', async () => {
+            mockProjectsState.workflowTemplatesEnabled = false;
+
+            renderProjects();
+
+            await openMenu();
+
+            expect(screen.getByRole('menuitem', {name: 'Import Project'})).toBeInTheDocument();
+            expect(screen.queryByRole('menuitem', {name: 'From Template'})).not.toBeInTheDocument();
         });
 
         it('should open the file picker when Import Project is clicked', async () => {

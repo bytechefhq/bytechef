@@ -184,6 +184,7 @@ describe('AutomationGettingStarted', () => {
         applicationInfoStore.setState((state) => ({
             application: {edition: EditionType.CE},
             docs: {...state.docs, communitySupportUrl: 'https://community.example.com'},
+            workflowTemplates: {enabled: true},
         }));
         authenticationStore.setState(authenticationStore.getInitialState(), true);
         permissionStore.setState({workspaceScopeStates: {}});
@@ -452,6 +453,17 @@ describe('AutomationGettingStarted', () => {
             'href',
             '/automation/projects/4/templates'
         );
+    });
+
+    it('hides Workflow Templates in next steps when workflow templates are turned off', () => {
+        applicationInfoStore.setState({workflowTemplates: {enabled: false}});
+
+        rememberGuide();
+
+        renderPage();
+
+        expect(screen.getByRole('link', {name: 'Workflow Executions'})).toBeInTheDocument();
+        expect(screen.queryByRole('link', {name: 'Workflow Templates'})).not.toBeInTheDocument();
     });
 
     it('renders next steps and the help card', () => {

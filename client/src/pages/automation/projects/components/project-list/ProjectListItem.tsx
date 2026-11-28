@@ -106,6 +106,7 @@ const ProjectListItem = ({
 
     const {captureProjectWorkflowCreated, captureProjectWorkflowImported} = useAnalytics();
     const templatesSubmissionForm = useApplicationInfoStore((state) => state.templatesSubmissionForm.projects);
+    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
     const navigate = useNavigate();
 
@@ -587,16 +588,18 @@ const ProjectListItem = ({
                                     </DropdownMenuTrigger>
 
                                     <DropdownMenuContent align="end">
-                                        <DropdownMenuItem
-                                            aria-label="Create Workflow from Template"
-                                            icon={<LayoutTemplateIcon />}
-                                            label="From Template"
-                                            onClick={(event) => {
-                                                event.stopPropagation();
+                                        {workflowTemplatesEnabled && (
+                                            <DropdownMenuItem
+                                                aria-label="Create Workflow from Template"
+                                                icon={<LayoutTemplateIcon />}
+                                                label="From Template"
+                                                onClick={(event) => {
+                                                    event.stopPropagation();
 
-                                                void navigate(`./${project.id}/templates`);
-                                            }}
-                                        />
+                                                    void navigate(`./${project.id}/templates`);
+                                                }}
+                                            />
+                                        )}
 
                                         <DropdownMenuItem
                                             aria-label="Import Workflow"
