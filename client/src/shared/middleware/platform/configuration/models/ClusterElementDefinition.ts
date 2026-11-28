@@ -75,6 +75,10 @@ export interface ClusterElementDefinition {
      */
     title?: string;
     /**
+     * Does the cluster element return a set of tools instead of performing one action.
+     */
+    toolsProvider?: boolean;
+    /**
      * The cluster element type.
      */
     type: string;
@@ -120,6 +124,7 @@ export function ClusterElementDefinitionFromJSONTyped(json: any, ignoreDiscrimin
         'outputFunctionDefined': json['outputFunctionDefined'] == null ? undefined : json['outputFunctionDefined'],
         'outputSchemaDefined': json['outputSchemaDefined'] == null ? undefined : json['outputSchemaDefined'],
         'title': json['title'] == null ? undefined : json['title'],
+        'toolsProvider': json['toolsProvider'] == null ? undefined : json['toolsProvider'],
         'type': json['type'],
         'properties': json['properties'] == null ? undefined : ((json['properties'] as Array<any>).map(PropertyFromJSON)),
         'testable': json['testable'] == null ? undefined : json['testable'],
@@ -147,6 +152,7 @@ export function ClusterElementDefinitionToJSONTyped(value?: ClusterElementDefini
         'outputFunctionDefined': value['outputFunctionDefined'],
         'outputSchemaDefined': value['outputSchemaDefined'],
         'title': value['title'],
+        'toolsProvider': value['toolsProvider'],
         'type': value['type'],
         'properties': value['properties'] == null ? undefined : ((value['properties'] as Array<any>).map(PropertyToJSON)),
         'testable': value['testable'],

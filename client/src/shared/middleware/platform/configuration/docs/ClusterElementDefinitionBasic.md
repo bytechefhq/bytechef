@@ -17,6 +17,7 @@ Name | Type
 `outputFunctionDefined` | boolean
 `outputSchemaDefined` | boolean
 `title` | string
+`toolsProvider` | boolean
 `type` | string
 
 ## Example
@@ -36,6 +37,7 @@ const example = {
   "outputFunctionDefined": null,
   "outputSchemaDefined": null,
   "title": null,
+  "toolsProvider": null,
   "type": null,
 } satisfies ClusterElementDefinitionBasic
 

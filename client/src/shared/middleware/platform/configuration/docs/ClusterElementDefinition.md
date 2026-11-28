@@ -17,6 +17,7 @@ Name | Type
 `outputFunctionDefined` | boolean
 `outputSchemaDefined` | boolean
 `title` | string
+`toolsProvider` | boolean
 `type` | string
 `properties` | [Array&lt;Property&gt;](Property.md)
 `testable` | boolean
@@ -38,6 +39,7 @@ const example = {
   "outputFunctionDefined": null,
   "outputSchemaDefined": null,
   "title": null,
+  "toolsProvider": null,
   "type": null,
   "properties": null,
   "testable": null,
