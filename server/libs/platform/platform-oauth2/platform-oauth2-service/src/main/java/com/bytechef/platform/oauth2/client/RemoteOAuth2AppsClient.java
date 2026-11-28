@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.oauth2.service;
+package com.bytechef.platform.oauth2.client;
 
 import com.bytechef.platform.githubproxy.client.OAuthAppProxyClient;
 import com.bytechef.platform.githubproxy.client.model.OAuthApp;
