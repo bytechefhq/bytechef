@@ -27,7 +27,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "ClusterElementDefinition", description = "A cluster element definition.")
 @JsonTypeName("ClusterElementDefinition")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-10-16T17:05:21.726625+02:00[Europe/Zagreb]", comments = "Generator version: 7.26.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-28T16:22:22.598333+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class ClusterElementDefinitionModel {
 
   private String componentName;
@@ -49,6 +49,8 @@ public class ClusterElementDefinitionModel {
   private @Nullable Boolean outputSchemaDefined;
 
   private @Nullable String title;
+
+  private @Nullable Boolean toolsProvider;
 
   private String type;
 
@@ -281,6 +283,27 @@ public class ClusterElementDefinitionModel {
     this.title = title;
   }
 
+  public ClusterElementDefinitionModel toolsProvider(@Nullable Boolean toolsProvider) {
+    this.toolsProvider = toolsProvider;
+    return this;
+  }
+
+  /**
+   * Does the cluster element return a set of tools instead of performing one action.
+   * @return toolsProvider
+   */
+  
+  @Schema(name = "toolsProvider", description = "Does the cluster element return a set of tools instead of performing one action.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("toolsProvider")
+  public @Nullable Boolean getToolsProvider() {
+    return toolsProvider;
+  }
+
+  @JsonProperty("toolsProvider")
+  public void setToolsProvider(@Nullable Boolean toolsProvider) {
+    this.toolsProvider = toolsProvider;
+  }
+
   public ClusterElementDefinitionModel type(String type) {
     this.type = type;
     return this;
@@ -371,6 +394,7 @@ public class ClusterElementDefinitionModel {
         Objects.equals(this.outputFunctionDefined, clusterElementDefinition.outputFunctionDefined) &&
         Objects.equals(this.outputSchemaDefined, clusterElementDefinition.outputSchemaDefined) &&
         Objects.equals(this.title, clusterElementDefinition.title) &&
+        Objects.equals(this.toolsProvider, clusterElementDefinition.toolsProvider) &&
         Objects.equals(this.type, clusterElementDefinition.type) &&
         Objects.equals(this.properties, clusterElementDefinition.properties) &&
         Objects.equals(this.testable, clusterElementDefinition.testable);
@@ -378,7 +402,7 @@ public class ClusterElementDefinitionModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(componentName, componentVersion, description, help, name, icon, outputDefined, outputFunctionDefined, outputSchemaDefined, title, type, properties, testable);
+    return Objects.hash(componentName, componentVersion, description, help, name, icon, outputDefined, outputFunctionDefined, outputSchemaDefined, title, toolsProvider, type, properties, testable);
   }
 
   @Override
@@ -395,6 +419,7 @@ public class ClusterElementDefinitionModel {
     sb.append("    outputFunctionDefined: ").append(toIndentedString(outputFunctionDefined)).append("\n");
     sb.append("    outputSchemaDefined: ").append(toIndentedString(outputSchemaDefined)).append("\n");
     sb.append("    title: ").append(toIndentedString(title)).append("\n");
+    sb.append("    toolsProvider: ").append(toIndentedString(toolsProvider)).append("\n");
     sb.append("    type: ").append(toIndentedString(type)).append("\n");
     sb.append("    properties: ").append(toIndentedString(properties)).append("\n");
     sb.append("    testable: ").append(toIndentedString(testable)).append("\n");
