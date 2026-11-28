@@ -46,16 +46,20 @@ import com.bytechef.platform.ai.tool.util.ToolNameUtils;
 import com.bytechef.platform.ai.tool.util.ToolParameterDefaultsUtils;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.SuspendUtils;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
+import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.external.invocation.WorkflowToolRunResult;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
@@ -69,7 +73,14 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.util.TenantCacheKeyUtils;
+import com.github.benmanes.caffeine.cache.Ticker;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.server.McpServerFeatures;
+import io.modelcontextprotocol.spec.McpSchema;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -79,14 +90,19 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Callable;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.mcp.McpToolUtils;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.concurrent.DelegatingSecurityContextCallable;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * @author Matija Petanjek
@@ -100,6 +116,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade {
 
     private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
+    private final ConnectionService connectionService;
     private final ObjectProvider<ApprovalTokens> approvalTokensObjectProvider;
     private final JobCompletionAwaiter jobCompletionAwaiter;
     private final JobResumeFacade jobResumeFacade;
@@ -108,6 +125,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade {
     private final McpComponentService mcpComponentService;
     private final McpProjectService mcpProjectService;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
+    private final McpRemoteToolCache mcpRemoteToolCache = new McpRemoteToolCache(Ticker.systemTicker());
     private final McpServerService mcpServerService;
     private final McpToolService mcpToolService;
     private final PrincipalJobFacade principalJobFacade;
@@ -123,8 +141,9 @@ public class AutomationMcpToolFacade extends AbstractToolFacade {
     public AutomationMcpToolFacade(
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider,
         ClusterElementDefinitionFacade clusterElementDefinitionFacade,
-        ClusterElementDefinitionService clusterElementDefinitionService, Evaluator evaluator,
-        JobCompletionAwaiter jobCompletionAwaiter, JobResumeFacade jobResumeFacade, JobService jobService,
+        ClusterElementDefinitionService clusterElementDefinitionService, ConnectionService connectionService,
+        Evaluator evaluator, JobCompletionAwaiter jobCompletionAwaiter, JobResumeFacade jobResumeFacade,
+        JobService jobService,
         McpComponentService mcpComponentService, McpProjectService mcpProjectService,
         McpProjectWorkflowService mcpProjectWorkflowService, McpServerService mcpServerService,
         McpToolService mcpToolService, PrincipalJobFacade principalJobFacade,
@@ -138,6 +157,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade {
         this.approvalTokensObjectProvider = approvalTokensObjectProvider;
         this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
+        this.connectionService = connectionService;
         this.jobCompletionAwaiter = jobCompletionAwaiter;
         this.jobResumeFacade = jobResumeFacade;
         this.jobService = jobService;
@@ -163,6 +183,28 @@ public class AutomationMcpToolFacade extends AbstractToolFacade {
         ClusterElementDefinition clusterElementDefinition =
             clusterElementDefinitionService.getClusterElementDefinition(
                 mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpTool.getName());
+
+        return getFunctionToolCallback(mcpTool, mcpComponent, clusterElementDefinition);
+    }
+
+    public List<McpServerFeatures.AsyncToolSpecification> getToolSpecifications(McpTool mcpTool) {
+        McpComponent mcpComponent = mcpComponentService.getMcpComponent(mcpTool.getMcpComponentId());
+
+        ClusterElementDefinition clusterElementDefinition =
+            clusterElementDefinitionService.getClusterElementDefinition(
+                mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpTool.getName());
+
+        if (clusterElementDefinition.isMcpToolsProvider()) {
+            return getRemoteToolSpecifications(mcpTool, mcpComponent);
+        }
+
+        return List.of(
+            McpToolUtils.toAsyncToolSpecification(
+                getFunctionToolCallback(mcpTool, mcpComponent, clusterElementDefinition)));
+    }
+
+    private FunctionToolCallback<Map<String, Object>, Object> getFunctionToolCallback(
+        McpTool mcpTool, McpComponent mcpComponent, ClusterElementDefinition clusterElementDefinition) {
 
         List<FromAiResult> fromAiResults = applyRuntimeOptions(
             extractFromAiResults(mcpTool.getParameters()), mcpTool.getParameters(),
@@ -265,6 +307,162 @@ public class AutomationMcpToolFacade extends AbstractToolFacade {
         }
 
         return toolCallbacks;
+    }
+
+    private List<McpServerFeatures.AsyncToolSpecification> getRemoteToolSpecifications(
+        McpTool mcpTool, McpComponent mcpComponent) {
+
+        long mcpToolId = Objects.requireNonNull(mcpTool.getId());
+        String componentName = mcpComponent.getComponentName();
+        int componentVersion = mcpComponent.getComponentVersion();
+        String clusterElementName = mcpTool.getName();
+        Long connectionId = mcpComponent.getConnectionId();
+        Map<String, ?> parameters = mcpTool.getParameters();
+
+        String cacheKey = TenantCacheKeyUtils.getKey(
+            mcpToolId, mcpTool.getVersion(), mcpComponent.getId(), mcpComponent.getVersion(), componentVersion,
+            connectionId, getConnectionVersion(connectionId));
+
+        List<McpRemoteTool> mcpRemoteTools = mcpRemoteToolCache.getMcpRemoteTools(
+            cacheKey, "MCP tool " + mcpToolId + " (" + componentName + "/" + clusterElementName + ")",
+            () -> clusterElementDefinitionFacade.listMcpTools(
+                componentName, componentVersion, clusterElementName, parameters, connectionId));
+
+        long mcpServerId = mcpComponent.getMcpServerId();
+        Long workspaceId = workspaceMcpServerService.fetchMcpServerWorkspaceId(mcpServerId)
+            .orElse(null);
+
+        return mcpRemoteTools.stream()
+            .map(mcpRemoteTool -> McpServerFeatures.AsyncToolSpecification.builder()
+                .tool(toTool(mcpRemoteTool))
+                .callHandler((exchange, callToolRequest) -> {
+                    String tenantId = TenantContext.getCurrentTenantId();
+
+                    Callable<McpSchema.CallToolResult> remoteToolCall = new DelegatingSecurityContextCallable<>(
+                        () -> TenantContext.callWithTenantId(
+                            tenantId,
+                            () -> callRemoteTool(
+                                mcpRemoteTool.name(), callToolRequest.arguments(), componentName, componentVersion,
+                                clusterElementName, parameters, connectionId, mcpServerId, mcpToolId, workspaceId)));
+
+                    return Mono.fromCallable(remoteToolCall)
+                        .subscribeOn(Schedulers.boundedElastic());
+                })
+                .build())
+            .toList();
+    }
+
+    private McpSchema.CallToolResult callRemoteTool(
+        String toolName, @Nullable Map<String, Object> arguments, String componentName, int componentVersion,
+        String clusterElementName, Map<String, ?> parameters, @Nullable Long connectionId, long mcpServerId,
+        long mcpToolId, @Nullable Long workspaceId) {
+
+        try {
+            McpServer mcpServer = readMcpServerConfiguration(() -> mcpServerService.getMcpServer(mcpServerId));
+
+            if (!mcpServer.isEnabled()) {
+                throw new ConfigurationException("MCP server is disabled", McpServerErrorType.MCP_SERVER_DISABLED);
+            }
+
+            boolean toolEnabled = readMcpServerConfiguration(() -> mcpToolService.fetchMcpTool(mcpToolId))
+                .map(McpTool::isEnabled)
+                .orElse(false);
+
+            if (!toolEnabled) {
+                throw new ConfigurationException("MCP tool is disabled", McpServerErrorType.MCP_TOOL_DISABLED);
+            }
+
+            Map<String, Object> remoteArguments = arguments == null ? Map.of() : arguments;
+
+            ExternalInvocationEvent.Builder eventBuilder = ExternalInvocationEvent
+                .builder(
+                    PlatformType.AUTOMATION, ExternalInvocationSource.MCP_SERVER, ExternalInvocationKind.COMPONENT,
+                    toolName)
+                .componentName(componentName)
+                .componentVersion(componentVersion)
+                .operationName(clusterElementName)
+                .connectionId(connectionId)
+                .environment(Math.toIntExact(mcpServer.getEnvironmentId()))
+                .mcpServerId(mcpServerId)
+                .workspaceId(workspaceId);
+
+            McpJsonMapper mcpJsonMapper = McpJsonDefaults.getMapper();
+
+            McpSchema.CallToolResult callToolResult = externalInvocationRecorder.record(
+                eventBuilder,
+                () -> mcpJsonMapper.convertValue(
+                    clusterElementDefinitionFacade.callMcpTool(
+                        componentName, componentVersion, clusterElementName, parameters, connectionId, toolName,
+                        remoteArguments),
+                    McpSchema.CallToolResult.class),
+                result -> {
+                    if (!Boolean.TRUE.equals(result.isError())) {
+                        return ExternalInvocationStatus.SUCCESS;
+                    }
+
+                    eventBuilder.errorMessage(getFirstTextContent(result));
+
+                    return ExternalInvocationStatus.ERROR;
+                });
+
+            return callToolResult;
+        } catch (RuntimeException exception) {
+            String message = exception.getMessage();
+
+            if (message == null) {
+                Class<?> exceptionClass = exception.getClass();
+
+                message = exceptionClass.getName();
+            }
+
+            return McpSchema.CallToolResult.builder()
+                .textContent(List.of(message))
+                .isError(true)
+                .build();
+        }
+    }
+
+    private @Nullable Integer getConnectionVersion(@Nullable Long connectionId) {
+        if (connectionId == null) {
+            return null;
+        }
+
+        return connectionService.fetchConnection(connectionId)
+            .map(Connection::getVersion)
+            .orElse(null);
+    }
+
+    private static @Nullable String getFirstTextContent(McpSchema.CallToolResult callToolResult) {
+        List<McpSchema.Content> contents = callToolResult.content();
+
+        if (contents == null) {
+            return null;
+        }
+
+        return contents.stream()
+            .filter(content -> content instanceof McpSchema.TextContent)
+            .map(content -> ((McpSchema.TextContent) content).text())
+            .findFirst()
+            .orElse(null);
+    }
+
+    private static McpSchema.Tool toTool(McpRemoteTool mcpRemoteTool) {
+        Map<String, Object> annotations = mcpRemoteTool.annotations();
+
+        McpSchema.ToolAnnotations toolAnnotations = null;
+
+        if (annotations != null) {
+            McpJsonMapper mcpJsonMapper = McpJsonDefaults.getMapper();
+
+            toolAnnotations = mcpJsonMapper.convertValue(annotations, McpSchema.ToolAnnotations.class);
+        }
+
+        return McpSchema.Tool.builder(mcpRemoteTool.name(), mcpRemoteTool.inputSchema())
+            .title(mcpRemoteTool.title())
+            .description(mcpRemoteTool.description())
+            .outputSchema(mcpRemoteTool.outputSchema())
+            .annotations(toolAnnotations)
+            .build();
     }
 
     private Function<Map<String, Object>, Object> getClusterElementToolCallbackFunction(

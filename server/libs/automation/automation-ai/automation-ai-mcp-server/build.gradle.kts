@@ -1,6 +1,7 @@
 dependencies {
     compileOnly("jakarta.servlet:jakarta.servlet-api")
 
+    implementation("com.github.ben-manes.caffeine:caffeine")
     implementation("org.springframework:spring-context")
     implementation("org.springframework:spring-web")
     implementation("org.springframework.ai:mcp-spring-webmvc")
@@ -37,6 +38,7 @@ dependencies {
     implementation(project(":server:libs:modules:task-dispatchers:subflow"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
+    implementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     implementation(project(":server:libs:platform:platform-job-sync"))
     implementation(project(":server:libs:platform:platform-mcp:platform-mcp-api"))
     implementation(project(":server:libs:platform:platform-mcp:platform-mcp-server-support"))
