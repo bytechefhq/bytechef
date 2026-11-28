@@ -26,6 +26,7 @@ import com.bytechef.platform.githubproxy.client.internal.RestOAuthAppProxyClient
 import com.bytechef.platform.githubproxy.client.internal.RestWorkflowTemplateProxyClient;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -39,6 +40,7 @@ import org.springframework.web.client.RestClient;
 class GitHubProxyClientConfiguration {
 
     @Bean
+    @ConditionalOnProperty(prefix = "bytechef.workflow-templates", name = "enabled", matchIfMissing = true)
     GitHubProxyClient gitHubProxyClient(GitHubProxyClientProperties properties) {
         HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(30))
@@ -51,6 +53,7 @@ class GitHubProxyClientConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(prefix = "bytechef.mcp-server-catalog", name = "enabled", matchIfMissing = true)
     McpServerCatalogProxyClient mcpServerCatalogProxyClient(GitHubProxyClientProperties properties) {
         HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -70,6 +73,7 @@ class GitHubProxyClientConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(prefix = "bytechef.workflow-templates", name = "enabled", matchIfMissing = true)
     WorkflowTemplateProxyClient workflowTemplateProxyClient(GitHubProxyClientProperties properties) {
         HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(30))

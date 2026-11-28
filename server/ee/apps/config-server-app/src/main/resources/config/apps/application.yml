@@ -39,12 +39,16 @@ info:
     enabled: ${bytechef.helpHub.enabled:false}
     commandBar:
       orgId: ${bytechef.helpHub.commandBar.orgId:}
+  mcpServerCatalog:
+    enabled: ${bytechef.mcp-server-catalog.enabled:true}
   signUp:
     activationRequired: ${bytechef.sign-up.activation-required}
     enabled: ${bytechef.sign-up.enabled}
   userGuiding:
     containerId: ${bytechef.userGuiding.containerId:}
     enabled: ${bytechef.userGuiding.enabled:false}
+  workflowTemplates:
+    enabled: ${bytechef.workflow-templates.enabled:true}
 
 management:
   endpoints:
@@ -332,6 +336,9 @@ bytechef:
     from: noreply@app.bytechef.io
     # SMTP host; empty disables the mail health check and logs that mail is not configured
     host:
+  mcp-server-catalog:
+    # Whether the MCP Client connection offers the catalog of known MCP servers, loaded from the GitHub proxy
+    enabled: true
   message-broker:
     aws:
       # Transport for CONTROL routes, which must reach every node (REDIS | SQS) default: SQS
@@ -442,3 +449,6 @@ bytechef:
     test-output:
       # Maximum number of items kept from each list in an output saved by Test Action in the workflow editor
       max-sample-items: 100
+  workflow-templates:
+    # Whether the prebuilt project and workflow templates, loaded from the GitHub proxy, are offered
+    enabled: true

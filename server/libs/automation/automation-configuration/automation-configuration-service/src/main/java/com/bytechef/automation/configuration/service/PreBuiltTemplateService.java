@@ -27,39 +27,60 @@ import com.bytechef.platform.githubproxy.client.model.WorkflowTemplateSummary;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
 
 @Component
 public class PreBuiltTemplateService {
 
-    private final GitHubProxyClient gitHubProxyClient;
+    private static final String TEMPLATES_DISABLED_MESSAGE = "Workflow templates are disabled";
+
+    private final ObjectProvider<GitHubProxyClient> gitHubProxyClientProvider;
     private final TemplatesProperties templatesProperties;
-    private final WorkflowTemplateProxyClient workflowTemplateProxyClient;
+    private final ObjectProvider<WorkflowTemplateProxyClient> workflowTemplateProxyClientProvider;
 
     @SuppressFBWarnings("EI")
     public PreBuiltTemplateService(
-        GitHubProxyClient gitHubProxyClient, TemplatesProperties templatesProperties,
-        WorkflowTemplateProxyClient workflowTemplateProxyClient) {
+        ObjectProvider<GitHubProxyClient> gitHubProxyClientProvider, TemplatesProperties templatesProperties,
+        ObjectProvider<WorkflowTemplateProxyClient> workflowTemplateProxyClientProvider) {
 
-        this.gitHubProxyClient = gitHubProxyClient;
+        this.gitHubProxyClientProvider = gitHubProxyClientProvider;
         this.templatesProperties = templatesProperties;
-        this.workflowTemplateProxyClient = workflowTemplateProxyClient;
+        this.workflowTemplateProxyClientProvider = workflowTemplateProxyClientProvider;
     }
 
     public List<FileItem> getFiles(String directory) {
+        GitHubProxyClient gitHubProxyClient = gitHubProxyClientProvider.getIfAvailable();
+
+        if (gitHubProxyClient == null) {
+            return List.of();
+        }
+
         return gitHubProxyClient.listFiles(
             templatesProperties.getOwner(), templatesProperties.getRepo(), templatesProperties.getRef(), directory);
     }
 
     @Cacheable("prebuilt-template")
     public byte[] getPrebuiltTemplateData(String id) {
+        GitHubProxyClient gitHubProxyClient = gitHubProxyClientProvider.getIfAvailable();
+
+        if (gitHubProxyClient == null) {
+            throw new IllegalStateException(TEMPLATES_DISABLED_MESSAGE);
+        }
+
         return gitHubProxyClient.getRaw(
             templatesProperties.getOwner(), templatesProperties.getRepo(),
             templatesProperties.getRef(), EncodingUtils.base64DecodeToString(id), null, null, null);
     }
 
     public List<WorkflowTemplateSummary> getWorkflowTemplates() {
+        WorkflowTemplateProxyClient workflowTemplateProxyClient = workflowTemplateProxyClientProvider.getIfAvailable();
+
+        if (workflowTemplateProxyClient == null) {
+            return List.of();
+        }
+
         List<WorkflowTemplateSummary> summaries = new ArrayList<>();
 
         int page = 0;
@@ -78,6 +99,12 @@ public class PreBuiltTemplateService {
     }
 
     public WorkflowTemplate getWorkflowTemplate(String slug) {
+        WorkflowTemplateProxyClient workflowTemplateProxyClient = workflowTemplateProxyClientProvider.getIfAvailable();
+
+        if (workflowTemplateProxyClient == null) {
+            throw new IllegalStateException(TEMPLATES_DISABLED_MESSAGE);
+        }
+
         return workflowTemplateProxyClient.getWorkflowTemplate(slug);
     }
 }

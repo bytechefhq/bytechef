@@ -68,6 +68,8 @@ info:
     enabled: ${bytechef.help-hub.enabled}
     commandBar:
       orgId: ${command-bar.org-id:}
+  mcpServerCatalog:
+    enabled: ${bytechef.mcp-server-catalog.enabled:true}
   signUp:
     activationRequired: ${bytechef.sign-up.activation-required}
     enabled: ${bytechef.sign-up.enabled}
@@ -81,6 +83,8 @@ info:
   workflow:
     codeWorkflow:
       javaEnabled: ${bytechef.workflow.code-workflow.java.enabled:true}
+  workflowTemplates:
+    enabled: ${bytechef.workflow-templates.enabled:true}
 
 logging:
   level:
