@@ -49,17 +49,25 @@ import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.mcp.McpToolUtils;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -72,6 +80,13 @@ import org.springframework.web.servlet.function.ServerResponse;
  */
 @Configuration
 public class AutomationMcpServerConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(AutomationMcpServerConfiguration.class);
+
+    private static final ConcurrentMap<String, Boolean> LOGGED_TOOL_COLLISIONS = Caffeine.newBuilder()
+        .maximumSize(1_000)
+        .<String, Boolean>build()
+        .asMap();
 
     public static final String SECRET_KEY = "secretKey";
     private static final String AUTHORITIES = "authorities";
@@ -197,16 +212,28 @@ public class AutomationMcpServerConfiguration {
         }
 
         List<McpServerFeatures.AsyncToolSpecification> tools = new ArrayList<>();
+        Map<String, String> toolSources = new HashMap<>();
 
-        authorizedComponents(
-            mcpServer, mcpComponentService.getMcpServerMcpComponents(mcpServer.getId()), principalAuthorities)
-                .stream()
-                .flatMap(
-                    mcpComponent -> CollectionUtils.stream(
-                        mcpToolService.getMcpComponentMcpTools(mcpComponent.getId())))
-                .filter(McpTool::isEnabled)
-                .map(mcpTool -> McpToolUtils.toAsyncToolSpecification(mcpToolFacade.getFunctionToolCallback(mcpTool)))
-                .forEach(tools::add);
+        List<McpComponent> mcpComponents = authorizedComponents(
+            mcpServer, mcpComponentService.getMcpServerMcpComponents(mcpServer.getId()), principalAuthorities);
+
+        for (McpComponent mcpComponent : sortById(mcpComponents, McpComponent::getId)) {
+            List<McpTool> mcpTools = mcpToolService.getMcpComponentMcpTools(mcpComponent.getId());
+
+            for (McpTool mcpTool : sortById(mcpTools, McpTool::getId)) {
+                if (!mcpTool.isEnabled()) {
+                    continue;
+                }
+
+                String source = "tool " + mcpTool.getName() + " of component " + mcpComponent.getComponentName();
+
+                for (McpServerFeatures.AsyncToolSpecification toolSpecification : mcpToolFacade.getToolSpecifications(
+                    mcpTool)) {
+
+                    addToolSpecification(tools, toolSources, toolSpecification, source, mcpServer.getId());
+                }
+            }
+        }
 
         if (!isUnscopedToolSourceAuthorized(mcpServer, principalAuthorities)) {
             return tools;
@@ -215,21 +242,65 @@ public class AutomationMcpServerConfiguration {
         List<McpProject> mcpProjects = readMcpServerConfiguration(
             () -> mcpProjectService.getMcpServerMcpProjects(mcpServer.getId()));
 
-        mcpProjects.stream()
-            .flatMap(mcpProject -> CollectionUtils.stream(mcpToolFacade.getFunctionToolCallbacks(mcpProject)))
-            .map(McpToolUtils::toAsyncToolSpecification)
-            .map(
-                toolSpecification -> ApprovalElicitingToolSpecifications.decorate(
-                    toolSpecification, mcpToolFacade, mcpServer.getId()))
-            .forEach(tools::add);
+        for (McpProject mcpProject : sortById(mcpProjects, McpProject::getId)) {
+            String source = "workflow tools of MCP project " + mcpProject.getId();
 
-        workspaceMcpServerService.fetchMcpServerWorkspaceId(mcpServer.getId())
-            .ifPresent(workspaceId -> workspaceToolProviders.orderedStream()
+            for (ToolCallback toolCallback : mcpToolFacade.getFunctionToolCallbacks(mcpProject)) {
+                addToolSpecification(
+                    tools, toolSources,
+                    ApprovalElicitingToolSpecifications.decorate(
+                        McpToolUtils.toAsyncToolSpecification(toolCallback), mcpToolFacade, mcpServer.getId()),
+                    source, mcpServer.getId());
+            }
+        }
+
+        Long workspaceId = workspaceMcpServerService.fetchMcpServerWorkspaceId(mcpServer.getId())
+            .orElse(null);
+
+        if (workspaceId != null) {
+            List<ToolCallback> workspaceToolCallbacks = workspaceToolProviders.orderedStream()
                 .flatMap(provider -> CollectionUtils.stream(provider.getFunctionToolCallbacks(workspaceId)))
-                .map(McpToolUtils::toAsyncToolSpecification)
-                .forEach(tools::add));
+                .toList();
+
+            for (ToolCallback toolCallback : workspaceToolCallbacks) {
+                addToolSpecification(
+                    tools, toolSources, McpToolUtils.toAsyncToolSpecification(toolCallback),
+                    "workspace tools of workspace " + workspaceId, mcpServer.getId());
+            }
+        }
 
         return tools;
+    }
+
+    private static void addToolSpecification(
+        List<McpServerFeatures.AsyncToolSpecification> tools, Map<String, String> toolSources,
+        McpServerFeatures.AsyncToolSpecification toolSpecification, String source, long mcpServerId) {
+
+        McpSchema.Tool tool = toolSpecification.tool();
+
+        String toolName = tool.name();
+
+        String existingSource = toolSources.putIfAbsent(toolName, source);
+
+        if (existingSource != null) {
+            String collisionKey = mcpServerId + "/" + toolName + "/" + source;
+
+            if (LOGGED_TOOL_COLLISIONS.putIfAbsent(collisionKey, Boolean.TRUE) == null) {
+                log.warn(
+                    "Dropping tool {} of {} on MCP server {}: the name is already used by {}", toolName, source,
+                    mcpServerId, existingSource);
+            }
+
+            return;
+        }
+
+        tools.add(toolSpecification);
+    }
+
+    private static <T> List<T> sortById(List<T> items, Function<T, @Nullable Long> idFunction) {
+        return items.stream()
+            .sorted(Comparator.comparing(idFunction, Comparator.nullsLast(Comparator.naturalOrder())))
+            .toList();
     }
 
     private static <T> T readMcpServerConfiguration(Supplier<T> read) {
