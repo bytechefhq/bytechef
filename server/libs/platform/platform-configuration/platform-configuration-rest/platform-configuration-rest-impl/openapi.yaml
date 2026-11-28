@@ -2283,6 +2283,9 @@ components:
         title:
           description: "The cluster element title."
           type: "string"
+        toolsProvider:
+          description: "Does the cluster element return a set of tools instead of performing one action."
+          type: "boolean"
         type:
           description: "The cluster element type."
           type: "string"
