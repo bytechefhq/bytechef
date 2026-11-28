@@ -38,6 +38,7 @@ import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
@@ -100,7 +101,8 @@ class AutomationMcpWorkflowToolFacadeIntTest {
 
         automationMcpToolFacade = new AutomationMcpToolFacade(
             (ObjectProvider<ApprovalTokens>) mock(ObjectProvider.class), mock(ClusterElementDefinitionFacade.class),
-            mock(ClusterElementDefinitionService.class), mock(Evaluator.class), mock(JobCompletionAwaiter.class),
+            mock(ClusterElementDefinitionService.class), mock(ConnectionService.class), mock(Evaluator.class),
+            mock(JobCompletionAwaiter.class),
             mock(JobResumeFacade.class), mock(JobService.class), mock(McpComponentService.class), mcpProjectService,
             mcpProjectWorkflowService, mcpServerService, mcpToolService, mock(PrincipalJobFacade.class),
             projectDeploymentWorkflowService, "https://example.com", mock(TaskExecutionService.class),

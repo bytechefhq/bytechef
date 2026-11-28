@@ -32,6 +32,7 @@ import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.mcp.domain.McpComponent;
@@ -100,8 +101,9 @@ public class AutomationMcpServerConfiguration {
     AutomationMcpToolFacade mcpToolFacade(
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider,
         ClusterElementDefinitionFacade clusterElementDefinitionFacade,
-        ClusterElementDefinitionService clusterElementDefinitionService, TaskFileStorage durableTaskFileStorage,
-        Evaluator evaluator, JobCompletionAwaiter jobCompletionAwaiter, JobResumeFacade jobResumeFacade,
+        ClusterElementDefinitionService clusterElementDefinitionService, ConnectionService connectionService,
+        TaskFileStorage durableTaskFileStorage, Evaluator evaluator, JobCompletionAwaiter jobCompletionAwaiter,
+        JobResumeFacade jobResumeFacade,
         JobService jobService, McpComponentService mcpComponentService, McpProjectService mcpProjectService,
         McpProjectWorkflowService mcpProjectWorkflowService, McpServerService mcpServerService,
         McpToolService mcpToolService, PrincipalJobFacade principalJobFacade,
@@ -111,7 +113,8 @@ public class AutomationMcpServerConfiguration {
         WorkflowService workflowService, WorkspaceMcpServerService workspaceMcpServerService) {
 
         return new AutomationMcpToolFacade(
-            approvalTokensObjectProvider, clusterElementDefinitionFacade, clusterElementDefinitionService, evaluator,
+            approvalTokensObjectProvider, clusterElementDefinitionFacade, clusterElementDefinitionService,
+            connectionService, evaluator,
             jobCompletionAwaiter, jobResumeFacade, jobService, mcpComponentService, mcpProjectService,
             mcpProjectWorkflowService, mcpServerService, mcpToolService, principalJobFacade,
             projectDeploymentWorkflowService, publicUrl, taskExecutionService,

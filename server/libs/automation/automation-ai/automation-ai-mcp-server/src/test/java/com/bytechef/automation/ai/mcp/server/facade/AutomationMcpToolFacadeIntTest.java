@@ -33,6 +33,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -46,6 +47,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.server.StubMcpServer;
 import com.bytechef.automation.ai.mcp.server.config.AutomationMcpServerMethodSecurityIntTestConfiguration;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
@@ -67,10 +69,13 @@ import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
+import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorderImpl;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
@@ -86,7 +91,11 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResume
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import io.modelcontextprotocol.server.McpAsyncServerExchange;
+import io.modelcontextprotocol.server.McpServerFeatures;
+import io.modelcontextprotocol.spec.McpSchema;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -98,6 +107,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -116,6 +126,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.AopTestUtils;
+import reactor.core.publisher.Mono;
 
 /**
  * @author Ivica Cardic
@@ -131,6 +142,7 @@ class AutomationMcpToolFacadeIntTest {
         mock(ClusterElementDefinitionFacade.class);
     private final ClusterElementDefinitionService clusterElementDefinitionService =
         mock(ClusterElementDefinitionService.class);
+    private final ConnectionService connectionService = mock(ConnectionService.class);
     private final JobCompletionAwaiter jobCompletionAwaiter = mock(JobCompletionAwaiter.class);
     private final JobResumeFacade jobResumeFacade = mock(JobResumeFacade.class);
     private final JobService jobService = mock(JobService.class);
@@ -158,6 +170,7 @@ class AutomationMcpToolFacadeIntTest {
     private McpProjectService mcpProjectServiceTarget;
     private McpServerService mcpServerServiceTarget;
     private McpToolService mcpToolServiceTarget;
+    private StubMcpServer stubMcpServer;
 
     @BeforeEach
     void beforeEach() {
@@ -177,7 +190,8 @@ class AutomationMcpToolFacadeIntTest {
 
         facade = new AutomationMcpToolFacade(
             (ObjectProvider<ApprovalTokens>) mock(ObjectProvider.class), clusterElementDefinitionFacade,
-            clusterElementDefinitionService, mock(Evaluator.class), jobCompletionAwaiter, jobResumeFacade,
+            clusterElementDefinitionService, connectionService, mock(Evaluator.class), jobCompletionAwaiter,
+            jobResumeFacade,
             jobService, mcpComponentService, mcpProjectService, mcpProjectWorkflowService, mcpServerService,
             mcpToolService, principalJobFacade, projectDeploymentWorkflowService, "https://example.com",
             taskExecutionService, taskFileStorage, externalInvocationRecorder, workflowService,
@@ -187,6 +201,226 @@ class AutomationMcpToolFacadeIntTest {
     @AfterEach
     void afterEach() {
         SecurityContextHolder.clearContext();
+
+        if (stubMcpServer != null) {
+            stubMcpServer.close();
+        }
+    }
+
+    @Test
+    void testAComponentToolYieldsOneToolSpecification() {
+        givenListedTool();
+
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = facade.getToolSpecifications(
+            mcpTool(true));
+
+        assertThat(toolSpecifications)
+            .extracting(AutomationMcpToolFacadeIntTest::getToolName)
+            .containsExactly("SLACK_SEND_MESSAGE");
+        verify(clusterElementDefinitionFacade, never()).listMcpTools(any(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testAnMcpClientEntryYieldsOneToolSpecificationPerRemoteToolWithItsExactNameAndSchema() {
+        stubMcpServer = StubMcpServer.start();
+
+        Map<String, Object> parameters = Map.of("toolFilterType", "include", "toolsToInclude", List.of("search-pages"));
+
+        McpTool mcpTool = givenMcpClientEntry(parameters, stubMcpServer.getPort());
+
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = facade.getToolSpecifications(mcpTool);
+
+        assertThat(toolSpecifications)
+            .extracting(AutomationMcpToolFacadeIntTest::getToolName)
+            .containsExactly(StubMcpServer.SEARCH_PAGES, StubMcpServer.FETCH_PAGE);
+
+        McpServerFeatures.AsyncToolSpecification searchPagesToolSpecification = toolSpecifications.getFirst();
+
+        McpSchema.Tool searchPagesTool = searchPagesToolSpecification.tool();
+
+        assertThat(searchPagesTool.title()).isEqualTo("Search pages");
+        assertThat(searchPagesTool.description()).isEqualTo("Searches the pages");
+
+        McpSchema.ToolAnnotations searchPagesToolAnnotations = searchPagesTool.annotations();
+
+        assertThat(searchPagesToolAnnotations.readOnlyHint()).isTrue();
+        assertThat(searchPagesTool.inputSchema())
+            .containsEntry("properties", Map.of("query", Map.of("type", "string")))
+            .containsEntry("required", List.of("query"));
+
+        McpServerFeatures.AsyncToolSpecification fetchPageToolSpecification = toolSpecifications.get(1);
+
+        McpSchema.Tool fetchPageTool = fetchPageToolSpecification.tool();
+
+        assertThat(fetchPageTool.outputSchema()).containsEntry("type", "object");
+        assertThat(fetchPageTool.annotations()).isNull();
+
+        verify(clusterElementDefinitionFacade).listMcpTools("mcpClient", 1, "mcpTools", parameters, 5L);
+    }
+
+    @Test
+    void testARemoteToolCallPassesTheRequestArgumentsOnlyToTheRemoteTool() {
+        stubMcpServer = StubMcpServer.start();
+
+        Map<String, Object> parameters = Map.of("toolFilterType", "include", "toolsToInclude", List.of("search-pages"));
+
+        McpTool mcpTool = givenMcpClientEntry(parameters, stubMcpServer.getPort());
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+
+        McpSchema.CallToolResult callToolResult = callRemoteTool(
+            mcpTool, StubMcpServer.SEARCH_PAGES,
+            Map.of("query", "roadmap", "toolFilterType", "exclude", "toolsToExclude", List.of("search-pages")));
+
+        assertThat(callToolResult.isError()).isNotEqualTo(Boolean.TRUE);
+        assertThat(getText(callToolResult)).isEqualTo("found roadmap");
+
+        List<McpSchema.CallToolRequest> callToolRequests = stubMcpServer.getCallToolRequests();
+
+        McpSchema.CallToolRequest callToolRequest = callToolRequests.getFirst();
+
+        assertThat(callToolRequest.arguments())
+            .containsEntry("query", "roadmap")
+            .containsEntry("toolFilterType", "exclude");
+
+        verify(clusterElementDefinitionFacade).callMcpTool(
+            eq("mcpClient"), eq(1), eq("mcpTools"), eq(parameters), eq(5L), eq(StubMcpServer.SEARCH_PAGES), any());
+
+        ExternalInvocationEvent externalInvocationEvent = captureRecordedExternalInvocationEvent();
+
+        assertThat(externalInvocationEvent.kind()).isEqualTo(ExternalInvocationKind.COMPONENT);
+        assertThat(externalInvocationEvent.invocationName()).isEqualTo(StubMcpServer.SEARCH_PAGES);
+        assertThat(externalInvocationEvent.operationName()).isEqualTo("mcpTools");
+        assertThat(externalInvocationEvent.connectionId()).isEqualTo(5L);
+        assertThat(externalInvocationEvent.mcpServerId()).isEqualTo(30L);
+        assertThat(externalInvocationEvent.status()).isEqualTo(ExternalInvocationStatus.SUCCESS);
+    }
+
+    @Test
+    void testARemoteErrorResultIsReturnedUnchangedAndRecordedAsAFailure() {
+        stubMcpServer = StubMcpServer.start();
+
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), stubMcpServer.getPort());
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+
+        McpSchema.CallToolResult callToolResult = callRemoteTool(mcpTool, StubMcpServer.FETCH_PAGE, Map.of());
+
+        assertThat(callToolResult.isError()).isTrue();
+        assertThat(getText(callToolResult)).isEqualTo("page not found");
+
+        ExternalInvocationEvent externalInvocationEvent = captureRecordedExternalInvocationEvent();
+
+        assertThat(externalInvocationEvent.status()).isEqualTo(ExternalInvocationStatus.ERROR);
+        assertThat(externalInvocationEvent.errorMessage()).isEqualTo("page not found");
+    }
+
+    @Test
+    void testARemoteToolCallIsRejectedWhenTheMcpToolIsDisabled() {
+        stubMcpServer = StubMcpServer.start();
+
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), stubMcpServer.getPort());
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(false)));
+
+        McpSchema.CallToolResult callToolResult = callRemoteTool(
+            mcpTool, StubMcpServer.SEARCH_PAGES, Map.of("query", "roadmap"));
+
+        assertThat(callToolResult.isError()).isTrue();
+        assertThat(getText(callToolResult)).contains("MCP tool is disabled");
+        assertThat(stubMcpServer.getCallToolRequests()).isEmpty();
+        assertThat(publishedEvents).isEmpty();
+    }
+
+    @Test
+    void testAnMcpClientEntryWhoseRemoteServerIsDownYieldsNoToolsAndIsNotRetriedRightAway() {
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), StubMcpServer.findFreePort());
+
+        assertThat(facade.getToolSpecifications(mcpTool)).isEmpty();
+        assertThat(facade.getToolSpecifications(mcpTool)).isEmpty();
+
+        verify(clusterElementDefinitionFacade, times(1)).listMcpTools(any(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testRemoteToolsStayListedAndCallsReturnAnErrorResultWhenTheRemoteServerGoesDown() {
+        stubMcpServer = StubMcpServer.start();
+
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), stubMcpServer.getPort());
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+
+        assertThat(facade.getToolSpecifications(mcpTool)).hasSize(2);
+
+        stubMcpServer.close();
+
+        stubMcpServer = null;
+
+        assertThat(facade.getToolSpecifications(mcpTool)).hasSize(2);
+
+        McpSchema.CallToolResult callToolResult = callRemoteTool(
+            mcpTool, StubMcpServer.SEARCH_PAGES, Map.of("query", "roadmap"));
+
+        assertThat(callToolResult.isError()).isTrue();
+        assertThat(captureRecordedExternalInvocationEvent().status()).isEqualTo(ExternalInvocationStatus.ERROR);
+    }
+
+    @Test
+    void testRemoteToolDefinitionsAreCachedPerTenant() {
+        stubMcpServer = StubMcpServer.start();
+
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), stubMcpServer.getPort());
+
+        TenantContext.runWithTenantId("tenant1", () -> facade.getToolSpecifications(mcpTool));
+        TenantContext.runWithTenantId("tenant1", () -> facade.getToolSpecifications(mcpTool));
+        TenantContext.runWithTenantId("tenant2", () -> facade.getToolSpecifications(mcpTool));
+
+        verify(clusterElementDefinitionFacade, times(2)).listMcpTools(any(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testRemoteToolDefinitionsAreLoadedAgainWhenTheConnectionChanges() {
+        stubMcpServer = StubMcpServer.start();
+
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), stubMcpServer.getPort());
+
+        facade.getToolSpecifications(mcpTool);
+
+        Connection connection = mock(Connection.class);
+
+        when(connection.getVersion()).thenReturn(2);
+        when(connectionService.fetchConnection(5L)).thenReturn(Optional.of(connection));
+
+        facade.getToolSpecifications(mcpTool);
+
+        verify(clusterElementDefinitionFacade, times(2)).listMcpTools(any(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testRemoteToolDefinitionsAreLoadedAgainWhenTheMcpComponentChanges() {
+        stubMcpServer = StubMcpServer.start();
+
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), stubMcpServer.getPort());
+
+        facade.getToolSpecifications(mcpTool);
+
+        McpComponent mcpComponent = new McpComponent("mcpClient", 1, 30L, 5L);
+
+        mcpComponent.setVersion(2);
+
+        when(mcpComponentService.getMcpComponent(2L)).thenReturn(mcpComponent);
+
+        facade.getToolSpecifications(mcpTool);
+
+        verify(clusterElementDefinitionFacade, times(2)).listMcpTools(any(), anyInt(), any(), any(), any());
     }
 
     @Test
@@ -749,7 +983,8 @@ class AutomationMcpToolFacadeIntTest {
 
         facade = new AutomationMcpToolFacade(
             approvalTokensObjectProvider, clusterElementDefinitionFacade, clusterElementDefinitionService,
-            mock(Evaluator.class), jobCompletionAwaiter, jobResumeFacade, jobService, mcpComponentService,
+            connectionService, mock(Evaluator.class), jobCompletionAwaiter, jobResumeFacade, jobService,
+            mcpComponentService,
             mcpProjectService, mcpProjectWorkflowService, mcpServerService, mcpToolService, principalJobFacade,
             projectDeploymentWorkflowService, "https://example.com", taskExecutionService, taskFileStorage,
             externalInvocationRecorder, workflowService, workspaceMcpServerService);
@@ -1003,6 +1238,70 @@ class AutomationMcpToolFacadeIntTest {
             facade.getFunctionToolCallback(mcpTool);
 
         return functionToolCallback.getToolDefinition();
+    }
+
+    private McpTool givenMcpClientEntry(Map<String, Object> parameters, int stubMcpServerPort) {
+        McpTool mcpTool = new McpTool("mcpTools", parameters, 2L);
+
+        mcpTool.setId(3L);
+        mcpTool.setEnabled(true);
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn("mcpClient");
+        when(clusterElementDefinition.getComponentVersion()).thenReturn(1);
+        when(clusterElementDefinition.getName()).thenReturn("mcpTools");
+        when(clusterElementDefinition.isMcpToolsProvider()).thenReturn(true);
+
+        Connection connection = mock(Connection.class);
+
+        when(connection.getVersion()).thenReturn(1);
+
+        when(mcpComponentService.getMcpComponent(2L)).thenReturn(new McpComponent("mcpClient", 1, 30L, 5L));
+        when(clusterElementDefinitionService.getClusterElementDefinition("mcpClient", 1, "mcpTools"))
+            .thenReturn(clusterElementDefinition);
+        when(connectionService.fetchConnection(5L)).thenReturn(Optional.of(connection));
+        when(workspaceMcpServerService.fetchMcpServerWorkspaceId(30L)).thenReturn(Optional.empty());
+        when(clusterElementDefinitionFacade.listMcpTools(eq("mcpClient"), eq(1), eq("mcpTools"), any(), eq(5L)))
+            .thenAnswer(invocation -> StubMcpServer.listTools(stubMcpServerPort));
+        when(
+            clusterElementDefinitionFacade.callMcpTool(
+                eq("mcpClient"), eq(1), eq("mcpTools"), any(), eq(5L), anyString(), any()))
+                    .thenAnswer(invocation -> StubMcpServer.callTool(
+                        stubMcpServerPort, invocation.getArgument(5), invocation.getArgument(6)));
+
+        return mcpTool;
+    }
+
+    private McpSchema.CallToolResult callRemoteTool(McpTool mcpTool, String toolName, Map<String, Object> arguments) {
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = facade.getToolSpecifications(mcpTool);
+
+        McpServerFeatures.AsyncToolSpecification toolSpecification = toolSpecifications.stream()
+            .filter(curToolSpecification -> toolName.equals(getToolName(curToolSpecification)))
+            .findFirst()
+            .orElseThrow();
+
+        BiFunction<McpAsyncServerExchange, McpSchema.CallToolRequest, Mono<McpSchema.CallToolResult>> callHandler =
+            toolSpecification.callHandler();
+
+        Mono<McpSchema.CallToolResult> callToolResultMono = callHandler.apply(
+            null, new McpSchema.CallToolRequest(toolName, arguments));
+
+        return callToolResultMono.block();
+    }
+
+    private static String getToolName(McpServerFeatures.AsyncToolSpecification toolSpecification) {
+        McpSchema.Tool tool = toolSpecification.tool();
+
+        return tool.name();
+    }
+
+    private static String getText(McpSchema.CallToolResult callToolResult) {
+        List<McpSchema.Content> contents = callToolResult.content();
+
+        McpSchema.TextContent textContent = (McpSchema.TextContent) contents.getFirst();
+
+        return textContent.text();
     }
 
     private ToolCallback getWorkflowToolCallbackAwaiting(Job job) {
