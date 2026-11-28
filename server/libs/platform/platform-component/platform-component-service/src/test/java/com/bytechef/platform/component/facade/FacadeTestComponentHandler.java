@@ -32,14 +32,20 @@ import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ValueProperty;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
+import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.springframework.ai.tool.ToolCallback;
 
 /**
  * A component registered only in the facade IntTests. Its functions run locally and answer with the connection
@@ -84,7 +90,11 @@ public class FacadeTestComponentHandler implements ComponentHandler {
             clusterElement("source")
                 .title("Source")
                 .type(SOURCE)
-                .object(() -> "source"))
+                .object(() -> "source"),
+            ComponentDsl.<McpToolsProviderFunction>clusterElement("mcpTools")
+                .title("MCP Tools")
+                .type(BaseToolFunction.TOOLS)
+                .object(() -> this::createMcpToolsProvider))
         .triggers(
             trigger("newEvent")
                 .type(TriggerType.DYNAMIC_WEBHOOK)
@@ -174,6 +184,37 @@ public class FacadeTestComponentHandler implements ComponentHandler {
         }
 
         return List.of(string(getChannelId(connectionParameters) + "_" + resolvedSource));
+    }
+
+    @SuppressWarnings("PMD.UnusedFormalParameter")
+    private McpToolsProvider createMcpToolsProvider(
+        Parameters inputParameters, Parameters connectionParameters,
+        com.bytechef.component.definition.Context context) {
+
+        String channelId = getChannelId(connectionParameters);
+
+        return new McpToolsProvider() {
+
+            @Override
+            public ToolCallback[] getToolCallbacks() {
+                return new ToolCallback[0];
+            }
+
+            @Override
+            public List<McpRemoteTool> listTools() {
+                return List.of(new McpRemoteTool(channelId + "-search", "Searches " + channelId, Map.of()));
+            }
+
+            @Override
+            public Map<String, Object> callTool(String name, Map<String, Object> arguments) {
+                return Map.of("content", List.of(Map.of("type", "text", "text", name + ":" + arguments.get("query"))));
+            }
+
+            @Override
+            public void close() {
+                recordInvocation("mcpToolsClose", connectionParameters);
+            }
+        };
     }
 
     private void recordInvocation(String operation, Parameters connectionParameters) {

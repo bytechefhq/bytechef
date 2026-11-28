@@ -19,6 +19,7 @@ package com.bytechef.platform.component.service;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Option;
@@ -53,6 +54,14 @@ public interface ClusterElementDefinitionService extends OperationDefinitionServ
     OutputResponse executeOutput(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         @Nullable ComponentConnection componentConnection);
+
+    List<McpRemoteTool> listMcpTools(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable ComponentConnection componentConnection);
+
+    Map<String, Object> callMcpTool(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable ComponentConnection componentConnection, String toolName, Map<String, Object> arguments);
 
     Object executeTool(
         String componentName, String clusterElementName, Map<String, ?> inputParameters,
