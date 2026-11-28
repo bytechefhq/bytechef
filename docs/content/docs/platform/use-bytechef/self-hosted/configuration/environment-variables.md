@@ -409,6 +409,12 @@ does not support.
 | `BYTECHEF_MAIL_STARTTLS_REQUIRED` | Require STARTTLS | `false` |
 | `BYTECHEF_MAIL_USERNAME` | Mail username (sensitive) | - |
 
+## MCP Server Catalog Configuration
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_MCP_SERVER_CATALOG_ENABLED` | Load the catalog of known MCP servers. The MCP Client connection dialog lists them under **Choose a known server**, and predefined OAuth2 apps for those servers are applied. When disabled, ByteChef sends no catalog requests, the dialog shows no known servers, and MCP Client connections are configured by hand | `true` |
+
 ## Message Broker Configuration
 
 | Environment Variable | Description | Default Value |
@@ -669,3 +675,9 @@ Outbound webhook calls: job status and task started webhooks, notification webho
 | `BYTECHEF_WORKFLOW_REPOSITORY_GIT_PASSWORD` | Git password (sensitive) | - |
 | `BYTECHEF_WORKFLOW_REPOSITORY_GIT_SEARCH_PATHS` | Comma-separated paths within the repository to search for workflows | - |
 | `BYTECHEF_WORKFLOW_REPOSITORY_JDBC_ENABLED` | Enable JDBC repository | `true` |
+
+## Workflow Templates Configuration
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_WORKFLOW_TEMPLATES_ENABLED` | Offer the prebuilt project and workflow templates. When disabled, ByteChef sends no template requests and hides the template pages and the **From Template** actions. Templates shared from your own projects keep working | `true` |
