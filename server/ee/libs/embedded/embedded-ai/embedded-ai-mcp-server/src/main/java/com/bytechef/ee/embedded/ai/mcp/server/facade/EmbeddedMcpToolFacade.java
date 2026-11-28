@@ -220,6 +220,10 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
             clusterElementDefinitionService.getClusterElementDefinition(
                 mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpTool.getName());
 
+        if (clusterElementDefinition.isToolsProvider()) {
+            return null;
+        }
+
         Long connectionId = integrationInstance == null ? null : integrationInstance.getConnectionId();
 
         List<FromAiResult> fromAiResults = applyRuntimeOptions(

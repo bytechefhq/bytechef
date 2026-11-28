@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.embedded.ai.mcp.facade;
 
+import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -30,6 +31,9 @@ import com.bytechef.ee.embedded.configuration.domain.IntegrationVersion.Status;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.security.web.authentication.EmbeddedApiKeyAuthenticationToken;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -94,6 +98,9 @@ class EmbeddedMcpServerFacadeIntTest {
     private static final long INTEGRATION_ID = 40L;
     private static final long OTHER_COMPONENT_INTEGRATION_ID = 41L;
     private static final long SIBLING_INTEGRATION_ID = 42L;
+
+    @MockitoBean
+    private ClusterElementDefinitionService clusterElementDefinitionService;
 
     @MockitoBean
     private ComponentDefinitionService componentDefinitionService;
@@ -285,6 +292,123 @@ class EmbeddedMcpServerFacadeIntTest {
             embeddedMcpServerFacade.updateEmbeddedMcpComponent(updatedMcpComponent, null, null, mcpTools);
 
             verify(mcpIntegrationInstanceRowFacade, times(2)).addMissingRowsForConnectedUsers(EMBEDDED_MCP_SERVER_ID);
+        }
+
+        @Test
+        void testCreateEmbeddedMcpComponentRejectsAToolThatReturnsASetOfTools() {
+            McpComponent mcpComponent = createMcpComponent(null, EMBEDDED_MCP_SERVER_ID);
+            List<McpTool> mcpTools = List.of(new McpTool("tool", Map.of()));
+
+            List<ClusterElementDefinition> clusterElementDefinitions = List.of(
+                createClusterElementDefinition("tool", true));
+
+            when(clusterElementDefinitionService.getClusterElementDefinitions("component", 1, TOOLS))
+                .thenReturn(clusterElementDefinitions);
+
+            assertThatThrownBy(
+                () -> embeddedMcpServerFacade.createEmbeddedMcpComponent(mcpComponent, INTEGRATION_ID, mcpTools))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("tool");
+
+            verify(mcpComponentService, never()).create(any(), any());
+            verify(mcpIntegrationComponentService, never()).create(anyLong(), anyLong());
+        }
+
+        @Test
+        void testCreateEmbeddedMcpComponentAcceptsAToolThatPerformsOneAction() {
+            McpComponent mcpComponent = createMcpComponent(null, EMBEDDED_MCP_SERVER_ID);
+            McpComponent createdMcpComponent = createMcpComponent(EMBEDDED_MCP_COMPONENT_ID, EMBEDDED_MCP_SERVER_ID);
+            List<McpTool> mcpTools = List.of(new McpTool("tool", Map.of()));
+
+            List<ClusterElementDefinition> clusterElementDefinitions = List.of(
+                createClusterElementDefinition("tool", false), createClusterElementDefinition("toolsProvider", true));
+
+            when(clusterElementDefinitionService.getClusterElementDefinitions("component", 1, TOOLS))
+                .thenReturn(clusterElementDefinitions);
+            when(mcpComponentService.create(mcpComponent, mcpTools)).thenReturn(createdMcpComponent);
+
+            assertThat(embeddedMcpServerFacade.createEmbeddedMcpComponent(mcpComponent, INTEGRATION_ID, mcpTools))
+                .isSameAs(createdMcpComponent);
+        }
+
+        @Test
+        void testUpdateEmbeddedMcpComponentRejectsAddingAToolThatReturnsASetOfTools() {
+            McpComponent mcpComponent = createMcpComponent(EMBEDDED_MCP_COMPONENT_ID, EMBEDDED_MCP_SERVER_ID);
+            List<McpTool> mcpTools = List.of(new McpTool("tool", Map.of()));
+
+            when(mcpIntegrationComponentService.fetchMcpIntegrationComponent(EMBEDDED_MCP_COMPONENT_ID))
+                .thenReturn(Optional.of(new McpIntegrationComponent(EMBEDDED_MCP_COMPONENT_ID, INTEGRATION_ID)));
+
+            List<ClusterElementDefinition> clusterElementDefinitions = List.of(
+                createClusterElementDefinition("tool", true));
+
+            when(clusterElementDefinitionService.getClusterElementDefinitions("component", 1, TOOLS))
+                .thenReturn(clusterElementDefinitions);
+
+            assertThatThrownBy(
+                () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, null, mcpTools))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("tool");
+
+            verify(mcpComponentService, never()).update(any(), any(), any());
+        }
+
+        @Test
+        void testUpdateEmbeddedMcpComponentKeepsAnAlreadyAddedToolThatReturnsASetOfTools() {
+            McpComponent mcpComponent = createMcpComponent(EMBEDDED_MCP_COMPONENT_ID, EMBEDDED_MCP_SERVER_ID);
+            List<McpTool> mcpTools = List.of(new McpTool("tool", Map.of()));
+
+            when(mcpIntegrationComponentService.fetchMcpIntegrationComponent(EMBEDDED_MCP_COMPONENT_ID))
+                .thenReturn(Optional.of(new McpIntegrationComponent(EMBEDDED_MCP_COMPONENT_ID, INTEGRATION_ID)));
+
+            List<ClusterElementDefinition> clusterElementDefinitions = List.of(
+                createClusterElementDefinition("tool", true));
+
+            when(clusterElementDefinitionService.getClusterElementDefinitions("component", 1, TOOLS))
+                .thenReturn(clusterElementDefinitions);
+            when(mcpToolService.getMcpComponentMcpTools(EMBEDDED_MCP_COMPONENT_ID))
+                .thenReturn(List.of(createMcpTool(EMBEDDED_MCP_TOOL_ID, EMBEDDED_MCP_COMPONENT_ID)));
+            when(mcpComponentService.update(mcpComponent, null, mcpTools)).thenReturn(mcpComponent);
+
+            assertThat(embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, null, mcpTools))
+                .isSameAs(mcpComponent);
+        }
+
+        @Test
+        void testGetMcpComponentDefinitionsLeavesOutComponentsWhoseToolsAllReturnSetsOfTools() {
+            Integration mcpClientIntegration = createIntegration(INTEGRATION_ID, "mcpClient");
+            Integration mixedIntegration = createIntegration(OTHER_COMPONENT_INTEGRATION_ID, "mixed");
+            Integration actionsOnlyIntegration = createIntegration(SIBLING_INTEGRATION_ID, "actionsOnly");
+            ComponentDefinition mcpClientComponentDefinition = createComponentDefinition("mcpClient");
+            ComponentDefinition mixedComponentDefinition = createComponentDefinition("mixed");
+            ComponentDefinition actionsOnlyComponentDefinition = createComponentDefinition("actionsOnly");
+
+            when(integrationInstanceConfigurationService.getIntegrationIds())
+                .thenReturn(List.of(INTEGRATION_ID, OTHER_COMPONENT_INTEGRATION_ID, SIBLING_INTEGRATION_ID));
+            when(integrationService.getIntegrations(null, List.of(), null, Status.PUBLISHED))
+                .thenReturn(List.of(mcpClientIntegration, mixedIntegration, actionsOnlyIntegration));
+            when(
+                componentDefinitionService.getComponentDefinitions(
+                    true, null, null, null, List.of("mcpClient", "mixed", "actionsOnly"), PlatformType.EMBEDDED))
+                        .thenReturn(
+                            List.of(
+                                mcpClientComponentDefinition, mixedComponentDefinition,
+                                actionsOnlyComponentDefinition));
+
+            List<ClusterElementDefinition> mcpClientClusterElementDefinitions = List.of(
+                createClusterElementDefinition("mcpTools", true));
+            List<ClusterElementDefinition> mixedClusterElementDefinitions = List.of(
+                createClusterElementDefinition("mcpTools", true), createClusterElementDefinition("tool", false));
+
+            when(clusterElementDefinitionService.getClusterElementDefinitions("mcpClient", 1, TOOLS))
+                .thenReturn(mcpClientClusterElementDefinitions);
+            when(clusterElementDefinitionService.getClusterElementDefinitions("mixed", 1, TOOLS))
+                .thenReturn(mixedClusterElementDefinitions);
+            when(clusterElementDefinitionService.getClusterElementDefinitions("actionsOnly", 1, TOOLS))
+                .thenReturn(List.of());
+
+            assertThat(embeddedMcpServerFacade.getMcpComponentDefinitions())
+                .containsExactly(mixedComponentDefinition, actionsOnlyComponentDefinition);
         }
 
         @Test
@@ -766,6 +890,24 @@ class EmbeddedMcpServerFacadeIntTest {
         }
 
         return null;
+    }
+
+    private static ClusterElementDefinition createClusterElementDefinition(String name, boolean toolsProvider) {
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getName()).thenReturn(name);
+        when(clusterElementDefinition.isToolsProvider()).thenReturn(toolsProvider);
+
+        return clusterElementDefinition;
+    }
+
+    private static ComponentDefinition createComponentDefinition(String name) {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getName()).thenReturn(name);
+        when(componentDefinition.getVersion()).thenReturn(1);
+
+        return componentDefinition;
     }
 
     private static Integration createIntegration(long id, String componentName) {

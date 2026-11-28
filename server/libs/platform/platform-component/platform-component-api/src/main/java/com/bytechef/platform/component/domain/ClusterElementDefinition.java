@@ -50,6 +50,7 @@ public final class ClusterElementDefinition {
     private List<? extends Property> properties;
     private boolean testable;
     private String title;
+    private boolean toolsProvider;
     private ClusterElementType type;
 
     private ClusterElementDefinition() {
@@ -84,7 +85,8 @@ public final class ClusterElementDefinition {
             clusterElementDefinition.getProperties();
 
         this.properties = CollectionUtils.map(properties, Property::toProperty);
-        this.testable = isTestable(clusterElementDefinition.getElement());
+        this.toolsProvider = providesTools(clusterElementDefinition.getElement());
+        this.testable = !toolsProvider;
         this.title = clusterElementDefinition.getTitle()
             .orElse(null);
         this.type = Objects.requireNonNull(clusterElementDefinition.getType(), "type is required");
@@ -112,6 +114,7 @@ public final class ClusterElementDefinition {
         this.properties = mergedProperties;
         this.testable = clusterElementDefinition.testable;
         this.title = clusterElementDefinition.title;
+        this.toolsProvider = clusterElementDefinition.toolsProvider;
         this.type = clusterElementDefinition.type;
     }
 
@@ -128,7 +131,7 @@ public final class ClusterElementDefinition {
             outputDefined == that.outputDefined && outputFunctionDefined == that.outputFunctionDefined &&
             Objects.equals(outputResponse, that.outputResponse) && outputSchemaDefined == that.outputSchemaDefined &&
             Objects.equals(properties, that.properties) && testable == that.testable &&
-            Objects.equals(title, that.title) &&
+            Objects.equals(title, that.title) && toolsProvider == that.toolsProvider &&
             Objects.equals(type, that.type);
     }
 
@@ -137,7 +140,7 @@ public final class ClusterElementDefinition {
         return Objects.hash(
             componentName, componentVersion, description, icon, mcpToolsProvider, name, outputDefined,
             outputFunctionDefined,
-            outputResponse, outputSchemaDefined, properties, testable, title, type);
+            outputResponse, outputSchemaDefined, properties, testable, title, toolsProvider, type);
     }
 
     public String getComponentName() {
@@ -207,6 +210,15 @@ public final class ClusterElementDefinition {
         return testable;
     }
 
+    public boolean isToolsProvider() {
+        return toolsProvider;
+    }
+
+    public static boolean providesTools(@Nullable Object element) {
+        return element instanceof ToolCallbackProviderFunction ||
+            element instanceof MultipleConnectionsToolCallbackProviderFunction;
+    }
+
     @Override
     public String toString() {
         return "ClusterElementDefinition{" +
@@ -223,12 +235,8 @@ public final class ClusterElementDefinition {
             ", outputResponse=" + outputResponse +
             ", testable=" + testable +
             ", mcpToolsProvider=" + mcpToolsProvider +
+            ", toolsProvider=" + toolsProvider +
             '}';
-    }
-
-    private static boolean isTestable(@Nullable Object element) {
-        return !(element instanceof ToolCallbackProviderFunction ||
-            element instanceof MultipleConnectionsToolCallbackProviderFunction);
     }
 
     private static OutputResponse toOutputResponse(

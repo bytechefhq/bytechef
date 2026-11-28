@@ -57,7 +57,6 @@ import com.bytechef.platform.component.definition.PropertyFactory;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
-import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
@@ -471,16 +470,11 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         ClusterElementDefinition platformClusterElementDefinition = new ClusterElementDefinition(
             clusterElementDefinition, componentName, componentVersion, icon);
 
-        if (providesToolCallbacks(clusterElementDefinition.getElement())) {
+        if (platformClusterElementDefinition.isToolsProvider()) {
             return platformClusterElementDefinition;
         }
 
         return injectToolOverrideProperties(platformClusterElementDefinition);
-    }
-
-    private static boolean providesToolCallbacks(@Nullable Object clusterElement) {
-        return clusterElement instanceof ToolCallbackProviderFunction ||
-            clusterElement instanceof MultipleConnectionsToolCallbackProviderFunction;
     }
 
     private static ClusterElementDefinition injectToolOverrideProperties(

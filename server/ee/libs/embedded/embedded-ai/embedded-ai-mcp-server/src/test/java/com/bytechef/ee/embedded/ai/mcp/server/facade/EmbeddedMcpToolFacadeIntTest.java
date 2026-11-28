@@ -284,6 +284,28 @@ class EmbeddedMcpToolFacadeIntTest {
     }
 
     @Test
+    void testGetFunctionToolCallbackReturnsNullForAToolThatReturnsASetOfTools() {
+        McpTool mcpTool = saveMcpTool("post", Map.of(), true);
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        doReturn(List.of()).when(clusterElementDefinition)
+            .getProperties();
+
+        when(clusterElementDefinition.getComponentName()).thenReturn("httpClient");
+        when(clusterElementDefinition.getComponentVersion()).thenReturn(1);
+        when(clusterElementDefinition.getName()).thenReturn("post");
+        when(clusterElementDefinition.isToolsProvider()).thenReturn(true);
+        when(clusterElementDefinitionService.getClusterElementDefinition("httpClient", 1, "post"))
+            .thenReturn(clusterElementDefinition);
+
+        assertThat(
+            embeddedMcpToolFacade.getFunctionToolCallback(
+                mcpTool, CONNECTED_EXTERNAL_USER_ID, Environment.PRODUCTION, "tenant"))
+                    .isNull();
+    }
+
+    @Test
     void testClusterElementToolCallReadsMcpServerWithoutWorkspacePermissionChecks() {
         ToolCallback functionToolCallback = getClusterElementToolCallback(
             Map.of(), UNCONNECTED_EXTERNAL_USER_ID);
