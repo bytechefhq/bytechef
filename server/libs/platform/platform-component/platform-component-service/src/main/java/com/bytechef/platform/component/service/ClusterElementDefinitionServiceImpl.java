@@ -54,6 +54,9 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterRootComponentDefinition;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.PropertyFactory;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
@@ -71,7 +74,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -81,6 +87,8 @@ import org.springframework.stereotype.Service;
  */
 @Service("clusterElementDefinitionService")
 public class ClusterElementDefinitionServiceImpl implements ClusterElementDefinitionService {
+
+    private static final Logger log = LoggerFactory.getLogger(ClusterElementDefinitionServiceImpl.class);
 
     private static final Property TOOL_DESCRIPTION_PROPERTY = ToolPropertyUtils.toolDescriptionProperty("tool");
 
@@ -198,6 +206,29 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
             componentName, componentVersion, componentOperationName, statusCode, body, headers,
             contextFactory.createClusterElementContext(
                 componentName, componentVersion, componentOperationName, null, false));
+    }
+
+    @Override
+    @WithTokenRefresh(errorTypeClass = ClusterElementDefinitionErrorType.class, errorTypeField = "EXECUTE_PERFORM")
+    public List<McpRemoteTool> listMcpTools(
+        @ComponentNameParam String componentName, int componentVersion, String clusterElementName,
+        Map<String, ?> inputParameters, @ConnectionParam @Nullable ComponentConnection componentConnection) {
+
+        return applyMcpToolsProvider(
+            componentName, componentVersion, clusterElementName, inputParameters, componentConnection,
+            McpToolsProvider::listTools);
+    }
+
+    @Override
+    @WithTokenRefresh(errorTypeClass = ClusterElementDefinitionErrorType.class, errorTypeField = "EXECUTE_PERFORM")
+    public Map<String, Object> callMcpTool(
+        @ComponentNameParam String componentName, int componentVersion, String clusterElementName,
+        Map<String, ?> inputParameters, @ConnectionParam @Nullable ComponentConnection componentConnection,
+        String toolName, Map<String, Object> arguments) {
+
+        return applyMcpToolsProvider(
+            componentName, componentVersion, clusterElementName, inputParameters, componentConnection,
+            mcpToolsProvider -> mcpToolsProvider.callTool(toolName, arguments));
     }
 
     @Override
@@ -613,6 +644,58 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
                 .apply(statusCode, body, headers, context);
         } catch (Exception e) {
             throw new ExecutionException(e, ClusterElementDefinitionErrorType.EXECUTE_PROCESS_ERROR_RESPONSE);
+        }
+    }
+
+    private <T> T applyMcpToolsProvider(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameterMap,
+        @Nullable ComponentConnection componentConnection, Function<McpToolsProvider, T> mcpToolsProviderFunction) {
+
+        Object clusterElement = getClusterElement(componentName, componentVersion, clusterElementName);
+
+        if (!(clusterElement instanceof McpToolsProviderFunction mcpToolsProviderElement)) {
+            throw new ExecutionException(
+                "Cluster element " + componentName + "/" + clusterElementName + " does not provide MCP tools",
+                inputParameterMap, ClusterElementDefinitionErrorType.EXECUTE_PERFORM);
+        }
+
+        ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
+            componentName, componentVersion, clusterElementName, componentConnection, false);
+
+        McpToolsProvider mcpToolsProvider;
+
+        try {
+            mcpToolsProvider = mcpToolsProviderElement.apply(
+                ParametersFactory.create(inputParameterMap), ParametersFactory.create(componentConnection),
+                clusterElementContext);
+        } catch (ProviderException providerException) {
+            throw providerException;
+        } catch (Exception exception) {
+            throw new ExecutionException(
+                exception, inputParameterMap, ClusterElementDefinitionErrorType.EXECUTE_PERFORM);
+        }
+
+        try {
+            return mcpToolsProviderFunction.apply(mcpToolsProvider);
+        } catch (ProviderException providerException) {
+            throw providerException;
+        } catch (RuntimeException runtimeException) {
+            throw new ExecutionException(
+                runtimeException, inputParameterMap, ClusterElementDefinitionErrorType.EXECUTE_PERFORM);
+        } finally {
+            closeMcpToolsProvider(mcpToolsProvider, componentName, clusterElementName);
+        }
+    }
+
+    private static void closeMcpToolsProvider(
+        McpToolsProvider mcpToolsProvider, String componentName, String clusterElementName) {
+
+        try {
+            mcpToolsProvider.close();
+        } catch (RuntimeException runtimeException) {
+            log.warn(
+                "Closing the MCP tools provider of {}/{} failed: {}", componentName, clusterElementName,
+                runtimeException.getMessage());
         }
     }
 

@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.platform.component.config.ComponentRegistryConfiguration;
 import com.bytechef.platform.component.config.ComponentRegistryConfigurationSharedMocks;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
@@ -63,9 +64,39 @@ class ClusterElementDefinitionFacadeIntTest {
     @Autowired
     private ConnectionRepository connectionRepository;
 
+    @Autowired
+    private FacadeTestComponentHandler facadeTestComponentHandler;
+
     @AfterEach
     void afterEach() {
         connectionRepository.deleteAll();
+
+        facadeTestComponentHandler.clearInvocations();
+    }
+
+    @Test
+    void testListMcpToolsResolvesTheConnectionIdAndClosesTheProvider() {
+        Connection connection = saveConnection("C1");
+
+        List<McpRemoteTool> mcpRemoteTools = clusterElementDefinitionFacade.listMcpTools(
+            COMPONENT_NAME, 1, "mcpTools", Map.of(), connection.getId());
+
+        assertThat(mcpRemoteTools)
+            .extracting(McpRemoteTool::name)
+            .containsExactly("C1-search");
+        assertThat(facadeTestComponentHandler.getInvocations()).containsExactly("mcpToolsClose@C1");
+    }
+
+    @Test
+    void testCallMcpToolResolvesTheConnectionIdAndPassesTheArguments() {
+        Connection connection = saveConnection("C1");
+
+        Map<String, Object> result = clusterElementDefinitionFacade.callMcpTool(
+            COMPONENT_NAME, 1, "mcpTools", Map.of(), connection.getId(), "C1-search", Map.of("query", "roadmap"));
+
+        assertThat(result).containsEntry(
+            "content", List.of(Map.of("type", "text", "text", "C1-search:roadmap")));
+        assertThat(facadeTestComponentHandler.getInvocations()).containsExactly("mcpToolsClose@C1");
     }
 
     @Test

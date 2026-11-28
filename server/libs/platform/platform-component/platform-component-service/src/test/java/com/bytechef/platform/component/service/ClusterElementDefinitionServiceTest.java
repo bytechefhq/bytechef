@@ -26,20 +26,31 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.ai.agent.ToolFunction;
+import com.bytechef.component.exception.ProviderException;
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
+import com.bytechef.platform.component.aspect.TokenRefreshAspect;
+import com.bytechef.platform.component.aspect.TokenRefreshHandler;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
@@ -54,6 +65,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 /**
  * @author Ivica Cardic
@@ -63,6 +75,7 @@ class ClusterElementDefinitionServiceTest {
 
     private static final String COMPONENT_NAME = "testComponent";
     private static final int COMPONENT_VERSION = 1;
+    private static final String MCP_TOOLS = "mcpTools";
 
     @Mock
     private ComponentDefinitionRegistry componentDefinitionRegistry;
@@ -426,6 +439,170 @@ class ClusterElementDefinitionServiceTest {
         assertEquals(List.of("url"), getPropertyNames(result));
     }
 
+    @Test
+    void testListMcpToolsReturnsTheProviderToolsAndClosesTheProvider() throws Exception {
+        McpToolsProvider mcpToolsProvider = mock(McpToolsProvider.class);
+        List<McpRemoteTool> mcpRemoteTools = List.of(new McpRemoteTool("notion-search", "Searches", Map.of()));
+
+        when(mcpToolsProvider.listTools()).thenReturn(mcpRemoteTools);
+
+        mockMcpToolsProviderFunction(mcpToolsProvider);
+
+        List<McpRemoteTool> result = clusterElementDefinitionService.listMcpTools(
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null);
+
+        assertEquals(mcpRemoteTools, result);
+
+        verify(mcpToolsProvider).close();
+    }
+
+    @Test
+    void testListMcpToolsClosesTheProviderWhenListingFails() throws Exception {
+        McpToolsProvider mcpToolsProvider = mock(McpToolsProvider.class);
+
+        when(mcpToolsProvider.listTools()).thenThrow(new IllegalStateException("connection reset"));
+
+        mockMcpToolsProviderFunction(mcpToolsProvider);
+
+        assertThrows(
+            ExecutionException.class,
+            () -> clusterElementDefinitionService.listMcpTools(
+                COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null));
+
+        verify(mcpToolsProvider).close();
+    }
+
+    @Test
+    void testCallMcpToolReturnsTheProviderResultAndClosesTheProvider() throws Exception {
+        McpToolsProvider mcpToolsProvider = mock(McpToolsProvider.class);
+        Map<String, Object> callToolResult = Map.of("content", List.of(), "isError", true);
+
+        when(mcpToolsProvider.callTool("notion-search", Map.of("query", "roadmap"))).thenReturn(callToolResult);
+
+        mockMcpToolsProviderFunction(mcpToolsProvider);
+
+        Map<String, Object> result = clusterElementDefinitionService.callMcpTool(
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, "notion-search", Map.of("query", "roadmap"));
+
+        assertEquals(callToolResult, result);
+
+        verify(mcpToolsProvider).close();
+    }
+
+    @Test
+    void testCallMcpToolClosesTheProviderWhenTheCallFails() throws Exception {
+        McpToolsProvider mcpToolsProvider = mock(McpToolsProvider.class);
+
+        when(mcpToolsProvider.callTool("notion-search", Map.of())).thenThrow(new ProviderException(500, "boom"));
+
+        mockMcpToolsProviderFunction(mcpToolsProvider);
+
+        assertThrows(
+            ProviderException.class,
+            () -> clusterElementDefinitionService.callMcpTool(
+                COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, "notion-search", Map.of()));
+
+        verify(mcpToolsProvider).close();
+    }
+
+    @Test
+    void testAFailingCloseDoesNotReplaceTheListedTools() throws Exception {
+        McpToolsProvider mcpToolsProvider = mock(McpToolsProvider.class);
+        List<McpRemoteTool> mcpRemoteTools = List.of(new McpRemoteTool("notion-search", "Searches", Map.of()));
+
+        when(mcpToolsProvider.listTools()).thenReturn(mcpRemoteTools);
+        doThrow(new IllegalStateException("close failed")).when(mcpToolsProvider)
+            .close();
+
+        mockMcpToolsProviderFunction(mcpToolsProvider);
+
+        List<McpRemoteTool> result = clusterElementDefinitionService.listMcpTools(
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null);
+
+        assertEquals(mcpRemoteTools, result);
+    }
+
+    @Test
+    void testAFailingCloseDoesNotReplaceTheCallError() throws Exception {
+        McpToolsProvider mcpToolsProvider = mock(McpToolsProvider.class);
+        ProviderException providerException = new ProviderException(500, "boom");
+
+        when(mcpToolsProvider.callTool("notion-search", Map.of())).thenThrow(providerException);
+        doThrow(new IllegalStateException("close failed")).when(mcpToolsProvider)
+            .close();
+
+        mockMcpToolsProviderFunction(mcpToolsProvider);
+
+        ProviderException thrownException = assertThrows(
+            ProviderException.class,
+            () -> clusterElementDefinitionService.callMcpTool(
+                COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, "notion-search", Map.of()));
+
+        assertSame(providerException, thrownException);
+    }
+
+    @Test
+    void testListMcpToolsRejectsAnElementThatIsNotAnMcpToolsProvider() {
+        mockClusterElement(mock(ToolCallbackProviderFunction.class));
+
+        assertThrows(
+            ExecutionException.class,
+            () -> clusterElementDefinitionService.listMcpTools(
+                COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null));
+    }
+
+    @Test
+    void testCallMcpToolRejectsAnElementThatIsNotAnMcpToolsProvider() {
+        mockClusterElement(mock(ToolFunction.class));
+
+        assertThrows(
+            ExecutionException.class,
+            () -> clusterElementDefinitionService.callMcpTool(
+                COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, "notion-search", Map.of()));
+    }
+
+    @Test
+    void testCallMcpToolRefreshesTheTokenAndRetriesWhenTheRemoteCallIsUnauthorized() throws Exception {
+        ComponentConnection componentConnection = new ComponentConnection(
+            COMPONENT_NAME, 1, 7L, Map.of("accessToken", "expired"), AuthorizationType.OAUTH2_AUTHORIZATION_CODE);
+        ComponentConnection refreshedComponentConnection = new ComponentConnection(
+            COMPONENT_NAME, 1, 7L, Map.of("accessToken", "fresh"), AuthorizationType.OAUTH2_AUTHORIZATION_CODE);
+
+        McpToolsProvider mcpToolsProvider = mock(McpToolsProvider.class);
+        ProviderException unauthorizedException = new ProviderException(401, "Unauthorized");
+        Map<String, Object> callToolResult = Map.of("content", List.of());
+
+        when(mcpToolsProvider.callTool("notion-search", Map.of()))
+            .thenThrow(unauthorizedException)
+            .thenReturn(callToolResult);
+
+        McpToolsProviderFunction mcpToolsProviderFunction = mockMcpToolsProviderFunction(mcpToolsProvider);
+
+        TokenRefreshHandler tokenRefreshHandler = mock(TokenRefreshHandler.class);
+
+        when(tokenRefreshHandler.shouldRefresh(COMPONENT_NAME, componentConnection, unauthorizedException))
+            .thenReturn(true);
+        when(tokenRefreshHandler.refreshCredentials(eq(componentConnection), any()))
+            .thenReturn(refreshedComponentConnection);
+
+        AspectJProxyFactory aspectJProxyFactory = new AspectJProxyFactory(clusterElementDefinitionService);
+
+        aspectJProxyFactory.setProxyTargetClass(true);
+        aspectJProxyFactory.addAspect(new TokenRefreshAspect(contextFactory, tokenRefreshHandler));
+
+        ClusterElementDefinitionService proxiedClusterElementDefinitionService = aspectJProxyFactory.getProxy();
+
+        Map<String, Object> result = proxiedClusterElementDefinitionService.callMcpTool(
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), componentConnection, "notion-search", Map.of());
+
+        assertEquals(callToolResult, result);
+
+        verify(mcpToolsProviderFunction, times(2)).apply(any(Parameters.class), any(Parameters.class), any());
+        verify(mcpToolsProvider, times(2)).close();
+        verify(contextFactory).createClusterElementContext(
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, refreshedComponentConnection, false);
+    }
+
     private ClusterElementDefinition getToolClusterElementDefinition(
         List<? extends com.bytechef.component.definition.Property> properties) {
 
@@ -474,6 +651,33 @@ class ClusterElementDefinitionServiceTest {
 
         return clusterElementDefinitionService.getClusterElementDefinition(
             COMPONENT_NAME, COMPONENT_VERSION, "post", clusterElementTypeName);
+    }
+
+    private McpToolsProviderFunction mockMcpToolsProviderFunction(McpToolsProvider mcpToolsProvider)
+        throws Exception {
+
+        McpToolsProviderFunction mcpToolsProviderFunction = mock(McpToolsProviderFunction.class);
+
+        when(mcpToolsProviderFunction.apply(any(Parameters.class), any(Parameters.class), any()))
+            .thenReturn(mcpToolsProvider);
+
+        mockClusterElement(mcpToolsProviderFunction);
+
+        return mcpToolsProviderFunction;
+    }
+
+    private void mockClusterElement(Object element) {
+        com.bytechef.component.definition.ClusterElementDefinition<?> elementDefinition =
+            mock(com.bytechef.component.definition.ClusterElementDefinition.class);
+
+        when(elementDefinition.getName()).thenReturn(MCP_TOOLS);
+        when(elementDefinition.getElement()).thenAnswer(ignored -> element);
+
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getClusterElements()).thenReturn(List.of(elementDefinition));
+        when(componentDefinitionRegistry.getComponentDefinition(COMPONENT_NAME, COMPONENT_VERSION))
+            .thenReturn(componentDefinition);
     }
 
     private static List<String> getPropertyNames(ClusterElementDefinition clusterElementDefinition) {

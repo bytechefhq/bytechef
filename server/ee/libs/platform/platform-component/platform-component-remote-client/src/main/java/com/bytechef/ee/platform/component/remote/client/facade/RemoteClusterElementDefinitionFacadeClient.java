@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.component.remote.client.facade;
 
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
@@ -71,6 +72,22 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
     public Object executeTool(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         @Nullable Long connectionId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<McpRemoteTool> listMcpTools(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable Long connectionId) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Map<String, Object> callMcpTool(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable Long connectionId, String toolName, Map<String, Object> arguments) {
 
         throw new UnsupportedOperationException();
     }

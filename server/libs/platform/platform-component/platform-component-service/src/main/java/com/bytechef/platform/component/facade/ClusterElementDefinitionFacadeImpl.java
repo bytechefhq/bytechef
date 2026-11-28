@@ -22,6 +22,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.ClusterElementContextAware.ClusterElementFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
@@ -125,6 +126,26 @@ public class ClusterElementDefinitionFacadeImpl implements ClusterElementDefinit
         return clusterElementDefinitionService.executeOutput(
             componentName, componentVersion, clusterElementName, inputParameters,
             getComponentConnection(connectionId));
+    }
+
+    @Override
+    public List<McpRemoteTool> listMcpTools(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable Long connectionId) {
+
+        return clusterElementDefinitionService.listMcpTools(
+            componentName, componentVersion, clusterElementName, inputParameters,
+            getComponentConnection(connectionId));
+    }
+
+    @Override
+    public Map<String, Object> callMcpTool(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable Long connectionId, String toolName, Map<String, Object> arguments) {
+
+        return clusterElementDefinitionService.callMcpTool(
+            componentName, componentVersion, clusterElementName, inputParameters,
+            getComponentConnection(connectionId), toolName, arguments);
     }
 
     @Override
