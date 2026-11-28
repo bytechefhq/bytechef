@@ -35,7 +35,8 @@ import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.mcp.client.util.McpClientUtils;
-import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import io.modelcontextprotocol.client.McpSyncClient;
 import org.springframework.ai.mcp.McpToolFilter;
@@ -53,8 +54,8 @@ public class McpClientTool {
         this.connectionDefinitionService = connectionDefinitionService;
     }
 
-    public ClusterElementDefinition<ToolCallbackProviderFunction> getClusterElementDefinition() {
-        return ComponentDsl.<ToolCallbackProviderFunction>clusterElement("mcpTools")
+    public ClusterElementDefinition<McpToolsProviderFunction> getClusterElementDefinition() {
+        return ComponentDsl.<McpToolsProviderFunction>clusterElement("mcpTools")
             .title("MCP Server Tools")
             .description("Discovers and exposes tools from an MCP server to the AI Agent.")
             .type(TOOLS)
@@ -97,17 +98,23 @@ public class McpClientTool {
             .object(() -> this::apply);
     }
 
-    private ToolCallbackProvider apply(
+    private McpToolsProvider apply(
         Parameters inputParameters, Parameters connectionParameters, Context context) {
 
         McpSyncClient mcpSyncClient = createMcpSyncClient(
             connectionParameters, connectionDefinitionService, context);
 
-        McpClientUtils.translateAuthorizationErrors(mcpSyncClient::initialize);
+        try {
+            McpClientUtils.translateAuthorizationErrors(mcpSyncClient::initialize);
 
-        McpToolFilter toolFilter = createToolFilter(inputParameters);
+            McpToolFilter toolFilter = createToolFilter(inputParameters);
 
-        return createToolCallbackProvider(mcpSyncClient, toolFilter);
+            return new McpClientToolsProvider(mcpSyncClient, toolFilter);
+        } catch (RuntimeException runtimeException) {
+            mcpSyncClient.closeGracefully();
+
+            throw runtimeException;
+        }
     }
 
     static ToolCallbackProvider createToolCallbackProvider(McpSyncClient mcpSyncClient, McpToolFilter toolFilter) {
