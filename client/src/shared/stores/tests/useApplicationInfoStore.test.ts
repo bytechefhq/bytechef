@@ -126,6 +126,32 @@ describe('applicationInfoStore', () => {
             expect(script.injectConnections).toBe(true);
         });
 
+        it('turns workflow templates and the MCP server catalog off when the actuator info says false', async () => {
+            mockActuatorInfo({
+                ...ACTUATOR_INFO,
+                mcpServerCatalog: {enabled: 'false'},
+                workflowTemplates: {enabled: 'false'},
+            });
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            const {mcpServerCatalog, workflowTemplates} = applicationInfoStore.getState();
+
+            expect(mcpServerCatalog.enabled).toBe(false);
+            expect(workflowTemplates.enabled).toBe(false);
+        });
+
+        it('keeps workflow templates and the MCP server catalog on when the fields are missing', async () => {
+            mockActuatorInfo(ACTUATOR_INFO);
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            const {mcpServerCatalog, workflowTemplates} = applicationInfoStore.getState();
+
+            expect(mcpServerCatalog.enabled).toBe(true);
+            expect(workflowTemplates.enabled).toBe(true);
+        });
+
         it('leaves blank or missing docs URLs undefined', async () => {
             mockActuatorInfo({
                 ...ACTUATOR_INFO,

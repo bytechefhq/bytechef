@@ -3,6 +3,7 @@ import {Collapsible} from '@/components/ui/collapsible';
 import ProjectListItem from '@/pages/automation/projects/components/project-list/ProjectListItem';
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {Project, ProjectStatus} from '@/shared/middleware/automation/configuration';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {fireEvent, render, screen} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
@@ -72,6 +73,7 @@ const renderProjectListItem = (activeTab?: ProjectListItemTabType, projectOverri
     );
 
 beforeEach(() => {
+    applicationInfoStore.setState({workflowTemplates: {enabled: true}});
     hoisted.navigate.mockReset();
     onTabChange.mockReset();
 });
@@ -147,6 +149,27 @@ it('offers New Workflow on the workflows tab', () => {
 
     expect(screen.getByLabelText('Create Workflow')).toHaveTextContent('New Workflow');
     expect(screen.queryByLabelText('Create Deployment')).not.toBeInTheDocument();
+});
+
+it('offers creating a workflow from a template on the workflows tab', async () => {
+    renderProjectListItem('workflows');
+
+    await userEvent.click(screen.getByLabelText('More Workflow Creation Actions'));
+
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Create Workflow from Template'}));
+
+    expect(hoisted.navigate).toHaveBeenCalledWith('./7/templates');
+});
+
+it('hides creating a workflow from a template when workflow templates are turned off', async () => {
+    applicationInfoStore.setState({workflowTemplates: {enabled: false}});
+
+    renderProjectListItem('workflows');
+
+    await userEvent.click(screen.getByLabelText('More Workflow Creation Actions'));
+
+    expect(screen.getByRole('menuitem', {name: 'Import Workflow'})).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', {name: 'Create Workflow from Template'})).not.toBeInTheDocument();
 });
 
 it('offers New Deployment on the deployments tab and opens the saved deployment', () => {

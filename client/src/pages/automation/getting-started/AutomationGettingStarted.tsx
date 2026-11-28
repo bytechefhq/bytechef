@@ -13,6 +13,7 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useAutomationGettingStartedQuery} from '@/shared/middleware/graphql';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useGettingStartedStore} from '@/shared/stores/useGettingStartedStore';
 import {usePermissionStore} from '@/shared/stores/usePermissionStore';
@@ -67,6 +68,7 @@ const AutomationGettingStarted = () => {
     const workspaceScopeStatus = usePermissionStore(
         (state) => state.workspaceScopeStates[currentWorkspaceId]?.[currentEnvironmentId]?.status
     );
+    const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
     const canCreateProject = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
 
@@ -105,7 +107,7 @@ const AutomationGettingStarted = () => {
 
     const guideWorkflowHref = getGuideWorkflowHref(guideWorkflow);
 
-    const nextSteps = getAutomationNextSteps(guideWorkflow?.projectId ?? workflowProjectId);
+    const nextSteps = getAutomationNextSteps(guideWorkflow?.projectId ?? workflowProjectId, workflowTemplatesEnabled);
 
     const closeDialog = () => {
         setOpenDialog(null);

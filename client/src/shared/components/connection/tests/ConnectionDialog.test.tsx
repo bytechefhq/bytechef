@@ -8,6 +8,7 @@ import {
     useGetOAuth2AuthorizationParametersQuery,
     useGetOAuth2PropertiesQuery,
 } from '@/shared/queries/platform/oauth2.queries';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -981,6 +982,7 @@ describe('ConnectionDialog', () => {
         });
 
         afterEach(() => {
+            applicationInfoStore.setState({mcpServerCatalog: {enabled: true}});
             usePlatformTypeStore.setState({currentType: PlatformType.AUTOMATION});
         });
 
@@ -1594,6 +1596,19 @@ describe('ConnectionDialog', () => {
 
         it('hides the picker and skips the catalog for an embedded connection', () => {
             usePlatformTypeStore.setState({currentType: PlatformType.EMBEDDED});
+
+            renderMcpClientDialog();
+
+            expect(screen.queryByRole('combobox', {name: 'Choose a known server'})).not.toBeInTheDocument();
+            expect(screen.getByTestId('connection-properties')).toBeInTheDocument();
+            expect(useMcpServerCatalogQuery).toHaveBeenLastCalledWith(
+                undefined,
+                expect.objectContaining({enabled: false})
+            );
+        });
+
+        it('hides the picker and skips the catalog when the MCP server catalog is turned off', () => {
+            applicationInfoStore.setState({mcpServerCatalog: {enabled: false}});
 
             renderMcpClientDialog();
 

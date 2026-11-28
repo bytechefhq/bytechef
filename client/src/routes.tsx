@@ -19,6 +19,7 @@ import {AUTOMATION_GETTING_STARTED_ROUTE_PATH} from '@/pages/automation/getting-
 import DevelopmentProjectDeploymentsRedirect from '@/pages/automation/project-deployments/DevelopmentProjectDeploymentsRedirect';
 import loadProject from '@/pages/automation/project/loadProject';
 import ResumeForm from '@/pages/automation/resume-form/ResumeForm';
+import PrebuiltTemplatesRoute from '@/pages/automation/templates/components/PrebuiltTemplatesRoute';
 import TriggerForm from '@/pages/automation/trigger-form/TriggerForm';
 import {AccessControl} from '@/shared/auth/AccessControl';
 import PrivateRoute from '@/shared/auth/PrivateRoute';
@@ -562,9 +563,11 @@ export const getRouter = (queryClient: QueryClient) =>
                 {
                     element: (
                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                            <LazyLoadWrapper>
-                                <ProjectTemplate />
-                            </LazyLoadWrapper>
+                            <PrebuiltTemplatesRoute>
+                                <LazyLoadWrapper>
+                                    <ProjectTemplate />
+                                </LazyLoadWrapper>
+                            </PrebuiltTemplatesRoute>
                         </PrivateRoute>
                     ),
                     path: 'template/projects/:id',
@@ -572,9 +575,11 @@ export const getRouter = (queryClient: QueryClient) =>
                 {
                     element: (
                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                            <LazyLoadWrapper>
-                                <WorkflowTemplate />
-                            </LazyLoadWrapper>
+                            <PrebuiltTemplatesRoute>
+                                <LazyLoadWrapper>
+                                    <WorkflowTemplate />
+                                </LazyLoadWrapper>
+                            </PrebuiltTemplatesRoute>
                         </PrivateRoute>
                     ),
                     path: 'template/workflows/:id',
@@ -657,9 +662,11 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <ProjectTemplates />
-                                            </LazyLoadWrapper>
+                                            <PrebuiltTemplatesRoute>
+                                                <LazyLoadWrapper>
+                                                    <ProjectTemplates />
+                                                </LazyLoadWrapper>
+                                            </PrebuiltTemplatesRoute>
                                         </PrivateRoute>
                                     ),
                                     path: 'projects/templates',
@@ -667,9 +674,11 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <ProjectTemplate fromInternalFlow sharedProject={false} />
-                                            </LazyLoadWrapper>
+                                            <PrebuiltTemplatesRoute>
+                                                <LazyLoadWrapper>
+                                                    <ProjectTemplate fromInternalFlow sharedProject={false} />
+                                                </LazyLoadWrapper>
+                                            </PrebuiltTemplatesRoute>
                                         </PrivateRoute>
                                     ),
                                     path: 'projects/templates/:id',
@@ -677,9 +686,11 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <WorkflowTemplates />
-                                            </LazyLoadWrapper>
+                                            <PrebuiltTemplatesRoute>
+                                                <LazyLoadWrapper>
+                                                    <WorkflowTemplates />
+                                                </LazyLoadWrapper>
+                                            </PrebuiltTemplatesRoute>
                                         </PrivateRoute>
                                     ),
                                     path: 'projects/:projectId/templates',
@@ -687,9 +698,11 @@ export const getRouter = (queryClient: QueryClient) =>
                                 {
                                     element: (
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
-                                            <LazyLoadWrapper>
-                                                <WorkflowTemplate fromInternalFlow sharedWorkflow={false} />
-                                            </LazyLoadWrapper>
+                                            <PrebuiltTemplatesRoute>
+                                                <LazyLoadWrapper>
+                                                    <WorkflowTemplate fromInternalFlow sharedWorkflow={false} />
+                                                </LazyLoadWrapper>
+                                            </PrebuiltTemplatesRoute>
                                         </PrivateRoute>
                                     ),
                                     path: 'projects/:projectId/templates/:id',
