@@ -20,6 +20,7 @@ import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.IconUtils;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.platform.component.definition.PropertyFactory;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.domain.OutputResponse;
@@ -40,6 +41,7 @@ public final class ClusterElementDefinition {
     private String description;
     private Help help;
     private String icon;
+    private boolean mcpToolsProvider;
     private String name;
     private boolean outputDefined;
     private boolean outputFunctionDefined;
@@ -66,6 +68,7 @@ public final class ClusterElementDefinition {
             .orElse(null);
         this.name = Objects.requireNonNull(clusterElementDefinition.getName(), "name is required");
         this.icon = IconUtils.readIcon(icon);
+        this.mcpToolsProvider = clusterElementDefinition.getElement() instanceof McpToolsProviderFunction;
         this.outputDefined = clusterElementDefinition.getOutputDefinition()
             .isPresent();
         this.outputFunctionDefined = clusterElementDefinition.getOutputDefinition()
@@ -95,6 +98,7 @@ public final class ClusterElementDefinition {
         this.description = clusterElementDefinition.description;
         this.help = clusterElementDefinition.help;
         this.icon = clusterElementDefinition.icon;
+        this.mcpToolsProvider = clusterElementDefinition.mcpToolsProvider;
         this.name = clusterElementDefinition.name;
         this.outputDefined = clusterElementDefinition.outputDefined;
         this.outputFunctionDefined = clusterElementDefinition.outputFunctionDefined;
@@ -119,7 +123,8 @@ public final class ClusterElementDefinition {
 
         return Objects.equals(componentName, that.componentName) && componentVersion == that.componentVersion &&
             Objects.equals(description, that.description) && Objects.equals(help, that.help) &&
-            Objects.equals(icon, that.icon) && Objects.equals(name, that.name) &&
+            Objects.equals(icon, that.icon) && mcpToolsProvider == that.mcpToolsProvider &&
+            Objects.equals(name, that.name) &&
             outputDefined == that.outputDefined && outputFunctionDefined == that.outputFunctionDefined &&
             Objects.equals(outputResponse, that.outputResponse) && outputSchemaDefined == that.outputSchemaDefined &&
             Objects.equals(properties, that.properties) && testable == that.testable &&
@@ -130,7 +135,8 @@ public final class ClusterElementDefinition {
     @Override
     public int hashCode() {
         return Objects.hash(
-            componentName, componentVersion, description, icon, name, outputDefined, outputFunctionDefined,
+            componentName, componentVersion, description, icon, mcpToolsProvider, name, outputDefined,
+            outputFunctionDefined,
             outputResponse, outputSchemaDefined, properties, testable, title, type);
     }
 
@@ -181,6 +187,10 @@ public final class ClusterElementDefinition {
         return type;
     }
 
+    public boolean isMcpToolsProvider() {
+        return mcpToolsProvider;
+    }
+
     public boolean isOutputDefined() {
         return outputDefined;
     }
@@ -212,6 +222,7 @@ public final class ClusterElementDefinition {
             ", outputSchemaDefined=" + outputSchemaDefined +
             ", outputResponse=" + outputResponse +
             ", testable=" + testable +
+            ", mcpToolsProvider=" + mcpToolsProvider +
             '}';
     }
 

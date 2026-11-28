@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.component.definition.ai.agent.ToolFunction;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import java.util.List;
@@ -87,6 +88,39 @@ class ClusterElementDefinitionTest {
             mock(MultipleConnectionsToolCallbackProviderFunction.class));
 
         assertFalse(clusterElementDefinition.isTestable());
+    }
+
+    @Test
+    void testIsMcpToolsProviderForAnMcpToolsProviderFunction() {
+        ClusterElementDefinition clusterElementDefinition = createClusterElementDefinition(
+            mock(McpToolsProviderFunction.class));
+
+        assertTrue(clusterElementDefinition.isMcpToolsProvider());
+        assertFalse(clusterElementDefinition.isTestable());
+    }
+
+    @Test
+    void testIsMcpToolsProviderIsFalseForAToolCallbackProviderFunction() {
+        ClusterElementDefinition clusterElementDefinition = createClusterElementDefinition(
+            mock(ToolCallbackProviderFunction.class));
+
+        assertFalse(clusterElementDefinition.isMcpToolsProvider());
+    }
+
+    @Test
+    void testIsMcpToolsProviderIsFalseForAToolFunction() {
+        assertFalse(createClusterElementDefinition(mock(ToolFunction.class)).isMcpToolsProvider());
+    }
+
+    @Test
+    void testWithPrependedPropertiesKeepsMcpToolsProvider() {
+        ClusterElementDefinition clusterElementDefinition = createClusterElementDefinition(
+            mock(McpToolsProviderFunction.class));
+
+        ClusterElementDefinition result = clusterElementDefinition.withPrependedProperties(
+            List.of(Property.toProperty(string("bar"))));
+
+        assertTrue(result.isMcpToolsProvider());
     }
 
     @Test
