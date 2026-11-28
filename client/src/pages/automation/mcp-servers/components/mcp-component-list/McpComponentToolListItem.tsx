@@ -1,5 +1,7 @@
 import AlertDialog from '@/components/AlertDialog';
+import Badge from '@/components/Badge/Badge';
 import Switch from '@/components/Switch/Switch';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Popover} from '@/components/ui/popover';
 import McpComponentToolPropertiesPopover from '@/pages/platform/mcp-servers/components/McpComponentToolPropertiesPopover';
 import McpToolActionsMenu from '@/shared/components/mcp-server/McpToolActionsMenu';
@@ -24,6 +26,7 @@ interface McpComponentToolListItemProps {
     embedded?: boolean;
     enabledSwitchVisible?: boolean;
     mcpTool: McpTool;
+    unusableByConnectedUsers?: boolean;
 }
 
 const McpComponentToolListItem = ({
@@ -35,6 +38,7 @@ const McpComponentToolListItem = ({
     embedded,
     enabledSwitchVisible,
     mcpTool,
+    unusableByConnectedUsers,
 }: McpComponentToolListItemProps) => {
     const [isEnablePending, setIsEnablePending] = useState(false);
 
@@ -92,6 +96,23 @@ const McpComponentToolListItem = ({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
+                        {unusableByConnectedUsers && (
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Badge
+                                        label="Not usable by connected users"
+                                        styleType="warning-filled"
+                                        weight="semibold"
+                                    />
+                                </TooltipTrigger>
+
+                                <TooltipContent>
+                                    This tool returns a set of tools that connected users cannot sign in to, so the MCP
+                                    server does not offer it to MCP clients.
+                                </TooltipContent>
+                            </Tooltip>
+                        )}
+
                         <McpToolConfigureButton
                             anchorsPopover
                             label={toolLabel}

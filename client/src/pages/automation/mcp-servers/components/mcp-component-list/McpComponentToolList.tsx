@@ -44,6 +44,16 @@ const McpComponentToolList = ({
         return descriptions;
     }, [componentDefinition?.clusterElements]);
 
+    const toolsProviderNames = useMemo(
+        () =>
+            new Set(
+                componentDefinition?.clusterElements
+                    ?.filter((element) => element.type === 'TOOLS' && element.toolsProvider)
+                    .map((element) => element.name)
+            ),
+        [componentDefinition?.clusterElements]
+    );
+
     return tools.length > 0 ? (
         <div className="divide-y divide-stroke-neutral-primary">
             {tools.map((tool) => (
@@ -57,6 +67,7 @@ const McpComponentToolList = ({
                     enabledSwitchVisible={!embedded}
                     key={tool.name}
                     mcpTool={tool}
+                    unusableByConnectedUsers={embedded && toolsProviderNames.has(tool.name)}
                 />
             ))}
         </div>

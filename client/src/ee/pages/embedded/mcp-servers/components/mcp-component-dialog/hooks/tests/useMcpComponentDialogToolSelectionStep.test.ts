@@ -30,6 +30,14 @@ const clusterElements = [
         type: 'TOOLS',
     },
     {componentName: 'gmail', componentVersion: 1, name: 'model', title: 'Model', type: 'MODEL'},
+    {
+        componentName: 'gmail',
+        componentVersion: 1,
+        name: 'remoteTools',
+        title: 'Remote Tools',
+        toolsProvider: true,
+        type: 'TOOLS',
+    },
 ];
 
 const sendEmailTool: SelectedToolI = {
@@ -77,6 +85,38 @@ describe('useMcpComponentDialogToolSelectionStep', () => {
             {componentName: 'gmail', componentVersion: 1},
             true
         );
+    });
+
+    it('leaves out a tool that returns a set of tools, which connected users cannot use', () => {
+        const {result} = renderToolSelectionStep();
+
+        expect(result.current.toolElements.map((tool) => tool.name)).not.toContain('remoteTools');
+    });
+
+    it('keeps an already added tool that returns a set of tools so it can be deselected', () => {
+        const onToolsChange = vi.fn();
+
+        const {result} = renderToolSelectionStep({
+            existingTools: {
+                embeddedMcpToolsByComponentId: [{name: 'remoteTools'}],
+            } as EmbeddedMcpToolsByComponentIdQuery,
+            onToolsChange,
+        });
+
+        expect(result.current.toolElements.map((tool) => tool.name)).toEqual([
+            'sendEmail',
+            'readEmails',
+            'remoteTools',
+        ]);
+        expect(onToolsChange).toHaveBeenCalledWith([
+            {
+                componentName: 'gmail',
+                componentVersion: 1,
+                description: undefined,
+                name: 'remoteTools',
+                title: 'Remote Tools',
+            },
+        ]);
     });
 
     it('pre-selects the tools already saved on the embedded MCP component', () => {

@@ -1,3 +1,4 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {McpActivePopoverProvider, useMcpActivePopover} from '@/shared/contexts/McpActivePopoverContext';
 import {McpTool} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -6,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import {useState} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import McpComponentToolListItem from './McpComponentToolListItem';
+import McpComponentToolListItem from '../McpComponentToolListItem';
 
 const {deleteDialogState, dropdownMenuHookMock, mutateMock, setShowDeleteDialogMock, workspaceMutateMock} = vi.hoisted(
     () => ({
@@ -18,7 +19,7 @@ const {deleteDialogState, dropdownMenuHookMock, mutateMock, setShowDeleteDialogM
     })
 );
 
-vi.mock('./hooks/useMcpProjectComponentToolDropdownMenu', () => ({
+vi.mock('../hooks/useMcpProjectComponentToolDropdownMenu', () => ({
     default: (props: unknown) => {
         dropdownMenuHookMock(props);
 
@@ -335,6 +336,33 @@ describe('McpComponentToolListItem', () => {
 
         expect(screen.getByRole('switch', {name: 'Enable Create Opportunity'})).toBeInTheDocument();
         expect(screen.getByRole('switch', {name: 'Enable Delete Opportunity'})).toBeInTheDocument();
+    });
+
+    it('notes that connected users cannot use a tool that returns a set of tools', () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TooltipProvider>
+                    <McpActivePopoverProvider>
+                        <McpComponentToolListItem
+                            componentName="mcpClient"
+                            componentVersion={1}
+                            connectionId={null}
+                            embedded
+                            mcpTool={mcpTool}
+                            unusableByConnectedUsers
+                        />
+                    </McpActivePopoverProvider>
+                </TooltipProvider>
+            </QueryClientProvider>
+        );
+
+        expect(screen.getByText('Not usable by connected users')).toBeInTheDocument();
+    });
+
+    it('shows no connected user note for a tool that performs one action', () => {
+        renderEmbeddedToolListItem();
+
+        expect(screen.queryByText('Not usable by connected users')).not.toBeInTheDocument();
     });
 
     it('opens the delete confirmation from the actions menu', async () => {
