@@ -166,6 +166,11 @@ public class ApplicationProperties {
     private Mail mail = new Mail();
 
     /**
+     * MCP server catalog configuration
+     */
+    private McpServerCatalog mcpServerCatalog = new McpServerCatalog();
+
+    /**
      * Message broker configuration
      */
     private MessageBroker messageBroker = new MessageBroker();
@@ -260,6 +265,11 @@ public class ApplicationProperties {
      * Workflow engine configuration
      */
     private Workflow workflow = new Workflow();
+
+    /**
+     * Workflow templates configuration
+     */
+    private WorkflowTemplates workflowTemplates = new WorkflowTemplates();
 
     public Ai getAi() {
         return ai;
@@ -357,6 +367,10 @@ public class ApplicationProperties {
         return mail;
     }
 
+    public McpServerCatalog getMcpServerCatalog() {
+        return mcpServerCatalog;
+    }
+
     public MessageBroker getMessageBroker() {
         return messageBroker;
     }
@@ -435,6 +449,10 @@ public class ApplicationProperties {
 
     public Workflow getWorkflow() {
         return workflow;
+    }
+
+    public WorkflowTemplates getWorkflowTemplates() {
+        return workflowTemplates;
     }
 
     public void setAi(Ai ai) {
@@ -533,6 +551,10 @@ public class ApplicationProperties {
         this.mail = mail;
     }
 
+    public void setMcpServerCatalog(McpServerCatalog mcpServerCatalog) {
+        this.mcpServerCatalog = mcpServerCatalog;
+    }
+
     public void setMessageBroker(MessageBroker messageBroker) {
         this.messageBroker = messageBroker;
     }
@@ -611,6 +633,10 @@ public class ApplicationProperties {
 
     public void setWorkflow(Workflow workflow) {
         this.workflow = workflow;
+    }
+
+    public void setWorkflowTemplates(WorkflowTemplates workflowTemplates) {
+        this.workflowTemplates = workflowTemplates;
     }
 
     /**
@@ -4680,6 +4706,25 @@ public class ApplicationProperties {
     }
 
     /**
+     * MCP server catalog configuration for the known MCP servers offered by the MCP Client connection.
+     */
+    public static class McpServerCatalog {
+
+        /**
+         * Whether the catalog of known MCP servers is loaded from the GitHub proxy
+         */
+        private boolean enabled;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+    }
+
+    /**
      * Message broker configuration for asynchronous messaging.
      */
     public static class MessageBroker {
@@ -6490,6 +6535,25 @@ public class ApplicationProperties {
                     this.enabled = enabled;
                 }
             }
+        }
+    }
+
+    /**
+     * Workflow templates configuration for the prebuilt project and workflow templates.
+     */
+    public static class WorkflowTemplates {
+
+        /**
+         * Whether prebuilt project and workflow templates are loaded from the GitHub proxy
+         */
+        private boolean enabled;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
         }
     }
 }

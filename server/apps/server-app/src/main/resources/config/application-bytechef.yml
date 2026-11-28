@@ -252,6 +252,9 @@ bytechef:
     starttls:
       enable: false
       required: false
+  mcp-server-catalog:
+    # Whether the MCP Client connection offers the catalog of known MCP servers, loaded from the GitHub proxy
+    enabled: true
   message-broker:
     # Messaging provider between Coordinator and Workers (AMQP | AWS | JMS | KAFKA | MEMORY | REDIS)
     provider: MEMORY
@@ -446,3 +449,6 @@ bytechef:
     test-output:
       # Maximum number of items kept from each list in an output saved by Test Action in the workflow editor
       max-sample-items: 100
+  workflow-templates:
+    # Whether the prebuilt project and workflow templates, loaded from the GitHub proxy, are offered
+    enabled: true

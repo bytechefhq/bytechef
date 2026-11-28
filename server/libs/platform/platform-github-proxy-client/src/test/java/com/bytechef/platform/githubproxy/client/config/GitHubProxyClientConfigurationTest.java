@@ -19,7 +19,10 @@ package com.bytechef.platform.githubproxy.client.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.platform.githubproxy.client.GitHubProxyClient;
+import com.bytechef.platform.githubproxy.client.McpServerCatalogProxyClient;
 import com.bytechef.platform.githubproxy.client.OAuthAppProxyClient;
+import com.bytechef.platform.githubproxy.client.WorkflowTemplateProxyClient;
 import com.bytechef.platform.githubproxy.client.model.OAuthApp;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
@@ -150,6 +153,53 @@ class GitHubProxyClientConfigurationTest {
             .run(context -> {
                 assertThat(context).hasNotFailed();
                 assertThat(context).hasSingleBean(OAuthAppProxyClient.class);
+            });
+    }
+
+    @Test
+    void testWorkflowTemplateProxyClientsPresentWhenPropertyUnset() {
+        contextRunner.run(context -> {
+            assertThat(context).hasSingleBean(GitHubProxyClient.class);
+            assertThat(context).hasSingleBean(WorkflowTemplateProxyClient.class);
+        });
+    }
+
+    @Test
+    void testWorkflowTemplateProxyClientsPresentWhenEnabled() {
+        contextRunner.withPropertyValues("bytechef.workflow-templates.enabled=true")
+            .run(context -> {
+                assertThat(context).hasSingleBean(GitHubProxyClient.class);
+                assertThat(context).hasSingleBean(WorkflowTemplateProxyClient.class);
+            });
+    }
+
+    @Test
+    void testNoWorkflowTemplateProxyClientsWhenDisabled() {
+        contextRunner.withPropertyValues("bytechef.workflow-templates.enabled=false")
+            .run(context -> {
+                assertThat(context).doesNotHaveBean(GitHubProxyClient.class);
+                assertThat(context).doesNotHaveBean(WorkflowTemplateProxyClient.class);
+                assertThat(context).hasSingleBean(McpServerCatalogProxyClient.class);
+            });
+    }
+
+    @Test
+    void testMcpServerCatalogProxyClientPresentWhenPropertyUnset() {
+        contextRunner.run(context -> assertThat(context).hasSingleBean(McpServerCatalogProxyClient.class));
+    }
+
+    @Test
+    void testMcpServerCatalogProxyClientPresentWhenEnabled() {
+        contextRunner.withPropertyValues("bytechef.mcp-server-catalog.enabled=true")
+            .run(context -> assertThat(context).hasSingleBean(McpServerCatalogProxyClient.class));
+    }
+
+    @Test
+    void testNoMcpServerCatalogProxyClientWhenDisabled() {
+        contextRunner.withPropertyValues("bytechef.mcp-server-catalog.enabled=false")
+            .run(context -> {
+                assertThat(context).doesNotHaveBean(McpServerCatalogProxyClient.class);
+                assertThat(context).hasSingleBean(WorkflowTemplateProxyClient.class);
             });
     }
 
