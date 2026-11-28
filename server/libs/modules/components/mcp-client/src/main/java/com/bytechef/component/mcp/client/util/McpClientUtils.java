@@ -60,6 +60,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -75,6 +76,9 @@ import org.springframework.ai.mcp.ToolContextToMcpMetaConverter;
  * @author Ivica Cardic
  */
 public class McpClientUtils {
+
+    public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+    public static final Duration INITIALIZATION_TIMEOUT = Duration.ofSeconds(10);
 
     private McpClientUtils() {
     }
@@ -204,6 +208,7 @@ public class McpClientUtils {
         McpClientTransport transport = switch (transportType) {
             case HTTP_STREAMABLE -> {
                 HttpClientStreamableHttpTransport.Builder builder = HttpClientStreamableHttpTransport.builder(baseUrl)
+                    .connectTimeout(CONNECT_TIMEOUT)
                     .endpoint(endpoint);
 
                 if (requestCustomizer != null) {
@@ -216,6 +221,7 @@ public class McpClientUtils {
             }
             case HTTP_SSE -> {
                 HttpClientSseClientTransport.Builder builder = HttpClientSseClientTransport.builder(baseUrl)
+                    .connectTimeout(CONNECT_TIMEOUT)
                     .sseEndpoint(endpoint);
 
                 if (requestCustomizer != null) {
@@ -232,6 +238,7 @@ public class McpClientUtils {
         };
 
         return McpClient.sync(transport)
+            .initializationTimeout(INITIALIZATION_TIMEOUT)
             .build();
     }
 

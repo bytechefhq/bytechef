@@ -34,14 +34,20 @@ import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.mcp.client.constant.McpClientConstants;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
+import com.sun.net.httpserver.HttpServer;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpRequestSnapshot;
 import io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizationException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ToolContext;
@@ -148,6 +154,49 @@ class McpClientUtilsTest {
                 Authorization.TOKEN_ENDPOINT_AUTH_METHOD, "none",
                 Authorization.RESOURCE, "https://mcp.example.com/mcp"),
             AuthorizationType.OAUTH2_AUTHORIZATION_CODE);
+    }
+
+    @Test
+    void testCreateMcpSyncClientGivesUpOnAServerThatNeverAnswersWithinTheInitializationTimeout() throws Exception {
+        CountDownLatch releaseRequests = new CountDownLatch(1);
+        HttpServer httpServer = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+
+        httpServer.createContext("/mcp", exchange -> {
+            try {
+                if (!releaseRequests.await(60, TimeUnit.SECONDS)) {
+                    exchange.sendResponseHeaders(504, -1);
+                }
+            } catch (InterruptedException interruptedException) {
+                Thread.currentThread()
+                    .interrupt();
+            } finally {
+                exchange.close();
+            }
+        });
+        httpServer.setExecutor(Executors.newCachedThreadPool());
+        httpServer.start();
+
+        try {
+            InetSocketAddress address = httpServer.getAddress();
+
+            Parameters connectionParameters = MockParametersFactory.create(
+                Map.of(McpClientConstants.URL, "http://localhost:" + address.getPort() + "/mcp"));
+
+            try (McpSyncClient mcpSyncClient = McpClientUtils.createMcpSyncClient(
+                connectionParameters, mock(ConnectionDefinitionService.class), mock(Context.class))) {
+
+                long startNanos = System.nanoTime();
+
+                assertThatThrownBy(mcpSyncClient::initialize).isInstanceOf(RuntimeException.class);
+
+                assertThat(Duration.ofNanos(System.nanoTime() - startNanos))
+                    .isLessThan(McpClientUtils.INITIALIZATION_TIMEOUT.plusSeconds(5));
+            }
+        } finally {
+            releaseRequests.countDown();
+
+            httpServer.stop(0);
+        }
     }
 
     private static McpHttpClientTransportAuthorizationException authorizationException(int statusCode) {
