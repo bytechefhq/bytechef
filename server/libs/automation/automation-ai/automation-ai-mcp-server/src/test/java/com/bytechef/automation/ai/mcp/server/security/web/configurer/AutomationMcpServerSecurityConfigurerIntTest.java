@@ -77,6 +77,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.mcp.McpToolUtils;
 import org.springframework.ai.tool.function.FunctionToolCallback;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -921,10 +922,10 @@ class AutomationMcpServerSecurityConfigurerIntTest {
             roleXAuthority.setName("ROLE_X");
 
             when(authorityService.fetchAuthority(ROLE_X_AUTHORITY_ID)).thenReturn(Optional.of(roleXAuthority));
-            when(mcpToolFacade.getFunctionToolCallback(any(McpTool.class))).thenAnswer(invocation -> {
+            when(mcpToolFacade.getToolSpecifications(any(McpTool.class))).thenAnswer(invocation -> {
                 McpTool mcpTool = invocation.getArgument(0);
 
-                return functionToolCallback(mcpTool.getName());
+                return List.of(McpToolUtils.toAsyncToolSpecification(functionToolCallback(mcpTool.getName())));
             });
         }
 
