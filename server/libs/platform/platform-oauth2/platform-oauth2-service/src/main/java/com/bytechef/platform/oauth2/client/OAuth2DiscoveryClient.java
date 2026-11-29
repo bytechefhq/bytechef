@@ -41,7 +41,8 @@ public class OAuth2DiscoveryClient {
         {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},
          "clientInfo":{"name":"ByteChef","version":"1.0"}}}
         """;
-    private static final Pattern RESOURCE_METADATA_PATTERN = Pattern.compile("resource_metadata=\"([^\"]+)\"");
+    private static final Pattern RESOURCE_METADATA_PATTERN =
+        Pattern.compile("resource_metadata=(?:\"([^\"]+)\"|([^\\s,]+))");
     private static final String PROTECTED_RESOURCE_WELL_KNOWN = "/.well-known/oauth-protected-resource";
     private static final String AUTHORIZATION_SERVER_WELL_KNOWN = "/.well-known/oauth-authorization-server";
     private static final String OPENID_WELL_KNOWN = "/.well-known/openid-configuration";
@@ -122,7 +123,7 @@ public class OAuth2DiscoveryClient {
             wwwAuthenticateOptional
                 .map(RESOURCE_METADATA_PATTERN::matcher)
                 .filter(Matcher::find)
-                .map(matcher -> matcher.group(1))
+                .map(matcher -> matcher.group(1) == null ? matcher.group(2) : matcher.group(1))
                 .ifPresent(candidateUrls::add);
         }
 
