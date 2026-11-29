@@ -5,20 +5,32 @@ import McpComponentDialogShell, {
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 
 import McpComponentDialogComponentSelectionStep from './McpComponentDialogComponentSelectionStep';
+import McpComponentDialogServerSelectionStep from './McpComponentDialogServerSelectionStep';
 import McpComponentDialogToolSelectionStep from './McpComponentDialogToolSelectionStep';
 import useMcpComponentDialog from './hooks/useMcpComponentDialog';
 
-const McpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open, triggerNode}: McpComponentDialogProps) => {
+const McpComponentDialog = ({
+    mcpComponent,
+    mcpServerId,
+    mode = 'components',
+    onOpenChange,
+    open,
+    triggerNode,
+}: McpComponentDialogProps) => {
     const {
         aiValuesByTool,
         authoritiesLoading,
         authorityOptions,
+        catalogEntrySlug,
+        connectionRequired,
         currentStep,
         existingTools,
         handleBack,
         handleComponentSelect,
+        handleMcpServerSelect,
         handleOpenChange,
         handleSave,
+        isConnectionMissing,
         isSavePending,
         registerToolForm,
         requiredAuthorities,
@@ -29,7 +41,7 @@ const McpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open, trig
         setRequiredAuthorities,
         setSelectedConnection,
         setSelectedTools,
-    } = useMcpComponentDialog({mcpComponent, mcpServerId, onOpenChange, open});
+    } = useMcpComponentDialog({mcpComponent, mcpServerId, mode, onOpenChange, open});
 
     const ff_6383 = useFeatureFlagsStore()('ff-6383');
 
@@ -42,6 +54,7 @@ const McpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open, trig
             onOpenChange={handleOpenChange}
             onSave={handleSave}
             open={open}
+            saveDisabled={isConnectionMissing}
             selectedComponent={selectedComponent}
             selectedToolCount={selectedTools.length}
             triggerNode={triggerNode}
@@ -54,10 +67,17 @@ const McpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open, trig
                 />
             )}
 
+            {currentStep === 'servers' && (
+                <McpComponentDialogServerSelectionStep onMcpServerSelect={handleMcpServerSelect} open={open ?? true} />
+            )}
+
             {currentStep === 'tools' && (
                 <>
                     <McpComponentDialogToolSelectionStep
                         aiValuesByTool={aiValuesByTool}
+                        catalogEntrySlug={catalogEntrySlug}
+                        catalogMode={mode === 'servers'}
+                        connectionRequired={connectionRequired}
                         existingTools={existingTools}
                         mcpComponent={mcpComponent}
                         onConnectionChange={setSelectedConnection}

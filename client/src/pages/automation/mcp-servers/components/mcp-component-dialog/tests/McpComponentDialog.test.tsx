@@ -9,7 +9,8 @@ const hoisted = vi.hoisted(() => ({
     handleOpenChange: vi.fn(),
     handleSave: vi.fn(),
     state: {
-        currentStep: 'components' as 'components' | 'tools',
+        catalogEntrySlug: null as string | null,
+        currentStep: 'components' as 'components' | 'servers' | 'tools',
         isSavePending: false,
         selectedTools: [] as unknown[],
     },
@@ -23,6 +24,7 @@ vi.mock('../hooks/useMcpComponentDialog', () => ({
     default: () => ({
         authoritiesLoading: false,
         authorityOptions: [],
+        catalogEntrySlug: hoisted.state.catalogEntrySlug,
         currentStep: hoisted.state.currentStep,
         existingTools: [],
         handleBack: vi.fn(),
@@ -45,12 +47,19 @@ vi.mock('../McpComponentDialogComponentSelectionStep', () => ({
     default: () => <div data-testid="component-selection-step" />,
 }));
 
+vi.mock('../McpComponentDialogServerSelectionStep', () => ({
+    default: () => <div data-testid="server-selection-step" />,
+}));
+
 vi.mock('../McpComponentDialogToolSelectionStep', () => ({
-    default: () => <div data-testid="tool-selection-step" />,
+    default: ({catalogEntrySlug, catalogMode}: {catalogEntrySlug?: string | null; catalogMode?: boolean}) => (
+        <div data-testid="tool-selection-step">{`catalog ${catalogMode} ${catalogEntrySlug}`}</div>
+    ),
 }));
 
 beforeEach(() => {
     windowResizeObserver();
+    hoisted.state.catalogEntrySlug = null;
     hoisted.state.currentStep = 'components';
     hoisted.state.isSavePending = false;
     hoisted.state.selectedTools = [];
@@ -193,6 +202,37 @@ describe('McpComponentDialog', () => {
             render(<McpComponentDialog mcpServerId="1" open={false} />);
 
             expect(screen.queryByText('Select Component')).not.toBeInTheDocument();
+        });
+    });
+
+    describe('MCP server selection step', () => {
+        beforeEach(() => {
+            hoisted.state.currentStep = 'servers';
+        });
+
+        it('should render the MCP server step title and the server selection step', () => {
+            render(<McpComponentDialog mcpServerId="1" mode="servers" open />);
+
+            expect(screen.getByText('Select MCP Server')).toBeInTheDocument();
+            expect(screen.getByTestId('server-selection-step')).toBeInTheDocument();
+            expect(screen.queryByTestId('component-selection-step')).not.toBeInTheDocument();
+        });
+
+        it('should hand the chosen catalog server to the tool step in servers mode', () => {
+            hoisted.state.catalogEntrySlug = 'notion';
+            hoisted.state.currentStep = 'tools';
+
+            render(<McpComponentDialog mcpServerId="1" mode="servers" open />);
+
+            expect(screen.getByTestId('tool-selection-step')).toHaveTextContent('catalog true notion');
+        });
+
+        it('should not use catalog mode for the tool step in components mode', () => {
+            hoisted.state.currentStep = 'tools';
+
+            render(<McpComponentDialog mcpServerId="1" open />);
+
+            expect(screen.getByTestId('tool-selection-step')).toHaveTextContent('catalog false null');
         });
     });
 });

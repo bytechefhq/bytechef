@@ -15,15 +15,18 @@ const hoisted = vi.hoisted(() => ({
         },
         isLoading: false,
     },
+    componentDefinition: undefined as undefined | {name: string},
+    connections: [] as Array<{id: number; name: string}>,
     isLoadingComponentDefinition: false,
     toolElements: [] as Array<{description?: string; name: string; title?: string}>,
+    toolsProviderElement: undefined as undefined | {description?: string; name: string; title?: string},
 }));
 
 vi.mock('../hooks/useMcpComponentDialogToolSelectionStep', () => ({
     default: () => ({
         allToolsSelected: false,
-        componentDefinition: undefined,
-        connections: [],
+        componentDefinition: hoisted.componentDefinition,
+        connections: hoisted.connections,
         currentWorkspaceId: 1,
         handleSelectAllTools: vi.fn(),
         handleToolToggle: vi.fn(),
@@ -32,6 +35,7 @@ vi.mock('../hooks/useMcpComponentDialogToolSelectionStep', () => ({
         refetchConnections: vi.fn(),
         selectAllCheckboxRef: {current: null},
         toolElements: hoisted.toolElements,
+        toolsProviderElement: hoisted.toolsProviderElement,
     }),
 }));
 
@@ -59,10 +63,17 @@ vi.mock('@/shared/mutations/automation/connections.mutations', () => ({
     useCreateConnectionMutation: vi.fn(),
 }));
 
+vi.mock('@/shared/components/connection/ConnectionDialog', () => ({
+    default: ({initialPrefillValue}: {initialPrefillValue?: string}) => (
+        <div role="dialog">{`Connection dialog prefilled with ${initialPrefillValue ?? 'nothing'}`}</div>
+    ),
+}));
+
 const sendMessageTool: SelectedToolType = {componentName: 'slack', componentVersion: 1, name: 'sendMessage'};
 
 interface StepOptionsI {
     aiValuesByTool?: Record<string, Record<string, string>>;
+    connectionRequired?: boolean;
     onToolFormChange?: McpToolFormChangeHandlerType;
     savedParametersByToolName?: Map<string, Record<string, unknown> | null | undefined>;
     selectedTools?: SelectedToolType[];
@@ -70,12 +81,14 @@ interface StepOptionsI {
 
 const buildStep = ({
     aiValuesByTool = {},
+    connectionRequired = false,
     onToolFormChange = vi.fn(),
     savedParametersByToolName = new Map(),
     selectedTools = [],
 }: StepOptionsI) => (
     <McpComponentDialogToolSelectionStep
         aiValuesByTool={aiValuesByTool}
+        connectionRequired={connectionRequired}
         onConnectionChange={vi.fn()}
         onToolFormChange={onToolFormChange}
         onToolsChange={vi.fn()}
@@ -91,8 +104,11 @@ const renderStep = (options: StepOptionsI = {}) => render(buildStep(options));
 
 describe('McpComponentDialogToolSelectionStep', () => {
     beforeEach(() => {
+        hoisted.componentDefinition = undefined;
+        hoisted.connections = [];
         hoisted.isLoadingComponentDefinition = false;
         hoisted.toolElements = [];
+        hoisted.toolsProviderElement = undefined;
     });
 
     afterEach(() => {
@@ -226,6 +242,114 @@ describe('McpComponentDialogToolSelectionStep', () => {
 
             expect(screen.getByLabelText('sendMessage message')).toHaveValue('');
             expect(registeredForm.getValues()).toEqual({message: ''});
+        });
+    });
+
+    describe('catalog mode', () => {
+        const renderCatalogStep = (catalogMode: boolean, catalogEntrySlug: string | null) =>
+            render(
+                <McpComponentDialogToolSelectionStep
+                    aiValuesByTool={{}}
+                    catalogEntrySlug={catalogEntrySlug}
+                    catalogMode={catalogMode}
+                    onConnectionChange={vi.fn()}
+                    onToolFormChange={vi.fn()}
+                    onToolsChange={vi.fn()}
+                    open
+                    savedParametersByToolName={new Map()}
+                    selectedComponent={{name: 'mcpClient', title: 'Notion', version: 1} as never}
+                    selectedConnection={null}
+                    selectedTools={[]}
+                />
+            );
+
+        beforeEach(() => {
+            hoisted.componentDefinition = {name: 'mcpClient'};
+        });
+
+        it('never opens the connection dialog by itself when there is no connection yet', () => {
+            renderCatalogStep(true, 'notion');
+
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        });
+
+        it('opens the connection dialog with the chosen server from the create connection button', () => {
+            renderCatalogStep(true, 'notion');
+
+            fireEvent.click(screen.getByRole('button', {name: 'Create new connection'}));
+
+            expect(screen.getByRole('dialog')).toHaveTextContent('Connection dialog prefilled with notion');
+        });
+
+        it('opens the connection dialog without a server for a custom MCP server', () => {
+            renderCatalogStep(true, null);
+
+            fireEvent.click(screen.getByRole('button', {name: 'Create new connection'}));
+
+            expect(screen.getByRole('dialog')).toHaveTextContent('Connection dialog prefilled with nothing');
+        });
+    });
+
+    describe('tools provider', () => {
+        it('shows only the settings of a single tool that provides a set of tools', () => {
+            const mcpToolsElement = {
+                componentName: 'mcpClient',
+                componentVersion: 1,
+                description: 'Discovers and exposes tools from an MCP server to the AI Agent.',
+                name: 'mcpTools',
+                title: 'MCP Server Tools',
+            };
+
+            hoisted.toolElements = [mcpToolsElement];
+            hoisted.toolsProviderElement = mcpToolsElement;
+
+            renderStep({selectedTools: [{componentName: 'mcpClient', componentVersion: 1, name: 'mcpTools'}]});
+
+            expect(screen.getByRole('group', {name: 'MCP Server Tools settings'})).toBeInTheDocument();
+            expect(screen.queryByText(/Select All Tools/)).not.toBeInTheDocument();
+            expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+            expect(screen.queryByText(mcpToolsElement.description)).not.toBeInTheDocument();
+        });
+    });
+
+    describe('connection field', () => {
+        it('marks a required connection and offers no empty choice', () => {
+            hoisted.connections = [{id: 7, name: 'Work'}];
+
+            renderStep({connectionRequired: true});
+
+            const connectionSelect = screen.getByRole('combobox');
+
+            expect(connectionSelect).toHaveTextContent('Select...');
+            expect(screen.getByText('*')).toBeInTheDocument();
+
+            fireEvent.keyDown(connectionSelect, {key: 'ArrowDown'});
+
+            expect(screen.getByRole('option', {name: 'Work'})).toBeInTheDocument();
+            expect(screen.queryByRole('option', {name: 'No connection'})).not.toBeInTheDocument();
+        });
+
+        it('tells the user how to create a connection when there is none', () => {
+            renderStep({connectionRequired: true});
+
+            fireEvent.keyDown(screen.getByRole('combobox'), {key: 'ArrowDown'});
+
+            expect(screen.getByRole('option', {name: 'No connections yet. Use + to create one.'})).toBeInTheDocument();
+        });
+
+        it('leaves an optional connection unmarked and offers No connection', () => {
+            hoisted.connections = [{id: 7, name: 'Work'}];
+
+            renderStep();
+
+            const connectionSelect = screen.getByRole('combobox');
+
+            expect(connectionSelect).toHaveTextContent('Select...');
+            expect(screen.queryByText('*')).not.toBeInTheDocument();
+
+            fireEvent.keyDown(connectionSelect, {key: 'ArrowDown'});
+
+            expect(screen.getByRole('option', {name: 'No connection'})).toBeInTheDocument();
         });
     });
 });

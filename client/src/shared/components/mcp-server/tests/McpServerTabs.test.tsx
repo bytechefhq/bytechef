@@ -8,9 +8,11 @@ import McpServerTabs, {
     McpServerWorkflowDialogProps,
 } from '../McpServerTabs';
 
-const FakeMcpComponentDialog = ({mcpServerId, onOpenChange}: McpServerComponentDialogProps) => (
+const FakeMcpComponentDialog = ({mcpServerId, mode, onOpenChange}: McpServerComponentDialogProps) => (
     <div role="dialog">
         <span>Component dialog for {mcpServerId}</span>
+
+        <span>{`Dialog mode ${mode}`}</span>
 
         <button onClick={() => onOpenChange(false)}>Close component dialog</button>
     </div>
@@ -34,12 +36,13 @@ const FakeToolsContent = ({activeToolsTab, onAddComponentClick, onAddWorkflowsCl
     </div>
 );
 
-const renderTabs = () =>
+const renderTabs = (mcpServerToolsTabEnabled?: boolean) =>
     render(
         <McpServerTabs
             connectContent={<div>Connect content</div>}
             mcpComponentDialog={FakeMcpComponentDialog}
             mcpServer={{id: '1', name: 'mcpserver1'} as McpServer}
+            mcpServerToolsTabEnabled={mcpServerToolsTabEnabled}
             toolsContent={FakeToolsContent}
             workflowDialog={FakeWorkflowDialog}
         />
@@ -122,5 +125,36 @@ describe('McpServerTabs', () => {
 
         expect(screen.getByText('Connect content')).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Add Component'})).not.toBeInTheDocument();
+    });
+
+    it('shows the MCP Server Tools tab before Connect when it is enabled', () => {
+        renderTabs(true);
+
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+            'Component Tools',
+            'Workflow Tools',
+            'MCP Server Tools',
+            'Connect',
+        ]);
+    });
+
+    it('opens the component dialog in servers mode from Add MCP Server', async () => {
+        renderTabs(true);
+
+        await userEvent.click(screen.getByRole('tab', {name: 'MCP Server Tools'}));
+
+        expect(screen.getByText('Showing servers')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add MCP Server'}));
+
+        expect(screen.getByText('Dialog mode servers')).toBeInTheDocument();
+    });
+
+    it('opens the component dialog in components mode from Add Component', async () => {
+        renderTabs(true);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add Component'}));
+
+        expect(screen.getByText('Dialog mode components')).toBeInTheDocument();
     });
 });

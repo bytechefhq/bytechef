@@ -6,9 +6,10 @@ import McpServerToolsPanel from '../McpServerToolsPanel';
 
 const renderPanel = (
     activeToolsTab: McpServerToolsTabType,
-    {isComponentListEmpty = false, isWorkflowListEmpty = false} = {}
+    {isComponentListEmpty = false, isServerListEmpty = false, isWorkflowListEmpty = false} = {}
 ) => {
     const onAddComponentClick = vi.fn();
+    const onAddMcpServerClick = vi.fn();
     const onAddWorkflowsClick = vi.fn();
 
     render(
@@ -16,14 +17,17 @@ const renderPanel = (
             activeToolsTab={activeToolsTab}
             componentList={<div>Component list</div>}
             isComponentListEmpty={isComponentListEmpty}
+            isServerListEmpty={isServerListEmpty}
             isWorkflowListEmpty={isWorkflowListEmpty}
             onAddComponentClick={onAddComponentClick}
+            onAddMcpServerClick={onAddMcpServerClick}
             onAddWorkflowsClick={onAddWorkflowsClick}
+            serverList={<div>Server list</div>}
             workflowList={<div>Workflow list</div>}
         />
     );
 
-    return {onAddComponentClick, onAddWorkflowsClick};
+    return {onAddComponentClick, onAddMcpServerClick, onAddWorkflowsClick};
 };
 
 describe('McpServerToolsPanel', () => {
@@ -61,5 +65,23 @@ describe('McpServerToolsPanel', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Add Workflows'}));
 
         expect(onAddWorkflowsClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows only the MCP server list on the MCP Server Tools tab', () => {
+        renderPanel('servers');
+
+        expect(screen.getByText('Server list')).toBeInTheDocument();
+        expect(screen.queryByText('Component list')).not.toBeInTheDocument();
+        expect(screen.queryByText('Workflow list')).not.toBeInTheDocument();
+    });
+
+    it('offers Add MCP Server when the server has no MCP server tools', async () => {
+        const {onAddMcpServerClick} = renderPanel('servers', {isServerListEmpty: true});
+
+        expect(screen.getByText('No MCP Servers')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add MCP Server'}));
+
+        expect(onAddMcpServerClick).toHaveBeenCalledTimes(1);
     });
 });

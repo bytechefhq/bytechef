@@ -144,6 +144,14 @@ describe('McpComponentDialogShell', () => {
             expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
         });
 
+        it('should disable saving while saving is blocked, even with a tool selected', () => {
+            render(
+                <McpComponentDialogShell {...defaultProps} currentStep="tools" saveDisabled selectedToolCount={1} />
+            );
+
+            expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+        });
+
         it('should disable the save action and show a spinner while the save is pending', () => {
             render(
                 <McpComponentDialogShell {...defaultProps} currentStep="tools" isSavePending selectedToolCount={1} />

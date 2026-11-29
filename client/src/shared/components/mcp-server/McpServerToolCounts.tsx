@@ -11,19 +11,9 @@ const McpServerToolCounts = ({mcpServer, workflowToolCount}: McpServerToolCounts
         0
     );
 
-    return (
-        <>
-            <span className="mr-1">
-                {componentToolCount === 1 ? '1 component tool' : `${componentToolCount} component tools`}
-            </span>
+    const toolCount = componentToolCount + workflowToolCount;
 
-            <span className="mx-1">-</span>
-
-            <span className="mr-1">
-                {workflowToolCount === 1 ? '1 workflow tool' : `${workflowToolCount} workflow tools`}
-            </span>
-        </>
-    );
+    return <span className="mr-1">{toolCount === 1 ? '1 tool' : `${toolCount} tools`}</span>;
 };
 
 export default McpServerToolCounts;

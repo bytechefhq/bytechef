@@ -1,3 +1,4 @@
+import {Connection} from '@/shared/middleware/automation/configuration';
 import {McpComponent} from '@/shared/middleware/graphql';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
 import {act, renderHook} from '@testing-library/react';
@@ -8,6 +9,7 @@ import useMcpComponentDialog from '../useMcpComponentDialog';
 
 const hoisted = vi.hoisted(() => ({
     authorities: undefined as undefined | string[],
+    componentDefinition: undefined as undefined | {connection?: object; connectionRequired: boolean},
     createMutate: vi.fn(),
     createOnSuccess: undefined as undefined | (() => void),
     existingTools: [] as Array<{name: string; parameters: Record<string, unknown> | null}>,
@@ -51,6 +53,10 @@ vi.mock('@/pages/platform/mcp-servers/hooks/useMcpToolSeeding', () => ({
     },
 }));
 
+vi.mock('@/shared/queries/platform/componentDefinitions.queries', () => ({
+    useGetComponentDefinitionQuery: () => ({data: hoisted.componentDefinition}),
+}));
+
 vi.mock('@tanstack/react-query', () => ({
     useQueryClient: () => ({invalidateQueries: hoisted.invalidateQueries}),
 }));
@@ -77,6 +83,7 @@ const invalidatedKeys = () => hoisted.invalidateQueries.mock.calls.map(([argumen
 describe('useMcpComponentDialog', () => {
     beforeEach(() => {
         hoisted.authorities = undefined;
+        hoisted.componentDefinition = undefined;
         hoisted.createMutate.mockReset();
         hoisted.existingTools = [];
         hoisted.invalidateQueries.mockClear();
@@ -500,6 +507,114 @@ describe('useMcpComponentDialog', () => {
 
             expect(result.current.requiredAuthorities).toEqual([]);
             expect(result.current.selectedComponent).toBeNull();
+        });
+    });
+
+    describe('connection requirement', () => {
+        it('requires a connection until one is selected when the component connection is required', () => {
+            hoisted.componentDefinition = {connection: {}, connectionRequired: true};
+
+            const {result} = renderHook(() =>
+                useMcpComponentDialog({mcpComponent: existingMcpComponent, mcpServerId: '1', open: true})
+            );
+
+            expect(result.current.connectionRequired).toBe(true);
+            expect(result.current.isConnectionMissing).toBe(true);
+
+            act(() => result.current.setSelectedConnection({id: 7, name: 'Work'} as Connection));
+
+            expect(result.current.isConnectionMissing).toBe(false);
+        });
+
+        it('does not require a connection when the component connection is optional', () => {
+            hoisted.componentDefinition = {connection: {}, connectionRequired: false};
+
+            const {result} = renderHook(() =>
+                useMcpComponentDialog({mcpComponent: existingMcpComponent, mcpServerId: '1', open: true})
+            );
+
+            expect(result.current.connectionRequired).toBe(false);
+            expect(result.current.isConnectionMissing).toBe(false);
+        });
+
+        it('does not require a connection when the component has no connection', () => {
+            hoisted.componentDefinition = {connectionRequired: true};
+
+            const {result} = renderHook(() =>
+                useMcpComponentDialog({mcpComponent: existingMcpComponent, mcpServerId: '1', open: true})
+            );
+
+            expect(result.current.connectionRequired).toBe(false);
+            expect(result.current.isConnectionMissing).toBe(false);
+        });
+    });
+
+    describe('servers mode', () => {
+        const mcpClientComponent = {name: 'mcpClient', title: 'MCP Client', version: 1} as ComponentDefinitionBasic;
+
+        it('starts on the MCP server step when adding in servers mode', () => {
+            const {result} = renderHook(() => useMcpComponentDialog({mcpServerId: '1', mode: 'servers', open: true}));
+
+            expect(result.current.currentStep).toBe('servers');
+        });
+
+        it('starts on the tools step when editing, even in servers mode', () => {
+            const {result} = renderHook(() =>
+                useMcpComponentDialog({
+                    mcpComponent: existingMcpComponent,
+                    mcpServerId: '1',
+                    mode: 'servers',
+                    open: true,
+                })
+            );
+
+            expect(result.current.currentStep).toBe('tools');
+        });
+
+        it('selects MCP Client titled after the catalog server and remembers the server', () => {
+            const {result} = renderHook(() => useMcpComponentDialog({mcpServerId: '1', mode: 'servers', open: true}));
+
+            act(() => result.current.handleMcpServerSelect(mcpClientComponent, 'notion', 'Notion'));
+
+            expect(result.current.currentStep).toBe('tools');
+            expect(result.current.catalogEntrySlug).toBe('notion');
+            expect(result.current.selectedComponent).toEqual({...mcpClientComponent, title: 'Notion'});
+        });
+
+        it('goes back to the MCP server step and forgets the server', () => {
+            const {result} = renderHook(() => useMcpComponentDialog({mcpServerId: '1', mode: 'servers', open: true}));
+
+            act(() => result.current.handleMcpServerSelect(mcpClientComponent, 'notion', 'Notion'));
+            act(() => result.current.handleBack());
+
+            expect(result.current.currentStep).toBe('servers');
+            expect(result.current.catalogEntrySlug).toBeNull();
+            expect(result.current.selectedComponent).toBeNull();
+        });
+
+        it('forgets the server when the dialog closes', () => {
+            const {result} = renderHook(() => useMcpComponentDialog({mcpServerId: '1', mode: 'servers', open: true}));
+
+            act(() => result.current.handleMcpServerSelect(mcpClientComponent, 'notion', 'Notion'));
+            act(() => result.current.handleOpenChange(false));
+
+            expect(result.current.currentStep).toBe('servers');
+            expect(result.current.catalogEntrySlug).toBeNull();
+        });
+
+        it('saves the MCP Client component of the chosen catalog server', async () => {
+            const {result} = renderHook(() => useMcpComponentDialog({mcpServerId: '1', mode: 'servers', open: true}));
+
+            act(() => result.current.handleMcpServerSelect(mcpClientComponent, 'notion', 'Notion'));
+
+            await act(async () => {
+                await result.current.handleSave();
+            });
+
+            expect(hoisted.createMutate).toHaveBeenCalledWith(
+                {input: expect.objectContaining({componentName: 'mcpClient', componentVersion: 1, mcpServerId: '1'})},
+                expect.anything()
+            );
         });
     });
 });

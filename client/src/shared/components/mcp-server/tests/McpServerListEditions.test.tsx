@@ -29,6 +29,7 @@ vi.mock('@/shared/middleware/graphql', () => ({
     useMcpAutomationProjectConfigurationsByServerIdQuery: () => ({data: undefined}),
     useMcpIntegrationInstanceConfigurationsByServerIdQuery: () => ({data: undefined}),
     useMcpProjectsByServerIdQuery: () => ({data: undefined}),
+    useMcpServerCatalogQuery: () => ({data: undefined}),
 }));
 
 vi.mock('@/shared/components/mcp-server/connect/McpConnectPanel', () => ({

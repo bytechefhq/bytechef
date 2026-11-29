@@ -1,4 +1,5 @@
 import Badge from '@/components/Badge/Badge';
+import Button from '@/components/Button/Button';
 import {Input} from '@/components/Input/Input';
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '@/components/ui/card';
 import {ScrollArea} from '@/components/ui/scroll-area';
@@ -23,19 +24,25 @@ export interface McpSelectableComponentI {
 
 interface McpComponentSelectionGridProps<T extends McpSelectableComponentI> {
     components: T[];
+    hiddenComponentCount?: number;
     isComponentAdded?: (component: T) => boolean;
     isLoading: boolean;
+    noun?: string;
     onComponentSelect: (component: T) => void;
     onSearchTermChange: (searchTerm: string) => void;
+    onShowMore?: () => void;
     searchTerm: string;
 }
 
 const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
     components,
+    hiddenComponentCount = 0,
     isComponentAdded,
     isLoading,
+    noun = 'components',
     onComponentSelect,
     onSearchTermChange,
+    onShowMore,
     searchTerm,
 }: McpComponentSelectionGridProps<T>) => (
     <div className="flex h-[60vh] flex-col gap-4 py-4">
@@ -43,7 +50,7 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
             <Input
                 className="w-full"
                 onChange={(event) => onSearchTermChange(event.target.value)}
-                placeholder="Search components by name..."
+                placeholder={`Search ${noun} by name...`}
                 value={searchTerm}
             />
         </div>
@@ -77,12 +84,12 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
                     <div className="col-span-full flex min-h-96 flex-col items-center justify-center gap-2 text-center">
                         <PackageIcon className="size-10 text-muted-foreground" />
 
-                        <p className="text-sm font-medium">No components found</p>
+                        <p className="text-sm font-medium">{`No ${noun} found`}</p>
 
                         <p className="text-sm text-muted-foreground">
                             {searchTerm
-                                ? `No components match "${searchTerm}". Try a different search term.`
-                                : 'There are no components with tools available.'}
+                                ? `No ${noun} match "${searchTerm}". Try a different search term.`
+                                : `There are no ${noun} with tools available.`}
                         </p>
                     </div>
                 ) : (
@@ -134,6 +141,16 @@ const McpComponentSelectionGrid = <T extends McpSelectableComponentI>({
                             </Card>
                         );
                     })
+                )}
+
+                {!isLoading && hiddenComponentCount > 0 && onShowMore && (
+                    <div className="col-span-full flex justify-center">
+                        <Button
+                            label={`Show more (${hiddenComponentCount} more)`}
+                            onClick={onShowMore}
+                            variant="outline"
+                        />
+                    </div>
                 )}
             </div>
         </ScrollArea>

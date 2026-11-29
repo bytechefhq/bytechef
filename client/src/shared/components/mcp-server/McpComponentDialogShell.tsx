@@ -17,6 +17,7 @@ import {ReactNode, useMemo} from 'react';
 export interface McpComponentDialogProps {
     mcpComponent?: McpComponent;
     mcpServerId: string;
+    mode?: 'components' | 'servers';
     onOpenChange?: (open: boolean) => void;
     open?: boolean;
     triggerNode?: ReactNode;
@@ -24,13 +25,14 @@ export interface McpComponentDialogProps {
 
 interface McpComponentDialogShellProps {
     children: ReactNode;
-    currentStep: 'components' | 'tools';
+    currentStep: 'components' | 'servers' | 'tools';
     editing: boolean;
     isSavePending?: boolean;
     onBack: () => void;
     onOpenChange: (open: boolean) => void;
     onSave: () => void;
     open?: boolean;
+    saveDisabled?: boolean;
     selectedComponent?: {name?: string | null; title?: string | null} | null;
     selectedToolCount: number;
     triggerNode?: ReactNode;
@@ -45,6 +47,7 @@ const McpComponentDialogShell = ({
     onOpenChange,
     onSave,
     open,
+    saveDisabled = false,
     selectedComponent,
     selectedToolCount,
     triggerNode,
@@ -54,6 +57,13 @@ const McpComponentDialogShell = ({
             return {
                 description: 'Choose a component to add to your MCP server.',
                 title: 'Select Component',
+            };
+        }
+
+        if (currentStep === 'servers') {
+            return {
+                description: 'Choose a known MCP server, or connect to any other MCP server by its URL.',
+                title: 'Select MCP Server',
             };
         }
 
@@ -81,7 +91,7 @@ const McpComponentDialogShell = ({
                     <DialogHeader description={description} title={title} />
 
                     <DialogBody>
-                        {currentStep === 'components' ? (
+                        {currentStep !== 'tools' ? (
                             children
                         ) : (
                             <ScrollArea className="max-h-[60vh]">{children}</ScrollArea>
@@ -104,7 +114,7 @@ const McpComponentDialogShell = ({
                                 {!editing && <Button label="Back" onClick={onBack} variant="outline" />}
 
                                 <Button
-                                    disabled={selectedToolCount === 0 || isSavePending}
+                                    disabled={selectedToolCount === 0 || isSavePending || saveDisabled}
                                     icon={isSavePending ? <Loader2Icon className="animate-spin" /> : undefined}
                                     label={editing ? 'Update' : 'Save'}
                                     onClick={onSave}
