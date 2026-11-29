@@ -31,7 +31,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
+import org.springframework.ai.tool.metadata.ToolMetadata;
 
 /**
  * @author Ivica Cardic
@@ -65,15 +70,13 @@ public class ClusterElementToolCallbacks {
 
         if (clusterElementFunction instanceof MultipleConnectionsToolCallbackProviderFunction providerFunction) {
             try {
-                ToolCallback[] providerToolCallbacks = providerFunction
-                    .apply(
+                return getProviderToolCallbacks(
+                    () -> providerFunction.apply(
                         ParametersFactory.create(clusterElement.getParameters()),
                         getConnectionParameters(componentConnections, clusterElement),
                         ParametersFactory.create(clusterElement.getExtensions()),
-                        componentConnections, context)
-                    .getToolCallbacks();
-
-                return Arrays.asList(providerToolCallbacks);
+                        componentConnections, context),
+                    context);
             } catch (Exception exception) {
                 throw initializationException(clusterElement, exception, context);
             }
@@ -82,13 +85,11 @@ public class ClusterElementToolCallbacks {
                 ComponentConnection componentConnection = componentConnections.get(
                     clusterElement.getWorkflowNodeName());
 
-                ToolCallback[] providerToolCallbacks = toolCallbackProviderFunction
-                    .apply(
+                return getProviderToolCallbacks(
+                    () -> toolCallbackProviderFunction.apply(
                         ParametersFactory.create(clusterElement.getParameters()),
-                        ParametersFactory.create(componentConnection), context)
-                    .getToolCallbacks();
-
-                return Arrays.asList(providerToolCallbacks);
+                        ParametersFactory.create(componentConnection), context),
+                    context);
             } catch (Exception exception) {
                 throw initializationException(clusterElement, exception, context);
             }
@@ -101,6 +102,34 @@ public class ClusterElementToolCallbacks {
 
             return List.of(
                 aiAgentToolFacade.getFunctionToolCallback(clusterElement, componentConnection, context));
+        }
+    }
+
+    private static List<ToolCallback> getProviderToolCallbacks(
+        ToolCallbackProviderOpener toolCallbackProviderOpener, ActionContext context) throws Exception {
+
+        ToolCallbackProvider toolCallbackProvider = toolCallbackProviderOpener.open();
+
+        if (!(toolCallbackProvider instanceof AutoCloseable autoCloseable)) {
+            return Arrays.asList(toolCallbackProvider.getToolCallbacks());
+        }
+
+        try {
+            return Arrays.stream(toolCallbackProvider.getToolCallbacks())
+                .map(toolCallback -> (ToolCallback) new SessionPerCallToolCallback(
+                    toolCallback.getToolDefinition(), toolCallback.getToolMetadata(), toolCallbackProviderOpener,
+                    context))
+                .toList();
+        } finally {
+            closeQuietly(autoCloseable, context);
+        }
+    }
+
+    private static void closeQuietly(AutoCloseable autoCloseable, ActionContext context) {
+        try {
+            autoCloseable.close();
+        } catch (Exception exception) {
+            context.log(log -> log.warn("Closing a tool callback provider failed: {}", exception.getMessage()));
         }
     }
 
@@ -126,5 +155,80 @@ public class ClusterElementToolCallbacks {
         context.log(log -> log.error(message, cause));
 
         return new IllegalStateException(message, cause);
+    }
+
+    @FunctionalInterface
+    private interface ToolCallbackProviderOpener {
+
+        ToolCallbackProvider open() throws Exception;
+    }
+
+    private static final class SessionPerCallToolCallback implements ToolCallback {
+
+        private final ActionContext context;
+        private final ToolCallbackProviderOpener toolCallbackProviderOpener;
+        private final ToolDefinition toolDefinition;
+        private final ToolMetadata toolMetadata;
+
+        private SessionPerCallToolCallback(
+            ToolDefinition toolDefinition, ToolMetadata toolMetadata,
+            ToolCallbackProviderOpener toolCallbackProviderOpener, ActionContext context) {
+
+            this.context = context;
+            this.toolCallbackProviderOpener = toolCallbackProviderOpener;
+            this.toolDefinition = toolDefinition;
+            this.toolMetadata = toolMetadata;
+        }
+
+        @Override
+        public ToolDefinition getToolDefinition() {
+            return toolDefinition;
+        }
+
+        @Override
+        public ToolMetadata getToolMetadata() {
+            return toolMetadata;
+        }
+
+        @Override
+        public String call(String toolInput) {
+            return call(toolInput, null);
+        }
+
+        @Override
+        public String call(String toolInput, @Nullable ToolContext toolContext) {
+            ToolCallbackProvider toolCallbackProvider;
+
+            try {
+                toolCallbackProvider = toolCallbackProviderOpener.open();
+            } catch (Exception exception) {
+                throw new ToolExecutionException(toolDefinition, exception);
+            }
+
+            try {
+                ToolCallback toolCallback = findToolCallback(toolCallbackProvider);
+
+                return toolContext == null ? toolCallback.call(toolInput) : toolCallback.call(toolInput, toolContext);
+            } finally {
+                if (toolCallbackProvider instanceof AutoCloseable autoCloseable) {
+                    closeQuietly(autoCloseable, context);
+                }
+            }
+        }
+
+        private ToolCallback findToolCallback(ToolCallbackProvider toolCallbackProvider) {
+            String toolName = toolDefinition.name();
+
+            return Arrays.stream(toolCallbackProvider.getToolCallbacks())
+                .filter(toolCallback -> {
+                    ToolDefinition currentToolDefinition = toolCallback.getToolDefinition();
+
+                    return toolName.equals(currentToolDefinition.name());
+                })
+                .findFirst()
+                .orElseThrow(() -> new ToolExecutionException(
+                    toolDefinition,
+                    new IllegalStateException("The tool '" + toolName + "' is no longer offered by its provider.")));
+        }
     }
 }
