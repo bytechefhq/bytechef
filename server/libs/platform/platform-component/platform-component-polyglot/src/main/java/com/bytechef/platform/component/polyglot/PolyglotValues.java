@@ -18,6 +18,7 @@ package com.bytechef.platform.component.polyglot;
 
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.JsonUtils;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -212,6 +213,8 @@ public final class PolyglotValues {
             }
 
             return toGuestMap(proxyMap, languageId);
+        } else if (value instanceof BigDecimal bigDecimal) {
+            return toGuestNumber(bigDecimal);
         } else if (value instanceof Number number) {
             return number;
         } else if (value instanceof String string) {
@@ -245,6 +248,20 @@ public final class PolyglotValues {
         }
 
         return new MemberAndHashMapProxy(proxyMap);
+    }
+
+    private static Number toGuestNumber(BigDecimal bigDecimal) {
+        BigDecimal stripped = bigDecimal.stripTrailingZeros();
+
+        if (stripped.scale() <= 0) {
+            try {
+                return stripped.longValueExact();
+            } catch (ArithmeticException arithmeticException) {
+                return bigDecimal.doubleValue();
+            }
+        }
+
+        return bigDecimal.doubleValue();
     }
 
     private static Map<String, Object> toStringKeyMap(Map<?, ?> map) {
