@@ -159,6 +159,11 @@ const embeddedNavigation: NavigationType[] = [
     {href: '/embedded/app-events', icon: ZapIcon, name: 'App Events'},
     {href: '/embedded/mcp-servers', icon: ServerIcon, name: 'MCP Servers'},
     {
+        href: '/embedded/trigger-subscriptions',
+        icon: SatelliteDishIcon,
+        name: 'Trigger Subscriptions',
+    },
+    {
         href: '/embedded/connected-users',
         icon: UsersIcon,
         name: 'Connected Users',
@@ -174,12 +179,6 @@ const embeddedNavigation: NavigationType[] = [
         href: '/embedded/external-invocations',
         icon: HammerIcon,
         name: 'External Invocations',
-    },
-    {
-        group: executionsNavigationGroup,
-        href: '/embedded/trigger-subscriptions',
-        icon: SatelliteDishIcon,
-        name: 'Trigger Subscriptions',
     },
     {href: '/embedded/connections', icon: Link2Icon, name: 'Connections'},
 ];
