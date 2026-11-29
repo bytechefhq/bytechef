@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
-import {render, resetAll, screen, userEvent, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
+import {render, resetAll, screen, userEvent, waitFor, windowResizeObserver, within} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -24,6 +24,8 @@ interface TriggerSubscriptionRowI {
 
 const hoisted = vi.hoisted(() => ({
     componentNames: [] as string[],
+    connectedUsers: [] as {externalId: string; id: number; name?: string}[],
+    connectedUsersQueryMock: vi.fn(),
     deleteMutateMock: vi.fn(),
     enableMutateMock: vi.fn(),
     rows: [] as TriggerSubscriptionRowI[],
@@ -70,6 +72,20 @@ vi.mock('@/ee/shared/queries/embedded/componentDefinitions.queries', () => ({
         isLoading: false,
     }),
 }));
+
+vi.mock('@/ee/shared/queries/embedded/connectedUsers.queries', () => ({
+    useGetConnectedUserQuery: (id: number, enabled: boolean) => ({
+        data: enabled ? hoisted.connectedUsers.find((connectedUser) => connectedUser.id === id) : undefined,
+    }),
+    useGetConnectedUsersQuery: (request: unknown) => {
+        hoisted.connectedUsersQueryMock(request);
+
+        return {data: {content: hoisted.connectedUsers}};
+    },
+}));
+
+const getConnectedUserComboBox = () =>
+    within(screen.getByText('Connected User', {selector: 'label'}).parentElement!).getByRole('combobox');
 
 const createRow = (
     id: string,
@@ -124,6 +140,10 @@ describe('TriggerSubscriptions', () => {
         environmentStore.setState({currentEnvironmentId: 2});
 
         hoisted.componentNames = ['github', 'slack'];
+        hoisted.connectedUsers = [
+            {externalId: 'acme-42', id: 7, name: 'Acme Corp'},
+            {externalId: 'globex-7', id: 8},
+        ];
         hoisted.rows = [
             createRow('11', 'FAILED', {
                 email: 'ops@acme.example',
@@ -148,31 +168,40 @@ describe('TriggerSubscriptions', () => {
 
         expect(hoisted.triggerSubscriptionsQueryMock).toHaveBeenLastCalledWith({
             componentName: undefined,
+            connectedUserId: undefined,
             environmentId: '2',
             pageNumber: 0,
-            search: undefined,
             status: undefined,
         });
+        expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
         expect(hoisted.triggerSubscriptionComponentNamesQueryMock).toHaveBeenLastCalledWith({environmentId: '2'});
 
+        expect(screen.getAllByRole('columnheader').map((columnHeader) => columnHeader.textContent)).toEqual([
+            'Subscription',
+            'Connected user',
+            'Last event',
+            'Status',
+        ]);
+
         expect(screen.getByText('trigger11')).toBeInTheDocument();
-        expect(screen.getByText('Acme Corp (acme-42)')).toBeInTheDocument();
+        expect(screen.getByText('acme-42')).toBeInTheDocument();
+        expect(screen.getByText('Acme Corp')).toBeInTheDocument();
         expect(screen.getByText('globex-7')).toBeInTheDocument();
         expect(screen.getByText('Deleted connected user')).toBeInTheDocument();
         expect(screen.getByText('Showing 1 to 3 of 3 results')).toBeInTheDocument();
     });
 
-    it('passes the status, component and search from the URL to the query', () => {
-        renderPage('/?status=FAILED&componentName=slack&search=acme');
+    it('passes the status, component and connected user from the URL to the query', () => {
+        renderPage('/?status=FAILED&componentName=slack&connectedUserId=7');
 
         expect(hoisted.triggerSubscriptionsQueryMock).toHaveBeenLastCalledWith({
             componentName: 'slack',
+            connectedUserId: '7',
             environmentId: '2',
             pageNumber: 0,
-            search: 'acme',
             status: 'FAILED',
         });
-        expect(screen.getByRole('searchbox', {name: 'Search trigger subscriptions'})).toHaveValue('acme');
+        expect(getConnectedUserComboBox()).toHaveTextContent('User acme-42');
     });
 
     it('ignores an unknown status in the URL', () => {
@@ -199,20 +228,34 @@ describe('TriggerSubscriptions', () => {
         expect(screen.getByTestId('location-search')).toHaveTextContent('?status=FAILED&componentName=github');
     });
 
-    it('searches after typing and starts again at the first page', async () => {
-        renderPage('/?page=2');
+    it('filters by the connected user picked in the sidebar and starts again at the first page', async () => {
+        renderPage('/?status=FAILED&page=2');
 
-        await userEvent.type(screen.getByRole('searchbox', {name: 'Search trigger subscriptions'}), 'acme');
+        await userEvent.click(getConnectedUserComboBox());
+        await userEvent.click(await screen.findByRole('option', {name: 'User acme-42'}));
+
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?status=FAILED&connectedUserId=7');
+        expect(hoisted.triggerSubscriptionsQueryMock).toHaveBeenLastCalledWith(
+            expect.objectContaining({connectedUserId: '7', pageNumber: 0})
+        );
+
+        await userEvent.click(getConnectedUserComboBox());
+        await userEvent.click(await screen.findByRole('option', {name: 'Any'}));
+
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?status=FAILED');
+    });
+
+    it('searches connected users on the server', async () => {
+        renderPage('/');
+
+        await userEvent.click(getConnectedUserComboBox());
+        await userEvent.type(screen.getByPlaceholderText('Search...'), 'acme');
 
         await waitFor(
             () => {
-                expect(screen.getByTestId('location-search')).toHaveTextContent('?search=acme');
+                expect(hoisted.connectedUsersQueryMock).toHaveBeenLastCalledWith({environmentId: 2, search: 'acme'});
             },
             {interval: 5, timeout: 5000}
-        );
-
-        expect(hoisted.triggerSubscriptionsQueryMock).toHaveBeenLastCalledWith(
-            expect.objectContaining({pageNumber: 0, search: 'acme'})
         );
     });
 

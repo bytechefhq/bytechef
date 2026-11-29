@@ -19,6 +19,7 @@ import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import {ComponentIcon, EllipsisVerticalIcon, PauseIcon, PlayIcon, Trash2Icon} from 'lucide-react';
 import {useState} from 'react';
 import InlineSVG from 'react-inlinesvg';
+import {twMerge} from 'tailwind-merge';
 
 type TriggerSubscriptionType = ConnectedUserTriggerSubscriptionsQuery['connectedUserTriggerSubscriptions'][number];
 
@@ -31,9 +32,21 @@ const STATUS_BADGE_STYLE_TYPES: Record<TriggerSubscriptionStatus, StatusBadgeSty
     [TriggerSubscriptionStatus.Failed]: 'destructive-filled',
 };
 
+export const TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES = {
+    actions: 'w-9 shrink-0',
+    connectedUser: 'w-48 shrink-0',
+    lastEvent: 'w-44 shrink-0',
+    status: 'w-36 shrink-0',
+};
+
+interface TriggerSubscriptionConnectedUserI {
+    externalId: string;
+    name?: string | null;
+}
+
 interface ConnectedUserTriggerSubscriptionListItemProps {
     componentDefinition?: ComponentDefinitionBasic;
-    connectedUserLabel?: string;
+    connectedUser?: TriggerSubscriptionConnectedUserI | null;
     triggerSubscription: TriggerSubscriptionType;
 }
 
@@ -45,7 +58,7 @@ const invalidateTriggerSubscriptionQueries = (queryClient: QueryClient) => {
 
 const ConnectedUserTriggerSubscriptionListItem = ({
     componentDefinition,
-    connectedUserLabel,
+    connectedUser,
     triggerSubscription,
 }: ConnectedUserTriggerSubscriptionListItemProps) => {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -80,7 +93,7 @@ const ConnectedUserTriggerSubscriptionListItem = ({
 
     return (
         <>
-            <li className="flex min-h-12 items-center justify-between gap-x-2 rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
+            <li className="flex min-h-12 items-center justify-between gap-x-4 rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                     {componentDefinition?.icon ? (
                         <InlineSVG className="size-5 shrink-0" src={componentDefinition.icon} />
@@ -89,43 +102,73 @@ const ConnectedUserTriggerSubscriptionListItem = ({
                     )}
 
                     <div className="flex min-w-0 flex-col gap-y-0.5">
-                        <span className="truncate text-sm font-semibold" title={componentDefinition?.title}>
-                            {triggerSubscription.triggerName}
+                        <span className="truncate text-sm font-semibold">
+                            {triggerSubscription.name || triggerSubscription.triggerName}
                         </span>
 
-                        {connectedUserLabel && (
-                            <span className="truncate text-xs text-content-neutral-secondary">
-                                {connectedUserLabel}
+                        <span className="flex min-w-0 items-center gap-x-1 text-xs text-content-neutral-secondary">
+                            <span className="truncate">
+                                {componentDefinition?.title || triggerSubscription.componentName}
                             </span>
-                        )}
 
-                        {triggerSubscription.name && (
-                            <span className="truncate text-xs text-content-neutral-secondary">
-                                {triggerSubscription.name}
-                            </span>
-                        )}
+                            {triggerSubscription.name && (
+                                <>
+                                    <span aria-hidden="true">·</span>
+
+                                    <span className="truncate">{triggerSubscription.triggerName}</span>
+                                </>
+                            )}
+                        </span>
                     </div>
                 </div>
 
-                <div className="flex items-center gap-x-4">
-                    <div className="flex min-w-40 flex-col items-end gap-y-0.5 text-xs text-content-neutral-secondary">
-                        <span>
-                            {lastEventDate
-                                ? `Last event at ${lastEventDate.toLocaleDateString()} ${lastEventDate.toLocaleTimeString()}`
-                                : 'No events'}
-                        </span>
-
-                        {triggerSubscription.lastDeliveryStatus && (
-                            <span>{triggerSubscription.lastDeliveryStatus}</span>
+                {connectedUser !== undefined && (
+                    <div
+                        className={twMerge(
+                            'flex min-w-0 flex-col gap-y-0.5',
+                            TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES.connectedUser
                         )}
+                    >
+                        {connectedUser ? (
+                            <>
+                                <span className="truncate text-sm">{connectedUser.externalId}</span>
 
-                        {triggerSubscription.lastDeliveryError && (
-                            <span className="max-w-56 truncate text-content-destructive-primary">
-                                {triggerSubscription.lastDeliveryError}
+                                {connectedUser.name && (
+                                    <span className="truncate text-xs text-content-neutral-secondary">
+                                        {connectedUser.name}
+                                    </span>
+                                )}
+                            </>
+                        ) : (
+                            <span className="truncate text-sm text-content-neutral-secondary">
+                                Deleted connected user
                             </span>
                         )}
                     </div>
+                )}
 
+                <div
+                    className={twMerge(
+                        'flex flex-col gap-y-0.5 text-xs text-content-neutral-secondary',
+                        TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES.lastEvent
+                    )}
+                >
+                    <span>
+                        {lastEventDate
+                            ? `${lastEventDate.toLocaleDateString()} ${lastEventDate.toLocaleTimeString()}`
+                            : 'No events'}
+                    </span>
+
+                    {triggerSubscription.lastDeliveryStatus && <span>{triggerSubscription.lastDeliveryStatus}</span>}
+
+                    {triggerSubscription.lastDeliveryError && (
+                        <span className="truncate text-content-destructive-primary">
+                            {triggerSubscription.lastDeliveryError}
+                        </span>
+                    )}
+                </div>
+
+                <div className={twMerge('flex', TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES.status)}>
                     {triggerSubscription.errorMessage ? (
                         <Tooltip>
                             <TooltipTrigger asChild>
@@ -137,7 +180,9 @@ const ConnectedUserTriggerSubscriptionListItem = ({
                     ) : (
                         statusBadge
                     )}
+                </div>
 
+                <div className={TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES.actions}>
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button

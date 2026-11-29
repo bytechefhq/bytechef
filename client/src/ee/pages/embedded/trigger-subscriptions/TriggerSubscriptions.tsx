@@ -1,11 +1,16 @@
+import ComboBox, {ComboBoxItemType} from '@/components/ComboBox/ComboBox';
 import EmptyFilterResult from '@/components/EmptyFilterResult';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageLoader from '@/components/PageLoader';
 import TablePagination from '@/components/TablePagination';
-import {Input} from '@/components/ui/input';
-import ConnectedUserTriggerSubscriptionListItem from '@/ee/pages/embedded/connected-users/components/connected-user-sheet/connected-user-trigger-subscription-list/ConnectedUserTriggerSubscriptionListItem';
+import {Label} from '@/components/ui/label';
+import ConnectedUserTriggerSubscriptionListItem, {
+    TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES,
+} from '@/ee/pages/embedded/connected-users/components/connected-user-sheet/connected-user-trigger-subscription-list/ConnectedUserTriggerSubscriptionListItem';
 import {EMBEDDED_TRIGGER_SUBSCRIPTIONS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
+import {ConnectedUser} from '@/ee/shared/middleware/embedded/connected-user';
 import {useGetComponentDefinitionsQuery} from '@/ee/shared/queries/embedded/componentDefinitions.queries';
+import {useGetConnectedUserQuery, useGetConnectedUsersQuery} from '@/ee/shared/queries/embedded/connectedUsers.queries';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import Header from '@/shared/layout/Header';
@@ -13,18 +18,18 @@ import LayoutContainer from '@/shared/layout/LayoutContainer';
 import LeftSidebarFilterNav from '@/shared/layout/LeftSidebarFilterNav';
 import {
     TriggerSubscriptionStatus,
-    TriggerSubscriptionsQuery,
     useTriggerSubscriptionComponentNamesQuery,
     useTriggerSubscriptionsQuery,
 } from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {SatelliteDishIcon} from 'lucide-react';
-import {useEffect, useMemo, useState} from 'react';
+import {useMemo, useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
+import {useDebouncedCallback} from 'use-debounce';
 
-type ConnectedUserType = TriggerSubscriptionsQuery['triggerSubscriptions']['content'][number]['connectedUser'];
+const ANY_CONNECTED_USER_OPTION = {label: 'Any', value: ''};
 
-const SEARCH_DEBOUNCE_MILLIS = 300;
+const CONNECTED_USER_SEARCH_DEBOUNCE_MILLIS = 300;
 
 const STATUS_LABELS: Record<TriggerSubscriptionStatus, string> = {
     [TriggerSubscriptionStatus.ConnectionError]: 'Connection Error',
@@ -39,14 +44,6 @@ const STATUSES = [
     TriggerSubscriptionStatus.ConnectionError,
     TriggerSubscriptionStatus.Failed,
 ];
-
-const getConnectedUserLabel = (connectedUser: ConnectedUserType) => {
-    if (!connectedUser) {
-        return 'Deleted connected user';
-    }
-
-    return connectedUser.name ? `${connectedUser.name} (${connectedUser.externalId})` : connectedUser.externalId;
-};
 
 const parseStatus = (value: string | null) =>
     STATUSES.find((status) => status === value) as TriggerSubscriptionStatus | undefined;
@@ -65,6 +62,12 @@ const buildFilterLink = (filterLinkBase: URLSearchParams, key: string, value?: s
     return query ? `?${query}` : '?';
 };
 
+const parseConnectedUserId = (value: string | null) => {
+    const connectedUserId = Number(value);
+
+    return Number.isInteger(connectedUserId) && connectedUserId > 0 ? connectedUserId : undefined;
+};
+
 const parsePageNumber = (value: string | null) => {
     const pageNumber = Number(value);
 
@@ -74,18 +77,30 @@ const parsePageNumber = (value: string | null) => {
 export const TriggerSubscriptions = () => {
     const [searchParams, setSearchParams] = useSearchParams();
 
+    const [connectedUserSearch, setConnectedUserSearch] = useState('');
+
     const componentName = searchParams.get('componentName') || undefined;
-    const search = searchParams.get('search') || undefined;
+    const connectedUserId = parseConnectedUserId(searchParams.get('connectedUserId'));
     const status = parseStatus(searchParams.get('status'));
     const pageNumber = parsePageNumber(searchParams.get('page'));
-
-    const [searchValue, setSearchValue] = useState(search ?? '');
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const environmentScopeNote = useEnvironmentScopeNote('Trigger subscriptions');
 
+    const debouncedSetConnectedUserSearch = useDebouncedCallback(
+        (connectedUserSearchValue: string) => setConnectedUserSearch(connectedUserSearchValue),
+        CONNECTED_USER_SEARCH_DEBOUNCE_MILLIS
+    );
+
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery({connectionDefinitions: true});
+
+    const {data: connectedUsersPage} = useGetConnectedUsersQuery({
+        environmentId: currentEnvironmentId,
+        ...(connectedUserSearch ? {search: connectedUserSearch} : {}),
+    });
+
+    const {data: selectedConnectedUser} = useGetConnectedUserQuery(connectedUserId!, !!connectedUserId);
 
     const {
         data: componentNamesData,
@@ -95,9 +110,9 @@ export const TriggerSubscriptions = () => {
 
     const {data, error, isLoading} = useTriggerSubscriptionsQuery({
         componentName,
+        connectedUserId: connectedUserId === undefined ? undefined : String(connectedUserId),
         environmentId: String(currentEnvironmentId),
         pageNumber,
-        search,
         status,
     });
 
@@ -106,7 +121,7 @@ export const TriggerSubscriptions = () => {
     const triggerSubscriptionPage = data?.triggerSubscriptions;
     const rows = triggerSubscriptionPage?.content ?? [];
 
-    const hasActiveFilter = !!componentName || !!search || !!status;
+    const hasActiveFilter = !!componentName || !!connectedUserId || !!status;
     const isFirstRun = !isLoading && !hasActiveFilter && triggerSubscriptionPage?.totalElements === 0;
 
     const filterLinkBase = useMemo(() => {
@@ -129,6 +144,24 @@ export const TriggerSubscriptions = () => {
             })),
         [componentDefinitions, componentName, componentNamesData, filterLinkBase]
     );
+
+    const connectedUserItems = useMemo(() => {
+        const connectedUsers = (connectedUsersPage?.content ?? []) as ConnectedUser[];
+
+        const listedConnectedUsers =
+            !selectedConnectedUser ||
+            connectedUsers.some((connectedUser) => connectedUser.id === selectedConnectedUser.id)
+                ? connectedUsers
+                : [selectedConnectedUser, ...connectedUsers];
+
+        return [
+            ANY_CONNECTED_USER_OPTION,
+            ...listedConnectedUsers.map((connectedUser) => ({
+                label: `User ${connectedUser.externalId}`,
+                value: connectedUser.id,
+            })),
+        ];
+    }, [connectedUsersPage, selectedConnectedUser]);
 
     const statusItems = STATUSES.map((statusItem) => ({
         current: status === statusItem,
@@ -153,55 +186,47 @@ export const TriggerSubscriptions = () => {
         setSearchParams(nextSearchParams);
     };
 
-    useEffect(() => {
-        const trimmedSearchValue = searchValue.trim();
+    const handleConnectedUserChange = (item?: ComboBoxItemType) => {
+        const nextSearchParams = new URLSearchParams(searchParams);
 
-        if (trimmedSearchValue === (search ?? '')) {
-            return;
+        if (item?.value) {
+            nextSearchParams.set('connectedUserId', String(item.value));
+        } else {
+            nextSearchParams.delete('connectedUserId');
         }
 
-        const timeout = setTimeout(() => {
-            setSearchParams((currentSearchParams) => {
-                const nextSearchParams = new URLSearchParams(currentSearchParams);
+        nextSearchParams.delete('page');
 
-                if (trimmedSearchValue) {
-                    nextSearchParams.set('search', trimmedSearchValue);
-                } else {
-                    nextSearchParams.delete('search');
-                }
+        setSearchParams(nextSearchParams);
+    };
 
-                nextSearchParams.delete('page');
+    const handleConnectedUserSearchChange = (connectedUserSearchValue: string) => {
+        if (connectedUserSearchValue) {
+            debouncedSetConnectedUserSearch(connectedUserSearchValue);
+        } else {
+            debouncedSetConnectedUserSearch.cancel();
 
-                return nextSearchParams;
-            });
-        }, SEARCH_DEBOUNCE_MILLIS);
-
-        return () => clearTimeout(timeout);
-    }, [search, searchValue, setSearchParams]);
+            setConnectedUserSearch('');
+        }
+    };
 
     return (
         <LayoutContainer
-            header={
-                !isFirstRun && (
-                    <Header
-                        centerTitle={true}
-                        position="main"
-                        right={
-                            <Input
-                                aria-label="Search trigger subscriptions"
-                                className="w-72"
-                                onChange={(event) => setSearchValue(event.target.value)}
-                                placeholder="Search by user, name or external ID"
-                                type="search"
-                                value={searchValue}
-                            />
-                        }
-                        title={title}
-                    />
-                )
-            }
+            header={!isFirstRun && <Header centerTitle={true} position="main" title={title} />}
             leftSidebarBody={
                 <>
+                    <fieldset className="mb-4 flex flex-col gap-y-2 border-0 px-2">
+                        <Label>Connected User</Label>
+
+                        <ComboBox
+                            emptyMessage={!connectedUsersPage ? 'Loading...' : 'No item found.'}
+                            items={connectedUserItems}
+                            onChange={handleConnectedUserChange}
+                            onSearchChange={handleConnectedUserSearchChange}
+                            value={connectedUserId ?? ''}
+                        />
+                    </fieldset>
+
                     <LeftSidebarFilterNav
                         items={statusItems}
                         leadItem={{
@@ -232,6 +257,29 @@ export const TriggerSubscriptions = () => {
             <PageLoader errors={[error, componentNamesError]} loading={isLoading}>
                 {rows.length > 0 && triggerSubscriptionPage ? (
                     <div className="flex w-full flex-col gap-y-2 px-4 3xl:mx-auto 3xl:w-4/5">
+                        <div
+                            className="flex items-center gap-x-4 border-b border-b-border/50 px-3 pb-2 text-xs font-medium text-content-neutral-secondary"
+                            role="row"
+                        >
+                            <span className="flex-1 pl-7" role="columnheader">
+                                Subscription
+                            </span>
+
+                            <span className={TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES.connectedUser} role="columnheader">
+                                Connected user
+                            </span>
+
+                            <span className={TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES.lastEvent} role="columnheader">
+                                Last event
+                            </span>
+
+                            <span className={TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES.status} role="columnheader">
+                                Status
+                            </span>
+
+                            <span aria-hidden="true" className={TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES.actions} />
+                        </div>
+
                         <ul className="flex flex-col gap-y-1">
                             {rows.map(({connectedUser, triggerSubscription}) => (
                                 <ConnectedUserTriggerSubscriptionListItem
@@ -239,7 +287,7 @@ export const TriggerSubscriptions = () => {
                                         (componentDefinition) =>
                                             componentDefinition.name === triggerSubscription.componentName
                                     )}
-                                    connectedUserLabel={getConnectedUserLabel(connectedUser)}
+                                    connectedUser={connectedUser}
                                     key={triggerSubscription.id}
                                     triggerSubscription={triggerSubscription}
                                 />
