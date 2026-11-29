@@ -39,7 +39,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-18T09:21:09.459814+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-30T00:04:39.142039+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "trigger-subscription", description = "The Embedded Trigger Subscription Public API")
 public interface TriggerSubscriptionApi {
@@ -433,7 +433,7 @@ public interface TriggerSubscriptionApi {
     String PATH_GET_COMPONENT_TRIGGERS = "/{externalUserId}/components/{componentName}/versions/{componentVersion}/triggers";
     /**
      * GET /{externalUserId}/components/{componentName}/versions/{componentVersion}/triggers : Returns a list with all the available triggers for a given component
-     * Returns a list with all the available triggers for a given component. The call must be made for the connected user in the path; a connected user&#39;s token for another user is rejected with 403.
+     * Returns a list with all the available triggers for a given component. The call must be made for the connected user in the path; a connected user&#39;s token for another user is rejected with 401.
      *
      * @param externalUserId The external user id. (required)
      * @param componentName The component name. (required)
@@ -449,7 +449,7 @@ public interface TriggerSubscriptionApi {
     @Operation(
         operationId = "getComponentTriggers",
         summary = "Returns a list with all the available triggers for a given component",
-        description = "Returns a list with all the available triggers for a given component. The call must be made for the connected user in the path; a connected user's token for another user is rejected with 403.",
+        description = "Returns a list with all the available triggers for a given component. The call must be made for the connected user in the path; a connected user's token for another user is rejected with 401.",
         tags = { "trigger-subscription" },
         responses = {
             @ApiResponse(responseCode = "200", description = "The list of component trigger objects.", content = {
