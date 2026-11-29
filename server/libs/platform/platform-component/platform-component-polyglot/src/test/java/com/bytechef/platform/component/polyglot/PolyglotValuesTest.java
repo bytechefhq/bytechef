@@ -189,6 +189,82 @@ public class PolyglotValuesTest {
         assertThat(((Number) result).doubleValue()).isEqualTo(3.75);
     }
 
+    @Test
+    public void testGuestReadsFractionalBigDecimalAsFloatInPython() {
+        Object result = evalWithGuestValue(
+            "python", "def f(value):\n    return type(value['amount']).__name__",
+            Map.of("amount", new BigDecimal("6500.5")));
+
+        assertThat(result).isEqualTo("float");
+    }
+
+    @Test
+    public void testGuestReadsNegativeBigDecimalsInPython() {
+        Object result = evalWithGuestValue(
+            "python", "def f(value):\n    return [type(value['whole']).__name__, value['whole'], value['fraction']]",
+            Map.of("whole", new BigDecimal("-42.00"), "fraction", new BigDecimal("-12.5")));
+
+        assertThat(result).isEqualTo(List.of("int", -42L, -12.5));
+    }
+
+    @Test
+    public void testGuestReadsWholeBigDecimalBeyondLongRangeExactlyInPython() {
+        Object result = evalWithGuestValue(
+            "python", "def f(value):\n    return str(value['amount'] + 1)",
+            Map.of("amount", new BigDecimal("12345678901234567890.000")));
+
+        assertThat(result).isEqualTo("12345678901234567891");
+    }
+
+    @Test
+    public void testGuestReturnsConvertedBigDecimalAsEqualNumber() {
+        Object result = evalWithGuestValue(
+            "js", "(function (value) { return value.amount; })", Map.of("amount", new BigDecimal("6500.5")));
+
+        assertThat(new BigDecimal(result.toString())).isEqualByComparingTo("6500.5");
+    }
+
+    @Test
+    public void testGuestReturnsBigDecimalThatADoubleCannotHoldUnchanged() {
+        BigDecimal precise = new BigDecimal("12345678901234567.89");
+
+        Object result =
+            evalWithGuestValue("js", "(function (value) { return value.amount; })", Map.of("amount", precise));
+
+        assertThat(result).isEqualTo(precise);
+    }
+
+    @Test
+    public void testGuestReturnsBigDecimalBeyondDoubleRangeUnchanged() {
+        BigDecimal tiny = new BigDecimal("1E-400");
+
+        Object result = evalWithGuestValue("js", "(function (value) { return value.amount; })", Map.of("amount", tiny));
+
+        assertThat(result).isEqualTo(tiny);
+    }
+
+    @Test
+    public void testGuestReadsBigDecimalInsideAnObjectArrayInJavaScript() {
+        Object result = evalWithGuestValue(
+            "js", "(function (value) { return value.amounts.reduce((sum, amount) => sum + amount, 0); })",
+            Map.of("amounts", new Object[] {
+                new BigDecimal("1.25"), new BigDecimal("2.5")
+            }));
+
+        assertThat(((Number) result).doubleValue()).isEqualTo(3.75);
+    }
+
+    @Test
+    public void testGuestReadsPrimitiveArrayInJavaScript() {
+        Object result = evalWithGuestValue(
+            "js", "(function (value) { return value.counts[0] + value.counts[1]; })",
+            Map.of("counts", new int[] {
+                40, 2
+            }));
+
+        assertThat(((Number) result).intValue()).isEqualTo(42);
+    }
+
     private static Object evalWithGuestMap(String languageId, String functionSource) {
         return evalWithGuestValue(
             languageId, functionSource, Map.of("name", "ByteChef", "nested", Map.of("inner", "deep")));
