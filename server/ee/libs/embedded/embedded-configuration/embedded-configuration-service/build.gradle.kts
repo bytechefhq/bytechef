@@ -43,8 +43,6 @@ dependencies {
     implementation(project(":server:ee:libs:embedded:embedded-ai:embedded-ai-mcp-api"))
     implementation(project(":server:ee:libs:platform:platform-code-workflow:platform-code-workflow-file-storage:platform-code-workflow-file-storage-api"))
 
-    runtimeOnly(project(":server:libs:platform:platform-external-invocation:platform-external-invocation-service"))
-
     testImplementation(rootProject.libs.org.graalvm.polyglot.polyglot)
     testImplementation("org.liquibase:liquibase-core")
     testImplementation("org.springframework.boot:spring-boot-starter-cache-test")

@@ -123,6 +123,7 @@ dependencies {
 
     runtimeOnly("org.postgresql:postgresql")
     runtimeOnly("com.zaxxer:HikariCP")
+    runtimeOnly(project(":server:libs:platform:platform-external-invocation:platform-external-invocation-service"))
 
     testImplementation(project(":server:libs:test:test-int-support"))
 }
