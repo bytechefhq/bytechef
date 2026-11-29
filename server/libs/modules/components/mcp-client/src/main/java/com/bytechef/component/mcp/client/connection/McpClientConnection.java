@@ -20,9 +20,11 @@ import static com.bytechef.component.definition.Authorization.AUTHORIZATION_URL;
 import static com.bytechef.component.definition.Authorization.CLIENT_ID;
 import static com.bytechef.component.definition.Authorization.CLIENT_SECRET;
 import static com.bytechef.component.definition.Authorization.HEADER_PREFIX;
+import static com.bytechef.component.definition.Authorization.KEY;
 import static com.bytechef.component.definition.Authorization.SCOPES;
 import static com.bytechef.component.definition.Authorization.TOKEN;
 import static com.bytechef.component.definition.Authorization.TOKEN_URL;
+import static com.bytechef.component.definition.Authorization.VALUE;
 import static com.bytechef.component.definition.ComponentDsl.authorization;
 import static com.bytechef.component.definition.ComponentDsl.connection;
 import static com.bytechef.component.definition.ComponentDsl.option;
@@ -33,9 +35,14 @@ import static com.bytechef.component.mcp.client.constant.McpClientConstants.TRAN
 import static com.bytechef.component.mcp.client.constant.McpClientConstants.URL;
 
 import com.bytechef.component.definition.Authorization;
+import com.bytechef.component.definition.Authorization.ApplyResponse;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ComponentDsl.ModifiableConnectionDefinition;
+import com.bytechef.component.definition.Context;
+import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ControlType;
+import java.util.List;
+import java.util.Map;
 
 /**
  * @author Ivica Cardic
@@ -91,6 +98,27 @@ public class McpClientConnection {
                     string(TOKEN)
                         .label("Token")
                         .required(true)),
+            authorization(AuthorizationType.API_KEY)
+                .title("API Key")
+                .description(
+                    "Send a key in a header you name, for servers that expect it somewhere other than a Bearer " +
+                        "token, such as an x-api-key header.")
+                .properties(
+                    string(KEY)
+                        .label("Header Name")
+                        .description("The name of the header that carries the key.")
+                        .defaultValue("X-API-Key")
+                        .required(true),
+                    string(VALUE)
+                        .label("Value")
+                        .description("The key to send.")
+                        .required(true),
+                    string(HEADER_PREFIX)
+                        .label("Value Prefix")
+                        .description(
+                            "Text sent before the key, separated by a space, such as App. Leave empty to send " +
+                                "the key alone."))
+                .apply(McpClientConnection::applyApiKey),
             authorization(AuthorizationType.OAUTH2_AUTHORIZATION_CODE)
                 .title("OAuth2 (manual)")
                 .properties(
@@ -134,5 +162,17 @@ public class McpClientConnection {
                         .controlType(ControlType.TEXT_AREA)));
 
     private McpClientConnection() {
+    }
+
+    @SuppressWarnings("PMD.UnusedFormalParameter")
+    private static ApplyResponse applyApiKey(Parameters connectionParameters, Context context) {
+        String value = connectionParameters.getRequiredString(VALUE);
+        String valuePrefix = connectionParameters.getString(HEADER_PREFIX);
+
+        if (valuePrefix != null && !valuePrefix.isBlank()) {
+            value = valuePrefix.strip() + " " + value;
+        }
+
+        return ApplyResponse.ofHeaders(Map.of(connectionParameters.getRequiredString(KEY), List.of(value)));
     }
 }

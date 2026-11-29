@@ -167,6 +167,6 @@ public class McpServerCatalogServiceImpl implements McpServerCatalogService {
     }
 
     private static McpServerCatalogHeaderDTO toDTO(McpServerCatalogHeader header) {
-        return new McpServerCatalogHeaderDTO(header.name(), header.description(), header.secret());
+        return new McpServerCatalogHeaderDTO(header.name(), header.description(), header.secret(), header.prefix());
     }
 }
