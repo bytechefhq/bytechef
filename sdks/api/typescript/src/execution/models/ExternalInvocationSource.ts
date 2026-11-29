@@ -21,6 +21,8 @@ export const ExternalInvocationSource = {
     McpServer: 'MCP_SERVER',
     ApiAction: 'API_ACTION',
     ApiTool: 'API_TOOL',
+    A2AServer: 'A2A_SERVER',
+    ApiTrigger: 'API_TRIGGER',
 } as const;
 export type ExternalInvocationSource = typeof ExternalInvocationSource[keyof typeof ExternalInvocationSource];
 

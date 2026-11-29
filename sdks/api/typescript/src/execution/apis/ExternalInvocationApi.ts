@@ -143,7 +143,7 @@ export class ExternalInvocationApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns a page of the connected user\'s external invocations: embedded MCP component and workflow tool calls, executeAction calls and executeTool calls. Tool inputs and outputs are not included.
+     * Returns a page of the connected user\'s external invocations: embedded MCP component and workflow tool calls, executeAction calls, executeTool calls and trigger event deliveries (API_TRIGGER). Tool inputs and outputs are not included.
      * Returns a page of the connected user\'s external invocations
      */
     async getExternalInvocationsPageRaw(requestParameters: GetExternalInvocationsPageRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ExternalInvocationPage>> {
@@ -154,7 +154,7 @@ export class ExternalInvocationApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns a page of the connected user\'s external invocations: embedded MCP component and workflow tool calls, executeAction calls and executeTool calls. Tool inputs and outputs are not included.
+     * Returns a page of the connected user\'s external invocations: embedded MCP component and workflow tool calls, executeAction calls, executeTool calls and trigger event deliveries (API_TRIGGER). Tool inputs and outputs are not included.
      * Returns a page of the connected user\'s external invocations
      */
     async getExternalInvocationsPage(requestParameters: GetExternalInvocationsPageRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ExternalInvocationPage> {
