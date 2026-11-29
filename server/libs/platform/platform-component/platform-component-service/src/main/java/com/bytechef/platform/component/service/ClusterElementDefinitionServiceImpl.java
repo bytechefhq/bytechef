@@ -70,6 +70,7 @@ import com.bytechef.platform.util.WorkflowNodeDescriptionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -77,6 +78,9 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -693,6 +697,46 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         }
     }
 
+    private static List<Map<String, Object>> readAndCloseToolCallbackProvider(
+        ToolCallbackProvider toolCallbackProvider, String componentName, String clusterElementName) {
+
+        try {
+            List<Map<String, Object>> toolDefinitionMaps = new ArrayList<>();
+
+            for (ToolCallback toolCallback : toolCallbackProvider.getToolCallbacks()) {
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                Map<String, Object> toolDefinitionMap = new LinkedHashMap<>();
+
+                toolDefinitionMap.put("name", toolDefinition.name());
+                toolDefinitionMap.put("description", toolDefinition.description());
+                toolDefinitionMap.put("inputSchema", toolDefinition.inputSchema());
+
+                toolDefinitionMaps.add(toolDefinitionMap);
+            }
+
+            return toolDefinitionMaps;
+        } finally {
+            closeToolCallbackProvider(toolCallbackProvider, componentName, clusterElementName);
+        }
+    }
+
+    private static void closeToolCallbackProvider(
+        ToolCallbackProvider toolCallbackProvider, String componentName, String clusterElementName) {
+
+        if (!(toolCallbackProvider instanceof AutoCloseable autoCloseable)) {
+            return;
+        }
+
+        try {
+            autoCloseable.close();
+        } catch (Exception exception) {
+            log.warn(
+                "Closing the tool callback provider of {}/{} failed: {}", componentName, clusterElementName,
+                exception.getMessage());
+        }
+    }
+
     private Object doExecuteTool(
         String componentName, Integer componentVersion, String clusterElementName, Map<String, ?> inputParameterMap,
         @Nullable ComponentConnection componentConnection, ClusterElementContext context) {
@@ -705,7 +749,10 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
 
         try {
             if (clusterElement instanceof ToolCallbackProviderFunction toolCallbackProviderFunction) {
-                return toolCallbackProviderFunction.apply(inputParameters, connectionParameters, context);
+                ToolCallbackProvider toolCallbackProvider = toolCallbackProviderFunction.apply(
+                    inputParameters, connectionParameters, context);
+
+                return readAndCloseToolCallbackProvider(toolCallbackProvider, componentName, clusterElementName);
             }
 
             if (clusterElement instanceof ToolFunction toolFunction) {
@@ -744,7 +791,10 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
             }
 
             if (clusterElement instanceof ToolCallbackProviderFunction toolCallbackProviderFunction) {
-                return toolCallbackProviderFunction.apply(inputParameters, connectionParameters, context);
+                ToolCallbackProvider toolCallbackProvider = toolCallbackProviderFunction.apply(
+                    inputParameters, connectionParameters, context);
+
+                return readAndCloseToolCallbackProvider(toolCallbackProvider, componentName, clusterElementName);
             }
 
             if (clusterElement instanceof ToolFunction toolFunction) {
