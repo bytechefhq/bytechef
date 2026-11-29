@@ -36,9 +36,11 @@ import com.bytechef.component.github.action.GithubGetPullRequestAction;
 import com.bytechef.component.github.action.GithubGetReleaseByTagAction;
 import com.bytechef.component.github.action.GithubGetRepositoryContentAction;
 import com.bytechef.component.github.action.GithubListIssuesAction;
+import com.bytechef.component.github.action.GithubListPullRequestFilesAction;
 import com.bytechef.component.github.action.GithubListPullRequestReviewsAction;
 import com.bytechef.component.github.action.GithubListPullRequestsAction;
 import com.bytechef.component.github.action.GithubListRepositoryIssuesAction;
+import com.bytechef.component.github.action.GithubMergePullRequestAction;
 import com.bytechef.component.github.action.GithubSearchCodeAction;
 import com.bytechef.component.github.action.GithubSearchIssuesAndPullRequestsAction;
 import com.bytechef.component.github.action.GithubStarRepositoryAction;
@@ -76,9 +78,11 @@ public class GithubComponentHandler implements ComponentHandler {
             GithubGetReleaseByTagAction.ACTION_DEFINITION,
             GithubGetRepositoryContentAction.ACTION_DEFINITION,
             GithubListIssuesAction.ACTION_DEFINITION,
+            GithubListPullRequestFilesAction.ACTION_DEFINITION,
             GithubListPullRequestReviewsAction.ACTION_DEFINITION,
             GithubListPullRequestsAction.ACTION_DEFINITION,
             GithubListRepositoryIssuesAction.ACTION_DEFINITION,
+            GithubMergePullRequestAction.ACTION_DEFINITION,
             GithubSearchCodeAction.ACTION_DEFINITION,
             GithubSearchIssuesAndPullRequestsAction.ACTION_DEFINITION,
             GithubStarRepositoryAction.ACTION_DEFINITION,
@@ -99,9 +103,11 @@ public class GithubComponentHandler implements ComponentHandler {
             tool(GithubGetReleaseByTagAction.ACTION_DEFINITION),
             tool(GithubGetRepositoryContentAction.ACTION_DEFINITION),
             tool(GithubListIssuesAction.ACTION_DEFINITION),
+            tool(GithubListPullRequestFilesAction.ACTION_DEFINITION),
             tool(GithubListPullRequestReviewsAction.ACTION_DEFINITION),
             tool(GithubListPullRequestsAction.ACTION_DEFINITION),
             tool(GithubListRepositoryIssuesAction.ACTION_DEFINITION),
+            tool(GithubMergePullRequestAction.ACTION_DEFINITION),
             tool(GithubSearchCodeAction.ACTION_DEFINITION),
             tool(GithubSearchIssuesAndPullRequestsAction.ACTION_DEFINITION),
             tool(GithubStarRepositoryAction.ACTION_DEFINITION),
