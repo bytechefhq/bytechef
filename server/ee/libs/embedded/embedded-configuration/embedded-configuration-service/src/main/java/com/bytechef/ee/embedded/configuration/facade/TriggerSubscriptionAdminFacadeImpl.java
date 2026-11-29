@@ -149,11 +149,11 @@ public class TriggerSubscriptionAdminFacadeImpl implements TriggerSubscriptionAd
     @Override
     @PreAuthorize("isTenantAdmin()")
     public Page<ConnectedUserTriggerSubscriptionDTO> getTriggerSubscriptions(
-        long environmentId, @Nullable String search, @Nullable String componentName,
+        long environmentId, @Nullable Long connectedUserId, @Nullable String componentName,
         @Nullable TriggerSubscriptionStatus status, int pageNumber) {
 
         Page<TriggerSubscription> triggerSubscriptionPage = triggerSubscriptionService.getTriggerSubscriptions(
-            environmentService.getEnvironment(environmentId), search, componentName, status, pageNumber);
+            environmentService.getEnvironment(environmentId), connectedUserId, componentName, status, pageNumber);
 
         Map<Long, TriggerSubscriptionConnectedUserDTO> connectedUserDTOMap = getConnectedUserDTOMap(
             triggerSubscriptionPage.getContent());

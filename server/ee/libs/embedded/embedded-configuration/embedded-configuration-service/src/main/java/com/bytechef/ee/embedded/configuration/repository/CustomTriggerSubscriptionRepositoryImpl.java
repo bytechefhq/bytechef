@@ -13,7 +13,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -46,7 +45,7 @@ class CustomTriggerSubscriptionRepositoryImpl implements CustomTriggerSubscripti
 
     @Override
     public Page<TriggerSubscription> findAll(
-        int environment, @Nullable String search, @Nullable String componentName, @Nullable Integer status,
+        int environment, @Nullable Long connectedUserId, @Nullable String componentName, @Nullable Integer status,
         Pageable pageable) {
 
         List<String> conditions = new ArrayList<>();
@@ -56,18 +55,10 @@ class CustomTriggerSubscriptionRepositoryImpl implements CustomTriggerSubscripti
 
         arguments.add(environment);
 
-        if (StringUtils.isNotBlank(search)) {
-            conditions.add("""
-                (LOWER(connected_user.external_id) LIKE ? ESCAPE '\\' OR LOWER(connected_user.name) LIKE ? ESCAPE '\\'
-                    OR LOWER(connected_user.email) LIKE ? ESCAPE '\\'
-                    OR LOWER(connected_user_trigger_subscription.name) LIKE ? ESCAPE '\\'
-                    OR LOWER(connected_user_trigger_subscription.external_id) LIKE ? ESCAPE '\\')""");
+        if (connectedUserId != null) {
+            conditions.add("connected_user_trigger_subscription.connected_user_id = ?");
 
-            String searchPattern = toContainsPattern(search);
-
-            for (int index = 0; index < 5; index++) {
-                arguments.add(searchPattern);
-            }
+            arguments.add(connectedUserId);
         }
 
         if (StringUtils.isNotBlank(componentName)) {
@@ -82,9 +73,7 @@ class CustomTriggerSubscriptionRepositoryImpl implements CustomTriggerSubscripti
             arguments.add(status);
         }
 
-        String fromWhere = " FROM connected_user_trigger_subscription JOIN connected_user"
-            + " ON connected_user.id = connected_user_trigger_subscription.connected_user_id WHERE "
-            + String.join(" AND ", conditions) + " ";
+        String fromWhere = " FROM connected_user_trigger_subscription WHERE " + String.join(" AND ", conditions) + " ";
 
         long total = jdbcClient.sql("SELECT COUNT(connected_user_trigger_subscription.id)" + fromWhere)
             .params(arguments)
@@ -111,14 +100,5 @@ class CustomTriggerSubscriptionRepositoryImpl implements CustomTriggerSubscripti
                 triggerSubscription.getId()))));
 
         return new PageImpl<>(triggerSubscriptions, pageable, total);
-    }
-
-    private static String toContainsPattern(String search) {
-        String escapedSearch = search.toLowerCase(Locale.ROOT)
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_");
-
-        return "%" + escapedSearch + "%";
     }
 }

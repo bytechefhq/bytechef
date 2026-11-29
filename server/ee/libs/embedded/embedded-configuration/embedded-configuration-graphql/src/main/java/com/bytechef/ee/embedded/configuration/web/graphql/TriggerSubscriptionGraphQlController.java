@@ -63,11 +63,12 @@ public class TriggerSubscriptionGraphQlController {
 
     @QueryMapping
     public ConnectedUserTriggerSubscriptionPage triggerSubscriptions(
-        @Argument long environmentId, @Argument @Nullable String search, @Argument @Nullable String componentName,
+        @Argument long environmentId, @Argument @Nullable Long connectedUserId,
+        @Argument @Nullable String componentName,
         @Argument @Nullable TriggerSubscriptionStatus status, @Argument @Nullable Integer pageNumber) {
 
         Page<ConnectedUserTriggerSubscriptionDTO> page = triggerSubscriptionAdminFacade.getTriggerSubscriptions(
-            environmentId, search, componentName, status, pageNumber == null ? 0 : pageNumber);
+            environmentId, connectedUserId, componentName, status, pageNumber == null ? 0 : pageNumber);
 
         return new ConnectedUserTriggerSubscriptionPage(
             page.getContent(), page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());

@@ -134,28 +134,15 @@ class TriggerSubscriptionRepositoryIntTest {
     }
 
     @Test
-    void testFindAllSearchesTheConnectedUserAndTheSubscription() {
-        long acmeId = insertConnectedUser("acme-42", "Acme Corp", "ops@acme.example", Environment.DEVELOPMENT);
-        long otherId = insertConnectedUser("globex-7", "Globex", "it@globex.example", Environment.DEVELOPMENT);
+    void testFindAllFiltersByConnectedUser() {
+        long acmeId = insertConnectedUser("acme-42", Environment.DEVELOPMENT);
+        long globexId = insertConnectedUser("globex-7", Environment.DEVELOPMENT);
 
         long acmeSubscriptionId = saveTriggerSubscription(acmeId, "slack", TriggerSubscriptionStatus.ENABLED);
 
-        TriggerSubscription namedSubscription = createTriggerSubscription(otherId, Environment.DEVELOPMENT);
+        saveTriggerSubscription(globexId, "slack", TriggerSubscriptionStatus.ENABLED);
 
-        namedSubscription.setName("New Orders");
-        namedSubscription.setExternalId("orders-feed");
-
-        long namedSubscriptionId = Objects.requireNonNull(
-            triggerSubscriptionRepository.save(namedSubscription)
-                .getId());
-
-        int environment = Environment.DEVELOPMENT.ordinal();
-
-        assertThat(findIds(environment, "ACME", null, null)).containsExactly(acmeSubscriptionId);
-        assertThat(findIds(environment, "acme.example", null, null)).containsExactly(acmeSubscriptionId);
-        assertThat(findIds(environment, "orders", null, null)).containsExactly(namedSubscriptionId);
-        assertThat(findIds(environment, "orders-feed", null, null)).containsExactly(namedSubscriptionId);
-        assertThat(findIds(environment, "_", null, null)).isEmpty();
+        assertThat(findIds(Environment.DEVELOPMENT.ordinal(), acmeId, null, null)).containsExactly(acmeSubscriptionId);
     }
 
     @Test
@@ -272,10 +259,10 @@ class TriggerSubscriptionRepositoryIntTest {
     }
 
     private List<Long> findIds(
-        int environment, @Nullable String search, @Nullable String componentName, @Nullable Integer status) {
+        int environment, @Nullable Long connectedUserId, @Nullable String componentName, @Nullable Integer status) {
 
         Page<TriggerSubscription> page = triggerSubscriptionRepository.findAll(
-            environment, search, componentName, status, PageRequest.of(0, 10));
+            environment, connectedUserId, componentName, status, PageRequest.of(0, 10));
 
         return page.getContent()
             .stream()
@@ -310,22 +297,16 @@ class TriggerSubscriptionRepositoryIntTest {
     }
 
     private long insertConnectedUser(String externalId, Environment environment) {
-        return insertConnectedUser(externalId, null, null, environment);
-    }
-
-    private long insertConnectedUser(
-        String externalId, @Nullable String name, @Nullable String email, Environment environment) {
-
         return Objects.requireNonNull(
             jdbcTemplate.queryForObject(
                 """
                     INSERT INTO connected_user
-                        (external_id, name, email, enabled, environment, created_date, created_by,
-                         last_modified_date, last_modified_by, version)
-                    VALUES (?, ?, ?, true, ?, now(), 'test', now(), 'test', 0)
+                        (external_id, enabled, environment, created_date, created_by, last_modified_date,
+                         last_modified_by, version)
+                    VALUES (?, true, ?, now(), 'test', now(), 'test', 0)
                     RETURNING id
                     """,
-                Long.class, externalId, name, email, environment.ordinal()),
+                Long.class, externalId, environment.ordinal()),
             "connected user id");
     }
 }
