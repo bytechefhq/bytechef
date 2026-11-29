@@ -6,6 +6,11 @@ query mcpComponentsByServerId($mcpServerId: ID!) {
         title
         connectionId
         lastModifiedDate
+        mcpServerCatalogEntry {
+            component
+            slug
+            title
+        }
         mcpServerId
         mcpTools {
             id
