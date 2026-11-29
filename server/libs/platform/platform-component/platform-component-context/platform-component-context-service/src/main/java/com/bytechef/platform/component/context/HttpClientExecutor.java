@@ -72,6 +72,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import javax.net.ssl.SSLContext;
@@ -264,21 +265,9 @@ class HttpClientExecutor {
         HttpHeaders httpHeaders = httpResponse.headers();
         ResponseType responseType = configuration.getResponseType();
         int statusCode = httpResponse.statusCode();
-
-        if (statusCode != 204 && ((responseType == null) || !matches(responseType, httpHeaders))) {
-            String contentType = httpHeaders.firstValue("content-type")
-                .orElse(null);
-
-            context.log(log -> log.warn(
-                "Unexpected response body content-type type: {} can not be converted to {}", contentType,
-                responseType));
-
-            return new ResponseImpl(httpHeaders.map(), null, statusCode);
-        }
-
         Object httpResponseBody = httpResponse.body();
 
-        if (isEmpty(httpResponseBody)) {
+        if ((responseType == null) || isEmpty(httpResponseBody)) {
             return new ResponseImpl(httpHeaders.map(), null, statusCode);
         }
 
@@ -287,9 +276,15 @@ class HttpClientExecutor {
                 httpHeaders.map(),
                 storeBinaryResponseBody(configuration, httpHeaders.map(), (InputStream) httpResponseBody), statusCode);
             case ResponseType.Type.JSON -> new ResponseImpl(
-                httpHeaders.map(), JsonUtils.read(httpResponseBody.toString()), statusCode);
+                httpHeaders.map(),
+                readResponseBody(
+                    httpResponseBody.toString(), responseType, httpHeaders, statusCode, JsonUtils::read, context),
+                statusCode);
             case ResponseType.Type.XML -> new ResponseImpl(
-                httpHeaders.map(), XmlUtils.read(httpResponseBody.toString()), statusCode);
+                httpHeaders.map(),
+                readResponseBody(
+                    httpResponseBody.toString(), responseType, httpHeaders, statusCode, XmlUtils::read, context),
+                statusCode);
             default -> new ResponseImpl(httpHeaders.map(), httpResponseBody.toString(), statusCode);
         };
     }
@@ -573,10 +568,6 @@ class HttpClientExecutor {
     }
 
     private boolean matches(ResponseType responseType, HttpHeaders httpHeaders) {
-        if (responseType.getType() == ResponseType.Type.BINARY) {
-            return true;
-        }
-
         Optional<String> contentTypeOptional = httpHeaders.firstValue("content-type");
 
         return contentTypeOptional
@@ -591,15 +582,40 @@ class HttpClientExecutor {
                     default -> mediaType;
                 };
 
-                if (responseType.getType() == ResponseType.Type.TEXT && mediaType.startsWith("text/")) {
-                    return true;
-                }
-
                 return Strings.CI.equals(mediaType, responseType.getContentType()) ||
                     Strings.CI.equals(mediaType, String.valueOf(responseType.getType()));
             })
             .orElse(true);
+    }
 
+    private Object readResponseBody(
+        String responseBody, ResponseType responseType, HttpHeaders httpHeaders, int statusCode,
+        Function<String, ?> responseBodyReader, Context context) {
+
+        if (matches(responseType, httpHeaders)) {
+            return responseBodyReader.apply(responseBody);
+        }
+
+        Optional<String> contentTypeOptional = httpHeaders.firstValue("content-type");
+
+        String contentType = contentTypeOptional.orElse(null);
+
+        try {
+            return responseBodyReader.apply(responseBody);
+        } catch (RuntimeException exception) {
+            if ((statusCode < 200) || (statusCode > 299)) {
+                context.log(log -> log.warn(
+                    "Response body with content type {} can not be read as {}, returning it as text", contentType,
+                    responseType.getType()));
+
+                return responseBody;
+            }
+
+            throw new IllegalStateException(
+                "Response body with content type %s can not be read as %s".formatted(
+                    contentType, responseType.getType()),
+                exception);
+        }
     }
 
     private FileEntry storeBinaryResponseBody(
