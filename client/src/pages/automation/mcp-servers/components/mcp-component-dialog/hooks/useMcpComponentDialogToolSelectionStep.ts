@@ -16,7 +16,29 @@ export type SelectedToolType = {
     description?: string;
 };
 
-const normalizeServerUrl = (url?: string) => url?.trim().replace(/\/+$/, '');
+const URL_PARAMETER_PATTERN = /\{[^{}/]+}/g;
+
+const normalizeServerUrl = (url: string) => {
+    const trimmedUrl = url.trim().replace(/\/$/, '');
+    const schemeSeparatorIndex = trimmedUrl.indexOf('://');
+
+    if (schemeSeparatorIndex < 0) {
+        return trimmedUrl;
+    }
+
+    const pathIndex = trimmedUrl.indexOf('/', schemeSeparatorIndex + 3);
+    const schemeAndHostEndIndex = pathIndex < 0 ? trimmedUrl.length : pathIndex;
+
+    return trimmedUrl.slice(0, schemeAndHostEndIndex).toLowerCase() + trimmedUrl.slice(schemeAndHostEndIndex);
+};
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const toServerUrlPattern = (catalogUrl: string) => {
+    const literals = normalizeServerUrl(catalogUrl).split(URL_PARAMETER_PATTERN);
+
+    return new RegExp(`^${literals.map(escapeRegExp).join('[^/]+')}$`);
+};
 
 interface UseMcpComponentDialogToolSelectionStepProps {
     catalogEntrySlug?: string | null;
@@ -81,11 +103,13 @@ const useMcpComponentDialogToolSelectionStep = ({
             return allConnections;
         }
 
-        const normalizedCatalogEntryUrl = normalizeServerUrl(catalogEntryUrl);
+        const catalogEntryUrlPattern = toServerUrlPattern(catalogEntryUrl);
 
-        return allConnections.filter(
-            (connection) => normalizeServerUrl(connection.connectionParameters?.url) === normalizedCatalogEntryUrl
-        );
+        return allConnections.filter((connection) => {
+            const connectionUrl = connection.connectionParameters?.url;
+
+            return typeof connectionUrl === 'string' && catalogEntryUrlPattern.test(normalizeServerUrl(connectionUrl));
+        });
     }, [catalogEntryUrl, workspaceConnections]);
 
     const toolElements = useMemo(
