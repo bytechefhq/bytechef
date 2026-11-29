@@ -1,13 +1,13 @@
 query triggerSubscriptions(
     $environmentId: ID!
-    $search: String
+    $connectedUserId: ID
     $componentName: String
     $status: TriggerSubscriptionStatus
     $pageNumber: Int
 ) {
     triggerSubscriptions(
         environmentId: $environmentId
-        search: $search
+        connectedUserId: $connectedUserId
         componentName: $componentName
         status: $status
         pageNumber: $pageNumber
