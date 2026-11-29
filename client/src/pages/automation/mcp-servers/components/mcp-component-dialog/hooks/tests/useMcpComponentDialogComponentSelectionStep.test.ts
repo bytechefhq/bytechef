@@ -6,7 +6,12 @@ import useMcpComponentDialogComponentSelectionStep from '../useMcpComponentDialo
 
 const hoisted = vi.hoisted(() => ({
     components: [] as unknown[],
+    isMcpServerToolsTabEnabled: false,
     useMcpComponentsByServerIdQuery: vi.fn(),
+}));
+
+vi.mock('@/shared/components/mcp-server/hooks/useMcpServerCatalogTab', () => ({
+    default: () => ({catalogEntries: [], isMcpServerToolsTabEnabled: hoisted.isMcpServerToolsTabEnabled}),
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
@@ -42,6 +47,7 @@ const selectableNames = () => {
 
 describe('useMcpComponentDialogComponentSelectionStep', () => {
     beforeEach(() => {
+        hoisted.isMcpServerToolsTabEnabled = false;
         hoisted.useMcpComponentsByServerIdQuery.mockReset();
 
         mockServerComponents([]);
@@ -119,5 +125,28 @@ describe('useMcpComponentDialogComponentSelectionStep', () => {
         hoisted.components = [componentDefinition({clusterElementsCount: {}, name: 'noTools'})];
 
         expect(selectableNames()).toEqual([]);
+    });
+
+    it('does not mark a component added with a connection as added, so another connection can be used', () => {
+        hoisted.components = [componentDefinition({name: 'googleMail', version: 1})];
+
+        mockServerComponents([{componentName: 'googleMail', componentVersion: 1, connectionId: '7', id: '5'}]);
+
+        const {result} = renderSelectionStep();
+
+        expect(result.current.isComponentAdded(componentDefinition({name: 'googleMail', version: 1}))).toBe(false);
+    });
+
+    it('hides MCP Client while the MCP Server Tools tab is enabled', () => {
+        hoisted.isMcpServerToolsTabEnabled = true;
+        hoisted.components = [componentDefinition({name: 'mcpClient'}), componentDefinition({name: 'googleMail'})];
+
+        expect(selectableNames()).toEqual(['googleMail']);
+    });
+
+    it('offers MCP Client while the MCP Server Tools tab is disabled', () => {
+        hoisted.components = [componentDefinition({name: 'mcpClient'}), componentDefinition({name: 'googleMail'})];
+
+        expect(selectableNames()).toEqual(['mcpClient', 'googleMail']);
     });
 });

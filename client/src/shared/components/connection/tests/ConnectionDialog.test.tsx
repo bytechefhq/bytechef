@@ -1151,6 +1151,38 @@ describe('ConnectionDialog', () => {
                 ).toBeInTheDocument();
             });
 
+            it('keeps the automatic sign-in of an initial prefill when its effects run twice in strict mode', async () => {
+                render(
+                    <QueryClientProvider client={new QueryClient()}>
+                        <MemoryRouter>
+                            <TooltipProvider>
+                                <ConnectionDialog
+                                    componentDefinition={{name: 'mcpClient', title: 'MCP Client'} as never}
+                                    componentDefinitions={COMPONENT_DEFINITIONS as never}
+                                    connectionTagsQueryKey={['connectionTags']}
+                                    connectionsQueryKey={['connections']}
+                                    initialPrefillValue="notion"
+                                    useCreateConnectionMutation={
+                                        (() => ({isPending: false, mutateAsync: vi.fn(), reset: vi.fn()})) as never
+                                    }
+                                    useGetConnectionTagsQuery={
+                                        (() => ({data: [], error: null, isLoading: false})) as never
+                                    }
+                                />
+                            </TooltipProvider>
+                        </MemoryRouter>
+                    </QueryClientProvider>,
+                    {reactStrictMode: true}
+                );
+
+                expect(await screen.findByDisplayValue('MCP Client Notion')).toBeInTheDocument();
+                expect(
+                    screen.getByText("Notion supports automatic sign-in, so you don't need your own OAuth app.")
+                ).toBeInTheDocument();
+                expect(screen.getByRole('button', {name: 'Next'})).toBeInTheDocument();
+                expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
+            });
+
             it('signs in with the predefined app of a known server without asking for a Client Id', async () => {
                 const user = userEvent.setup({pointerEventsCheck: 0});
 
@@ -1356,6 +1388,40 @@ describe('ConnectionDialog', () => {
                     })
                 )
             );
+        });
+
+        it('starts with the known server passed as the initial prefill already chosen', async () => {
+            const mutateAsync = vi.fn().mockResolvedValue(1);
+            const user = userEvent.setup({pointerEventsCheck: 0});
+
+            renderDialog({
+                componentDefinition: {name: 'mcpClient', title: 'MCP Client'} as never,
+                initialPrefillValue: 'deepwiki',
+                useCreateConnectionMutation: (() => ({isPending: false, mutateAsync, reset: vi.fn()})) as never,
+            });
+
+            expect(await screen.findByDisplayValue('MCP Client DeepWiki')).toBeInTheDocument();
+
+            await user.click(screen.getByRole('button', {name: 'Save'}));
+
+            await waitFor(() =>
+                expect(mutateAsync).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        name: 'MCP Client DeepWiki',
+                        parameters: {transportType: 'sse', url: 'https://mcp.deepwiki.com/sse'},
+                    })
+                )
+            );
+        });
+
+        it('ignores an initial prefill that is not in the catalog', async () => {
+            renderDialog({
+                componentDefinition: {name: 'mcpClient', title: 'MCP Client'} as never,
+                initialPrefillValue: 'unknown-server',
+            });
+
+            expect(await screen.findByRole('combobox', {name: 'Choose a known server'})).toBeInTheDocument();
+            expect(screen.queryByDisplayValue(/DeepWiki/)).not.toBeInTheDocument();
         });
 
         it('drops the previous server OAuth2 endpoints when another server is picked', async () => {

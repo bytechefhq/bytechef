@@ -4,6 +4,7 @@ import McpServerListItem from '@/pages/automation/mcp-servers/components/mcp-ser
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import McpServerCollapsibleItem from '@/shared/components/mcp-server/McpServerCollapsibleItem';
 import McpConnectPanel from '@/shared/components/mcp-server/connect/McpConnectPanel';
+import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
 import {McpServer, Tag, useMcpProjectsByServerIdQuery} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useMemo} from 'react';
@@ -34,6 +35,8 @@ const McpServerListItemWithWorkflows = ({mcpServer, tags}: {mcpServer: McpServer
 const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
     const {createHandleRefresh, sortedMcpServers} = useMcpServerList(mcpServers);
 
+    const {isMcpServerToolsTabEnabled} = useMcpServerCatalogTab();
+
     const workflowReadOnlyValue = useMemo(() => ({useGetComponentDefinitionsQuery}), []);
 
     return (
@@ -55,6 +58,7 @@ const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
                             key={mcpServer.id}
                             mcpComponentDialog={McpComponentDialog}
                             mcpServer={mcpServer}
+                            mcpServerToolsTabEnabled={isMcpServerToolsTabEnabled}
                             toolsContent={McpServerToolsContent}
                             workflowDialog={McpProjectWorkflowDialog}
                         />

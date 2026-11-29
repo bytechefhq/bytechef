@@ -4,10 +4,13 @@ import {McpServer} from '@/shared/middleware/graphql';
 import {PlusIcon} from 'lucide-react';
 import {ComponentType, ReactNode, useState} from 'react';
 
-export type McpServerToolsTabType = 'components' | 'workflows';
+export type McpServerToolsTabType = 'components' | 'servers' | 'workflows';
+
+export type McpComponentDialogModeType = 'components' | 'servers';
 
 export interface McpServerComponentDialogProps {
     mcpServerId: string;
+    mode?: McpComponentDialogModeType;
     onOpenChange: (open: boolean) => void;
     open: boolean;
 }
@@ -20,7 +23,9 @@ export interface McpServerWorkflowDialogProps {
 export interface McpServerToolsContentProps {
     activeToolsTab: McpServerToolsTabType;
     mcpServer: McpServer;
+    mcpServerToolsTabEnabled?: boolean;
     onAddComponentClick: () => void;
+    onAddMcpServerClick?: () => void;
     onAddWorkflowsClick: () => void;
 }
 
@@ -28,6 +33,7 @@ export interface McpServerTabsProps {
     connectContent: ReactNode;
     mcpComponentDialog: ComponentType<McpServerComponentDialogProps>;
     mcpServer: McpServer;
+    mcpServerToolsTabEnabled?: boolean;
     toolsContent: ComponentType<McpServerToolsContentProps>;
     workflowDialog: ComponentType<McpServerWorkflowDialogProps>;
 }
@@ -36,39 +42,63 @@ const McpServerTabs = ({
     connectContent,
     mcpComponentDialog: McpComponentDialog,
     mcpServer,
+    mcpServerToolsTabEnabled = false,
     toolsContent: ToolsContent,
     workflowDialog: WorkflowDialog,
 }: McpServerTabsProps) => {
     const [activeTab, setActiveTab] = useState<McpServerToolsTabType | 'connect'>('components');
+    const [mcpComponentDialogMode, setMcpComponentDialogMode] = useState<McpComponentDialogModeType>('components');
     const [showMcpComponentDialog, setShowMcpComponentDialog] = useState(false);
     const [showWorkflowDialog, setShowWorkflowDialog] = useState(false);
 
-    const isComponentsTab = activeTab === 'components';
+    const toolsTabs: McpServerToolsTabType[] = mcpServerToolsTabEnabled
+        ? ['components', 'workflows', 'servers']
+        : ['components', 'workflows'];
+
+    const currentTab = activeTab === 'servers' && !mcpServerToolsTabEnabled ? 'components' : activeTab;
+
+    const openMcpComponentDialog = (mode: McpComponentDialogModeType) => {
+        setMcpComponentDialogMode(mode);
+        setShowMcpComponentDialog(true);
+    };
 
     const handleAddClick = () => {
-        if (isComponentsTab) {
-            setShowMcpComponentDialog(true);
+        if (currentTab === 'components') {
+            openMcpComponentDialog('components');
+        } else if (currentTab === 'servers') {
+            openMcpComponentDialog('servers');
         } else {
             setShowWorkflowDialog(true);
         }
     };
 
+    const addButtonLabels: Record<McpServerToolsTabType, string> = {
+        components: 'Add Component',
+        servers: 'Add MCP Server',
+        workflows: 'Add Workflows',
+    };
+
     return (
         <>
-            <Tabs onValueChange={(value) => setActiveTab(value as McpServerToolsTabType | 'connect')} value={activeTab}>
+            <Tabs
+                onValueChange={(value) => setActiveTab(value as McpServerToolsTabType | 'connect')}
+                value={currentTab}
+            >
                 <div className="flex items-center justify-between">
                     <TabsList>
                         <TabsTrigger value="components">Component Tools</TabsTrigger>
 
                         <TabsTrigger value="workflows">Workflow Tools</TabsTrigger>
 
+                        {mcpServerToolsTabEnabled && <TabsTrigger value="servers">MCP Server Tools</TabsTrigger>}
+
                         <TabsTrigger value="connect">Connect</TabsTrigger>
                     </TabsList>
 
-                    {activeTab !== 'connect' && (
+                    {currentTab !== 'connect' && (
                         <Button
                             icon={<PlusIcon />}
-                            label={isComponentsTab ? 'Add Component' : 'Add Workflows'}
+                            label={addButtonLabels[currentTab]}
                             onClick={handleAddClick}
                             size="sm"
                             variant="secondary"
@@ -76,12 +106,14 @@ const McpServerTabs = ({
                     )}
                 </div>
 
-                {(['components', 'workflows'] as const).map((toolsTab) => (
+                {toolsTabs.map((toolsTab) => (
                     <TabsContent className="pt-2" key={toolsTab} value={toolsTab}>
                         <ToolsContent
                             activeToolsTab={toolsTab}
                             mcpServer={mcpServer}
-                            onAddComponentClick={() => setShowMcpComponentDialog(true)}
+                            mcpServerToolsTabEnabled={mcpServerToolsTabEnabled}
+                            onAddComponentClick={() => openMcpComponentDialog('components')}
+                            onAddMcpServerClick={() => openMcpComponentDialog('servers')}
                             onAddWorkflowsClick={() => setShowWorkflowDialog(true)}
                         />
                     </TabsContent>
@@ -95,6 +127,7 @@ const McpServerTabs = ({
             {showMcpComponentDialog && (
                 <McpComponentDialog
                     mcpServerId={mcpServer.id}
+                    mode={mcpComponentDialogMode}
                     onOpenChange={setShowMcpComponentDialog}
                     open={showMcpComponentDialog}
                 />

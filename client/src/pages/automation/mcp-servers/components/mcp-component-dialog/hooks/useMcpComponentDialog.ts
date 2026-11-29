@@ -9,23 +9,34 @@ import {
     useUpdateMcpComponentWithToolsMutation,
 } from '@/shared/middleware/graphql';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
+import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import {getRoleLabel} from '@/shared/util/role-utils';
 import {useQueryClient} from '@tanstack/react-query';
 import {useMemo, useState} from 'react';
 
 import {SelectedToolType} from './useMcpComponentDialogToolSelectionStep';
 
-export type StepType = 'components' | 'tools';
+export type StepType = 'components' | 'servers' | 'tools';
 
 interface UseMcpComponentDialogProps {
     mcpComponent?: McpComponent;
     mcpServerId: string;
+    mode?: 'components' | 'servers';
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
 }
 
-const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: UseMcpComponentDialogProps) => {
-    const [currentStep, setCurrentStep] = useState<StepType>(mcpComponent ? 'tools' : 'components');
+const useMcpComponentDialog = ({
+    mcpComponent,
+    mcpServerId,
+    mode = 'components',
+    onOpenChange,
+    open,
+}: UseMcpComponentDialogProps) => {
+    const initialStep: StepType = mcpComponent ? 'tools' : mode;
+
+    const [catalogEntrySlug, setCatalogEntrySlug] = useState<string | null>(null);
+    const [currentStep, setCurrentStep] = useState<StepType>(initialStep);
     const [selectedComponent, setSelectedComponent] = useState<ComponentDefinitionBasic | null>(
         mcpComponent
             ? ({
@@ -50,6 +61,14 @@ const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: 
         {
             enabled: !!mcpComponent?.id && open,
         }
+    );
+
+    const {data: componentDefinition} = useGetComponentDefinitionQuery(
+        {
+            componentName: selectedComponent?.name || '',
+            componentVersion: selectedComponent?.version || 1,
+        },
+        !!selectedComponent
     );
 
     const queryClient = useQueryClient();
@@ -85,7 +104,20 @@ const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: 
     }, [authoritiesData, requiredAuthorities]);
 
     const handleComponentSelect = (component: ComponentDefinitionBasic) => {
+        setCatalogEntrySlug(null);
         setSelectedComponent(component);
+        setSelectedTools([]);
+        setSelectedConnection(null);
+        setCurrentStep('tools');
+    };
+
+    const handleMcpServerSelect = (
+        mcpClientComponent: ComponentDefinitionBasic,
+        slug: string | null,
+        title: string
+    ) => {
+        setCatalogEntrySlug(slug);
+        setSelectedComponent({...mcpClientComponent, title});
         setSelectedTools([]);
         setSelectedConnection(null);
         setCurrentStep('tools');
@@ -96,7 +128,7 @@ const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: 
             onOpenChange(false);
         }
 
-        setCurrentStep(mcpComponent ? 'tools' : 'components');
+        setCurrentStep(initialStep);
         setSelectedComponent(
             mcpComponent
                 ? ({
@@ -109,6 +141,7 @@ const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: 
         setRequiredAuthorities(mcpComponent?.requiredAuthorities ?? []);
 
         if (!mcpComponent) {
+            setCatalogEntrySlug(null);
             setSelectedTools([]);
             setSelectedConnection(null);
         }
@@ -126,9 +159,10 @@ const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: 
                 onOpenChange(false);
             }
 
-            setCurrentStep(mcpComponent ? 'tools' : 'components');
+            setCurrentStep(initialStep);
 
             if (!mcpComponent) {
+                setCatalogEntrySlug(null);
                 setSelectedComponent(null);
             }
 
@@ -177,7 +211,8 @@ const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: 
             return;
         }
 
-        setCurrentStep('components');
+        setCatalogEntrySlug(null);
+        setCurrentStep(initialStep);
         setSelectedComponent(null);
         setSelectedTools([]);
         setSelectedConnection(null);
@@ -192,7 +227,7 @@ const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: 
             return;
         }
 
-        setCurrentStep(mcpComponent ? 'tools' : 'components');
+        setCurrentStep(initialStep);
 
         setSelectedComponent(
             mcpComponent
@@ -206,10 +241,15 @@ const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: 
         setRequiredAuthorities(mcpComponent?.requiredAuthorities ?? []);
 
         if (!mcpComponent) {
+            setCatalogEntrySlug(null);
             setSelectedTools([]);
             setSelectedConnection(null);
         }
     };
+
+    const connectionRequired = !!componentDefinition?.connection && componentDefinition.connectionRequired;
+
+    const isConnectionMissing = connectionRequired && !selectedConnection;
 
     const isSavePending =
         isAwaitingSeeding ||
@@ -220,13 +260,17 @@ const useMcpComponentDialog = ({mcpComponent, mcpServerId, onOpenChange, open}: 
         aiValuesByTool,
         authoritiesLoading,
         authorityOptions,
+        catalogEntrySlug,
+        connectionRequired,
         currentStep,
         existingTools,
         handleBack,
         handleClose,
         handleComponentSelect,
+        handleMcpServerSelect,
         handleOpenChange,
         handleSave,
+        isConnectionMissing,
         isSavePending,
         registerToolForm,
         requiredAuthorities,

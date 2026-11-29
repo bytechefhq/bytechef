@@ -14,6 +14,8 @@ interface McpComponentCollapsiblePropsI {
     dropdownMenu: ReactNode;
     iconSrc?: string | null;
     mcpComponent: McpComponent;
+    subtitle?: string;
+    title?: string;
 }
 
 const McpComponentCollapsible = ({
@@ -23,6 +25,8 @@ const McpComponentCollapsible = ({
     dropdownMenu,
     iconSrc,
     mcpComponent,
+    subtitle,
+    title,
 }: McpComponentCollapsiblePropsI) => {
     const [expanded, setExpanded] = useState(false);
 
@@ -42,8 +46,14 @@ const McpComponentCollapsible = ({
 
                 <CollapsibleTrigger asChild>
                     <button className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left" type="button">
-                        <span className="truncate text-sm font-medium">
-                            {mcpComponent.title || mcpComponent.componentName}
+                        <span className="flex min-w-0 flex-col">
+                            <span className="truncate text-sm font-medium">
+                                {title || mcpComponent.title || mcpComponent.componentName}
+                            </span>
+
+                            {subtitle && (
+                                <span className="truncate text-xs text-content-neutral-secondary">{subtitle}</span>
+                            )}
                         </span>
                     </button>
                 </CollapsibleTrigger>

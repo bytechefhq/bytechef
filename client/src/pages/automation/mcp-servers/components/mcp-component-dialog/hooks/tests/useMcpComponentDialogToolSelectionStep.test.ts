@@ -6,6 +6,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import useMcpComponentDialogToolSelectionStep from '../useMcpComponentDialogToolSelectionStep';
 
 const hoisted = vi.hoisted(() => ({
+    catalogEntries: [] as {slug: string; url: string}[],
+    connections: [] as {connectionParameters?: {url?: string}; id: number; name: string}[],
     useGetComponentDefinitionQuery: vi.fn(),
 }));
 
@@ -20,7 +22,11 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
 }));
 
 vi.mock('@/shared/queries/automation/connections.queries', () => ({
-    useGetWorkspaceConnectionsQuery: () => ({data: [], isLoading: false, refetch: vi.fn()}),
+    useGetWorkspaceConnectionsQuery: () => ({data: hoisted.connections, isLoading: false, refetch: vi.fn()}),
+}));
+
+vi.mock('@/shared/components/mcp-server/hooks/useMcpServerCatalogTab', () => ({
+    default: () => ({catalogEntries: hoisted.catalogEntries}),
 }));
 
 vi.mock('@/shared/queries/platform/componentDefinitions.queries', () => ({
@@ -40,6 +46,8 @@ const clusterElements = [
 
 describe('useMcpComponentDialogToolSelectionStep', () => {
     beforeEach(() => {
+        hoisted.catalogEntries = [];
+        hoisted.connections = [];
         hoisted.useGetComponentDefinitionQuery.mockReset();
         hoisted.useGetComponentDefinitionQuery.mockReturnValue({data: {clusterElements}, isLoading: false});
     });
@@ -72,5 +80,115 @@ describe('useMcpComponentDialogToolSelectionStep', () => {
                 title: 'Create Contact',
             },
         ]);
+    });
+
+    describe('connections of a catalog MCP server', () => {
+        const NOTION_WORK = {connectionParameters: {url: 'https://mcp.notion.com/mcp'}, id: 1, name: 'Notion work'};
+        const NOTION_TRAILING_SLASH = {
+            connectionParameters: {url: 'https://mcp.notion.com/mcp/'},
+            id: 2,
+            name: 'Notion home',
+        };
+        const LINEAR = {connectionParameters: {url: 'https://mcp.linear.app/mcp'}, id: 3, name: 'Linear'};
+        const WITHOUT_URL = {id: 4, name: 'Unknown'};
+
+        const renderConnectionsHook = (catalogEntrySlug: string | null) =>
+            renderHook(() =>
+                useMcpComponentDialogToolSelectionStep({
+                    catalogEntrySlug,
+                    onConnectionChange: vi.fn(),
+                    onToolsChange: vi.fn(),
+                    open: true,
+                    selectedComponent: {name: 'mcpClient', version: 1} as ComponentDefinitionBasic,
+                    selectedTools: [],
+                })
+            );
+
+        beforeEach(() => {
+            hoisted.catalogEntries = [{slug: 'notion', url: 'https://mcp.notion.com/mcp'}];
+            hoisted.connections = [NOTION_WORK, NOTION_TRAILING_SLASH, LINEAR, WITHOUT_URL];
+        });
+
+        it('lists only the connections to the chosen catalog server', () => {
+            const {result} = renderConnectionsHook('notion');
+
+            expect(result.current.connections.map((connection) => connection.name)).toEqual([
+                'Notion work',
+                'Notion home',
+            ]);
+        });
+
+        it('lists every connection for a custom MCP server', () => {
+            const {result} = renderConnectionsHook(null);
+
+            expect(result.current.connections).toHaveLength(4);
+        });
+
+        it('lists every connection while the catalog entry is unknown', () => {
+            const {result} = renderConnectionsHook('unknown-server');
+
+            expect(result.current.connections).toHaveLength(4);
+        });
+    });
+
+    describe('single tool preselection', () => {
+        const renderSelectionHook = (preselectSingleTool: boolean, selectedTools = [] as never[]) => {
+            const onToolsChange = vi.fn();
+
+            renderHook(() =>
+                useMcpComponentDialogToolSelectionStep({
+                    onConnectionChange: vi.fn(),
+                    onToolsChange,
+                    open: true,
+                    preselectSingleTool,
+                    selectedComponent: {name: 'hubspot', version: 1} as ComponentDefinitionBasic,
+                    selectedTools,
+                })
+            );
+
+            return onToolsChange;
+        };
+
+        it('selects the only tool of the component when asked to', () => {
+            const onToolsChange = renderSelectionHook(true);
+
+            expect(onToolsChange).toHaveBeenCalledWith([
+                {
+                    componentName: 'hubspot',
+                    componentVersion: 1,
+                    description: 'Create a contact',
+                    name: 'createContact',
+                    title: 'Create Contact',
+                },
+            ]);
+        });
+
+        it('leaves the selection alone when not asked to', () => {
+            const onToolsChange = renderSelectionHook(false);
+
+            expect(onToolsChange).not.toHaveBeenCalled();
+        });
+
+        it('always selects a component whose only tool provides a set of tools', () => {
+            hoisted.useGetComponentDefinitionQuery.mockReturnValue({
+                data: {clusterElements: [{...clusterElements[0], toolsProvider: true}]},
+                isLoading: false,
+            });
+
+            const onToolsChange = renderSelectionHook(false);
+
+            expect(onToolsChange).toHaveBeenCalledWith([expect.objectContaining({name: 'createContact'})]);
+        });
+
+        it('leaves the selection alone when the component has several tools', () => {
+            hoisted.useGetComponentDefinitionQuery.mockReturnValue({
+                data: {clusterElements: [...clusterElements, {...clusterElements[0], name: 'updateContact'}]},
+                isLoading: false,
+            });
+
+            const onToolsChange = renderSelectionHook(true);
+
+            expect(onToolsChange).not.toHaveBeenCalled();
+        });
     });
 });

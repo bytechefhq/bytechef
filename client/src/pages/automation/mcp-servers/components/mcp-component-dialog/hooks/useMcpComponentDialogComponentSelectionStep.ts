@@ -1,3 +1,5 @@
+import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
+import {MCP_CLIENT_COMPONENT_NAME} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
 import {ComponentDefinitionBasic} from '@/shared/middleware/automation/configuration';
 import {useMcpComponentsByServerIdQuery} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
@@ -7,6 +9,8 @@ const getComponentKey = (name: string, version: number | null | undefined) => `$
 
 const useMcpComponentDialogComponentSelectionStep = (open: boolean, mcpServerId: string) => {
     const [searchTerm, setSearchTerm] = useState('');
+
+    const {isMcpServerToolsTabEnabled} = useMcpServerCatalogTab();
 
     const {data: components = [], isLoading: isLoadingComponents} = useGetComponentDefinitionsQuery(
         {
@@ -24,7 +28,7 @@ const useMcpComponentDialogComponentSelectionStep = (open: boolean, mcpServerId:
         () =>
             new Set(
                 (mcpComponentsData?.mcpComponentsByServerId ?? [])
-                    .filter((mcpComponent) => mcpComponent != null)
+                    .filter((mcpComponent) => mcpComponent != null && mcpComponent.connectionId == null)
                     .map((mcpComponent) => getComponentKey(mcpComponent!.componentName, mcpComponent!.componentVersion))
             ),
         [mcpComponentsData]
@@ -44,6 +48,10 @@ const useMcpComponentDialogComponentSelectionStep = (open: boolean, mcpServerId:
         }
 
         if (component.clusterRoot) {
+            return false;
+        }
+
+        if (isMcpServerToolsTabEnabled && component.name === MCP_CLIENT_COMPONENT_NAME) {
             return false;
         }
 

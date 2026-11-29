@@ -104,6 +104,7 @@ interface ConnectionDialogProps {
     connectionTagsQueryKey: QueryKey;
     connectionsQueryKey: QueryKey;
     description?: string;
+    initialPrefillValue?: string;
     onClose?: () => void;
     onConnectionCreate?: (connectionId: number) => void;
     showSharedOption?: boolean;
@@ -133,6 +134,7 @@ const ConnectionDialog = ({
     connectionTagsQueryKey,
     connectionsQueryKey,
     description,
+    initialPrefillValue,
     onClose,
     onConnectionCreate,
     showSharedOption,
@@ -158,6 +160,9 @@ const ConnectionDialog = ({
     >(componentDefinition);
     const [usePredefinedOAuthApp, setUsePredefinedOAuthApp] = useState(true);
 
+    const applyConnectionPrefillRef = useRef<(option: ConnectionPrefillOptionI) => void>(undefined);
+    const connectionPrefillAppliedRef = useRef(false);
+    const initialPrefillAppliedRef = useRef(false);
     const prefilledConnectionNameRef = useRef<string>(undefined);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -405,6 +410,8 @@ const ConnectionDialog = ({
     const remainingTags = tags?.filter((tag) => !tagNames?.includes(tag.name));
 
     function applyConnectionPrefill({label, prefill, value}: ConnectionPrefillOptionI) {
+        connectionPrefillAppliedRef.current = true;
+
         setConnectionPrefillValue(value);
 
         const componentTitle = selectedComponentDefinition?.title || componentDefinition?.title;
@@ -455,6 +462,8 @@ const ConnectionDialog = ({
         }
     }
 
+    applyConnectionPrefillRef.current = applyConnectionPrefill;
+
     function closeDialog() {
         setIsOpen(false);
 
@@ -468,6 +477,8 @@ const ConnectionDialog = ({
             setWizardStep('configuration_step');
             setConnectionPrefillValue(undefined);
             setAutomaticSignInServerLabel(undefined);
+
+            connectionPrefillAppliedRef.current = false;
 
             if (!componentDefinition) {
                 setAuthorizationType(undefined);
@@ -662,6 +673,8 @@ const ConnectionDialog = ({
     const handleComponentDefinitionChange = useCallback(
         (componentDefinition?: ComponentDefinitionBasic) => {
             if (componentDefinition) {
+                connectionPrefillAppliedRef.current = false;
+
                 setValue('componentName', componentDefinition.name, {shouldValidate: true});
                 setAuthorizationType(undefined);
                 setSelectedComponentDefinition(componentDefinition);
@@ -694,6 +707,10 @@ const ConnectionDialog = ({
     }, [oAuth2AuthorizationParameters?.scopes, wizardStep, getValues, setValue]);
 
     useEffect(() => {
+        if (connectionPrefillAppliedRef.current) {
+            return;
+        }
+
         const initialAuthorizationType =
             (isEdit && connection?.authorizationType) ||
             (authorizationOptions && authorizationOptions.length > 0 ? authorizationOptions[0].value : undefined);
@@ -711,6 +728,24 @@ const ConnectionDialog = ({
         selectedComponentDefinition,
         setValue,
     ]);
+
+    useEffect(() => {
+        if (!initialPrefillValue || initialPrefillAppliedRef.current || !authorizationOptions?.length) {
+            return;
+        }
+
+        const initialPrefillOption = connectionPrefillOptions.find(
+            (connectionPrefillOption) => connectionPrefillOption.value === initialPrefillValue
+        );
+
+        if (!initialPrefillOption) {
+            return;
+        }
+
+        initialPrefillAppliedRef.current = true;
+
+        applyConnectionPrefillRef.current?.(initialPrefillOption);
+    }, [authorizationOptions, connectionPrefillOptions, initialPrefillValue]);
 
     useEffect(() => {
         if (!isEdit) {

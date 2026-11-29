@@ -1,4 +1,5 @@
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
 import {Connection} from '@/shared/middleware/automation/configuration';
 import {McpComponent, McpToolsByComponentIdQuery} from '@/shared/middleware/graphql';
 import {ClusterElementDefinitionBasic, ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
@@ -15,7 +16,10 @@ export type SelectedToolType = {
     description?: string;
 };
 
+const normalizeServerUrl = (url?: string) => url?.trim().replace(/\/+$/, '');
+
 interface UseMcpComponentDialogToolSelectionStepProps {
+    catalogEntrySlug?: string | null;
     open: boolean;
     mcpComponent?: McpComponent;
     selectedComponent: ComponentDefinitionBasic | null;
@@ -23,14 +27,17 @@ interface UseMcpComponentDialogToolSelectionStepProps {
     onToolsChange: (tools: SelectedToolType[]) => void;
     onConnectionChange: (connection: Connection | null) => void;
     existingTools?: McpToolsByComponentIdQuery;
+    preselectSingleTool?: boolean;
 }
 
 const useMcpComponentDialogToolSelectionStep = ({
+    catalogEntrySlug,
     existingTools,
     mcpComponent,
     onConnectionChange,
     onToolsChange,
     open,
+    preselectSingleTool = false,
     selectedComponent,
     selectedTools,
 }: UseMcpComponentDialogToolSelectionStepProps) => {
@@ -47,8 +54,10 @@ const useMcpComponentDialogToolSelectionStep = ({
         !!selectedComponent
     );
 
+    const {catalogEntries} = useMcpServerCatalogTab();
+
     const {
-        data: connections = [],
+        data: workspaceConnections,
         isLoading: isLoadingConnections,
         refetch: refetchConnections,
     } = useGetWorkspaceConnectionsQuery(
@@ -61,10 +70,31 @@ const useMcpComponentDialogToolSelectionStep = ({
         open && !!currentWorkspaceId && !!selectedComponent && !!componentDefinition
     );
 
+    const catalogEntryUrl = catalogEntrySlug
+        ? catalogEntries.find((catalogEntry) => catalogEntry.slug === catalogEntrySlug)?.url
+        : undefined;
+
+    const connections = useMemo(() => {
+        const allConnections = workspaceConnections || [];
+
+        if (!catalogEntryUrl) {
+            return allConnections;
+        }
+
+        const normalizedCatalogEntryUrl = normalizeServerUrl(catalogEntryUrl);
+
+        return allConnections.filter(
+            (connection) => normalizeServerUrl(connection.connectionParameters?.url) === normalizedCatalogEntryUrl
+        );
+    }, [catalogEntryUrl, workspaceConnections]);
+
     const toolElements = useMemo(
         () => componentDefinition?.clusterElements?.filter((element) => element.type === 'TOOLS') || [],
         [componentDefinition?.clusterElements]
     );
+
+    const toolsProviderElement =
+        toolElements.length === 1 && toolElements[0].toolsProvider ? toolElements[0] : undefined;
 
     const handleToolToggle = (tool: ClusterElementDefinitionBasic, checked: boolean) => {
         if (!checked) {
@@ -156,6 +186,29 @@ const useMcpComponentDialogToolSelectionStep = ({
     }, [existingTools?.mcpToolsByComponentId, hasExistingToolsAndElements, onToolsChange, toolElements]);
 
     useEffect(() => {
+        if (
+            (!preselectSingleTool && !toolsProviderElement) ||
+            mcpComponent ||
+            toolElements.length !== 1 ||
+            selectedTools.length > 0
+        ) {
+            return;
+        }
+
+        const [singleToolElement] = toolElements;
+
+        onToolsChange([
+            {
+                componentName: singleToolElement.componentName,
+                componentVersion: singleToolElement.componentVersion,
+                description: singleToolElement.description,
+                name: singleToolElement.name,
+                title: singleToolElement.title,
+            },
+        ]);
+    }, [mcpComponent, onToolsChange, preselectSingleTool, selectedTools.length, toolElements, toolsProviderElement]);
+
+    useEffect(() => {
         if (!mcpComponent || connections.length === 0) {
             return;
         }
@@ -183,6 +236,7 @@ const useMcpComponentDialogToolSelectionStep = ({
         selectAllCheckboxRef,
         someToolsSelected,
         toolElements,
+        toolsProviderElement,
     };
 };
 
