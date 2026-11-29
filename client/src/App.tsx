@@ -164,11 +164,6 @@ const embeddedNavigation: NavigationType[] = [
         name: 'Connected Users',
     },
     {
-        href: '/embedded/trigger-subscriptions',
-        icon: SatelliteDishIcon,
-        name: 'Trigger Subscriptions',
-    },
-    {
         group: executionsNavigationGroup,
         href: '/embedded/workflow-executions',
         icon: HistoryIcon,
@@ -179,6 +174,12 @@ const embeddedNavigation: NavigationType[] = [
         href: '/embedded/external-invocations',
         icon: HammerIcon,
         name: 'External Invocations',
+    },
+    {
+        group: executionsNavigationGroup,
+        href: '/embedded/trigger-subscriptions',
+        icon: SatelliteDishIcon,
+        name: 'Trigger Subscriptions',
     },
     {href: '/embedded/connections', icon: Link2Icon, name: 'Connections'},
 ];
