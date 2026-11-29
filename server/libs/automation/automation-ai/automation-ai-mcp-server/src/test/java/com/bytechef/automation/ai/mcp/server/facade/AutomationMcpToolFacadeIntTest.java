@@ -49,6 +49,8 @@ import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
 import com.bytechef.automation.ai.mcp.server.StubMcpServer;
 import com.bytechef.automation.ai.mcp.server.config.AutomationMcpServerMethodSecurityIntTestConfiguration;
+import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade.RemoteTools;
+import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade.RemoteToolsKey;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
@@ -95,6 +97,7 @@ import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import com.github.benmanes.caffeine.cache.AsyncLoadingCache;
 import io.modelcontextprotocol.server.McpAsyncServerExchange;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -109,6 +112,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -137,6 +142,13 @@ import reactor.core.publisher.Mono;
 @SpringBootTest(classes = AutomationMcpServerMethodSecurityIntTestConfiguration.class)
 @SuppressWarnings("unchecked")
 class AutomationMcpToolFacadeIntTest {
+
+    private static final List<McpRemoteTool> FIRST_REMOTE_TOOLS = List.of(
+        new McpRemoteTool("notion-search", "Searches", Map.of()));
+    private static final RemoteToolsKey REMOTE_TOOLS_KEY = new RemoteToolsKey(
+        "key", "public", 3L, "mcpClient", 1, "mcpTools", Map.of(), 5L);
+    private static final List<McpRemoteTool> SECOND_REMOTE_TOOLS = List.of(
+        new McpRemoteTool("notion-fetch", "Fetches", Map.of()));
 
     private static final String NEW_WORKFLOW_CALL_TYPE = "workflow/v1/newWorkflowCall";
 
@@ -197,7 +209,7 @@ class AutomationMcpToolFacadeIntTest {
             jobService, mcpComponentService, mcpProjectService, mcpProjectWorkflowService, mcpServerService,
             mcpToolService, principalJobFacade, projectDeploymentWorkflowService, "https://example.com",
             taskExecutionService, taskFileStorage, externalInvocationRecorder, workflowService,
-            workspaceMcpServerService);
+            workspaceMcpServerService, Runnable::run);
     }
 
     @AfterEach
@@ -423,6 +435,97 @@ class AutomationMcpToolFacadeIntTest {
         facade.getToolSpecifications(mcpTool);
 
         verify(clusterElementDefinitionFacade, times(2)).listMcpTools(any(), anyInt(), any(), any(), any());
+    }
+
+    @Test
+    void testAFailedFirstRemoteToolsListingYieldsNoToolsAndIsRetriedAfterOneMinute() {
+        AtomicInteger listCount = new AtomicInteger();
+        AtomicLong nanos = new AtomicLong();
+
+        AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache = AutomationMcpToolFacade.buildRemoteToolsCache(
+            Runnable::run, nanos::get, remoteToolsKey -> {
+                if (listCount.incrementAndGet() == 1) {
+                    throw new IllegalStateException("connection refused");
+                }
+
+                return FIRST_REMOTE_TOOLS;
+            });
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
+
+        nanos.addAndGet(Duration.ofSeconds(30)
+            .toNanos());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
+        assertThat(listCount.get()).isEqualTo(1);
+
+        nanos.addAndGet(Duration.ofSeconds(31)
+            .toNanos());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+        assertThat(listCount.get()).isEqualTo(2);
+    }
+
+    @Test
+    void testRemoteToolsAreListedAgainAfterFiveMinutes() {
+        AtomicInteger listCount = new AtomicInteger();
+        AtomicLong nanos = new AtomicLong();
+
+        AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache = AutomationMcpToolFacade.buildRemoteToolsCache(
+            Runnable::run, nanos::get,
+            remoteToolsKey -> listCount.incrementAndGet() == 1 ? FIRST_REMOTE_TOOLS : SECOND_REMOTE_TOOLS);
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+
+        nanos.addAndGet(Duration.ofMinutes(4)
+            .toNanos());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+        assertThat(listCount.get()).isEqualTo(1);
+
+        nanos.addAndGet(Duration.ofMinutes(2)
+            .toNanos());
+
+        getRemoteTools(remoteToolsCache);
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(SECOND_REMOTE_TOOLS);
+        assertThat(listCount.get()).isEqualTo(2);
+    }
+
+    @Test
+    void testAFailedRemoteToolsRelistingKeepsTheLastListedToolsUntilTheNextRefresh() {
+        AtomicInteger listCount = new AtomicInteger();
+        AtomicLong nanos = new AtomicLong();
+
+        AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache = AutomationMcpToolFacade.buildRemoteToolsCache(
+            Runnable::run, nanos::get, remoteToolsKey -> {
+                if (listCount.incrementAndGet() > 1) {
+                    throw new IllegalStateException("connection refused");
+                }
+
+                return FIRST_REMOTE_TOOLS;
+            });
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+
+        nanos.addAndGet(Duration.ofMinutes(6)
+            .toNanos());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+        assertThat(listCount.get()).isEqualTo(2);
+
+        nanos.addAndGet(Duration.ofMinutes(4)
+            .toNanos());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+        assertThat(listCount.get()).isEqualTo(2);
+
+        nanos.addAndGet(Duration.ofMinutes(2)
+            .toNanos());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+        assertThat(listCount.get()).isEqualTo(3);
     }
 
     @Test
@@ -989,7 +1092,8 @@ class AutomationMcpToolFacadeIntTest {
             mcpComponentService,
             mcpProjectService, mcpProjectWorkflowService, mcpServerService, mcpToolService, principalJobFacade,
             projectDeploymentWorkflowService, "https://example.com", taskExecutionService, taskFileStorage,
-            externalInvocationRecorder, workflowService, workspaceMcpServerService);
+            externalInvocationRecorder, workflowService, workspaceMcpServerService,
+            Runnable::run);
 
         ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
 
@@ -1335,6 +1439,16 @@ class AutomationMcpToolFacadeIntTest {
                         stubMcpServerPort, invocation.getArgument(5), invocation.getArgument(6)));
 
         return mcpTool;
+    }
+
+    private static List<McpRemoteTool> getRemoteTools(
+        AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache) {
+
+        CompletableFuture<RemoteTools> remoteToolsFuture = remoteToolsCache.get(REMOTE_TOOLS_KEY);
+
+        RemoteTools remoteTools = remoteToolsFuture.join();
+
+        return remoteTools.mcpRemoteTools();
     }
 
     private McpSchema.CallToolResult callRemoteTool(McpTool mcpTool, String toolName, Map<String, Object> arguments) {
