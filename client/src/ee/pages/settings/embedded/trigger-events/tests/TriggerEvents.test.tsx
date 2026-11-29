@@ -1,7 +1,10 @@
-import {render, resetAll, screen, userEvent, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {render as testingRender, resetAll, screen, userEvent, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import TriggerEvents from '../TriggerEvents';
+
+const render = (element: React.ReactElement) => testingRender(<TooltipProvider>{element}</TooltipProvider>);
 
 interface MutationOptionsI {
     onSuccess?: (data: unknown) => void;
@@ -121,17 +124,27 @@ describe('TriggerEvents', () => {
         expect(screen.getByLabelText('Webhook URL')).toHaveValue('https://example.com/hook');
         expect(screen.queryByText('whsec_123')).not.toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole('button', {name: 'Reveal'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Reveal signing secret'}));
 
         expect(screen.getByText('whsec_123')).toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole('button', {name: 'Hide'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Hide signing secret'}));
 
         expect(screen.queryByText('whsec_123')).not.toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole('button', {name: 'Copy'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Copy signing secret'}));
 
         expect(hoisted.copyToClipboardMock).toHaveBeenCalledWith('whsec_123');
+    });
+
+    it('shows the signing secret actions as icon-only buttons', () => {
+        mockWebhookSettings('https://example.com/hook', 'whsec_123');
+
+        render(<TriggerEvents />);
+
+        for (const name of ['Reveal signing secret', 'Copy signing secret', 'Rotate signing secret']) {
+            expect(screen.getByRole('button', {name})).toHaveTextContent(/^$/);
+        }
     });
 
     it('rotates the secret after confirmation', async () => {
@@ -139,7 +152,7 @@ describe('TriggerEvents', () => {
 
         render(<TriggerEvents />);
 
-        await userEvent.click(screen.getByRole('button', {name: 'Rotate'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Rotate signing secret'}));
 
         expect(
             screen.getByText(
