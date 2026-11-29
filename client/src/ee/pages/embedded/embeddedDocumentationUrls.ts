@@ -19,6 +19,9 @@ export const EMBEDDED_EXTERNAL_INVOCATIONS_DOCUMENTATION_URL =
 export const EMBEDDED_COMPONENT_KIT_DOCUMENTATION_URL =
     'https://docs.bytechef.io/platform/embedded/build/component-kit';
 
+export const EMBEDDED_TRIGGER_SUBSCRIPTIONS_DOCUMENTATION_URL =
+    'https://docs.bytechef.io/platform/embedded/build/component-kit/trigger-subscriptions';
+
 export const EMBEDDED_SDK_SETUP_DOCUMENTATION_URL =
     'https://docs.bytechef.io/platform/embedded/get-started/initial-setup/installing-the-sdk';
 

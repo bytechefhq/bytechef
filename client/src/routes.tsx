@@ -132,6 +132,11 @@ const EmbeddedExternalInvocations = lazy(() =>
         default: module.EmbeddedExternalInvocations,
     }))
 );
+const EmbeddedTriggerSubscriptions = lazy(() =>
+    import('@/ee/pages/embedded/trigger-subscriptions/TriggerSubscriptions').then((module) => ({
+        default: module.TriggerSubscriptions,
+    }))
+);
 const EmbeddedIntegrationWorkflowExecutions = lazy(() =>
     import('@/ee/pages/embedded/workflow-executions/WorkflowExecutions').then((module) => ({
         default: module.WorkflowExecutions,
@@ -1087,6 +1092,18 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'connected-users',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <EEVersion>
+                                                <LazyLoadWrapper>
+                                                    <EmbeddedTriggerSubscriptions />
+                                                </LazyLoadWrapper>
+                                            </EEVersion>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'trigger-subscriptions',
                                 },
                                 {
                                     element: (
