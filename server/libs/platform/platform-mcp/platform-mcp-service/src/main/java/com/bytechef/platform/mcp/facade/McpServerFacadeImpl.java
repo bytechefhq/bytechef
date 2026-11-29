@@ -17,10 +17,15 @@
 package com.bytechef.platform.mcp.facade;
 
 import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpToolNameResolver.ResolvedToolName;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
@@ -29,6 +34,7 @@ import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,21 +53,29 @@ import org.springframework.stereotype.Service;
 @Service
 public class McpServerFacadeImpl implements McpServerFacade {
 
+    private final ComponentDefinitionService componentDefinitionService;
+    private final ConnectionService connectionService;
     private final McpComponentService mcpComponentService;
     private final McpServerService mcpServerService;
     private final ObjectProvider<McpServerTypeDefinition> mcpServerTypeDefinitionsProvider;
+    private final ObjectProvider<McpToolNameResolver> mcpToolNameResolverProvider;
     private final TagService tagService;
     private final McpToolService mcpToolService;
 
     @SuppressFBWarnings("EI")
     public McpServerFacadeImpl(
+        ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
         McpComponentService mcpComponentService, McpServerService mcpServerService,
-        ObjectProvider<McpServerTypeDefinition> mcpServerTypeDefinitionsProvider, McpToolService mcpToolService,
+        ObjectProvider<McpServerTypeDefinition> mcpServerTypeDefinitionsProvider,
+        ObjectProvider<McpToolNameResolver> mcpToolNameResolverProvider, McpToolService mcpToolService,
         TagService tagService) {
 
+        this.componentDefinitionService = componentDefinitionService;
+        this.connectionService = connectionService;
         this.mcpComponentService = mcpComponentService;
         this.mcpServerService = mcpServerService;
         this.mcpServerTypeDefinitionsProvider = mcpServerTypeDefinitionsProvider;
+        this.mcpToolNameResolverProvider = mcpToolNameResolverProvider;
         this.tagService = tagService;
         this.mcpToolService = mcpToolService;
     }
@@ -70,6 +84,8 @@ public class McpServerFacadeImpl implements McpServerFacade {
     @PreAuthorize("hasPermission(#mcpComponent.mcpServerId, 'McpServer', 'MCP_EDIT')")
     public McpComponent create(McpComponent mcpComponent, List<McpTool> mcpTools) {
         checkMcpServerSharedAdministration(mcpComponent.getMcpServerId());
+
+        validateToolNamesNotUsedOnMcpServer(mcpComponent, mcpTools);
 
         return mcpComponentService.create(mcpComponent, mcpTools);
     }
@@ -228,7 +244,18 @@ public class McpServerFacadeImpl implements McpServerFacade {
     @PreAuthorize("hasPermission(#mcpComponent.id, 'McpComponent', 'MCP_EDIT')")
     public McpComponent update(
         McpComponent mcpComponent, @Nullable Set<String> requiredAuthorities, List<McpTool> mcpTools) {
-        checkMcpComponentSharedAdministration(Objects.requireNonNull(mcpComponent.getId()));
+        McpComponent currentMcpComponent = mcpComponentService.getMcpComponent(
+            Objects.requireNonNull(mcpComponent.getId()));
+
+        checkMcpServerSharedAdministration(currentMcpComponent.getMcpServerId());
+
+        McpComponent changedMcpComponent = new McpComponent(
+            currentMcpComponent.getComponentName(), currentMcpComponent.getComponentVersion(),
+            currentMcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
+
+        changedMcpComponent.setId(currentMcpComponent.getId());
+
+        validateToolNamesNotUsedOnMcpServer(changedMcpComponent, mcpTools);
 
         return mcpComponentService.update(mcpComponent, requiredAuthorities, mcpTools);
     }
@@ -301,6 +328,78 @@ public class McpServerFacadeImpl implements McpServerFacade {
             throw new AccessDeniedException(
                 "MCP servers of type " + type + " can only be administered through their own MCP server operations");
         }
+    }
+
+    private String getMcpComponentLabel(McpComponent mcpComponent) {
+        Optional<ComponentDefinition> componentDefinitionOptional = componentDefinitionService.fetchComponentDefinition(
+            mcpComponent.getComponentName(), mcpComponent.getComponentVersion());
+
+        String title = componentDefinitionOptional
+            .map(ComponentDefinition::getTitle)
+            .orElse(mcpComponent.getComponentName());
+
+        Long connectionId = mcpComponent.getConnectionId();
+
+        if (connectionId == null) {
+            return title;
+        }
+
+        Connection connection = connectionService.getConnection(connectionId);
+
+        return title + " (" + connection.getName() + ")";
+    }
+
+    private void validateToolNamesNotUsedOnMcpServer(McpComponent mcpComponent, List<McpTool> mcpTools) {
+        McpToolNameResolver mcpToolNameResolver = mcpToolNameResolverProvider.getIfAvailable();
+
+        if (mcpToolNameResolver == null) {
+            return;
+        }
+
+        List<ResolvedToolName> resolvedToolNames = mcpToolNameResolver.resolveToolNames(mcpComponent, mcpTools);
+
+        if (resolvedToolNames.isEmpty()) {
+            return;
+        }
+
+        Set<String> submittedToolNames = new HashSet<>();
+
+        for (ResolvedToolName resolvedToolName : resolvedToolNames) {
+            if (!submittedToolNames.add(resolvedToolName.name())) {
+                throw new IllegalArgumentException(
+                    resolvedToolName.name() + " is used by more than one tool of this entry. " +
+                        getToolNameAdvice(resolvedToolName));
+            }
+        }
+
+        for (McpComponent otherMcpComponent : mcpComponentService.getMcpServerMcpComponents(
+            mcpComponent.getMcpServerId())) {
+
+            if (Objects.equals(otherMcpComponent.getId(), mcpComponent.getId())) {
+                continue;
+            }
+
+            List<McpTool> otherMcpTools = mcpToolService.getMcpComponentMcpTools(otherMcpComponent.getId());
+
+            List<ResolvedToolName> otherResolvedToolNames = mcpToolNameResolver.resolveToolNames(
+                otherMcpComponent, otherMcpTools);
+
+            Set<String> otherToolNames = otherResolvedToolNames.stream()
+                .map(ResolvedToolName::name)
+                .collect(Collectors.toSet());
+
+            for (ResolvedToolName resolvedToolName : resolvedToolNames) {
+                if (otherToolNames.contains(resolvedToolName.name())) {
+                    throw new IllegalArgumentException(
+                        resolvedToolName.name() + " is already used by " + getMcpComponentLabel(otherMcpComponent) +
+                            ". " + getToolNameAdvice(resolvedToolName));
+                }
+            }
+        }
+    }
+
+    private static String getToolNameAdvice(ResolvedToolName resolvedToolName) {
+        return resolvedToolName.renamable() ? "Give this tool a Tool Name." : "Exclude this tool.";
     }
 
     private List<Tag> checkTags(List<Tag> tags) {

@@ -18,6 +18,7 @@ package com.bytechef.platform.mcp.audit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.config.ApplicationProperties;
@@ -28,7 +29,9 @@ import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
 import com.bytechef.ee.platform.audit.service.AuditEventService;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.mcp.config.PlatformMcpIntTestConfiguration;
@@ -538,6 +541,16 @@ class McpServerAuditIntTest {
         @Bean
         ApplicationProperties applicationProperties() {
             return new ApplicationProperties();
+        }
+
+        @Bean
+        ComponentDefinitionService componentDefinitionService() {
+            return mock(ComponentDefinitionService.class);
+        }
+
+        @Bean
+        ConnectionService connectionService() {
+            return mock(ConnectionService.class);
         }
 
         @Bean

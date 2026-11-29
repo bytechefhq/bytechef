@@ -62,6 +62,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.constant.WorkflowConstants;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
@@ -82,6 +83,7 @@ import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpToolNameResolver;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
@@ -1212,6 +1214,68 @@ class AutomationMcpToolFacadeIntTest {
 
         assertThat(inputSchema).contains("\"general\"")
             .doesNotContain("stale");
+    }
+
+    @Test
+    void testResolveToolNamesUsesCustomToolName() {
+        givenClusterElementDefinition("gmail", "sendEmail", false);
+        givenClusterElementDefinition("gmail", "searchEmails", false);
+
+        List<McpToolNameResolver.ResolvedToolName> resolvedToolNames = facade.resolveToolNames(
+            new McpComponent("gmail", 1, 1L, 5L),
+            List.of(
+                new McpTool("sendEmail", Map.of("toolName", "send personal email")),
+                new McpTool("searchEmails", Map.of())));
+
+        assertThat(resolvedToolNames).containsExactly(
+            new McpToolNameResolver.ResolvedToolName("send_personal_email", true),
+            new McpToolNameResolver.ResolvedToolName("GMAIL_SEARCH_EMAILS", true));
+    }
+
+    @Test
+    void testResolveToolNamesListsFilteredRemoteTools() {
+        givenClusterElementDefinition("mcpClient", "mcpTools", true);
+
+        Map<String, Object> parameters = Map.of("toolFilterType", "include", "toolsToInclude", List.of("search"));
+
+        when(clusterElementDefinitionFacade.listMcpTools("mcpClient", 1, "mcpTools", parameters, 5L))
+            .thenReturn(List.of(new McpRemoteTool("search", "Searches the workspace", Map.of())));
+
+        List<McpToolNameResolver.ResolvedToolName> resolvedToolNames = facade.resolveToolNames(
+            new McpComponent("mcpClient", 1, 1L, 5L), List.of(new McpTool("mcpTools", parameters)));
+
+        assertThat(resolvedToolNames).containsExactly(new McpToolNameResolver.ResolvedToolName("search", false));
+    }
+
+    @Test
+    void testResolveToolNamesReturnsNoRemoteNamesWhenListingFails() {
+        givenClusterElementDefinition("mcpClient", "mcpTools", true);
+        givenClusterElementDefinition("gmail", "sendEmail", false);
+
+        when(clusterElementDefinitionFacade.listMcpTools(eq("mcpClient"), eq(1), eq("mcpTools"), any(), eq(5L)))
+            .thenThrow(new IllegalStateException("Connection refused"));
+
+        List<McpToolNameResolver.ResolvedToolName> mcpClientToolNames = facade.resolveToolNames(
+            new McpComponent("mcpClient", 1, 1L, 5L), List.of(new McpTool("mcpTools", Map.of())));
+        List<McpToolNameResolver.ResolvedToolName> gmailToolNames = facade.resolveToolNames(
+            new McpComponent("gmail", 1, 1L, null), List.of(new McpTool("sendEmail", Map.of())));
+
+        assertThat(mcpClientToolNames).isEmpty();
+        assertThat(gmailToolNames).containsExactly(
+            new McpToolNameResolver.ResolvedToolName("GMAIL_SEND_EMAIL", true));
+    }
+
+    private void givenClusterElementDefinition(
+        String componentName, String clusterElementName, boolean mcpToolsProvider) {
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn(componentName);
+        when(clusterElementDefinition.getComponentVersion()).thenReturn(1);
+        when(clusterElementDefinition.getName()).thenReturn(clusterElementName);
+        when(clusterElementDefinition.isMcpToolsProvider()).thenReturn(mcpToolsProvider);
+        when(clusterElementDefinitionService.getClusterElementDefinition(componentName, 1, clusterElementName))
+            .thenReturn(clusterElementDefinition);
     }
 
     private ToolDefinition getToolDefinition(Map<String, Object> parameters) {
