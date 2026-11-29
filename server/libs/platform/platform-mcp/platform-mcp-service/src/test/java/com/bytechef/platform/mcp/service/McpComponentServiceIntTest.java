@@ -149,6 +149,80 @@ class McpComponentServiceIntTest {
     }
 
     @Test
+    void testCreateAllowsTheSameComponentVersionWithAnotherConnection() {
+        Connection personalConnection = saveConnection("personal");
+        Connection workConnection = saveConnection("work");
+
+        mcpComponentService.create(
+            new McpComponent("test-component", 1, mcpServer.getId(), personalConnection.getId()), List.of());
+
+        McpComponent mcpComponent = mcpComponentService.create(
+            new McpComponent("test-component", 1, mcpServer.getId(), workConnection.getId()), List.of());
+
+        assertThat(mcpComponent.getId()).isNotNull();
+        assertThat(mcpComponentRepository.findAllByMcpServerId(mcpServer.getId())).hasSize(2);
+    }
+
+    @Test
+    void testCreateRejectsTheSameComponentVersionWithTheSameConnection() {
+        Connection connection = saveConnection("personal");
+
+        mcpComponentService.create(
+            new McpComponent("test-component", 1, mcpServer.getId(), connection.getId()), List.of());
+
+        assertThatThrownBy(() -> mcpComponentService.create(
+            new McpComponent("test-component", 1, mcpServer.getId(), connection.getId()), List.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage(
+                    "Component test-component version 1 is already added to this MCP server with this connection. " +
+                        "Pick another connection.");
+
+        assertThat(mcpComponentRepository.findAllByMcpServerId(mcpServer.getId())).hasSize(1);
+    }
+
+    @Test
+    void testCreateAllowsAConnectionlessEntryNextToAnEntryWithAConnection() {
+        Connection connection = saveConnection("personal");
+
+        mcpComponentService.create(
+            new McpComponent("test-component", 1, mcpServer.getId(), connection.getId()), List.of());
+
+        McpComponent mcpComponent = mcpComponentService.create(getMcpComponent(), List.of());
+
+        assertThat(mcpComponent.getId()).isNotNull();
+    }
+
+    @Test
+    void testUpdateRejectsAConnectionUsedByAnotherEntryOfTheComponent() {
+        Connection personalConnection = saveConnection("personal");
+        Connection workConnection = saveConnection("work");
+
+        mcpComponentService.create(
+            new McpComponent("test-component", 1, mcpServer.getId(), personalConnection.getId()), List.of());
+
+        McpComponent workMcpComponent = mcpComponentService.create(
+            new McpComponent("test-component", 1, mcpServer.getId(), workConnection.getId()), List.of());
+
+        workMcpComponent.setConnectionId(personalConnection.getId());
+
+        assertThatThrownBy(() -> mcpComponentService.update(workMcpComponent, null, List.of()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("already added to this MCP server with this connection");
+    }
+
+    @Test
+    void testUpdateKeepingItsOwnConnectionSucceeds() {
+        Connection connection = saveConnection("personal");
+
+        McpComponent mcpComponent = mcpComponentService.create(
+            new McpComponent("test-component", 1, mcpServer.getId(), connection.getId()), List.of());
+
+        McpComponent updatedMcpComponent = mcpComponentService.update(mcpComponent, null, List.of());
+
+        assertThat(updatedMcpComponent.getConnectionId()).isEqualTo(connection.getId());
+    }
+
+    @Test
     void testUpdate() {
         McpComponent mcpComponent = mcpComponentRepository.save(getMcpComponent());
 
@@ -229,6 +303,17 @@ class McpComponentServiceIntTest {
         assertThat(first.getComponentName()).isEqualTo("another-component");
 
         assertThat(mcpComponentService.getMcpServerMcpComponents(Long.MAX_VALUE)).isEmpty();
+    }
+
+    private Connection saveConnection(String name) {
+        Connection connection = new Connection();
+
+        connection.setComponentName("test-component");
+        connection.setConnectionVersion(1);
+        connection.setName(name);
+        connection.setParameters(Map.of("url", "https://example.com/" + name));
+
+        return connectionRepository.save(connection);
     }
 
     private McpComponent getMcpComponent() {
