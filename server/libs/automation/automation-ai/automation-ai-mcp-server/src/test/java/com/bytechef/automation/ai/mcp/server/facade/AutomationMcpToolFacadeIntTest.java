@@ -1352,6 +1352,33 @@ class AutomationMcpToolFacadeIntTest {
     }
 
     @Test
+    void testResolveToolNamesReusesTheListedRemoteToolsOfASavedEntryAndListsAnUnsavedEntryEachTime() {
+        givenClusterElementDefinition("mcpClient", "mcpTools", true);
+
+        when(clusterElementDefinitionFacade.listMcpTools(eq("mcpClient"), eq(1), eq("mcpTools"), any(), eq(5L)))
+            .thenReturn(List.of(new McpRemoteTool("search", "Searches the workspace", Map.of())));
+
+        McpComponent mcpComponent = new McpComponent("mcpClient", 1, 30L, 5L);
+        McpTool savedMcpTool = new McpTool("mcpTools", Map.of(), 2L);
+
+        savedMcpTool.setId(3L);
+
+        facade.resolveToolNames(mcpComponent, List.of(savedMcpTool));
+
+        List<McpToolNameResolver.ResolvedToolName> savedResolvedToolNames = facade.resolveToolNames(
+            mcpComponent, List.of(savedMcpTool));
+
+        assertThat(savedResolvedToolNames).containsExactly(new McpToolNameResolver.ResolvedToolName("search", false));
+
+        verify(clusterElementDefinitionFacade, times(1)).listMcpTools(any(), anyInt(), any(), any(), any());
+
+        facade.resolveToolNames(mcpComponent, List.of(new McpTool("mcpTools", Map.of())));
+        facade.resolveToolNames(mcpComponent, List.of(new McpTool("mcpTools", Map.of())));
+
+        verify(clusterElementDefinitionFacade, times(3)).listMcpTools(any(), anyInt(), any(), any(), any());
+    }
+
+    @Test
     void testResolveToolNamesReturnsNoRemoteNamesWhenListingFails() {
         givenClusterElementDefinition("mcpClient", "mcpTools", true);
         givenClusterElementDefinition("gmail", "sendEmail", false);
