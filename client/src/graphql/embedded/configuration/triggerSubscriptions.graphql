@@ -1,0 +1,45 @@
+query triggerSubscriptions(
+    $environmentId: ID!
+    $search: String
+    $componentName: String
+    $status: TriggerSubscriptionStatus
+    $pageNumber: Int
+) {
+    triggerSubscriptions(
+        environmentId: $environmentId
+        search: $search
+        componentName: $componentName
+        status: $status
+        pageNumber: $pageNumber
+    ) {
+        content {
+            connectedUser {
+                email
+                externalId
+                id
+                name
+            }
+            triggerSubscription {
+                componentName
+                componentVersion
+                createdDate
+                errorCode
+                errorMessage
+                externalId
+                id
+                lastDeliveryError
+                lastDeliveryStatus
+                lastEventDate
+                name
+                staticWebhookUrl
+                status
+                triggerName
+                webhookUrl
+            }
+        }
+        number
+        size
+        totalElements
+        totalPages
+    }
+}
