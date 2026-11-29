@@ -53,6 +53,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -63,6 +64,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
@@ -94,7 +96,6 @@ import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.util.TestSocketUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -117,7 +118,9 @@ class McpOAuth2EndToEndIntTest {
     private static final String CLIENT_ID = "mcp-client";
     private static final String CLIENT_SECRET = "mcp-secret";
     private static final String CODE_VERIFIER = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01";
-    private static final int PORT = TestSocketUtils.findAvailableTcpPort();
+    private static final int MAX_PORT = 32767;
+    private static final int MIN_PORT = 10000;
+    private static final int PORT = findAvailablePortBelowEphemeralRange();
     private static final String BASE_URL = "http://localhost:" + PORT;
     private static final String REDIRECT_URI = "http://127.0.0.1/callback";
     private static final String REGISTERED_CLIENT_ID = "mcp-registered-client";
@@ -335,6 +338,26 @@ class McpOAuth2EndToEndIntTest {
         }
 
         jdbcTemplate.update("DELETE FROM " + TenantContext.DEFAULT_TENANT_ID + ".oauth2_registered_client");
+    }
+
+    @SuppressFBWarnings({
+        "PREDICTABLE_RANDOM", "UNENCRYPTED_SERVER_SOCKET"
+    })
+    private static int findAvailablePortBelowEphemeralRange() {
+        ThreadLocalRandom threadLocalRandom = ThreadLocalRandom.current();
+
+        for (int attempt = 0; attempt < 100; attempt++) {
+            int candidatePort = threadLocalRandom.nextInt(MIN_PORT, MAX_PORT + 1);
+
+            try (ServerSocket serverSocket = new ServerSocket(candidatePort)) {
+                return serverSocket.getLocalPort();
+            } catch (IOException ioException) {
+                continue;
+            }
+        }
+
+        throw new IllegalStateException(
+            "No available TCP port found between " + MIN_PORT + " and " + MAX_PORT);
     }
 
     private static String createCodeChallenge() throws Exception {
