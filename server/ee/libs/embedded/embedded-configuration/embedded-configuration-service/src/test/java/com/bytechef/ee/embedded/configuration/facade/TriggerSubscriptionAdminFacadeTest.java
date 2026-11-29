@@ -84,7 +84,7 @@ class TriggerSubscriptionAdminFacadeTest {
 
         when(
             triggerSubscriptionService.getTriggerSubscriptions(
-                Environment.DEVELOPMENT, "acme", "slack", TriggerSubscriptionStatus.FAILED, 2))
+                Environment.DEVELOPMENT, 7L, "slack", TriggerSubscriptionStatus.FAILED, 2))
                     .thenReturn(
                         new PageImpl<>(List.of(acmeSubscription, globexSubscription), PageRequest.of(2, 20), 42));
 
@@ -93,7 +93,7 @@ class TriggerSubscriptionAdminFacadeTest {
         when(connectedUserService.getConnectedUsers(List.of(CONNECTED_USER_ID, 43L))).thenReturn(List.of(acme));
 
         Page<ConnectedUserTriggerSubscriptionDTO> page = triggerSubscriptionAdminFacade.getTriggerSubscriptions(
-            ENVIRONMENT_ID, "acme", "slack", TriggerSubscriptionStatus.FAILED, 2);
+            ENVIRONMENT_ID, 7L, "slack", TriggerSubscriptionStatus.FAILED, 2);
 
         assertThat(page.getTotalElements()).isEqualTo(42);
         assertThat(page.getNumber()).isEqualTo(2);

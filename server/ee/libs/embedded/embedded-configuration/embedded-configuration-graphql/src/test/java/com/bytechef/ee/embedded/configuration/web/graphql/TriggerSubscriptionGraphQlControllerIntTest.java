@@ -133,7 +133,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
 
         when(
             triggerSubscriptionAdminFacade.getTriggerSubscriptions(
-                5L, "acme", "slack", TriggerSubscriptionStatus.FAILED, 1))
+                5L, 7L, "slack", TriggerSubscriptionStatus.FAILED, 1))
                     .thenReturn(
                         new PageImpl<>(
                             List.of(
@@ -146,7 +146,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
             .document("""
                 query {
                     triggerSubscriptions(
-                        environmentId: "5", search: "acme", componentName: "slack", status: FAILED, pageNumber: 1
+                        environmentId: "5", connectedUserId: "7", componentName: "slack", status: FAILED, pageNumber: 1
                     ) {
                         content {
                             connectedUser {

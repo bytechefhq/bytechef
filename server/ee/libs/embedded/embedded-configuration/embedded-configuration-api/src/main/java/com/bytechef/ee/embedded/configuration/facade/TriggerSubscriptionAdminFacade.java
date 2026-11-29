@@ -37,7 +37,7 @@ public interface TriggerSubscriptionAdminFacade {
     List<String> getTriggerSubscriptionComponentNames(long environmentId);
 
     Page<ConnectedUserTriggerSubscriptionDTO> getTriggerSubscriptions(
-        long environmentId, @Nullable String search, @Nullable String componentName,
+        long environmentId, @Nullable Long connectedUserId, @Nullable String componentName,
         @Nullable TriggerSubscriptionStatus status, int pageNumber);
 
     TriggerSubscriptionWebhookSettingsDTO getWebhookSettings(long environmentId);

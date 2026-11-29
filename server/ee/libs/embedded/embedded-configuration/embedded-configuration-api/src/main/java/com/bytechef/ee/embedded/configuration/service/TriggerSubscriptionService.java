@@ -47,7 +47,7 @@ public interface TriggerSubscriptionService {
     List<String> getTriggerSubscriptionComponentNames(Environment environment);
 
     Page<TriggerSubscription> getTriggerSubscriptions(
-        Environment environment, @Nullable String search, @Nullable String componentName,
+        Environment environment, @Nullable Long connectedUserId, @Nullable String componentName,
         @Nullable TriggerSubscriptionStatus status, int pageNumber);
 
     TriggerSubscription lockTriggerSubscription(long id);

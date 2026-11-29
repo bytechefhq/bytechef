@@ -20,6 +20,6 @@ import org.springframework.data.domain.Pageable;
 public interface CustomTriggerSubscriptionRepository {
 
     Page<TriggerSubscription> findAll(
-        int environment, @Nullable String search, @Nullable String componentName, @Nullable Integer status,
+        int environment, @Nullable Long connectedUserId, @Nullable String componentName, @Nullable Integer status,
         Pageable pageable);
 }

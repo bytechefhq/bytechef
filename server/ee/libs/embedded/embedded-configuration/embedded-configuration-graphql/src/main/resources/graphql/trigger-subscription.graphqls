@@ -3,7 +3,7 @@ extend type Query {
     triggerSubscriptionComponentNames(environmentId: ID!): [String!]!
     triggerSubscriptions(
         environmentId: ID!,
-        search: String,
+        connectedUserId: ID,
         componentName: String,
         status: TriggerSubscriptionStatus,
         pageNumber: Int

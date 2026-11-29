@@ -135,11 +135,11 @@ public class TriggerSubscriptionServiceImpl implements TriggerSubscriptionServic
     @Override
     @Transactional(readOnly = true)
     public Page<TriggerSubscription> getTriggerSubscriptions(
-        Environment environment, @Nullable String search, @Nullable String componentName,
+        Environment environment, @Nullable Long connectedUserId, @Nullable String componentName,
         @Nullable TriggerSubscriptionStatus status, int pageNumber) {
 
         return triggerSubscriptionRepository.findAll(
-            environment.ordinal(), search, componentName, status == null ? null : status.ordinal(),
+            environment.ordinal(), connectedUserId, componentName, status == null ? null : status.ordinal(),
             PageRequest.of(pageNumber, PAGE_SIZE));
     }
 
