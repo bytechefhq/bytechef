@@ -29,7 +29,7 @@ const triggerSubscriptions = [
         errorMessage: null,
         id: '11',
         lastDeliveryError: null,
-        lastDeliveryStatus: 'DELIVERED',
+        lastDeliveryStatus: 'SENT',
         lastEventDate: Date.UTC(2026, 10, 10, 9, 30),
         name: 'Repo stars',
         status: 'ENABLED',
@@ -101,8 +101,17 @@ describe('ConnectedUserSheetPanelTriggerSubscriptionList', () => {
         expect(screen.getByText('CONNECTION_ERROR')).toHaveClass('bg-surface-destructive-primary');
 
         expect(screen.getAllByText('No events')).toHaveLength(2);
-        expect(screen.getByText('DELIVERED')).toBeInTheDocument();
+        expect(screen.getByText('Delivered')).toBeInTheDocument();
+        expect(screen.getByText('Delivery failed')).toBeInTheDocument();
         expect(screen.getByText('HTTP 500')).toBeInTheDocument();
+    });
+
+    it('shows the whole last delivery error in a tooltip', async () => {
+        renderList();
+
+        await userEvent.hover(screen.getByText('HTTP 500'));
+
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('HTTP 500');
     });
 
     it('disables a subscription from the row menu', async () => {

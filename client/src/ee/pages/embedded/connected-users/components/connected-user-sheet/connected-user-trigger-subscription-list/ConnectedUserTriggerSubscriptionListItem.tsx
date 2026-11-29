@@ -32,6 +32,12 @@ const STATUS_BADGE_STYLE_TYPES: Record<TriggerSubscriptionStatus, StatusBadgeSty
     [TriggerSubscriptionStatus.Failed]: 'destructive-filled',
 };
 
+const DELIVERY_STATUS_LABELS: Record<string, string> = {
+    DROPPED: 'Delivery dropped',
+    FAILED: 'Delivery failed',
+    SENT: 'Delivered',
+};
+
 export const TRIGGER_SUBSCRIPTION_COLUMN_CLASS_NAMES = {
     actions: 'w-9 shrink-0',
     connectedUser: 'w-48 shrink-0',
@@ -159,12 +165,25 @@ const ConnectedUserTriggerSubscriptionListItem = ({
                             : 'No events'}
                     </span>
 
-                    {triggerSubscription.lastDeliveryStatus && <span>{triggerSubscription.lastDeliveryStatus}</span>}
+                    {triggerSubscription.lastDeliveryStatus && (
+                        <span>
+                            {DELIVERY_STATUS_LABELS[triggerSubscription.lastDeliveryStatus] ||
+                                triggerSubscription.lastDeliveryStatus}
+                        </span>
+                    )}
 
                     {triggerSubscription.lastDeliveryError && (
-                        <span className="truncate text-content-destructive-primary">
-                            {triggerSubscription.lastDeliveryError}
-                        </span>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span className="truncate text-content-destructive-primary">
+                                    {triggerSubscription.lastDeliveryError}
+                                </span>
+                            </TooltipTrigger>
+
+                            <TooltipContent className="max-w-96 break-words" side="left">
+                                {triggerSubscription.lastDeliveryError}
+                            </TooltipContent>
+                        </Tooltip>
                     )}
                 </div>
 
