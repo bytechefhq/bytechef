@@ -5,10 +5,11 @@ description: Publish component actions and workflows as Model Context Protocol t
 
 An **MCP Server** turns the things you build in ByteChef into tools that AI assistants can call. You choose which component actions and workflows to expose. ByteChef gives you a single [Model Context Protocol (MCP)](https://modelcontextprotocol.io) URL, and any MCP client (Claude, Cursor, Windsurf, or your own agent) can discover and call them.
 
-A server can expose two kinds of tools:
+A server can expose three kinds of tools:
 
 - **Component actions** - individual actions from a connected component (for example, "send a Slack message" or "create a HubSpot contact"), optionally backed by one of your connections so the assistant can act as you.
 - **Workflows** - whole workflows from a published project version, each exposed as a single tool the assistant runs with the inputs you define.
+- **MCP server tools** - tools from a remote MCP server (for example Notion or Linear), served through your ByteChef MCP server. See [Expose tools from other MCP servers](#expose-tools-from-other-mcp-servers).
 
 > **MCP Servers vs. the Management MCP Server.** This page is about *publishing your own tools* to external assistants. If you instead want an assistant to *manage* ByteChef itself - create and edit projects, workflows, and components - see the [Management MCP Server](/platform/settings/mcp-server).
 
@@ -28,7 +29,7 @@ For exposing integrations to your product's own customers instead, see [Embedded
 
 A server created from the dialog starts **disabled**; turn it on with the **Enabled** switch on the server's row in the list, once its tools are in place (see [Turning the server on](#turning-the-server-on) below). Each server belongs to your workspace and a single environment (Development, Staging, or Production), so you can publish a different set of tools, with different credentials, per environment. Tags are assigned from the server row. Filter the list by component, project, or tag in the left sidebar.
 
-A server exposes nothing until you add components or workflows to it.
+A server exposes nothing until you add components, workflows or MCP server tools to it.
 
 ## Expose component actions
 
@@ -38,7 +39,7 @@ A server exposes nothing until you add components or workflows to it.
 4. If the actions need authentication, select one of your **connections** for the component, or create one with the **+** button. The assistant runs those actions with that connection's credentials.
 5. Optionally pick the component's **Required Authorities**: a caller must hold at least one of them to see this component's tools when the server has [Enforce tool authorization](#enforce-tool-authorization) on. The list of authorities is available in Enterprise Edition, and the picker is shown only when the `ff-6383` feature flag is on.
 
-You can add multiple components to one server and enable or disable individual tools at any time. Each tool row has a **Configure** button, an **Enabled** toggle, and an actions menu (**⋮**). A disabled tool is removed from the server's tool list: connected assistants can no longer see or call it. New tools are enabled by default. Switching a tool requires permission to edit the workspace's MCP servers. The server-level toggle turns the whole server on or off. **Configure** opens the properties panel below, and the actions menu holds **Delete**. The component's own **⋮** menu has **Edit** (change the selected tools and connection) and **Delete**.
+You can add multiple components to one server. You can also add the same component more than once, once per connection, for example two Gmail accounts. A component that has no connection can be added only once. Adding the same component with the same connection again is refused: pick another connection or edit the existing entry. Enable or disable individual tools at any time. Each tool row has a **Configure** button, an **Enabled** toggle, and an actions menu (**⋮**). A disabled tool is removed from the server's tool list: connected assistants can no longer see or call it. New tools are enabled by default. Switching a tool requires permission to edit the workspace's MCP servers. The server-level toggle turns the whole server on or off. **Configure** opens the properties panel below, and the actions menu holds **Delete**. The component's own **⋮** menu has **Edit** (change the selected tools and connection) and **Delete**.
 
 ![Tool properties panel for a component action, with Tool Name and Tool Description above the action's own parameters](mcp-servers/mcp-component-tool-properties.png)
 
@@ -124,6 +125,24 @@ list; only a label without letters or digits leaves the workflow nameless. Compl
 first, then turn on the **Enabled** switch.
 
 While a server is off, a request with a valid credential (or any request, when the server does not require authentication) is answered with `403` and the JSON body `{"error": "server_disabled", "message": "…"}`. The response carries no sign-in challenge, so an MCP client reports the server as unavailable instead of asking you to sign in. A request without a valid credential to a server that requires one still gets `401`, whether the server is on or off.
+
+## Expose tools from other MCP servers
+
+The **MCP Server Tools** tab lists tools that come from a remote MCP server, such as Notion or Linear, and are served through your ByteChef MCP server. Each entry is an MCP Client entry. The tab sits next to **Component Tools** and **Workflow Tools**. It is shown only when the MCP server catalog is enabled and the catalog has entries. Otherwise, MCP Client entries appear under **Component Tools**.
+
+Each row shows the server's catalog title, or the connection name for a server that is not in the catalog, and a summary: **All tools**, **N tools** or **All but N tools**.
+
+1. Open the **MCP Server Tools** tab and click **Add MCP Server**.
+2. On **Select MCP Server**, pick a known server from the catalog, or the **Custom MCP server** card for any other server.
+3. For a known server, the MCP Client connection is pre-filled. If you have no connection yet, the connection dialog opens so you can create one.
+4. Choose the tools. Include only the tools you want, or exclude the ones you do not want. A server with a single tool has it preselected.
+
+Two rules keep the tool list unambiguous:
+
+- You can add the same MCP server several times, once per connection. The same connection twice is refused: pick another connection.
+- Tool names must be unique across all entries on the server. If two entries expose the same name, saving is refused and tells you which entry already uses it. Give the tool a **Tool Name**, or exclude it.
+
+ByteChef caches the remote tool list. It lists the tools again every 5 minutes. If the remote server cannot be reached the first time, the entry has no tools and ByteChef tries again after 1 minute. If a later listing fails, the last listed tools stay available.
 
 ## Get the server URL
 
