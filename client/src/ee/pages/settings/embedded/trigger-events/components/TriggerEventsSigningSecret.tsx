@@ -1,5 +1,6 @@
 import AlertDialog from '@/components/AlertDialog';
 import Button from '@/components/Button/Button';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Label} from '@/components/ui/label';
 import {
     SendTriggerSubscriptionTestEventMutation,
@@ -9,13 +10,38 @@ import {
 import {useQueryClient} from '@tanstack/react-query';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
 import {ClipboardIcon, EyeIcon, EyeOffIcon, RefreshCwIcon, SendIcon} from 'lucide-react';
-import {useState} from 'react';
+import {type ReactElement, useState} from 'react';
 import {toast} from 'sonner';
 import {twMerge} from 'tailwind-merge';
 
 type TestEventResultType = SendTriggerSubscriptionTestEventMutation['sendTriggerSubscriptionTestEvent'];
 
 const MASKED_SIGNING_SECRET = '••••••••••••••••••••••••';
+
+interface SigningSecretActionButtonProps {
+    disabled?: boolean;
+    icon: ReactElement;
+    label: string;
+    onClick: () => void;
+}
+
+const SigningSecretActionButton = ({disabled, icon, label, onClick}: SigningSecretActionButtonProps) => (
+    <Tooltip>
+        <TooltipTrigger asChild>
+            <Button
+                aria-label={label}
+                disabled={disabled}
+                icon={icon}
+                onClick={onClick}
+                size="icon"
+                type="button"
+                variant="outline"
+            />
+        </TooltipTrigger>
+
+        <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+);
 
 interface TriggerEventsSigningSecretProps {
     environmentId: string;
@@ -68,30 +94,24 @@ const TriggerEventsSigningSecret = ({environmentId, signingSecret}: TriggerEvent
                         {signingSecret ? (signingSecretRevealed ? signingSecret : MASKED_SIGNING_SECRET) : 'Not set'}
                     </code>
 
-                    <Button
+                    <SigningSecretActionButton
                         disabled={!signingSecret}
                         icon={signingSecretRevealed ? <EyeOffIcon /> : <EyeIcon />}
-                        label={signingSecretRevealed ? 'Hide' : 'Reveal'}
+                        label={signingSecretRevealed ? 'Hide signing secret' : 'Reveal signing secret'}
                         onClick={() => setSigningSecretRevealed(!signingSecretRevealed)}
-                        type="button"
-                        variant="outline"
                     />
 
-                    <Button
+                    <SigningSecretActionButton
                         disabled={!signingSecret}
                         icon={<ClipboardIcon />}
-                        label="Copy"
+                        label="Copy signing secret"
                         onClick={handleCopyClick}
-                        type="button"
-                        variant="outline"
                     />
 
-                    <Button
+                    <SigningSecretActionButton
                         icon={<RefreshCwIcon />}
-                        label="Rotate"
+                        label="Rotate signing secret"
                         onClick={() => setShowRotateDialog(true)}
-                        type="button"
-                        variant="outline"
                     />
                 </div>
 
