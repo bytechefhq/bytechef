@@ -18,7 +18,9 @@ package com.bytechef.platform.component.polyglot;
 
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.JsonUtils;
+import java.lang.reflect.Array;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -186,7 +188,13 @@ public final class PolyglotValues {
                 return ENCODER.encodeToString(bytes);
             }
 
-            return ProxyArray.fromArray((Object[]) value);
+            List<Object> proxyList = new ArrayList<>();
+
+            for (int index = 0; index < Array.getLength(value); index++) {
+                proxyList.add(copyToGuestValue(Array.get(value, index), languageId));
+            }
+
+            return ProxyArray.fromList(proxyList);
         } else if (value instanceof Boolean bool) {
             return bool;
         } else if (value instanceof Collection<?> collection) {
@@ -254,14 +262,26 @@ public final class PolyglotValues {
         BigDecimal stripped = bigDecimal.stripTrailingZeros();
 
         if (stripped.scale() <= 0) {
-            try {
-                return stripped.longValueExact();
-            } catch (ArithmeticException arithmeticException) {
-                return bigDecimal.doubleValue();
+            BigInteger bigInteger = stripped.toBigIntegerExact();
+
+            if (bigInteger.bitLength() < Long.SIZE) {
+                return bigInteger.longValue();
+            }
+
+            return bigInteger;
+        }
+
+        double doubleValue = bigDecimal.doubleValue();
+
+        if (Double.isFinite(doubleValue)) {
+            BigDecimal roundTripped = BigDecimal.valueOf(doubleValue);
+
+            if (roundTripped.compareTo(bigDecimal) == 0) {
+                return doubleValue;
             }
         }
 
-        return bigDecimal.doubleValue();
+        return bigDecimal;
     }
 
     private static Map<String, Object> toStringKeyMap(Map<?, ?> map) {
