@@ -40,6 +40,7 @@ import {
     NetworkIcon,
     RadioTowerIcon,
     RocketIcon,
+    SatelliteDishIcon,
     ServerIcon,
     Settings2Icon,
     SlidersHorizontalIcon,
@@ -161,6 +162,11 @@ const embeddedNavigation: NavigationType[] = [
         href: '/embedded/connected-users',
         icon: UsersIcon,
         name: 'Connected Users',
+    },
+    {
+        href: '/embedded/trigger-subscriptions',
+        icon: SatelliteDishIcon,
+        name: 'Trigger Subscriptions',
     },
     {
         group: executionsNavigationGroup,

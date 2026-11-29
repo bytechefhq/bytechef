@@ -15,7 +15,7 @@ import {
     useDeleteTriggerSubscriptionMutation,
     useEnableTriggerSubscriptionMutation,
 } from '@/shared/middleware/graphql';
-import {useQueryClient} from '@tanstack/react-query';
+import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import {ComponentIcon, EllipsisVerticalIcon, PauseIcon, PlayIcon, Trash2Icon} from 'lucide-react';
 import {useState} from 'react';
 import InlineSVG from 'react-inlinesvg';
@@ -33,11 +33,19 @@ const STATUS_BADGE_STYLE_TYPES: Record<TriggerSubscriptionStatus, StatusBadgeSty
 
 interface ConnectedUserTriggerSubscriptionListItemProps {
     componentDefinition?: ComponentDefinitionBasic;
+    connectedUserLabel?: string;
     triggerSubscription: TriggerSubscriptionType;
 }
 
+const invalidateTriggerSubscriptionQueries = (queryClient: QueryClient) => {
+    void queryClient.invalidateQueries({queryKey: ['connectedUserTriggerSubscriptions']});
+    void queryClient.invalidateQueries({queryKey: ['triggerSubscriptions']});
+    void queryClient.invalidateQueries({queryKey: ['triggerSubscriptionComponentNames']});
+};
+
 const ConnectedUserTriggerSubscriptionListItem = ({
     componentDefinition,
+    connectedUserLabel,
     triggerSubscription,
 }: ConnectedUserTriggerSubscriptionListItemProps) => {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -46,7 +54,7 @@ const ConnectedUserTriggerSubscriptionListItem = ({
 
     const deleteTriggerSubscriptionMutation = useDeleteTriggerSubscriptionMutation({
         onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: ['connectedUserTriggerSubscriptions']});
+            invalidateTriggerSubscriptionQueries(queryClient);
 
             setShowDeleteDialog(false);
         },
@@ -54,7 +62,7 @@ const ConnectedUserTriggerSubscriptionListItem = ({
 
     const enableTriggerSubscriptionMutation = useEnableTriggerSubscriptionMutation({
         onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: ['connectedUserTriggerSubscriptions']});
+            invalidateTriggerSubscriptionQueries(queryClient);
         },
     });
 
@@ -84,6 +92,12 @@ const ConnectedUserTriggerSubscriptionListItem = ({
                         <span className="truncate text-sm font-semibold" title={componentDefinition?.title}>
                             {triggerSubscription.triggerName}
                         </span>
+
+                        {connectedUserLabel && (
+                            <span className="truncate text-xs text-content-neutral-secondary">
+                                {connectedUserLabel}
+                            </span>
+                        )}
 
                         {triggerSubscription.name && (
                             <span className="truncate text-xs text-content-neutral-secondary">
