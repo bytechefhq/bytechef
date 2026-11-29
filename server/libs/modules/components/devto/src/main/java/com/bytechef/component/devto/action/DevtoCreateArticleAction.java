@@ -18,7 +18,9 @@ package com.bytechef.component.devto.action;
 
 import static com.bytechef.component.OpenApiComponentHandler.PropertyType;
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.bool;
+import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
@@ -56,6 +58,24 @@ public class DevtoCreateArticleAction {
                 .required(false),
             string("description").label("Description")
                 .description("The description of the article.")
+                .required(false),
+            string("canonical_url").label("Canonical URL")
+                .description("The URL of the original article, if the article was first published elsewhere.")
+                .required(false),
+            array("tags").items(string().description("Up to four tags for the article."))
+                .placeholder("Add to Tags")
+                .label("Tags")
+                .description("Up to four tags for the article.")
+                .required(false),
+            string("series").label("Series")
+                .description("The name of the series the article belongs to.")
+                .required(false),
+            string("main_image").label("Main Image")
+                .description("The URL of the cover image of the article.")
+                .required(false),
+            integer("organization_id").label("Organization ID")
+                .description(
+                    "The ID of the organization to publish the article under. You must be a member of the organization.")
                 .required(false))
             .metadata(
                 Map.of(
