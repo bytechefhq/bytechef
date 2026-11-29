@@ -21,11 +21,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.repository.ConnectionRepository;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mail.MailService;
 import com.bytechef.platform.mcp.config.PlatformMcpIntTestConfiguration;
@@ -43,8 +50,11 @@ import com.bytechef.platform.mcp.service.McpToolService;
 import com.bytechef.platform.mcp.web.McpServerTypeDefinition;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import org.apache.commons.lang3.Validate;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -69,6 +79,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  */
 @SpringBootTest(classes = PlatformMcpIntTestConfiguration.class)
 class McpServerFacadeIntTest {
+
+    private final ComponentDefinitionService componentDefinitionService = mock(ComponentDefinitionService.class);
+
+    @Autowired
+    private ConnectionRepository connectionRepository;
+
+    private final ConnectionService connectionService = mock(ConnectionService.class);
 
     @MockitoBean
     private MailService mailService;
@@ -103,8 +120,7 @@ class McpServerFacadeIntTest {
 
     @BeforeEach
     void beforeEach() {
-        mcpServerFacade = new McpServerFacadeImpl(
-            mcpComponentService, mcpServerService, mcpServerTypeDefinitions(), mcpToolService, tagService);
+        mcpServerFacade = newMcpServerFacade(mcpToolNameResolvers(new TestMcpToolNameResolver()));
 
         mcpServer = mcpServerRepository.save(
             new McpServer("test-server", PlatformType.AUTOMATION, Environment.DEVELOPMENT));
@@ -115,6 +131,7 @@ class McpServerFacadeIntTest {
         mcpToolRepository.deleteAll();
         mcpComponentRepository.deleteAll();
         mcpServerRepository.deleteAll();
+        connectionRepository.deleteAll();
     }
 
     @Test
@@ -277,6 +294,172 @@ class McpServerFacadeIntTest {
         assertThat(savedTags).allMatch(tag -> tag.getId() != null);
     }
 
+    @Test
+    void testCreateRejectsToolNameUsedByAnotherEntry() {
+        Connection personalConnection = saveConnection("gmail", "personal");
+        Connection workConnection = saveConnection("gmail", "work");
+
+        givenComponentTitle("gmail", "Gmail");
+
+        mcpServerFacade.create(
+            new McpComponent("gmail", 1, mcpServer.getId(), personalConnection.getId()),
+            List.of(getMcpTool("sendEmail")));
+
+        McpComponent workMcpComponent = new McpComponent("gmail", 1, mcpServer.getId(), workConnection.getId());
+        List<McpTool> workMcpTools = List.of(getMcpTool("sendEmail"));
+
+        assertThatThrownBy(() -> mcpServerFacade.create(workMcpComponent, workMcpTools))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("GMAIL_SENDEMAIL is already used by Gmail (personal). Give this tool a Tool Name.");
+
+        assertThat(mcpComponentRepository.findAllByMcpServerId(mcpServer.getId())).hasSize(1);
+    }
+
+    @Test
+    void testCreateRejectsToolNameUsedByAnEntryWithoutConnection() {
+        when(componentDefinitionService.fetchComponentDefinition("httpClient", 1)).thenReturn(Optional.empty());
+
+        mcpServerFacade.create(
+            new McpComponent("httpClient", 1, mcpServer.getId(), null),
+            List.of(getMcpTool("get", Map.of("toolName", "FETCH"))));
+
+        McpComponent mcpComponent = new McpComponent("slack", 1, mcpServer.getId(), null);
+        List<McpTool> mcpTools = List.of(getMcpTool("sendMessage", Map.of("toolName", "FETCH")));
+
+        assertThatThrownBy(() -> mcpServerFacade.create(mcpComponent, mcpTools))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("FETCH is already used by httpClient. Give this tool a Tool Name.");
+    }
+
+    @Test
+    void testCreateRejectsToolNameRepeatedWithinTheEntry() {
+        when(componentDefinitionService.fetchComponentDefinition("httpClient", 1)).thenReturn(Optional.empty());
+
+        McpComponent mcpComponent = new McpComponent("httpClient", 1, mcpServer.getId(), null);
+        List<McpTool> mcpTools = List.of(
+            getMcpTool("get", Map.of("toolName", "FETCH")), getMcpTool("post", Map.of("toolName", "FETCH")));
+
+        assertThatThrownBy(() -> mcpServerFacade.create(mcpComponent, mcpTools))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("FETCH is used by more than one tool of this entry. Give this tool a Tool Name.");
+
+        assertThat(mcpComponentRepository.findAllByMcpServerId(mcpServer.getId())).isEmpty();
+    }
+
+    @Test
+    void testSaveRejectsSecondEntryOfTheSameComponentWithoutConnection() {
+        mcpComponentRepository.save(new McpComponent("httpClient", 1, mcpServer.getId(), null));
+
+        McpComponent duplicateMcpComponent = new McpComponent("httpClient", 1, mcpServer.getId(), null);
+
+        assertThatThrownBy(() -> mcpComponentRepository.save(duplicateMcpComponent))
+            .rootCause()
+            .hasMessageContaining("uk_mcp_component_name_version_server_connection");
+    }
+
+    @Test
+    void testCreateRejectsRemoteToolNameClashWithExcludeAdvice() {
+        Connection notionConnection = saveConnection("mcpClient", "Notion");
+        Connection linearConnection = saveConnection("mcpClient", "Linear");
+
+        givenComponentTitle("mcpClient", "MCP Client");
+
+        mcpServerFacade.create(
+            new McpComponent("mcpClient", 1, mcpServer.getId(), notionConnection.getId()),
+            List.of(getMcpTool("mcpTools", Map.of("remoteToolNames", List.of("search", "fetch")))));
+
+        McpComponent linearMcpComponent = new McpComponent(
+            "mcpClient", 1, mcpServer.getId(), linearConnection.getId());
+        List<McpTool> linearMcpTools = List.of(
+            getMcpTool("mcpTools", Map.of("remoteToolNames", List.of("list_issues", "search"))));
+
+        assertThatThrownBy(() -> mcpServerFacade.create(linearMcpComponent, linearMcpTools))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("search is already used by MCP Client (Notion). Exclude this tool.");
+    }
+
+    @Test
+    void testUpdateDoesNotClashWithItself() {
+        Connection connection = saveConnection("gmail", "personal");
+
+        McpComponent mcpComponent = mcpServerFacade.create(
+            new McpComponent("gmail", 1, mcpServer.getId(), connection.getId()), List.of(getMcpTool("sendEmail")));
+
+        mcpServerFacade.create(
+            new McpComponent("slack", 1, mcpServer.getId(), null), List.of(getMcpTool("sendMessage")));
+
+        McpComponent updatedMcpComponent = mcpServerFacade.update(
+            mcpComponent, null, List.of(getMcpTool("sendEmail", mcpComponent.getId())));
+
+        assertThat(mcpToolRepository.findAllByMcpComponentId(updatedMcpComponent.getId()))
+            .extracting(McpTool::getName)
+            .containsExactly("sendEmail");
+    }
+
+    @Test
+    void testUpdateRejectsToolNameUsedByAnotherEntry() {
+        mcpServerFacade.create(
+            new McpComponent("slack", 1, mcpServer.getId(), null), List.of(getMcpTool("sendMessage")));
+
+        McpComponent mcpComponent = mcpServerFacade.create(
+            new McpComponent("gmail", 1, mcpServer.getId(), null), List.of(getMcpTool("sendEmail")));
+
+        givenComponentTitle("slack", "Slack");
+
+        List<McpTool> mcpTools = List.of(
+            getMcpTool("sendEmail", Map.of("toolName", "SLACK_SENDMESSAGE"), mcpComponent.getId()));
+
+        assertThatThrownBy(() -> mcpServerFacade.update(mcpComponent, null, mcpTools))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("SLACK_SENDMESSAGE is already used by Slack. Give this tool a Tool Name.");
+    }
+
+    @Test
+    void testCreateSkipsCheckWhenNoResolver() {
+        McpServerFacade mcpServerFacadeWithoutResolver = newMcpServerFacade(mcpToolNameResolvers());
+
+        Connection personalConnection = saveConnection("gmail", "personal");
+        Connection workConnection = saveConnection("gmail", "work");
+
+        mcpServerFacadeWithoutResolver.create(
+            new McpComponent("gmail", 1, mcpServer.getId(), personalConnection.getId()),
+            List.of(getMcpTool("sendEmail")));
+        mcpServerFacadeWithoutResolver.create(
+            new McpComponent("gmail", 1, mcpServer.getId(), workConnection.getId()),
+            List.of(getMcpTool("sendEmail")));
+
+        assertThat(mcpComponentRepository.findAllByMcpServerId(mcpServer.getId())).hasSize(2);
+    }
+
+    private void givenComponentTitle(String componentName, String title) {
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getTitle()).thenReturn(title);
+        when(componentDefinitionService.fetchComponentDefinition(componentName, 1))
+            .thenReturn(Optional.of(componentDefinition));
+    }
+
+    private Connection saveConnection(String componentName, String name) {
+        Connection connection = new Connection();
+
+        connection.setComponentName(componentName);
+        connection.setConnectionVersion(1);
+        connection.setName(name);
+        connection.setParameters(Map.of("url", "https://example.com/" + name));
+
+        Connection savedConnection = connectionRepository.save(connection);
+
+        when(connectionService.getConnection(savedConnection.getId())).thenReturn(savedConnection);
+
+        return savedConnection;
+    }
+
+    private McpServerFacade newMcpServerFacade(ObjectProvider<McpToolNameResolver> mcpToolNameResolvers) {
+        return new McpServerFacadeImpl(
+            componentDefinitionService, connectionService, mcpComponentService, mcpServerService,
+            mcpServerTypeDefinitions(), mcpToolNameResolvers, mcpToolService, tagService);
+    }
+
     private McpComponent getMcpComponent() {
         return new McpComponent("test-component", 1, mcpServer.getId(), null);
     }
@@ -287,6 +470,14 @@ class McpServerFacadeIntTest {
 
     private McpTool getMcpTool(String name, long mcpComponentId) {
         return new McpTool(name, Map.of(), mcpComponentId);
+    }
+
+    private McpTool getMcpTool(String name, Map<String, ?> parameters) {
+        return new McpTool(name, parameters);
+    }
+
+    private McpTool getMcpTool(String name, Map<String, ?> parameters, long mcpComponentId) {
+        return new McpTool(name, parameters, mcpComponentId);
     }
 
     @Test
@@ -397,8 +588,8 @@ class McpServerFacadeIntTest {
     @Test
     void testMcpServerTypeWithoutADefinitionIsRejected() {
         McpServerFacade mcpServerFacadeWithoutDefinitions = new McpServerFacadeImpl(
-            mcpComponentService, mcpServerService, new StaticListableBeanFactory().getBeanProvider(
-                McpServerTypeDefinition.class),
+            componentDefinitionService, connectionService, mcpComponentService, mcpServerService,
+            new StaticListableBeanFactory().getBeanProvider(McpServerTypeDefinition.class), mcpToolNameResolvers(),
             mcpToolService, tagService);
 
         long mcpServerId = mcpServer.getId();
@@ -422,6 +613,16 @@ class McpServerFacadeIntTest {
         return staticListableBeanFactory.getBeanProvider(McpServerTypeDefinition.class);
     }
 
+    private static ObjectProvider<McpToolNameResolver> mcpToolNameResolvers(McpToolNameResolver... resolvers) {
+        StaticListableBeanFactory staticListableBeanFactory = new StaticListableBeanFactory();
+
+        for (McpToolNameResolver resolver : resolvers) {
+            staticListableBeanFactory.addBean("mcpToolNameResolver", resolver);
+        }
+
+        return staticListableBeanFactory.getBeanProvider(McpToolNameResolver.class);
+    }
+
     private McpServer saveEmbeddedMcpServer() {
         return mcpServerRepository.save(
             new McpServer("embedded-server", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
@@ -443,6 +644,38 @@ class McpServerFacadeIntTest {
         @Override
         public String resolvePath(String secretKey) {
             return "/" + secretKey;
+        }
+    }
+
+    private static final class TestMcpToolNameResolver implements McpToolNameResolver {
+
+        @Override
+        public List<ResolvedToolName> resolveToolNames(McpComponent mcpComponent, List<McpTool> mcpTools) {
+            List<ResolvedToolName> resolvedToolNames = new ArrayList<>();
+
+            for (McpTool mcpTool : mcpTools) {
+                Map<String, ?> parameters = mcpTool.getParameters();
+
+                if (parameters.get("remoteToolNames") instanceof List<?> remoteToolNames) {
+                    for (Object remoteToolName : remoteToolNames) {
+                        resolvedToolNames.add(new ResolvedToolName(String.valueOf(remoteToolName), false));
+                    }
+
+                    continue;
+                }
+
+                if (parameters.get("toolName") instanceof String toolName) {
+                    resolvedToolNames.add(new ResolvedToolName(toolName, true));
+
+                    continue;
+                }
+
+                String defaultToolName = mcpComponent.getComponentName() + "_" + mcpTool.getName();
+
+                resolvedToolNames.add(new ResolvedToolName(defaultToolName.toUpperCase(Locale.ROOT), true));
+            }
+
+            return resolvedToolNames;
         }
     }
 
@@ -555,7 +788,8 @@ class McpServerFacadeIntTest {
             TagService tagService) {
 
             return new McpServerFacadeImpl(
-                mcpComponentService, mcpServerService, mcpServerTypeDefinitions(), mcpToolService, tagService);
+                mock(ComponentDefinitionService.class), mock(ConnectionService.class), mcpComponentService,
+                mcpServerService, mcpServerTypeDefinitions(), mcpToolNameResolvers(), mcpToolService, tagService);
         }
     }
 }

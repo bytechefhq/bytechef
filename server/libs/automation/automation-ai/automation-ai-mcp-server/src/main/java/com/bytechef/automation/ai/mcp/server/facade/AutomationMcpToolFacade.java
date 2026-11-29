@@ -64,6 +64,7 @@ import com.bytechef.platform.external.invocation.WorkflowToolRunResult;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
+import com.bytechef.platform.mcp.facade.McpToolNameResolver;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
@@ -107,7 +108,7 @@ import reactor.core.scheduler.Schedulers;
 /**
  * @author Matija Petanjek
  */
-public class AutomationMcpToolFacade extends AbstractToolFacade {
+public class AutomationMcpToolFacade extends AbstractToolFacade implements McpToolNameResolver {
 
     private static final Logger log = LoggerFactory.getLogger(AutomationMcpToolFacade.class);
 
@@ -201,6 +202,48 @@ public class AutomationMcpToolFacade extends AbstractToolFacade {
         return List.of(
             McpToolUtils.toAsyncToolSpecification(
                 getFunctionToolCallback(mcpTool, mcpComponent, clusterElementDefinition)));
+    }
+
+    @Override
+    public List<ResolvedToolName> resolveToolNames(McpComponent mcpComponent, List<McpTool> mcpTools) {
+        List<ResolvedToolName> resolvedToolNames = new ArrayList<>();
+
+        for (McpTool mcpTool : mcpTools) {
+            ClusterElementDefinition clusterElementDefinition =
+                clusterElementDefinitionService.getClusterElementDefinition(
+                    mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpTool.getName());
+
+            if (clusterElementDefinition.isMcpToolsProvider()) {
+                for (McpRemoteTool mcpRemoteTool : listMcpRemoteTools(mcpComponent, mcpTool)) {
+                    resolvedToolNames.add(new ResolvedToolName(mcpRemoteTool.name(), false));
+                }
+
+                continue;
+            }
+
+            String toolName = getToolName(
+                clusterElementDefinition.getComponentName(), clusterElementDefinition.getName(),
+                mcpTool.getParameters());
+
+            resolvedToolNames.add(new ResolvedToolName(toolName, true));
+        }
+
+        return resolvedToolNames;
+    }
+
+    private List<McpRemoteTool> listMcpRemoteTools(McpComponent mcpComponent, McpTool mcpTool) {
+        try {
+            return clusterElementDefinitionFacade.listMcpTools(
+                mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpTool.getName(),
+                mcpTool.getParameters(), mcpComponent.getConnectionId());
+        } catch (RuntimeException runtimeException) {
+            log.warn(
+                "Skipping the tool name check of MCP tool {} ({}/{}): its remote tools could not be listed: {}",
+                mcpTool.getId(), mcpComponent.getComponentName(), mcpTool.getName(), runtimeException.getMessage(),
+                runtimeException);
+
+            return List.of();
+        }
     }
 
     private FunctionToolCallback<Map<String, Object>, Object> getFunctionToolCallback(
