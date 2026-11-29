@@ -174,7 +174,7 @@ paths:
   /{externalUserId}/components/{componentName}/versions/{componentVersion}/triggers:
     get:
       description: "Returns a list with all the available triggers for a given component. The call must be made for the\
-        \ connected user in the path; a connected user's token for another user is rejected with 403."
+        \ connected user in the path; a connected user's token for another user is rejected with 401."
       summary: "Returns a list with all the available triggers for a given component"
       tags:
         - "trigger-subscription"
