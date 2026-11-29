@@ -4,3 +4,11 @@
 2. Right click on page and select **View page source**.
 3. Search (Ctrl + F) for `article_id`.
 4. Number after '=' is ID of the article.
+
+### How to find organization ID
+
+1. Open the organization's page on Dev.to and copy its username from the URL (for example, `bytechef` in `https://dev.to/bytechef`).
+2. Open `https://dev.to/api/organizations/{username}` in the browser, replacing `{username}` with the organization's username.
+3. The `id` field in the response is the ID of the organization.
+
+You must be a member of the organization to publish articles under it.
