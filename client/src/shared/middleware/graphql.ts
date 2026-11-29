@@ -2962,7 +2962,7 @@ export type UpdateCustomComponentSourceMutation = { updateCustomComponentSource:
 export type McpServerCatalogQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type McpServerCatalogQuery = { mcpServerCatalog: Array<{ slug: string, title: string, description: string | null, url: string, urlParameters: Array<string> | null, transportType: string, websiteUrl: string | null, component: string | null, authentication: { type: string, dynamicClientRegistration: boolean | null, clientIdMetadataDocument: boolean | null, authorizationUrl: string | null, tokenUrl: string | null, pkce: boolean | null, scopes: Array<string> | null, headers: Array<{ name: string, description: string | null, secret: boolean | null }> | null } }> };
+export type McpServerCatalogQuery = { mcpServerCatalog: Array<{ slug: string, title: string, description: string | null, url: string, urlParameters: Array<string> | null, transportType: string, websiteUrl: string | null, component: string | null, authentication: { type: string, dynamicClientRegistration: boolean | null, clientIdMetadataDocument: boolean | null, authorizationUrl: string | null, tokenUrl: string | null, pkce: boolean | null, scopes: Array<string> | null, headers: Array<{ name: string, description: string | null, secret: boolean | null, prefix: string | null }> | null } }> };
 
 export type DeleteRegisteredClientMutationVariables = Exact<{
   id: string | number;
@@ -13986,6 +13986,7 @@ export const McpServerCatalogDocument = new TypedDocumentString(`
         name
         description
         secret
+        prefix
       }
     }
     websiteUrl
