@@ -1251,6 +1251,72 @@ Items Type: OBJECT
 
 
 
+### List Pull Request Files
+Name: listPullRequestFiles
+
+`Lists the files changed in a pull request, including the patch of each file.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| owner | User/Organization | STRING | The owner of the repository (user or organization). | true |
+| repository | Repository | STRING | Repository the pull request belongs to. | true |
+| pullNumber | Pull Request Number | INTEGER | The number that identifies the pull request within the repository. | true |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "List Pull Request Files",
+  "name" : "listPullRequestFiles",
+  "parameters" : {
+    "owner" : "",
+    "repository" : "",
+    "pullNumber" : 1
+  },
+  "type" : "github/v1/listPullRequestFiles"
+}
+```
+
+#### Output
+
+
+
+Type: ARRAY
+
+
+Items Type: OBJECT
+
+
+#### Properties
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| filename | STRING | The path of the file in the repository. |
+| status | STRING | The status of the file, such as added, removed, modified, renamed, copied, changed or unchanged. |
+| additions | INTEGER | The number of lines added to the file. |
+| deletions | INTEGER | The number of lines deleted from the file. |
+| changes | INTEGER | The total number of lines changed in the file. |
+| patch | STRING | The diff of the file. GitHub leaves it out for binary files and very large diffs. |
+
+
+
+
+
+#### Output Example
+```json
+[ {
+  "filename" : "",
+  "status" : "",
+  "additions" : 1,
+  "deletions" : 1,
+  "changes" : 1,
+  "patch" : ""
+} ]
+```
+
+
+
+
 ### List Pull Request Reviews
 Name: listPullRequestReviews
 
@@ -1557,6 +1623,71 @@ To find the user or organization, click [here](/reference/components/github_v1#h
 #### Find repository name
 
 To find the repository name, click [here](/reference/components/github_v1#how-to-find-your-repository-name).
+
+
+
+### Merge Pull Request
+Name: mergePullRequest
+
+`Merges a pull request into its base branch.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| owner | User/Organization | STRING | The owner of the repository (user or organization). | true |
+| repository | Repository | STRING | Repository the pull request belongs to. | true |
+| pullNumber | Pull Request Number | INTEGER | The number that identifies the pull request within the repository. | true |
+| mergeMethod | Merge Method | STRING <details> <summary> Options </summary> <span>merge</span>, <span>squash</span>, <span>rebase</span> </details> | The merge method to use. When not set, the repository's default merge method is used. | false |
+| commitTitle | Commit Title | STRING | Title for the automatic commit message. | false |
+| commitMessage | Commit Message | STRING | Extra detail to append to the automatic commit message. | false |
+| sha | SHA | STRING | SHA that the pull request head must match to allow the merge. When the head has moved on, the merge fails. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Merge Pull Request",
+  "name" : "mergePullRequest",
+  "parameters" : {
+    "owner" : "",
+    "repository" : "",
+    "pullNumber" : 1,
+    "mergeMethod" : "",
+    "commitTitle" : "",
+    "commitMessage" : "",
+    "sha" : ""
+  },
+  "type" : "github/v1/mergePullRequest"
+}
+```
+
+#### Output
+
+
+
+Type: OBJECT
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| sha | STRING | The SHA of the merge commit. |
+| merged | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Whether the pull request was merged. |
+| message | STRING | The message GitHub returned for the merge. |
+
+
+
+
+#### Output Example
+```json
+{
+  "sha" : "",
+  "merged" : false,
+  "message" : ""
+}
+```
+
 
 
 
