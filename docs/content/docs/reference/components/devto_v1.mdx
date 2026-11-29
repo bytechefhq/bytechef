@@ -78,7 +78,7 @@ Name: createArticle
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| article | Article | OBJECT <details> <summary> Properties </summary> &#123;STRING\(title), STRING\(body_markdown), BOOLEAN\(published), STRING\(description)&#125; </details> |  | false |
+| article | Article | OBJECT <details> <summary> Properties </summary> &#123;STRING\(title), STRING\(body_markdown), BOOLEAN\(published), STRING\(description), STRING\(canonical_url), [STRING]\(tags), STRING\(series), STRING\(main_image), INTEGER\(organization_id)&#125; </details> |  | false |
 
 #### Example JSON Structure
 ```json
@@ -90,7 +90,12 @@ Name: createArticle
       "title" : "",
       "body_markdown" : "",
       "published" : false,
-      "description" : ""
+      "description" : "",
+      "canonical_url" : "",
+      "tags" : [ "" ],
+      "series" : "",
+      "main_image" : "",
+      "organization_id" : 1
     }
   },
   "type" : "devto/v1/createArticle"
@@ -277,7 +282,7 @@ Name: updateArticle
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | articleId | Article ID | INTEGER | The unique identifier of the article. You can update only your own articles. | true |
-| article | Article | OBJECT <details> <summary> Properties </summary> &#123;STRING\(title), STRING\(body_markdown), BOOLEAN\(published), STRING\(description)&#125; </details> |  | false |
+| article | Article | OBJECT <details> <summary> Properties </summary> &#123;STRING\(title), STRING\(body_markdown), BOOLEAN\(published), STRING\(description), STRING\(canonical_url), [STRING]\(tags), STRING\(series), STRING\(main_image), INTEGER\(organization_id)&#125; </details> |  | false |
 
 #### Example JSON Structure
 ```json
@@ -290,7 +295,12 @@ Name: updateArticle
       "title" : "",
       "body_markdown" : "",
       "published" : false,
-      "description" : ""
+      "description" : "",
+      "canonical_url" : "",
+      "tags" : [ "" ],
+      "series" : "",
+      "main_image" : "",
+      "organization_id" : 1
     }
   },
   "type" : "devto/v1/updateArticle"
@@ -390,3 +400,11 @@ To create a Custom Action, simply specify the desired HTTP method, path, and any
 2. Right click on page and select **View page source**.
 3. Search (Ctrl + F) for `article_id`.
 4. Number after '=' is ID of the article.
+
+#### How to find organization ID
+
+1. Open the organization's page on Dev.to and copy its username from the URL (for example, `bytechef` in `https://dev.to/bytechef`).
+2. Open `https://dev.to/api/organizations/{username}` in the browser, replacing `{username}` with the organization's username.
+3. The `id` field in the response is the ID of the organization.
+
+You must be a member of the organization to publish articles under it.
