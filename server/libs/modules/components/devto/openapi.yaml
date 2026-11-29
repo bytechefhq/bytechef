@@ -44,6 +44,28 @@ paths:
                     description:
                       type: string
                       description: "The description of the article."
+                    canonical_url:
+                      type: string
+                      title: "Canonical URL"
+                      description: "The URL of the original article, if the article was first published elsewhere."
+                    tags:
+                      type: array
+                      title: "Tags"
+                      description: "Up to four tags for the article."
+                      maxItems: 4
+                      items:
+                        type: string
+                    series:
+                      type: string
+                      description: "The name of the series the article belongs to."
+                    main_image:
+                      type: string
+                      title: "Main Image"
+                      description: "The URL of the cover image of the article."
+                    organization_id:
+                      type: integer
+                      title: "Organization ID"
+                      description: "The ID of the organization to publish the article under. You must be a member of the organization."
   /articles/{articleId}:
     get:
       summary: "Get Article"
@@ -104,6 +126,28 @@ paths:
                     description:
                       type: string
                       description: "The description of the article."
+                    canonical_url:
+                      type: string
+                      title: "Canonical URL"
+                      description: "The URL of the original article, if the article was first published elsewhere."
+                    tags:
+                      type: array
+                      title: "Tags"
+                      description: "Up to four tags for the article."
+                      maxItems: 4
+                      items:
+                        type: string
+                    series:
+                      type: string
+                      description: "The name of the series the article belongs to."
+                    main_image:
+                      type: string
+                      title: "Main Image"
+                      description: "The URL of the cover image of the article."
+                    organization_id:
+                      type: integer
+                      title: "Organization ID"
+                      description: "The ID of the organization to publish the article under. You must be a member of the organization."
       responses:
         200:
           description: "An Article"
