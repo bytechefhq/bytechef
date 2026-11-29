@@ -24,7 +24,8 @@ import org.springframework.stereotype.Repository;
  * @author Ivica Cardic
  */
 @Repository
-public interface TriggerSubscriptionRepository extends ListCrudRepository<TriggerSubscription, Long> {
+public interface TriggerSubscriptionRepository
+    extends ListCrudRepository<TriggerSubscription, Long>, CustomTriggerSubscriptionRepository {
 
     List<TriggerSubscription> findAllByConnectedUserId(long connectedUserId);
 
@@ -33,6 +34,12 @@ public interface TriggerSubscriptionRepository extends ListCrudRepository<Trigge
     List<TriggerSubscription> findAllByConnectionId(long connectionId);
 
     List<TriggerSubscription> findAllByIntegrationInstanceId(long integrationInstanceId);
+
+    @Query("""
+        SELECT DISTINCT component_name FROM connected_user_trigger_subscription WHERE environment = :environment
+        ORDER BY component_name
+        """)
+    List<String> findDistinctComponentNamesByEnvironment(@Param("environment") int environment);
 
     @Query("SELECT * FROM connected_user_trigger_subscription WHERE id = :id FOR UPDATE")
     Optional<TriggerSubscription> findByIdForUpdate(@Param("id") long id);

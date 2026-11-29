@@ -11,6 +11,9 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.configuration.audit.TriggerSubscriptionAuditEvents;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscription;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionDisableReason;
+import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionStatus;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserTriggerSubscriptionDTO;
+import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionConnectedUserDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionTestEventResultDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionWebhookSettingsDTO;
@@ -18,6 +21,7 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService
 import com.bytechef.ee.embedded.configuration.service.TriggerSubscriptionService;
 import com.bytechef.ee.embedded.configuration.trigger.subscription.TriggerSubscriptionEventSender;
 import com.bytechef.ee.embedded.configuration.trigger.subscription.TriggerSubscriptionWebhookSettingsAccessor;
+import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
@@ -29,9 +33,12 @@ import com.bytechef.platform.notification.delivery.WebhookDeliveryService;
 import com.bytechef.platform.notification.delivery.WebhookTestResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
@@ -134,6 +141,31 @@ public class TriggerSubscriptionAdminFacadeImpl implements TriggerSubscriptionAd
 
     @Override
     @PreAuthorize("isTenantAdmin()")
+    public List<String> getTriggerSubscriptionComponentNames(long environmentId) {
+        return triggerSubscriptionService.getTriggerSubscriptionComponentNames(
+            environmentService.getEnvironment(environmentId));
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    public Page<ConnectedUserTriggerSubscriptionDTO> getTriggerSubscriptions(
+        long environmentId, @Nullable String search, @Nullable String componentName,
+        @Nullable TriggerSubscriptionStatus status, int pageNumber) {
+
+        Page<TriggerSubscription> triggerSubscriptionPage = triggerSubscriptionService.getTriggerSubscriptions(
+            environmentService.getEnvironment(environmentId), search, componentName, status, pageNumber);
+
+        Map<Long, TriggerSubscriptionConnectedUserDTO> connectedUserDTOMap = getConnectedUserDTOMap(
+            triggerSubscriptionPage.getContent());
+
+        return triggerSubscriptionPage.map(triggerSubscription -> new ConnectedUserTriggerSubscriptionDTO(
+            connectedUserDTOMap.get(triggerSubscription.getConnectedUserId()),
+            new TriggerSubscriptionDTO(
+                triggerSubscription, triggerSubscriptionManager.getStaticWebhookUrl(triggerSubscription))));
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
     public TriggerSubscriptionWebhookSettingsDTO getWebhookSettings(long environmentId) {
         return triggerSubscriptionWebhookSettingsAccessor.getSettings(environmentService.getEnvironment(environmentId));
     }
@@ -194,5 +226,27 @@ public class TriggerSubscriptionAdminFacadeImpl implements TriggerSubscriptionAd
 
         return triggerSubscriptionWebhookSettingsAccessor.saveWebhookUrl(
             environmentService.getEnvironment(environmentId), nonBlankWebhookUrl);
+    }
+
+    private Map<Long, TriggerSubscriptionConnectedUserDTO> getConnectedUserDTOMap(
+        List<TriggerSubscription> triggerSubscriptions) {
+
+        List<Long> connectedUserIds = triggerSubscriptions.stream()
+            .map(TriggerSubscription::getConnectedUserId)
+            .distinct()
+            .toList();
+
+        if (connectedUserIds.isEmpty()) {
+            return Map.of();
+        }
+
+        return connectedUserService.getConnectedUsers(connectedUserIds)
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    ConnectedUser::getId,
+                    connectedUser -> new TriggerSubscriptionConnectedUserDTO(
+                        connectedUser.getId(), connectedUser.getExternalId(), connectedUser.getName(),
+                        connectedUser.getEmail())));
     }
 }

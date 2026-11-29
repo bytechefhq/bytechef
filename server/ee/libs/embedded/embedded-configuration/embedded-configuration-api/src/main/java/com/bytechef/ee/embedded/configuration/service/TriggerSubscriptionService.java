@@ -8,11 +8,13 @@
 package com.bytechef.ee.embedded.configuration.service;
 
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscription;
+import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionStatus;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
 
 /**
  * @version ee
@@ -41,6 +43,12 @@ public interface TriggerSubscriptionService {
     List<TriggerSubscription> getIntegrationInstanceTriggerSubscriptions(long integrationInstanceId);
 
     TriggerSubscription getTriggerSubscription(long id);
+
+    List<String> getTriggerSubscriptionComponentNames(Environment environment);
+
+    Page<TriggerSubscription> getTriggerSubscriptions(
+        Environment environment, @Nullable String search, @Nullable String componentName,
+        @Nullable TriggerSubscriptionStatus status, int pageNumber);
 
     TriggerSubscription lockTriggerSubscription(long id);
 

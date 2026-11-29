@@ -19,6 +19,9 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscription;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionDisableReason;
+import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionStatus;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserTriggerSubscriptionDTO;
+import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionConnectedUserDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionTestEventResultDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionWebhookSettingsDTO;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
@@ -38,6 +41,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
@@ -68,6 +74,67 @@ class TriggerSubscriptionAdminFacadeTest {
             new ApplicationProperties(), connectedUserService, environmentService, integrationInstanceService,
             triggerSubscriptionEventSender, triggerSubscriptionManager, triggerSubscriptionService,
             triggerSubscriptionWebhookSettingsAccessor, webhookDeliveryService);
+
+    @Test
+    void testGetTriggerSubscriptionsAttachesTheConnectedUserOfEachSubscription() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.DEVELOPMENT);
+
+        TriggerSubscription acmeSubscription = createTriggerSubscription(10L, CONNECTED_USER_ID);
+        TriggerSubscription globexSubscription = createTriggerSubscription(11L, 43L);
+
+        when(
+            triggerSubscriptionService.getTriggerSubscriptions(
+                Environment.DEVELOPMENT, "acme", "slack", TriggerSubscriptionStatus.FAILED, 2))
+                    .thenReturn(
+                        new PageImpl<>(List.of(acmeSubscription, globexSubscription), PageRequest.of(2, 20), 42));
+
+        ConnectedUser acme = createConnectedUser(CONNECTED_USER_ID, "acme-42", "Acme Corp", "ops@acme.example");
+
+        when(connectedUserService.getConnectedUsers(List.of(CONNECTED_USER_ID, 43L))).thenReturn(List.of(acme));
+
+        Page<ConnectedUserTriggerSubscriptionDTO> page = triggerSubscriptionAdminFacade.getTriggerSubscriptions(
+            ENVIRONMENT_ID, "acme", "slack", TriggerSubscriptionStatus.FAILED, 2);
+
+        assertThat(page.getTotalElements()).isEqualTo(42);
+        assertThat(page.getNumber()).isEqualTo(2);
+        assertThat(page.getContent())
+            .extracting(dto -> dto.triggerSubscription()
+                .id())
+            .containsExactly(10L, 11L);
+        assertThat(page.getContent()
+            .getFirst()
+            .connectedUser())
+                .isEqualTo(
+                    new TriggerSubscriptionConnectedUserDTO(
+                        CONNECTED_USER_ID, "acme-42", "Acme Corp", "ops@acme.example"));
+        assertThat(page.getContent()
+            .get(1)
+            .connectedUser()).isNull();
+    }
+
+    @Test
+    void testGetTriggerSubscriptionsSkipsTheConnectedUserLookupForAnEmptyPage() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.DEVELOPMENT);
+        when(triggerSubscriptionService.getTriggerSubscriptions(Environment.DEVELOPMENT, null, null, null, 0))
+            .thenReturn(Page.empty());
+
+        Page<ConnectedUserTriggerSubscriptionDTO> page = triggerSubscriptionAdminFacade.getTriggerSubscriptions(
+            ENVIRONMENT_ID, null, null, null, 0);
+
+        assertThat(page.getContent()).isEmpty();
+
+        verify(connectedUserService, never()).getConnectedUsers(any());
+    }
+
+    @Test
+    void testGetTriggerSubscriptionComponentNamesUsesTheEnvironment() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.PRODUCTION);
+        when(triggerSubscriptionService.getTriggerSubscriptionComponentNames(Environment.PRODUCTION))
+            .thenReturn(List.of("github", "slack"));
+
+        assertThat(triggerSubscriptionAdminFacade.getTriggerSubscriptionComponentNames(ENVIRONMENT_ID))
+            .containsExactly("github", "slack");
+    }
 
     @Test
     void testDisableConnectedUserTriggerSubscriptionsDelegates() {
@@ -277,5 +344,26 @@ class TriggerSubscriptionAdminFacadeTest {
         when(connectedUser.getId()).thenReturn(CONNECTED_USER_ID);
         when(connectedUser.isEnabled()).thenReturn(enabled);
         when(connectedUserService.getConnectedUser(CONNECTED_USER_ID)).thenReturn(connectedUser);
+    }
+
+    private static ConnectedUser createConnectedUser(long id, String externalId, String name, String email) {
+        ConnectedUser connectedUser = mock(ConnectedUser.class);
+
+        when(connectedUser.getEmail()).thenReturn(email);
+        when(connectedUser.getExternalId()).thenReturn(externalId);
+        when(connectedUser.getId()).thenReturn(id);
+        when(connectedUser.getName()).thenReturn(name);
+
+        return connectedUser;
+    }
+
+    private static TriggerSubscription createTriggerSubscription(long id, long connectedUserId) {
+        TriggerSubscription triggerSubscription = mock(TriggerSubscription.class);
+
+        when(triggerSubscription.getConnectedUserId()).thenReturn(connectedUserId);
+        when(triggerSubscription.getId()).thenReturn(id);
+        when(triggerSubscription.getStatus()).thenReturn(TriggerSubscriptionStatus.FAILED);
+
+        return triggerSubscription;
     }
 }

@@ -15,6 +15,8 @@ import static org.mockito.Mockito.when;
 import com.bytechef.commons.util.UrlValidationException;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionErrorCode;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionStatus;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserTriggerSubscriptionDTO;
+import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionConnectedUserDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionTestEventResultDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionWebhookSettingsDTO;
@@ -34,6 +36,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.ContextConfiguration;
@@ -115,6 +120,121 @@ class TriggerSubscriptionGraphQlControllerIntTest {
             .path("connectedUserTriggerSubscriptions[0].createdDate")
             .entity(Long.class)
             .isEqualTo(1_700_000_000_000L);
+    }
+
+    @Test
+    void testTriggerSubscriptions() {
+        Instant createdDate = Instant.ofEpochMilli(1_700_000_000_000L);
+
+        TriggerSubscriptionDTO triggerSubscriptionDTO = new TriggerSubscriptionDTO(
+            3L, "slack", 1, "newMessage", "Orders", "ext-1", Map.of(), null, TriggerSubscriptionStatus.FAILED,
+            TriggerSubscriptionErrorCode.API_ERROR, "Provider rejected the subscription", null, null, null, null,
+            createdDate, createdDate);
+
+        when(
+            triggerSubscriptionAdminFacade.getTriggerSubscriptions(
+                5L, "acme", "slack", TriggerSubscriptionStatus.FAILED, 1))
+                    .thenReturn(
+                        new PageImpl<>(
+                            List.of(
+                                new ConnectedUserTriggerSubscriptionDTO(
+                                    new TriggerSubscriptionConnectedUserDTO(7L, "acme-42", "Acme Corp", null),
+                                    triggerSubscriptionDTO)),
+                            PageRequest.of(1, 20), 21));
+
+        this.graphQlTester
+            .document("""
+                query {
+                    triggerSubscriptions(
+                        environmentId: "5", search: "acme", componentName: "slack", status: FAILED, pageNumber: 1
+                    ) {
+                        content {
+                            connectedUser {
+                                email
+                                externalId
+                                id
+                                name
+                            }
+                            triggerSubscription {
+                                errorMessage
+                                id
+                                status
+                            }
+                        }
+                        number
+                        size
+                        totalElements
+                        totalPages
+                    }
+                }
+                """)
+            .execute()
+            .path("triggerSubscriptions.content[0].connectedUser.id")
+            .entity(String.class)
+            .isEqualTo("7")
+            .path("triggerSubscriptions.content[0].connectedUser.externalId")
+            .entity(String.class)
+            .isEqualTo("acme-42")
+            .path("triggerSubscriptions.content[0].connectedUser.email")
+            .valueIsNull()
+            .path("triggerSubscriptions.content[0].triggerSubscription.status")
+            .entity(String.class)
+            .isEqualTo("FAILED")
+            .path("triggerSubscriptions.content[0].triggerSubscription.errorMessage")
+            .entity(String.class)
+            .isEqualTo("Provider rejected the subscription")
+            .path("triggerSubscriptions.number")
+            .entity(Integer.class)
+            .isEqualTo(1)
+            .path("triggerSubscriptions.totalElements")
+            .entity(Integer.class)
+            .isEqualTo(21)
+            .path("triggerSubscriptions.totalPages")
+            .entity(Integer.class)
+            .isEqualTo(2);
+    }
+
+    @Test
+    void testTriggerSubscriptionsWithoutFiltersStartsAtTheFirstPage() {
+        when(triggerSubscriptionAdminFacade.getTriggerSubscriptions(5L, null, null, null, 0))
+            .thenReturn(Page.empty());
+
+        this.graphQlTester
+            .document("""
+                query {
+                    triggerSubscriptions(environmentId: "5") {
+                        content {
+                            triggerSubscription {
+                                id
+                            }
+                        }
+                        totalElements
+                    }
+                }
+                """)
+            .execute()
+            .path("triggerSubscriptions.totalElements")
+            .entity(Integer.class)
+            .isEqualTo(0);
+
+        verify(triggerSubscriptionAdminFacade).getTriggerSubscriptions(5L, null, null, null, 0);
+    }
+
+    @Test
+    void testTriggerSubscriptionComponentNames() {
+        when(triggerSubscriptionAdminFacade.getTriggerSubscriptionComponentNames(5L))
+            .thenReturn(List.of("github", "slack"));
+
+        this.graphQlTester
+            .document("""
+                query {
+                    triggerSubscriptionComponentNames(environmentId: "5")
+                }
+                """)
+            .execute()
+            .path("triggerSubscriptionComponentNames")
+            .entityList(String.class)
+            .containsExactly("github", "slack");
     }
 
     @Test

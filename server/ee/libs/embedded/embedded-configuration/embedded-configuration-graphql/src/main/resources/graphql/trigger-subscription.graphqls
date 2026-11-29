@@ -1,5 +1,13 @@
 extend type Query {
     connectedUserTriggerSubscriptions(connectedUserId: ID!): [TriggerSubscription!]!
+    triggerSubscriptionComponentNames(environmentId: ID!): [String!]!
+    triggerSubscriptions(
+        environmentId: ID!,
+        search: String,
+        componentName: String,
+        status: TriggerSubscriptionStatus,
+        pageNumber: Int
+    ): ConnectedUserTriggerSubscriptionPage!
     triggerSubscriptionWebhookSettings(environmentId: ID!): TriggerSubscriptionWebhookSettings!
 }
 
@@ -45,4 +53,24 @@ type TriggerSubscriptionTestEventResult {
     error: String
     statusCode: Int
     success: Boolean!
+}
+
+type ConnectedUserTriggerSubscription {
+    connectedUser: TriggerSubscriptionConnectedUser
+    triggerSubscription: TriggerSubscription!
+}
+
+type ConnectedUserTriggerSubscriptionPage {
+    content: [ConnectedUserTriggerSubscription!]!
+    number: Int!
+    size: Int!
+    totalElements: Int!
+    totalPages: Int!
+}
+
+type TriggerSubscriptionConnectedUser {
+    email: String
+    externalId: String!
+    id: ID!
+    name: String
 }

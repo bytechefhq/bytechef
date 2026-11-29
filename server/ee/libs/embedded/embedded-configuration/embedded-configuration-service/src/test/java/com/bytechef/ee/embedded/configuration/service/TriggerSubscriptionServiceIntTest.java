@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -119,12 +120,42 @@ class TriggerSubscriptionServiceIntTest {
         assertThat(reloaded.getErrorMessage()).hasSize(ERROR_MAX_LENGTH);
     }
 
+    @Test
+    void testGetTriggerSubscriptionsFiltersByStatusAndPagesByTwenty() {
+        TriggerSubscription enabledTriggerSubscription = triggerSubscriptionService.create(
+            createTriggerSubscription());
+
+        for (int index = 0; index < 21; index++) {
+            TriggerSubscription triggerSubscription = createTriggerSubscription(
+                enabledTriggerSubscription.getConnectedUserId());
+
+            triggerSubscription.setStatus(TriggerSubscriptionStatus.FAILED);
+
+            triggerSubscriptionService.create(triggerSubscription);
+        }
+
+        Page<TriggerSubscription> firstPage = triggerSubscriptionService.getTriggerSubscriptions(
+            Environment.PRODUCTION, null, null, TriggerSubscriptionStatus.FAILED, 0);
+
+        assertThat(firstPage.getTotalElements()).isEqualTo(21);
+        assertThat(firstPage.getContent()).hasSize(20)
+            .allSatisfy(triggerSubscription -> assertThat(triggerSubscription.getStatus())
+                .isEqualTo(TriggerSubscriptionStatus.FAILED));
+        assertThat(
+            triggerSubscriptionService.getTriggerSubscriptionComponentNames(Environment.PRODUCTION))
+                .containsExactly("slack");
+    }
+
     private TriggerSubscription createTriggerSubscription() {
+        return createTriggerSubscription(insertConnectedUser());
+    }
+
+    private static TriggerSubscription createTriggerSubscription(long connectedUserId) {
         TriggerSubscription triggerSubscription = new TriggerSubscription();
 
         triggerSubscription.setComponentName("slack");
         triggerSubscription.setComponentVersion(1);
-        triggerSubscription.setConnectedUserId(insertConnectedUser());
+        triggerSubscription.setConnectedUserId(connectedUserId);
         triggerSubscription.setEnvironment(Environment.PRODUCTION);
         triggerSubscription.setStatus(TriggerSubscriptionStatus.ENABLED);
         triggerSubscription.setTriggerName("newMessage");
