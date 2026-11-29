@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.configuration.service;
 
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscription;
+import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionStatus;
 import com.bytechef.ee.embedded.configuration.repository.TriggerSubscriptionRepository;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -16,6 +17,8 @@ import java.util.List;
 import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TriggerSubscriptionServiceImpl implements TriggerSubscriptionService {
 
     private static final int ERROR_MAX_LENGTH = 1024;
+    private static final int PAGE_SIZE = 20;
 
     private final TriggerSubscriptionRepository triggerSubscriptionRepository;
 
@@ -120,6 +124,23 @@ public class TriggerSubscriptionServiceImpl implements TriggerSubscriptionServic
 
         return triggerSubscriptionOptional.orElseThrow(
             () -> new IllegalArgumentException("Trigger subscription not found: " + id));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> getTriggerSubscriptionComponentNames(Environment environment) {
+        return triggerSubscriptionRepository.findDistinctComponentNamesByEnvironment(environment.ordinal());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<TriggerSubscription> getTriggerSubscriptions(
+        Environment environment, @Nullable String search, @Nullable String componentName,
+        @Nullable TriggerSubscriptionStatus status, int pageNumber) {
+
+        return triggerSubscriptionRepository.findAll(
+            environment.ordinal(), search, componentName, status == null ? null : status.ordinal(),
+            PageRequest.of(pageNumber, PAGE_SIZE));
     }
 
     @Override
