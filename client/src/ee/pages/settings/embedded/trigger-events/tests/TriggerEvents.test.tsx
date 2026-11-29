@@ -1,5 +1,12 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {render as testingRender, resetAll, screen, userEvent, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
+import {
+    render as testingRender,
+    resetAll,
+    screen,
+    userEvent,
+    waitFor,
+    windowResizeObserver,
+} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import TriggerEvents from '../TriggerEvents';
