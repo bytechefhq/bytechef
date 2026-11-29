@@ -2742,7 +2742,7 @@ export type McpComponentsByServerIdQueryVariables = Exact<{
 }>;
 
 
-export type McpComponentsByServerIdQuery = { mcpComponentsByServerId: Array<{ id: string, componentName: string, componentVersion: number, title: string | null, connectionId: string | null, lastModifiedDate: any, mcpServerId: string, requiredAuthorities: Array<string>, version: number | null, mcpTools: Array<{ id: string, enabled: boolean, mcpComponentId: string, name: string, parameters: any, title: string | null, version: number | null } | null> | null } | null> | null };
+export type McpComponentsByServerIdQuery = { mcpComponentsByServerId: Array<{ id: string, componentName: string, componentVersion: number, title: string | null, connectionId: string | null, lastModifiedDate: any, mcpServerId: string, requiredAuthorities: Array<string>, version: number | null, mcpServerCatalogEntry: { component: string | null, slug: string, title: string } | null, mcpTools: Array<{ id: string, enabled: boolean, mcpComponentId: string, name: string, parameters: any, title: string | null, version: number | null } | null> | null } | null> | null };
 
 export type McpToolsByComponentIdQueryVariables = Exact<{
   mcpComponentId: string | number;
@@ -13239,6 +13239,11 @@ export const McpComponentsByServerIdDocument = new TypedDocumentString(`
     title
     connectionId
     lastModifiedDate
+    mcpServerCatalogEntry {
+      component
+      slug
+      title
+    }
     mcpServerId
     mcpTools {
       id

@@ -1997,6 +1997,7 @@ export type McpComponent = {
   integrationId?: Maybe<Scalars['ID']['output']>;
   lastModifiedBy?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['Long']['output']>;
+  mcpServerCatalogEntry?: Maybe<McpServerCatalogEntry>;
   mcpServerId: Scalars['ID']['output'];
   mcpTools?: Maybe<Array<Maybe<McpTool>>>;
   requiredAuthorities: Array<Scalars['String']['output']>;
