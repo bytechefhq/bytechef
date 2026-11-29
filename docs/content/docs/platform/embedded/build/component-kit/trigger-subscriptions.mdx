@@ -566,12 +566,18 @@ action, and that execution is not listed in Workflow Executions. See
 
 ## Watch subscriptions in the UI
 
+**Executions > Trigger Subscriptions** lists the subscriptions of every connected user in the current environment, the
+ones that need attention first: **Connection Error** and **Failed**, then **Disabled**, then **Enabled**. Each row shows
+the subscription's name, its component and trigger, the external ID of the connected user it belongs to, the last event
+and the status. Narrow the list with the **Connected User** picker and the **Status** and **Components** filters in the
+sidebar. Use the row menu to disable, enable or delete a subscription.
+
 Open a user in [Connected Users](/platform/embedded/monitor/connected-users) and select the **Triggers** tab of the
 user's sheet. It lists the user's subscriptions with the component, the trigger, the status, the last event, the last
 delivery status and the last delivery error. The status badge of a failed subscription shows the error message on
 hover. Use the row menu to disable, enable or delete a subscription. Subscriptions are created with the API only.
 
-Disabling or deleting a subscription from the sheet sends no `subscription.disabled` or `subscription.deleted` event,
+Disabling or deleting a subscription in the UI sends no `subscription.disabled` or `subscription.deleted` event,
 so your backend's copy of the subscription goes out of date. Read the subscriptions again with the API when you need
 their current status.
 
