@@ -14,7 +14,7 @@ import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigur
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionDisableReason;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationInstanceFacade;
-import com.bytechef.ee.embedded.configuration.facade.TriggerSubscriptionAdminFacade;
+import com.bytechef.ee.embedded.configuration.facade.TriggerSubscriptionFacade;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
@@ -77,7 +77,7 @@ public class ConnectedUserFacadeImpl implements ConnectedUserFacade {
     private final IntegrationInstanceService integrationInstanceService;
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final IntegrationService integrationService;
-    private final TriggerSubscriptionAdminFacade triggerSubscriptionAdminFacade;
+    private final TriggerSubscriptionFacade triggerSubscriptionFacade;
 
     @SuppressFBWarnings("EI")
     public ConnectedUserFacadeImpl(
@@ -87,7 +87,7 @@ public class ConnectedUserFacadeImpl implements ConnectedUserFacade {
         IntegrationInstanceFacade integrationInstanceFacade,
         IntegrationInstanceService integrationInstanceService,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
-        IntegrationService integrationService, TriggerSubscriptionAdminFacade triggerSubscriptionAdminFacade) {
+        IntegrationService integrationService, TriggerSubscriptionFacade triggerSubscriptionFacade) {
 
         this.connectedUserConnectionService = connectedUserConnectionService;
         this.connectedUserProjectFacade = connectedUserProjectFacade;
@@ -99,7 +99,7 @@ public class ConnectedUserFacadeImpl implements ConnectedUserFacade {
         this.integrationInstanceService = integrationInstanceService;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
         this.integrationService = integrationService;
-        this.triggerSubscriptionAdminFacade = triggerSubscriptionAdminFacade;
+        this.triggerSubscriptionFacade = triggerSubscriptionFacade;
     }
 
     @Override
@@ -217,7 +217,7 @@ public class ConnectedUserFacadeImpl implements ConnectedUserFacade {
             connectionFacade.checkDeletable(connectionId);
         }
 
-        triggerSubscriptionAdminFacade.deleteConnectedUserTriggerSubscriptions(id);
+        triggerSubscriptionFacade.deleteConnectedUserTriggerSubscriptions(id);
 
         for (IntegrationInstance integrationInstance : integrationInstances) {
             integrationInstanceFacade.deleteIntegrationInstance(integrationInstance.getId());
@@ -242,7 +242,7 @@ public class ConnectedUserFacadeImpl implements ConnectedUserFacade {
     @PreAuthorize("isTenantAdmin()")
     public void enableConnectedUser(long id, boolean enable) {
         if (!enable) {
-            triggerSubscriptionAdminFacade.disableConnectedUserTriggerSubscriptions(
+            triggerSubscriptionFacade.disableConnectedUserTriggerSubscriptions(
                 id, TriggerSubscriptionDisableReason.CONNECTED_USER_DISABLED);
         }
 

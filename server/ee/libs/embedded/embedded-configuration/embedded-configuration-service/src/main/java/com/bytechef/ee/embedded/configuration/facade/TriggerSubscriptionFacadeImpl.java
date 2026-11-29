@@ -11,12 +11,20 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.configuration.audit.TriggerSubscriptionAuditEvents;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscription;
+import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionDisableReason;
+import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionStatus;
 import com.bytechef.ee.embedded.configuration.dto.ComponentTriggerDTO;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserTriggerSubscriptionDTO;
+import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionConnectedUserDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionDTO;
+import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionTestEventResultDTO;
+import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionWebhookSettingsDTO;
 import com.bytechef.ee.embedded.configuration.exception.TriggerSubscriptionEnableException;
 import com.bytechef.ee.embedded.configuration.exception.TriggerSubscriptionErrorType;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.ee.embedded.configuration.service.TriggerSubscriptionService;
+import com.bytechef.ee.embedded.configuration.trigger.subscription.TriggerSubscriptionEventSender;
+import com.bytechef.ee.embedded.configuration.trigger.subscription.TriggerSubscriptionWebhookSettingsAccessor;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentication;
 import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentications;
@@ -32,7 +40,11 @@ import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.util.JsonSchemaGeneratorUtils;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.domain.OutputResponse;
+import com.bytechef.platform.notification.delivery.WebhookDelivery;
+import com.bytechef.platform.notification.delivery.WebhookDeliveryService;
+import com.bytechef.platform.notification.delivery.WebhookTestResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collection;
 import java.util.List;
@@ -40,10 +52,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -58,6 +72,8 @@ import org.springframework.stereotype.Service;
 public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade {
 
     private static final String FORMULA_PREFIX = "=";
+    private static final String NO_SIGNING_SECRET_MESSAGE = "No signing secret is configured for this environment";
+    private static final String NO_WEBHOOK_URL_MESSAGE = "No webhook URL is configured for this environment";
     private static final String TEMPLATE_EXPRESSION_PREFIX = "${";
 
     private static final Logger log = LoggerFactory.getLogger(TriggerSubscriptionFacadeImpl.class);
@@ -65,18 +81,25 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     private final Set<String> allowedWebhookHosts;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectedUserService connectedUserService;
+    private final EnvironmentService environmentService;
     private final IntegrationInstanceService integrationInstanceService;
     private final int maxTriggerSubscriptionsPerConnectedUser;
     private final TriggerDefinitionService triggerDefinitionService;
+    private final TriggerSubscriptionEventSender triggerSubscriptionEventSender;
     private final TriggerSubscriptionManager triggerSubscriptionManager;
     private final TriggerSubscriptionService triggerSubscriptionService;
+    private final TriggerSubscriptionWebhookSettingsAccessor triggerSubscriptionWebhookSettingsAccessor;
+    private final WebhookDeliveryService webhookDeliveryService;
 
     @SuppressFBWarnings("EI")
     public TriggerSubscriptionFacadeImpl(
         ApplicationProperties applicationProperties, ComponentDefinitionService componentDefinitionService,
-        ConnectedUserService connectedUserService, IntegrationInstanceService integrationInstanceService,
-        TriggerDefinitionService triggerDefinitionService, TriggerSubscriptionManager triggerSubscriptionManager,
-        TriggerSubscriptionService triggerSubscriptionService) {
+        ConnectedUserService connectedUserService, EnvironmentService environmentService,
+        IntegrationInstanceService integrationInstanceService, TriggerDefinitionService triggerDefinitionService,
+        TriggerSubscriptionEventSender triggerSubscriptionEventSender,
+        TriggerSubscriptionManager triggerSubscriptionManager, TriggerSubscriptionService triggerSubscriptionService,
+        TriggerSubscriptionWebhookSettingsAccessor triggerSubscriptionWebhookSettingsAccessor,
+        WebhookDeliveryService webhookDeliveryService) {
 
         ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
 
@@ -87,11 +110,15 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
         this.allowedWebhookHosts = Set.copyOf(webhookDelivery.getAllowedHosts());
         this.componentDefinitionService = componentDefinitionService;
         this.connectedUserService = connectedUserService;
+        this.environmentService = environmentService;
         this.integrationInstanceService = integrationInstanceService;
         this.maxTriggerSubscriptionsPerConnectedUser = triggerSubscriptionProperties.getMaxPerConnectedUser();
         this.triggerDefinitionService = triggerDefinitionService;
+        this.triggerSubscriptionEventSender = triggerSubscriptionEventSender;
         this.triggerSubscriptionManager = triggerSubscriptionManager;
         this.triggerSubscriptionService = triggerSubscriptionService;
+        this.triggerSubscriptionWebhookSettingsAccessor = triggerSubscriptionWebhookSettingsAccessor;
+        this.webhookDeliveryService = webhookDeliveryService;
     }
 
     @Override
@@ -164,6 +191,21 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     }
 
     @Override
+    @PreAuthorize("isTenantAdmin()")
+    public void deleteConnectedUserTriggerSubscriptions(long connectedUserId) {
+        triggerSubscriptionManager.deleteByConnectedUserId(connectedUserId);
+    }
+
+    @Override
+    @Audited(event = TriggerSubscriptionAuditEvents.TRIGGER_SUBSCRIPTION_DELETED, data = {
+        @AuditData(key = "triggerSubscriptionId", value = "#id")
+    })
+    @PreAuthorize("isTenantAdmin()")
+    public void deleteTriggerSubscription(long id) {
+        triggerSubscriptionManager.delete(id);
+    }
+
+    @Override
     @Audited(event = TriggerSubscriptionAuditEvents.TRIGGER_SUBSCRIPTION_DELETED, data = {
         @AuditData(key = "triggerSubscriptionId", value = "#id"),
         @AuditData(key = "externalUserId", value = "#externalUserId"),
@@ -174,6 +216,34 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
         TriggerSubscription triggerSubscription = getOwnedTriggerSubscription(externalUserId, id, environment);
 
         triggerSubscriptionManager.delete(Objects.requireNonNull(triggerSubscription.getId()));
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    public void disableConnectedUserTriggerSubscriptions(
+        long connectedUserId, TriggerSubscriptionDisableReason reason) {
+
+        triggerSubscriptionManager.disableByConnectedUserId(connectedUserId, reason);
+    }
+
+    @Override
+    @Audited(event = TriggerSubscriptionAuditEvents.TRIGGER_SUBSCRIPTION_ENABLED_UPDATED, data = {
+        @AuditData(key = "triggerSubscriptionId", value = "#id"),
+        @AuditData(key = "enabled", value = "#enable")
+    })
+    @PreAuthorize("isTenantAdmin()")
+    public void enableTriggerSubscription(long id, boolean enable) {
+        if (enable) {
+            TriggerSubscription triggerSubscription = triggerSubscriptionService.getTriggerSubscription(id);
+
+            TriggerSubscriptionRules.checkIntegrationInstanceEnabled(triggerSubscription, integrationInstanceService);
+            TriggerSubscriptionRules.checkConnectedUserEnabled(
+                connectedUserService.getConnectedUser(triggerSubscription.getConnectedUserId()));
+
+            triggerSubscriptionManager.enable(id);
+        } else {
+            triggerSubscriptionManager.disable(id, null);
+        }
     }
 
     @Override
@@ -213,9 +283,42 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     }
 
     @Override
+    @PreAuthorize("isTenantAdmin()")
+    public List<TriggerSubscriptionDTO> getConnectedUserTriggerSubscriptions(long connectedUserId) {
+        return triggerSubscriptionService.getConnectedUserTriggerSubscriptions(connectedUserId)
+            .stream()
+            .map(this::toTriggerSubscriptionDTO)
+            .toList();
+    }
+
+    @Override
     @PreAuthorize("#externalUserId == authentication.name")
     public TriggerSubscriptionDTO getTriggerSubscription(String externalUserId, long id, Environment environment) {
         return toTriggerSubscriptionDTO(getOwnedTriggerSubscription(externalUserId, id, environment));
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    public List<String> getTriggerSubscriptionComponentNames(long environmentId) {
+        return triggerSubscriptionService.getTriggerSubscriptionComponentNames(
+            environmentService.getEnvironment(environmentId));
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    public Page<ConnectedUserTriggerSubscriptionDTO> getTriggerSubscriptions(
+        long environmentId, @Nullable Long connectedUserId, @Nullable String componentName,
+        @Nullable TriggerSubscriptionStatus status, int pageNumber) {
+
+        Page<TriggerSubscription> triggerSubscriptionPage = triggerSubscriptionService.getTriggerSubscriptions(
+            environmentService.getEnvironment(environmentId), connectedUserId, componentName, status, pageNumber);
+
+        Map<Long, TriggerSubscriptionConnectedUserDTO> connectedUserDTOMap = getConnectedUserDTOMap(
+            triggerSubscriptionPage.getContent());
+
+        return triggerSubscriptionPage.map(triggerSubscription -> new ConnectedUserTriggerSubscriptionDTO(
+            connectedUserDTOMap.get(triggerSubscription.getConnectedUserId()),
+            toTriggerSubscriptionDTO(triggerSubscription)));
     }
 
     @Override
@@ -235,6 +338,56 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
             .stream()
             .map(this::toTriggerSubscriptionDTO)
             .toList();
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    public TriggerSubscriptionWebhookSettingsDTO getWebhookSettings(long environmentId) {
+        return triggerSubscriptionWebhookSettingsAccessor.getSettings(environmentService.getEnvironment(environmentId));
+    }
+
+    @Override
+    @Audited(event = TriggerSubscriptionAuditEvents.TRIGGER_SUBSCRIPTION_SIGNING_SECRET_ROTATED, data = {
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
+    @PreAuthorize("isTenantAdmin()")
+    public TriggerSubscriptionWebhookSettingsDTO rotateSigningSecret(long environmentId) {
+        return triggerSubscriptionWebhookSettingsAccessor.rotateSigningSecret(
+            environmentService.getEnvironment(environmentId));
+    }
+
+    @Override
+    @Audited(event = TriggerSubscriptionAuditEvents.TRIGGER_SUBSCRIPTION_TEST_EVENT_SENT, data = {
+        @AuditData(key = "environmentId", value = "#environmentId"),
+        @AuditData(key = "success", value = "#result?.success"),
+        @AuditData(key = "statusCode", value = "#result?.statusCode")
+    })
+    @PreAuthorize("isTenantAdmin()")
+    public TriggerSubscriptionTestEventResultDTO sendTestEvent(long environmentId) {
+        Environment environment = environmentService.getEnvironment(environmentId);
+
+        TriggerSubscriptionWebhookSettingsDTO settings = triggerSubscriptionWebhookSettingsAccessor.getSettings(
+            environment);
+
+        String webhookUrl = settings.webhookUrl();
+
+        if (webhookUrl == null || webhookUrl.isBlank()) {
+            return new TriggerSubscriptionTestEventResultDTO(false, null, NO_WEBHOOK_URL_MESSAGE);
+        }
+
+        String signingSecret = settings.signingSecret();
+
+        if (signingSecret == null || signingSecret.isBlank()) {
+            return new TriggerSubscriptionTestEventResultDTO(false, null, NO_SIGNING_SECRET_MESSAGE);
+        }
+
+        WebhookDelivery webhookDelivery = triggerSubscriptionEventSender.createTestDelivery(
+            environment, webhookUrl, signingSecret);
+
+        WebhookTestResult webhookTestResult = webhookDeliveryService.sendTest(webhookDelivery);
+
+        return new TriggerSubscriptionTestEventResultDTO(
+            webhookTestResult.success(), webhookTestResult.statusCode(), webhookTestResult.error());
     }
 
     @Override
@@ -263,6 +416,20 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
             Objects.requireNonNull(triggerSubscription.getId()), input, name, externalId, webhookUrl);
 
         return toTriggerSubscriptionDTO(updatedTriggerSubscription);
+    }
+
+    @Override
+    @Audited(event = TriggerSubscriptionAuditEvents.TRIGGER_SUBSCRIPTION_WEBHOOK_URL_UPDATED, data = {
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
+    @PreAuthorize("isTenantAdmin()")
+    public TriggerSubscriptionWebhookSettingsDTO updateWebhookUrl(long environmentId, @Nullable String webhookUrl) {
+        String nonBlankWebhookUrl = StringUtils.isBlank(webhookUrl) ? null : webhookUrl;
+
+        TriggerSubscriptionRules.validateWebhookUrl(nonBlankWebhookUrl, allowedWebhookHosts);
+
+        return triggerSubscriptionWebhookSettingsAccessor.saveWebhookUrl(
+            environmentService.getEnvironment(environmentId), nonBlankWebhookUrl);
     }
 
     private static void checkWebhookUrlChangeAllowed() {
@@ -316,6 +483,28 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
                     integrationInstance.getId(), componentName),
                 TriggerSubscriptionErrorType.USER_INPUT_ERROR);
         }
+    }
+
+    private Map<Long, TriggerSubscriptionConnectedUserDTO> getConnectedUserDTOMap(
+        List<TriggerSubscription> triggerSubscriptions) {
+
+        List<Long> connectedUserIds = triggerSubscriptions.stream()
+            .map(TriggerSubscription::getConnectedUserId)
+            .distinct()
+            .toList();
+
+        if (connectedUserIds.isEmpty()) {
+            return Map.of();
+        }
+
+        return connectedUserService.getConnectedUsers(connectedUserIds)
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    ConnectedUser::getId,
+                    connectedUser -> new TriggerSubscriptionConnectedUserDTO(
+                        connectedUser.getId(), connectedUser.getExternalId(), connectedUser.getName(),
+                        connectedUser.getEmail())));
     }
 
     @Nullable
