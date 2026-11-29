@@ -14,7 +14,7 @@ All URIs are relative to */api/embedded/v1*
 
 Returns a page of the connected user\&#39;s external invocations
 
-Returns a page of the connected user\&#39;s external invocations: embedded MCP component and workflow tool calls, executeAction calls and executeTool calls. Tool inputs and outputs are not included.
+Returns a page of the connected user\&#39;s external invocations: embedded MCP component and workflow tool calls, executeAction calls, executeTool calls and trigger event deliveries (API_TRIGGER). Tool inputs and outputs are not included.
 
 ### Example
 
@@ -71,7 +71,7 @@ example().catch(console.error);
 |------------- | ------------- | ------------- | -------------|
 | **externalUserId** | `string` | The external user id. | [Defaults to `undefined`] |
 | **xEnvironment** | `Environment` | The environment. | [Optional] [Defaults to `undefined`] [Enum: DEVELOPMENT, STAGING, PRODUCTION] |
-| **source** | `ExternalInvocationSource` | Return only invocations made through this source. | [Optional] [Defaults to `undefined`] [Enum: MCP_SERVER, API_ACTION, API_TOOL] |
+| **source** | `ExternalInvocationSource` | Return only invocations made through this source. | [Optional] [Defaults to `undefined`] [Enum: MCP_SERVER, API_ACTION, API_TOOL, A2A_SERVER, API_TRIGGER] |
 | **status** | `ExternalInvocationStatus` | Return only invocations with this status. | [Optional] [Defaults to `undefined`] [Enum: SUCCESS, ERROR, CONNECTION_REQUIRED, TIMEOUT, APPROVAL_REQUIRED, APPROVAL_DENIED, RULE_BLOCKED, SUSPENDED] |
 | **startDate** | `Date` | Return only invocations recorded at or after this instant. | [Optional] [Defaults to `undefined`] |
 | **endDate** | `Date` | Return only invocations recorded at or before this instant. | [Optional] [Defaults to `undefined`] |
