@@ -21,6 +21,7 @@ Called from your own server. The connected user is named by the `{externalUserId
 
 - **[Actions](/openapi/backend/embedded-action)** - execute a component action for a connected user.
 - **[Tools](/openapi/backend/embedded-tool)** - list a connected user's available tools, and execute one.
+- **[Trigger Subscriptions](/openapi/backend/embedded-trigger-subscription)** - subscribe a connected user to a component trigger, and manage the subscriptions whose events ByteChef delivers to your webhook.
 - **[Integrations](/openapi/backend/embedded-configuration-integration)** - the integrations available to your customers.
 - **[Integration Instances](/openapi/backend/embedded-configuration-integration-instance)** - a connected user's instance of an integration.
 - **[Instance Workflows](/openapi/backend/embedded-configuration-integration-instance-workflow)** - enable, disable and configure an instance's workflows.
@@ -31,7 +32,7 @@ Called from your own server. The connected user is named by the `{externalUserId
 - **[App Events](/openapi/backend/embedded-webhook-app-event-trigger)** - fire an App Event to start every one of a connected user's subscribed workflows.
 - **[Request Trigger](/openapi/backend/embedded-webhook-request-trigger)** - execute a connected user's workflow synchronously and return its result.
 - **Workflow Executions** - fetch a tenant's workflow executions. Served by the internal API rather than a public spec, so it has no reference page; read executions in the ByteChef admin UI.
-- **[External Invocations](/openapi/backend/embedded-external-invocation)** - fetch a connected user's tool and action invocation history.
+- **[External Invocations](/openapi/backend/embedded-external-invocation)** - fetch a connected user's tool and action invocation history, and the delivery of every trigger event.
 
 **Frontend - Signing Key JWT**
 
