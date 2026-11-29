@@ -118,6 +118,20 @@ describe('useMcpComponentDialogToolSelectionStep', () => {
             ]);
         });
 
+        it('matches the connections of a catalog server whose URL has placeholders', () => {
+            hoisted.catalogEntries = [{slug: 'acme', url: 'https://{tenant}.acme.com/mcp'}];
+            hoisted.connections = [
+                {connectionParameters: {url: 'https://Team.ACME.com/mcp/'}, id: 5, name: 'Acme team'},
+                {connectionParameters: {url: 'https://team.acme.com/other/mcp'}, id: 6, name: 'Acme other path'},
+                {connectionParameters: {url: 'https://evil.com/x.acme.com/mcp'}, id: 7, name: 'Not Acme'},
+                LINEAR,
+            ];
+
+            const {result} = renderConnectionsHook('acme');
+
+            expect(result.current.connections.map((connection) => connection.name)).toEqual(['Acme team']);
+        });
+
         it('lists every connection for a custom MCP server', () => {
             const {result} = renderConnectionsHook(null);
 
