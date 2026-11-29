@@ -2158,6 +2158,7 @@ export type McpServerCatalogHeader = {
   __typename?: 'McpServerCatalogHeader';
   description?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
+  prefix?: Maybe<Scalars['String']['output']>;
   secret?: Maybe<Scalars['Boolean']['output']>;
 };
 
