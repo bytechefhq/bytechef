@@ -227,7 +227,10 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
                     mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpTool.getName());
 
             if (clusterElementDefinition.isMcpToolsProvider()) {
-                for (McpRemoteTool mcpRemoteTool : listMcpRemoteTools(mcpComponent, mcpTool)) {
+                List<McpRemoteTool> mcpRemoteTools = mcpTool.getId() == null
+                    ? listMcpRemoteTools(mcpComponent, mcpTool) : getCachedMcpRemoteTools(mcpTool, mcpComponent);
+
+                for (McpRemoteTool mcpRemoteTool : mcpRemoteTools) {
                     resolvedToolNames.add(new ResolvedToolName(mcpRemoteTool.name(), false));
                 }
 
@@ -242,6 +245,25 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         }
 
         return resolvedToolNames;
+    }
+
+    private List<McpRemoteTool> getCachedMcpRemoteTools(McpTool mcpTool, McpComponent mcpComponent) {
+        long mcpToolId = Objects.requireNonNull(mcpTool.getId());
+        int componentVersion = mcpComponent.getComponentVersion();
+        Long connectionId = mcpComponent.getConnectionId();
+
+        RemoteToolsKey remoteToolsKey = new RemoteToolsKey(
+            TenantCacheKeyUtils.getKey(
+                mcpToolId, mcpTool.getVersion(), mcpComponent.getId(), mcpComponent.getVersion(), componentVersion,
+                connectionId, getConnectionVersion(connectionId)),
+            TenantContext.getCurrentTenantId(), mcpToolId, mcpComponent.getComponentName(), componentVersion,
+            mcpTool.getName(), mcpTool.getParameters(), connectionId);
+
+        CompletableFuture<RemoteTools> remoteToolsFuture = remoteToolsCache.get(remoteToolsKey);
+
+        RemoteTools remoteTools = remoteToolsFuture.join();
+
+        return remoteTools.mcpRemoteTools();
     }
 
     private List<McpRemoteTool> listMcpRemoteTools(McpComponent mcpComponent, McpTool mcpTool) {
@@ -375,18 +397,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         Long connectionId = mcpComponent.getConnectionId();
         Map<String, ?> parameters = mcpTool.getParameters();
 
-        RemoteToolsKey remoteToolsKey = new RemoteToolsKey(
-            TenantCacheKeyUtils.getKey(
-                mcpToolId, mcpTool.getVersion(), mcpComponent.getId(), mcpComponent.getVersion(), componentVersion,
-                connectionId, getConnectionVersion(connectionId)),
-            TenantContext.getCurrentTenantId(), mcpToolId, componentName, componentVersion, clusterElementName,
-            parameters, connectionId);
-
-        CompletableFuture<RemoteTools> remoteToolsFuture = remoteToolsCache.get(remoteToolsKey);
-
-        RemoteTools remoteTools = remoteToolsFuture.join();
-
-        List<McpRemoteTool> mcpRemoteTools = remoteTools.mcpRemoteTools();
+        List<McpRemoteTool> mcpRemoteTools = getCachedMcpRemoteTools(mcpTool, mcpComponent);
 
         long mcpServerId = mcpComponent.getMcpServerId();
         Long workspaceId = workspaceMcpServerService.fetchMcpServerWorkspaceId(mcpServerId)
