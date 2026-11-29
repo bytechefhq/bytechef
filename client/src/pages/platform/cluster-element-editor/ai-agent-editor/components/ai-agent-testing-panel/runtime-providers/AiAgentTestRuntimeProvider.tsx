@@ -26,7 +26,6 @@ import {useAiAgentTestingChatStore, useTestingModeStore} from '../../../stores';
 
 const convertMessage = (message: ThreadMessageLike): ThreadMessageLike => message;
 
-// Stored messages have no id, so assistant-ui gives each one an id that ends with its index in the store
 const getMessageIndex = (messageId: string | null) => {
     const indexMatch = messageId?.match(/(\d+)$/);
 
