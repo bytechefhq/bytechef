@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261129000001-1" author="Ivica Cardic">
+        <dropUniqueConstraint tableName="mcp_component" constraintName="uk_mcp_component_name_version_server"/>
+    </changeSet>
+    <changeSet id="20261129000001-2" author="Ivica Cardic" dbms="postgresql">
+        <sql>
+            ALTER TABLE mcp_component ADD CONSTRAINT uk_mcp_component_name_version_server_connection
+            UNIQUE NULLS NOT DISTINCT (component_name, component_version, mcp_server_id, connection_id)
+        </sql>
+    </changeSet>
+    <changeSet id="20261129000001-3" author="Ivica Cardic" dbms="!postgresql">
+        <addUniqueConstraint constraintName="uk_mcp_component_name_version_server_connection" tableName="mcp_component" columnNames="component_name,component_version,mcp_server_id,connection_id"/>
+    </changeSet>
+</databaseChangeLog>
