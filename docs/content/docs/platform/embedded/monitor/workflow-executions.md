@@ -60,6 +60,10 @@ Clicking a row opens the detail view that matches where the run came from. It sh
 - Each workflow step with its input, output and status.
 - Error messages and stack traces for failed steps.
 
+A step's Input, Output and error can be copied with the copy button at the end of its tabs row, and
+its Logs with the copy button in the Logs toolbar, the same way as in the
+[automation execution detail](/platform/automation/monitor/workflow-executions#what-the-detail-view-shows).
+
 For both kinds of execution, the detail colors the run on its read-only canvas and lists each AI Agent tool call as a row under the agent's task, the same way the [automation execution detail](/platform/automation/monitor/workflow-executions#what-the-detail-view-shows) does. See [Seeing which tools ran](/platform/automation/build/workflows/ai/agent#seeing-which-tools-ran).
 
 <!-- TODO screenshot: Workflow execution detail sheet open, showing the workflow panel with a selected step and its Input / Output / Error tabs -->
