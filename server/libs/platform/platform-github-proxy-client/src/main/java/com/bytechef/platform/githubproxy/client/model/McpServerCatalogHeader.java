@@ -19,5 +19,5 @@ package com.bytechef.platform.githubproxy.client.model;
 /**
  * @author Ivica Cardic
  */
-public record McpServerCatalogHeader(String name, String description, Boolean secret) {
+public record McpServerCatalogHeader(String name, String description, Boolean secret, String prefix) {
 }

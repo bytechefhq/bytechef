@@ -29,4 +29,5 @@ type McpServerCatalogHeader {
     name: String!
     description: String
     secret: Boolean
+    prefix: String
 }

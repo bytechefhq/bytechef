@@ -17,6 +17,7 @@
 package com.bytechef.platform.configuration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -181,8 +182,8 @@ class McpServerCatalogServiceTest {
             "api-key", "Api key", null, "https://key.example.com/mcp", null, "httpStreamable",
             new McpServerCatalogAuthentication(
                 "header", null, null, null, null, null, null,
-                List.of(new McpServerCatalogHeader(null, "nameless", true),
-                    new McpServerCatalogHeader("Authorization", "API key", true))),
+                List.of(new McpServerCatalogHeader(null, "nameless", true, null),
+                    new McpServerCatalogHeader("Authorization", "API key", true, "App"))),
             null, null);
 
         when(proxyClient.getMcpServerCatalog())
@@ -197,8 +198,9 @@ class McpServerCatalogServiceTest {
 
         McpServerCatalogAuthenticationDTO authentication = apiKeyEntry.authentication();
 
-        assertThat(authentication.headers()).extracting(McpServerCatalogHeaderDTO::name)
-            .containsExactly("Authorization");
+        assertThat(authentication.headers())
+            .extracting(McpServerCatalogHeaderDTO::name, McpServerCatalogHeaderDTO::prefix)
+            .containsExactly(tuple("Authorization", "App"));
     }
 
     @Test

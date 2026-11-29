@@ -19,5 +19,5 @@ package com.bytechef.platform.configuration.dto;
 /**
  * @author Ivica Cardic
  */
-public record McpServerCatalogHeaderDTO(String name, String description, Boolean secret) {
+public record McpServerCatalogHeaderDTO(String name, String description, Boolean secret, String prefix) {
 }

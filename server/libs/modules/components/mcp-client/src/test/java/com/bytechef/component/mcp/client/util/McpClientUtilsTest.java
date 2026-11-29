@@ -110,6 +110,12 @@ class McpClientUtilsTest {
     }
 
     @Test
+    void testCreateMcpSyncClientAppliesApiKeyAuthorization() {
+        assertAppliedAuthorizationType(
+            Map.of(Authorization.KEY, "x-api-key", Authorization.VALUE, "secret-key"), AuthorizationType.API_KEY);
+    }
+
+    @Test
     void testTranslateAuthorizationErrorsMapsSdk401ToProviderException() {
         McpHttpClientTransportAuthorizationException authorizationException = authorizationException(401);
 
