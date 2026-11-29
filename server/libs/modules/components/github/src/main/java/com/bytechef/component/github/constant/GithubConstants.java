@@ -36,6 +36,7 @@ public class GithubConstants {
     public static final String BASE_BRANCH = "baseBranch";
     public static final String BODY = "body";
     public static final String COMMIT_MESSAGE = "commitMessage";
+    public static final String COMMIT_TITLE = "commitTitle";
     public static final String CONTENT = "content";
     public static final String DEFAULT_BRANCH_ONLY = "defaultBranchOnly";
     public static final String DELETE = "delete";
@@ -55,6 +56,7 @@ public class GithubConstants {
     public static final String INPUTS = "inputs";
     public static final String ISSUE = "issue";
     public static final String LABELS = "labels";
+    public static final String MERGE_METHOD = "mergeMethod";
     public static final String MILESTONE = "milestone";
     public static final String NAME = "name";
     public static final String NEW_BRANCH = "newBranch";
@@ -71,6 +73,7 @@ public class GithubConstants {
     public static final String QUERY = "query";
     public static final String REF = "ref";
     public static final String REPOSITORY = "repository";
+    public static final String SHA = "sha";
     public static final String SORT = "sort";
     public static final String STATE = "state";
     public static final String TAG = "tag";
