@@ -801,6 +801,27 @@ public class HttpClientExecutorTest {
         }
 
         @Test
+        @DisplayName("Should return text response as string for a non text content type")
+        void testTextResponseWithNonTextContentType() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.TEXT)
+                .build();
+
+            for (String contentType : List.of(
+                "application/xml; charset=utf-8", "application/rss+xml", "application/javascript",
+                "application/x-ndjson", "application/yaml", "application/json")) {
+
+                TestHttpResponse testHttpResponse = new TestHttpResponse(
+                    "<rss><channel/></rss>",
+                    HttpHeaders.of(Map.of("content-type", List.of(contentType)), (name, value) -> true),
+                    200);
+
+                Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+
+                assertEquals("<rss><channel/></rss>", response.getBody(), contentType);
+            }
+        }
+
+        @Test
         @DisplayName("Should handle binary response and store file")
         void testBinaryResponse() {
             Http.Configuration configuration = Http.responseType(Http.ResponseType.BINARY)
@@ -893,8 +914,8 @@ public class HttpClientExecutorTest {
         }
 
         @Test
-        @DisplayName("Should return null body when content-type does not match expected response type")
-        void testContentTypeMismatch() {
+        @DisplayName("Should fail when a JSON response body with a non JSON content type can not be parsed")
+        void testJsonResponseWithMismatchedContentTypeFails() {
             Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
                 .build();
 
@@ -903,9 +924,86 @@ public class HttpClientExecutorTest {
                 HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
                 200);
 
+            IllegalStateException illegalStateException = assertThrows(
+                IllegalStateException.class,
+                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context));
+
+            String message = illegalStateException.getMessage();
+
+            assertTrue(message.contains("text/html"), message);
+            assertTrue(message.contains("JSON"), message);
+        }
+
+        @Test
+        @DisplayName("Should parse a JSON response body with a non JSON content type")
+        void testJsonResponseWithMismatchedContentTypeParsed() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .build();
+
+            TestHttpResponse testHttpResponse = new TestHttpResponse(
+                "{\"title\":\"Not Found\"}",
+                HttpHeaders.of(
+                    Map.of("content-type", List.of("application/problem+json; charset=utf-8")), (name, value) -> true),
+                200);
+
             Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
 
-            assertNull(response.getBody());
+            assertEquals(Map.of("title", "Not Found"), response.getBody());
+        }
+
+        @Test
+        @DisplayName("Should return the raw body of an error response whose content type does not match")
+        void testJsonErrorResponseWithMismatchedContentTypeReturnsText() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .build();
+
+            TestHttpResponse testHttpResponse = new TestHttpResponse(
+                "<html>Bad Gateway</html>",
+                HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
+                502);
+
+            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+
+            assertEquals("<html>Bad Gateway</html>", response.getBody());
+            assertEquals(502, response.getStatusCode());
+        }
+
+        @Test
+        @DisplayName("Should fail when an XML response body with a non XML content type can not be parsed")
+        void testXmlResponseWithMismatchedContentTypeFails() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.XML)
+                .build();
+
+            TestHttpResponse testHttpResponse = new TestHttpResponse(
+                "{\"key\":\"value\"}",
+                HttpHeaders.of(Map.of("content-type", List.of("application/json")), (name, value) -> true),
+                200);
+
+            IllegalStateException illegalStateException = assertThrows(
+                IllegalStateException.class,
+                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context));
+
+            String message = illegalStateException.getMessage();
+
+            assertTrue(message.contains("application/json"), message);
+            assertTrue(message.contains("XML"), message);
+        }
+
+        @Test
+        @DisplayName("Should parse an XML response body with a non XML content type")
+        void testXmlResponseWithMismatchedContentTypeParsed() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.XML)
+                .build();
+
+            TestHttpResponse testHttpResponse = new TestHttpResponse(
+                "<rss><title>News</title></rss>",
+                HttpHeaders.of(
+                    Map.of("content-type", List.of("application/rss+xml; charset=utf-8")), (name, value) -> true),
+                200);
+
+            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+
+            assertEquals(Map.of("title", "News"), response.getBody());
         }
 
         @Test
