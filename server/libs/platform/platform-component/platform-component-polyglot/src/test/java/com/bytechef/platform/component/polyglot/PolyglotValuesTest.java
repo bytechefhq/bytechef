@@ -19,6 +19,8 @@ package com.bytechef.platform.component.polyglot;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -143,9 +145,56 @@ public class PolyglotValuesTest {
         assertThat(evalWithGuestMap("js", "(function (value) { return value.nested.inner; })")).isEqualTo("deep");
     }
 
-    private static Object evalWithGuestMap(String languageId, String functionSource) {
-        Map<String, Object> hostMap = Map.of("name", "ByteChef", "nested", Map.of("inner", "deep"));
+    @Test
+    public void testGuestReadsBigDecimalAsNumberInJavaScript() {
+        Object result = evalWithGuestValue(
+            "js", "(function (value) { return value.amount * 2; })",
+            Map.of("amount", new BigDecimal("12000.000000000")));
 
+        assertThat(((Number) result).doubleValue()).isEqualTo(24000.0);
+    }
+
+    @Test
+    public void testGuestReadsBigDecimalAsNumberInPython() {
+        Object result = evalWithGuestValue(
+            "python", "def f(value):\n    return value['amount'] * 2",
+            Map.of("amount", new BigDecimal("6500.5")));
+
+        assertThat(((Number) result).doubleValue()).isEqualTo(13001.0);
+    }
+
+    @Test
+    public void testGuestReadsWholeBigDecimalAsIntegerInPython() {
+        Object result = evalWithGuestValue(
+            "python", "def f(value):\n    return type(value['amount']).__name__",
+            Map.of("amount", new BigDecimal("12000.000000000")));
+
+        assertThat(result).isEqualTo("int");
+    }
+
+    @Test
+    public void testGuestReadsBigIntegerAsNumberInJavaScript() {
+        Object result = evalWithGuestValue(
+            "js", "(function (value) { return value.count + 1; })", Map.of("count", BigInteger.valueOf(41)));
+
+        assertThat(((Number) result).longValue()).isEqualTo(42L);
+    }
+
+    @Test
+    public void testGuestReadsBigDecimalInsideAListInJavaScript() {
+        Object result = evalWithGuestValue(
+            "js", "(function (value) { return value.rows.reduce((sum, row) => sum + row.amount, 0); })",
+            Map.of("rows", List.of(Map.of("amount", new BigDecimal("1.25")), Map.of("amount", new BigDecimal("2.5")))));
+
+        assertThat(((Number) result).doubleValue()).isEqualTo(3.75);
+    }
+
+    private static Object evalWithGuestMap(String languageId, String functionSource) {
+        return evalWithGuestValue(
+            languageId, functionSource, Map.of("name", "ByteChef", "nested", Map.of("inner", "deep")));
+    }
+
+    private static Object evalWithGuestValue(String languageId, String functionSource, Object hostValue) {
         return PolyglotSandbox.call(languageId, context -> {
             Value function;
 
@@ -158,7 +207,7 @@ public class PolyglotValuesTest {
                 function = context.eval(languageId, functionSource);
             }
 
-            Value value = function.execute(PolyglotValues.copyToGuestValue(hostMap, languageId));
+            Value value = function.execute(PolyglotValues.copyToGuestValue(hostValue, languageId));
 
             return PolyglotValues.copyFromPolyglotContext(PolyglotValues.copyToJavaValue(value));
         });
