@@ -60,6 +60,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executor;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -69,6 +70,7 @@ import org.springframework.ai.mcp.McpToolUtils;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -125,7 +127,8 @@ public class AutomationMcpServerConfiguration {
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         @Value("${bytechef.public-url}") @Nullable String publicUrl,
         TaskExecutionService taskExecutionService, ExternalInvocationRecorder externalInvocationRecorder,
-        WorkflowService workflowService, WorkspaceMcpServerService workspaceMcpServerService) {
+        WorkflowService workflowService, WorkspaceMcpServerService workspaceMcpServerService,
+        @Qualifier("workerExecutor") Executor workerExecutor) {
 
         return new AutomationMcpToolFacade(
             approvalTokensObjectProvider, clusterElementDefinitionFacade, clusterElementDefinitionService,
@@ -133,7 +136,8 @@ public class AutomationMcpServerConfiguration {
             jobCompletionAwaiter, jobResumeFacade, jobService, mcpComponentService, mcpProjectService,
             mcpProjectWorkflowService, mcpServerService, mcpToolService, principalJobFacade,
             projectDeploymentWorkflowService, publicUrl, taskExecutionService,
-            durableTaskFileStorage, externalInvocationRecorder, workflowService, workspaceMcpServerService);
+            durableTaskFileStorage, externalInvocationRecorder, workflowService, workspaceMcpServerService,
+            workerExecutor);
     }
 
     @Bean

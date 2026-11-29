@@ -76,6 +76,10 @@ import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
+import com.github.benmanes.caffeine.cache.AsyncLoadingCache;
+import com.github.benmanes.caffeine.cache.CacheLoader;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.Ticker;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.modelcontextprotocol.json.McpJsonDefaults;
@@ -92,6 +96,8 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -115,6 +121,11 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
     private static final String APPROVAL_REQUIRED_STATUS = "approval_required";
     private static final long RESUME_POLL_INTERVAL_MILLIS = 500;
 
+    static final Duration REMOTE_TOOLS_EXPIRE_AFTER_ACCESS = Duration.ofHours(1);
+    static final Duration REMOTE_TOOLS_FAILED_LOAD_RETRY_DELAY = Duration.ofMinutes(1);
+    static final long REMOTE_TOOLS_MAXIMUM_SIZE = 10_000;
+    static final Duration REMOTE_TOOLS_REFRESH_INTERVAL = Duration.ofMinutes(5);
+
     private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ConnectionService connectionService;
@@ -126,11 +137,11 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
     private final McpComponentService mcpComponentService;
     private final McpProjectService mcpProjectService;
     private final McpProjectWorkflowService mcpProjectWorkflowService;
-    private final McpRemoteToolCache mcpRemoteToolCache = new McpRemoteToolCache(Ticker.systemTicker());
     private final McpServerService mcpServerService;
     private final McpToolService mcpToolService;
     private final PrincipalJobFacade principalJobFacade;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
+    private final AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache;
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
     private final ExternalInvocationRecorder externalInvocationRecorder;
@@ -151,7 +162,7 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         @Nullable String publicUrl, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
         ExternalInvocationRecorder externalInvocationRecorder, WorkflowService workflowService,
-        WorkspaceMcpServerService workspaceMcpServerService) {
+        WorkspaceMcpServerService workspaceMcpServerService, Executor remoteToolsExecutor) {
 
         super(evaluator);
 
@@ -170,6 +181,8 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         this.mcpToolService = mcpToolService;
         this.principalJobFacade = principalJobFacade;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
+        this.remoteToolsCache =
+            buildRemoteToolsCache(remoteToolsExecutor, Ticker.systemTicker(), this::listRemoteTools);
         this.taskExecutionService = taskExecutionService;
         this.taskFileStorage = taskFileStorage;
         this.externalInvocationRecorder = externalInvocationRecorder;
@@ -362,14 +375,18 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         Long connectionId = mcpComponent.getConnectionId();
         Map<String, ?> parameters = mcpTool.getParameters();
 
-        String cacheKey = TenantCacheKeyUtils.getKey(
-            mcpToolId, mcpTool.getVersion(), mcpComponent.getId(), mcpComponent.getVersion(), componentVersion,
-            connectionId, getConnectionVersion(connectionId));
+        RemoteToolsKey remoteToolsKey = new RemoteToolsKey(
+            TenantCacheKeyUtils.getKey(
+                mcpToolId, mcpTool.getVersion(), mcpComponent.getId(), mcpComponent.getVersion(), componentVersion,
+                connectionId, getConnectionVersion(connectionId)),
+            TenantContext.getCurrentTenantId(), mcpToolId, componentName, componentVersion, clusterElementName,
+            parameters, connectionId);
 
-        List<McpRemoteTool> mcpRemoteTools = mcpRemoteToolCache.getMcpRemoteTools(
-            cacheKey, "MCP tool " + mcpToolId + " (" + componentName + "/" + clusterElementName + ")",
-            () -> clusterElementDefinitionFacade.listMcpTools(
-                componentName, componentVersion, clusterElementName, parameters, connectionId));
+        CompletableFuture<RemoteTools> remoteToolsFuture = remoteToolsCache.get(remoteToolsKey);
+
+        RemoteTools remoteTools = remoteToolsFuture.join();
+
+        List<McpRemoteTool> mcpRemoteTools = remoteTools.mcpRemoteTools();
 
         long mcpServerId = mcpComponent.getMcpServerId();
         Long workspaceId = workspaceMcpServerService.fetchMcpServerWorkspaceId(mcpServerId)
@@ -871,4 +888,89 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         }
     }
 
+    static AsyncLoadingCache<RemoteToolsKey, RemoteTools> buildRemoteToolsCache(
+        Executor executor, Ticker ticker, Function<RemoteToolsKey, List<McpRemoteTool>> remoteToolsLister) {
+
+        return Caffeine.newBuilder()
+            .executor(executor)
+            .expireAfter(new RemoteToolsExpiry())
+            .maximumSize(REMOTE_TOOLS_MAXIMUM_SIZE)
+            .refreshAfterWrite(REMOTE_TOOLS_REFRESH_INTERVAL)
+            .ticker(ticker)
+            .buildAsync(new CacheLoader<>() {
+
+                @Override
+                public RemoteTools load(RemoteToolsKey remoteToolsKey) {
+                    return listRemoteTools(remoteToolsKey, remoteToolsLister, RemoteTools.FAILED_LOAD);
+                }
+
+                @Override
+                public RemoteTools reload(RemoteToolsKey remoteToolsKey, RemoteTools remoteTools) {
+                    return listRemoteTools(remoteToolsKey, remoteToolsLister, remoteTools);
+                }
+            });
+    }
+
+    private static RemoteTools listRemoteTools(
+        RemoteToolsKey remoteToolsKey, Function<RemoteToolsKey, List<McpRemoteTool>> remoteToolsLister,
+        RemoteTools fallbackRemoteTools) {
+
+        try {
+            return new RemoteTools(List.copyOf(remoteToolsLister.apply(remoteToolsKey)), false);
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Listing the tools of MCP tool {} ({}/{}) failed, next attempt in {}: {}", remoteToolsKey.mcpToolId(),
+                remoteToolsKey.componentName(), remoteToolsKey.clusterElementName(),
+                fallbackRemoteTools.loadFailed() ? REMOTE_TOOLS_FAILED_LOAD_RETRY_DELAY : REMOTE_TOOLS_REFRESH_INTERVAL,
+                exception.getMessage());
+
+            return fallbackRemoteTools;
+        }
+    }
+
+    private List<McpRemoteTool> listRemoteTools(RemoteToolsKey remoteToolsKey) {
+        return TenantContext.callWithTenantId(
+            remoteToolsKey.tenantId(),
+            () -> clusterElementDefinitionFacade.listMcpTools(
+                remoteToolsKey.componentName(), remoteToolsKey.componentVersion(),
+                remoteToolsKey.clusterElementName(), remoteToolsKey.parameters(), remoteToolsKey.connectionId()));
+    }
+
+    record RemoteTools(List<McpRemoteTool> mcpRemoteTools, boolean loadFailed) {
+
+        static final RemoteTools FAILED_LOAD = new RemoteTools(List.of(), true);
+    }
+
+    @SuppressFBWarnings("EI")
+    record RemoteToolsKey(
+        String cacheKey, String tenantId, long mcpToolId, String componentName, int componentVersion,
+        String clusterElementName, Map<String, ?> parameters, @Nullable Long connectionId) {
+    }
+
+    private static final class RemoteToolsExpiry implements Expiry<RemoteToolsKey, RemoteTools> {
+
+        @Override
+        public long expireAfterCreate(RemoteToolsKey remoteToolsKey, RemoteTools remoteTools, long currentTime) {
+            return getExpiresAfterWrite(remoteTools);
+        }
+
+        @Override
+        public long expireAfterUpdate(
+            RemoteToolsKey remoteToolsKey, RemoteTools remoteTools, long currentTime, long currentDuration) {
+
+            return getExpiresAfterWrite(remoteTools);
+        }
+
+        @Override
+        public long expireAfterRead(
+            RemoteToolsKey remoteToolsKey, RemoteTools remoteTools, long currentTime, long currentDuration) {
+
+            return remoteTools.loadFailed() ? currentDuration : REMOTE_TOOLS_EXPIRE_AFTER_ACCESS.toNanos();
+        }
+
+        private static long getExpiresAfterWrite(RemoteTools remoteTools) {
+            return remoteTools.loadFailed()
+                ? REMOTE_TOOLS_FAILED_LOAD_RETRY_DELAY.toNanos() : REMOTE_TOOLS_EXPIRE_AFTER_ACCESS.toNanos();
+        }
+    }
 }

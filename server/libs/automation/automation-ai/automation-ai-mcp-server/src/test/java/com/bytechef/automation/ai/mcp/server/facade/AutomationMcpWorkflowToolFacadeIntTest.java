@@ -107,7 +107,7 @@ class AutomationMcpWorkflowToolFacadeIntTest {
             mcpProjectWorkflowService, mcpServerService, mcpToolService, mock(PrincipalJobFacade.class),
             projectDeploymentWorkflowService, "https://example.com", mock(TaskExecutionService.class),
             mock(TaskFileStorage.class), mock(ExternalInvocationRecorder.class), workflowService,
-            workspaceMcpServerService);
+            workspaceMcpServerService, Runnable::run);
     }
 
     @AfterEach
