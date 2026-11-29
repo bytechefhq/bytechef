@@ -28,6 +28,7 @@ import com.bytechef.platform.mcp.repository.McpToolRepository;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -102,6 +103,8 @@ public class McpComponentServiceImpl implements McpComponentService {
 
         McpComponent currentMcpComponent = OptionalUtils.get(mcpComponentRepository.findById(mcpComponent.getId()));
 
+        validateConnectionNotUsedBySibling(currentMcpComponent, mcpComponent.getConnectionId());
+
         currentMcpComponent.setConnectionId(mcpComponent.getConnectionId());
         currentMcpComponent.setVersion(mcpComponent.getVersion());
 
@@ -172,6 +175,11 @@ public class McpComponentServiceImpl implements McpComponentService {
     }
 
     private static String getAlreadyOnServerMessage(McpComponent mcpComponent) {
+        if (mcpComponent.getConnectionId() != null) {
+            return ("Component %s version %d is already added to this MCP server with this connection. Pick another " +
+                "connection.").formatted(mcpComponent.getComponentName(), mcpComponent.getComponentVersion());
+        }
+
         return "Component %s version %d is already added to this MCP server. Edit its tools instead.".formatted(
             mcpComponent.getComponentName(), mcpComponent.getComponentVersion());
     }
@@ -184,10 +192,36 @@ public class McpComponentServiceImpl implements McpComponentService {
         }
     }
 
-    private void validateNotOnServer(McpComponent mcpComponent) {
-        if (mcpComponentRepository.existsByComponentNameAndComponentVersionAndMcpServerId(
-            mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpComponent.getMcpServerId())) {
+    private void validateConnectionNotUsedBySibling(McpComponent currentMcpComponent, @Nullable Long connectionId) {
+        List<McpComponent> siblingMcpComponents =
+            mcpComponentRepository.findAllByComponentNameAndComponentVersionAndMcpServerId(
+                currentMcpComponent.getComponentName(), currentMcpComponent.getComponentVersion(),
+                currentMcpComponent.getMcpServerId());
 
+        for (McpComponent siblingMcpComponent : siblingMcpComponents) {
+            if (!Objects.equals(siblingMcpComponent.getId(), currentMcpComponent.getId()) &&
+                Objects.equals(siblingMcpComponent.getConnectionId(), connectionId)) {
+
+                McpComponent attemptedMcpComponent = new McpComponent(
+                    currentMcpComponent.getComponentName(), currentMcpComponent.getComponentVersion(),
+                    currentMcpComponent.getMcpServerId(), connectionId);
+
+                throw new IllegalArgumentException(getAlreadyOnServerMessage(attemptedMcpComponent));
+            }
+        }
+    }
+
+    private void validateNotOnServer(McpComponent mcpComponent) {
+        Long connectionId = mcpComponent.getConnectionId();
+
+        boolean exists = connectionId == null
+            ? mcpComponentRepository.existsByComponentNameAndComponentVersionAndMcpServerIdAndConnectionIdIsNull(
+                mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpComponent.getMcpServerId())
+            : mcpComponentRepository.existsByComponentNameAndComponentVersionAndMcpServerIdAndConnectionId(
+                mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpComponent.getMcpServerId(),
+                connectionId);
+
+        if (exists) {
             throw new IllegalArgumentException(getAlreadyOnServerMessage(mcpComponent));
         }
     }

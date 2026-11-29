@@ -29,7 +29,13 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface McpComponentRepository extends ListCrudRepository<McpComponent, Long> {
 
-    boolean existsByComponentNameAndComponentVersionAndMcpServerId(
+    boolean existsByComponentNameAndComponentVersionAndMcpServerIdAndConnectionId(
+        String componentName, int componentVersion, long mcpServerId, long connectionId);
+
+    boolean existsByComponentNameAndComponentVersionAndMcpServerIdAndConnectionIdIsNull(
+        String componentName, int componentVersion, long mcpServerId);
+
+    List<McpComponent> findAllByComponentNameAndComponentVersionAndMcpServerId(
         String componentName, int componentVersion, long mcpServerId);
 
     /**
