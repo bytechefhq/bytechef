@@ -94,7 +94,7 @@ The response is an array of triggers:
 output structure is static and an object. Use `name` as `triggerName` when you subscribe.
 
 Like every call under `/{externalUserId}`, the call is made for the connected user in the path. A connected user's JWT
-for another user answers `403`.
+for another user answers `401`, like every other embedded call.
 
 ---
 
@@ -255,7 +255,8 @@ Error responses carry an `errors` array. Each entry has an `id` (give it to supp
 |---|---|---|
 | `400` | `USER_INPUT_ERROR` | An expression in the input, a webhook URL that is not allowed, a `webhookUrl` set or changed by a call with a connected user's JWT, an unknown connected user, a missing connection, a disabled or deleted integration instance, an `X-Instance-Id` of another component or environment, a disabled connected user on enable, or the subscription limit of the connected user. Origin `bytechef`. |
 | `400` | `NO_TRIGGER` | On create, the component, its version or the trigger does not exist. |
-| `403` | | A connected user's JWT of another user, or an `X-Instance-Id` that names an integration instance of another connected user. |
+| `401` | | A missing or invalid credential, or a connected user's JWT of another user than the one in the path. |
+| `403` | | An `X-Instance-Id` that names an integration instance of another connected user. |
 | `404` | `NOT_FOUND` | The subscription does not exist, or does not belong to this user and environment. |
 | `499` | `API_ERROR`, `TIMEOUT_ERROR` or `OAUTH_REFRESH` | The app failed while ByteChef registered the trigger. Origin `remote-provider`. `OAUTH_REFRESH` means the user's credentials could not be refreshed. |
 | `500` | `INTERNAL_ERROR` | ByteChef failed locally. Origin `bytechef`. The message is `Internal error while enabling the trigger subscription` when registering the trigger or saving an update failed, and `Internal error while processing the trigger subscription` for any other local failure; the cause is in the server log. |
