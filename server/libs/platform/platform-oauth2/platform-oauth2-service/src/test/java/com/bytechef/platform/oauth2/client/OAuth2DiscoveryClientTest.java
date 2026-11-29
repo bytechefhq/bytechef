@@ -111,6 +111,22 @@ class OAuth2DiscoveryClientTest {
     }
 
     @Test
+    void testDiscoverReadsAnUnquotedResourceMetadataParameter() {
+        wireMock.stubFor(post(urlEqualTo("/mcp")).willReturn(
+            aResponse().withStatus(401)
+                .withHeader("WWW-Authenticate",
+                    "Bearer resource_metadata=" + baseUrl + "/.well-known/oauth-protected-resource/custom, " +
+                        "scope=read")));
+        stubProtectedResource("/.well-known/oauth-protected-resource/custom", ",\"scopes_supported\":[\"read\"]");
+        stubProtectedResource("/.well-known/oauth-protected-resource/mcp", ",\"scopes_supported\":[\"wrong\"]");
+        stubAuthorizationServer("", "");
+
+        DiscoveredAuthorizationServer authorizationServer = oAuth2DiscoveryClient.discover(baseUrl + "/mcp");
+
+        assertThat(authorizationServer.scopes()).containsExactly("read");
+    }
+
+    @Test
     void testDiscoverCarriesTheAuthorizationResponseIssParameterSupport() {
         wireMock.stubFor(post(urlEqualTo("/mcp")).willReturn(aResponse().withStatus(401)));
         stubProtectedResource("/.well-known/oauth-protected-resource/mcp", "");
