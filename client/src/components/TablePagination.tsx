@@ -45,7 +45,11 @@ const TablePagination = ({onClick, pageNumber, pageSize, totalElements, totalPag
                 <PaginationLink
                     href="#"
                     isActive={pageIndexToMap === pageNumber}
-                    onClick={() => onClick(pageIndexToMap)}
+                    onClick={(event) => {
+                        event.preventDefault();
+
+                        onClick(pageIndexToMap);
+                    }}
                 >
                     {pageIndexToMap + 1}
                 </PaginationLink>
@@ -67,7 +71,14 @@ const TablePagination = ({onClick, pageNumber, pageSize, totalElements, totalPag
                     <>
                         {pageNumber > 0 && (
                             <PaginationItem>
-                                <PaginationPrevious href="#" onClick={() => onClick(pageNumber - 1)} />
+                                <PaginationPrevious
+                                    href="#"
+                                    onClick={(event) => {
+                                        event.preventDefault();
+
+                                        onClick(pageNumber - 1);
+                                    }}
+                                />
                             </PaginationItem>
                         )}
 
@@ -77,7 +88,9 @@ const TablePagination = ({onClick, pageNumber, pageSize, totalElements, totalPag
                             <PaginationItem>
                                 <PaginationNext
                                     href="#"
-                                    onClick={() => {
+                                    onClick={(event) => {
+                                        event.preventDefault();
+
                                         if (pageNumber < totalPages - 1) {
                                             onClick(pageNumber + 1);
                                         }
