@@ -18,6 +18,7 @@ type McpComponent {
     title: String
     mcpServerId: ID!
     connectionId: ID
+    mcpServerCatalogEntry: McpServerCatalogEntry
     mcpTools: [McpTool]
     requiredAuthorities: [String!]!
     createdBy: String

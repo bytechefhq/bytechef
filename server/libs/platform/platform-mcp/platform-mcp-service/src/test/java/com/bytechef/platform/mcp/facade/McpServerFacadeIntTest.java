@@ -20,9 +20,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +33,8 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.dto.McpServerCatalogEntryDTO;
+import com.bytechef.platform.configuration.service.McpServerCatalogService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -89,6 +94,8 @@ class McpServerFacadeIntTest {
 
     @MockitoBean
     private MailService mailService;
+
+    private final McpServerCatalogService mcpServerCatalogService = mock(McpServerCatalogService.class);
 
     @Autowired
     private McpComponentService mcpComponentService;
@@ -431,6 +438,60 @@ class McpServerFacadeIntTest {
         assertThat(mcpComponentRepository.findAllByMcpServerId(mcpServer.getId())).hasSize(2);
     }
 
+    @Test
+    void testGetMcpComponentCatalogEntriesMatchesMcpClientConnectionUrls() {
+        McpServerCatalogEntryDTO notionCatalogEntry = getMcpServerCatalogEntry(
+            "notion", "https://example.com/Notion");
+        McpServerCatalogEntryDTO workspaceCatalogEntry = getMcpServerCatalogEntry(
+            "workspace", "https://{workspace}.example.org/mcp");
+
+        when(mcpServerCatalogService.getMcpServerCatalog())
+            .thenReturn(List.of(notionCatalogEntry, workspaceCatalogEntry));
+
+        Connection notionConnection = saveConnection("mcpClient", "Notion");
+        Connection customConnection = saveConnection("mcpClient", "Custom");
+        Connection gmailConnection = saveConnection("gmail", "Notion");
+
+        McpComponent notionMcpComponent = getSavedMcpComponent("mcpClient", 1L, notionConnection.getId());
+        McpComponent customMcpComponent = getSavedMcpComponent("mcpClient", 2L, customConnection.getId());
+        McpComponent connectionlessMcpComponent = getSavedMcpComponent("mcpClient", 3L, null);
+        McpComponent gmailMcpComponent = getSavedMcpComponent("gmail", 4L, gmailConnection.getId());
+
+        when(connectionService.getConnections(anyList())).thenReturn(List.of(notionConnection, customConnection));
+
+        Map<Long, McpServerCatalogEntryDTO> mcpComponentCatalogEntries = mcpServerFacade.getMcpComponentCatalogEntries(
+            List.of(notionMcpComponent, customMcpComponent, connectionlessMcpComponent, gmailMcpComponent));
+
+        assertThat(mcpComponentCatalogEntries).containsExactly(Map.entry(1L, notionCatalogEntry));
+
+        verify(connectionService, times(1)).getConnections(
+            List.of(notionConnection.getId(), customConnection.getId()));
+    }
+
+    @Test
+    void testGetMcpComponentCatalogEntriesSkipsConnectionsWithoutMcpClientEntries() {
+        McpComponent gmailMcpComponent = getSavedMcpComponent("gmail", 4L, 7L);
+
+        Map<Long, McpServerCatalogEntryDTO> mcpComponentCatalogEntries = mcpServerFacade.getMcpComponentCatalogEntries(
+            List.of(gmailMcpComponent));
+
+        assertThat(mcpComponentCatalogEntries).isEmpty();
+
+        verify(connectionService, never()).getConnections(anyList());
+    }
+
+    private static McpComponent getSavedMcpComponent(String componentName, long id, Long connectionId) {
+        McpComponent mcpComponent = new McpComponent(componentName, 1, 1L, connectionId);
+
+        mcpComponent.setId(id);
+
+        return mcpComponent;
+    }
+
+    private static McpServerCatalogEntryDTO getMcpServerCatalogEntry(String slug, String url) {
+        return new McpServerCatalogEntryDTO(slug, slug, null, url, List.of(), "httpStreamable", null, null, null);
+    }
+
     private void givenComponentTitle(String componentName, String title) {
         ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
 
@@ -456,8 +517,9 @@ class McpServerFacadeIntTest {
 
     private McpServerFacade newMcpServerFacade(ObjectProvider<McpToolNameResolver> mcpToolNameResolvers) {
         return new McpServerFacadeImpl(
-            componentDefinitionService, connectionService, mcpComponentService, mcpServerService,
-            mcpServerTypeDefinitions(), mcpToolNameResolvers, mcpToolService, tagService);
+            componentDefinitionService, connectionService, mcpComponentService,
+            mcpServerCatalogServices(mcpServerCatalogService), mcpServerService, mcpServerTypeDefinitions(),
+            mcpToolNameResolvers, mcpToolService, tagService);
     }
 
     private McpComponent getMcpComponent() {
@@ -588,9 +650,9 @@ class McpServerFacadeIntTest {
     @Test
     void testMcpServerTypeWithoutADefinitionIsRejected() {
         McpServerFacade mcpServerFacadeWithoutDefinitions = new McpServerFacadeImpl(
-            componentDefinitionService, connectionService, mcpComponentService, mcpServerService,
-            new StaticListableBeanFactory().getBeanProvider(McpServerTypeDefinition.class), mcpToolNameResolvers(),
-            mcpToolService, tagService);
+            componentDefinitionService, connectionService, mcpComponentService, mcpServerCatalogServices(),
+            mcpServerService, new StaticListableBeanFactory().getBeanProvider(McpServerTypeDefinition.class),
+            mcpToolNameResolvers(), mcpToolService, tagService);
 
         long mcpServerId = mcpServer.getId();
 
@@ -621,6 +683,18 @@ class McpServerFacadeIntTest {
         }
 
         return staticListableBeanFactory.getBeanProvider(McpToolNameResolver.class);
+    }
+
+    private static ObjectProvider<McpServerCatalogService> mcpServerCatalogServices(
+        McpServerCatalogService... mcpServerCatalogServices) {
+
+        StaticListableBeanFactory staticListableBeanFactory = new StaticListableBeanFactory();
+
+        for (McpServerCatalogService mcpServerCatalogService : mcpServerCatalogServices) {
+            staticListableBeanFactory.addBean("mcpServerCatalogService", mcpServerCatalogService);
+        }
+
+        return staticListableBeanFactory.getBeanProvider(McpServerCatalogService.class);
     }
 
     private McpServer saveEmbeddedMcpServer() {
@@ -789,7 +863,8 @@ class McpServerFacadeIntTest {
 
             return new McpServerFacadeImpl(
                 mock(ComponentDefinitionService.class), mock(ConnectionService.class), mcpComponentService,
-                mcpServerService, mcpServerTypeDefinitions(), mcpToolNameResolvers(), mcpToolService, tagService);
+                mcpServerCatalogServices(), mcpServerService, mcpServerTypeDefinitions(), mcpToolNameResolvers(),
+                mcpToolService, tagService);
         }
     }
 }
