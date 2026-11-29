@@ -90,10 +90,12 @@ const PREFILL_RESET_PARAMETER_NAMES = [
     'clientId',
     'clientSecret',
     'headerPrefix',
+    'key',
     'scopes',
     'token',
     'tokenUrl',
     'transportType',
+    'value',
 ];
 
 interface ConnectionDialogProps {

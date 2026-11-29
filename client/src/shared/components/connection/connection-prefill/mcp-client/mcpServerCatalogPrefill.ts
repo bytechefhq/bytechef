@@ -4,11 +4,14 @@ import {ConnectionPrefillI, ConnectionPrefillOptionI} from '../types';
 
 export type McpServerCatalogEntryType = McpServerCatalogQuery['mcpServerCatalog'][number];
 
+type McpServerCatalogHeaderType = NonNullable<McpServerCatalogEntryType['authentication']['headers']>[number];
+
 export const MCP_CLIENT_COMPONENT_NAME = 'mcpClient';
 
 const TRANSPORT_TYPES = ['httpStreamable', 'sse'];
 
-const isAuthorizationHeader = (headerName: string) => headerName.toLowerCase() === 'authorization';
+const isBearerHeader = ({name, prefix}: McpServerCatalogHeaderType) =>
+    name.toLowerCase() === 'authorization' && (!prefix || prefix.toLowerCase() === 'bearer');
 
 const hasPredefinedApp = ({authentication, component}: McpServerCatalogEntryType, predefinedApps: string[]) =>
     authentication.type === 'oauth2' &&
@@ -58,12 +61,20 @@ export function getMcpServerCatalogPrefill(
         };
     }
 
-    if (authentication.type === 'header') {
-        const headers = authentication.headers ?? [];
+    if (authentication.type === 'header' && authentication.headers?.length === 1) {
+        const [header] = authentication.headers;
 
-        if (headers.length > 0 && headers.every((header) => isAuthorizationHeader(header.name))) {
+        if (isBearerHeader(header)) {
             return {authorizationType: 'BEARER_TOKEN', parameters};
         }
+
+        parameters.key = header.name;
+
+        if (header.prefix) {
+            parameters.headerPrefix = header.prefix;
+        }
+
+        return {authorizationType: 'API_KEY', parameters};
     }
 
     return {authorizationType: undefined, parameters};
@@ -92,14 +103,12 @@ function getMcpServerCatalogNotes(entry: McpServerCatalogEntryType, predefinedAp
         );
     }
 
-    if (authentication.type === 'header') {
-        const otherHeaders = (authentication.headers ?? []).filter((header) => !isAuthorizationHeader(header.name));
+    const headers = authentication.headers ?? [];
 
-        if (otherHeaders.length) {
-            notes.push(
-                `This server expects the ${otherHeaders.map((header) => header.name).join(', ')} header, which this connection cannot send.`
-            );
-        }
+    if (authentication.type === 'header' && headers.length > 1) {
+        notes.push(
+            `This server expects the ${headers.map((header) => header.name).join(', ')} headers, and this connection can send only one.`
+        );
     }
 
     return notes;
