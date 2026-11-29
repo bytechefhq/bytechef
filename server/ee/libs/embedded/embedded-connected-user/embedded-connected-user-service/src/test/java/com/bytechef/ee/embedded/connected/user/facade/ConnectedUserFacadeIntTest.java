@@ -25,7 +25,7 @@ import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigur
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionDisableReason;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationInstanceFacade;
-import com.bytechef.ee.embedded.configuration.facade.TriggerSubscriptionAdminFacade;
+import com.bytechef.ee.embedded.configuration.facade.TriggerSubscriptionFacade;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
@@ -120,7 +120,7 @@ class ConnectedUserFacadeIntTest {
     private IntegrationService integrationService;
 
     @MockitoBean
-    private TriggerSubscriptionAdminFacade triggerSubscriptionAdminFacade;
+    private TriggerSubscriptionFacade triggerSubscriptionFacade;
 
     @AfterEach
     void afterEach() {
@@ -350,7 +350,7 @@ class ConnectedUserFacadeIntTest {
 
         connectedUserFacade.enableConnectedUser(connectedUser.getId(), false);
 
-        verify(triggerSubscriptionAdminFacade).disableConnectedUserTriggerSubscriptions(
+        verify(triggerSubscriptionFacade).disableConnectedUserTriggerSubscriptions(
             connectedUser.getId(), TriggerSubscriptionDisableReason.CONNECTED_USER_DISABLED);
     }
 
@@ -361,7 +361,7 @@ class ConnectedUserFacadeIntTest {
 
         connectedUserFacade.enableConnectedUser(connectedUser.getId(), true);
 
-        verify(triggerSubscriptionAdminFacade, never()).disableConnectedUserTriggerSubscriptions(
+        verify(triggerSubscriptionFacade, never()).disableConnectedUserTriggerSubscriptions(
             connectedUser.getId(), TriggerSubscriptionDisableReason.CONNECTED_USER_DISABLED);
     }
 
@@ -375,9 +375,9 @@ class ConnectedUserFacadeIntTest {
 
         connectedUserFacade.deleteConnectedUser(connectedUser.getId());
 
-        InOrder inOrder = inOrder(triggerSubscriptionAdminFacade, integrationInstanceFacade);
+        InOrder inOrder = inOrder(triggerSubscriptionFacade, integrationInstanceFacade);
 
-        inOrder.verify(triggerSubscriptionAdminFacade)
+        inOrder.verify(triggerSubscriptionFacade)
             .deleteConnectedUserTriggerSubscriptions(connectedUser.getId());
         inOrder.verify(integrationInstanceFacade)
             .deleteIntegrationInstance(7L);
@@ -399,7 +399,7 @@ class ConnectedUserFacadeIntTest {
         assertThatThrownBy(() -> connectedUserFacade.deleteConnectedUser(connectedUser.getId()))
             .isSameAs(connectionIsUsed);
 
-        verify(triggerSubscriptionAdminFacade, never()).deleteConnectedUserTriggerSubscriptions(anyLong());
+        verify(triggerSubscriptionFacade, never()).deleteConnectedUserTriggerSubscriptions(anyLong());
         verify(integrationInstanceFacade, never()).deleteIntegrationInstance(anyLong());
         verify(connectionFacade, never()).delete(anyLong());
     }

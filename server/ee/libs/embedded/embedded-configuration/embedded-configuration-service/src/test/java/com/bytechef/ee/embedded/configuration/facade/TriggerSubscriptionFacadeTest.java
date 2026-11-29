@@ -23,13 +23,20 @@ import static org.mockito.Mockito.withSettings;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscription;
+import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionDisableReason;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionErrorCode;
 import com.bytechef.ee.embedded.configuration.domain.TriggerSubscriptionStatus;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserTriggerSubscriptionDTO;
+import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionConnectedUserDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionDTO;
+import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionTestEventResultDTO;
+import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionWebhookSettingsDTO;
 import com.bytechef.ee.embedded.configuration.exception.TriggerSubscriptionEnableException;
 import com.bytechef.ee.embedded.configuration.exception.TriggerSubscriptionErrorType;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.ee.embedded.configuration.service.TriggerSubscriptionService;
+import com.bytechef.ee.embedded.configuration.trigger.subscription.TriggerSubscriptionEventSender;
+import com.bytechef.ee.embedded.configuration.trigger.subscription.TriggerSubscriptionWebhookSettingsAccessor;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentication;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
@@ -39,7 +46,12 @@ import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.notification.delivery.WebhookDelivery;
+import com.bytechef.platform.notification.delivery.WebhookDeliveryService;
+import com.bytechef.platform.notification.delivery.WebhookTestResult;
 import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -50,6 +62,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -68,6 +83,7 @@ class TriggerSubscriptionFacadeTest {
     private static final String COMPONENT_NAME = "github";
     private static final long CONNECTED_USER_ID = 7L;
     private static final long CONNECTION_ID = 11L;
+    private static final long ENVIRONMENT_ID = 1L;
     private static final String EXTERNAL_USER_ID = "external-user-1";
     private static final long INTEGRATION_INSTANCE_ID = 5L;
     private static final long OTHER_CONNECTED_USER_ID = 8L;
@@ -78,10 +94,16 @@ class TriggerSubscriptionFacadeTest {
 
     private final ComponentDefinitionService componentDefinitionService = mock(ComponentDefinitionService.class);
     private final ConnectedUserService connectedUserService = mock(ConnectedUserService.class);
+    private final EnvironmentService environmentService = mock(EnvironmentService.class);
     private final IntegrationInstanceService integrationInstanceService = mock(IntegrationInstanceService.class);
     private final TriggerDefinitionService triggerDefinitionService = mock(TriggerDefinitionService.class);
+    private final TriggerSubscriptionEventSender triggerSubscriptionEventSender =
+        mock(TriggerSubscriptionEventSender.class);
     private final TriggerSubscriptionManager triggerSubscriptionManager = mock(TriggerSubscriptionManager.class);
     private final TriggerSubscriptionService triggerSubscriptionService = mock(TriggerSubscriptionService.class);
+    private final TriggerSubscriptionWebhookSettingsAccessor triggerSubscriptionWebhookSettingsAccessor =
+        mock(TriggerSubscriptionWebhookSettingsAccessor.class);
+    private final WebhookDeliveryService webhookDeliveryService = mock(WebhookDeliveryService.class);
 
     private ConnectedUser connectedUser;
     private TriggerSubscriptionFacade triggerSubscriptionFacade;
@@ -93,9 +115,7 @@ class TriggerSubscriptionFacadeTest {
 
     @BeforeEach
     void beforeEach() {
-        triggerSubscriptionFacade = new TriggerSubscriptionFacadeImpl(
-            new ApplicationProperties(), componentDefinitionService, connectedUserService, integrationInstanceService,
-            triggerDefinitionService, triggerSubscriptionManager, triggerSubscriptionService);
+        triggerSubscriptionFacade = createTriggerSubscriptionFacade(new ApplicationProperties());
 
         connectedUser = createConnectedUser(CONNECTED_USER_ID, Environment.PRODUCTION);
 
@@ -321,9 +341,7 @@ class TriggerSubscriptionFacadeTest {
 
         webhookDelivery.setAllowedHosts(List.of("localhost"));
 
-        triggerSubscriptionFacade = new TriggerSubscriptionFacadeImpl(
-            applicationProperties, componentDefinitionService, connectedUserService, integrationInstanceService,
-            triggerDefinitionService, triggerSubscriptionManager, triggerSubscriptionService);
+        triggerSubscriptionFacade = createTriggerSubscriptionFacade(applicationProperties);
 
         when(integrationInstanceService.fetchIntegrationInstance(
             CONNECTED_USER_ID, COMPONENT_NAME, Environment.PRODUCTION))
@@ -355,9 +373,7 @@ class TriggerSubscriptionFacadeTest {
 
         triggerSubscriptionProperties.setMaxPerConnectedUser(2);
 
-        triggerSubscriptionFacade = new TriggerSubscriptionFacadeImpl(
-            applicationProperties, componentDefinitionService, connectedUserService, integrationInstanceService,
-            triggerDefinitionService, triggerSubscriptionManager, triggerSubscriptionService);
+        triggerSubscriptionFacade = createTriggerSubscriptionFacade(applicationProperties);
 
         when(triggerSubscriptionService.getConnectedUserTriggerSubscriptions(CONNECTED_USER_ID, Environment.PRODUCTION))
             .thenReturn(
@@ -884,16 +900,266 @@ class TriggerSubscriptionFacadeTest {
     }
 
     @Test
-    void testEveryConnectedUserMethodRequiresTheConnectedUserPrincipal() throws NoSuchMethodException {
+    void testGetTriggerSubscriptionsAttachesTheConnectedUserOfEachSubscription() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.DEVELOPMENT);
+
+        TriggerSubscription acmeSubscription = createFailedTriggerSubscription(10L, CONNECTED_USER_ID);
+        TriggerSubscription globexSubscription = createFailedTriggerSubscription(11L, 43L);
+
+        when(
+            triggerSubscriptionService.getTriggerSubscriptions(
+                Environment.DEVELOPMENT, 7L, "slack", TriggerSubscriptionStatus.FAILED, 2))
+                    .thenReturn(
+                        new PageImpl<>(List.of(acmeSubscription, globexSubscription), PageRequest.of(2, 20), 42));
+
+        ConnectedUser acme = createNamedConnectedUser(CONNECTED_USER_ID, "acme-42", "Acme Corp", "ops@acme.example");
+
+        when(connectedUserService.getConnectedUsers(List.of(CONNECTED_USER_ID, 43L))).thenReturn(List.of(acme));
+
+        Page<ConnectedUserTriggerSubscriptionDTO> page = triggerSubscriptionFacade.getTriggerSubscriptions(
+            ENVIRONMENT_ID, 7L, "slack", TriggerSubscriptionStatus.FAILED, 2);
+
+        assertThat(page.getTotalElements()).isEqualTo(42);
+        assertThat(page.getNumber()).isEqualTo(2);
+        assertThat(page.getContent())
+            .extracting(dto -> dto.triggerSubscription()
+                .id())
+            .containsExactly(10L, 11L);
+        assertThat(page.getContent()
+            .getFirst()
+            .connectedUser())
+                .isEqualTo(
+                    new TriggerSubscriptionConnectedUserDTO(
+                        CONNECTED_USER_ID, "acme-42", "Acme Corp", "ops@acme.example"));
+        assertThat(page.getContent()
+            .get(1)
+            .connectedUser()).isNull();
+    }
+
+    @Test
+    void testGetTriggerSubscriptionsSkipsTheConnectedUserLookupForAnEmptyPage() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.DEVELOPMENT);
+        when(triggerSubscriptionService.getTriggerSubscriptions(Environment.DEVELOPMENT, null, null, null, 0))
+            .thenReturn(Page.empty());
+
+        Page<ConnectedUserTriggerSubscriptionDTO> page = triggerSubscriptionFacade.getTriggerSubscriptions(
+            ENVIRONMENT_ID, null, null, null, 0);
+
+        assertThat(page.getContent()).isEmpty();
+
+        verify(connectedUserService, never()).getConnectedUsers(any());
+    }
+
+    @Test
+    void testGetTriggerSubscriptionComponentNamesUsesTheEnvironment() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.PRODUCTION);
+        when(triggerSubscriptionService.getTriggerSubscriptionComponentNames(Environment.PRODUCTION))
+            .thenReturn(List.of("github", "slack"));
+
+        assertThat(triggerSubscriptionFacade.getTriggerSubscriptionComponentNames(ENVIRONMENT_ID))
+            .containsExactly("github", "slack");
+    }
+
+    @Test
+    void testDisableConnectedUserTriggerSubscriptionsDelegates() {
+        triggerSubscriptionFacade.disableConnectedUserTriggerSubscriptions(
+            CONNECTED_USER_ID, TriggerSubscriptionDisableReason.CONNECTED_USER_DISABLED);
+
+        verify(triggerSubscriptionManager).disableByConnectedUserId(
+            CONNECTED_USER_ID, TriggerSubscriptionDisableReason.CONNECTED_USER_DISABLED);
+    }
+
+    @Test
+    void testDeleteConnectedUserTriggerSubscriptionsDelegates() {
+        triggerSubscriptionFacade.deleteConnectedUserTriggerSubscriptions(CONNECTED_USER_ID);
+
+        verify(triggerSubscriptionManager).deleteByConnectedUserId(CONNECTED_USER_ID);
+    }
+
+    @Test
+    void testEnableDelegatesToManager() {
+        TriggerSubscription triggerSubscription = mock(TriggerSubscription.class);
+
+        when(triggerSubscription.getConnectedUserId()).thenReturn(CONNECTED_USER_ID);
+        when(triggerSubscription.getIntegrationInstanceId()).thenReturn(INTEGRATION_INSTANCE_ID);
+
+        mockConnectedUser(true);
+
+        IntegrationInstance integrationInstance = mock(IntegrationInstance.class);
+
+        when(integrationInstance.isEnabled()).thenReturn(true);
+        when(integrationInstanceService.fetchIntegrationInstance(INTEGRATION_INSTANCE_ID))
+            .thenReturn(Optional.of(integrationInstance));
+        when(triggerSubscriptionService.getTriggerSubscription(TRIGGER_SUBSCRIPTION_ID))
+            .thenReturn(triggerSubscription);
+
+        triggerSubscriptionFacade.enableTriggerSubscription(TRIGGER_SUBSCRIPTION_ID, true);
+
+        verify(triggerSubscriptionManager).enable(TRIGGER_SUBSCRIPTION_ID);
+    }
+
+    @Test
+    void testEnableRejectsDisabledIntegrationInstance() {
+        TriggerSubscription triggerSubscription = mock(TriggerSubscription.class);
+
+        when(triggerSubscription.getIntegrationInstanceId()).thenReturn(INTEGRATION_INSTANCE_ID);
+
+        IntegrationInstance integrationInstance = mock(IntegrationInstance.class);
+
+        when(integrationInstance.isEnabled()).thenReturn(false);
+        when(integrationInstanceService.fetchIntegrationInstance(INTEGRATION_INSTANCE_ID))
+            .thenReturn(Optional.of(integrationInstance));
+        when(triggerSubscriptionService.getTriggerSubscription(TRIGGER_SUBSCRIPTION_ID))
+            .thenReturn(triggerSubscription);
+
+        assertThatThrownBy(
+            () -> triggerSubscriptionFacade.enableTriggerSubscription(TRIGGER_SUBSCRIPTION_ID, true))
+                .isInstanceOf(ConfigurationException.class);
+
+        verify(triggerSubscriptionManager, never()).enable(TRIGGER_SUBSCRIPTION_ID);
+    }
+
+    @Test
+    void testEnableRejectsDisabledConnectedUser() {
+        TriggerSubscription triggerSubscription = mock(TriggerSubscription.class);
+
+        when(triggerSubscription.getConnectedUserId()).thenReturn(CONNECTED_USER_ID);
+        when(triggerSubscription.getIntegrationInstanceId()).thenReturn(null);
+        when(triggerSubscriptionService.getTriggerSubscription(TRIGGER_SUBSCRIPTION_ID))
+            .thenReturn(triggerSubscription);
+
+        mockConnectedUser(false);
+
+        assertThatThrownBy(
+            () -> triggerSubscriptionFacade.enableTriggerSubscription(TRIGGER_SUBSCRIPTION_ID, true))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Connected user %d is disabled".formatted(CONNECTED_USER_ID));
+
+        verify(triggerSubscriptionManager, never()).enable(TRIGGER_SUBSCRIPTION_ID);
+    }
+
+    @Test
+    void testDisableDelegatesToManager() {
+        triggerSubscriptionFacade.enableTriggerSubscription(TRIGGER_SUBSCRIPTION_ID, false);
+
+        verify(triggerSubscriptionManager).disable(TRIGGER_SUBSCRIPTION_ID, null);
+    }
+
+    @Test
+    void testDeleteTriggerSubscriptionDelegatesToManager() {
+        triggerSubscriptionFacade.deleteTriggerSubscription(TRIGGER_SUBSCRIPTION_ID);
+
+        verify(triggerSubscriptionManager).delete(TRIGGER_SUBSCRIPTION_ID);
+    }
+
+    @Test
+    void testUpdateWebhookUrlWithABlankValueClearsIt() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.DEVELOPMENT);
+
+        triggerSubscriptionFacade.updateWebhookUrl(ENVIRONMENT_ID, " ");
+
+        verify(triggerSubscriptionWebhookSettingsAccessor).saveWebhookUrl(Environment.DEVELOPMENT, null);
+    }
+
+    @Test
+    void testUpdateWebhookUrlRejectsPrivateAddress() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.PRODUCTION);
+
+        assertThatThrownBy(
+            () -> triggerSubscriptionFacade.updateWebhookUrl(ENVIRONMENT_ID, "http://127.0.0.1/hook"))
+                .isInstanceOf(ConfigurationException.class);
+
+        verify(triggerSubscriptionWebhookSettingsAccessor, never()).saveWebhookUrl(any(), any());
+    }
+
+    @Test
+    void testUpdateWebhookUrlSavesPublicUrl() {
+        TriggerSubscriptionWebhookSettingsDTO settings =
+            new TriggerSubscriptionWebhookSettingsDTO("https://93.184.216.34/hook", "whsec_abc");
+
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.PRODUCTION);
+        when(triggerSubscriptionWebhookSettingsAccessor.saveWebhookUrl(
+            Environment.PRODUCTION, "https://93.184.216.34/hook")).thenReturn(settings);
+
+        assertThat(triggerSubscriptionFacade.updateWebhookUrl(ENVIRONMENT_ID, "https://93.184.216.34/hook"))
+            .isEqualTo(settings);
+    }
+
+    @Test
+    void testSendTestEventWithoutUrlReturnsFailure() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.PRODUCTION);
+        when(triggerSubscriptionWebhookSettingsAccessor.getSettings(Environment.PRODUCTION))
+            .thenReturn(new TriggerSubscriptionWebhookSettingsDTO(null, null));
+
+        TriggerSubscriptionTestEventResultDTO webhookTestResult =
+            triggerSubscriptionFacade.sendTestEvent(ENVIRONMENT_ID);
+
+        assertThat(webhookTestResult.success()).isFalse();
+        assertThat(webhookTestResult.error()).isNotBlank();
+
+        verify(webhookDeliveryService, never()).sendTest(any());
+    }
+
+    @Test
+    void testSendTestEventWithoutSigningSecretReturnsFailure() {
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.PRODUCTION);
+        when(triggerSubscriptionWebhookSettingsAccessor.getSettings(Environment.PRODUCTION))
+            .thenReturn(new TriggerSubscriptionWebhookSettingsDTO("https://93.184.216.34/hook", null));
+
+        TriggerSubscriptionTestEventResultDTO webhookTestResult =
+            triggerSubscriptionFacade.sendTestEvent(ENVIRONMENT_ID);
+
+        assertThat(webhookTestResult.success()).isFalse();
+        assertThat(webhookTestResult.error()).isNotBlank();
+
+        verify(webhookDeliveryService, never()).sendTest(any());
+    }
+
+    @Test
+    void testSendTestEventSendsSynchronously() {
+        WebhookDelivery webhookDelivery = mock(WebhookDelivery.class);
+        WebhookTestResult webhookTestResult = new WebhookTestResult(true, 200, "secret body", null);
+
+        when(environmentService.getEnvironment(ENVIRONMENT_ID)).thenReturn(Environment.PRODUCTION);
+        when(triggerSubscriptionWebhookSettingsAccessor.getSettings(Environment.PRODUCTION))
+            .thenReturn(new TriggerSubscriptionWebhookSettingsDTO("https://93.184.216.34/hook", "whsec_abc"));
+        when(triggerSubscriptionEventSender.createTestDelivery(
+            Environment.PRODUCTION, "https://93.184.216.34/hook", "whsec_abc")).thenReturn(webhookDelivery);
+        when(webhookDeliveryService.sendTest(webhookDelivery)).thenReturn(webhookTestResult);
+
+        assertThat(triggerSubscriptionFacade.sendTestEvent(ENVIRONMENT_ID))
+            .isEqualTo(new TriggerSubscriptionTestEventResultDTO(true, 200, null));
+    }
+
+    @Test
+    void testInvalidEnvironmentIdIsRejectedAsIllegalArgument() {
+        TriggerSubscriptionFacade facade = new TriggerSubscriptionFacadeImpl(
+            new ApplicationProperties(), componentDefinitionService, connectedUserService,
+            () -> List.of(Environment.values()), integrationInstanceService, triggerDefinitionService,
+            triggerSubscriptionEventSender, triggerSubscriptionManager, triggerSubscriptionService,
+            triggerSubscriptionWebhookSettingsAccessor, webhookDeliveryService);
+
+        assertThatThrownBy(() -> facade.getWebhookSettings(-1L)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> facade.getWebhookSettings(99L)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> facade.sendTestEvent(99L)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void testEveryMethodRequiresTheConnectedUserPrincipalOrTenantAdmin() throws NoSuchMethodException {
         List<String> ungatedMethodNames = new ArrayList<>();
 
         for (Method facadeMethod : TriggerSubscriptionFacade.class.getMethods()) {
             Method implementationMethod = TriggerSubscriptionFacadeImpl.class.getDeclaredMethod(
                 facadeMethod.getName(), facadeMethod.getParameterTypes());
 
+            Parameter[] parameters = implementationMethod.getParameters();
+
+            String expectedPreAuthorize = parameters.length > 0 && "externalUserId".equals(parameters[0].getName())
+                ? "#externalUserId == authentication.name" : "isTenantAdmin()";
+
             PreAuthorize preAuthorize = implementationMethod.getAnnotation(PreAuthorize.class);
 
-            if (preAuthorize == null || !"#externalUserId == authentication.name".equals(preAuthorize.value())) {
+            if (preAuthorize == null || !expectedPreAuthorize.equals(preAuthorize.value())) {
                 ungatedMethodNames.add(implementationMethod.toGenericString());
             }
         }
@@ -952,6 +1218,14 @@ class TriggerSubscriptionFacadeTest {
         ReflectionTestUtils.setField(connectedUser, "id", id);
 
         return connectedUser;
+    }
+
+    private TriggerSubscriptionFacade createTriggerSubscriptionFacade(ApplicationProperties applicationProperties) {
+        return new TriggerSubscriptionFacadeImpl(
+            applicationProperties, componentDefinitionService, connectedUserService, environmentService,
+            integrationInstanceService, triggerDefinitionService, triggerSubscriptionEventSender,
+            triggerSubscriptionManager, triggerSubscriptionService, triggerSubscriptionWebhookSettingsAccessor,
+            webhookDeliveryService);
     }
 
     private static IntegrationInstance createIntegrationInstance(long connectedUserId) {
@@ -1021,5 +1295,34 @@ class TriggerSubscriptionFacadeTest {
             .thenReturn(Optional.of(createTriggerSubscription(CONNECTED_USER_ID, Environment.PRODUCTION)));
 
         mockBoundIntegrationInstance(true);
+    }
+
+    private void mockConnectedUser(boolean enabled) {
+        ConnectedUser connectedUser = mock(ConnectedUser.class);
+
+        when(connectedUser.getId()).thenReturn(CONNECTED_USER_ID);
+        when(connectedUser.isEnabled()).thenReturn(enabled);
+        when(connectedUserService.getConnectedUser(CONNECTED_USER_ID)).thenReturn(connectedUser);
+    }
+
+    private static ConnectedUser createNamedConnectedUser(long id, String externalId, String name, String email) {
+        ConnectedUser connectedUser = mock(ConnectedUser.class);
+
+        when(connectedUser.getEmail()).thenReturn(email);
+        when(connectedUser.getExternalId()).thenReturn(externalId);
+        when(connectedUser.getId()).thenReturn(id);
+        when(connectedUser.getName()).thenReturn(name);
+
+        return connectedUser;
+    }
+
+    private static TriggerSubscription createFailedTriggerSubscription(long id, long connectedUserId) {
+        TriggerSubscription triggerSubscription = mock(TriggerSubscription.class);
+
+        when(triggerSubscription.getConnectedUserId()).thenReturn(connectedUserId);
+        when(triggerSubscription.getId()).thenReturn(id);
+        when(triggerSubscription.getStatus()).thenReturn(TriggerSubscriptionStatus.FAILED);
+
+        return triggerSubscription;
     }
 }

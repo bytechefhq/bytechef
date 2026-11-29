@@ -15,7 +15,7 @@ import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionTestEventResultDTO;
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionWebhookSettingsDTO;
 import com.bytechef.ee.embedded.configuration.exception.TriggerSubscriptionEnableException;
-import com.bytechef.ee.embedded.configuration.facade.TriggerSubscriptionAdminFacade;
+import com.bytechef.ee.embedded.configuration.facade.TriggerSubscriptionFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import graphql.GraphQLError;
@@ -44,21 +44,21 @@ public class TriggerSubscriptionGraphQlController {
 
     private static final String INTERNAL_ERROR_MESSAGE = "Internal error while enabling the trigger subscription";
 
-    private final TriggerSubscriptionAdminFacade triggerSubscriptionAdminFacade;
+    private final TriggerSubscriptionFacade triggerSubscriptionFacade;
 
     @SuppressFBWarnings("EI")
-    public TriggerSubscriptionGraphQlController(TriggerSubscriptionAdminFacade triggerSubscriptionAdminFacade) {
-        this.triggerSubscriptionAdminFacade = triggerSubscriptionAdminFacade;
+    public TriggerSubscriptionGraphQlController(TriggerSubscriptionFacade triggerSubscriptionFacade) {
+        this.triggerSubscriptionFacade = triggerSubscriptionFacade;
     }
 
     @QueryMapping
     public List<TriggerSubscriptionDTO> connectedUserTriggerSubscriptions(@Argument long connectedUserId) {
-        return triggerSubscriptionAdminFacade.getConnectedUserTriggerSubscriptions(connectedUserId);
+        return triggerSubscriptionFacade.getConnectedUserTriggerSubscriptions(connectedUserId);
     }
 
     @QueryMapping
     public List<String> triggerSubscriptionComponentNames(@Argument long environmentId) {
-        return triggerSubscriptionAdminFacade.getTriggerSubscriptionComponentNames(environmentId);
+        return triggerSubscriptionFacade.getTriggerSubscriptionComponentNames(environmentId);
     }
 
     @QueryMapping
@@ -67,7 +67,7 @@ public class TriggerSubscriptionGraphQlController {
         @Argument @Nullable String componentName,
         @Argument @Nullable TriggerSubscriptionStatus status, @Argument @Nullable Integer pageNumber) {
 
-        Page<ConnectedUserTriggerSubscriptionDTO> page = triggerSubscriptionAdminFacade.getTriggerSubscriptions(
+        Page<ConnectedUserTriggerSubscriptionDTO> page = triggerSubscriptionFacade.getTriggerSubscriptions(
             environmentId, connectedUserId, componentName, status, pageNumber == null ? 0 : pageNumber);
 
         return new ConnectedUserTriggerSubscriptionPage(
@@ -76,19 +76,19 @@ public class TriggerSubscriptionGraphQlController {
 
     @QueryMapping
     public TriggerSubscriptionWebhookSettingsDTO triggerSubscriptionWebhookSettings(@Argument long environmentId) {
-        return triggerSubscriptionAdminFacade.getWebhookSettings(environmentId);
+        return triggerSubscriptionFacade.getWebhookSettings(environmentId);
     }
 
     @MutationMapping
     public boolean deleteTriggerSubscription(@Argument long id) {
-        triggerSubscriptionAdminFacade.deleteTriggerSubscription(id);
+        triggerSubscriptionFacade.deleteTriggerSubscription(id);
 
         return true;
     }
 
     @MutationMapping
     public boolean enableTriggerSubscription(@Argument long id, @Argument boolean enable) {
-        triggerSubscriptionAdminFacade.enableTriggerSubscription(id, enable);
+        triggerSubscriptionFacade.enableTriggerSubscription(id, enable);
 
         return true;
     }
@@ -97,19 +97,19 @@ public class TriggerSubscriptionGraphQlController {
     public TriggerSubscriptionWebhookSettingsDTO rotateTriggerSubscriptionWebhookSecret(
         @Argument long environmentId) {
 
-        return triggerSubscriptionAdminFacade.rotateSigningSecret(environmentId);
+        return triggerSubscriptionFacade.rotateSigningSecret(environmentId);
     }
 
     @MutationMapping
     public TriggerSubscriptionTestEventResultDTO sendTriggerSubscriptionTestEvent(@Argument long environmentId) {
-        return triggerSubscriptionAdminFacade.sendTestEvent(environmentId);
+        return triggerSubscriptionFacade.sendTestEvent(environmentId);
     }
 
     @MutationMapping
     public TriggerSubscriptionWebhookSettingsDTO updateTriggerSubscriptionWebhookUrl(
         @Argument long environmentId, @Argument String webhookUrl) {
 
-        return triggerSubscriptionAdminFacade.updateWebhookUrl(environmentId, webhookUrl);
+        return triggerSubscriptionFacade.updateWebhookUrl(environmentId, webhookUrl);
     }
 
     @GraphQlExceptionHandler

@@ -22,7 +22,7 @@ import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionTestEventRe
 import com.bytechef.ee.embedded.configuration.dto.TriggerSubscriptionWebhookSettingsDTO;
 import com.bytechef.ee.embedded.configuration.exception.TriggerSubscriptionEnableException;
 import com.bytechef.ee.embedded.configuration.exception.TriggerSubscriptionErrorType;
-import com.bytechef.ee.embedded.configuration.facade.TriggerSubscriptionAdminFacade;
+import com.bytechef.ee.embedded.configuration.facade.TriggerSubscriptionFacade;
 import com.bytechef.ee.embedded.configuration.web.graphql.config.EmbeddedConfigurationGraphQlConfigurationSharedMocks;
 import com.bytechef.ee.embedded.configuration.web.graphql.config.EmbeddedConfigurationGraphQlTestConfiguration;
 import com.bytechef.exception.ConfigurationException;
@@ -69,13 +69,13 @@ class TriggerSubscriptionGraphQlControllerIntTest {
     private GraphQlTester graphQlTester;
 
     @MockitoBean
-    private TriggerSubscriptionAdminFacade triggerSubscriptionAdminFacade;
+    private TriggerSubscriptionFacade triggerSubscriptionFacade;
 
     @Test
     void testConnectedUserTriggerSubscriptions() {
         Instant createdDate = Instant.ofEpochMilli(1_700_000_000_000L);
 
-        when(triggerSubscriptionAdminFacade.getConnectedUserTriggerSubscriptions(7L))
+        when(triggerSubscriptionFacade.getConnectedUserTriggerSubscriptions(7L))
             .thenReturn(
                 List.of(
                     new TriggerSubscriptionDTO(
@@ -132,7 +132,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
             createdDate, createdDate);
 
         when(
-            triggerSubscriptionAdminFacade.getTriggerSubscriptions(
+            triggerSubscriptionFacade.getTriggerSubscriptions(
                 5L, 7L, "slack", TriggerSubscriptionStatus.FAILED, 1))
                     .thenReturn(
                         new PageImpl<>(
@@ -196,7 +196,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
 
     @Test
     void testTriggerSubscriptionsWithoutFiltersStartsAtTheFirstPage() {
-        when(triggerSubscriptionAdminFacade.getTriggerSubscriptions(5L, null, null, null, 0))
+        when(triggerSubscriptionFacade.getTriggerSubscriptions(5L, null, null, null, 0))
             .thenReturn(Page.empty());
 
         this.graphQlTester
@@ -217,12 +217,12 @@ class TriggerSubscriptionGraphQlControllerIntTest {
             .entity(Integer.class)
             .isEqualTo(0);
 
-        verify(triggerSubscriptionAdminFacade).getTriggerSubscriptions(5L, null, null, null, 0);
+        verify(triggerSubscriptionFacade).getTriggerSubscriptions(5L, null, null, null, 0);
     }
 
     @Test
     void testTriggerSubscriptionComponentNames() {
-        when(triggerSubscriptionAdminFacade.getTriggerSubscriptionComponentNames(5L))
+        when(triggerSubscriptionFacade.getTriggerSubscriptionComponentNames(5L))
             .thenReturn(List.of("github", "slack"));
 
         this.graphQlTester
@@ -250,7 +250,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
             .entity(Boolean.class)
             .isEqualTo(true);
 
-        verify(triggerSubscriptionAdminFacade).enableTriggerSubscription(3L, true);
+        verify(triggerSubscriptionFacade).enableTriggerSubscription(3L, true);
     }
 
     @Test
@@ -259,7 +259,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
             new TriggerSubscriptionEnableException(
                 3L, TriggerSubscriptionErrorCode.API_ERROR, "Provider rejected the subscription",
                 new IllegalStateException("boom")))
-                    .when(triggerSubscriptionAdminFacade)
+                    .when(triggerSubscriptionFacade)
                     .enableTriggerSubscription(3L, true);
 
         this.graphQlTester
@@ -287,7 +287,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
             new TriggerSubscriptionEnableException(
                 3L, TriggerSubscriptionErrorCode.INTERNAL_ERROR, "relation \"secret\" does not exist",
                 new IllegalStateException("relation \"secret\" does not exist")))
-                    .when(triggerSubscriptionAdminFacade)
+                    .when(triggerSubscriptionFacade)
                     .enableTriggerSubscription(3L, true);
 
         this.graphQlTester
@@ -322,12 +322,12 @@ class TriggerSubscriptionGraphQlControllerIntTest {
             .entity(Boolean.class)
             .isEqualTo(true);
 
-        verify(triggerSubscriptionAdminFacade).deleteTriggerSubscription(3L);
+        verify(triggerSubscriptionFacade).deleteTriggerSubscription(3L);
     }
 
     @Test
     void testTriggerSubscriptionWebhookSettings() {
-        when(triggerSubscriptionAdminFacade.getWebhookSettings(1L))
+        when(triggerSubscriptionFacade.getWebhookSettings(1L))
             .thenReturn(new TriggerSubscriptionWebhookSettingsDTO("https://example.com/hook", "whsec_abc"));
 
         this.graphQlTester
@@ -350,7 +350,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
 
     @Test
     void testUpdateWebhookUrlReturnsSecret() {
-        when(triggerSubscriptionAdminFacade.updateWebhookUrl(1L, "https://example.com/hook"))
+        when(triggerSubscriptionFacade.updateWebhookUrl(1L, "https://example.com/hook"))
             .thenReturn(new TriggerSubscriptionWebhookSettingsDTO("https://example.com/hook", "whsec_new"));
 
         this.graphQlTester
@@ -373,7 +373,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
 
     @Test
     void testRotateTriggerSubscriptionWebhookSecret() {
-        when(triggerSubscriptionAdminFacade.rotateSigningSecret(1L))
+        when(triggerSubscriptionFacade.rotateSigningSecret(1L))
             .thenReturn(new TriggerSubscriptionWebhookSettingsDTO("https://example.com/hook", "whsec_rotated"));
 
         this.graphQlTester
@@ -392,7 +392,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
 
     @Test
     void testSendTestEvent() {
-        when(triggerSubscriptionAdminFacade.sendTestEvent(1L))
+        when(triggerSubscriptionFacade.sendTestEvent(1L))
             .thenReturn(new TriggerSubscriptionTestEventResultDTO(false, 500, "Server error"));
 
         this.graphQlTester
@@ -421,7 +421,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
     void testUpdateWebhookUrlRejectionReachesClientWithItsReason() {
         String webhookUrl = "https://unresolvable.invalid/hook";
 
-        when(triggerSubscriptionAdminFacade.updateWebhookUrl(1L, webhookUrl))
+        when(triggerSubscriptionFacade.updateWebhookUrl(1L, webhookUrl))
             .thenThrow(
                 new ConfigurationException(
                     "Webhook URL is not allowed: Cannot resolve URL host: " + webhookUrl,
@@ -453,7 +453,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
     void testEnableTriggerSubscriptionRejectionReachesClientWithItsReason() {
         doThrow(
             new ConfigurationException("Connected user 7 is disabled", TriggerSubscriptionErrorType.USER_INPUT_ERROR))
-                .when(triggerSubscriptionAdminFacade)
+                .when(triggerSubscriptionFacade)
                 .enableTriggerSubscription(3L, true);
 
         this.graphQlTester
@@ -475,7 +475,7 @@ class TriggerSubscriptionGraphQlControllerIntTest {
 
     @Test
     void testRotateWebhookSecretInternalFailureHidesItsCause() {
-        when(triggerSubscriptionAdminFacade.rotateSigningSecret(1L))
+        when(triggerSubscriptionFacade.rotateSigningSecret(1L))
             .thenThrow(new IllegalStateException("relation \"property\" does not exist"));
 
         this.graphQlTester
