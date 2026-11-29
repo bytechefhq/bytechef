@@ -57,6 +57,7 @@ import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderF
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.ValueProperty;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,6 +66,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 /**
@@ -440,6 +444,46 @@ class ClusterElementDefinitionServiceTest {
     }
 
     @Test
+    void testExecuteToolClosesTheToolCallbackProviderAfterReadingItsDefinitions() throws Exception {
+        ClosableToolCallbackProvider toolCallbackProvider = new ClosableToolCallbackProvider(null);
+
+        mockToolCallbackProviderFunction(toolCallbackProvider);
+
+        clusterElementDefinitionService.executeTool(
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, true);
+
+        assertEquals(List.of("definitionsRead", "closed"), toolCallbackProvider.events);
+    }
+
+    @Test
+    void testExecuteToolListsTheToolDefinitionsOfAToolCallbackProvider() throws Exception {
+        ClosableToolCallbackProvider toolCallbackProvider = new ClosableToolCallbackProvider(null);
+
+        mockToolCallbackProviderFunction(toolCallbackProvider);
+
+        Object result = clusterElementDefinitionService.executeTool(
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, true);
+
+        assertEquals(
+            List.of(Map.of("name", "notion-search", "description", "Searches", "inputSchema", "{}")), result);
+    }
+
+    @Test
+    void testExecuteToolStillReturnsTheToolDefinitionsWhenClosingTheProviderFails() throws Exception {
+        ClosableToolCallbackProvider toolCallbackProvider = new ClosableToolCallbackProvider(
+            new IllegalStateException("connection reset"));
+
+        mockToolCallbackProviderFunction(toolCallbackProvider);
+
+        Object result = clusterElementDefinitionService.executeTool(
+            COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of(), null, true);
+
+        assertEquals(
+            List.of(Map.of("name", "notion-search", "description", "Searches", "inputSchema", "{}")), result);
+        assertEquals(List.of("definitionsRead", "closed"), toolCallbackProvider.events);
+    }
+
+    @Test
     void testListMcpToolsReturnsTheProviderToolsAndClosesTheProvider() throws Exception {
         McpToolsProvider mcpToolsProvider = mock(McpToolsProvider.class);
         List<McpRemoteTool> mcpRemoteTools = List.of(new McpRemoteTool("notion-search", "Searches", Map.of()));
@@ -664,6 +708,52 @@ class ClusterElementDefinitionServiceTest {
         mockClusterElement(mcpToolsProviderFunction);
 
         return mcpToolsProviderFunction;
+    }
+
+    private void mockToolCallbackProviderFunction(ToolCallbackProvider toolCallbackProvider) throws Exception {
+        ToolCallbackProviderFunction toolCallbackProviderFunction = mock(ToolCallbackProviderFunction.class);
+
+        when(toolCallbackProviderFunction.apply(any(Parameters.class), any(Parameters.class), any()))
+            .thenReturn(toolCallbackProvider);
+
+        mockClusterElement(toolCallbackProviderFunction);
+    }
+
+    private static class ClosableToolCallbackProvider implements ToolCallbackProvider, AutoCloseable {
+
+        private final List<String> events = new ArrayList<>();
+        private final RuntimeException closeFailure;
+
+        private ClosableToolCallbackProvider(RuntimeException closeFailure) {
+            this.closeFailure = closeFailure;
+        }
+
+        @Override
+        public ToolCallback[] getToolCallbacks() {
+            events.add("definitionsRead");
+
+            ToolCallback toolCallback = mock(ToolCallback.class);
+
+            when(toolCallback.getToolDefinition()).thenReturn(
+                ToolDefinition.builder()
+                    .name("notion-search")
+                    .description("Searches")
+                    .inputSchema("{}")
+                    .build());
+
+            return new ToolCallback[] {
+                toolCallback
+            };
+        }
+
+        @Override
+        public void close() {
+            events.add("closed");
+
+            if (closeFailure != null) {
+                throw closeFailure;
+            }
+        }
     }
 
     private void mockClusterElement(Object element) {
