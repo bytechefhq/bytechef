@@ -22,6 +22,12 @@ export const GROUP_META: Record<
     navTitle: 'Tools',
     description: "List a connected user's available tools, and execute one.",
   },
+  'embedded-trigger-subscription': {
+    title: 'Embedded Trigger Subscriptions',
+    navTitle: 'Trigger Subscriptions',
+    description:
+      "List a component's triggers, subscribe a connected user to one, and list, update, enable, disable and delete the subscriptions.",
+  },
   'embedded-external-invocation': {
     title: 'Embedded External Invocations',
     navTitle: 'External Invocations',
