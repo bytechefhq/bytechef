@@ -21,7 +21,12 @@ const createAuthentication = (overrides: Partial<AuthenticationType> & {type: st
     ...overrides,
 });
 
-const createHeader = (name: string): HeaderType => ({description: null, name, secret: true});
+const createHeader = (name: string, prefix: string | null = null): HeaderType => ({
+    description: null,
+    name,
+    prefix,
+    secret: true,
+});
 
 const createEntry = (overrides: Partial<McpServerCatalogEntryType> = {}): McpServerCatalogEntryType => ({
     authentication: createAuthentication({type: 'none'}),
@@ -173,9 +178,56 @@ describe('getMcpServerCatalogPrefill', () => {
         });
     });
 
-    it('leaves the authorization unset for a header entry with other headers', () => {
+    it('maps a header entry whose Authorization header has a Bearer prefix to the bearer token authorization', () => {
         const prefill = getMcpServerCatalogPrefill(
-            createEntry({authentication: createAuthentication({headers: [createHeader('X-Api-Key')], type: 'header'})})
+            createEntry({
+                authentication: createAuthentication({
+                    headers: [createHeader('Authorization', 'Bearer')],
+                    type: 'header',
+                }),
+            })
+        );
+
+        expect(prefill.authorizationType).toBe('BEARER_TOKEN');
+    });
+
+    it('maps a header entry with one other header to the API key authorization with that header name', () => {
+        const prefill = getMcpServerCatalogPrefill(
+            createEntry({authentication: createAuthentication({headers: [createHeader('x-api-key')], type: 'header'})})
+        );
+
+        expect(prefill).toEqual({
+            authorizationType: 'API_KEY',
+            parameters: {key: 'x-api-key', transportType: 'httpStreamable', url: 'https://mcp.example.com/mcp'},
+        });
+    });
+
+    it('maps an Authorization header with another prefix to the API key authorization with that prefix', () => {
+        const prefill = getMcpServerCatalogPrefill(
+            createEntry({
+                authentication: createAuthentication({headers: [createHeader('Authorization', 'App')], type: 'header'}),
+            })
+        );
+
+        expect(prefill).toEqual({
+            authorizationType: 'API_KEY',
+            parameters: {
+                headerPrefix: 'App',
+                key: 'Authorization',
+                transportType: 'httpStreamable',
+                url: 'https://mcp.example.com/mcp',
+            },
+        });
+    });
+
+    it('leaves the authorization unset for a header entry with more than one header', () => {
+        const prefill = getMcpServerCatalogPrefill(
+            createEntry({
+                authentication: createAuthentication({
+                    headers: [createHeader('X-Api-Key'), createHeader('X-Workspace-Id')],
+                    type: 'header',
+                }),
+            })
         );
 
         expect(prefill.authorizationType).toBeUndefined();
@@ -235,7 +287,7 @@ describe('getMcpServerCatalogPrefillOption', () => {
         expect(getMcpServerCatalogPrefillOption(LINEAR_ENTRY, ['linear']).notes).toEqual([]);
     });
 
-    it('explains URL placeholders, manual OAuth2 credentials and unsupported headers', () => {
+    it('explains URL placeholders, manual OAuth2 credentials and more headers than the connection can send', () => {
         expect(
             getMcpServerCatalogPrefillOption(
                 createEntry({
@@ -252,9 +304,24 @@ describe('getMcpServerCatalogPrefillOption', () => {
         expect(
             getMcpServerCatalogPrefillOption(
                 createEntry({
-                    authentication: createAuthentication({headers: [createHeader('X-Api-Key')], type: 'header'}),
+                    authentication: createAuthentication({
+                        headers: [createHeader('X-Api-Key'), createHeader('X-Workspace-Id')],
+                        type: 'header',
+                    }),
                 })
             ).notes
-        ).toEqual(['This server expects the X-Api-Key header, which this connection cannot send.']);
+        ).toEqual([
+            'This server expects the X-Api-Key, X-Workspace-Id headers, and this connection can send only one.',
+        ]);
+    });
+
+    it('does not add a note for a header entry with one header', () => {
+        expect(
+            getMcpServerCatalogPrefillOption(
+                createEntry({
+                    authentication: createAuthentication({headers: [createHeader('x-api-key')], type: 'header'}),
+                })
+            ).notes
+        ).toEqual([]);
     });
 });

@@ -18,6 +18,7 @@ query mcpServerCatalog {
                 name
                 description
                 secret
+                prefix
             }
         }
         websiteUrl
