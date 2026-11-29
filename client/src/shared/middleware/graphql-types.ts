@@ -5183,9 +5183,9 @@ export type QueryTriggerSubscriptionWebhookSettingsArgs = {
 
 export type QueryTriggerSubscriptionsArgs = {
   componentName?: InputMaybe<Scalars['String']['input']>;
+  connectedUserId?: InputMaybe<Scalars['ID']['input']>;
   environmentId: Scalars['ID']['input'];
   pageNumber?: InputMaybe<Scalars['Int']['input']>;
-  search?: InputMaybe<Scalars['String']['input']>;
   status?: InputMaybe<TriggerSubscriptionStatus>;
 };
 
