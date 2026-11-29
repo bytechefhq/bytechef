@@ -2192,7 +2192,7 @@ export type TriggerSubscriptionWebhookSettingsQuery = { triggerSubscriptionWebho
 
 export type TriggerSubscriptionsQueryVariables = Exact<{
   environmentId: string | number;
-  search?: string | null | undefined;
+  connectedUserId?: string | number | null | undefined;
   componentName?: string | null | undefined;
   status?: Types.TriggerSubscriptionStatus | null | undefined;
   pageNumber?: number | null | undefined;
@@ -11059,10 +11059,10 @@ export const useTriggerSubscriptionWebhookSettingsQuery = <
     )};
 
 export const TriggerSubscriptionsDocument = new TypedDocumentString(`
-    query triggerSubscriptions($environmentId: ID!, $search: String, $componentName: String, $status: TriggerSubscriptionStatus, $pageNumber: Int) {
+    query triggerSubscriptions($environmentId: ID!, $connectedUserId: ID, $componentName: String, $status: TriggerSubscriptionStatus, $pageNumber: Int) {
   triggerSubscriptions(
     environmentId: $environmentId
-    search: $search
+    connectedUserId: $connectedUserId
     componentName: $componentName
     status: $status
     pageNumber: $pageNumber
