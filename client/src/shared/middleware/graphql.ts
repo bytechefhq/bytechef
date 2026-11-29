@@ -2176,12 +2176,30 @@ export type ToolEligibleIntegrationVersionWorkflowsQueryVariables = Exact<{
 
 export type ToolEligibleIntegrationVersionWorkflowsQuery = { toolEligibleIntegrationVersionWorkflows: Array<{ id: string, integrationWorkflowId: string, label: string }> };
 
+export type TriggerSubscriptionComponentNamesQueryVariables = Exact<{
+  environmentId: string | number;
+}>;
+
+
+export type TriggerSubscriptionComponentNamesQuery = { triggerSubscriptionComponentNames: Array<string> };
+
 export type TriggerSubscriptionWebhookSettingsQueryVariables = Exact<{
   environmentId: string | number;
 }>;
 
 
 export type TriggerSubscriptionWebhookSettingsQuery = { triggerSubscriptionWebhookSettings: { signingSecret: string | null, webhookUrl: string | null } };
+
+export type TriggerSubscriptionsQueryVariables = Exact<{
+  environmentId: string | number;
+  search?: string | null | undefined;
+  componentName?: string | null | undefined;
+  status?: Types.TriggerSubscriptionStatus | null | undefined;
+  pageNumber?: number | null | undefined;
+}>;
+
+
+export type TriggerSubscriptionsQuery = { triggerSubscriptions: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ connectedUser: { email: string | null, externalId: string, id: string, name: string | null } | null, triggerSubscription: { componentName: string, componentVersion: number, createdDate: any, errorCode: string | null, errorMessage: string | null, externalId: string | null, id: string, lastDeliveryError: string | null, lastDeliveryStatus: string | null, lastEventDate: any, name: string | null, staticWebhookUrl: string | null, status: Types.TriggerSubscriptionStatus, triggerName: string, webhookUrl: string | null } }> } };
 
 export type UpdateAutomationProjectConfigurationMutationVariables = Exact<{
   id: string | number;
@@ -10993,6 +11011,28 @@ export const useToolEligibleIntegrationVersionWorkflowsQuery = <
   }
     )};
 
+export const TriggerSubscriptionComponentNamesDocument = new TypedDocumentString(`
+    query triggerSubscriptionComponentNames($environmentId: ID!) {
+  triggerSubscriptionComponentNames(environmentId: $environmentId)
+}
+    `);
+
+export const useTriggerSubscriptionComponentNamesQuery = <
+      TData = TriggerSubscriptionComponentNamesQuery,
+      TError = unknown
+    >(
+      variables: TriggerSubscriptionComponentNamesQueryVariables,
+      options?: Omit<UseQueryOptions<TriggerSubscriptionComponentNamesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<TriggerSubscriptionComponentNamesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<TriggerSubscriptionComponentNamesQuery, TError, TData>(
+      {
+    queryKey: ['triggerSubscriptionComponentNames', variables],
+    queryFn: fetcher<TriggerSubscriptionComponentNamesQuery, TriggerSubscriptionComponentNamesQueryVariables>(TriggerSubscriptionComponentNamesDocument, variables),
+    ...options
+  }
+    )};
+
 export const TriggerSubscriptionWebhookSettingsDocument = new TypedDocumentString(`
     query triggerSubscriptionWebhookSettings($environmentId: ID!) {
   triggerSubscriptionWebhookSettings(environmentId: $environmentId) {
@@ -11014,6 +11054,64 @@ export const useTriggerSubscriptionWebhookSettingsQuery = <
       {
     queryKey: ['triggerSubscriptionWebhookSettings', variables],
     queryFn: fetcher<TriggerSubscriptionWebhookSettingsQuery, TriggerSubscriptionWebhookSettingsQueryVariables>(TriggerSubscriptionWebhookSettingsDocument, variables),
+    ...options
+  }
+    )};
+
+export const TriggerSubscriptionsDocument = new TypedDocumentString(`
+    query triggerSubscriptions($environmentId: ID!, $search: String, $componentName: String, $status: TriggerSubscriptionStatus, $pageNumber: Int) {
+  triggerSubscriptions(
+    environmentId: $environmentId
+    search: $search
+    componentName: $componentName
+    status: $status
+    pageNumber: $pageNumber
+  ) {
+    content {
+      connectedUser {
+        email
+        externalId
+        id
+        name
+      }
+      triggerSubscription {
+        componentName
+        componentVersion
+        createdDate
+        errorCode
+        errorMessage
+        externalId
+        id
+        lastDeliveryError
+        lastDeliveryStatus
+        lastEventDate
+        name
+        staticWebhookUrl
+        status
+        triggerName
+        webhookUrl
+      }
+    }
+    number
+    size
+    totalElements
+    totalPages
+  }
+}
+    `);
+
+export const useTriggerSubscriptionsQuery = <
+      TData = TriggerSubscriptionsQuery,
+      TError = unknown
+    >(
+      variables: TriggerSubscriptionsQueryVariables,
+      options?: Omit<UseQueryOptions<TriggerSubscriptionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<TriggerSubscriptionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<TriggerSubscriptionsQuery, TError, TData>(
+      {
+    queryKey: ['triggerSubscriptions', variables],
+    queryFn: fetcher<TriggerSubscriptionsQuery, TriggerSubscriptionsQueryVariables>(TriggerSubscriptionsDocument, variables),
     ...options
   }
     )};

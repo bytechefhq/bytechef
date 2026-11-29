@@ -1044,6 +1044,21 @@ export type ConnectedUserProjectWorkflowReferenceValues = {
   inputs: Scalars['Map']['output'];
 };
 
+export type ConnectedUserTriggerSubscription = {
+  __typename?: 'ConnectedUserTriggerSubscription';
+  connectedUser?: Maybe<TriggerSubscriptionConnectedUser>;
+  triggerSubscription: TriggerSubscription;
+};
+
+export type ConnectedUserTriggerSubscriptionPage = {
+  __typename?: 'ConnectedUserTriggerSubscriptionPage';
+  content: Array<ConnectedUserTriggerSubscription>;
+  number: Scalars['Int']['output'];
+  size: Scalars['Int']['output'];
+  totalElements: Scalars['Int']['output'];
+  totalPages: Scalars['Int']['output'];
+};
+
 export type ConnectionDefinition = {
   __typename?: 'ConnectionDefinition';
   authorizationRequired: Scalars['Boolean']['output'];
@@ -4155,7 +4170,9 @@ export type Query = {
   triggerDefinitions: Array<TriggerDefinition>;
   triggerExecutionFileLogs: LogPage;
   triggerExecutionFileLogsExist: Scalars['Boolean']['output'];
+  triggerSubscriptionComponentNames: Array<Scalars['String']['output']>;
   triggerSubscriptionWebhookSettings: TriggerSubscriptionWebhookSettings;
+  triggerSubscriptions: ConnectedUserTriggerSubscriptionPage;
   unifiedApiComponentDefinitions: Array<ComponentDefinition>;
   user?: Maybe<AdminUser>;
   users?: Maybe<AdminUserPage>;
@@ -5154,8 +5171,22 @@ export type QueryTriggerExecutionFileLogsExistArgs = {
 };
 
 
+export type QueryTriggerSubscriptionComponentNamesArgs = {
+  environmentId: Scalars['ID']['input'];
+};
+
+
 export type QueryTriggerSubscriptionWebhookSettingsArgs = {
   environmentId: Scalars['ID']['input'];
+};
+
+
+export type QueryTriggerSubscriptionsArgs = {
+  componentName?: InputMaybe<Scalars['String']['input']>;
+  environmentId: Scalars['ID']['input'];
+  pageNumber?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  status?: InputMaybe<TriggerSubscriptionStatus>;
 };
 
 
@@ -5471,6 +5502,14 @@ export type TriggerSubscription = {
   status: TriggerSubscriptionStatus;
   triggerName: Scalars['String']['output'];
   webhookUrl?: Maybe<Scalars['String']['output']>;
+};
+
+export type TriggerSubscriptionConnectedUser = {
+  __typename?: 'TriggerSubscriptionConnectedUser';
+  email?: Maybe<Scalars['String']['output']>;
+  externalId: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  name?: Maybe<Scalars['String']['output']>;
 };
 
 export enum TriggerSubscriptionStatus {
