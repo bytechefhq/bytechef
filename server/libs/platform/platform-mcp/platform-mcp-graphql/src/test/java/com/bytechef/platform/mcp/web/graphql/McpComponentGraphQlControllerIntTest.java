@@ -22,11 +22,13 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.platform.configuration.dto.McpServerCatalogEntryDTO;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.facade.McpServerFacade;
 import com.bytechef.platform.mcp.web.graphql.config.McpGraphQlConfigurationSharedMocks;
 import com.bytechef.platform.mcp.web.graphql.config.McpGraphQlTestConfiguration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -261,6 +263,47 @@ public class McpComponentGraphQlControllerIntTest {
             .isEqualTo("1");
 
         verify(mcpServerFacade).update(any(McpComponent.class), eq(Set.of("ROLE_ADMIN")), any());
+    }
+
+    @Test
+    void testGetMcpComponentsByServerIdResolvesMcpServerCatalogEntries() {
+        McpComponent notionMcpComponent = createMockMcpComponent(1L, "mcpClient", 1);
+        McpComponent customMcpComponent = createMockMcpComponent(2L, "mcpClient", 1);
+
+        List<McpComponent> mcpComponents = List.of(notionMcpComponent, customMcpComponent);
+
+        when(mcpServerFacade.getMcpServerMcpComponents(1L)).thenReturn(mcpComponents);
+        when(mcpServerFacade.getMcpComponentCatalogEntries(mcpComponents))
+            .thenReturn(
+                Map.of(
+                    1L,
+                    new McpServerCatalogEntryDTO(
+                        "notion", "Notion", "Notion workspace", "https://mcp.notion.com/mcp", List.of(),
+                        "httpStreamable", null, null, null)));
+
+        this.graphQlTester
+            .document("""
+                query {
+                    mcpComponentsByServerId(mcpServerId: "1") {
+                        id
+                        mcpServerCatalogEntry {
+                            slug
+                            title
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .path("mcpComponentsByServerId[0].mcpServerCatalogEntry.slug")
+            .entity(String.class)
+            .isEqualTo("notion")
+            .path("mcpComponentsByServerId[0].mcpServerCatalogEntry.title")
+            .entity(String.class)
+            .isEqualTo("Notion")
+            .path("mcpComponentsByServerId[1].mcpServerCatalogEntry")
+            .valueIsNull();
+
+        verify(mcpServerFacade).getMcpComponentCatalogEntries(mcpComponents);
     }
 
     private McpComponent createMockMcpComponent(Long id, String componentName, int componentVersion) {

@@ -20,12 +20,14 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.dto.McpServerCatalogEntryDTO;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpTool;
 import com.bytechef.platform.mcp.facade.McpServerFacade;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpToolService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -151,6 +153,24 @@ public class McpComponentGraphQlController {
             .getClusterElementDefinition(
                 mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpTool.getName())
             .getTitle();
+    }
+
+    @BatchMapping
+    public Map<McpComponent, McpServerCatalogEntryDTO> mcpServerCatalogEntry(List<McpComponent> mcpComponents) {
+        Map<Long, McpServerCatalogEntryDTO> mcpComponentCatalogEntries =
+            mcpServerFacade.getMcpComponentCatalogEntries(mcpComponents);
+
+        Map<McpComponent, McpServerCatalogEntryDTO> mcpServerCatalogEntries = new HashMap<>();
+
+        for (McpComponent mcpComponent : mcpComponents) {
+            McpServerCatalogEntryDTO mcpServerCatalogEntry = mcpComponentCatalogEntries.get(mcpComponent.getId());
+
+            if (mcpServerCatalogEntry != null) {
+                mcpServerCatalogEntries.put(mcpComponent, mcpServerCatalogEntry);
+            }
+        }
+
+        return mcpServerCatalogEntries;
     }
 
     @BatchMapping

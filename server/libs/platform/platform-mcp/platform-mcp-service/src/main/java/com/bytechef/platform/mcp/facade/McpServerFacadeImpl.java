@@ -19,6 +19,8 @@ package com.bytechef.platform.mcp.facade;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.dto.McpServerCatalogEntryDTO;
+import com.bytechef.platform.configuration.service.McpServerCatalogService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
@@ -34,12 +36,14 @@ import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -53,9 +57,13 @@ import org.springframework.stereotype.Service;
 @Service
 public class McpServerFacadeImpl implements McpServerFacade {
 
+    private static final String MCP_CLIENT_COMPONENT_NAME = "mcpClient";
+    private static final String MCP_CLIENT_URL = "url";
+
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
     private final McpComponentService mcpComponentService;
+    private final ObjectProvider<McpServerCatalogService> mcpServerCatalogServiceProvider;
     private final McpServerService mcpServerService;
     private final ObjectProvider<McpServerTypeDefinition> mcpServerTypeDefinitionsProvider;
     private final ObjectProvider<McpToolNameResolver> mcpToolNameResolverProvider;
@@ -65,7 +73,8 @@ public class McpServerFacadeImpl implements McpServerFacade {
     @SuppressFBWarnings("EI")
     public McpServerFacadeImpl(
         ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
-        McpComponentService mcpComponentService, McpServerService mcpServerService,
+        McpComponentService mcpComponentService,
+        ObjectProvider<McpServerCatalogService> mcpServerCatalogServiceProvider, McpServerService mcpServerService,
         ObjectProvider<McpServerTypeDefinition> mcpServerTypeDefinitionsProvider,
         ObjectProvider<McpToolNameResolver> mcpToolNameResolverProvider, McpToolService mcpToolService,
         TagService tagService) {
@@ -73,6 +82,7 @@ public class McpServerFacadeImpl implements McpServerFacade {
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
         this.mcpComponentService = mcpComponentService;
+        this.mcpServerCatalogServiceProvider = mcpServerCatalogServiceProvider;
         this.mcpServerService = mcpServerService;
         this.mcpServerTypeDefinitionsProvider = mcpServerTypeDefinitionsProvider;
         this.mcpToolNameResolverProvider = mcpToolNameResolverProvider;
@@ -130,6 +140,54 @@ public class McpServerFacadeImpl implements McpServerFacade {
         checkMcpServerSharedAdministration(mcpComponent.getMcpServerId());
 
         return mcpComponent;
+    }
+
+    @Override
+    public Map<Long, McpServerCatalogEntryDTO> getMcpComponentCatalogEntries(List<McpComponent> mcpComponents) {
+        List<McpComponent> mcpClientMcpComponents = mcpComponents.stream()
+            .filter(mcpComponent -> Objects.equals(mcpComponent.getComponentName(), MCP_CLIENT_COMPONENT_NAME))
+            .filter(mcpComponent -> mcpComponent.getConnectionId() != null)
+            .toList();
+
+        McpServerCatalogService mcpServerCatalogService = mcpServerCatalogServiceProvider.getIfAvailable();
+
+        if (mcpClientMcpComponents.isEmpty() || mcpServerCatalogService == null) {
+            return Map.of();
+        }
+
+        List<McpServerCatalogEntryDTO> mcpServerCatalogEntries = mcpServerCatalogService.getMcpServerCatalog();
+
+        if (mcpServerCatalogEntries.isEmpty()) {
+            return Map.of();
+        }
+
+        List<Long> connectionIds = mcpClientMcpComponents.stream()
+            .map(McpComponent::getConnectionId)
+            .distinct()
+            .toList();
+
+        List<Connection> connections = connectionService.getConnections(connectionIds);
+
+        Map<Long, Connection> connectionsById = connections.stream()
+            .collect(Collectors.toMap(Connection::getId, Function.identity(), (first, second) -> first));
+
+        Map<Long, McpServerCatalogEntryDTO> mcpComponentCatalogEntries = new HashMap<>();
+
+        for (McpComponent mcpComponent : mcpClientMcpComponents) {
+            Connection connection = connectionsById.get(mcpComponent.getConnectionId());
+
+            if (connection == null || !(connection.getParameter(MCP_CLIENT_URL) instanceof String url)) {
+                continue;
+            }
+
+            mcpServerCatalogEntries.stream()
+                .filter(mcpServerCatalogEntry -> McpServerCatalogUrlMatcher.matches(mcpServerCatalogEntry, url))
+                .findFirst()
+                .ifPresent(mcpServerCatalogEntry -> mcpComponentCatalogEntries.put(
+                    mcpComponent.getId(), mcpServerCatalogEntry));
+        }
+
+        return mcpComponentCatalogEntries;
     }
 
     @Override

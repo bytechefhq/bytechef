@@ -24,6 +24,16 @@ input TagInput {
     name: String!
 }
 
+type McpServerCatalogEntry {
+    slug: String!
+    title: String!
+    description: String
+    url: String!
+    urlParameters: [String!]
+    transportType: String!
+    component: String
+}
+
 enum PlatformType {
     AUTOMATION
     EMBEDDED

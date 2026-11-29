@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.mcp.facade;
 
+import com.bytechef.platform.configuration.dto.McpServerCatalogEntryDTO;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
@@ -65,6 +66,14 @@ public interface McpServerFacade {
     Optional<McpTool> fetchMcpTool(long mcpToolId);
 
     McpComponent getMcpComponent(long mcpComponentId);
+
+    /**
+     * Gets the MCP server catalog entries whose URL matches the connection URL of the given MCP Client entries.
+     *
+     * @param mcpComponents the MCP component entries
+     * @return the matching catalog entries keyed by MCP component id; entries without a match are absent
+     */
+    Map<Long, McpServerCatalogEntryDTO> getMcpComponentCatalogEntries(List<McpComponent> mcpComponents);
 
     List<McpTool> getMcpComponentMcpTools(long mcpComponentId);
 
