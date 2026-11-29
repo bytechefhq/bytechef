@@ -34,9 +34,13 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 
 /**
  * @author Ivica Cardic
@@ -124,7 +128,192 @@ class ClusterElementToolCallbacksTest {
                 .hasMessageContainingAll("grepTool", "aiAgentUtils", "boom");
     }
 
+    @Test
+    void testCloseableProviderIsClosedOnceItsToolDefinitionsAreRead() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
+
+        assertThat(toolCallbacks)
+            .extracting(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .containsExactly("search");
+        assertThat(closeableToolCallbackProvider.openCount).hasValue(1);
+        assertThat(closeableToolCallbackProvider.closeCount).hasValue(1);
+    }
+
+    @Test
+    void testCloseableProviderCallbackOpensAndClosesAFreshProviderPerCall() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        assertThat(toolCallback.call("{\"query\":\"a\"}")).isEqualTo("search result for {\"query\":\"a\"}");
+        assertThat(toolCallback.call("{\"query\":\"b\"}", new ToolContext(Map.of())))
+            .isEqualTo("search result for {\"query\":\"b\"}");
+        assertThat(closeableToolCallbackProvider.openCount).hasValue(3);
+        assertThat(closeableToolCallbackProvider.closeCount).hasValue(3);
+    }
+
+    @Test
+    void testCloseableProviderIsClosedWhenTheCallFails() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        assertThatThrownBy(() -> toolCallback.call("fail"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("remote failure");
+        assertThat(closeableToolCallbackProvider.closeCount).hasValue(2);
+    }
+
+    @Test
+    void testCloseableProviderCallFailsWhenTheToolIsNoLongerOffered() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
+
+        closeableToolCallbackProvider.toolNames = List.of("fetch");
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessageContaining("search");
+        assertThat(closeableToolCallbackProvider.closeCount).hasValue(2);
+    }
+
+    @Test
+    void testCloseableProviderCallFailsWhenReopeningFails() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement("mcpClient/v1/mcpTools", "mcpTools_1"), Map.of(), mock(ActionContext.class));
+
+        closeableToolCallbackProvider.openFailure = new IllegalStateException("unreachable");
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasRootCauseMessage("unreachable");
+        assertThat(closeableToolCallbackProvider.closeCount).hasValue(1);
+    }
+
+    @Test
+    void testCloseableMultipleConnectionsProviderIsClosedOnceItsToolDefinitionsAreRead() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        MultipleConnectionsToolCallbackProviderFunction providerFunction =
+            (
+                inputParameters, connectionParameters, extensions, componentConnections,
+                context) -> closeableToolCallbackProvider.open();
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(providerFunction);
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement("aiAgentUtils/v1/taskTool", "taskTool_1"), Map.of(), mock(ActionContext.class));
+
+        assertThat(toolCallbacks.getFirst()
+            .call("{}")).isEqualTo("search result for {}");
+        assertThat(closeableToolCallbackProvider.openCount).hasValue(2);
+        assertThat(closeableToolCallbackProvider.closeCount).hasValue(2);
+    }
+
     private static ClusterElement clusterElement(String type, String workflowNodeName) {
         return new ClusterElement(null, null, Map.of(), null, type, Map.of(), workflowNodeName);
+    }
+
+    private static final class CloseableToolCallbackProvider {
+
+        private final AtomicInteger closeCount = new AtomicInteger();
+        private final AtomicInteger openCount = new AtomicInteger();
+        private RuntimeException openFailure;
+        private List<String> toolNames;
+
+        private CloseableToolCallbackProvider(String... toolNames) {
+            this.toolNames = List.of(toolNames);
+        }
+
+        private ToolCallbackProviderFunction toolCallbackProviderFunction() {
+            return (inputParameters, connectionParameters, context) -> open();
+        }
+
+        private ToolCallbackProvider open() {
+            if (openFailure != null) {
+                throw openFailure;
+            }
+
+            openCount.incrementAndGet();
+
+            List<ToolCallback> toolCallbacks = toolNames.stream()
+                .map(CloseableToolCallbackProvider::remoteToolCallback)
+                .toList();
+
+            return new ClosingToolCallbackProvider(toolCallbacks, closeCount);
+        }
+
+        private static ToolCallback remoteToolCallback(String toolName) {
+            ToolDefinition toolDefinition = ToolDefinition.builder()
+                .name(toolName)
+                .description(toolName + " description")
+                .inputSchema("{}")
+                .build();
+
+            return new ToolCallback() {
+
+                @Override
+                public ToolDefinition getToolDefinition() {
+                    return toolDefinition;
+                }
+
+                @Override
+                public String call(String toolInput) {
+                    if ("fail".equals(toolInput)) {
+                        throw new IllegalStateException("remote failure");
+                    }
+
+                    return toolName + " result for " + toolInput;
+                }
+            };
+        }
+    }
+
+    private record ClosingToolCallbackProvider(List<ToolCallback> toolCallbacks, AtomicInteger closeCount)
+        implements ToolCallbackProvider, AutoCloseable {
+
+        @Override
+        public ToolCallback[] getToolCallbacks() {
+            return toolCallbacks.toArray(ToolCallback[]::new);
+        }
+
+        @Override
+        public void close() {
+            closeCount.incrementAndGet();
+        }
     }
 }
