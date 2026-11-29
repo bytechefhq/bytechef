@@ -147,6 +147,10 @@ if (RangeCtor && !RangeCtor.prototype.getClientRects) {
     RangeCtor.prototype.getClientRects = () => [createZeroRect()];
 }
 
+if (typeof Selection !== 'undefined' && !Selection.prototype.modify) {
+    Selection.prototype.modify = vi.fn();
+}
+
 // document.elementFromPoint / elementsFromPoint polyfills for jsdom
 // ProseMirror's posAtCoords relies on these APIs. jsdom may not provide them
 // or they may be undefined on the specific root Document instance used by the editor.
