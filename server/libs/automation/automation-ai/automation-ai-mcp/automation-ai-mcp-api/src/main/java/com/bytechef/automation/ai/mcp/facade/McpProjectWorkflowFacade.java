@@ -20,6 +20,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -40,6 +41,12 @@ public interface McpProjectWorkflowFacade {
 
     List<McpProjectWorkflow> getMcpProjectMcpProjectWorkflows(long mcpProjectId);
 
+    McpProjectWorkflow getMcpProjectWorkflow(long mcpProjectWorkflowId);
+
+    Workflow getMcpProjectWorkflowWorkflow(long mcpProjectWorkflowId);
+
+    List<McpProjectWorkflow> getMcpServerMcpProjectWorkflows(long mcpServerId);
+
     /**
      * Returns the workflow of the given project, in any of the project versions, so its tool properties can be built
      * before it is added as an MCP tool.
@@ -51,6 +58,8 @@ public interface McpProjectWorkflowFacade {
     List<ProjectWorkflow> getToolEligibleProjectVersionWorkflows(long projectId, int projectVersion);
 
     McpProjectWorkflow updateMcpProjectWorkflowEnabled(long mcpProjectWorkflowId, boolean enabled);
+
+    McpProjectWorkflow updateMcpProjectWorkflowParameters(long mcpProjectWorkflowId, Map<String, ?> parameters);
 
     /**
      * Updates an existing MCP project workflow, rejecting a project deployment workflow that does not belong to the

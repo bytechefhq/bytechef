@@ -32,6 +32,7 @@ import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -106,6 +107,36 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_VIEW')")
+    @Transactional(readOnly = true)
+    public McpProjectWorkflow getMcpProjectWorkflow(long mcpProjectWorkflowId) {
+        return fetchMcpProjectWorkflow(mcpProjectWorkflowId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_VIEW')")
+    @Transactional(readOnly = true)
+    public Workflow getMcpProjectWorkflowWorkflow(long mcpProjectWorkflowId) {
+        McpProjectWorkflow mcpProjectWorkflow = fetchMcpProjectWorkflow(mcpProjectWorkflowId);
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowService
+            .getProjectDeploymentWorkflow(mcpProjectWorkflow.getProjectDeploymentWorkflowId());
+
+        return workflowService.getWorkflow(projectDeploymentWorkflow.getWorkflowId());
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
+    @Transactional(readOnly = true)
+    public List<McpProjectWorkflow> getMcpServerMcpProjectWorkflows(long mcpServerId) {
+        return mcpProjectService.getMcpServerMcpProjects(mcpServerId)
+            .stream()
+            .flatMap(mcpProject -> mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(mcpProject.getId())
+                .stream())
+            .toList();
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_VIEW')")
     @Transactional(readOnly = true)
     public List<ProjectWorkflow> getToolEligibleProjectVersionWorkflows(long projectId, int projectVersion) {
@@ -147,6 +178,14 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_EDIT')")
+    public McpProjectWorkflow updateMcpProjectWorkflowParameters(
+        long mcpProjectWorkflowId, Map<String, ?> parameters) {
+
+        return mcpProjectWorkflowService.updateParameters(mcpProjectWorkflowId, parameters);
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#mcpProjectWorkflowId, 'McpProjectWorkflow', 'MCP_EDIT') and " +
         "(#mcpProjectId == null or hasPermission(#mcpProjectId, 'McpProject', 'MCP_EDIT'))")
     public McpProjectWorkflow updateMcpProjectWorkflow(
@@ -165,6 +204,14 @@ public class McpProjectWorkflowFacadeImpl implements McpProjectWorkflowFacade {
         validateProjectDeploymentWorkflow(targetMcpProjectId, targetProjectDeploymentWorkflowId);
 
         return mcpProjectWorkflowService.update(mcpProjectWorkflowId, mcpProjectId, projectDeploymentWorkflowId);
+    }
+
+    private McpProjectWorkflow fetchMcpProjectWorkflow(long mcpProjectWorkflowId) {
+        Optional<McpProjectWorkflow> mcpProjectWorkflowOptional = mcpProjectWorkflowService.fetchMcpProjectWorkflow(
+            mcpProjectWorkflowId);
+
+        return mcpProjectWorkflowOptional.orElseThrow(
+            () -> new IllegalArgumentException("McpProjectWorkflow not found with id: " + mcpProjectWorkflowId));
     }
 
     private void validateProjectDeploymentWorkflow(

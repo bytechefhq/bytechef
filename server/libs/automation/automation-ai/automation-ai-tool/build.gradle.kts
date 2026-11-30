@@ -33,6 +33,7 @@ dependencies {
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.mockito:mockito-core")
+    testImplementation(testFixtures(project(":server:libs:platform:platform-security-web:platform-security-web-api")))
     testImplementation("org.mockito:mockito-junit-jupiter")
     testImplementation(project(":server:libs:test:test-support"))
 }

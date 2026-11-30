@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,6 +34,7 @@ import com.bytechef.ai.copilot.tool.context.ScopedProjectToolContext;
 import com.bytechef.automation.ai.tool.model.ProjectDetailInfo;
 import com.bytechef.automation.ai.tool.model.ProjectInfo;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -46,6 +48,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +56,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 
 /**
@@ -84,6 +88,12 @@ class ProjectToolsTest {
 
     @Mock
     private WorkspaceScopeResolver workspaceScopeResolver;
+
+    @BeforeEach
+    void beforeEachAllowViewingTheWorkspaceProjects() {
+        lenient().when(projectFacade.getWorkspaceProjects(any(), any(), anyBoolean(), any(), any(), any(), anyLong()))
+            .thenReturn(List.of(viewableProjectDTO(7L), viewableProjectDTO(42L)));
+    }
 
     @Nested
     class ScopedProjectTest {
@@ -256,20 +266,40 @@ class ProjectToolsTest {
         }
 
         @Test
-        void testCreateProjectCreatesTheProjectInTheResolvedWorkspace() {
+        void testCreateProjectCreatesTheProjectInTheResolvedWorkspaceThroughTheFacade() {
             resolveWorkspace(WORKSPACE_ID);
 
-            when(projectService.create(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(projectFacade.createProject(any(ProjectDTO.class))).thenReturn(42L);
+            when(projectService.getProject(42L)).thenReturn(project(42L, WORKSPACE_ID));
 
             newTools().createProject("project", null, null, null, null, toolContext);
 
-            ArgumentCaptor<Project> projectArgumentCaptor = ArgumentCaptor.forClass(Project.class);
+            ArgumentCaptor<ProjectDTO> projectDTOArgumentCaptor = ArgumentCaptor.forClass(ProjectDTO.class);
 
-            verify(projectService).create(projectArgumentCaptor.capture());
+            verify(projectFacade).createProject(projectDTOArgumentCaptor.capture());
 
-            Project project = projectArgumentCaptor.getValue();
+            ProjectDTO projectDTO = projectDTOArgumentCaptor.getValue();
 
-            assertThat(project.getWorkspaceId()).isEqualTo(WORKSPACE_ID);
+            assertThat(projectDTO.workspaceId()).isEqualTo(WORKSPACE_ID);
+            assertThat(projectDTO.name()).isEqualTo("project");
+            verify(projectService, never()).create(any(Project.class));
+        }
+
+        @Test
+        void testCreateProjectIsRejectedWithoutTheProjectCreateScope() {
+            resolveWorkspace(WORKSPACE_ID);
+
+            when(projectFacade.createProject(any(ProjectDTO.class)))
+                .thenThrow(new AccessDeniedException("Access Denied"));
+
+            ProjectTools projectTools = newTools();
+
+            assertThatCode(() -> projectTools.createProject("project", null, null, null, null, toolContext))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessageContaining("Access Denied");
+
+            verify(projectService, never()).create(any(Project.class));
+            verify(projectService, never()).getProject(anyLong());
         }
 
         @Test
@@ -324,7 +354,7 @@ class ProjectToolsTest {
         return new ProjectTools(
             categoryService, projectDeploymentService, projectFacade, projectService,
             new ScopedProjectGuard(
-                mock(ProjectOwnershipService.class), projectService, mock(ProjectWorkflowService.class),
+                projectFacade, mock(ProjectOwnershipService.class), projectService, mock(ProjectWorkflowService.class),
                 mock(ScopedConnectionGuard.class),
                 workspaceScopeResolver),
             tagService);
@@ -335,6 +365,13 @@ class ProjectToolsTest {
             .id(projectId)
             .name("project-" + projectId)
             .workspaceId(workspaceId)
+            .build();
+    }
+
+    private static ProjectDTO viewableProjectDTO(long projectId) {
+        return ProjectDTO.builder()
+            .id(projectId)
+            .name("project-" + projectId)
             .build();
     }
 }

@@ -19,11 +19,13 @@ package com.bytechef.automation.ai.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,7 +39,9 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.ai.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
@@ -58,6 +62,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -91,6 +96,9 @@ class ProjectWorkflowToolsTest {
     private ComponentDefinitionService componentDefinitionService;
 
     @Mock
+    private ProjectFacade projectFacade;
+
+    @Mock
     private ProjectOwnershipService projectOwnershipService;
 
     @Mock
@@ -116,6 +124,12 @@ class ProjectWorkflowToolsTest {
 
     @Mock
     private ScopedConnectionGuard scopedConnectionGuard;
+
+    @BeforeEach
+    void beforeEachAllowViewingTheWorkspaceProjects() {
+        lenient().when(projectFacade.getWorkspaceProjects(any(), any(), anyBoolean(), any(), any(), any(), anyLong()))
+            .thenReturn(List.of(viewableProjectDTO(7L), viewableProjectDTO(10L), viewableProjectDTO(42L)));
+    }
 
     @Nested
     class PersistedWorkflowCaptureTest {
@@ -1050,7 +1064,7 @@ class ProjectWorkflowToolsTest {
         return new ProjectWorkflowTools(
             componentDefinitionService, projectWorkflowFacade, projectWorkflowService,
             new ScopedProjectGuard(
-                projectOwnershipService, projectService, projectWorkflowService, scopedConnectionGuard,
+                projectFacade, projectOwnershipService, projectService, projectWorkflowService, scopedConnectionGuard,
                 workspaceScopeResolver),
             testConfigurationFacadeProvider);
     }
@@ -1071,5 +1085,12 @@ class ProjectWorkflowToolsTest {
         ProjectWorkflow projectWorkflow = new ProjectWorkflow(projectWorkflowId);
 
         return new ProjectWorkflowDTO(workflow, projectWorkflow, false);
+    }
+
+    private static ProjectDTO viewableProjectDTO(long projectId) {
+        return ProjectDTO.builder()
+            .id(projectId)
+            .name("project-" + projectId)
+            .build();
     }
 }

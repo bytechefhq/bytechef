@@ -261,6 +261,7 @@ class WorkspaceApiKeyFacadeIntTest {
         ApiKey apiKey = new ApiKey();
 
         apiKey.setName("workspace key");
+        apiKey.setEnvironment(Environment.DEVELOPMENT);
 
         return apiKey;
     }

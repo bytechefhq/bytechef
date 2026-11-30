@@ -19,17 +19,25 @@ package com.bytechef.automation.ai.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -43,7 +51,7 @@ class CreateProjectDeploymentToolCallbackTest {
     @Test
     void testToolDefinitionExposesName() {
         CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
-            mock(ProjectDeploymentFacade.class));
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class));
 
         ToolDefinition definition = callback.getToolDefinition();
 
@@ -58,7 +66,8 @@ class CreateProjectDeploymentToolCallbackTest {
 
         when(facade.createProjectDeployment(any(ProjectDeploymentDTO.class))).thenReturn(99L);
 
-        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(facade);
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
+            facade, mock(ProjectFacade.class));
 
         String result = callback.call(
             "{\"projectId\":\"42\",\"projectVersion\":3,\"environment\":\"STAGING\",\"name\":\"My deploy\"}");
@@ -92,7 +101,7 @@ class CreateProjectDeploymentToolCallbackTest {
     @Test
     void testRejectsMissingProjectId() throws Exception {
         CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
-            mock(ProjectDeploymentFacade.class));
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class));
 
         String result = callback.call("{\"projectVersion\":1,\"environment\":\"DEVELOPMENT\"}");
 
@@ -106,7 +115,7 @@ class CreateProjectDeploymentToolCallbackTest {
     @Test
     void testRejectsBadEnvironment() throws Exception {
         CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
-            mock(ProjectDeploymentFacade.class));
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class));
 
         String result = callback.call("{\"projectId\":\"1\",\"projectVersion\":1,\"environment\":\"WHATEVER\"}");
 
@@ -135,7 +144,8 @@ class CreateProjectDeploymentToolCallbackTest {
                 }
             }));
 
-        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(facade);
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
+            facade, mock(ProjectFacade.class));
 
         String result = callback.call("{\"projectId\":\"1\",\"projectVersion\":1,\"environment\":\"DEVELOPMENT\"}");
 
@@ -144,5 +154,69 @@ class CreateProjectDeploymentToolCallbackTest {
         assertThat(node.has("error")).isTrue();
         assertThat(node.get("error")
             .asText()).contains("not published");
+    }
+
+    @Nested
+    class ApiKeyBoundTest {
+
+        private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
+        private final ProjectFacade projectFacade = mock(ProjectFacade.class);
+        private final CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
+            projectDeploymentFacade, projectFacade);
+
+        @AfterEach
+        void afterEach() {
+            SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        void testProjectOfTheKeyWorkspaceInTheKeyEnvironmentIsDeployed() {
+            authenticate(Environment.STAGING, 10L);
+
+            when(projectFacade.getProject(42L)).thenReturn(project(10L));
+            when(projectDeploymentFacade.createProjectDeployment(any(ProjectDeploymentDTO.class))).thenReturn(99L);
+
+            String result = callback.call("{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}");
+
+            assertThat(result).contains("\"projectDeploymentId\":99");
+        }
+
+        @Test
+        void testAnotherEnvironmentIsRejected() {
+            authenticate(Environment.STAGING, 10L);
+
+            String result = callback.call(
+                "{\"projectId\":42,\"projectVersion\":3,\"environment\":\"PRODUCTION\"}");
+
+            assertThat(result).contains("Environment PRODUCTION is not the environment STAGING");
+            verify(projectDeploymentFacade, never()).createProjectDeployment(any(ProjectDeploymentDTO.class));
+        }
+
+        @Test
+        void testProjectOfAnotherWorkspaceIsRejected() {
+            authenticate(Environment.STAGING, 10L);
+
+            when(projectFacade.getProject(42L)).thenReturn(project(7L));
+
+            String result = callback.call("{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}");
+
+            assertThat(result).contains("not found in the workspace this API key belongs to");
+            verify(projectDeploymentFacade, never()).createProjectDeployment(any(ProjectDeploymentDTO.class));
+        }
+
+        private static void authenticate(Environment environment, long workspaceId) {
+            SecurityContext securityContext = SecurityContextHolder.getContext();
+
+            securityContext.setAuthentication(
+                TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(environment, workspaceId));
+        }
+
+        private static ProjectDTO project(long workspaceId) {
+            return ProjectDTO.builder()
+                .id(42L)
+                .name("Project")
+                .workspaceId(workspaceId)
+                .build();
+        }
     }
 }

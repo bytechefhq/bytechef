@@ -19,6 +19,7 @@ package com.bytechef.automation.ai.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.lenient;
@@ -34,21 +35,31 @@ import com.bytechef.automation.ai.tool.exception.ProjectToolErrorType;
 import com.bytechef.automation.ai.tool.exception.ProjectWorkflowToolErrorType;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.security.constant.AuthorityConstants;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * @author Ivica Cardic
@@ -59,6 +70,9 @@ class ScopedProjectGuardTest {
     private static final long OWNED_PROJECT_ID = 9L;
     private static final long OWN_PROJECT_ID = 7L;
     private static final long WORKSPACE_ID = 3L;
+
+    @Mock
+    private ProjectFacade projectFacade;
 
     @Mock
     private ProjectOwnershipService projectOwnershipService;
@@ -160,9 +174,94 @@ class ScopedProjectGuardTest {
         when(projectService.fetchProject(OWN_PROJECT_ID)).thenReturn(Optional.of(project));
         when(workspaceScopeResolver.resolveWorkspace(any(), any()))
             .thenReturn(new WorkspaceScopeResolver.Resolved(WORKSPACE_ID, 1L));
+        givenViewableProjects(OWN_PROJECT_ID);
 
         assertThat(newGuard().getProject(OWN_PROJECT_ID, WORKSPACE_ID, null, ProjectToolErrorType.GET_PROJECT))
             .isSameAs(project);
+    }
+
+    @Test
+    void testGetProjectRejectsAProjectTheCallerMayNotView() {
+        Project project = mock(Project.class);
+
+        when(project.getWorkspaceId()).thenReturn(WORKSPACE_ID);
+        when(projectService.fetchProject(OWN_PROJECT_ID)).thenReturn(Optional.of(project));
+        when(workspaceScopeResolver.resolveWorkspace(any(), any()))
+            .thenReturn(new WorkspaceScopeResolver.Resolved(WORKSPACE_ID, 1L));
+        givenViewableProjects();
+
+        ScopedProjectGuard scopedProjectGuard = newGuard();
+
+        assertThatCode(
+            () -> scopedProjectGuard.getProject(OWN_PROJECT_ID, WORKSPACE_ID, null, ProjectToolErrorType.GET_PROJECT))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessage("You do not have permission to view project " + OWN_PROJECT_ID + ".");
+    }
+
+    @Test
+    void testGetProjectRejectsACallerWithoutTheWorkflowViewScope() {
+        Project project = mock(Project.class);
+
+        when(project.getWorkspaceId()).thenReturn(WORKSPACE_ID);
+        when(projectService.fetchProject(OWN_PROJECT_ID)).thenReturn(Optional.of(project));
+        when(workspaceScopeResolver.resolveWorkspace(any(), any()))
+            .thenReturn(new WorkspaceScopeResolver.Resolved(WORKSPACE_ID, 1L));
+        when(projectFacade.getWorkspaceProjects(null, null, false, null, null, null, WORKSPACE_ID))
+            .thenThrow(new AccessDeniedException("Access Denied"));
+
+        ScopedProjectGuard scopedProjectGuard = newGuard();
+
+        assertThatCode(
+            () -> scopedProjectGuard.getProject(OWN_PROJECT_ID, WORKSPACE_ID, null, ProjectToolErrorType.GET_PROJECT))
+                .isInstanceOf(ExecutionException.class)
+                .hasMessage("You do not have permission to view the projects of workspace " + WORKSPACE_ID + ".");
+    }
+
+    @Test
+    void testGetAccessibleProjectIdsOfTheWorkspaceKeepsOnlyViewableProjects() {
+        when(workspaceScopeResolver.resolveWorkspace(any(), any()))
+            .thenReturn(new WorkspaceScopeResolver.Resolved(WORKSPACE_ID, 1L));
+        when(projectService.getWorkspaceProjectIds(anyLong(), anySet()))
+            .thenReturn(List.of(OWN_PROJECT_ID, OWNED_PROJECT_ID));
+        givenViewableProjects(OWNED_PROJECT_ID);
+
+        assertThat(
+            newGuard().getAccessibleProjectIds(WORKSPACE_ID, null, ProjectWorkflowToolErrorType.SEARCH_WORKFLOWS))
+                .containsExactly(OWNED_PROJECT_ID);
+    }
+
+    @Test
+    void testGetAccessibleProjectsOfTheWorkspaceKeepsOnlyViewableProjects() {
+        Project ownProject = mock(Project.class);
+        Project ownedProject = mock(Project.class);
+
+        when(ownProject.getId()).thenReturn(OWN_PROJECT_ID);
+        when(ownedProject.getId()).thenReturn(OWNED_PROJECT_ID);
+        when(workspaceScopeResolver.resolveWorkspace(any(), any()))
+            .thenReturn(new WorkspaceScopeResolver.Resolved(WORKSPACE_ID, 1L));
+        when(projectService.getWorkspaceProjectIds(anyLong(), anySet()))
+            .thenReturn(List.of(OWN_PROJECT_ID, OWNED_PROJECT_ID));
+        when(projectService.getProjects(List.of(OWN_PROJECT_ID, OWNED_PROJECT_ID)))
+            .thenReturn(List.of(ownProject, ownedProject));
+        givenViewableProjects(OWNED_PROJECT_ID);
+
+        assertThat(newGuard().getAccessibleProjects(WORKSPACE_ID, null, ProjectToolErrorType.LIST_PROJECTS))
+            .containsExactly(ownedProject);
+    }
+
+    @Test
+    void testGetAccessibleProjectIdsOfATenantAdminSkipsTheViewableFilter() {
+        when(workspaceScopeResolver.resolveWorkspace(any(), any()))
+            .thenReturn(new WorkspaceScopeResolver.Resolved(WORKSPACE_ID, 1L));
+        when(projectService.getWorkspaceProjectIds(anyLong(), anySet()))
+            .thenReturn(List.of(OWN_PROJECT_ID, OWNED_PROJECT_ID));
+
+        Set<Long> accessibleProjectIds = runAsTenantAdmin(
+            () -> newGuard().getAccessibleProjectIds(
+                WORKSPACE_ID, null, ProjectWorkflowToolErrorType.SEARCH_WORKFLOWS));
+
+        assertThat(accessibleProjectIds).containsExactlyInAnyOrder(OWN_PROJECT_ID, OWNED_PROJECT_ID);
+        verify(projectFacade, never()).getWorkspaceProjects(any(), any(), anyBoolean(), any(), any(), any(), anyLong());
     }
 
     @Test
@@ -220,9 +319,36 @@ class ScopedProjectGuardTest {
             .thenReturn(Set.of(projectId));
     }
 
+    private void givenViewableProjects(Long... projectIds) {
+        List<ProjectDTO> projectDTOs = Arrays.stream(projectIds)
+            .map(projectId -> ProjectDTO.builder()
+                .id(projectId)
+                .name("Project " + projectId)
+                .workspaceId(WORKSPACE_ID)
+                .build())
+            .toList();
+
+        when(projectFacade.getWorkspaceProjects(null, null, false, null, null, null, WORKSPACE_ID))
+            .thenReturn(projectDTOs);
+    }
+
+    private static <T> T runAsTenantAdmin(Supplier<T> supplier) {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken(
+                "admin", null, List.of(new SimpleGrantedAuthority(AuthorityConstants.ADMIN))));
+
+        try {
+            return supplier.get();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
     private ScopedProjectGuard newGuard() {
         return new ScopedProjectGuard(
-            projectOwnershipService, projectService, projectWorkflowService, scopedConnectionGuard,
+            projectFacade, projectOwnershipService, projectService, projectWorkflowService, scopedConnectionGuard,
             workspaceScopeResolver);
     }
 

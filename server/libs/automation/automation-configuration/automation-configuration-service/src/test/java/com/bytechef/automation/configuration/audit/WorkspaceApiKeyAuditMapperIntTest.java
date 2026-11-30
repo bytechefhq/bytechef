@@ -70,8 +70,8 @@ class WorkspaceApiKeyAuditMapperIntTest {
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
 
         Long insertedApiKeyId = Objects.requireNonNull(jdbcTemplate.queryForObject(
-            "INSERT INTO api_key (name, secret_key, user_id, environment, created_date, created_by, " +
-                "last_modified_date, last_modified_by) VALUES ('audit', 'secret', 1, 0, now(), 'test', now(), " +
+            "INSERT INTO api_key (name, secret_key, user_id, type, environment, created_date, created_by, " +
+                "last_modified_date, last_modified_by) VALUES ('audit', 'secret', 1, 0, 0, now(), 'test', now(), " +
                 "'test') RETURNING id",
             Long.class));
 

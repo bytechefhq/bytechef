@@ -202,8 +202,8 @@ class ManagementMcpServerSecurityConfigurerIntTest {
         }
 
         @Test
-        void testRequestWithTypedApiKeyIsRejected() throws Exception {
-            mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+        void testRequestWithEmbeddedApiKeyIsRejected() throws Exception {
+            mockApiKey(PlatformType.EMBEDDED, Environment.PRODUCTION);
 
             mockMvc
                 .perform(
@@ -359,8 +359,8 @@ class ManagementMcpServerSecurityConfigurerIntTest {
         }
 
         @Test
-        void testCanonicalEndpointRejectsTypedApiKey() throws Exception {
-            mockApiKey(CANONICAL_API_SECRET_KEY, PlatformType.AUTOMATION, Environment.PRODUCTION);
+        void testCanonicalEndpointRejectsEmbeddedApiKey() throws Exception {
+            mockApiKey(CANONICAL_API_SECRET_KEY, PlatformType.EMBEDDED, Environment.PRODUCTION);
 
             mockMvc
                 .perform(
@@ -369,6 +369,48 @@ class ManagementMcpServerSecurityConfigurerIntTest {
                         .header("Authorization", "Bearer " + CANONICAL_API_SECRET_KEY))
                 .andExpect(MockMvcResultMatchers.status()
                     .isUnauthorized());
+        }
+
+        @Test
+        void testCanonicalEndpointAcceptsTheWorkspaceApiKeyOfAMember() throws Exception {
+            mockApiKey(CANONICAL_API_SECRET_KEY, PlatformType.AUTOMATION, Environment.PRODUCTION);
+
+            mockMvc
+                .perform(
+                    MockMvcRequestBuilders.post(CANONICAL_MCP_PATH)
+                        .servletPath(CANONICAL_MCP_PATH)
+                        .header("Authorization", "Bearer " + CANONICAL_API_SECRET_KEY)
+                        .header("X-ENVIRONMENT", "PRODUCTION"))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isOk());
+        }
+
+        @Test
+        void testCanonicalEndpointRejectsAWorkspaceApiKeyUsedAgainstAnotherEnvironment() throws Exception {
+            mockApiKey(CANONICAL_API_SECRET_KEY, PlatformType.AUTOMATION, Environment.DEVELOPMENT);
+
+            mockMvc
+                .perform(
+                    MockMvcRequestBuilders.post(CANONICAL_MCP_PATH)
+                        .servletPath(CANONICAL_MCP_PATH)
+                        .header("Authorization", "Bearer " + CANONICAL_API_SECRET_KEY)
+                        .header("X-ENVIRONMENT", "PRODUCTION"))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isUnauthorized());
+        }
+
+        @Test
+        void testCanonicalEndpointStillAcceptsAnAdminApiKeyInAnotherEnvironment() throws Exception {
+            mockApiKey(CANONICAL_API_SECRET_KEY, null, Environment.DEVELOPMENT);
+
+            mockMvc
+                .perform(
+                    MockMvcRequestBuilders.post(CANONICAL_MCP_PATH)
+                        .servletPath(CANONICAL_MCP_PATH)
+                        .header("Authorization", "Bearer " + CANONICAL_API_SECRET_KEY)
+                        .header("X-ENVIRONMENT", "PRODUCTION"))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isOk());
         }
 
         @Test
@@ -403,8 +445,8 @@ class ManagementMcpServerSecurityConfigurerIntTest {
         }
 
         @Test
-        void testTypedApiKeyPublishesAFailureUnderTheApiKeyFingerprint() throws Exception {
-            mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+        void testEmbeddedApiKeyPublishesAFailureUnderTheApiKeyFingerprint() throws Exception {
+            mockApiKey(PlatformType.EMBEDDED, Environment.PRODUCTION);
 
             McpApiKeyCredentials mcpApiKeyCredentials = new McpApiKeyCredentials(
                 Environment.PRODUCTION, null, API_SECRET_KEY);
@@ -591,9 +633,15 @@ class ManagementMcpServerSecurityConfigurerIntTest {
             }
 
             @Bean
+            EnvironmentService environmentService() {
+                return () -> List.of(Environment.values());
+            }
+
+            @Bean
             SecurityFilterChain securityFilterChain(
                 HttpSecurity http, ApiKeyService apiKeyService, AuthorityService authorityService,
-                PropertyService propertyService, PermissionService permissionService, UserService userService,
+                EnvironmentService environmentService, PropertyService propertyService,
+                PermissionService permissionService, UserService userService,
                 WorkspaceApiKeyService workspaceApiKeyService,
                 WorkspaceMcpServerService workspaceMcpServerService) throws Exception {
 
@@ -602,8 +650,8 @@ class ManagementMcpServerSecurityConfigurerIntTest {
                         .permitAll())
                     .with(
                         new ManagementMcpServerSecurityConfigurer(
-                            apiKeyService, authorityService, () -> List.of(Environment.values()), propertyService,
-                            userService),
+                            apiKeyService, authorityService, environmentService, permissionService,
+                            propertyService, userService, workspaceApiKeyService),
                         Customizer.withDefaults())
                     .build();
             }
@@ -922,14 +970,18 @@ class ManagementMcpServerSecurityConfigurerIntTest {
             }
 
             @Bean
+            EnvironmentService environmentService() {
+                return () -> List.of(Environment.values());
+            }
+
+            @Bean
             SecurityFilterChain securityFilterChain(
                 HttpSecurity http, A2aServerService a2aServerService, ApiKeyService apiKeyService,
-                AuthorityService authorityService, McpServerService mcpServerService, PropertyService propertyService,
+                AuthorityService authorityService, EnvironmentService environmentService,
+                McpServerService mcpServerService, PropertyService propertyService,
                 PermissionService permissionService, UserService userService,
                 WorkspaceApiKeyService workspaceApiKeyService,
                 WorkspaceMcpServerService workspaceMcpServerService) throws Exception {
-
-                EnvironmentService environmentService = () -> List.of(Environment.values());
 
                 return http
                     .authorizeHttpRequests(authorize -> authorize.anyRequest()
@@ -948,7 +1000,8 @@ class ManagementMcpServerSecurityConfigurerIntTest {
                         Customizer.withDefaults())
                     .with(
                         new ManagementMcpServerSecurityConfigurer(
-                            apiKeyService, authorityService, environmentService, propertyService, userService),
+                            apiKeyService, authorityService, environmentService, permissionService, propertyService,
+                            userService, workspaceApiKeyService),
                         Customizer.withDefaults())
                     .build();
             }
@@ -1166,7 +1219,11 @@ class ManagementMcpServerSecurityConfigurerIntTest {
             apiKey.setName("test");
             apiKey.setSecretKey(secretKey);
             apiKey.setType(type);
-            apiKey.setEnvironment(environment);
+
+            if (type != null) {
+                apiKey.setEnvironment(environment);
+            }
+
             apiKey.setUserId(USER_ID);
 
             apiKeyRepository.save(apiKey);

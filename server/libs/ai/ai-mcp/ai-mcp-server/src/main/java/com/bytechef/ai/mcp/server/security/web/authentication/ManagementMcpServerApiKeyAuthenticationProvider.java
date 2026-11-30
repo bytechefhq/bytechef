@@ -16,9 +16,14 @@
 
 package com.bytechef.ai.mcp.server.security.web.authentication;
 
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.service.ApiKeyService;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.mcp.McpApiKeyCredentials;
 import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import com.bytechef.platform.security.web.mcp.McpApiKeyEntityRepository;
@@ -27,7 +32,10 @@ import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springaicommunity.mcp.security.server.apikey.authentication.ApiKeyAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -39,18 +47,24 @@ import org.springframework.security.core.AuthenticationException;
  */
 public class ManagementMcpServerApiKeyAuthenticationProvider implements AuthenticationProvider {
 
+    private static final Logger log = LoggerFactory.getLogger(ManagementMcpServerApiKeyAuthenticationProvider.class);
+
     private final ApiKeyService apiKeyService;
     private final McpApiKeyEntityRepository mcpApiKeyEntityRepository;
+    private final PermissionService permissionService;
     private final PropertyService propertyService;
+    private final WorkspaceApiKeyService workspaceApiKeyService;
 
     @SuppressFBWarnings("EI")
     public ManagementMcpServerApiKeyAuthenticationProvider(
-        ApiKeyService apiKeyService, AuthorityService authorityService, PropertyService propertyService,
-        UserService userService) {
+        ApiKeyService apiKeyService, AuthorityService authorityService, PermissionService permissionService,
+        PropertyService propertyService, UserService userService, WorkspaceApiKeyService workspaceApiKeyService) {
 
         this.apiKeyService = apiKeyService;
         this.mcpApiKeyEntityRepository = new McpApiKeyEntityRepository(apiKeyService, authorityService, userService);
+        this.permissionService = permissionService;
         this.propertyService = propertyService;
+        this.workspaceApiKeyService = workspaceApiKeyService;
     }
 
     @Override
@@ -84,8 +98,22 @@ public class ManagementMcpServerApiKeyAuthenticationProvider implements Authenti
             throw new BadCredentialsException("Invalid API key");
         }
 
-        if (mcpApiKeyEntity.getType() != null) {
+        PlatformType type = mcpApiKeyEntity.getType();
+
+        if (type != null && type != PlatformType.AUTOMATION) {
             throw new BadCredentialsException("Invalid API key");
+        }
+
+        Environment requestedEnvironment = mcpApiKeyCredentials.getRequestedEnvironment();
+
+        if (type == PlatformType.AUTOMATION) {
+            if (requestedEnvironment != null && requestedEnvironment != mcpApiKeyEntity.getEnvironment()) {
+                throw new BadCredentialsException("X-ENVIRONMENT does not match the API key environment");
+            }
+
+            mcpApiKeyEntity = bindWorkspace(mcpApiKeyEntity);
+        } else if (requestedEnvironment != null) {
+            mcpApiKeyEntity = mcpApiKeyEntity.withEnvironment(requestedEnvironment);
         }
 
         apiKeyService.updateLastUsedDate(mcpApiKeyEntity.getApiKeyId());
@@ -96,6 +124,37 @@ public class ManagementMcpServerApiKeyAuthenticationProvider implements Authenti
     @Override
     public boolean supports(Class<?> authentication) {
         return ApiKeyAuthenticationToken.class.isAssignableFrom(authentication);
+    }
+
+    private McpApiKeyEntity bindWorkspace(McpApiKeyEntity mcpApiKeyEntity) {
+        Optional<Long> workspaceIdOptional = workspaceApiKeyService.fetchApiKeyWorkspaceId(
+            mcpApiKeyEntity.getApiKeyId());
+
+        if (workspaceIdOptional.isEmpty()) {
+            log.debug("Rejected API key {}: it belongs to no workspace", mcpApiKeyEntity.getApiKeyId());
+
+            throw new BadCredentialsException("Invalid API key");
+        }
+
+        long workspaceId = workspaceIdOptional.get();
+
+        McpApiKeyEntity workspaceMcpApiKeyEntity = mcpApiKeyEntity.withWorkspaceId(workspaceId);
+
+        Authentication apiKeyAuthentication = ApiKeyAuthenticationToken.authenticated(
+            workspaceMcpApiKeyEntity, workspaceMcpApiKeyEntity.getAuthorities());
+
+        boolean workspaceMember = SecurityUtils.runAs(
+            apiKeyAuthentication, () -> permissionService.getMyWorkspaceRole(workspaceId) != null);
+
+        if (!workspaceMember) {
+            log.debug(
+                "Rejected API key {}: its owner is no longer a member of workspace {}",
+                mcpApiKeyEntity.getApiKeyId(), workspaceId);
+
+            throw new BadCredentialsException("Invalid API key");
+        }
+
+        return workspaceMcpApiKeyEntity;
     }
 
     private static boolean isMcpServerSecretKeyEqual(@Nullable Object configuredSecretKey, String presentedSecretKey) {

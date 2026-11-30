@@ -253,28 +253,29 @@ public class ProjectTools {
             workspaceId, toolContext, ProjectToolErrorType.CREATE_PROJECT);
 
         try {
-            Project.Builder projectBuilder = Project.builder()
-                .name(name);
+            ProjectDTO.Builder projectDTOBuilder = ProjectDTO.builder()
+                .name(name)
+                .workspaceId(resolvedWorkspaceId);
 
             if (description != null) {
                 description = description.trim();
 
                 if (!description.isEmpty()) {
-                    projectBuilder.description(description);
+                    projectDTOBuilder.description(description);
                 }
             }
 
             if (categoryId != null) {
-                projectBuilder.categoryId(categoryId);
+                projectDTOBuilder.category(categoryService.getCategory(categoryId));
             }
-
-            projectBuilder.workspaceId(resolvedWorkspaceId);
 
             if (tagIds != null && !tagIds.isEmpty()) {
-                projectBuilder.tagIds(tagIds);
+                projectDTOBuilder.tags(tagService.getTags(tagIds));
             }
 
-            Project project = projectService.create(projectBuilder.build());
+            long projectId = projectFacade.createProject(projectDTOBuilder.build());
+
+            Project project = projectService.getProject(projectId);
 
             if (log.isDebugEnabled()) {
                 log.debug(

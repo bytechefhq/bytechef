@@ -19,9 +19,12 @@ package com.bytechef.ai.mcp.server.config;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.mcp.server.security.web.configurer.ManagementMcpServerSecurityConfigurer;
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.user.service.AuthorityService;
@@ -71,6 +74,11 @@ public class ManagementMcpServerSecurityIntTestConfiguration {
     }
 
     @Bean
+    PermissionService permissionService() {
+        return mock(PermissionService.class);
+    }
+
+    @Bean
     PropertyService propertyService() {
         return mock(PropertyService.class);
     }
@@ -78,6 +86,11 @@ public class ManagementMcpServerSecurityIntTestConfiguration {
     @Bean
     UserService userService() {
         return mock(UserService.class);
+    }
+
+    @Bean
+    WorkspaceApiKeyService workspaceApiKeyService() {
+        return mock(WorkspaceApiKeyService.class);
     }
 
     @Bean
@@ -115,16 +128,24 @@ public class ManagementMcpServerSecurityIntTestConfiguration {
     }
 
     @Bean
+    EnvironmentService environmentService() {
+        return () -> List.of(Environment.values());
+    }
+
+    @Bean
     SecurityFilterChain securityFilterChain(
         HttpSecurity http, ApiKeyService apiKeyService, AuthorityService authorityService,
-        PropertyService propertyService, UserService userService) throws Exception {
+        EnvironmentService environmentService, PermissionService permissionService, PropertyService propertyService,
+        UserService userService,
+        WorkspaceApiKeyService workspaceApiKeyService) throws Exception {
 
         return http
             .authorizeHttpRequests(authorize -> authorize.anyRequest()
                 .permitAll())
             .with(
                 new ManagementMcpServerSecurityConfigurer(
-                    apiKeyService, authorityService, () -> List.of(Environment.values()), propertyService, userService),
+                    apiKeyService, authorityService, environmentService, permissionService,
+                    propertyService, userService, workspaceApiKeyService),
                 Customizer.withDefaults())
             .build();
     }

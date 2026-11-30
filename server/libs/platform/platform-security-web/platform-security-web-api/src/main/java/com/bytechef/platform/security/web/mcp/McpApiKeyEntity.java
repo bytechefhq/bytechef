@@ -18,9 +18,13 @@ package com.bytechef.platform.security.web.mcp;
 
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ApiKey;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springaicommunity.mcp.security.server.apikey.ApiKeyEntity;
 import org.springframework.security.core.GrantedAuthority;
@@ -34,10 +38,11 @@ public class McpApiKeyEntity implements ApiKeyEntity, UserDetails {
 
     private final long apiKeyId;
     private final List<GrantedAuthority> authorities;
-    private final Environment environment;
+    private final @Nullable Environment environment;
     private final String login;
     private @Nullable String secret;
     private final @Nullable PlatformType type;
+    private final @Nullable Long workspaceId;
 
     public McpApiKeyEntity(ApiKey apiKey, String login, List<GrantedAuthority> authorities) {
         Assert.notNull(apiKey.getId(), "'apiKey.id' must not be null");
@@ -48,11 +53,12 @@ public class McpApiKeyEntity implements ApiKeyEntity, UserDetails {
         this.login = login;
         this.secret = "{noop}" + apiKey.getSecretKey();
         this.type = apiKey.getType();
+        this.workspaceId = null;
     }
 
     private McpApiKeyEntity(
-        long apiKeyId, List<GrantedAuthority> authorities, Environment environment, String login,
-        @Nullable String secret, @Nullable PlatformType type) {
+        long apiKeyId, List<GrantedAuthority> authorities, @Nullable Environment environment, String login,
+        @Nullable String secret, @Nullable PlatformType type, @Nullable Long workspaceId) {
 
         this.apiKeyId = apiKeyId;
         this.authorities = authorities;
@@ -60,6 +66,7 @@ public class McpApiKeyEntity implements ApiKeyEntity, UserDetails {
         this.login = login;
         this.secret = secret;
         this.type = type;
+        this.workspaceId = workspaceId;
     }
 
     @Override
@@ -87,7 +94,7 @@ public class McpApiKeyEntity implements ApiKeyEntity, UserDetails {
     @Override
     @SuppressWarnings("unchecked")
     public <T extends ApiKeyEntity> T copy() {
-        return (T) new McpApiKeyEntity(apiKeyId, authorities, environment, login, secret, type);
+        return (T) new McpApiKeyEntity(apiKeyId, authorities, environment, login, secret, type, workspaceId);
     }
 
     @Override
@@ -105,12 +112,32 @@ public class McpApiKeyEntity implements ApiKeyEntity, UserDetails {
         return apiKeyId;
     }
 
-    public Environment getEnvironment() {
+    public Optional<ApiKeyBoundPrincipal> fetchApiKeyBoundPrincipal() {
+        if (environment == null || workspaceId == null) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new ApiKeyBoundPrincipal(environment, workspaceId));
+    }
+
+    public @Nullable Environment getEnvironment() {
         return environment;
     }
 
     @Nullable
     public PlatformType getType() {
         return type;
+    }
+
+    public McpApiKeyEntity withEnvironment(Environment environment) {
+        return new McpApiKeyEntity(apiKeyId, authorities, environment, login, secret, type, workspaceId);
+    }
+
+    public McpApiKeyEntity withWorkspaceId(long workspaceId) {
+        List<GrantedAuthority> workspaceAuthorities = authorities.stream()
+            .filter(authority -> !Objects.equals(authority.getAuthority(), AuthorityConstants.ADMIN))
+            .toList();
+
+        return new McpApiKeyEntity(apiKeyId, workspaceAuthorities, environment, login, secret, type, workspaceId);
     }
 }

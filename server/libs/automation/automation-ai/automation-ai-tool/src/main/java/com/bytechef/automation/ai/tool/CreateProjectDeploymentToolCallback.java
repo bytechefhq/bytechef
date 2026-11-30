@@ -17,16 +17,22 @@
 package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.security.access.AccessDeniedException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -66,11 +72,15 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
             }""";
 
     private final ProjectDeploymentFacade projectDeploymentFacade;
+    private final ProjectFacade projectFacade;
     private final JsonMapper jsonMapper = new JsonMapper();
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public CreateProjectDeploymentToolCallback(ProjectDeploymentFacade projectDeploymentFacade) {
+    public CreateProjectDeploymentToolCallback(
+        ProjectDeploymentFacade projectDeploymentFacade, ProjectFacade projectFacade) {
+
         this.projectDeploymentFacade = projectDeploymentFacade;
+        this.projectFacade = projectFacade;
     }
 
     @Override
@@ -124,6 +134,12 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
                     "Unknown environment '" + input.environment() + "'. Supported: " + SUPPORTED_ENVIRONMENTS);
             }
 
+            String apiKeyBindingError = findApiKeyBindingError(projectId, environment);
+
+            if (apiKeyBindingError != null) {
+                return toolError(apiKeyBindingError);
+            }
+
             ProjectDeploymentDTO dto = ProjectDeploymentDTO.builder()
                 .projectId(projectId)
                 .projectVersion(input.projectVersion())
@@ -146,6 +162,35 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
             return ToolErrors.runtimeFailure(
                 jsonMapper, CreateProjectDeploymentToolCallback.class, TOOL_NAME, exception);
         }
+    }
+
+    private @Nullable String findApiKeyBindingError(long projectId, Environment environment) {
+        Optional<ApiKeyBoundPrincipal> apiKeyBoundPrincipalOptional = ApiKeyBoundPrincipal.fetchCurrent();
+
+        ApiKeyBoundPrincipal apiKeyBoundPrincipal = apiKeyBoundPrincipalOptional.orElse(null);
+
+        if (apiKeyBoundPrincipal == null) {
+            return null;
+        }
+
+        if (environment != apiKeyBoundPrincipal.environment()) {
+            return "Environment " + environment + " is not the environment " + apiKeyBoundPrincipal.environment() +
+                " this API key belongs to.";
+        }
+
+        ProjectDTO projectDTO;
+
+        try {
+            projectDTO = projectFacade.getProject(projectId);
+        } catch (AccessDeniedException accessDeniedException) {
+            return "You do not have permission to deploy project " + projectId + " with this API key.";
+        }
+
+        if (!Objects.equals(projectDTO.workspaceId(), apiKeyBoundPrincipal.workspaceId())) {
+            return "Project " + projectId + " not found in the workspace this API key belongs to.";
+        }
+
+        return null;
     }
 
     private String toolError(String message) {

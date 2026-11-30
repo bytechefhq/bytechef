@@ -18,7 +18,7 @@ package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
-import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -77,12 +77,12 @@ public class UpdateMcpProjectWorkflowParametersToolCallback implements ToolCallb
                 "required": ["mcpProjectWorkflowId"]
             }""";
 
-    private final McpProjectWorkflowService mcpProjectWorkflowService;
+    private final McpProjectWorkflowFacade mcpProjectWorkflowFacade;
     private final JsonMapper jsonMapper = new JsonMapper();
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public UpdateMcpProjectWorkflowParametersToolCallback(McpProjectWorkflowService mcpProjectWorkflowService) {
-        this.mcpProjectWorkflowService = mcpProjectWorkflowService;
+    public UpdateMcpProjectWorkflowParametersToolCallback(McpProjectWorkflowFacade mcpProjectWorkflowFacade) {
+        this.mcpProjectWorkflowFacade = mcpProjectWorkflowFacade;
     }
 
     @Override
@@ -117,14 +117,8 @@ public class UpdateMcpProjectWorkflowParametersToolCallback implements ToolCallb
                 return ToolErrors.toolError(jsonMapper, "toolName must not be blank when supplied");
             }
 
-            McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowService
-                .fetchMcpProjectWorkflow(mcpProjectWorkflowId)
-                .orElse(null);
-
-            if (mcpProjectWorkflow == null) {
-                return ToolErrors.toolError(
-                    jsonMapper, "McpProjectWorkflow not found: " + mcpProjectWorkflowId);
-            }
+            McpProjectWorkflow mcpProjectWorkflow = mcpProjectWorkflowFacade.getMcpProjectWorkflow(
+                mcpProjectWorkflowId);
 
             Map<String, Object> mergedParameters = new HashMap<>(mcpProjectWorkflow.getParameters());
 
@@ -144,7 +138,7 @@ public class UpdateMcpProjectWorkflowParametersToolCallback implements ToolCallb
                 mergedParameters.putAll(inputParameters);
             }
 
-            McpProjectWorkflow updatedMcpProjectWorkflow = mcpProjectWorkflowService.updateParameters(
+            McpProjectWorkflow updatedMcpProjectWorkflow = mcpProjectWorkflowFacade.updateMcpProjectWorkflowParameters(
                 mcpProjectWorkflowId, mergedParameters);
 
             Map<String, ?> updatedParameters = updatedMcpProjectWorkflow.getParameters();
