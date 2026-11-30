@@ -20,6 +20,10 @@ import { mapValues } from '../runtime';
  */
 export interface OAuth2Properties {
     /**
+     * The client id MCP Client connections sign in with on authorization servers that support client ID metadata documents and have no registration endpoint, or null when this instance cannot use one.
+     */
+    readonly clientIdMetadataDocumentUrl?: string;
+    /**
      * The redirect URI used for OAuth2 callback URL.
      */
     readonly redirectUri?: string;
@@ -46,6 +50,7 @@ export function OAuth2PropertiesFromJSONTyped(json: any, ignoreDiscriminator: bo
     }
     return {
         
+        'clientIdMetadataDocumentUrl': json['clientIdMetadataDocumentUrl'] == null ? undefined : json['clientIdMetadataDocumentUrl'],
         'redirectUri': json['redirectUri'] == null ? undefined : json['redirectUri'],
         'predefinedApps': json['predefinedApps'] == null ? undefined : json['predefinedApps'],
     };
@@ -55,7 +60,7 @@ export function OAuth2PropertiesToJSON(json: any): OAuth2Properties {
     return OAuth2PropertiesToJSONTyped(json, false);
 }
 
-export function OAuth2PropertiesToJSONTyped(value?: Omit<OAuth2Properties, 'redirectUri'|'predefinedApps'> | null, ignoreDiscriminator: boolean = false): any {
+export function OAuth2PropertiesToJSONTyped(value?: Omit<OAuth2Properties, 'clientIdMetadataDocumentUrl'|'redirectUri'|'predefinedApps'> | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }
