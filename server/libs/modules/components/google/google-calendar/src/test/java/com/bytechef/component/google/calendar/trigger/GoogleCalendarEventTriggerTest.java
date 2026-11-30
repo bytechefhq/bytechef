@@ -16,17 +16,21 @@
 
 package com.bytechef.component.google.calendar.trigger;
 
+import static com.bytechef.component.definition.TriggerContext.Data.Scope.WORKFLOW;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.CALENDAR_ID;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.ID;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.RESOURCE_ID;
-import static com.bytechef.component.google.calendar.trigger.GoogleCalendarEventTrigger.webhookRequest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.Context.ContextFunction;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TriggerContext;
 import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
@@ -34,7 +38,6 @@ import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
-import com.bytechef.component.google.calendar.util.GoogleCalendarUtils;
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils.CustomEvent;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.google.commons.GoogleServices;
@@ -44,16 +47,16 @@ import com.google.api.services.calendar.Calendar;
 import com.google.api.services.calendar.Calendar.Channels;
 import com.google.api.services.calendar.Calendar.Channels.Stop;
 import com.google.api.services.calendar.Calendar.Events;
-import com.google.api.services.calendar.Calendar.Events.List;
 import com.google.api.services.calendar.Calendar.Events.Watch;
 import com.google.api.services.calendar.model.Channel;
 import com.google.api.services.calendar.model.Event;
 import java.io.IOException;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -63,161 +66,200 @@ import org.mockito.MockedStatic;
  */
 class GoogleCalendarEventTriggerTest {
 
-    private final ArgumentCaptor<Boolean> booleanArgumentCaptor = forClass(Boolean.class);
-    private final ArgumentCaptor<Calendar> calendarArgumentCaptor = forClass(Calendar.class);
+    private static final Instant NOW = Instant.parse("2026-11-30T12:00:00Z");
+    private static final String WEBHOOK_URL = "https://bytechef.test/webhooks/abc";
+    private static final String WORKFLOW_EXECUTION_ID = "testWorkflowExecutionId";
+
     private final ArgumentCaptor<Channel> channelArgumentCaptor = forClass(Channel.class);
-    private final ArgumentCaptor<DateTime> dateTimeArgumentCaptor = forClass(DateTime.class);
-    private final ArgumentCaptor<Event> eventArgumentCaptor = forClass(Event.class);
-    private final ArgumentCaptor<LocalDateTime> localDateTimeArgumentCaptor =
-        forClass(LocalDateTime.class);
     private final Calendar mockedCalendar = mock(Calendar.class);
     private final Events mockedCalendarEvents = mock(Events.class);
     private final Channels mockedChannels = mock(Channels.class);
-    private final CustomEvent mockedCustomEvent = mock(CustomEvent.class);
-    private final HttpHeaders mockedHttpHeaders = mock(HttpHeaders.class);
-    private final HttpParameters mockedHttpParameters = mock(HttpParameters.class);
-    private final List mockedList = mock(List.class);
-    private Parameters mockedParameters;
+    private final TriggerContext.Data mockedData = mock(TriggerContext.Data.class);
+    private final Events.List mockedList = mock(Events.List.class, RETURNS_SELF);
     private final Stop mockedStop = mock(Stop.class);
     private final TriggerContext mockedTriggerContext = mock(TriggerContext.class);
     private final Watch mockedWatch = mock(Watch.class);
-    private final WebhookBody mockedWebhookBody = mock(WebhookBody.class);
-    private final Parameters mockedWebhookEnableOutput = mock(Parameters.class);
-    private final WebhookMethod mockedWebhookMethod = mock(WebhookMethod.class);
-    private final ArgumentCaptor<Parameters> parametersArgumentCaptor = forClass(Parameters.class);
-    private final ArgumentCaptor<String> stringArgumentCaptor = forClass(String.class);
-    private static final String workflowExecutionId = "testWorkflowExecutionId";
+
+    @BeforeEach
+    @SuppressWarnings({
+        "rawtypes", "unchecked"
+    })
+    void beforeEach() {
+        when(mockedTriggerContext.data(any())).thenAnswer(
+            invocation -> ((ContextFunction) invocation.getArgument(0)).apply(mockedData));
+    }
 
     @Test
     void testWebhookEnable() throws IOException {
-        String webhookUrl = "testWebhookUrl";
         UUID uuid = UUID.randomUUID();
-
-        mockedParameters = MockParametersFactory.create(Map.of(CALENDAR_ID, "calendar_id"));
+        Parameters parameters = MockParametersFactory.create(Map.of(CALENDAR_ID, "calendar_id"));
 
         try (MockedStatic<GoogleServices> googleServicesMockedStatic = mockStatic(GoogleServices.class);
             MockedStatic<UUID> uuidMockedStatic = mockStatic(UUID.class)) {
 
             uuidMockedStatic.when(UUID::randomUUID)
                 .thenReturn(uuid);
-
-            googleServicesMockedStatic
-                .when(() -> GoogleServices.getCalendar(parametersArgumentCaptor.capture()))
+            googleServicesMockedStatic.when(() -> GoogleServices.getCalendar(any(Parameters.class)))
                 .thenReturn(mockedCalendar);
-            when(mockedCalendar.events())
-                .thenReturn(mockedCalendarEvents);
-            when(mockedCalendarEvents.watch(stringArgumentCaptor.capture(), channelArgumentCaptor.capture()))
+
+            when(mockedCalendar.events()).thenReturn(mockedCalendarEvents);
+            when(mockedCalendarEvents.watch(eq("calendar_id"), channelArgumentCaptor.capture()))
                 .thenReturn(mockedWatch);
-            when(mockedWatch.execute())
-                .thenReturn(
-                    new Channel()
-                        .setId("1234")
-                        .setResourceId("resourceId"));
+            when(mockedWatch.execute()).thenReturn(
+                new Channel()
+                    .setId("1234")
+                    .setResourceId("resourceId")
+                    .setExpiration(1767225600000L));
 
             WebhookEnableOutput result = GoogleCalendarEventTrigger.webhookEnable(
-                mockedParameters, mockedParameters, webhookUrl, workflowExecutionId, mockedTriggerContext);
+                parameters, parameters, WEBHOOK_URL, WORKFLOW_EXECUTION_ID, mockedTriggerContext);
 
-            WebhookEnableOutput expectedWebhookEnableOutput = new WebhookEnableOutput(
-                Map.of(ID, "1234", RESOURCE_ID, "resourceId"), null);
-
-            assertEquals(expectedWebhookEnableOutput, result);
-
-            Channel channel = new Channel()
-                .setAddress(webhookUrl)
-                .setId(String.valueOf(uuid))
-                .setPayload(true)
-                .setType("web_hook");
-
-            assertEquals(mockedParameters, parametersArgumentCaptor.getValue());
-            assertEquals(channel, channelArgumentCaptor.getValue());
-            assertEquals("calendar_id", stringArgumentCaptor.getValue());
+            assertEquals(
+                new WebhookEnableOutput(
+                    Map.of(
+                        ID, "1234", RESOURCE_ID, "resourceId", CALENDAR_ID, "calendar_id", "webhookUrl", WEBHOOK_URL),
+                    Instant.ofEpochMilli(1767225600000L)),
+                result);
+            assertEquals(
+                new Channel()
+                    .setAddress(WEBHOOK_URL)
+                    .setId(String.valueOf(uuid))
+                    .setPayload(true)
+                    .setType("web_hook"),
+                channelArgumentCaptor.getValue());
         }
     }
 
     @Test
     void testWebhookDisable() throws IOException {
-        mockedParameters = MockParametersFactory.create(Map.of(ID, "123", RESOURCE_ID, "abc"));
+        Parameters parameters = MockParametersFactory.create(Map.of(ID, "123", RESOURCE_ID, "abc"));
 
         try (MockedStatic<GoogleServices> googleServicesMockedStatic = mockStatic(GoogleServices.class)) {
-            googleServicesMockedStatic
-                .when(() -> GoogleServices.getCalendar(parametersArgumentCaptor.capture()))
+            googleServicesMockedStatic.when(() -> GoogleServices.getCalendar(any(Parameters.class)))
                 .thenReturn(mockedCalendar);
-            when(mockedCalendar.channels())
-                .thenReturn(mockedChannels);
-            when(mockedChannels.stop(channelArgumentCaptor.capture()))
-                .thenReturn(mockedStop);
+
+            when(mockedCalendar.channels()).thenReturn(mockedChannels);
+            when(mockedChannels.stop(channelArgumentCaptor.capture())).thenReturn(mockedStop);
 
             GoogleCalendarEventTrigger.webhookDisable(
-                mockedParameters, mockedParameters, mockedParameters, workflowExecutionId, mockedTriggerContext);
+                parameters, parameters, parameters, WORKFLOW_EXECUTION_ID, mockedTriggerContext);
 
-            Channel expectedChannel = new Channel()
-                .setId("123")
-                .setResourceId("abc");
-
-            assertEquals(mockedParameters, parametersArgumentCaptor.getValue());
-            assertEquals(expectedChannel, channelArgumentCaptor.getValue());
+            assertEquals(
+                new Channel()
+                    .setId("123")
+                    .setResourceId("abc"),
+                channelArgumentCaptor.getValue());
         }
     }
 
     @Test
-    void testWebhookRequest() throws IOException {
-        LocalDateTime localDateTime = LocalDateTime.of(2000, 1, 1, 1, 1, 1);
-        String timezone = "Europe/Zagreb";
-
-        Event event = new Event();
-        java.util.List<Event> events = java.util.List.of(event);
-
-        mockedParameters = MockParametersFactory.create(Map.of(CALENDAR_ID, "calendar_id"));
+    void testWebhookRefreshWatchesAgainAndStopsTheOldChannel() throws IOException {
+        UUID uuid = UUID.randomUUID();
+        Parameters connectionParameters = MockParametersFactory.create(Map.of());
+        Parameters outputParameters = MockParametersFactory.create(
+            Map.of(ID, "old", RESOURCE_ID, "oldResource", CALENDAR_ID, "calendar_id", "webhookUrl", WEBHOOK_URL));
 
         try (MockedStatic<GoogleServices> googleServicesMockedStatic = mockStatic(GoogleServices.class);
-            MockedStatic<GoogleCalendarUtils> googleCalendarUtilsMockedStatic = mockStatic(GoogleCalendarUtils.class);
-            MockedStatic<GoogleUtils> googleUtilsMockedStatic = mockStatic(GoogleUtils.class);
-            MockedStatic<LocalDateTime> localDateTimeMockedStatic = mockStatic(LocalDateTime.class)) {
-            googleCalendarUtilsMockedStatic
-                .when(() -> GoogleCalendarUtils.createCustomEvent(
-                    eventArgumentCaptor.capture(), stringArgumentCaptor.capture()))
-                .thenReturn(mockedCustomEvent);
-            googleUtilsMockedStatic
-                .when(() -> GoogleUtils.getCalendarTimezone(calendarArgumentCaptor.capture()))
-                .thenReturn(timezone);
-            googleServicesMockedStatic
-                .when(() -> GoogleCalendarUtils.convertLocalDateTimeToDateInTimezone(
-                    localDateTimeArgumentCaptor.capture(), stringArgumentCaptor.capture()))
-                .thenReturn(java.sql.Timestamp.valueOf(localDateTime));
-            googleServicesMockedStatic
-                .when(() -> GoogleServices.getCalendar(parametersArgumentCaptor.capture()))
+            MockedStatic<UUID> uuidMockedStatic = mockStatic(UUID.class)) {
+
+            uuidMockedStatic.when(UUID::randomUUID)
+                .thenReturn(uuid);
+            googleServicesMockedStatic.when(() -> GoogleServices.getCalendar(any(Parameters.class)))
                 .thenReturn(mockedCalendar);
-            localDateTimeMockedStatic.when(() -> LocalDateTime.now(any(ZoneId.class)))
-                .thenReturn(localDateTime);
 
-            when(mockedTriggerContext.data(any()))
-                .thenReturn(Optional.empty());
-            when(mockedCalendar.events())
-                .thenReturn(mockedCalendarEvents);
-            when(mockedCalendarEvents.list(stringArgumentCaptor.capture()))
-                .thenReturn(mockedList);
-            when(mockedList.setOrderBy(stringArgumentCaptor.capture()))
-                .thenReturn(mockedList);
-            when(mockedList.setShowDeleted(booleanArgumentCaptor.capture()))
-                .thenReturn(mockedList);
-            when(mockedList.setUpdatedMin(dateTimeArgumentCaptor.capture()))
-                .thenReturn(mockedList);
-            when(mockedList.execute())
-                .thenReturn(new com.google.api.services.calendar.model.Events().setItems(events));
+            when(mockedCalendar.events()).thenReturn(mockedCalendarEvents);
+            when(mockedCalendarEvents.watch(eq("calendar_id"), any(Channel.class))).thenReturn(mockedWatch);
+            when(mockedWatch.execute()).thenReturn(
+                new Channel()
+                    .setId("new")
+                    .setResourceId("newResource")
+                    .setExpiration(1767830400000L));
+            when(mockedCalendar.channels()).thenReturn(mockedChannels);
+            when(mockedChannels.stop(channelArgumentCaptor.capture())).thenReturn(mockedStop);
 
-            CustomEvent result = webhookRequest(
-                mockedParameters, mockedParameters, mockedHttpHeaders, mockedHttpParameters, mockedWebhookBody,
-                mockedWebhookMethod, mockedWebhookEnableOutput, mockedTriggerContext);
+            WebhookEnableOutput result = GoogleCalendarEventTrigger.webhookRefresh(
+                connectionParameters, outputParameters, mockedTriggerContext);
 
-            assertEquals(mockedCustomEvent, result);
-
-            assertEquals(event, eventArgumentCaptor.getValue());
-            assertEquals(mockedParameters, parametersArgumentCaptor.getValue());
             assertEquals(
-                java.util.List.of("calendar_id", "updated", timezone, timezone), stringArgumentCaptor.getAllValues());
-            assertEquals(true, booleanArgumentCaptor.getValue());
-            assertEquals(new DateTime(java.sql.Timestamp.valueOf(localDateTime)), dateTimeArgumentCaptor.getValue());
-            assertEquals(localDateTime, localDateTimeArgumentCaptor.getValue());
+                new WebhookEnableOutput(
+                    Map.of(
+                        ID, "new", RESOURCE_ID, "newResource", CALENDAR_ID, "calendar_id", "webhookUrl", WEBHOOK_URL),
+                    Instant.ofEpochMilli(1767830400000L)),
+                result);
+            assertEquals(
+                new Channel()
+                    .setId("old")
+                    .setResourceId("oldResource"),
+                channelArgumentCaptor.getValue());
+
+            verify(mockedStop).execute();
+        }
+    }
+
+    @Test
+    void testWebhookRequestReturnsEveryChangedEventSinceTheLastCheckInUtc() throws IOException {
+        Parameters parameters = MockParametersFactory.create(Map.of(CALENDAR_ID, "calendar_id"));
+        Instant lastChecked = Instant.parse("2026-11-30T11:55:00Z");
+
+        when(mockedData.fetch(WORKFLOW, "lastTimeChecked")).thenReturn(Optional.of(lastChecked.toString()));
+
+        List<CustomEvent> result = webhookRequest(
+            parameters, List.of(new Event().setId("e1"), new Event().setId("e2")));
+
+        assertEquals(2, result.size());
+        assertEquals("e1", result.get(0)
+            .id());
+        assertEquals("e2", result.get(1)
+            .id());
+
+        verify(mockedList).setUpdatedMin(new DateTime(lastChecked.toEpochMilli()));
+        verify(mockedList).setShowDeleted(true);
+        verify(mockedList).setOrderBy("updated");
+        verify(mockedData).put(WORKFLOW, "lastTimeChecked", NOW.toString());
+    }
+
+    @Test
+    void testWebhookRequestReadsAnOlderLocalDateTimeValueAsUtc() throws IOException {
+        Parameters parameters = MockParametersFactory.create(Map.of(CALENDAR_ID, "calendar_id"));
+
+        when(mockedData.fetch(WORKFLOW, "lastTimeChecked")).thenReturn(Optional.of("2026-11-30T11:55"));
+
+        webhookRequest(parameters, List.of());
+
+        verify(mockedList).setUpdatedMin(new DateTime(Instant.parse("2026-11-30T11:55:00Z")
+            .toEpochMilli()));
+    }
+
+    @Test
+    void testWebhookRequestWithoutHistoryStartsNow() throws IOException {
+        Parameters parameters = MockParametersFactory.create(Map.of(CALENDAR_ID, "calendar_id"));
+
+        when(mockedData.fetch(WORKFLOW, "lastTimeChecked")).thenReturn(Optional.empty());
+
+        List<CustomEvent> result = webhookRequest(parameters, List.of());
+
+        assertEquals(List.of(), result);
+
+        verify(mockedList).setUpdatedMin(new DateTime(NOW.toEpochMilli()));
+    }
+
+    private List<CustomEvent> webhookRequest(Parameters parameters, List<Event> events) throws IOException {
+        try (MockedStatic<GoogleServices> googleServicesMockedStatic = mockStatic(GoogleServices.class);
+            MockedStatic<GoogleUtils> googleUtilsMockedStatic = mockStatic(GoogleUtils.class)) {
+
+            googleServicesMockedStatic.when(() -> GoogleServices.getCalendar(any(Parameters.class)))
+                .thenReturn(mockedCalendar);
+            googleUtilsMockedStatic.when(() -> GoogleUtils.getCalendarTimezone(any(Calendar.class)))
+                .thenReturn("Europe/Zagreb");
+
+            when(mockedCalendar.events()).thenReturn(mockedCalendarEvents);
+            when(mockedCalendarEvents.list("calendar_id")).thenReturn(mockedList);
+            when(mockedList.execute()).thenReturn(
+                new com.google.api.services.calendar.model.Events().setItems(events));
+
+            return GoogleCalendarEventTrigger.webhookRequest(
+                parameters, parameters, mock(HttpHeaders.class), mock(HttpParameters.class), mock(WebhookBody.class),
+                mock(WebhookMethod.class), mock(Parameters.class), mockedTriggerContext, NOW);
         }
     }
 }
