@@ -21,6 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import java.util.List;
+import java.util.OptionalLong;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -76,5 +78,42 @@ class ApiKeyBoundPrincipalTest {
 
         assertThat(ApiKeyBoundPrincipal.fetchCurrent())
             .contains(new ApiKeyBoundPrincipal(Environment.PRODUCTION, 5L));
+    }
+
+    @Test
+    void testAdmitsOnlyItsOwnWorkspace() {
+        ApiKeyBoundPrincipal apiKeyBoundPrincipal = new ApiKeyBoundPrincipal(Environment.DEVELOPMENT, 3L);
+
+        assertThat(apiKeyBoundPrincipal.admits(OptionalLong.of(3L))).isTrue();
+        assertThat(apiKeyBoundPrincipal.admits(OptionalLong.of(4L))).isFalse();
+        assertThat(apiKeyBoundPrincipal.admits(OptionalLong.empty())).isFalse();
+    }
+
+    @Test
+    void testIsOutsideCurrentBindingForABoundApiKey() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.DEVELOPMENT, 3L));
+
+        assertThat(ApiKeyBoundPrincipal.isOutsideCurrentBinding(3L)).isFalse();
+        assertThat(ApiKeyBoundPrincipal.isOutsideCurrentBinding(4L)).isTrue();
+        assertThat(ApiKeyBoundPrincipal.isOutsideCurrentBinding(OptionalLong::empty)).isTrue();
+    }
+
+    @Test
+    void testIsOutsideCurrentBindingNeverResolvesTheWorkspaceForAnotherPrincipal() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(new TestingAuthenticationToken("user", null, List.of()));
+
+        AtomicBoolean resolved = new AtomicBoolean();
+
+        assertThat(ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> {
+            resolved.set(true);
+
+            return OptionalLong.empty();
+        })).isFalse();
+        assertThat(resolved).isFalse();
     }
 }

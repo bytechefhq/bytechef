@@ -19,6 +19,8 @@ package com.bytechef.platform.security.web.authentication;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -28,6 +30,22 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * @author Ivica Cardic
  */
 public record ApiKeyBoundPrincipal(Environment environment, long workspaceId) {
+
+    public static boolean isOutsideCurrentBinding(Supplier<OptionalLong> workspaceIdSupplier) {
+        Optional<ApiKeyBoundPrincipal> apiKeyBoundPrincipal = fetchCurrent();
+
+        if (apiKeyBoundPrincipal.isEmpty()) {
+            return false;
+        }
+
+        ApiKeyBoundPrincipal boundPrincipal = apiKeyBoundPrincipal.get();
+
+        return !boundPrincipal.admits(workspaceIdSupplier.get());
+    }
+
+    public static boolean isOutsideCurrentBinding(long workspaceId) {
+        return isOutsideCurrentBinding(() -> OptionalLong.of(workspaceId));
+    }
 
     public static Optional<ApiKeyBoundPrincipal> fetchCurrent() {
         SecurityContext securityContext = SecurityContextHolder.getContext();
@@ -43,5 +61,9 @@ public record ApiKeyBoundPrincipal(Environment environment, long workspaceId) {
         }
 
         return mcpApiKeyEntity.fetchApiKeyBoundPrincipal();
+    }
+
+    public boolean admits(OptionalLong resourceWorkspaceId) {
+        return resourceWorkspaceId.isPresent() && resourceWorkspaceId.getAsLong() == workspaceId;
     }
 }

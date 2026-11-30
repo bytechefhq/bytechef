@@ -30,6 +30,7 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.repository.ApiKeyRepository;
 import com.bytechef.platform.security.service.ApiKeyService;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
@@ -230,6 +231,47 @@ class PermissionServiceIntTest {
         SecurityContextHolder.clearContext();
 
         assertThat(permissionService.hasResourceScope(apiKeyId, "ApiKey", "API_KEY_DELETE")).isFalse();
+    }
+
+    @Test
+    void testApiKeyBoundToTheWorkspaceKeepsTheWorkspaceChecks() {
+        authenticateApiKeyBoundTo(workspaceId);
+
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW")).isTrue();
+        assertThat(permissionService.hasWorkspaceRole(workspaceId, "EDITOR")).isTrue();
+        assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isEqualTo("ADMIN");
+        assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isTrue();
+        assertThat(permissionService.hasResourceRole(workspaceId, "Workspace", "EDITOR")).isTrue();
+    }
+
+    @Test
+    void testApiKeyBoundToAnotherWorkspaceIsDenied() {
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW")).isFalse();
+        assertThat(permissionService.hasWorkspaceRole(workspaceId, "VIEWER")).isFalse();
+        assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
+        assertThat(permissionService.hasResourceScope(workspaceId, "Workspace", "WORKSPACE_VIEW")).isFalse();
+        assertThat(permissionService.hasResourceRole(workspaceId, "Workspace", "EDITOR")).isFalse();
+    }
+
+    @Test
+    void testApiKeyBoundToAWorkspaceIsDeniedWhereTheWorkspaceIsUnknown() {
+        authenticateApiKeyBoundTo(workspaceId);
+
+        assertThat(permissionService.isResourceOwner("ApiKey", apiKeyId)).isFalse();
+        assertThat(permissionService.hasResourceScope(apiKeyId, "ApiKey", "API_KEY_DELETE")).isFalse();
+        assertThat(permissionService.hasWorkspaceScopeForProject(1L, "WORKFLOW_VIEW")).isFalse();
+        assertThat(permissionService.hasWorkflowScope("wf-uuid", "WORKFLOW_VIEW")).isFalse();
+    }
+
+    private static void authenticateApiKeyBoundTo(long boundWorkspaceId) {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.DEVELOPMENT, boundWorkspaceId));
+
+        SecurityContextHolder.setContext(securityContext);
     }
 
     private void setCurrentUser(long userId) {

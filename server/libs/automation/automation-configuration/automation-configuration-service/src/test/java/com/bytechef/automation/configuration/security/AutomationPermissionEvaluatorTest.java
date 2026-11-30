@@ -18,18 +18,12 @@ package com.bytechef.automation.configuration.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.service.PermissionService;
-import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
-import java.util.OptionalLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.core.Authentication;
 
 class AutomationPermissionEvaluatorTest {
 
@@ -88,37 +82,5 @@ class AutomationPermissionEvaluatorTest {
         });
 
         verifyNoInteractions(permissionService);
-    }
-
-    @Test
-    void testApiKeyBoundToTheResourceWorkspaceDelegatesToHasResourceScope() {
-        when(permissionService.fetchResourceWorkspaceId(5L, "Connection")).thenReturn(OptionalLong.of(3L));
-        when(permissionService.hasResourceScope(5L, "Connection", "CONNECTION_VIEW")).thenReturn(true);
-
-        assertThat(evaluator.hasPermission(apiKeyAuthentication(3L), 5L, "Connection", "CONNECTION_VIEW")).isTrue();
-    }
-
-    @Test
-    void testApiKeyBoundToAnotherWorkspaceIsDeniedEvenWhenTheUserHasTheScope() {
-        when(permissionService.fetchResourceWorkspaceId(5L, "Connection")).thenReturn(OptionalLong.of(4L));
-        when(permissionService.hasResourceScope(5L, "Connection", "CONNECTION_VIEW")).thenReturn(true);
-
-        assertThat(evaluator.hasPermission(apiKeyAuthentication(3L), 5L, "Connection", "CONNECTION_VIEW")).isFalse();
-
-        verify(permissionService, never()).hasResourceScope(5L, "Connection", "CONNECTION_VIEW");
-    }
-
-    @Test
-    void testApiKeyBoundToAWorkspaceIsDeniedForAResourceWithoutAKnownWorkspace() {
-        when(permissionService.fetchResourceWorkspaceId(5L, "Project")).thenReturn(OptionalLong.empty());
-        when(permissionService.hasResourceScope(5L, "Project", "PROJECT_VIEW")).thenReturn(true);
-
-        assertThat(evaluator.hasPermission(apiKeyAuthentication(3L), 5L, "Project", "PROJECT_VIEW")).isFalse();
-
-        verify(permissionService, never()).hasResourceScope(5L, "Project", "PROJECT_VIEW");
-    }
-
-    private static Authentication apiKeyAuthentication(long workspaceId) {
-        return TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.DEVELOPMENT, workspaceId);
     }
 }
