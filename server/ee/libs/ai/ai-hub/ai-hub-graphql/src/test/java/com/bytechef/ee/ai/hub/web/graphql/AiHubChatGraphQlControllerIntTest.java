@@ -1,0 +1,192 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.ai.hub.web.graphql;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
+import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
+import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
+import com.bytechef.ee.ai.hub.web.graphql.error.AiHubGraphQlExceptionResolver;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
+import java.time.Instant;
+import java.util.List;
+import java.util.OptionalInt;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@ContextConfiguration(
+    classes = {
+        AiHubChatGraphQlController.class, AiHubGraphQlExceptionResolver.class, AiHubGraphQlTestConfiguration.class
+    })
+@GraphQlTest(
+    controllers = AiHubChatGraphQlController.class,
+    properties = {
+        "bytechef.ai.copilot.enabled=true", "bytechef.ai.hub.enabled=true", "bytechef.coordinator.enabled=true",
+        "bytechef.edition=ee", "spring.graphql.schema.locations=classpath*:/graphql/"
+    })
+class AiHubChatGraphQlControllerIntTest {
+
+    private static final long CHAT_ID = 42L;
+    private static final long CURRENT_USER_ID = 10L;
+    private static final long WORKSPACE_ID = 7L;
+
+    @MockitoBean
+    private AiHubChatFacade chatFacade;
+
+    @Autowired
+    private GraphQlTester graphQlTester;
+
+    @MockitoBean
+    private UserService userService;
+
+    @BeforeEach
+    void setUp() {
+        User user = mock(User.class);
+
+        when(user.getId()).thenReturn(CURRENT_USER_ID);
+        when(userService.getCurrentUser()).thenReturn(user);
+    }
+
+    @Test
+    void testChatsResolveIsOwnerFromTheRow() {
+        when(chatFacade.getChats(WORKSPACE_ID, 1, AiHubChatStatus.ARCHIVED))
+            .thenReturn(List.of(chat(CURRENT_USER_ID, WORKSPACE_ID), chat(11L, WORKSPACE_ID)));
+
+        GraphQlTester.Response response = graphQlTester
+            .document(
+                "{ aiHubChats(workspaceId: \"7\", environment: 1, status: ARCHIVED) "
+                    + "{ id isOwner status } }")
+            .execute();
+
+        response.path("aiHubChats[0].isOwner")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+        response.path("aiHubChats[0].status")
+            .entity(String.class)
+            .isEqualTo("ACTIVE");
+        response.path("aiHubChats[1].isOwner")
+            .entity(Boolean.class)
+            .isEqualTo(false);
+    }
+
+    @Test
+    void testChatMessagesCarryTheirTimestampAsEpochMillis() {
+        Instant timestamp = Instant.parse("2026-09-01T00:00:00Z");
+
+        when(chatFacade.getChatMessages(WORKSPACE_ID, CHAT_ID))
+            .thenReturn(List.of(new AiHubChatMessage("event-1", "user", "Hello", timestamp, null)));
+
+        GraphQlTester.Response response = graphQlTester
+            .document("{ aiHubChatMessages(workspaceId: \"7\", id: \"42\") { id role content timestamp } }")
+            .execute();
+
+        response.path("aiHubChatMessages[0].id")
+            .entity(String.class)
+            .isEqualTo("event-1");
+        response.path("aiHubChatMessages[0].timestamp")
+            .entity(Long.class)
+            .isEqualTo(timestamp.toEpochMilli());
+    }
+
+    @Test
+    void testUpdateChatPassesThePatch() {
+        AiHubChatPatch patch = new AiHubChatPatch("Renamed", null, AiHubChatStatus.ARCHIVED);
+
+        when(chatFacade.updateChat(WORKSPACE_ID, CHAT_ID, patch)).thenReturn(chat(CURRENT_USER_ID, WORKSPACE_ID));
+
+        graphQlTester
+            .document(
+                "mutation { updateAiHubChat(input: {id: \"42\", workspaceId: \"7\", title: \"Renamed\", "
+                    + "status: ARCHIVED}) { id } }")
+            .execute()
+            .path("updateAiHubChat.id")
+            .entity(String.class)
+            .isEqualTo("42");
+
+        verify(chatFacade).updateChat(WORKSPACE_ID, CHAT_ID, patch);
+    }
+
+    @Test
+    void testTruncateReturnsTheDroppedEventCount() {
+        when(chatFacade.truncateChatMessages(WORKSPACE_ID, CHAT_ID, "event-5", true)).thenReturn(OptionalInt.of(3));
+
+        graphQlTester
+            .document(
+                "mutation { truncateAiHubChatMessages(workspaceId: \"7\", id: \"42\", messageId: \"event-5\", "
+                    + "keepMessage: true) }")
+            .execute()
+            .path("truncateAiHubChatMessages")
+            .entity(Integer.class)
+            .isEqualTo(3);
+    }
+
+    @Test
+    void testTruncateReturnsNullForAMessageTheChatDoesNotHold() {
+        when(chatFacade.truncateChatMessages(WORKSPACE_ID, CHAT_ID, "event-5", false))
+            .thenReturn(OptionalInt.empty());
+
+        graphQlTester
+            .document(
+                "mutation { truncateAiHubChatMessages(workspaceId: \"7\", id: \"42\", messageId: \"event-5\", "
+                    + "keepMessage: false) }")
+            .execute()
+            .path("truncateAiHubChatMessages")
+            .valueIsNull();
+    }
+
+    @Test
+    void testCancelRunPassesTheRunId() {
+        when(chatFacade.cancelRun(WORKSPACE_ID, CHAT_ID, "run-1")).thenReturn(true);
+
+        graphQlTester.document("mutation { cancelAiHubRun(workspaceId: \"7\", id: \"42\", runId: \"run-1\") }")
+            .execute()
+            .path("cancelAiHubRun")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(chatFacade).cancelRun(WORKSPACE_ID, CHAT_ID, "run-1");
+    }
+
+    @Test
+    void testDeleteChatReturnsTrue() {
+        graphQlTester.document("mutation { deleteAiHubChat(workspaceId: \"7\", id: \"42\") }")
+            .execute()
+            .path("deleteAiHubChat")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(chatFacade).deleteChat(WORKSPACE_ID, CHAT_ID);
+    }
+
+    private static AiHubChat chat(long ownerUserId, Long workspaceId) {
+        AiHubChat chat = new AiHubChat(ownerUserId);
+
+        chat.setId(CHAT_ID);
+        chat.setStatus(AiHubChatStatus.ACTIVE);
+        chat.setThreadId("thread-1");
+        chat.setWorkspaceId(workspaceId);
+
+        return chat;
+    }
+}
