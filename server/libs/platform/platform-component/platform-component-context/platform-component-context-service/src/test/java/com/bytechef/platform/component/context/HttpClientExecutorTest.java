@@ -932,6 +932,138 @@ public class HttpClientExecutorTest {
 
             assertTrue(message.contains("text/html"), message);
             assertTrue(message.contains("JSON"), message);
+            assertTrue(message.contains("status 200"), message);
+            assertTrue(message.contains("This is HTML content"), message);
+            assertNotNull(illegalStateException.getCause());
+        }
+
+        @Test
+        @DisplayName("Should fail when a JSON response body with a JSON content type can not be parsed")
+        void testJsonResponseWithMatchingContentTypeFails() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .build();
+
+            TestHttpResponse testHttpResponse = new TestHttpResponse(
+                "{\"key\":",
+                HttpHeaders.of(Map.of("content-type", List.of("application/json")), (name, value) -> true),
+                200);
+
+            IllegalStateException illegalStateException = assertThrows(
+                IllegalStateException.class,
+                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context));
+
+            String message = illegalStateException.getMessage();
+
+            assertTrue(message.contains("application/json"), message);
+            assertTrue(message.contains("set the response format to Text"), message);
+            assertNotNull(illegalStateException.getCause());
+        }
+
+        @Test
+        @DisplayName("Should name the request URI without its query string when a response body can not be read")
+        void testUnreadableResponseBodyMessageNamesUriWithoutQuery() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .build();
+
+            TestHttpResponse testHttpResponse = new TestHttpResponse(
+                "<html>Sign in</html>",
+                HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
+                200, URI.create("https://example.com/api/items?api_key=secret"));
+
+            IllegalStateException illegalStateException = assertThrows(
+                IllegalStateException.class,
+                () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context));
+
+            String message = illegalStateException.getMessage();
+
+            assertTrue(message.contains("https://example.com/api/items"), message);
+            assertFalse(message.contains("secret"), message);
+        }
+
+        @Test
+        @DisplayName("Should fail for every 2xx status when a response body can not be read")
+        void testUnreadableResponseBodyFailsForSuccessStatusCodes() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .build();
+
+            for (int statusCode : List.of(200, 201, 299)) {
+                TestHttpResponse testHttpResponse = new TestHttpResponse(
+                    "<html>Page</html>",
+                    HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
+                    statusCode);
+
+                assertThrows(
+                    IllegalStateException.class,
+                    () -> httpClientExecutor.handleResponse(testHttpResponse, configuration, context),
+                    String.valueOf(statusCode));
+            }
+        }
+
+        @Test
+        @DisplayName("Should return the raw body for every non 2xx status when a response body can not be read")
+        void testUnreadableResponseBodyReturnsTextForNonSuccessStatusCodes() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .build();
+
+            for (int statusCode : List.of(302, 401, 404, 500, 502)) {
+                TestHttpResponse testHttpResponse = new TestHttpResponse(
+                    "<html>Error</html>",
+                    HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
+                    statusCode);
+
+                Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+
+                assertEquals("<html>Error</html>", response.getBody(), String.valueOf(statusCode));
+                assertEquals(statusCode, response.getStatusCode());
+            }
+        }
+
+        @Test
+        @DisplayName("Should return the raw body of an error response whose JSON content type body can not be parsed")
+        void testJsonErrorResponseWithMatchingContentTypeReturnsText() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .build();
+
+            TestHttpResponse testHttpResponse = new TestHttpResponse(
+                "Internal Server Error",
+                HttpHeaders.of(Map.of("content-type", List.of("application/json")), (name, value) -> true),
+                500);
+
+            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+
+            assertEquals("Internal Server Error", response.getBody());
+            Mockito.verify(context)
+                .log(Mockito.any());
+        }
+
+        @Test
+        @DisplayName("Should return the raw body of an error response without a content type that can not be parsed")
+        void testJsonErrorResponseWithoutContentTypeReturnsText() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .build();
+
+            TestHttpResponse testHttpResponse = new TestHttpResponse(
+                "<html>Gateway Timeout</html>", HttpHeaders.of(Map.of(), (name, value) -> true), 504);
+
+            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+
+            assertEquals("<html>Gateway Timeout</html>", response.getBody());
+        }
+
+        @Test
+        @DisplayName("Should parse the JSON body of an error response whose content type does not match")
+        void testJsonErrorResponseWithMismatchedContentTypeParsed() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .build();
+
+            TestHttpResponse testHttpResponse = new TestHttpResponse(
+                "{\"error\":\"not_found\"}",
+                HttpHeaders.of(Map.of("content-type", List.of("text/html")), (name, value) -> true),
+                404);
+
+            Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
+
+            assertEquals(Map.of("error", "not_found"), response.getBody());
         }
 
         @Test
@@ -941,14 +1073,14 @@ public class HttpClientExecutorTest {
                 .build();
 
             TestHttpResponse testHttpResponse = new TestHttpResponse(
-                "{\"title\":\"Not Found\"}",
+                "{\"title\":\"Order created\"}",
                 HttpHeaders.of(
                     Map.of("content-type", List.of("application/problem+json; charset=utf-8")), (name, value) -> true),
                 200);
 
             Http.Response response = httpClientExecutor.handleResponse(testHttpResponse, configuration, context);
 
-            assertEquals(Map.of("title", "Not Found"), response.getBody());
+            assertEquals(Map.of("title", "Order created"), response.getBody());
         }
 
         @Test
@@ -987,6 +1119,7 @@ public class HttpClientExecutorTest {
 
             assertTrue(message.contains("application/json"), message);
             assertTrue(message.contains("XML"), message);
+            assertNotNull(illegalStateException.getCause());
         }
 
         @Test
@@ -1081,7 +1214,7 @@ public class HttpClientExecutorTest {
                 .build();
 
             Http.Response response = httpClientExecutor.handleResponse(
-                new TestHttpResponse(null), configuration, context);
+                new TestHttpResponse("{\"key\":\"value\"}"), configuration, context);
 
             assertNull(response.getBody());
         }
@@ -4161,6 +4294,7 @@ public class HttpClientExecutorTest {
         private final Object body;
         private final int statusCode;
         private final @Nullable HttpHeaders httpHeaders;
+        private final @Nullable URI uri;
 
         private TestHttpResponse(Object body) {
             this(body, 200);
@@ -4171,9 +4305,14 @@ public class HttpClientExecutorTest {
         }
 
         private TestHttpResponse(Object body, HttpHeaders httpHeaders, int statusCode) {
+            this(body, httpHeaders, statusCode, null);
+        }
+
+        private TestHttpResponse(Object body, HttpHeaders httpHeaders, int statusCode, @Nullable URI uri) {
             this.body = body;
             this.httpHeaders = httpHeaders;
             this.statusCode = statusCode;
+            this.uri = uri;
         }
 
         @Override
@@ -4212,7 +4351,7 @@ public class HttpClientExecutorTest {
 
         @Override
         public URI uri() {
-            return null;
+            return uri;
         }
 
         @Override

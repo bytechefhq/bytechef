@@ -67,7 +67,6 @@ import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -80,7 +79,6 @@ import javax.net.ssl.SSLEngine;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509ExtendedTrustManager;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.util.Assert;
@@ -276,15 +274,9 @@ class HttpClientExecutor {
                 httpHeaders.map(),
                 storeBinaryResponseBody(configuration, httpHeaders.map(), (InputStream) httpResponseBody), statusCode);
             case ResponseType.Type.JSON -> new ResponseImpl(
-                httpHeaders.map(),
-                readResponseBody(
-                    httpResponseBody.toString(), responseType, httpHeaders, statusCode, JsonUtils::read, context),
-                statusCode);
+                httpHeaders.map(), readResponseBody(httpResponse, responseType, JsonUtils::read, context), statusCode);
             case ResponseType.Type.XML -> new ResponseImpl(
-                httpHeaders.map(),
-                readResponseBody(
-                    httpResponseBody.toString(), responseType, httpHeaders, statusCode, XmlUtils::read, context),
-                statusCode);
+                httpHeaders.map(), readResponseBody(httpResponse, responseType, XmlUtils::read, context), statusCode);
             default -> new ResponseImpl(httpHeaders.map(), httpResponseBody.toString(), statusCode);
         };
     }
@@ -567,55 +559,48 @@ class HttpClientExecutor {
         return false;
     }
 
-    private boolean matches(ResponseType responseType, HttpHeaders httpHeaders) {
-        Optional<String> contentTypeOptional = httpHeaders.firstValue("content-type");
-
-        return contentTypeOptional
-            .map(contentType -> {
-                String mediaType = contentType.split(";")[0].trim();
-
-                mediaType = mediaType.toLowerCase(Locale.ROOT);
-
-                mediaType = switch (mediaType) {
-                    case "text/json", "application/vnd.api+json" -> "application/json";
-                    case "text/xml" -> "application/xml";
-                    default -> mediaType;
-                };
-
-                return Strings.CI.equals(mediaType, responseType.getContentType()) ||
-                    Strings.CI.equals(mediaType, String.valueOf(responseType.getType()));
-            })
-            .orElse(true);
-    }
-
     private Object readResponseBody(
-        String responseBody, ResponseType responseType, HttpHeaders httpHeaders, int statusCode,
-        Function<String, ?> responseBodyReader, Context context) {
+        HttpResponse<?> httpResponse, ResponseType responseType, Function<String, ?> responseBodyReader,
+        Context context) {
 
-        if (matches(responseType, httpHeaders)) {
-            return responseBodyReader.apply(responseBody);
-        }
-
-        Optional<String> contentTypeOptional = httpHeaders.firstValue("content-type");
-
-        String contentType = contentTypeOptional.orElse(null);
+        String responseBody = String.valueOf(httpResponse.body());
 
         try {
             return responseBodyReader.apply(responseBody);
         } catch (RuntimeException exception) {
+            HttpHeaders httpHeaders = httpResponse.headers();
+
+            Optional<String> contentTypeOptional = httpHeaders.firstValue("content-type");
+
+            String contentType = contentTypeOptional.orElse(null);
+            int statusCode = httpResponse.statusCode();
+
             if ((statusCode < 200) || (statusCode > 299)) {
                 context.log(log -> log.warn(
-                    "Response body with content type {} can not be read as {}, returning it as text", contentType,
-                    responseType.getType()));
+                    "Response body of status %d with content type %s can not be read as %s, returning it as text"
+                        .formatted(statusCode, contentType, responseType.getType()),
+                    exception));
 
                 return responseBody;
             }
 
             throw new IllegalStateException(
-                "Response body with content type %s can not be read as %s".formatted(
-                    contentType, responseType.getType()),
+                ("Response body of %s (status %d, content type %s) can not be read as %s, set the response " +
+                    "format to Text to get the raw body. The body starts with: %s").formatted(
+                        getResponseLocation(httpResponse), statusCode, contentType, responseType.getType(),
+                        StringUtils.abbreviate(StringUtils.normalizeSpace(responseBody), 200)),
                 exception);
         }
+    }
+
+    private static String getResponseLocation(HttpResponse<?> httpResponse) {
+        URI uri = httpResponse.uri();
+
+        if (uri == null) {
+            return "the request";
+        }
+
+        return uri.getScheme() + "://" + uri.getAuthority() + StringUtils.defaultString(uri.getPath());
     }
 
     private FileEntry storeBinaryResponseBody(
