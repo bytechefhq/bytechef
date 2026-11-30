@@ -24,6 +24,7 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
 import java.util.List;
@@ -72,7 +73,7 @@ class DeploymentAgentToolCallbackContributorTest {
     @SuppressWarnings("unchecked")
     private static ObjectProvider<DeploymentToolCallbacksFactory> present() {
         DeploymentToolCallbacksFactory factory = new DeploymentToolCallbacksFactory(
-            mock(ProjectDeploymentFacade.class), mock(ProjectWorkflowService.class));
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowService.class));
 
         ObjectProvider<DeploymentToolCallbacksFactory> provider = mock(ObjectProvider.class);
 

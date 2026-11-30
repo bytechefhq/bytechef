@@ -237,7 +237,7 @@ class AiHubConfigurationContextTest {
             .withBean(
                 DeploymentToolCallbacksFactory.class,
                 () -> new DeploymentToolCallbacksFactory(
-                    fixtures.projectDeploymentFacade, mock(ProjectWorkflowService.class)))
+                    fixtures.projectDeploymentFacade, mock(ProjectFacade.class), mock(ProjectWorkflowService.class)))
             .withBean(InteractivePickerToolCallbacks.class, () -> fixtures.interactivePickerToolCallbacks)
             .withBean(AgentToolCatalog.class, () -> fixtures.agentToolCatalog)
             .withBean(AiHubWorkspaceResources.class, () -> fixtures.workspaceResources)
