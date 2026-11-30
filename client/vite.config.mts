@@ -72,7 +72,7 @@ export default ({mode}) => {
             },
         },
         server: {
-            allowedHosts: ['.ngrok.dev'],
+            allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.dev'],
             host: '127.0.0.1',
             proxy: {
                 '/.well-known': {
@@ -103,6 +103,11 @@ export default ({mode}) => {
                     secure: false,
                     target: 'http://localhost:9555',
                     // rewrite: (path) => path.replace(/^\/api/, ""),
+                },
+                '/client-metadata.json': {
+                    changeOrigin: true,
+                    secure: false,
+                    target: 'http://localhost:9555',
                 },
                 '/graphql': {
                     changeOrigin: true,
