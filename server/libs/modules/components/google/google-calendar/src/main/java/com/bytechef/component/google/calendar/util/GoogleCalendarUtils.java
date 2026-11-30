@@ -354,6 +354,53 @@ public class GoogleCalendarUtils {
         }
     }
 
+    /**
+     * Maps an event for cursor-based sync. Times are ISO-8601 instants (UTC); all-day events carry dates and
+     * {@code allDay = true}, with Google's exclusive end date. Deliberately carries no description, attendees or
+     * attachments: a mirror needs identity, time, title and status only.
+     */
+    public static SyncedEvent createSyncedEvent(Event event) {
+        EventDateTime start = event.getStart();
+        EventDateTime end = event.getEnd();
+
+        boolean allDay = start != null && start.getDate() != null;
+        String transparency = event.getTransparency() == null ? "opaque" : event.getTransparency();
+
+        return new SyncedEvent(
+            event.getId(), event.getStatus(), event.getSummary(), formatEventDateTime(start),
+            formatEventDateTime(end), allDay, transparency, event.getEtag(), formatInstant(event.getUpdated()),
+            event.getRecurringEventId());
+    }
+
+    private static String formatEventDateTime(EventDateTime eventDateTime) {
+        if (eventDateTime == null) {
+            return null;
+        }
+
+        if (eventDateTime.getDate() != null) {
+            DateTime date = eventDateTime.getDate();
+
+            return date.toStringRfc3339();
+        }
+
+        return formatInstant(eventDateTime.getDateTime());
+    }
+
+    private static String formatInstant(DateTime dateTime) {
+        if (dateTime == null) {
+            return null;
+        }
+
+        Instant instant = Instant.ofEpochMilli(dateTime.getValue());
+
+        return instant.toString();
+    }
+
+    public record SyncedEvent(
+        String id, String status, String summary, String start, String end, boolean allDay, String transparency,
+        String etag, String updated, String recurringEventId) {
+    }
+
     @SuppressFBWarnings("EI")
     public record CustomEvent(
         String iCalUID, String id, String summary, String description, Temporal startTime, Temporal endTime,

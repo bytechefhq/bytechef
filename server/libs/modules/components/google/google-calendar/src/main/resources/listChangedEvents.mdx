@@ -1,0 +1,10 @@
+#### Find Calendar ID
+
+To find the Calendar ID, click [here](/reference/components/google-calendar_v1#how-to-find-calendar-id).
+
+#### Keeping a calendar in sync
+
+Call once without a Sync Token and with Time Min to list every event from that moment (a full sync), then keep
+passing Next Page Token back until the last page returns Next Sync Token. Store that token; the next call with it
+returns only the events changed since, deletions included (status `cancelled`). When Full Sync Required is true the
+token has expired: start over with a full sync.
