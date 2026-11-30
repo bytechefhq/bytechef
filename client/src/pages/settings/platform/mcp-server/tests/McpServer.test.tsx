@@ -1,5 +1,8 @@
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
+import {AUTHORITIES} from '@/shared/constants';
+import {UserI} from '@/shared/models/user.model';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -80,6 +83,8 @@ const renderMcpServer = () =>
         </QueryClientProvider>
     );
 
+const setAuthorities = (authorities: string[]) => authenticationStore.setState({account: {authorities} as UserI});
+
 const setExternalIssuer = (externalIssuer: boolean) =>
     applicationInfoStore.setState({
         oauth2: {authorizationServer: {enabled: true}, resourceServer: {externalIssuer}},
@@ -90,6 +95,7 @@ describe('McpServer', () => {
         hoisted.mutate.mockClear();
         hoisted.urlQueryOptions.length = 0;
 
+        setAuthorities([AUTHORITIES.ADMIN]);
         setExternalIssuer(false);
         usePlatformTypeStore.setState({currentType: PlatformType.AUTOMATION});
     });
@@ -109,6 +115,20 @@ describe('McpServer', () => {
         expect(screen.getByRole('group', {name: 'URL for external identity providers'})).toBeInTheDocument();
         expect(screen.getByTestId('mcp-server-secret-url')).toHaveTextContent(SECRET_URL);
         expect(screen.getByText(/The token still has to carry the mcp:management scope/)).toBeInTheDocument();
+    });
+
+    it('hides the secret-key url from members even when an external issuer is configured', () => {
+        setAuthorities([AUTHORITIES.USER]);
+        setExternalIssuer(true);
+
+        renderMcpServer();
+
+        expect(hoisted.urlQueryOptions.every((options) => options?.enabled === false)).toBe(true);
+        expect(screen.queryByRole('group', {name: 'URL for external identity providers'})).not.toBeInTheDocument();
+        expect(screen.getByTestId('mcp-server-configuration')).toHaveAttribute(
+            'data-mcp-server-url',
+            'https://app.example.com/api/management/mcp'
+        );
     });
 
     it('regenerates the secret-key url', () => {
