@@ -36,6 +36,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
@@ -597,6 +598,16 @@ class ConnectedUserProjectFacadeIntTest {
         assertThat(connections)
             .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)
             .containsExactly(ownConnectionId);
+    }
+
+    @Test
+    void testFirstPublishProjectWorkflowCreatesAnEnabledProjectDeployment() {
+        createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
+
+        ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(
+            getCopyProjectDeploymentId(externalUserId));
+
+        assertThat(projectDeployment.isEnabled()).isTrue();
     }
 
     @Test
