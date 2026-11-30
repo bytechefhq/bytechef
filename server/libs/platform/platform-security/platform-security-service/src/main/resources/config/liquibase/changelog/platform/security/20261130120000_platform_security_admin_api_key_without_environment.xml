@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261130120000-1" author="Ivica Cardic">
+        <dropNotNullConstraint tableName="api_key" columnName="environment" columnDataType="INT"/>
+    </changeSet>
+
+    <changeSet id="20261130120000-2" author="Ivica Cardic">
+        <sql>
+            UPDATE api_key
+            SET environment = NULL
+            WHERE type IS NULL;
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261130120000-3" author="Ivica Cardic">
+        <sql>
+            ALTER TABLE api_key
+            ADD CONSTRAINT ck_api_key_environment_by_type
+            CHECK ((type IS NULL AND environment IS NULL) OR (type IS NOT NULL AND environment IS NOT NULL));
+        </sql>
+    </changeSet>
+</databaseChangeLog>
