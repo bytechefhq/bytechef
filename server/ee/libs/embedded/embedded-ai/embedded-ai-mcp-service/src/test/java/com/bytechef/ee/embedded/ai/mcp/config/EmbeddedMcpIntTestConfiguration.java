@@ -19,7 +19,7 @@ import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationComponentServiceImp
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceConfigurationWorkflowServiceImpl;
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceToolServiceImpl;
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceWorkflowServiceImpl;
-import com.bytechef.ee.embedded.configuration.ownership.EmbeddedOwnerContributorConfiguration;
+import com.bytechef.ee.embedded.configuration.config.EmbeddedOwnerContributorConfiguration;
 import com.bytechef.ee.embedded.connected.user.security.ConnectedUserSecurity;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.encryption.EncryptionImpl;
