@@ -25,11 +25,14 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 class AutomationToolInvocationContextTest {
 
@@ -201,6 +204,78 @@ class AutomationToolInvocationContextTest {
         private static ToolContext environmentToolContext(Object environmentId) {
             return new ToolContext(
                 Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, environmentId));
+        }
+    }
+
+    @Nested
+    class ApiKeyBindingTest {
+
+        private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
+
+        @AfterEach
+        void afterEach() {
+            SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        void testNullRequestDefaultsToTheApiKeyWorkspace() {
+            bindApiKey(Environment.STAGING, 7L);
+
+            assertThat(AutomationToolInvocationContext.resolveWorkspaceId(null, null, workspaceFacade))
+                .isEqualTo(7L);
+        }
+
+        @Test
+        void testRequestForAnotherWorkspaceThanTheApiKeyIsRejected() {
+            bindApiKey(Environment.STAGING, 7L);
+
+            assertThatThrownBy(() -> AutomationToolInvocationContext.resolveWorkspaceId(8L, null, workspaceFacade))
+                .isInstanceOf(WorkspaceNotAccessibleException.class)
+                .hasMessageContaining("this API key belongs to");
+
+            verifyNoInteractions(workspaceFacade);
+        }
+
+        @Test
+        void testRequestForTheApiKeyWorkspaceStillRequiresAccess() {
+            bindApiKey(Environment.STAGING, 7L);
+
+            when(workspaceFacade.getMyWorkspaces()).thenReturn(List.of());
+
+            assertThatThrownBy(() -> AutomationToolInvocationContext.resolveWorkspaceId(7L, null, workspaceFacade))
+                .isInstanceOf(WorkspaceNotAccessibleException.class)
+                .hasMessageContaining("not accessible");
+        }
+
+        @Test
+        void testEnvironmentDefaultsToTheApiKeyEnvironment() {
+            bindApiKey(Environment.STAGING, 7L);
+
+            assertThat(AutomationToolInvocationContext.resolveEnvironmentId(null, null))
+                .isEqualTo(Environment.STAGING.ordinal());
+        }
+
+        @Test
+        void testRequestForAnotherEnvironmentThanTheApiKeyIsRejected() {
+            bindApiKey(Environment.STAGING, 7L);
+
+            assertThatThrownBy(() -> AutomationToolInvocationContext.resolveEnvironmentId("PRODUCTION", null))
+                .isInstanceOf(UnknownEnvironmentException.class)
+                .hasMessageContaining("this API key belongs to");
+        }
+
+        @Test
+        void testRequestForTheApiKeyEnvironmentIsAccepted() {
+            bindApiKey(Environment.STAGING, 7L);
+
+            assertThat(AutomationToolInvocationContext.resolveEnvironmentId("staging", null))
+                .isEqualTo(Environment.STAGING.ordinal());
+        }
+
+        private static void bindApiKey(Environment environment, long workspaceId) {
+            SecurityContextHolder.getContext()
+                .setAuthentication(
+                    TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(environment, workspaceId));
         }
     }
 }

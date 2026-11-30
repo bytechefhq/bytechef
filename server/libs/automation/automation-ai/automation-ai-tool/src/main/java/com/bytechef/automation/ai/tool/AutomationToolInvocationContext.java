@@ -21,6 +21,7 @@ import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -88,7 +89,22 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
 
         Long contextWorkspaceId = context == null ? null : context.workspaceId();
 
+        ApiKeyBoundPrincipal apiKeyBoundPrincipal = ApiKeyBoundPrincipal.fetchCurrent()
+            .orElse(null);
+
+        if (apiKeyBoundPrincipal != null && requestedWorkspaceId != null &&
+            requestedWorkspaceId != apiKeyBoundPrincipal.workspaceId()) {
+
+            throw new WorkspaceNotAccessibleException(
+                "Workspace " + requestedWorkspaceId + " is not the workspace " + apiKeyBoundPrincipal.workspaceId() +
+                    " this API key belongs to.");
+        }
+
         if (requestedWorkspaceId == null) {
+            if (contextWorkspaceId == null && apiKeyBoundPrincipal != null) {
+                return apiKeyBoundPrincipal.workspaceId();
+            }
+
             return contextWorkspaceId;
         }
 
@@ -116,14 +132,28 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
     }
 
     public static long resolveEnvironmentId(@Nullable String requestedEnvironment, @Nullable ToolContext toolContext) {
+        ApiKeyBoundPrincipal apiKeyBoundPrincipal = ApiKeyBoundPrincipal.fetchCurrent()
+            .orElse(null);
+
         if (requestedEnvironment != null && !requestedEnvironment.isBlank()) {
-            return toEnvironment(requestedEnvironment).ordinal();
+            Environment environment = toEnvironment(requestedEnvironment);
+
+            if (apiKeyBoundPrincipal != null && environment != apiKeyBoundPrincipal.environment()) {
+                throw new UnknownEnvironmentException(
+                    "Environment " + environment + " is not the environment " + apiKeyBoundPrincipal.environment() +
+                        " this API key belongs to.");
+            }
+
+            return environment.ordinal();
         }
 
         Object contextEnvironmentValue = getContextValue(toolContext, TOOL_CONTEXT_ENVIRONMENT_ID_KEY);
 
         if (contextEnvironmentValue == null) {
-            return Environment.DEVELOPMENT.ordinal();
+            Environment environment = apiKeyBoundPrincipal == null
+                ? Environment.DEVELOPMENT : apiKeyBoundPrincipal.environment();
+
+            return environment.ordinal();
         }
 
         Long contextEnvironmentId = asLong(contextEnvironmentValue);
