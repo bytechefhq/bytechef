@@ -219,6 +219,7 @@ const PropertyMultiSelect = ({
                 connectionId: clusterElementContext?.connectionId,
                 inputParameters: clusterElementInputParameters,
                 lookupDependsOnPaths: lookupDependsOnPaths || [],
+                mcpComponentId: clusterElementContext?.mcpComponentId || '',
                 propertyName: clusterElementPropertyName,
             },
             {
@@ -231,6 +232,7 @@ const PropertyMultiSelect = ({
                         componentVersion: clusterElementContext?.componentVersion,
                         connectionId: clusterElementContext?.connectionId,
                         lookupDependsOnValues: clusterElementLookupDependsOnValues,
+                        mcpComponentId: clusterElementContext?.mcpComponentId,
                         propertyName: clusterElementPropertyName,
                     },
                 ],
