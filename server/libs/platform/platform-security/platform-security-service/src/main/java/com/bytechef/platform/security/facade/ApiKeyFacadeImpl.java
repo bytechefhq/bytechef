@@ -76,14 +76,14 @@ public class ApiKeyFacadeImpl implements ApiKeyFacade {
     }
 
     @Override
-    public List<ApiKey> getAdminApiKeys(long environmentId) {
+    public List<ApiKey> getAdminApiKeys() {
         checkPlatformUser();
 
         if (!isTenantAdmin()) {
             throw new AccessDeniedException("Only a tenant admin may list platform API keys");
         }
 
-        return apiKeyService.getApiKeys(environmentId, null);
+        return apiKeyService.getAdminApiKeys();
     }
 
     @Override
@@ -119,6 +119,11 @@ public class ApiKeyFacadeImpl implements ApiKeyFacade {
         User user = userService.getCurrentUser();
 
         apiKey.setType(type);
+
+        if (type == null) {
+            apiKey.setEnvironment(null);
+        }
+
         apiKey.setUserId(user.getId());
 
         return apiKeyService.create(apiKey);

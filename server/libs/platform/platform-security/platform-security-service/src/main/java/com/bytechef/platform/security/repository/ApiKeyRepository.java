@@ -38,7 +38,7 @@ public interface ApiKeyRepository extends ListCrudRepository<ApiKey, Long> {
 
     Optional<ApiKey> findBySecretKeyAndEnvironment(String secretKey, int environment);
 
-    List<ApiKey> findAllByEnvironmentAndTypeIsNull(int environment);
+    List<ApiKey> findAllByTypeIsNull();
 
     List<ApiKey> findAllByEnvironmentAndType(int environment, int type);
 
