@@ -47,17 +47,30 @@ import com.google.api.services.calendar.Calendar;
 import com.google.api.services.calendar.model.Channel;
 import com.google.api.services.calendar.model.Event;
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
+ * Fires once per changed event (a non-batch trigger returning a list fans out to one execution per item), so a
+ * notification covering several changes loses none of them. The "changed since" window is kept in UTC instants. Google
+ * watch channels expire (about a week by default), so the channel's expiration is reported and the trigger renews it
+ * before then; the calendar id and webhook URL are kept in the enable output for that.
+ *
  * @author Monika Kušter
  */
 public class GoogleCalendarEventTrigger {
+
+    static final String LAST_TIME_CHECKED = "lastTimeChecked";
+    static final String WEBHOOK_URL = "webhookUrl";
+
+    private static final Duration EDITOR_LOOKBACK = Duration.ofHours(3);
 
     public static final ModifiableTriggerDefinition TRIGGER_DEFINITION = trigger("newOrUpdatedEvent")
         .title("New or Updated Event")
@@ -74,6 +87,7 @@ public class GoogleCalendarEventTrigger {
         .output(outputSchema(EVENT_OUTPUT_PROPERTY))
         .webhookEnable(GoogleCalendarEventTrigger::webhookEnable)
         .webhookDisable(GoogleCalendarEventTrigger::webhookDisable)
+        .dynamicWebhookRefresh(GoogleCalendarEventTrigger::webhookRefresh)
         .webhookRequest(GoogleCalendarEventTrigger::webhookRequest);
 
     private GoogleCalendarEventTrigger() {
@@ -83,6 +97,96 @@ public class GoogleCalendarEventTrigger {
         Parameters inputParameters, Parameters connectionParameters, String webhookUrl, String workflowExecutionId,
         TriggerContext context) {
 
+        return watch(
+            GoogleServices.getCalendar(connectionParameters), inputParameters.getRequiredString(CALENDAR_ID),
+            webhookUrl);
+    }
+
+    protected static void webhookDisable(
+        Parameters inputParameters, Parameters connectionParameters, Parameters outputParameters,
+        String workflowExecutionId, TriggerContext context) {
+
+        stop(GoogleServices.getCalendar(connectionParameters), outputParameters);
+    }
+
+    /**
+     * A Google channel cannot be extended: open a new one for the same calendar and address, then stop the old one.
+     * Stopping is best-effort — the old channel expires on its own anyway.
+     */
+    protected static WebhookEnableOutput webhookRefresh(
+        Parameters connectionParameters, Parameters outputParameters, TriggerContext context) {
+
+        Calendar calendar = GoogleServices.getCalendar(connectionParameters);
+
+        WebhookEnableOutput webhookEnableOutput = watch(
+            calendar, outputParameters.getRequiredString(CALENDAR_ID), outputParameters.getRequiredString(WEBHOOK_URL));
+
+        try {
+            stop(calendar, outputParameters);
+        } catch (ProviderException e) {
+            context.log(log -> log.warn("Could not stop the previous Google Calendar channel", e));
+        }
+
+        return webhookEnableOutput;
+    }
+
+    protected static List<CustomEvent> webhookRequest(
+        Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
+        WebhookBody body, WebhookMethod method, Parameters output, TriggerContext context) {
+
+        return webhookRequest(
+            inputParameters, connectionParameters, headers, parameters, body, method, output, context, Instant.now());
+    }
+
+    static List<CustomEvent> webhookRequest(
+        Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
+        WebhookBody body, WebhookMethod method, Parameters output, TriggerContext context, Instant now) {
+
+        Optional<Object> lastTimeCheckedOptional = context.data(data -> data.fetch(WORKFLOW, LAST_TIME_CHECKED));
+
+        Instant since = lastTimeCheckedOptional.map(value -> parseInstant(value.toString()))
+            .orElse(context.isEditorEnvironment() ? now.minus(EDITOR_LOOKBACK) : now);
+
+        Calendar calendar = GoogleServices.getCalendar(connectionParameters);
+
+        String calendarTimezone = GoogleUtils.getCalendarTimezone(calendar);
+
+        List<Event> events;
+
+        try {
+            events = calendar.events()
+                .list(inputParameters.getRequiredString(CALENDAR_ID))
+                .setOrderBy("updated")
+                .setShowDeleted(true)
+                .setUpdatedMin(new DateTime(since.toEpochMilli()))
+                .execute()
+                .getItems();
+        } catch (IOException e) {
+            throw translateGoogleIOException(e);
+        }
+
+        context.data(data -> data.put(WORKFLOW, LAST_TIME_CHECKED, now.toString()));
+
+        if (events == null) {
+            return List.of();
+        }
+
+        return events.stream()
+            .map(event -> createCustomEvent(event, calendarTimezone))
+            .toList();
+    }
+
+    /** Reads the stored window start; values written before this change are LocalDateTime strings, read as UTC. */
+    private static Instant parseInstant(String value) {
+        try {
+            return Instant.parse(value);
+        } catch (DateTimeParseException e) {
+            return LocalDateTime.parse(value)
+                .toInstant(ZoneOffset.UTC);
+        }
+    }
+
+    private static WebhookEnableOutput watch(Calendar calendar, String calendarId, String webhookUrl) {
         Channel channelConfig = new Channel()
             .setAddress(webhookUrl)
             .setId(String.valueOf(UUID.randomUUID()))
@@ -90,8 +194,6 @@ public class GoogleCalendarEventTrigger {
             .setType("web_hook");
 
         Channel channel;
-        Calendar calendar = GoogleServices.getCalendar(connectionParameters);
-        String calendarId = inputParameters.getRequiredString(CALENDAR_ID);
 
         try {
             channel = calendar.events()
@@ -101,15 +203,16 @@ public class GoogleCalendarEventTrigger {
             throw translateGoogleIOException(e);
         }
 
-        return new WebhookEnableOutput(Map.of(ID, channel.getId(), RESOURCE_ID, channel.getResourceId()), null);
+        Instant expiration = channel.getExpiration() == null ? null : Instant.ofEpochMilli(channel.getExpiration());
+
+        return new WebhookEnableOutput(
+            Map.of(
+                ID, channel.getId(), RESOURCE_ID, channel.getResourceId(), CALENDAR_ID, calendarId, WEBHOOK_URL,
+                webhookUrl),
+            expiration);
     }
 
-    protected static void webhookDisable(
-        Parameters inputParameters, Parameters connectionParameters, Parameters outputParameters,
-        String workflowExecutionId, TriggerContext context) {
-
-        Calendar calendar = GoogleServices.getCalendar(connectionParameters);
-
+    private static void stop(Calendar calendar, Parameters outputParameters) {
         Channel channel = new Channel()
             .setId(outputParameters.getRequiredString(ID))
             .setResourceId(outputParameters.getRequiredString(RESOURCE_ID));
@@ -121,44 +224,5 @@ public class GoogleCalendarEventTrigger {
         } catch (IOException e) {
             throw new ProviderException(e);
         }
-    }
-
-    protected static CustomEvent webhookRequest(
-        Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
-        WebhookBody body, WebhookMethod method, Parameters output, TriggerContext context) {
-
-        ZoneId zoneId = ZoneId.systemDefault();
-        LocalDateTime now = LocalDateTime.now(zoneId);
-
-        Optional<Object> lastTimeCheckedOptional = context.data(data -> data.fetch(WORKFLOW, "lastTimeChecked"));
-
-        LocalDateTime currentRowNum = lastTimeCheckedOptional.map(o -> LocalDateTime.parse(o.toString()))
-            .orElse(context.isEditorEnvironment() ? now.minusHours(3) : now);
-
-        Calendar calendar = GoogleServices.getCalendar(connectionParameters);
-
-        String calendarTimezone = GoogleUtils.getCalendarTimezone(calendar);
-
-        List<Event> events;
-        try {
-            events = calendar.events()
-                .list(inputParameters.getRequiredString(CALENDAR_ID))
-                .setOrderBy("updated")
-                .setShowDeleted(true)
-                .setUpdatedMin(new DateTime(
-                    GoogleCalendarUtils.convertLocalDateTimeToDateInTimezone(currentRowNum, calendarTimezone)))
-                .execute()
-                .getItems();
-        } catch (IOException e) {
-            throw translateGoogleIOException(e);
-        }
-
-        context.data(data -> data.put(WORKFLOW, "lastTimeChecked", now));
-
-        if (events != null && !events.isEmpty()) {
-            return createCustomEvent(events.getLast(), calendarTimezone);
-        }
-
-        return null;
     }
 }

@@ -20506,7 +20506,7 @@
     "deduplicate": null,
     "deprecated": false,
     "description": "Triggers when an event is added or updated.",
-    "dynamicWebhookRefresh": null,
+    "dynamicWebhookRefresh": { },
     "help": {
       "body": "",
       "learnMoreUrl": "https://docs.bytechef.io/reference/components/google-calendar_v1#new-or-updated-event"
