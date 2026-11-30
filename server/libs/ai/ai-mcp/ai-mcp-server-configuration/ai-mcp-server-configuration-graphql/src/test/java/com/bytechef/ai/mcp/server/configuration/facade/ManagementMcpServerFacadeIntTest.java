@@ -17,6 +17,7 @@
 package com.bytechef.ai.mcp.server.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.EncryptedStringToMapWrapperConverter;
@@ -36,6 +37,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
+import org.aopalliance.intercept.MethodInvocation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -49,6 +52,19 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.expression.EvaluationContext;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.expression.SecurityExpressionRoot;
+import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionOperations;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.ObjectMapper;
 
@@ -150,6 +166,62 @@ class ManagementMcpServerFacadeIntTest {
         }
     }
 
+    @Nested
+    @Import(ManagementMcpServerFacadeIntTest.MethodSecurityConfiguration.class)
+    class MethodSecurityIntTest {
+
+        @Autowired
+        private ManagementMcpServerFacade securedManagementMcpServerFacade;
+
+        @AfterEach
+        void afterEach() {
+            SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        void testMemberGetsTheCanonicalUrl() {
+            authenticate("ROLE_USER");
+
+            assertThat(securedManagementMcpServerFacade.getManagementMcpServerCanonicalUrl())
+                .isEqualTo("http://localhost:8080/api/management/mcp");
+        }
+
+        @Test
+        void testMemberMayNotReadOrRotateTheSecretKeyUrl() {
+            authenticate("ROLE_USER");
+
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedManagementMcpServerFacade.getManagementMcpServerUrl());
+            assertThatExceptionOfType(AccessDeniedException.class)
+                .isThrownBy(() -> securedManagementMcpServerFacade.updateManagementMcpServerUrl());
+
+            assertThat(fetchMcpServerProperty()).isEmpty();
+        }
+
+        @Test
+        void testAdminReadsTheSecretKeyUrl() {
+            authenticate("ROLE_ADMIN");
+
+            saveSecretKey("abc");
+
+            assertThat(securedManagementMcpServerFacade.getManagementMcpServerUrl())
+                .isEqualTo("http://localhost:8080/api/management/abc/mcp");
+        }
+
+        @Test
+        void testUnauthenticatedCallerGetsNoUrl() {
+            assertThatExceptionOfType(AuthenticationCredentialsNotFoundException.class)
+                .isThrownBy(() -> securedManagementMcpServerFacade.getManagementMcpServerCanonicalUrl());
+        }
+
+        private void authenticate(String authority) {
+            SecurityContextHolder.getContext()
+                .setAuthentication(
+                    new UsernamePasswordAuthenticationToken(
+                        "user", "n/a", List.of(new SimpleGrantedAuthority(authority))));
+        }
+    }
+
     private Optional<Property> fetchMcpServerProperty() {
         return propertyService.fetchProperty(MCP_SERVER_PROPERTY_KEY, Property.Scope.PLATFORM, null);
     }
@@ -162,6 +234,79 @@ class ManagementMcpServerFacadeIntTest {
 
     private void saveSecretKey(String secretKey) {
         propertyService.save(MCP_SERVER_PROPERTY_KEY, Map.of("secretKey", secretKey), Property.Scope.PLATFORM, null);
+    }
+
+    @Configuration
+    @EnableMethodSecurity
+    static class MethodSecurityConfiguration {
+
+        @Bean
+        static MethodSecurityExpressionHandler methodSecurityExpressionHandler() {
+            return new TenantAdminMethodSecurityExpressionHandler();
+        }
+    }
+
+    static class TenantAdminMethodSecurityExpressionHandler extends DefaultMethodSecurityExpressionHandler {
+
+        @Override
+        public EvaluationContext createEvaluationContext(
+            Supplier<? extends Authentication> authentication, MethodInvocation methodInvocation) {
+
+            StandardEvaluationContext context =
+                (StandardEvaluationContext) super.createEvaluationContext(authentication, methodInvocation);
+            TenantAdminSecurityExpressionRoot root =
+                new TenantAdminSecurityExpressionRoot(authentication, methodInvocation);
+
+            root.setAuthorizationManagerFactory(getAuthorizationManagerFactory());
+            root.setDefaultRolePrefix(getDefaultRolePrefix());
+            root.setPermissionEvaluator(getPermissionEvaluator());
+
+            context.setRootObject(root);
+
+            return context;
+        }
+    }
+
+    static class TenantAdminSecurityExpressionRoot extends SecurityExpressionRoot<MethodInvocation>
+        implements MethodSecurityExpressionOperations {
+
+        private Object filterObject;
+        private Object returnObject;
+
+        TenantAdminSecurityExpressionRoot(
+            Supplier<? extends Authentication> authentication, MethodInvocation methodInvocation) {
+
+            super(authentication, methodInvocation);
+        }
+
+        public boolean isTenantAdmin() {
+            return hasAuthority("ROLE_ADMIN");
+        }
+
+        @Override
+        public void setFilterObject(Object filterObject) {
+            this.filterObject = filterObject;
+        }
+
+        @Override
+        public Object getFilterObject() {
+            return filterObject;
+        }
+
+        @Override
+        public void setReturnObject(Object returnObject) {
+            this.returnObject = returnObject;
+        }
+
+        @Override
+        public Object getReturnObject() {
+            return returnObject;
+        }
+
+        @Override
+        public Object getThis() {
+            return this;
+        }
     }
 
     @ComponentScan(basePackages = "com.bytechef.encryption")
