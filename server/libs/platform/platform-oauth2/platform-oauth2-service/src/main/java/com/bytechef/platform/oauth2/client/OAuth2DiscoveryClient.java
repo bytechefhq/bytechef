@@ -107,7 +107,8 @@ public class OAuth2DiscoveryClient {
         return new DiscoveredAuthorizationServer(
             issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, resource, scopes,
             codeChallengeMethods, strings(authorizationServerMetadata, "token_endpoint_auth_methods_supported"),
-            Boolean.TRUE.equals(authorizationServerMetadata.get("authorization_response_iss_parameter_supported")));
+            Boolean.TRUE.equals(authorizationServerMetadata.get("authorization_response_iss_parameter_supported")),
+            Boolean.TRUE.equals(authorizationServerMetadata.get("client_id_metadata_document_supported")));
     }
 
     private Map<String, Object> fetchProtectedResourceMetadata(URI resourceUri) {

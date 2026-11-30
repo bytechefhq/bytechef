@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.webhook.web.security.config;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,6 +45,7 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.security.web.authentication.RememberMeServices;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -97,6 +99,13 @@ class WebhookAuthorizeHttpRequestContributorIntTest {
     }
 
     @Test
+    void testUnauthenticatedGetReachesTheClientMetadataDocument() throws Exception {
+        mockMvc.perform(get("/client-metadata.json"))
+            .andExpect(status().isOk())
+            .andExpect(content().string("reached"));
+    }
+
+    @Test
     void testUnlistedPathIsStillDenied() throws Exception {
         mockMvc.perform(
             post("/slack/unlisted")
@@ -132,6 +141,11 @@ class WebhookAuthorizeHttpRequestContributorIntTest {
                 "/slack/interactivity", "/slack/unlisted", "/telegram/interactivity", "/whatsapp/interactivity"
             })
             String interactivity() {
+                return "reached";
+            }
+
+            @GetMapping("/client-metadata.json")
+            String clientMetadataDocument() {
                 return "reached";
             }
         }

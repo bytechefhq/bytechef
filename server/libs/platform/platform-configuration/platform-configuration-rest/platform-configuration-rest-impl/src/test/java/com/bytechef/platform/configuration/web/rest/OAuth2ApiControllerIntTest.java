@@ -27,7 +27,11 @@ import com.bytechef.platform.configuration.facade.OAuth2ParametersFacade;
 import com.bytechef.platform.configuration.web.rest.config.PlatformConfigurationRestTestConfiguration;
 import com.bytechef.platform.configuration.web.rest.config.WorkflowConfigurationRestTestConfigurationSharedMocks;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.oauth2.service.OAuth2ClientMetadataDocumentService;
+import com.bytechef.platform.oauth2.service.OAuth2Service;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,7 +54,13 @@ class OAuth2ApiControllerIntTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private OAuth2ClientMetadataDocumentService oAuth2ClientMetadataDocumentService;
+
+    @Autowired
     private OAuth2ParametersFacade oAuth2ParametersFacade;
+
+    @Autowired
+    private OAuth2Service oAuth2Service;
 
     private WebTestClient webTestClient;
 
@@ -58,6 +68,40 @@ class OAuth2ApiControllerIntTest {
     void beforeEach() {
         webTestClient = MockMvcWebTestClient.bindTo(mockMvc)
             .build();
+    }
+
+    @Test
+    void testGetOAuth2PropertiesReturnsTheClientIdMetadataDocumentUrl() {
+        when(oAuth2ClientMetadataDocumentService.fetchSignInClientId())
+            .thenReturn(Optional.of("https://bytechef.example.com/client-metadata.json"));
+        when(oAuth2Service.getPredefinedApps()).thenReturn(List.of());
+        when(oAuth2Service.getRedirectUri()).thenReturn("https://bytechef.example.com/callback");
+
+        webTestClient.get()
+            .uri("/internal/oauth2/properties")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody()
+            .jsonPath("$.clientIdMetadataDocumentUrl")
+            .isEqualTo("https://bytechef.example.com/client-metadata.json")
+            .jsonPath("$.redirectUri")
+            .isEqualTo("https://bytechef.example.com/callback");
+    }
+
+    @Test
+    void testGetOAuth2PropertiesOmitsTheClientIdMetadataDocumentUrlWhenUnavailable() {
+        when(oAuth2ClientMetadataDocumentService.fetchSignInClientId()).thenReturn(Optional.empty());
+        when(oAuth2Service.getPredefinedApps()).thenReturn(List.of());
+
+        webTestClient.get()
+            .uri("/internal/oauth2/properties")
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody()
+            .jsonPath("$.clientIdMetadataDocumentUrl")
+            .doesNotExist();
     }
 
     @Test

@@ -26,5 +26,5 @@ public interface OAuth2DiscoveryService {
 
     DiscoveredAuthorizationServer discover(String protectedResourceUrl);
 
-    RegisteredClient register(DiscoveredAuthorizationServer authorizationServer);
+    RegisteredClient resolveClient(DiscoveredAuthorizationServer authorizationServer);
 }

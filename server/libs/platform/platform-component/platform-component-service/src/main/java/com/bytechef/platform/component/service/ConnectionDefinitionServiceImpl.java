@@ -920,7 +920,7 @@ public class ConnectionDefinitionServiceImpl implements ConnectionDefinitionServ
                 DiscoveredAuthorizationServer authorizationServer = discoveryService.discover(
                     protectedResourceUrlFunction.apply(parameters, context));
 
-                RegisteredClient registeredClient = discoveryService.register(authorizationServer);
+                RegisteredClient registeredClient = discoveryService.resolveClient(authorizationServer);
 
                 extraQueryParameters.put(Authorization.RESOURCE, authorizationServer.resource());
 

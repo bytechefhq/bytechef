@@ -24,9 +24,11 @@ import com.bytechef.platform.configuration.web.rest.model.GetOAuth2Authorization
 import com.bytechef.platform.configuration.web.rest.model.OAuth2AuthorizationParametersModel;
 import com.bytechef.platform.configuration.web.rest.model.OAuth2PropertiesModel;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.oauth2.service.OAuth2ClientMetadataDocumentService;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,15 +43,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class OAuth2ApiController implements Oauth2Api {
 
     private final ConversionService conversionService;
+    private final OAuth2ClientMetadataDocumentService oAuth2ClientMetadataDocumentService;
     private final OAuth2ParametersFacade oAuth2ParametersFacade;
     private final OAuth2Service oAuth2Service;
 
     @SuppressFBWarnings("EI")
     public OAuth2ApiController(
-        ConversionService conversionService, OAuth2ParametersFacade oAuth2ParametersFacade,
-        OAuth2Service oAuth2Service) {
+        ConversionService conversionService,
+        OAuth2ClientMetadataDocumentService oAuth2ClientMetadataDocumentService,
+        OAuth2ParametersFacade oAuth2ParametersFacade, OAuth2Service oAuth2Service) {
 
         this.conversionService = conversionService;
+        this.oAuth2ClientMetadataDocumentService = oAuth2ClientMetadataDocumentService;
         this.oAuth2ParametersFacade = oAuth2ParametersFacade;
         this.oAuth2Service = oAuth2Service;
     }
@@ -75,8 +80,12 @@ public class OAuth2ApiController implements Oauth2Api {
 
     @Override
     public ResponseEntity<OAuth2PropertiesModel> getOAuth2Properties() {
+        Optional<String> clientIdMetadataDocumentUrlOptional =
+            oAuth2ClientMetadataDocumentService.fetchSignInClientId();
+
         return ResponseEntity.ok(
             new OAuth2PropertiesModel()
+                .clientIdMetadataDocumentUrl(clientIdMetadataDocumentUrlOptional.orElse(null))
                 .predefinedApps(oAuth2Service.getPredefinedApps())
                 .redirectUri(oAuth2Service.getRedirectUri()));
     }

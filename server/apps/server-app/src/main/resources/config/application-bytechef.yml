@@ -279,6 +279,11 @@ bytechef:
 #        clientId: 123456789
 #        clientSecret: 123456789
     redirect-uri: ${bytechef.public-url}/callback
+    client-metadata-document:
+      # When MCP Client sign-in may use ByteChef's client metadata document (served at
+      # ${bytechef.public-url}/client-metadata.json) as its OAuth client id: auto when bytechef.public-url and the
+      # redirect URI are https and resolve to public addresses, enabled whenever both are https, disabled never.
+      mode: auto
     discovery:
       # Hosts that MCP Client OAuth2 discovery, registration, token and refresh requests may use even when they resolve
       # to a private or loopback address or use http (comma-separated, matched exactly). Empty blocks every such host.

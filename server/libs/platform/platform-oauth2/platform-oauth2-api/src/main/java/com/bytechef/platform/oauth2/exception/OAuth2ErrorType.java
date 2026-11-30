@@ -32,6 +32,7 @@ public class OAuth2ErrorType extends AbstractErrorType {
     public static final OAuth2ErrorType DISCOVERY_NOT_AVAILABLE = new OAuth2ErrorType(106);
     public static final OAuth2ErrorType AUTHORIZATION_CONTEXT_MISSING = new OAuth2ErrorType(107);
     public static final OAuth2ErrorType CLIENT_ID_REQUIRED = new OAuth2ErrorType(108);
+    public static final OAuth2ErrorType CLIENT_METADATA_DOCUMENT_UNAVAILABLE = new OAuth2ErrorType(109);
 
     private OAuth2ErrorType(int errorKey) {
         super(OAuth2ErrorType.class, errorKey);
