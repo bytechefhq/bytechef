@@ -49,7 +49,7 @@ public class ManagementMcpServerFacadeImpl implements ManagementMcpServerFacade 
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("isAuthenticated()")
     public String getManagementMcpServerCanonicalUrl() {
         return publicUrl + "/api/management/mcp";
     }
