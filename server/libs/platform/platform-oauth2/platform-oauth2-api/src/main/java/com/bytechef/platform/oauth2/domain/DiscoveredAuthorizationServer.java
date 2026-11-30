@@ -24,7 +24,7 @@ import java.util.List;
 public record DiscoveredAuthorizationServer(
     String issuer, String authorizationEndpoint, String tokenEndpoint, String registrationEndpoint, String resource,
     List<String> scopes, List<String> codeChallengeMethods, List<String> tokenEndpointAuthMethods,
-    boolean authorizationResponseIssParameterSupported) {
+    boolean authorizationResponseIssParameterSupported, boolean clientIdMetadataDocumentSupported) {
 
     public DiscoveredAuthorizationServer {
         scopes = scopes == null ? null : List.copyOf(scopes);
@@ -40,5 +40,15 @@ public record DiscoveredAuthorizationServer(
         this(
             issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, resource, scopes,
             codeChallengeMethods, tokenEndpointAuthMethods, false);
+    }
+
+    public DiscoveredAuthorizationServer(
+        String issuer, String authorizationEndpoint, String tokenEndpoint, String registrationEndpoint,
+        String resource, List<String> scopes, List<String> codeChallengeMethods,
+        List<String> tokenEndpointAuthMethods, boolean authorizationResponseIssParameterSupported) {
+
+        this(
+            issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, resource, scopes,
+            codeChallengeMethods, tokenEndpointAuthMethods, authorizationResponseIssParameterSupported, false);
     }
 }

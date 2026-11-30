@@ -4829,6 +4829,8 @@ public class ApplicationProperties {
          */
         private AuthorizationServer authorizationServer = new AuthorizationServer();
 
+        private ClientMetadataDocument clientMetadataDocument = new ClientMetadataDocument();
+
         /**
          * Predefined OAuth2 applications mapped by component name
          */
@@ -4845,6 +4847,10 @@ public class ApplicationProperties {
 
         public AuthorizationServer getAuthorizationServer() {
             return authorizationServer;
+        }
+
+        public ClientMetadataDocument getClientMetadataDocument() {
+            return clientMetadataDocument;
         }
 
         public Discovery getDiscovery() {
@@ -4865,6 +4871,10 @@ public class ApplicationProperties {
 
         public void setAuthorizationServer(AuthorizationServer authorizationServer) {
             this.authorizationServer = authorizationServer;
+        }
+
+        public void setClientMetadataDocument(ClientMetadataDocument clientMetadataDocument) {
+            this.clientMetadataDocument = clientMetadataDocument;
         }
 
         public void setDiscovery(Discovery discovery) {
@@ -4900,6 +4910,31 @@ public class ApplicationProperties {
 
             public void setEnabled(boolean enabled) {
                 this.enabled = enabled;
+            }
+        }
+
+        /**
+         * The OAuth client metadata document that MCP Client connections use as their client id with authorization
+         * servers that support client ID metadata documents and have no registration endpoint.
+         */
+        public static class ClientMetadataDocument {
+
+            /**
+             * When MCP Client sign-in may use the document: auto when the public URL and the redirect URI resolve to
+             * public addresses, enabled whenever both are https, disabled never.
+             */
+            private Mode mode;
+
+            public Mode getMode() {
+                return mode;
+            }
+
+            public void setMode(Mode mode) {
+                this.mode = mode;
+            }
+
+            public enum Mode {
+                AUTO, DISABLED, ENABLED
             }
         }
 

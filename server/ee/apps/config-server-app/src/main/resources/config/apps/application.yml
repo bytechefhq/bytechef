@@ -351,6 +351,8 @@ bytechef:
     #        clientId: 123456789
     #        clientSecret: 123456789
     redirect-uri: ${bytechef.public-url}/callback
+    client-metadata-document:
+      mode: disabled
     discovery:
       allowed-hosts: []
   observability:

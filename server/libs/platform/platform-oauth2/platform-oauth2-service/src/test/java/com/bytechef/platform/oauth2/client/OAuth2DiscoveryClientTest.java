@@ -130,6 +130,18 @@ class OAuth2DiscoveryClientTest {
         DiscoveredAuthorizationServer authorizationServer = oAuth2DiscoveryClient.discover(baseUrl + "/mcp");
 
         assertThat(authorizationServer.authorizationResponseIssParameterSupported()).isFalse();
+        assertThat(authorizationServer.clientIdMetadataDocumentSupported()).isFalse();
+    }
+
+    @Test
+    void testDiscoverCarriesTheClientIdMetadataDocumentSupport() {
+        wireMock.stubFor(post(urlEqualTo("/mcp")).willReturn(aResponse().withStatus(401)));
+        stubProtectedResource("/.well-known/oauth-protected-resource/mcp", "");
+        stubAuthorizationServer("", ",\"client_id_metadata_document_supported\":true");
+
+        DiscoveredAuthorizationServer authorizationServer = oAuth2DiscoveryClient.discover(baseUrl + "/mcp");
+
+        assertThat(authorizationServer.clientIdMetadataDocumentSupported()).isTrue();
     }
 
     @Test

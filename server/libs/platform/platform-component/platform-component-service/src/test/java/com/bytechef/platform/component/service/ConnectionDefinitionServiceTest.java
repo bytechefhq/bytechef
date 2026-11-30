@@ -225,7 +225,7 @@ class ConnectionDefinitionServiceTest {
             List.of("S256"), List.of("none"));
 
         when(oAuth2DiscoveryService.discover("https://mcp.example.com/mcp")).thenReturn(authorizationServer);
-        when(oAuth2DiscoveryService.register(authorizationServer))
+        when(oAuth2DiscoveryService.resolveClient(authorizationServer))
             .thenReturn(new RegisteredClient("reg-1", null, "none"));
 
         OAuth2AuthorizationParameters parameters = connectionDefinitionService.getOAuth2AuthorizationParameters(
@@ -321,7 +321,7 @@ class ConnectionDefinitionServiceTest {
             .doesNotContainKey("resource");
 
         verify(oAuth2DiscoveryService, never()).discover(any());
-        verify(oAuth2DiscoveryService, never()).register(any());
+        verify(oAuth2DiscoveryService, never()).resolveClient(any());
 
         ArgumentCaptor<OAuth2AuthorizationContext> captor = ArgumentCaptor.forClass(OAuth2AuthorizationContext.class);
 
@@ -346,7 +346,7 @@ class ConnectionDefinitionServiceTest {
             List.of("none"));
 
         when(oAuth2DiscoveryService.discover("https://mcp.example.com/mcp")).thenReturn(authorizationServer);
-        when(oAuth2DiscoveryService.register(authorizationServer))
+        when(oAuth2DiscoveryService.resolveClient(authorizationServer))
             .thenReturn(new RegisteredClient("reg-1", null, "none"));
 
         OAuth2AuthorizationParameters parameters = connectionDefinitionService.getOAuth2AuthorizationParameters(
@@ -733,7 +733,7 @@ class ConnectionDefinitionServiceTest {
             List.of("none"));
 
         when(oAuth2DiscoveryService.discover("https://mcp.example.com/mcp")).thenReturn(authorizationServer);
-        when(oAuth2DiscoveryService.register(authorizationServer))
+        when(oAuth2DiscoveryService.resolveClient(authorizationServer))
             .thenReturn(new RegisteredClient("reg-1", null, "none"));
     }
 
