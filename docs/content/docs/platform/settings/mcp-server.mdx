@@ -19,14 +19,16 @@ See the [AI MCP Server configuration reference](/platform/use-bytechef/self-host
 
 {/* TODO screenshot: Settings → MCP Server page - the MCP server URL with the client tabs (Claude / Cursor / Windsurf / Other) */}
 
-The management server has one URL: `https://<your-host>/api/management/mcp`. It is the same for every ByteChef account and contains no secret, so you can add it to an MCP directory or share it with teammates. ByteChef works out which account a request belongs to from the credential: the account you signed in with (this requires the built-in authorization server - see [Sign in with ByteChef](#sign-in-with-bytechef-optional)), your own workspace API key, or an admin API key.
+The management server URL is `https://<your-host>/api/management/mcp`. It is the same for every ByteChef account and contains no secret, so you can add it to an MCP directory or share it with teammates. ByteChef works out which account a request belongs to from the credential: the account you signed in with (this requires the built-in authorization server - see [Sign in with ByteChef](#sign-in-with-bytechef-optional)), your own workspace API key, or an admin API key.
 
 1. Open ByteChef and go to **Settings** → **MCP Server**
-2. Copy the **MCP server URL**. The snippets are grouped into per-client tabs - **Claude**, **Cursor**, **Windsurf**, and **Other**.
+2. Pick your client. Its steps show the server URL and where to put your credential.
+
+The page also shows a second URL when your installation trusts an external token issuer. See [Token from your identity provider](#token-from-your-identity-provider-optional).
 
 The server speaks the Streamable HTTP transport only.
 
-Every signed-in user can open the settings page. In Automation mode it explains how to connect a coding agent with your own credentials; in Embedded mode it lists the credentials Embedded accepts.
+Every signed-in user can open the settings page. In Automation mode the client steps ask for your own workspace API key, or an admin API key for administration scripts; in Embedded mode they ask for an admin API key.
 
 The URL alone is never enough to connect: every request must also carry a credential - see [Authentication](#authentication).
 
@@ -103,6 +105,16 @@ What the client gets:
 - **An access token that lasts one hour and a refresh token that lasts 30 days.** The client renews the access token on its own, without sending you back to the browser. Each refresh token works once - the client gets a new one with every renewal - so a stolen refresh token is useless after the client's next renewal.
 
 See [Environment Variables](/platform/use-bytechef/self-hosted/configuration/environment-variables#oauth2-configuration) for details.
+
+### Token from your identity provider (optional)
+
+The management server can also accept a JWT from an external issuer that your installation trusts, listed under the `BYTECHEF_OAUTH2_RESOURCE_SERVER_ISSUERS_*` variables (see [MCP Servers → JWT from a trusted issuer](/platform/automation/deploy/mcp-servers#jwt-from-a-trusted-issuer-optional)). The token must carry the `mcp:management` scope, and its audience must name the URL the client connects to.
+
+Such a token does not say which ByteChef account it belongs to, so the shared URL above rejects it. Use the account's own URL instead: when at least one trusted issuer is not ByteChef's own, **Settings** → **MCP Server** shows a **URL for external identity providers** of the form `https://<your-host>/api/management/<secret>/mcp`. The secret in it names your account.
+
+- Treat this URL as sensitive and give it only to clients that sign in with your identity provider.
+- Use **Regenerate** if it leaks. The old URL stops working at once, so update every client that uses it.
+- Identity providers added under [Settings → Identity Providers](/platform/settings/identity-providers) are not used here; only issuers in the installation's configuration are trusted.
 
 ---
 
