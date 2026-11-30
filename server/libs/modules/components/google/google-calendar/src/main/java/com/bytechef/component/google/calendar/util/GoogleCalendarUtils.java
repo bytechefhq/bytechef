@@ -163,7 +163,7 @@ public class GoogleCalendarUtils {
             .collect(Collectors.toList());
     }
 
-    private static List<CalendarListEntry> getAllCalendarListEntries(Calendar calendar, String minAccessRole) {
+    public static List<CalendarListEntry> getAllCalendarListEntries(Calendar calendar, String minAccessRole) {
         List<CalendarListEntry> calendarListEntries = new ArrayList<>();
         String nextPageToken = null;
 
