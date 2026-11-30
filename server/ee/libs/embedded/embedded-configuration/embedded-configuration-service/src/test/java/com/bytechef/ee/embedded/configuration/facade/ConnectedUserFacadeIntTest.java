@@ -401,9 +401,6 @@ class ConnectedUserFacadeIntTest {
             automationProjectFacade, automationProjectConfigurationService, projectId);
     }
 
-    /**
-     * Runs the connected user hooks against the real trigger subscription manager.
-     */
     @TriggerSubscriptionLifecycleIntTest
     static class TriggerSubscriptions {
 

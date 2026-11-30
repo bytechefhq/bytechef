@@ -20,12 +20,6 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Disables the trigger subscriptions of a connection whose credentials became invalid. Runs after the transaction that
- * marked the credentials invalid commits, or at once when there is none, so a failure can never roll back the INVALID
- * status, and nothing is disabled when that transaction rolls back. Each subscription is disabled in its own
- * transaction; a failure is logged and recorded on that subscription. Disabling a trigger can itself refresh the
- * credentials of the same connection and mark them invalid again; that nested event is ignored.
- *
  * @version ee
  *
  * @author Ivica Cardic

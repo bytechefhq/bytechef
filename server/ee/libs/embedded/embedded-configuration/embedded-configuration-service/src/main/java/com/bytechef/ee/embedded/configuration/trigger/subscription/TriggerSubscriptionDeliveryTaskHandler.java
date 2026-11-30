@@ -26,17 +26,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Hands the trigger output of a subscription's hidden workflow to {@link TriggerSubscriptionEventSender}. Registered
- * under its task type so the worker's task handler registry resolves it by bean name. Delivers only for a job of the
- * subscription's own project deployment, so another workflow that uses this task type cannot send events for it.
- * <p>
- * The trigger is registered before the ENABLED status commits, so a trigger that fires at once, such as the first poll
- * of a polling trigger, can run the deliver task while the subscription is still being enabled. An event that finds the
- * subscription not ENABLED while a request holds its registration lease throws
- * {@link TriggerSubscriptionEnablingException} instead of being dropped; the deliver task retries, as the workflow
- * definition configures it to, and delivers once the subscription is ENABLED, or drops the event once the enable ended
- * without enabling it and released the lease. Throwing hands the wait to the coordinator, so no worker thread waits.
- *
  * @version ee
  *
  * @author Ivica Cardic

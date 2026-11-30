@@ -48,9 +48,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Sends trigger subscription events to the developer's webhook endpoint through the shared webhook delivery lane,
- * without waiting for the delivery to finish.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -101,12 +98,6 @@ public class TriggerSubscriptionEventSender {
         this.webhookRetry = toWebhookRetry(applicationProperties);
     }
 
-    /**
-     * Submits the event and returns at once. Delivery bookkeeping (status update and invocation row) always runs on the
-     * unbounded webhook delivery executor, never on the calling worker thread: the invocation log listener needs a
-     * worker permit, so recording from a worker thread could deadlock the worker lane. A failure here never propagates,
-     * so it cannot fail the job that produced the event.
-     */
     public void sendTriggerEvent(TriggerSubscription triggerSubscription, @Nullable Object data, long jobId) {
         Instant timestamp = Instant.now();
         String tenantId = TenantContext.getCurrentTenantId();
@@ -124,11 +115,6 @@ public class TriggerSubscriptionEventSender {
         }
     }
 
-    /**
-     * Builds the synthetic {@code trigger.event} delivery used to test an environment's webhook settings. It is meant
-     * for {@link WebhookDeliveryService#sendTest(WebhookDelivery)}, which is synchronous and so must only be called
-     * from an admin request thread.
-     */
     public WebhookDelivery createTestDelivery(Environment environment, String url, String signingSecret) {
         Instant timestamp = Instant.now();
         String deliveryId = String.valueOf(UUID.randomUUID());
@@ -161,11 +147,6 @@ public class TriggerSubscriptionEventSender {
             .build();
     }
 
-    /**
-     * Builds the event at once, reading everything it needs while the caller's transaction still sees it. Inside a
-     * transaction the delivery is submitted only after that transaction commits, so a rollback never announces a change
-     * that did not happen; without a transaction it is submitted immediately.
-     */
     public void sendLifecycleEvent(
         TriggerSubscription triggerSubscription, String type, @Nullable TriggerSubscriptionDisableReason reason) {
 

@@ -74,10 +74,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Spring context for tests that run the trigger subscription lifecycle hooks against the real
- * {@link TriggerSubscriptionManager}, the real connection services and Postgres, with only the remote trigger calls and
- * the event sender mocked. Every test class that uses it shares one cached context.
- *
  * @version ee
  *
  * @author Ivica Cardic

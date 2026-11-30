@@ -8,9 +8,6 @@
 package com.bytechef.ee.embedded.configuration.domain;
 
 /**
- * Lifecycle status of a connected user trigger subscription, persisted by ordinal. Do not reorder or remove constants;
- * append new ones at the end.
- *
  * @version ee
  *
  * @author Ivica Cardic

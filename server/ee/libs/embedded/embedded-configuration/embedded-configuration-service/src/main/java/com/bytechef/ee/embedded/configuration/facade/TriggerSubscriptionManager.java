@@ -179,13 +179,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         this.workflowService = workflowService;
     }
 
-    /**
-     * Creates the subscription with its project and deployment, then registers its trigger. The connected user row is
-     * locked while the subscriptions are counted against {@code maxTriggerSubscriptions} (0 for no limit) and the new
-     * one is inserted, so concurrent creates of one connected user cannot exceed the limit. The lock is released when
-     * that transaction commits, before the trigger is registered with the app under the registration lease, as
-     * {@link #enable} does.
-     */
     public TriggerSubscription create(
         ConnectedUser connectedUser, @Nullable Long integrationInstanceId, @Nullable Long connectionId,
         String componentName, int componentVersion, String triggerName, Map<String, ?> parameters,
@@ -226,11 +219,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
             .orElseGet(() -> triggerSubscriptionService.getTriggerSubscription(id));
     }
 
-    /**
-     * Unregisters the trigger of an enabled subscription with the app, then deletes the subscription with its project
-     * and deployment. The remote call comes first because it needs the deployment the local delete removes; when the
-     * local delete fails or is rolled back after it, the subscription is marked FAILED.
-     */
     public void delete(long id) {
         TriggerSubscription triggerSubscription = triggerSubscriptionService.getTriggerSubscription(id);
 
@@ -245,22 +233,12 @@ public class TriggerSubscriptionManager implements DisposableBean {
         deleteLocally(List.of(triggerSubscription), unregisteredTriggerSubscriptions, Set.of());
     }
 
-    /**
-     * Deletes the trigger subscriptions of a connected user inside the current transaction. A trigger that cannot be
-     * unregistered with the app is logged and its subscription is deleted anyway. When the current transaction rolls
-     * back, every subscription whose trigger was already unregistered is marked FAILED.
-     */
     public void deleteByConnectedUserId(long connectedUserId) {
         deleteAll(
             triggerSubscriptionService.getConnectedUserTriggerSubscriptions(connectedUserId),
             TriggerSubscriptionDisableReason.CONNECTED_USER_DELETED);
     }
 
-    /**
-     * Deletes the trigger subscriptions of a connection inside the current transaction. A trigger that cannot be
-     * unregistered with the app is logged and its subscription is deleted anyway. When the current transaction rolls
-     * back, every subscription whose trigger was already unregistered is marked FAILED.
-     */
     public void deleteByConnectionId(long connectionId) {
         deleteAll(
             triggerSubscriptionService.getConnectionTriggerSubscriptions(connectionId),
@@ -272,19 +250,11 @@ public class TriggerSubscriptionManager implements DisposableBean {
         registrationLeaseRenewalExecutor.shutdownNow();
     }
 
-    /**
-     * Disables the subscription and unregisters its trigger in one transaction that holds the subscription row lock, so
-     * it serializes with the status checks of {@link #update}.
-     */
     public void disable(long id, @Nullable TriggerSubscriptionDisableReason reason) {
         transactionTemplate.executeWithoutResult(
             transactionStatus -> disable(triggerSubscriptionService.lockTriggerSubscription(id), reason));
     }
 
-    /**
-     * Disables the enabled trigger subscriptions of a connected user after the current transaction commits, or at once
-     * when no transaction is active. Nothing is disabled when the current transaction rolls back.
-     */
     public void disableByConnectedUserId(long connectedUserId, TriggerSubscriptionDisableReason reason) {
         runAfterCommit(
             () -> disableEnabled(
@@ -292,20 +262,12 @@ public class TriggerSubscriptionManager implements DisposableBean {
                 "connected user id=" + connectedUserId));
     }
 
-    /**
-     * Disables the enabled trigger subscriptions of a connection at once. Call it only once the change that made the
-     * connection unusable has committed: unlike the other bulk disables it does not wait for the current transaction.
-     */
     public void disableByConnectionId(long connectionId, TriggerSubscriptionDisableReason reason) {
         disableEnabled(
             () -> triggerSubscriptionService.getConnectionTriggerSubscriptions(connectionId), reason,
             "connection id=" + connectionId);
     }
 
-    /**
-     * Disables the enabled trigger subscriptions of an integration instance after the current transaction commits, or
-     * at once when no transaction is active. Nothing is disabled when the current transaction rolls back.
-     */
     public void disableByIntegrationInstanceId(long integrationInstanceId, TriggerSubscriptionDisableReason reason) {
         runAfterCommit(
             () -> disableEnabled(
@@ -313,17 +275,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
                 reason, "integration instance id=" + integrationInstanceId));
     }
 
-    /**
-     * Registers the trigger of a subscription that is not ENABLED. A short transaction claims the registration lease of
-     * the subscription under its row lock: when another request holds an unexpired lease, that request registers the
-     * trigger and this one returns without touching it, so the trigger is never registered twice. Saving the lease
-     * increments the {@code version}, and the version decides the outcome when a disable or an update changes the
-     * subscription meanwhile, as described on registerTrigger. No transaction or connection is held while the trigger
-     * is registered with the app. The holder renews the lease while its call to the app runs, so a call that outlasts
-     * the lease keeps it. A lease whose holder died expires after
-     * {@code bytechef.embedded.trigger-subscription.registration-lease}, and the next enable proceeds. A holder whose
-     * lease was taken over all the same leaves the subscription to the new holder.
-     */
     public void enable(long id) {
         enableExclusively(id);
     }
@@ -350,22 +301,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         return projectDeploymentWorkflowDTO.staticWebhookUrl();
     }
 
-    /**
-     * Stores the new values of the subscription and redeploys its workflow. The trigger of an enabled subscription is
-     * re-registered under the registration lease: the lease is claimed first, under the row lock, then the trigger is
-     * unregistered, the values are stored and the workflow redeployed in a transaction that locks the row again, and
-     * the trigger of the new values is registered. Another request may change the subscription in between, so each step
-     * locks the row instead of trusting what was read at the start. The redeploy transaction keeps the current status;
-     * the trigger is registered again only when the stored status is ENABLED.
-     *
-     * <p>
-     * When another request holds the lease of an ENABLED subscription, it is registering the trigger of the previous
-     * values. The update then neither unregisters nor registers the trigger: it stores the values and redeploys, which
-     * changes the {@code version}. The final write of the lease holder sees the subscription still ENABLED with another
-     * version while it holds the lease, so it renews the lease, unregisters the trigger and registers the trigger of
-     * the new values, leaving exactly one registration, of the new values. A failed update registers the trigger of the
-     * stored values again, under its lease, unless a disable or a delete took the subscription meanwhile.
-     */
     public TriggerSubscription update(
         long id, Map<String, ?> parameters, @Nullable String name, @Nullable String externalId,
         @Nullable String webhookUrl) {
@@ -681,20 +616,10 @@ public class TriggerSubscriptionManager implements DisposableBean {
         }
     }
 
-    /**
-     * Registers the trigger and commits the subscription as ENABLED, then disables it again when its owner stopped
-     * being eligible meanwhile. A bulk disable of an owner runs after the owner change commits and acts only on ENABLED
-     * subscriptions, while the owner check here runs after the ENABLED write commits: either the bulk disable sees the
-     * ENABLED subscription or this check sees the owner change, so no window remains.
-     */
     private TriggerSubscription enableTrigger(RegistrationLease registrationLease) {
         return disableIfOwnerIneligible(registerTrigger(registrationLease));
     }
 
-    /**
-     * Enables the trigger of a subscription that is not ENABLED once its registration lease is claimed, or returns
-     * empty at once when the subscription is ENABLED or another request holds the lease and is registering the trigger.
-     */
     private Optional<TriggerSubscription> enableExclusively(long id) {
         RegistrationLease registrationLease = transactionTemplate.execute(transactionStatus -> {
             TriggerSubscription lockedTriggerSubscription = triggerSubscriptionService.lockTriggerSubscription(id);
@@ -716,10 +641,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         return Optional.of(enableTrigger(registrationLease));
     }
 
-    /**
-     * Claims the registration lease of the locked subscription, or returns null when another request holds a lease that
-     * has not expired. Saving the lease increments the {@code version} the final write of the holder checks.
-     */
     @Nullable
     private RegistrationLease claimRegistrationLease(TriggerSubscription lockedTriggerSubscription) {
         if (isRegistrationLeaseActive(lockedTriggerSubscription)) {
@@ -749,10 +670,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         return registrationLeaseUntil != null && registrationLeaseUntil.isAfter(Instant.now());
     }
 
-    /**
-     * Returns whether the request holds the registration lease of the subscription: the lease it last saved is still
-     * stored and no renewal found it taken over.
-     */
     private static boolean isRegistrationLeaseHolder(
         TriggerSubscription triggerSubscription, RegistrationLease registrationLease) {
 
@@ -760,13 +677,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
             Objects.equals(triggerSubscription.getRegistrationLeaseUntil(), registrationLease.leaseUntil());
     }
 
-    /**
-     * Runs a remote register or unregister call of the trigger while renewing the registration lease every third of its
-     * duration, so a call that outlasts the lease keeps it and no other request takes it over meanwhile. A renewal that
-     * fails, or finds the row locked by another request, is retried at the next period; one that finds the lease taken
-     * over marks it lost and stops. The renewal stops before this method returns, so it never runs alongside the final
-     * write of the holder.
-     */
     private void runRenewingRegistrationLease(RegistrationLease heldRegistrationLease, Runnable remoteCall) {
         RegistrationLeaseRenewal registrationLeaseRenewal = new RegistrationLeaseRenewal(
             heldRegistrationLease, registrationLease);
@@ -780,12 +690,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         }
     }
 
-    /**
-     * Stores the updated subscription in the redeploy transaction. The registration lease is claimed, or renewed when
-     * this update holds it, when the stored status is ENABLED and no other request holds an unexpired lease; a lease
-     * this update holds is released otherwise. When another request holds the lease, the values are only stored: the
-     * holder registers the trigger of the new values, as described on update.
-     */
     private RegistrationResult storeUpdated(
         TriggerSubscription lockedTriggerSubscription, @Nullable RegistrationLease heldRegistrationLease) {
 
@@ -887,19 +791,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         return null;
     }
 
-    /**
-     * Registers the trigger with the app, then writes the ENABLED status under the subscription row lock and releases
-     * the registration lease in the same save. Every state change of a subscription saves its row and so increments its
-     * {@code version}, while delivery results do not. The lease passed in carries the subscription as its claim saved
-     * it; when the locked row carries another version, a concurrent request changed the subscription during the call. A
-     * disable stands: the trigger is unregistered again under the lock, as a disable does, the lease is released and
-     * the current subscription is returned. An update that left the subscription ENABLED stored new values while this
-     * request held the lease, so the lease is renewed, the trigger unregistered and the trigger of the new values
-     * registered in its place. A failure is recorded the same way, only when the version is unchanged. Only the lease
-     * holder registers the trigger, so two requests never register it at the same time: the trigger key is the same for
-     * both, and the unregister of the one that loses the version check would otherwise stop the trigger the other one
-     * registered.
-     */
     private TriggerSubscription registerTrigger(RegistrationLease registrationLease) {
         RegistrationLease currentRegistrationLease = registrationLease;
 
@@ -971,10 +862,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, deployedWorkflowId, true);
     }
 
-    /**
-     * Renews and returns the registration lease when the registration failed for values an update replaced while this
-     * request held the lease, so the trigger of the new values is registered instead of the failure being recorded.
-     */
     @Nullable
     private RegistrationLease fetchSupersedingRegistrationLease(
         RegistrationLease registrationLease, RuntimeException failure) {
@@ -1046,14 +933,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         return new RegistrationResult(unregisterChangedTrigger(lockedTriggerSubscription), null);
     }
 
-    /**
-     * Reports a registration made by a request whose registration lease expired and another request took over during
-     * the call. That request registers the trigger, or already committed the subscription as ENABLED, so the
-     * subscription is left to it. The registration this request made cannot be undone on its own: the trigger state of
-     * the deployment workflow holds a single registration, written by whichever request registered last, and an
-     * unregister would remove the registration of the lease holder instead. It may stay with the provider, so it is
-     * logged as an error.
-     */
     private void logLostRegistrationLease(TriggerSubscription lockedTriggerSubscription) {
         log.error(
             "Registration lease of trigger subscription id={} was taken over by another request while its trigger " +
@@ -1063,10 +942,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
             lockedTriggerSubscription.getWorkflowUuid());
     }
 
-    /**
-     * Unregisters the trigger of a subscription that a disable changed while its trigger was being registered and
-     * releases the registration lease.
-     */
     private TriggerSubscription unregisterChangedTrigger(TriggerSubscription lockedTriggerSubscription) {
         Long id = lockedTriggerSubscription.getId();
 
@@ -1276,13 +1151,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         }
     }
 
-    /**
-     * Disables the deployment and marks the subscription FAILED under the row lock, and releases the registration
-     * lease. When another request changed the subscription since the lease was claimed, that request already disabled,
-     * enabled or failed it, and its state stands; only the lease is released. A subscription that stayed ENABLED while
-     * this request held the lease was updated, and its trigger is not registered, so it is marked FAILED all the same.
-     * A subscription deleted meanwhile still has its deployment disabled, so no trigger stays registered.
-     */
     private void markFailed(
         RegistrationLease registrationLease, TriggerSubscriptionErrorCode errorCode, RuntimeException exception) {
 
@@ -1336,12 +1204,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         });
     }
 
-    /**
-     * Marks FAILED, under the row lock, a subscription whose disable failed and rolled back. The failed disable wrote
-     * nothing, so the subscription is overwritten only while it is still ENABLED: its trigger is then still registered
-     * for an owner that is no longer eligible, whatever else changed. Any other status was set by a request that
-     * committed meanwhile and stands.
-     */
     private void recordDisableFailure(long id, RuntimeException failure) {
         try {
             requiresNewTransactionTemplate.executeWithoutResult(transactionStatus -> {
@@ -1371,11 +1233,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         }
     }
 
-    /**
-     * Marks FAILED, under the row lock, the subscriptions whose trigger was unregistered before a delete that did not
-     * complete. A subscription that another request changed since the delete read it keeps the state that request set,
-     * which also describes its trigger.
-     */
     private void markUnregisteredFailed(List<TriggerSubscription> unregisteredTriggerSubscriptions) {
         for (TriggerSubscription unregisteredTriggerSubscription : unregisteredTriggerSubscriptions) {
             Long id = unregisteredTriggerSubscription.getId();
@@ -1452,11 +1309,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
             List.of());
     }
 
-    /**
-     * Registers the trigger of the stored values again after an update that unregistered it failed, under the
-     * registration lease the update holds. Nothing is registered when a disable or a delete changed the subscription
-     * meanwhile; the lease is released and the state that request set stands.
-     */
     private TriggerSubscriptionEnableException restoreTrigger(
         RegistrationLease registrationLease, RuntimeException updateException) {
 
@@ -1579,12 +1431,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
             Objects.requireNonNull(triggerSubscription.getId()), registrationLease);
     }
 
-    /**
-     * The registration lease a request holds: the time it expires, which also identifies the claim and moves forward
-     * with each renewal, and the subscription as the claim saved it, whose {@code version} the final write of the
-     * request expects. A renewal changes neither the {@code version} nor the subscription. The lease is lost once a
-     * renewal finds another value stored.
-     */
     private static final class RegistrationLease {
 
         private final TriggerSubscription triggerSubscription;
@@ -1619,18 +1465,6 @@ public class TriggerSubscriptionManager implements DisposableBean {
         }
     }
 
-    /**
-     * Renews a registration lease periodically while its holder runs a remote call. Each renewal runs in its own short
-     * transaction and moves the stored lease forward only while it is still the value the holder last saved. Renewals
-     * and {@link #stop} are serialized, so no renewal runs or starts once stop returns.
-     * <p>
-     * A renewal never waits on the row lock of the subscription: the renewals of every subscription share one thread,
-     * so a renewal blocked behind a request that holds the lock, such as a disable calling the app, would stall the
-     * renewals of unrelated subscriptions until their leases expire and are taken over. A request that holds the lock
-     * is changing the subscription, and the {@code version} check of the final write of the holder decides afterwards
-     * whether its registration stands. So a renewal that finds the row locked while the stored lease is still the held
-     * one skips the period and keeps the lease; only a different stored lease marks it lost.
-     */
     private final class RegistrationLeaseRenewal {
 
         private final Duration duration;

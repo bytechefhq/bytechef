@@ -52,8 +52,6 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
- * Fixtures for the tests that use {@link TriggerSubscriptionLifecycleIntTest}.
- *
  * @version ee
  *
  * @author Ivica Cardic

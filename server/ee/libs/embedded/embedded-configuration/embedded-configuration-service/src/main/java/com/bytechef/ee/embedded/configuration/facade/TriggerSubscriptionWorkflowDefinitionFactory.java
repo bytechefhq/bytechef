@@ -16,11 +16,6 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Builds the workflow a subscription deploys: its trigger and a deliver task that hands the trigger output to the
- * subscription's webhook. The deliver task retries while the subscription is being enabled, because a trigger may fire
- * after it is registered but before the ENABLED status commits; its retries cover the registration lease, the longest a
- * request can hold an enable without renewing its lease.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -65,11 +60,6 @@ public final class TriggerSubscriptionWorkflowDefinitionFactory {
         return JsonUtils.write(workflowMap);
     }
 
-    /**
-     * Returns the fewest retries of the deliver task whose delays add up to at least the registration lease. The
-     * coordinator delays a retry by the delay of a task execution with that retry attempt, so the delays are summed
-     * from the same calculation.
-     */
     public static int getDeliverMaxRetries(Duration registrationLease) {
         long registrationLeaseMillis = registrationLease.toMillis();
         long retryDelayMillis = 0;

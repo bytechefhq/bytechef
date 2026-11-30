@@ -8,10 +8,6 @@
 package com.bytechef.ee.embedded.configuration.domain;
 
 /**
- * Why ByteChef disabled or deleted a trigger subscription on its own, sent as {@code reason} in the
- * {@code subscription.disabled} and {@code subscription.deleted} events. {@code CONNECTION_DELETED} and
- * {@code CONNECTED_USER_DELETED} describe deletions; the other reasons describe disables.
- *
  * @version ee
  *
  * @author Ivica Cardic

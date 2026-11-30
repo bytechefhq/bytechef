@@ -34,13 +34,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Stores, per environment, the destination URL and signing secret used to deliver trigger subscription events. A
- * property-backed settings helper for facades and the event sender, not a service: it reads and writes the settings
- * through {@link PropertyService}. Saving the URL and rotating the secret take a transaction-scoped advisory lock per
- * tenant and environment before they read, so a first-time URL save never replaces a secret rotated while it runs and
- * two first-time saves never generate two secrets. Advisory locks are shared by the whole database, so the key includes
- * the tenant: tenants keep their settings in their own schemas and must not wait on each other.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -79,11 +72,6 @@ public class TriggerSubscriptionWebhookSettingsAccessor {
             fetchValue(SIGNING_SECRET_KEY, SIGNING_SECRET, environment));
     }
 
-    /**
-     * Saves the environment webhook URL, or clears it when the URL is null or blank. The URL and the signing secret are
-     * stored as separate properties, so saving the URL never overwrites a secret rotated at the same time; a secret is
-     * generated only when none exists yet.
-     */
     public TriggerSubscriptionWebhookSettingsDTO saveWebhookUrl(Environment environment, @Nullable String webhookUrl) {
         return Objects.requireNonNull(
             transactionTemplate.execute(status -> doSaveWebhookUrl(environment, webhookUrl)));
