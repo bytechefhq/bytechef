@@ -105,6 +105,7 @@ describe('PropertyMultiSelect inside a cluster element form outside the workflow
         connectionId: 5,
         connectionRequired: true,
         inputParameters: {toolFilterType: 'INCLUDE'},
+        mcpComponentId: '11',
     };
 
     const TOOLS_PROPERTY = {label: 'Tools to Include', name: 'toolsToInclude'} as PropertyAllType;
@@ -148,6 +149,7 @@ describe('PropertyMultiSelect inside a cluster element form outside the workflow
             connectionId: 5,
             inputParameters: {toolFilterType: 'INCLUDE'},
             lookupDependsOnPaths: ['toolFilterType'],
+            mcpComponentId: '11',
             propertyName: 'toolsToInclude',
         });
         expect(queryOptions.enabled).toBe(true);
