@@ -35,6 +35,7 @@ The **Environment** field in the dialog shows the environment the connection is 
 The create dialog of an **MCP Client** connection shows a **Choose a known server** list above the server URL. Picking a server from ByteChef's MCP server catalog fills in its URL, transport type and authorization:
 
 - Servers that support dynamic client registration get **OAuth2 (PKCE)** with the URL fields left empty. ByteChef discovers the authorization server and registers itself.
+- Servers that sign in with a client ID metadata document get the same automatic sign-in when your ByteChef instance is at a public `https` URL. Otherwise they ask for an OAuth app, as described below.
 - OAuth servers that require PKCE get **OAuth2 (PKCE)** with their authorization URL, token URL and scopes. Add the client ID, and the client secret if the app has one, of an OAuth app registered with the server.
 - Other OAuth servers get **OAuth2 (manual)** with their authorization URL, token URL and scopes.
 - If your ByteChef instance has a predefined OAuth app for the service behind a server, for example the Linear component's app for the Linear MCP server, the server gets **OAuth2 (PKCE)** and signs in with that app, so you don't enter a client ID. ByteChef then always uses the authorization and token URLs from the catalog.
@@ -45,7 +46,9 @@ Every field stays editable, and you can skip the list and enter the server yours
 
 When you enter an MCP server yourself, choose **OAuth2 (PKCE)** and leave **Authorization URL** and **Token URL** empty. ByteChef reads the server's OAuth metadata to find its authorization server and registers itself as a client, so you don't need an OAuth app first. After **Next**, the dialog lists the scopes the server advertises. Clear any you don't need, and enter more under **Additional scopes**. The connection saves the scopes it requested.
 
-If the server doesn't support client registration, sign-in stops with a message saying so. Fill in **Authorization URL**, **Token URL** and the **Client Id** of an OAuth app registered with the server, plus its **Client Secret** if the app has one. ByteChef then uses those endpoints as entered. **Client Id** is required whenever both URLs are filled in.
+If the server doesn't support client registration but accepts a client ID metadata document and public clients, ByteChef signs in with `BYTECHEF_PUBLIC_URL/client-metadata.json` as its client ID instead. The authorization server fetches that document, so this works only when your instance is at a public `https` URL; [`BYTECHEF_OAUTH2_CLIENT_METADATA_DOCUMENT_MODE`](/platform/use-bytechef/self-hosted/configuration/environment-variables) controls it. Changing `BYTECHEF_PUBLIC_URL` later, or setting the mode to `disabled`, breaks the token refresh of these connections, and they need to sign in again.
+
+If the server supports neither, sign-in stops with a message saying so. Fill in **Authorization URL**, **Token URL** and the **Client Id** of an OAuth app registered with the server, plus its **Client Secret** if the app has one. ByteChef then uses those endpoints as entered. **Client Id** is required whenever both URLs are filled in.
 
 Automatic sign-in only calls `https` URLs on public addresses. For a self-hosted MCP server or authorization server on your internal network, an administrator adds its host to [`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables). The same limit applies to the token and refresh requests of every MCP Client OAuth2 (PKCE) connection.
 
