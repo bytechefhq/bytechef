@@ -20,14 +20,14 @@ See the [AI MCP Server configuration reference](/platform/use-bytechef/self-host
 
 {/* TODO screenshot: Settings → MCP Server page - the MCP server URL with the client tabs (Claude / Cursor / Windsurf / Other) */}
 
-The management server has one URL: `https://<your-host>/api/management/mcp`. It is the same for every ByteChef account and contains no secret, so you can add it to an MCP directory or share it with teammates. ByteChef works out which account a request belongs to from the credential: an admin API key, or the account you signed in with (this requires the built-in authorization server - see [Sign in with ByteChef](#sign-in-with-bytechef-optional)).
+The management server has one URL: `https://<your-host>/api/management/mcp`. It is the same for every ByteChef account and contains no secret, so you can add it to an MCP directory or share it with teammates. ByteChef works out which account a request belongs to from the credential: the account you signed in with (this requires the built-in authorization server - see [Sign in with ByteChef](#sign-in-with-bytechef-optional)), your own workspace API key, or an admin API key.
 
 1. Open ByteChef and go to **Settings** → **MCP Server**
 2. Copy the **MCP server URL**. The snippets are grouped into per-client tabs - **Claude**, **Cursor**, **Windsurf**, and **Other**.
 
 The server speaks the Streamable HTTP transport only.
 
-The settings page is available to tenant admins only.
+Every signed-in user can open the settings page. In Automation mode it explains how to connect a coding agent with your own credentials; in Embedded mode it lists the credentials Embedded accepts.
 
 The URL alone is never enough to connect: every request must also carry a credential - see [Authentication](#authentication).
 
@@ -35,21 +35,49 @@ The URL alone is never enough to connect: every request must also carry a creden
 
 ## Authentication
 
-Every request must carry a credential: an admin API key or a sign-in through ByteChef itself. Requests without one are rejected with `401`. There is no anonymous mode.
+Every request must carry a credential. Requests without one are rejected with `401`. There is no anonymous mode. Pick the credential by what connects:
 
-> **Upgrading?** Earlier versions had a **Require authentication** setting that could be switched off. That setting is gone: a server that had it off now requires a credential like any other, so its clients must send one - see [API key](#api-key-default) below. Admin API keys are an Enterprise Edition feature; on Community Edition, connect by [signing in with ByteChef](#sign-in-with-bytechef-optional).
+| Who connects | Credential | Scope |
+|---|---|---|
+| A coding agent or other MCP client, yours or an admin's | [Sign in with ByteChef](#sign-in-with-bytechef-optional) (OAuth2), or your own [workspace API key](#workspace-api-key-coding-agents) in the Development environment | Your permissions. A workspace key is limited to one workspace and one environment. |
+| An administration script that works across workspaces and environments | An [admin API key](#admin-api-key-administration-scripts) | Your permissions in every workspace and every environment. |
 
-### API key (default)
+A coding agent holds its credential in a configuration file or a process that runs untrusted input, so a leak is more likely there. With OAuth2 or a Development workspace key, a leaked agent credential exposes one workspace in one environment, not the whole account.
 
-Create an admin API key under **Settings** → **Admin API Keys** (an Enterprise Edition page) and send it with every request as a Bearer header:
+> **Upgrading?** Earlier versions had a **Require authentication** setting that could be switched off. That setting is gone: a server that had it off now requires a credential like any other, so its clients must send one. Admin API keys are an Enterprise Edition feature; on Community Edition, connect by [signing in with ByteChef](#sign-in-with-bytechef-optional) or with a workspace API key.
+
+### Workspace API key (coding agents)
+
+Create an API key of your own in the Automation workspace under **Settings** → **API Keys** (see [API Keys](/platform/automation/settings/api-keys)), in the Development environment, and send it as a Bearer header:
 
 ```
-Authorization: Bearer <your-api-key>
+Authorization: Bearer <your-workspace-api-key>
 ```
 
-It must be an **Admin** API key. A workspace API key - the kind under **Settings** → **API Keys**, for the automation public API - is rejected here with `401`, because it is bound to a workspace while this server administers the whole account.
+A workspace API key belongs to one workspace and one environment, and so does every call made with it. Create one key per environment; for an agent that builds and tests workflows, that is one Development key.
 
-The connection snippets below include this header. An admin API key works in every environment: it is not checked against the `X-ENVIRONMENT` header, whichever environment it was created under. Tools that work inside a workspace take their own `environment` argument, which defaults to Development. A key that belongs to a deactivated user is rejected. Because the key is bound to your user account, the AI assistant acts with your permissions - and you can revoke a single client by deleting its key without touching the server URL or other clients.
+- The tools act with your own permissions in that workspace. A tool you have no permission for fails, exactly as the same action fails in the UI. This holds for an admin's own workspace key too: it does not carry tenant administration rights.
+- A tool that names another workspace, or an object that belongs to another workspace, is refused. `listWorkspaces` returns only the key's workspace.
+- Tools that take an `environment` argument default to the key's environment. Naming another environment is refused.
+- To state the environment explicitly, add an `X-ENVIRONMENT` header (`DEVELOPMENT`, `STAGING` or `PRODUCTION`). It must match the key's environment, or the request is rejected with `401`.
+- A key stops working when its owner leaves the workspace.
+
+Tools that act on an object by its id, such as an MCP server or a deployment, check the object's workspace but not its environment.
+
+Embedded API keys are rejected with `401`.
+
+### Admin API key (administration scripts)
+
+For a script that administers the account across workspaces and environments, create an admin API key under **Settings** → **Admin API Keys** (an Enterprise Edition page) and send it as a Bearer header:
+
+```
+Authorization: Bearer <your-admin-api-key>
+X-ENVIRONMENT: STAGING
+```
+
+An admin API key has no environment of its own and works in every environment: the `X-ENVIRONMENT` header chooses one, and the audit log records it. Tools that work inside a workspace take their own `environment` argument, which defaults to Development. A key that belongs to a deactivated user is rejected. Because the key is bound to your user account, the script acts with your permissions, and you can revoke a single client by deleting its key without touching the server URL or other clients.
+
+Do not configure a coding agent with an admin API key. Use [Sign in with ByteChef](#sign-in-with-bytechef-optional) or a [workspace API key](#workspace-api-key-coding-agents) instead.
 
 ### Sign in with ByteChef (optional)
 
@@ -86,13 +114,13 @@ See [Environment Variables](/platform/use-bytechef/self-hosted/configuration/env
 
 **Claude.ai (web)**
 
-> claude.ai integrations cannot send custom headers, so they cannot send the admin API key this server requires. Use Claude Desktop instead - unless the built-in authorization server is enabled, in which case claude.ai can connect to the tenant-less URL by signing in with ByteChef (see [Sign in with ByteChef](#sign-in-with-bytechef-optional)).
+> claude.ai integrations cannot send custom headers, so they cannot send an API key. Use Claude Desktop instead - unless the built-in authorization server is enabled, in which case claude.ai can connect to the tenant-less URL by signing in with ByteChef (see [Sign in with ByteChef](#sign-in-with-bytechef-optional)).
 
 **Claude Desktop**
 
 1. Open Claude Desktop
 2. Go to **Settings** → **Developer** → **Edit Config** → **Open `claude_desktop_config.json`**
-3. Add the following, replacing the URL with yours and `YOUR_API_KEY` with an admin API key:
+3. Add the following, replacing the URL with yours and `YOUR_API_KEY` with your own Development workspace API key:
 
    ```json
    {
@@ -117,7 +145,7 @@ See [Environment Variables](/platform/use-bytechef/self-hosted/configuration/env
 <Tab value="Cursor">
 
 1. Open Cursor → **Settings** → **Cursor Settings** → **MCP** → **Add new global MCP server**
-2. Paste the following, replacing the URL with yours and `YOUR_API_KEY` with an admin API key:
+2. Paste the following, replacing the URL with yours and `YOUR_API_KEY` with your own Development workspace API key:
 
    ```json
    {
@@ -138,7 +166,7 @@ See [Environment Variables](/platform/use-bytechef/self-hosted/configuration/env
 <Tab value="Windsurf">
 
 1. Open Windsurf → **Settings** → **Advanced** → **Cascade** → **Add Server** → **Add custom server**
-2. Paste the following, replacing the URL with yours and `YOUR_API_KEY` with an admin API key:
+2. Paste the following, replacing the URL with yours and `YOUR_API_KEY` with your own Development workspace API key:
 
    ```json
    {
@@ -164,7 +192,7 @@ Any MCP-compatible client that supports Streamable HTTP transport can connect us
 https://<your-host>/api/management/mcp
 ```
 
-Send an admin API key with every request as an `Authorization: Bearer` header, or connect by [signing in with ByteChef](#sign-in-with-bytechef-optional).
+Connect by [signing in with ByteChef](#sign-in-with-bytechef-optional), or send your own Development workspace API key with every request as an `Authorization: Bearer` header.
 
 </Tab>
 </Tabs>

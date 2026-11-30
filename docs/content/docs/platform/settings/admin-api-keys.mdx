@@ -1,13 +1,15 @@
 ---
 title: Admin API Keys
-description: Account-level keys for programmatic administration and for the management MCP server.
+description: Account-level keys for administration scripts across workspaces and environments.
 ee: true
 comingSoon: true
 ---
 
 <EEBadge />
 
-An **Admin API key** belongs to your account. It is listed under one environment but authenticates in every environment. Use it for programmatic administration and as the Bearer credential for the [management MCP server](/platform/settings/mcp-server).
+An **Admin API key** belongs to your account and spans every workspace and every environment: it has no environment of its own. Use it for administration scripts and CI pipelines that work across workspaces and environments, including scripts that call the [management MCP server](/platform/settings/mcp-server).
+
+Do not give an admin key to a coding agent. A coding agent should sign in with OAuth2 or use your own [workspace API key](/platform/automation/settings/api-keys) in the Development environment, so a leaked agent credential exposes one workspace in one environment rather than the whole account.
 
 It is also the intended credential for the account-wide `/api/platform/v1` API. See [deploying custom components through the API](/platform/settings/components/custom-components#deploying-through-the-api). Those operations act on the whole tenant rather than one workspace or environment.
 
@@ -21,7 +23,7 @@ ByteChef issues a second kind of key as well: workspace API keys, scoped to a wo
 
 ## The page
 
-**Settings → Admin API Keys** has the description "Use Admin keys for programmatic administration of your account. Do not share your API key with others or expose it." When at least one key exists, the header shows a **New API Key** button. A key belongs to the environment selected in the left sidebar header.
+**Settings → Admin API Keys** has the description "Use admin keys for scripts that administer your account across workspaces and environments. An admin key works in every environment. Do not share it or give it to a coding agent." When at least one key exists, the header shows a **New API Key** button. The page lists every admin key, whichever environment is selected in the left sidebar.
 
 With no keys yet, the body shows an empty state titled **No API Keys** with the message "Get started by creating a new API key." and a **New API Key** button.
 
@@ -39,20 +41,21 @@ Each row ends with an **edit** (pencil) and a **delete** (trash) icon.
 
 ## Environments
 
-Every key is listed under the environment selected in the left sidebar when the key is created. Switching the environment lists the keys for that environment. The environment only organizes the list: an admin key authenticates in every environment.
+An admin key has no environment. It authenticates in every environment, and the page lists the same keys whichever environment is selected. A request picks its environment with the `X-ENVIRONMENT` header (`DEVELOPMENT`, `STAGING` or `PRODUCTION`); the audit log records that environment for each call.
+
+A workspace API key is different: it belongs to one workspace and one environment. Create one per environment you need.
 
 ## Create a key
 
-1. Select the environment the key should be listed under in the left sidebar.
-2. Click **New API Key**.
-3. In the **Create API Key** dialog, enter a **Name** of at least 2 characters.
-4. Click **Create API Key**.
+1. Click **New API Key**.
+2. In the **Create API Key** dialog, enter a **Name** of at least 2 characters.
+3. Click **Create API Key**.
 
 The dialog switches to the **Save your API Key** view and shows the full secret exactly once:
 
 > Please save this secret key somewhere safe and accessible. For security reasons, you won't be able to view it again through your ByteChef account. If you lose this secret key, you'll need to generate a new one.
 
-5. Click **Copy** (a "The secret API key is copied." confirmation appears), store the secret somewhere safe, and click **Done**.
+4. Click **Copy** (a "The secret API key is copied." confirmation appears), store the secret somewhere safe, and click **Done**.
 
 The key appears in the table showing only its masked preview from this point on.
 
@@ -72,12 +75,12 @@ Creation and deletion are recorded in the [audit log](/platform/settings/audit-e
 
 ## Using a key with the management MCP server
 
-An Admin API key is the default credential for the [management MCP server](/platform/settings/mcp-server). Send the key as a Bearer header on every request:
+An administration script can call the [management MCP server](/platform/settings/mcp-server) with an admin key. Send the key as a Bearer header on every request:
 
 ```
 Authorization: Bearer <your-api-key>
 ```
 
-The key works in every environment. The `X-ENVIRONMENT` header is not checked against it.
+The key works in every environment. Add an `X-ENVIRONMENT` header to choose one.
 
-Because the key is tied to your account, the assistant acts with your permissions. You can revoke a single client by deleting its key, without touching the server URL or the other clients. See [MCP Server](/platform/settings/mcp-server) for the full setup.
+Because the key is tied to your account, the script acts with your permissions. You can revoke a single client by deleting its key, without touching the server URL or the other clients. To connect a coding agent, use OAuth2 sign-in or a workspace API key instead. See [MCP Server](/platform/settings/mcp-server) for the full setup.
