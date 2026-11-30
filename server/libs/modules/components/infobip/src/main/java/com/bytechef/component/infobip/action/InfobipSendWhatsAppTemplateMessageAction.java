@@ -26,7 +26,9 @@ import static com.bytechef.component.infobip.constant.InfobipConstants.CONTENT;
 import static com.bytechef.component.infobip.constant.InfobipConstants.FROM;
 import static com.bytechef.component.infobip.constant.InfobipConstants.LANGUAGE;
 import static com.bytechef.component.infobip.constant.InfobipConstants.NAME;
+import static com.bytechef.component.infobip.constant.InfobipConstants.NOTIFY_URL;
 import static com.bytechef.component.infobip.constant.InfobipConstants.PLACEHOLDERS;
+import static com.bytechef.component.infobip.constant.InfobipConstants.PLACEHOLDER_VALUES;
 import static com.bytechef.component.infobip.constant.InfobipConstants.TEMPLATE_NAME;
 import static com.bytechef.component.infobip.constant.InfobipConstants.TO;
 import static com.bytechef.component.infobip.constant.InfobipConstants.WHATSAPP_MESSAGE_OUTPUT_PROPERTY;
@@ -39,6 +41,8 @@ import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.infobip.util.InfobipUtils;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -70,7 +74,24 @@ public class InfobipSendWhatsAppTemplateMessageAction {
                 .options((OptionsFunction<String>) InfobipUtils::getTemplateOptions)
                 .required(true),
             dynamicProperties(PLACEHOLDERS, InfobipUtils::createPlaceholderProperties)
-                .propertiesLookupDependsOn(TEMPLATE_NAME))
+                .propertiesLookupDependsOn(TEMPLATE_NAME),
+            string(LANGUAGE)
+                .label("Language")
+                .description(
+                    "Language code of the template, e.g. en or hr. Needed when templates with the same name exist " +
+                        "in several languages; when blank, the template's language is looked up by name.")
+                .required(false),
+            array(PLACEHOLDER_VALUES)
+                .label("Placeholder Values")
+                .description(
+                    "Values for the template's placeholders, in order ({{1}}, {{2}}, …). When set, used instead " +
+                        "of the Placeholders fields, so values can be passed in at runtime.")
+                .items(string())
+                .required(false),
+            string(NOTIFY_URL)
+                .label("Notify URL")
+                .description("URL Infobip sends the delivery report for this message to.")
+                .required(false))
         .output(
             outputSchema(
                 object()
@@ -88,24 +109,35 @@ public class InfobipSendWhatsAppTemplateMessageAction {
 
         String from = inputParameters.getRequiredString(FROM);
         String templateName = inputParameters.getRequiredString(TEMPLATE_NAME);
-        String language = findTemplateLanguage(from, templateName, context);
+        String language = inputParameters.getString(LANGUAGE);
+
+        if (language == null || language.isBlank()) {
+            language = findTemplateLanguage(from, templateName, context);
+        }
 
         List<String> placeholders = extractPlaceholders(inputParameters);
 
+        Map<String, Object> message = new HashMap<>();
+
+        message.put(FROM, from);
+        message.put(TO, inputParameters.getRequiredString(TO));
+        message.put(
+            CONTENT, Map.of(
+                TEMPLATE_NAME, templateName,
+                "templateData", Map.of(
+                    "body", Map.of(
+                        PLACEHOLDERS, placeholders)),
+                LANGUAGE, language));
+
+        String notifyUrl = inputParameters.getString(NOTIFY_URL);
+
+        if (notifyUrl != null && !notifyUrl.isBlank()) {
+            message.put(NOTIFY_URL, notifyUrl);
+        }
+
         return context
             .http(http -> http.post("/whatsapp/1/message/template"))
-            .body(
-                Http.Body.of(
-                    "messages", List.of(
-                        Map.of(
-                            FROM, from,
-                            TO, inputParameters.getRequiredString(TO),
-                            CONTENT, Map.of(
-                                TEMPLATE_NAME, templateName,
-                                "templateData", Map.of(
-                                    "body", Map.of(
-                                        PLACEHOLDERS, placeholders)),
-                                LANGUAGE, language)))))
+            .body(Http.Body.of("messages", List.of(message)))
             .configuration(Http.responseType(Http.ResponseType.JSON))
             .execute()
             .getBody(new TypeReference<>() {});
@@ -124,12 +156,25 @@ public class InfobipSendWhatsAppTemplateMessageAction {
     }
 
     private static List<String> extractPlaceholders(Parameters inputParameters) {
+        List<String> placeholderValues = inputParameters.getList(PLACEHOLDER_VALUES, String.class);
+
+        if (placeholderValues != null && !placeholderValues.isEmpty()) {
+            return placeholderValues;
+        }
+
         Map<String, String> placeholdersMap = inputParameters.getMap(PLACEHOLDERS, String.class, Map.of());
 
+        // Keys are "_1", "_2", … "_10": order by the number, not the string ("_10" sorts before "_2").
         return placeholdersMap.entrySet()
             .stream()
-            .sorted(Map.Entry.comparingByKey())
+            .sorted(Comparator.comparingInt(entry -> placeholderIndex(entry.getKey())))
             .map(Map.Entry::getValue)
             .toList();
+    }
+
+    private static int placeholderIndex(String key) {
+        String digits = key.replaceAll("\\D", "");
+
+        return digits.isEmpty() ? Integer.MAX_VALUE : Integer.parseInt(digits);
     }
 }
