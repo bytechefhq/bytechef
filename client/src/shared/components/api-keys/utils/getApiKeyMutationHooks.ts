@@ -14,7 +14,7 @@ import {
 import {QueryClient, UseMutationResult} from '@tanstack/react-query';
 
 interface ApiKeyMutationHooksOptionsI {
-    environmentId: number;
+    environmentId?: number;
     queryClient: QueryClient;
     queryKey: string[];
     type?: PlatformType;
@@ -44,8 +44,7 @@ export const getApiKeyMutationHooks = ({
             mutate: (apiKey: ApiKey) => {
                 createApiKeyMutation.mutate({
                     ...apiKey,
-                    environmentId,
-                    ...(type && {type}),
+                    ...(type && {environmentId, type}),
                 });
             },
         } as UseMutationResult<unknown, Error>;

@@ -64,7 +64,7 @@ describe('getApiKeyMutationHooks', () => {
         expect(onSuccess).toHaveBeenCalledWith('secret-key');
     });
 
-    it('creates the key without a platform type when none is given', () => {
+    it('creates an admin key without a platform type or an environment', () => {
         const mutationHooks = getApiKeyMutationHooks({
             environmentId: ENVIRONMENT_ID,
             queryClient,
@@ -75,14 +75,13 @@ describe('getApiKeyMutationHooks', () => {
 
         result.current.mutate({name: 'Admin'} as ApiKey);
 
-        expect(hoisted.createMutateMock).toHaveBeenCalledWith({environmentId: ENVIRONMENT_ID, name: 'Admin'});
+        expect(hoisted.createMutateMock).toHaveBeenCalledWith({name: 'Admin'});
     });
 
     it('deletes the key by id and refreshes the list', () => {
         const onSuccess = vi.fn();
 
         const mutationHooks = getApiKeyMutationHooks({
-            environmentId: ENVIRONMENT_ID,
             queryClient,
             queryKey: ['adminApiKeys'],
         });
