@@ -95,6 +95,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.LongConsumer;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
@@ -510,6 +511,10 @@ public class JobSyncExecutor {
      */
     public long startJob(JobParametersDTO jobParametersDTO) {
         return jobFacade.createJob(withSyncExecutionMetadata(jobParametersDTO));
+    }
+
+    public long startJobWithJobCreatedCallback(JobParametersDTO jobParametersDTO, LongConsumer jobCreatedCallback) {
+        return jobFacade.createJob(withSyncExecutionMetadata(jobParametersDTO), jobCreatedCallback);
     }
 
     /**
