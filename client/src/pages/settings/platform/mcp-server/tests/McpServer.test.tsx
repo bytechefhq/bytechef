@@ -95,6 +95,10 @@ describe('McpServer', () => {
 
             expect(screen.getByText(/Do not give an admin key to a coding agent/)).toBeInTheDocument();
             expect(screen.getByText(/It works in every environment/)).toBeInTheDocument();
+            expect(screen.getByRole('link', {name: 'Settings → Admin API Keys'})).toHaveAttribute(
+                'href',
+                '/settings/admin-api-keys'
+            );
             expect(screen.getByText(/belongs to one workspace and one environment/)).toBeInTheDocument();
         });
 
