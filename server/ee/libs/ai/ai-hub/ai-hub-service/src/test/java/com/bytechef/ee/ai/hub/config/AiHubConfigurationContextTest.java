@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import com.agui.server.LocalAgent;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolCatalog;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -201,7 +202,7 @@ class AiHubConfigurationContextTest {
             .withBean(
                 DeploymentToolCallbacksFactory.class,
                 () -> new DeploymentToolCallbacksFactory(
-                    fixtures.projectDeploymentFacade, mock(ProjectWorkflowService.class)))
+                    fixtures.projectDeploymentFacade, mock(ProjectFacade.class), mock(ProjectWorkflowService.class)))
             .withBean(InteractivePickerToolCallbacks.class, () -> fixtures.interactivePickerToolCallbacks)
             .withBean(AgentToolCatalog.class, () -> fixtures.agentToolCatalog)
             .withBean(WorkspaceFacade.class, () -> fixtures.workspaceFacade)
@@ -231,7 +232,7 @@ class AiHubConfigurationContextTest {
             .withBean(
                 DeploymentToolCallbacksFactory.class,
                 () -> new DeploymentToolCallbacksFactory(
-                    fixtures.projectDeploymentFacade, mock(ProjectWorkflowService.class)))
+                    fixtures.projectDeploymentFacade, mock(ProjectFacade.class), mock(ProjectWorkflowService.class)))
             .withBean(InteractivePickerToolCallbacks.class, () -> fixtures.interactivePickerToolCallbacks)
             .withBean(AgentToolCatalog.class, () -> fixtures.agentToolCatalog)
             .withBean(WorkspaceFacade.class, () -> fixtures.workspaceFacade)

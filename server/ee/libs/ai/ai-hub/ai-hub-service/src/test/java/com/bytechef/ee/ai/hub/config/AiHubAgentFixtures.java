@@ -205,7 +205,8 @@ public final class AiHubAgentFixtures {
         ObjectProvider<DeploymentToolCallbacksFactory> provider = mock(ObjectProvider.class);
 
         when(provider.getIfAvailable()).thenReturn(
-            new DeploymentToolCallbacksFactory(projectDeploymentFacade, mock(ProjectWorkflowService.class)));
+            new DeploymentToolCallbacksFactory(
+                projectDeploymentFacade, mock(ProjectFacade.class), mock(ProjectWorkflowService.class)));
 
         return provider;
     }
