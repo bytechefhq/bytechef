@@ -70,6 +70,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
@@ -523,20 +524,35 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
-    void executeAsyncStreamsTheFirstTaskStartedEventWhenTheStreamBridgeIsSlowToCreate() throws InterruptedException {
-        String workflowId = createWorkflow(getEchoWorkflowDefinition());
+    void executeAsyncCreatesTheStreamBridgeBeforeTheFirstTaskStarts() throws InterruptedException {
+        String workflowId = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {"name": "first", "type": "testComponent/v1/block", "parameters": {"gate": "first"}}
+                    ]
+                }
+                """);
 
+        AtomicBoolean taskEnteredBeforeStreamBridge = new AtomicBoolean();
         CountDownLatch whenCompleteLatch = new CountDownLatch(1);
         RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+        TaskGate taskGate = taskGates.get("first");
 
         testWorkflowExecutor.executeAsync(
-            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> createAfterDelay(sseStreamBridge),
-            (key, future) -> future.join(), key -> whenCompleteLatch.countDown());
+            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> {
+                taskEnteredBeforeStreamBridge.set(awaitEntered(taskGate));
+
+                return sseStreamBridge;
+            }, (key, future) -> {}, key -> whenCompleteLatch.countDown());
+
+        taskGate.release();
 
         assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(taskEnteredBeforeStreamBridge.get()).isFalse();
         assertThat(getTaskEventPayloads(sseStreamBridge, "task_started"))
             .extracting(payload -> payload.get("name"))
-            .containsExactly("echo");
+            .containsExactly("first");
     }
 
     @Test
@@ -1231,15 +1247,15 @@ class TestWorkflowExecutorIntTest {
             """;
     }
 
-    private static RecordingSseStreamBridge createAfterDelay(RecordingSseStreamBridge sseStreamBridge) {
+    private static boolean awaitEntered(TaskGate taskGate) {
         try {
-            Thread.sleep(1000);
-        } catch (InterruptedException interruptedException) {
+            return taskGate.awaitEntered(1, TimeUnit.SECONDS);
+        } catch (InterruptedException _) {
             Thread.currentThread()
                 .interrupt();
-        }
 
-        return sseStreamBridge;
+            return false;
+        }
     }
 
     private static String getEchoWorkflowDefinition() {
