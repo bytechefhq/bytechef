@@ -1,5 +1,5 @@
-query adminApiKeys($environmentId: ID!) {
-    adminApiKeys(environmentId: $environmentId) {
+query adminApiKeys {
+    adminApiKeys {
         id,
         name,
         secretKey,
