@@ -1,6 +1,7 @@
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import McpServerConfigurationCode from '@/shared/components/mcp-server/McpServerConfigurationCode';
 import McpConnectPanel from '@/shared/components/mcp-server/connect/McpConnectPanel';
+import {AUTHORITIES} from '@/shared/constants';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {
@@ -10,6 +11,7 @@ import {
     useUpdateManagementMcpServerUrlMutation,
 } from '@/shared/middleware/graphql';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useQueryClient} from '@tanstack/react-query';
 
 const ADMIN_API_KEY_SOURCE = 'an admin API key created under Settings → Admin API Keys';
@@ -24,11 +26,15 @@ const McpServer = () => {
 
     const externalIssuer = useApplicationInfoStore((state) => state.oauth2.resourceServer.externalIssuer);
 
+    const tenantAdmin = useAuthenticationStore((state) => !!state.account?.authorities?.includes(AUTHORITIES.ADMIN));
+
     const queryClient = useQueryClient();
+
+    const showSecretUrl = externalIssuer && tenantAdmin;
 
     const {data: canonicalUrlData} = useManagementMcpServerCanonicalUrlQuery();
 
-    const {data: secretUrlData} = useManagementMcpServerUrlQuery(undefined, {enabled: externalIssuer});
+    const {data: secretUrlData} = useManagementMcpServerUrlQuery(undefined, {enabled: showSecretUrl});
 
     const updateManagementMcpServerUrlMutation = useUpdateManagementMcpServerUrlMutation({
         onSuccess: (data) => {
@@ -40,7 +46,7 @@ const McpServer = () => {
 
     const embedded = currentType === PlatformType.EMBEDDED;
 
-    const secretUrl = externalIssuer ? secretUrlData?.managementMcpServerUrl : undefined;
+    const secretUrl = showSecretUrl ? secretUrlData?.managementMcpServerUrl : undefined;
 
     return (
         <LayoutContainer header={<Header centerTitle position="main" title="MCP Server" />} leftSidebarOpen={false}>
