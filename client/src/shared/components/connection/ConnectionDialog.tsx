@@ -155,6 +155,7 @@ const ConnectionDialog = ({
     const [automaticSignInServerLabel, setAutomaticSignInServerLabel] = useState<string>();
     const [connectionPrefillValue, setConnectionPrefillValue] = useState<string>();
     const [ownOAuthAppOpen, setOwnOAuthAppOpen] = useState(false);
+    const [ownOAuthAppServerLabel, setOwnOAuthAppServerLabel] = useState<string>();
     const [oAuth2Error, setOAuth2Error] = useState<string>();
     const [wizardStep, setWizardStep] = useState<'configuration_step' | 'oauth_step'>('configuration_step');
     const [selectedComponentDefinition, setSelectedComponentDefinition] = useState<
@@ -441,6 +442,7 @@ const ConnectionDialog = ({
         setAuthorizationType(prefillAuthorizationType);
         setAutomaticSignInServerLabel(prefill.credentialsRequired === false ? label : undefined);
         setOwnOAuthAppOpen(prefill.credentialsRequired === true);
+        setOwnOAuthAppServerLabel(prefill.credentialsRequired === true ? label : undefined);
         setUsePredefinedOAuthApp(false);
         setValue('authorizationType', prefillAuthorizationType as string);
 
@@ -480,6 +482,7 @@ const ConnectionDialog = ({
             setWizardStep('configuration_step');
             setConnectionPrefillValue(undefined);
             setAutomaticSignInServerLabel(undefined);
+            setOwnOAuthAppServerLabel(undefined);
 
             connectionPrefillAppliedRef.current = false;
 
@@ -1047,7 +1050,9 @@ const ConnectionDialog = ({
                                                             <p className="text-sm text-content-neutral-secondary">
                                                                 {automaticSignInServerLabel
                                                                     ? `${automaticSignInServerLabel} supports automatic sign-in, so you don't need your own OAuth app.`
-                                                                    : 'Leave these empty to sign in automatically.'}
+                                                                    : ownOAuthAppServerLabel
+                                                                      ? `${ownOAuthAppServerLabel} needs your own OAuth app.`
+                                                                      : 'Leave these empty to sign in automatically.'}
                                                             </p>
                                                         </div>
 
