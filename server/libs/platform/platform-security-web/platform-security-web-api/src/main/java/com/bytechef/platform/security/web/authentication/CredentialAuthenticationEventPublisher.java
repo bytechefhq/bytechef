@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.security.web.authentication;
 
+import com.bytechef.commons.util.FailureLogRateLimiter;
 import com.bytechef.platform.security.web.mcp.McpAnonymousAuthenticationToken;
 import com.bytechef.platform.security.web.mcp.McpServerDisabledException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;

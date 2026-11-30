@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.security.web.authentication;
+package com.bytechef.commons.util;
 
 import java.time.Clock;
 import java.time.Duration;

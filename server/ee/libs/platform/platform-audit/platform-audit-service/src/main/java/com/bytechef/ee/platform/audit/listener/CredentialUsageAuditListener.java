@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.audit.listener;
 
+import com.bytechef.commons.util.FailureLogRateLimiter;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.audit.repository.CustomAuditEventRepository;
 import com.bytechef.ee.platform.audit.util.AuditPlatformUtils;
@@ -16,7 +17,6 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.authentication.AbstractApiKeyAuthenticationToken;
 import com.bytechef.platform.security.web.authentication.CredentialAuthenticationSuccessEvent;
 import com.bytechef.platform.security.web.authentication.CredentialType;
-import com.bytechef.platform.security.web.authentication.FailureLogRateLimiter;
 import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import com.bytechef.tenant.TenantContext;
