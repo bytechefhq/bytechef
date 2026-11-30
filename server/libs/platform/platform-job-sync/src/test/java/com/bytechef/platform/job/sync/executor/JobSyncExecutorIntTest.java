@@ -395,7 +395,6 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
-    @SuppressWarnings("PMD.UnusedLocalVariable")
     void testStartJobPassesTheCreatedJobIdBeforeTheJobStarts() throws Exception {
         List<Job.Status> jobStatuses = new CopyOnWriteArrayList<>();
         AtomicReference<AutoCloseable> handleReference = new AtomicReference<>();
@@ -412,10 +411,14 @@ class JobSyncExecutorIntTest {
                             jobStatusApplicationEvent.getStatus())));
             });
 
-        try (AutoCloseable handle = Objects.requireNonNull(handleReference.get())) {
+        AutoCloseable handle = Objects.requireNonNull(handleReference.get());
+
+        try {
             Job job = jobSyncExecutor.awaitJob(jobId, true);
 
             assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+        } finally {
+            handle.close();
         }
 
         assertThat(createdJobId.get()).isEqualTo(jobId);
