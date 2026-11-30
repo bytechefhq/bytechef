@@ -19,7 +19,13 @@ package com.bytechef.platform.security.web.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.mcp.security.server.apikey.ApiKey;
 import org.springaicommunity.mcp.security.server.apikey.ApiKeyEntity;
@@ -29,6 +35,7 @@ import org.springaicommunity.mcp.security.server.apikey.authentication.ApiKeyAut
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 /**
  * @author Ivica Cardic
@@ -57,6 +64,67 @@ class McpApiKeyEntityTest {
         assertThatExceptionOfType(BadCredentialsException.class).isThrownBy(
             () -> apiKeyAuthenticationProvider.authenticate(
                 ApiKeyAuthenticationToken.unauthenticated(new StubApiKey("unknown"))));
+    }
+
+    @Test
+    void testWithWorkspaceIdBindsTheKeyAndDropsTheAdminAuthority() {
+        McpApiKeyEntity mcpApiKeyEntity = newMcpApiKeyEntity(PlatformType.AUTOMATION, Environment.STAGING);
+
+        McpApiKeyEntity workspaceMcpApiKeyEntity = mcpApiKeyEntity.withWorkspaceId(3L);
+
+        assertThat(workspaceMcpApiKeyEntity.fetchApiKeyBoundPrincipal())
+            .contains(new ApiKeyBoundPrincipal(Environment.STAGING, 3L));
+        assertThat(workspaceMcpApiKeyEntity.getAuthorities())
+            .extracting(GrantedAuthority::getAuthority)
+            .containsExactly(AuthorityConstants.USER);
+        assertThat(mcpApiKeyEntity.fetchApiKeyBoundPrincipal()).isEmpty();
+    }
+
+    @Test
+    void testCopyKeepsTheWorkspaceBinding() {
+        McpApiKeyEntity mcpApiKeyEntity = newMcpApiKeyEntity(PlatformType.AUTOMATION, Environment.DEVELOPMENT)
+            .withWorkspaceId(3L);
+
+        McpApiKeyEntity copiedMcpApiKeyEntity = mcpApiKeyEntity.copy();
+
+        assertThat(copiedMcpApiKeyEntity.fetchApiKeyBoundPrincipal())
+            .contains(new ApiKeyBoundPrincipal(Environment.DEVELOPMENT, 3L));
+    }
+
+    @Test
+    void testWithEnvironmentSetsTheEnvironmentOfAnAdminApiKey() {
+        McpApiKeyEntity mcpApiKeyEntity = newMcpApiKeyEntity(null, null);
+
+        assertThat(mcpApiKeyEntity.getEnvironment()).isNull();
+
+        McpApiKeyEntity productionMcpApiKeyEntity = mcpApiKeyEntity.withEnvironment(Environment.PRODUCTION);
+
+        assertThat(productionMcpApiKeyEntity.getEnvironment()).isEqualTo(Environment.PRODUCTION);
+        assertThat(productionMcpApiKeyEntity.fetchApiKeyBoundPrincipal()).isEmpty();
+        assertThat(productionMcpApiKeyEntity.getAuthorities())
+            .extracting(GrantedAuthority::getAuthority)
+            .contains(AuthorityConstants.ADMIN);
+    }
+
+    private static McpApiKeyEntity newMcpApiKeyEntity(
+        @Nullable PlatformType type, @Nullable Environment environment) {
+
+        com.bytechef.platform.security.domain.ApiKey apiKey = new com.bytechef.platform.security.domain.ApiKey();
+
+        apiKey.setId(7L);
+        apiKey.setSecretKey(String.valueOf(UUID.randomUUID()));
+
+        if (type != null) {
+            apiKey.setType(type);
+        }
+
+        apiKey.setEnvironment(environment);
+
+        return new McpApiKeyEntity(
+            apiKey, "user@localhost.com",
+            List.of(
+                new SimpleGrantedAuthority(AuthorityConstants.ADMIN),
+                new SimpleGrantedAuthority(AuthorityConstants.USER)));
     }
 
     private record StubApiKey(String secretKey) implements ApiKey {

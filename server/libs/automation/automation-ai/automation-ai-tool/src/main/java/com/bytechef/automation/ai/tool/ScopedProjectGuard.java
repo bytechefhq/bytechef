@@ -20,18 +20,24 @@ import com.bytechef.ai.copilot.tool.ScopedConnectionGuard;
 import com.bytechef.ai.copilot.tool.context.ScopedProjectToolContext;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -52,6 +58,7 @@ public class ScopedProjectGuard {
 
     private static final Logger log = LoggerFactory.getLogger(ScopedProjectGuard.class);
 
+    private final ProjectFacade projectFacade;
     private final ProjectOwnershipService projectOwnershipService;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
@@ -60,10 +67,11 @@ public class ScopedProjectGuard {
 
     @SuppressFBWarnings("EI")
     public ScopedProjectGuard(
-        ProjectOwnershipService projectOwnershipService, ProjectService projectService,
+        ProjectFacade projectFacade, ProjectOwnershipService projectOwnershipService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, ScopedConnectionGuard scopedConnectionGuard,
         WorkspaceScopeResolver workspaceScopeResolver) {
 
+        this.projectFacade = projectFacade;
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
@@ -110,10 +118,20 @@ public class ScopedProjectGuard {
         Long scopedProjectId = getScopedProjectIdOrNullIfUnconfined(toolContext, errorType);
 
         if (scopedProjectId == null) {
-            return ProjectWorkspaceScope.getWorkspaceProject(
-                projectService, projectOwnershipService, projectId,
-                resolveWorkspaceId(workspaceId, toolContext, errorType),
+            long resolvedWorkspaceId = resolveWorkspaceId(workspaceId, toolContext, errorType);
+
+            Project project = ProjectWorkspaceScope.getWorkspaceProject(
+                projectService, projectOwnershipService, projectId, resolvedWorkspaceId,
                 ProjectWorkspaceScope.getHiddenProjectOwners(toolContext), errorType);
+
+            if (!isTenantAdmin() && !getViewableProjectIds(resolvedWorkspaceId, errorType).contains(projectId)) {
+                log.warn("Rejected project {}: the caller may not view it", projectId);
+
+                throw new ExecutionException(
+                    "You do not have permission to view project " + projectId + ".", errorType);
+            }
+
+            return project;
         }
 
         if (projectId != scopedProjectId) {
@@ -131,10 +149,20 @@ public class ScopedProjectGuard {
         Long scopedProjectId = getScopedProjectIdOrNullIfUnconfined(toolContext, errorType);
 
         if (scopedProjectId == null) {
-            return Set.copyOf(
-                projectService.getWorkspaceProjectIds(
-                    resolveWorkspaceId(workspaceId, toolContext, errorType),
-                    ProjectWorkspaceScope.getHiddenProjectOwners(toolContext)));
+            long resolvedWorkspaceId = resolveWorkspaceId(workspaceId, toolContext, errorType);
+
+            List<Long> workspaceProjectIds = projectService.getWorkspaceProjectIds(
+                resolvedWorkspaceId, ProjectWorkspaceScope.getHiddenProjectOwners(toolContext));
+
+            if (isTenantAdmin()) {
+                return Set.copyOf(workspaceProjectIds);
+            }
+
+            Set<Long> viewableProjectIds = getViewableProjectIds(resolvedWorkspaceId, errorType);
+
+            return workspaceProjectIds.stream()
+                .filter(viewableProjectIds::contains)
+                .collect(Collectors.toUnmodifiableSet());
         }
 
         return Set.of(scopedProjectId);
@@ -146,9 +174,20 @@ public class ScopedProjectGuard {
         Long scopedProjectId = getScopedProjectIdOrNullIfUnconfined(toolContext, errorType);
 
         if (scopedProjectId == null) {
-            return ProjectWorkspaceScope.getWorkspaceProjects(
-                projectService, resolveWorkspaceId(workspaceId, toolContext, errorType),
-                ProjectWorkspaceScope.getHiddenProjectOwners(toolContext));
+            long resolvedWorkspaceId = resolveWorkspaceId(workspaceId, toolContext, errorType);
+
+            List<Project> workspaceProjects = ProjectWorkspaceScope.getWorkspaceProjects(
+                projectService, resolvedWorkspaceId, ProjectWorkspaceScope.getHiddenProjectOwners(toolContext));
+
+            if (isTenantAdmin()) {
+                return workspaceProjects;
+            }
+
+            Set<Long> viewableProjectIds = getViewableProjectIds(resolvedWorkspaceId, errorType);
+
+            return workspaceProjects.stream()
+                .filter(project -> viewableProjectIds.contains(project.getId()))
+                .toList();
         }
 
         return List.of(projectService.getProject(scopedProjectId));
@@ -178,6 +217,28 @@ public class ScopedProjectGuard {
         if (denialMessage != null) {
             throw new ExecutionException(denialMessage, errorType);
         }
+    }
+
+    private static boolean isTenantAdmin() {
+        return SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN);
+    }
+
+    private Set<Long> getViewableProjectIds(long workspaceId, ErrorType errorType) {
+        List<ProjectDTO> projectDTOs;
+
+        try {
+            projectDTOs = projectFacade.getWorkspaceProjects(null, null, false, null, null, null, workspaceId);
+        } catch (AccessDeniedException accessDeniedException) {
+            log.warn("Rejected the projects of workspace {}: the caller may not view them", workspaceId);
+
+            throw new ExecutionException(
+                "You do not have permission to view the projects of workspace " + workspaceId + ".",
+                accessDeniedException, errorType);
+        }
+
+        return projectDTOs.stream()
+            .map(ProjectDTO::id)
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     private static @Nullable Long getScopedProjectIdOrNullIfUnconfined(

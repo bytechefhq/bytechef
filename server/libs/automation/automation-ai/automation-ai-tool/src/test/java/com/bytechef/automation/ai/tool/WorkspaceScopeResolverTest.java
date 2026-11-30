@@ -22,15 +22,20 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * @author Ivica Cardic
@@ -184,6 +189,64 @@ class WorkspaceScopeResolverTest {
         private static ToolContext workspaceToolContext(long workspaceId) {
             return new ToolContext(
                 Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, workspaceId));
+        }
+    }
+
+    @Nested
+    class ApiKeyBoundTest {
+
+        @BeforeEach
+        void beforeEach() {
+            when(workspaceFacade.getUserWorkspaces(USER_ID)).thenReturn(
+                List.of(workspace(7L, "Mine"), workspace(10L, "Also mine")));
+
+            SecurityContext securityContext = SecurityContextHolder.getContext();
+
+            securityContext.setAuthentication(
+                TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(Environment.STAGING, 10L));
+        }
+
+        @AfterEach
+        void afterEach() {
+            SecurityContextHolder.clearContext();
+        }
+
+        @Test
+        void testKeyWorkspaceAndEnvironmentAreTheDefaults() {
+            assertThat(workspaceScopeResolver.resolve(null, null))
+                .isEqualTo(new WorkspaceScopeResolver.Resolved(10L, Environment.STAGING.ordinal()));
+        }
+
+        @Test
+        void testKeyWorkspaceAndEnvironmentRequestedExplicitlyAreResolved() {
+            assertThat(workspaceScopeResolver.resolve(10L, "staging"))
+                .isEqualTo(new WorkspaceScopeResolver.Resolved(10L, Environment.STAGING.ordinal()));
+        }
+
+        @Test
+        void testAnotherWorkspaceOfTheMemberIsRejected() {
+            WorkspaceScopeResolver.WorkspaceScope workspaceScope = workspaceScopeResolver.resolve(7L, null);
+
+            assertThat(workspaceScope).isInstanceOf(WorkspaceScopeResolver.Rejected.class);
+            assertThat(((WorkspaceScopeResolver.Rejected) workspaceScope).response())
+                .contains("this API key belongs to");
+        }
+
+        @Test
+        void testAnotherEnvironmentIsRejected() {
+            WorkspaceScopeResolver.WorkspaceScope workspaceScope = workspaceScopeResolver.resolve(10L, "PRODUCTION");
+
+            assertThat(workspaceScope).isInstanceOf(WorkspaceScopeResolver.Rejected.class);
+            assertThat(((WorkspaceScopeResolver.Rejected) workspaceScope).response())
+                .contains("Environment PRODUCTION is not the environment STAGING");
+        }
+
+        @Test
+        void testContextWorkspaceOtherThanTheKeyWorkspaceIsRejected() {
+            WorkspaceScopeResolver.WorkspaceScope workspaceScope = workspaceScopeResolver.resolveWorkspace(
+                null, new ToolContext(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 7L)));
+
+            assertThat(workspaceScope).isInstanceOf(WorkspaceScopeResolver.Rejected.class);
         }
     }
 

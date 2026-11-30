@@ -116,6 +116,19 @@ public class PermissionServiceImpl implements PermissionService {
     }
 
     @Override
+    public OptionalLong fetchResourceWorkspaceId(Serializable id, String resourceType) {
+        ResourceOwnershipResolver resourceOwnershipResolver = resourceOwnershipResolvers.get(resourceType);
+
+        if (resourceOwnershipResolver == null) {
+            return OptionalLong.empty();
+        }
+
+        ResourceOwner resourceOwner = resourceOwnershipResolver.resolveOwner(id);
+
+        return resourceOwner.workspaceId();
+    }
+
+    @Override
     public boolean isResourceOwner(String resourceType, long id) {
         return SecurityUtils.isAuthenticated();
     }

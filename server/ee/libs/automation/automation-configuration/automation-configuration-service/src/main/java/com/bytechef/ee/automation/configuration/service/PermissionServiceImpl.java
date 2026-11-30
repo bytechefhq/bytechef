@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.configuration.service;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
+import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -181,6 +182,19 @@ public class PermissionServiceImpl implements PermissionService {
         }
 
         return hasWorkspaceScope(workspaceId.getAsLong(), scope);
+    }
+
+    @Override
+    public OptionalLong fetchResourceWorkspaceId(Serializable id, String resourceType) {
+        ResourceOwnershipResolver resourceOwnershipResolver = resourceOwnershipResolvers.get(resourceType);
+
+        if (resourceOwnershipResolver == null) {
+            return OptionalLong.empty();
+        }
+
+        ResourceOwner resourceOwner = resourceOwnershipResolver.resolveOwner(id);
+
+        return resourceOwner.workspaceId();
     }
 
     @Override

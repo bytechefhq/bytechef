@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.service;
 
 import java.io.Serializable;
 import java.util.Collection;
+import java.util.OptionalLong;
 import java.util.Set;
 
 /**
@@ -93,6 +94,15 @@ public interface PermissionService {
      * @return {@code true} if the current user holds {@code scope} for the resource
      */
     boolean hasResourceScope(Serializable id, String resourceType, String scope);
+
+    /**
+     * @param id           the resource identifier
+     * @param resourceType the resource type key used to select the ownership resolver
+     * @return the workspace that owns the resource, or empty when no resolver maps the resource to a workspace
+     */
+    default OptionalLong fetchResourceWorkspaceId(Serializable id, String resourceType) {
+        return OptionalLong.empty();
+    }
 
     /**
      * Returns whether the current user holds at least {@code minimumRole} in the workspace that owns the resource.

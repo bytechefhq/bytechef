@@ -18,14 +18,9 @@ package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.atlas.configuration.domain.Workflow;
-import com.bytechef.atlas.configuration.service.WorkflowService;
-import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
-import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
-import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
-import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import com.bytechef.platform.component.constant.WorkflowConstants;
@@ -70,23 +65,15 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
             "required": ["mcpServerId"]
         }""";
 
-    private final McpProjectService mcpProjectService;
-    private final McpProjectWorkflowService mcpProjectWorkflowService;
-    private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
-    private final WorkflowService workflowService;
+    private final McpProjectWorkflowFacade mcpProjectWorkflowFacade;
     private final WorkspaceMcpServerFacade workspaceMcpServerFacade;
     private final JsonMapper jsonMapper = new JsonMapper();
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public ListMcpProjectWorkflowsToolCallback(
-        McpProjectService mcpProjectService, McpProjectWorkflowService mcpProjectWorkflowService,
-        ProjectDeploymentWorkflowService projectDeploymentWorkflowService, WorkflowService workflowService,
-        WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+        McpProjectWorkflowFacade mcpProjectWorkflowFacade, WorkspaceMcpServerFacade workspaceMcpServerFacade) {
 
-        this.mcpProjectService = mcpProjectService;
-        this.mcpProjectWorkflowService = mcpProjectWorkflowService;
-        this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
-        this.workflowService = workflowService;
+        this.mcpProjectWorkflowFacade = mcpProjectWorkflowFacade;
         this.workspaceMcpServerFacade = workspaceMcpServerFacade;
     }
 
@@ -131,12 +118,10 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
 
             List<McpProjectWorkflowSummary> summaries = new ArrayList<>();
 
-            for (McpProject mcpProject : mcpProjectService.getMcpServerMcpProjects(mcpServerId)) {
-                for (McpProjectWorkflow mcpProjectWorkflow : mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(
-                    mcpProject.getId())) {
+            for (McpProjectWorkflow mcpProjectWorkflow : mcpProjectWorkflowFacade.getMcpServerMcpProjectWorkflows(
+                mcpServerId)) {
 
-                    summaries.add(toSummary(mcpProject, mcpProjectWorkflow));
-                }
+                summaries.add(toSummary(mcpProjectWorkflow));
             }
 
             return jsonMapper.writeValueAsString(summaries);
@@ -157,11 +142,8 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
             .anyMatch(mcpServer -> Objects.equals(mcpServer.getId(), mcpServerId));
     }
 
-    private McpProjectWorkflowSummary toSummary(McpProject mcpProject, McpProjectWorkflow mcpProjectWorkflow) {
-        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowService
-            .getProjectDeploymentWorkflow(mcpProjectWorkflow.getProjectDeploymentWorkflowId());
-
-        Workflow workflow = workflowService.getWorkflow(projectDeploymentWorkflow.getWorkflowId());
+    private McpProjectWorkflowSummary toSummary(McpProjectWorkflow mcpProjectWorkflow) {
+        Workflow workflow = mcpProjectWorkflowFacade.getMcpProjectWorkflowWorkflow(mcpProjectWorkflow.getId());
 
         WorkflowTrigger callableTrigger = getMcpToolCallableTrigger(workflow);
 
@@ -172,7 +154,7 @@ public class ListMcpProjectWorkflowsToolCallback implements ToolCallback {
         Map<String, ?> parameters = mcpProjectWorkflow.getParameters();
 
         return new McpProjectWorkflowSummary(
-            mcpProject.getId(), mcpProjectWorkflow.getId(), workflow.getId(), workflow.getLabel(),
+            mcpProjectWorkflow.getMcpProjectId(), mcpProjectWorkflow.getId(), workflow.getId(), workflow.getLabel(),
             callableTrigger != null, MapUtils.getString(parameters, ToolConstants.TOOL_NAME),
             MapUtils.getString(parameters, ToolConstants.TOOL_DESCRIPTION), parameters, inputSchema);
     }

@@ -24,6 +24,7 @@ import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.WorkspaceApiKeyIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ApiKey;
@@ -85,6 +86,7 @@ class PermissionServiceIntTest {
 
         apiKey.setName("permission-service");
         apiKey.setType(PlatformType.AUTOMATION);
+        apiKey.setEnvironment(Environment.DEVELOPMENT);
         apiKey.setUserId(OWNER_USER_ID);
 
         apiKeyId = apiKeyService.create(apiKey)

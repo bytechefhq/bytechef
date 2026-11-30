@@ -26,14 +26,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
-import com.bytechef.atlas.configuration.service.WorkflowService;
-import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.domain.McpProjectWorkflow;
+import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
-import com.bytechef.automation.ai.mcp.service.McpProjectService;
-import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
-import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
-import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.mcp.domain.McpServer;
@@ -52,23 +47,15 @@ import org.springframework.ai.chat.model.ToolContext;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class ListMcpProjectWorkflowsToolCallbackTest {
 
-    private McpProjectService mcpProjectService;
-    private McpProjectWorkflowService mcpProjectWorkflowService;
-    private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
-    private WorkflowService workflowService;
+    private McpProjectWorkflowFacade mcpProjectWorkflowFacade;
     private WorkspaceMcpServerFacade workspaceMcpServerFacade;
     private ListMcpProjectWorkflowsToolCallback toolCallback;
 
     @BeforeEach
     void beforeEach() {
-        mcpProjectService = mock(McpProjectService.class);
-        mcpProjectWorkflowService = mock(McpProjectWorkflowService.class);
-        projectDeploymentWorkflowService = mock(ProjectDeploymentWorkflowService.class);
-        workflowService = mock(WorkflowService.class);
+        mcpProjectWorkflowFacade = mock(McpProjectWorkflowFacade.class);
         workspaceMcpServerFacade = mock(WorkspaceMcpServerFacade.class);
-        toolCallback = new ListMcpProjectWorkflowsToolCallback(
-            mcpProjectService, mcpProjectWorkflowService, projectDeploymentWorkflowService, workflowService,
-            workspaceMcpServerFacade);
+        toolCallback = new ListMcpProjectWorkflowsToolCallback(mcpProjectWorkflowFacade, workspaceMcpServerFacade);
     }
 
     @Test
@@ -88,17 +75,12 @@ class ListMcpProjectWorkflowsToolCallbackTest {
 
     @Test
     void testListsAttachedWorkflowsWithToolMappingState() {
-        McpProject mcpProject = new McpProject(300L, 200L, 5L);
-
         McpProjectWorkflow mcpProjectWorkflow = new McpProjectWorkflow();
 
         mcpProjectWorkflow.setId(400L);
+        mcpProjectWorkflow.setMcpProjectId(300L);
         mcpProjectWorkflow.setProjectDeploymentWorkflowId(500L);
         mcpProjectWorkflow.setParameters(Map.of("toolName", "get_weather", "toolDescription", "Fetch weather"));
-
-        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
-
-        projectDeploymentWorkflow.setWorkflowId("workflow-1");
 
         Workflow workflow = mock(Workflow.class);
 
@@ -107,16 +89,13 @@ class ListMcpProjectWorkflowsToolCallbackTest {
 
         mockWorkspaceMcpServer(7L, 5L);
 
-        when(mcpProjectService.getMcpServerMcpProjects(5L)).thenReturn(List.of(mcpProject));
-        when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(300L))
-            .thenReturn(List.of(mcpProjectWorkflow));
-        when(projectDeploymentWorkflowService.getProjectDeploymentWorkflow(500L))
-            .thenReturn(projectDeploymentWorkflow);
-        when(workflowService.getWorkflow("workflow-1")).thenReturn(workflow);
+        when(mcpProjectWorkflowFacade.getMcpServerMcpProjectWorkflows(5L)).thenReturn(List.of(mcpProjectWorkflow));
+        when(mcpProjectWorkflowFacade.getMcpProjectWorkflowWorkflow(400L)).thenReturn(workflow);
 
         String result = toolCallback.call("{\"mcpServerId\": 5}", workspaceToolContext(7L));
 
         assertThat(result)
+            .contains("\"mcpProjectId\":300")
             .contains("\"mcpProjectWorkflowId\":400")
             .contains("get_weather")
             .contains("Weather Lookup")
@@ -125,17 +104,12 @@ class ListMcpProjectWorkflowsToolCallbackTest {
 
     @Test
     void testOmitsWorkflowWhoseMcpTriggerIsDisabled() {
-        McpProject mcpProject = new McpProject(300L, 200L, 5L);
-
         McpProjectWorkflow mcpProjectWorkflow = new McpProjectWorkflow();
 
         mcpProjectWorkflow.setId(400L);
+        mcpProjectWorkflow.setMcpProjectId(300L);
         mcpProjectWorkflow.setProjectDeploymentWorkflowId(500L);
         mcpProjectWorkflow.setParameters(Map.of("toolName", "get_weather"));
-
-        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
-
-        projectDeploymentWorkflow.setWorkflowId("workflow-1");
 
         Workflow workflow = mock(Workflow.class);
 
@@ -150,12 +124,8 @@ class ListMcpProjectWorkflowsToolCallbackTest {
 
         mockWorkspaceMcpServer(7L, 5L);
 
-        when(mcpProjectService.getMcpServerMcpProjects(5L)).thenReturn(List.of(mcpProject));
-        when(mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(300L))
-            .thenReturn(List.of(mcpProjectWorkflow));
-        when(projectDeploymentWorkflowService.getProjectDeploymentWorkflow(500L))
-            .thenReturn(projectDeploymentWorkflow);
-        when(workflowService.getWorkflow("workflow-1")).thenReturn(workflow);
+        when(mcpProjectWorkflowFacade.getMcpServerMcpProjectWorkflows(5L)).thenReturn(List.of(mcpProjectWorkflow));
+        when(mcpProjectWorkflowFacade.getMcpProjectWorkflowWorkflow(400L)).thenReturn(workflow);
 
         String result = toolCallback.call("{\"mcpServerId\": 5}", workspaceToolContext(7L));
 
@@ -170,7 +140,7 @@ class ListMcpProjectWorkflowsToolCallbackTest {
             String result = toolCallback.call("{\"mcpServerId\": 5}");
 
             assertThat(result).contains("Workspace context unavailable");
-            verify(mcpProjectService, never()).getMcpServerMcpProjects(anyLong());
+            verify(mcpProjectWorkflowFacade, never()).getMcpServerMcpProjectWorkflows(anyLong());
         }
 
         @Test
@@ -180,19 +150,19 @@ class ListMcpProjectWorkflowsToolCallbackTest {
             String result = toolCallback.call("{\"mcpServerId\": 5}", workspaceToolContext(7L));
 
             assertThat(result).contains("MCP server 5 not found in the current workspace");
-            verify(mcpProjectService, never()).getMcpServerMcpProjects(anyLong());
+            verify(mcpProjectWorkflowFacade, never()).getMcpServerMcpProjectWorkflows(anyLong());
         }
 
         @Test
         void testListsAnMcpServerOfTheWorkspace() {
             mockWorkspaceMcpServer(7L, 5L);
 
-            when(mcpProjectService.getMcpServerMcpProjects(5L)).thenReturn(List.of());
+            when(mcpProjectWorkflowFacade.getMcpServerMcpProjectWorkflows(5L)).thenReturn(List.of());
 
             String result = toolCallback.call("{\"mcpServerId\": 5}", workspaceToolContext(7L));
 
             assertThat(result).isEqualTo("[]");
-            verify(mcpProjectService).getMcpServerMcpProjects(5L);
+            verify(mcpProjectWorkflowFacade).getMcpServerMcpProjectWorkflows(5L);
         }
     }
 

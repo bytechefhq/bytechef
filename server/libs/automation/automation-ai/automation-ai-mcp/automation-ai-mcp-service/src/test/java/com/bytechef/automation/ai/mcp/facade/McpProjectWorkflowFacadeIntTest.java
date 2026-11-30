@@ -46,6 +46,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.repository.McpServerRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.Map;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -130,6 +131,58 @@ class McpProjectWorkflowFacadeIntTest {
         assertThatThrownBy(() -> mcpProjectWorkflowFacade.getToolEligibleWorkflow(5L, "workflowOfAnotherProject"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("workflowOfAnotherProject");
+    }
+
+    @Test
+    void testGetMcpProjectWorkflowRequiresAViewer() {
+        when(permissionEvaluator.hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_VIEW")))
+            .thenReturn(false);
+
+        assertThatThrownBy(() -> mcpProjectWorkflowFacade.getMcpProjectWorkflow(8L))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(permissionEvaluator).hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_VIEW"));
+    }
+
+    @Test
+    void testGetMcpProjectWorkflowWorkflowRequiresAViewer() {
+        when(permissionEvaluator.hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_VIEW")))
+            .thenReturn(false);
+
+        assertThatThrownBy(() -> mcpProjectWorkflowFacade.getMcpProjectWorkflowWorkflow(8L))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(permissionEvaluator).hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_VIEW"));
+    }
+
+    @Test
+    void testListingTheWorkflowsOfAnMcpServerRequiresAViewer() {
+        when(permissionEvaluator.hasPermission(any(), eq(4L), eq("McpServer"), eq("MCP_VIEW")))
+            .thenReturn(false);
+
+        assertThatThrownBy(() -> mcpProjectWorkflowFacade.getMcpServerMcpProjectWorkflows(4L))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(permissionEvaluator).hasPermission(any(), eq(4L), eq("McpServer"), eq("MCP_VIEW"));
+    }
+
+    @Test
+    void testUpdateParametersRequiresEditor() {
+        when(permissionEvaluator.hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_EDIT")))
+            .thenReturn(false);
+
+        assertThatThrownBy(
+            () -> mcpProjectWorkflowFacade.updateMcpProjectWorkflowParameters(8L, Map.of("toolName", "tool")))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(permissionEvaluator).hasPermission(any(), eq(8L), eq("McpProjectWorkflow"), eq("MCP_EDIT"));
+    }
+
+    @Test
+    void testGetMcpProjectWorkflowOfAViewerReportsAnUnknownIdAsNotFound() {
+        assertThatThrownBy(() -> mcpProjectWorkflowFacade.getMcpProjectWorkflow(987654L))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("McpProjectWorkflow not found with id: 987654");
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.bytechef.ai.copilot.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -59,20 +60,37 @@ public class WorkspaceScopeResolver {
                 ToolErrors.toolError(jsonMapper, "No authenticated user — the workspace cannot be resolved."));
         }
 
+        Optional<ApiKeyBoundPrincipal> apiKeyBoundPrincipalOptional = ApiKeyBoundPrincipal.fetchCurrent();
+
+        ApiKeyBoundPrincipal apiKeyBoundPrincipal = apiKeyBoundPrincipalOptional.orElse(null);
+
+        if (apiKeyBoundPrincipal != null && requestedWorkspaceId != null &&
+            requestedWorkspaceId != apiKeyBoundPrincipal.workspaceId()) {
+
+            return new Rejected(
+                ToolErrors.toolError(
+                    jsonMapper,
+                    "Workspace " + requestedWorkspaceId + " is not the workspace " +
+                        apiKeyBoundPrincipal.workspaceId() + " this API key belongs to."));
+        }
+
+        Long targetWorkspaceId = apiKeyBoundPrincipal == null
+            ? requestedWorkspaceId : Long.valueOf(apiKeyBoundPrincipal.workspaceId());
+
         List<Workspace> workspaces = candidateWorkspaces.get();
         long workspaceId;
 
-        if (requestedWorkspaceId != null) {
+        if (targetWorkspaceId != null) {
             boolean accessible = workspaces.stream()
-                .anyMatch(workspace -> Objects.equals(workspace.getId(), requestedWorkspaceId));
+                .anyMatch(workspace -> Objects.equals(workspace.getId(), targetWorkspaceId));
 
             if (!accessible) {
                 return new Rejected(
                     ToolErrors.toolError(
-                        jsonMapper, "Workspace " + requestedWorkspaceId + " is not accessible to the caller."));
+                        jsonMapper, "Workspace " + targetWorkspaceId + " is not accessible to the caller."));
             }
 
-            workspaceId = requestedWorkspaceId;
+            workspaceId = targetWorkspaceId;
         } else if (workspaces.size() == 1) {
             Workspace workspace = workspaces.getFirst();
 
@@ -89,13 +107,12 @@ public class WorkspaceScopeResolver {
                             .toList())));
         }
 
-        long environmentId = Environment.DEVELOPMENT.ordinal();
+        Environment environment = apiKeyBoundPrincipal == null
+            ? Environment.DEVELOPMENT : apiKeyBoundPrincipal.environment();
 
         if (requestedEnvironment != null && !requestedEnvironment.isBlank()) {
             try {
-                Environment environment = Environment.valueOf(requestedEnvironment.toUpperCase(Locale.ROOT));
-
-                environmentId = environment.ordinal();
+                environment = Environment.valueOf(requestedEnvironment.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException exception) {
                 return new Rejected(
                     ToolErrors.toolError(
@@ -103,7 +120,17 @@ public class WorkspaceScopeResolver {
                         "Unknown environment '" + requestedEnvironment
                             + "'. Supported: DEVELOPMENT, STAGING, PRODUCTION"));
             }
+
+            if (apiKeyBoundPrincipal != null && environment != apiKeyBoundPrincipal.environment()) {
+                return new Rejected(
+                    ToolErrors.toolError(
+                        jsonMapper,
+                        "Environment " + environment + " is not the environment " +
+                            apiKeyBoundPrincipal.environment() + " this API key belongs to."));
+            }
         }
+
+        long environmentId = environment.ordinal();
 
         return new Resolved(workspaceId, environmentId);
     }

@@ -24,18 +24,25 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.Property;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.service.ApiKeyService;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import com.bytechef.platform.security.web.mcp.McpApiKeyCredentials;
+import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
+import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +51,7 @@ import org.springaicommunity.mcp.security.server.apikey.ApiKeyImpl;
 import org.springaicommunity.mcp.security.server.apikey.authentication.ApiKeyAuthenticationToken;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 
 /**
  * @author Ivica Cardic
@@ -53,12 +61,15 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
 
     private final ApiKeyService apiKeyService = mock(ApiKeyService.class);
     private final AuthorityService authorityService = mock(AuthorityService.class);
+    private final PermissionService permissionService = mock(PermissionService.class);
     private final PropertyService propertyService = mock(PropertyService.class);
     private final UserService userService = mock(UserService.class);
+    private final WorkspaceApiKeyService workspaceApiKeyService = mock(WorkspaceApiKeyService.class);
 
     private final ManagementMcpServerApiKeyAuthenticationProvider managementMcpServerApiKeyAuthenticationProvider =
         new ManagementMcpServerApiKeyAuthenticationProvider(
-            apiKeyService, authorityService, propertyService, userService);
+            apiKeyService, authorityService, permissionService, propertyService, userService,
+            workspaceApiKeyService);
 
     @BeforeEach
     void beforeEach() {
@@ -71,7 +82,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
 
     @Test
     void testAuthenticateWithValidAdminApiKeySucceeds() {
-        mockApiKey(null, Environment.PRODUCTION);
+        mockApiKey(null, null);
 
         Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
             getUnauthenticatedToken(Environment.PRODUCTION, "server-secret"));
@@ -81,17 +92,140 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
     }
 
     @Test
-    void testAuthenticateWithTypedApiKeyFails() {
-        mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+    void testAuthenticateWithEmbeddedApiKeyFails() {
+        mockApiKey(PlatformType.EMBEDDED, Environment.PRODUCTION);
 
         assertThatExceptionOfType(BadCredentialsException.class).isThrownBy(
             () -> managementMcpServerApiKeyAuthenticationProvider.authenticate(
                 getUnauthenticatedToken(Environment.PRODUCTION, "server-secret")));
+
+        verify(apiKeyService, never()).updateLastUsedDate(anyLong());
+    }
+
+    @Test
+    void testAuthenticateWithAutomationApiKeyOfAWorkspaceMemberSucceedsAndBindsTheWorkspace() {
+        mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
+        when(permissionService.getMyWorkspaceRole(3L)).thenReturn("EDITOR");
+
+        Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
+            getUnauthenticatedToken(Environment.PRODUCTION, Environment.PRODUCTION, null));
+
+        assertThat(authentication.isAuthenticated()).isTrue();
+
+        ApiKeyBoundPrincipal apiKeyBoundPrincipal = ApiKeyBoundPrincipal.fetch(authentication)
+            .orElseThrow();
+
+        assertThat(apiKeyBoundPrincipal.workspaceId()).isEqualTo(3L);
+        assertThat(apiKeyBoundPrincipal.environment()).isEqualTo(Environment.PRODUCTION);
+        verify(apiKeyService).updateLastUsedDate(7L);
+    }
+
+    @Test
+    void testAuthenticateWithAutomationApiKeyWithoutEnvironmentHeaderSucceeds() {
+        mockApiKey(PlatformType.AUTOMATION, Environment.STAGING);
+
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
+        when(permissionService.getMyWorkspaceRole(3L)).thenReturn("VIEWER");
+
+        Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
+            getUnauthenticatedToken(Environment.DEVELOPMENT, null, null));
+
+        assertThat(authentication.isAuthenticated()).isTrue();
+    }
+
+    @Test
+    void testAuthenticateWithAutomationApiKeyOfAnotherEnvironmentFails() {
+        mockApiKey(PlatformType.AUTOMATION, Environment.DEVELOPMENT);
+
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
+        when(permissionService.getMyWorkspaceRole(3L)).thenReturn("EDITOR");
+
+        assertThatExceptionOfType(BadCredentialsException.class).isThrownBy(
+            () -> managementMcpServerApiKeyAuthenticationProvider.authenticate(
+                getUnauthenticatedToken(Environment.PRODUCTION, Environment.PRODUCTION, null)));
+
+        verify(apiKeyService, never()).updateLastUsedDate(anyLong());
+    }
+
+    @Test
+    void testAuthenticateWithAutomationApiKeyWithoutWorkspaceFails() {
+        mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.empty());
+
+        assertThatExceptionOfType(BadCredentialsException.class).isThrownBy(
+            () -> managementMcpServerApiKeyAuthenticationProvider.authenticate(
+                getUnauthenticatedToken(Environment.PRODUCTION, null)));
+
+        verify(apiKeyService, never()).updateLastUsedDate(anyLong());
+    }
+
+    @Test
+    void testAuthenticateWithAutomationApiKeyOfAFormerWorkspaceMemberFails() {
+        mockApiKey(PlatformType.AUTOMATION, Environment.PRODUCTION);
+
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
+        when(permissionService.getMyWorkspaceRole(3L)).thenReturn(null);
+
+        assertThatExceptionOfType(BadCredentialsException.class).isThrownBy(
+            () -> managementMcpServerApiKeyAuthenticationProvider.authenticate(
+                getUnauthenticatedToken(Environment.PRODUCTION, null)));
+
+        verify(apiKeyService, never()).updateLastUsedDate(anyLong());
+    }
+
+    @Test
+    void testAuthenticateWithAdminApiKeyIsNotBoundToAWorkspace() {
+        mockApiKey(null, null);
+
+        Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
+            getUnauthenticatedToken(Environment.STAGING, Environment.STAGING, "server-secret"));
+
+        assertThat(authentication.isAuthenticated()).isTrue();
+        assertThat(ApiKeyBoundPrincipal.fetch(authentication)).isEmpty();
+
+        McpApiKeyEntity mcpApiKeyEntity = (McpApiKeyEntity) Objects.requireNonNull(authentication.getPrincipal());
+
+        assertThat(mcpApiKeyEntity.getEnvironment()).isEqualTo(Environment.STAGING);
+        verify(workspaceApiKeyService, never()).fetchApiKeyWorkspaceId(anyLong());
+    }
+
+    @Test
+    void testAuthenticateWithAdminApiKeyWithoutEnvironmentHeaderHasNoEnvironment() {
+        mockApiKey(null, null);
+
+        Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
+            getUnauthenticatedToken(Environment.DEVELOPMENT, null, "server-secret"));
+
+        McpApiKeyEntity mcpApiKeyEntity = (McpApiKeyEntity) Objects.requireNonNull(authentication.getPrincipal());
+
+        assertThat(mcpApiKeyEntity.getEnvironment()).isNull();
+    }
+
+    @Test
+    void testAuthenticateWithAutomationApiKeyOfATenantAdminDropsTheAdminAuthority() {
+        mockApiKey(PlatformType.AUTOMATION, Environment.DEVELOPMENT, List.of(1L));
+
+        Authority authority = mock(Authority.class);
+
+        when(authority.getName()).thenReturn(AuthorityConstants.ADMIN);
+        when(authorityService.fetchAuthority(1L)).thenReturn(Optional.of(authority));
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(3L));
+        when(permissionService.getMyWorkspaceRole(3L)).thenReturn("ADMIN");
+
+        Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
+            getUnauthenticatedToken(Environment.DEVELOPMENT, null, null));
+
+        assertThat(authentication.getAuthorities())
+            .extracting(GrantedAuthority::getAuthority)
+            .doesNotContain(AuthorityConstants.ADMIN);
     }
 
     @Test
     void testAuthenticateWithWrongMcpServerSecretKeyFails() {
-        mockApiKey(null, Environment.PRODUCTION);
+        mockApiKey(null, null);
 
         assertThatExceptionOfType(BadCredentialsException.class).isThrownBy(
             () -> managementMcpServerApiKeyAuthenticationProvider.authenticate(
@@ -100,7 +234,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
 
     @Test
     void testAuthenticateAcceptsAnAdminApiKeyInAnyEnvironment() {
-        mockApiKey(null, Environment.PRODUCTION);
+        mockApiKey(null, null);
 
         Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
             getUnauthenticatedToken(Environment.STAGING, "server-secret"));
@@ -137,7 +271,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
 
     @Test
     void testCanonicalPathSkipsServerSecretComparison() {
-        mockApiKey(null, Environment.PRODUCTION);
+        mockApiKey(null, null);
 
         Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
             getUnauthenticatedToken(Environment.PRODUCTION, null));
@@ -148,7 +282,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
 
     @Test
     void testCanonicalPathDoesNotRequireTheManagementServerProperty() {
-        mockApiKey(null, Environment.PRODUCTION);
+        mockApiKey(null, null);
 
         when(propertyService.fetchProperty("mcp.server", Property.Scope.PLATFORM, null)).thenReturn(Optional.empty());
 
@@ -175,7 +309,20 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
             new McpApiKeyCredentials(environment, mcpServerSecretKey, "api-secret"));
     }
 
-    private void mockApiKey(PlatformType type, Environment environment) {
+    private ApiKeyAuthenticationToken getUnauthenticatedToken(
+        Environment environment, @Nullable Environment requestedEnvironment, @Nullable String mcpServerSecretKey) {
+
+        return ApiKeyAuthenticationToken.unauthenticated(
+            new McpApiKeyCredentials(environment, requestedEnvironment, mcpServerSecretKey, "api-secret"));
+    }
+
+    private void mockApiKey(@Nullable PlatformType type, @Nullable Environment environment) {
+        mockApiKey(type, environment, List.of());
+    }
+
+    private void mockApiKey(
+        @Nullable PlatformType type, @Nullable Environment environment, List<Long> authorityIds) {
+
         ApiKey apiKey = new ApiKey();
 
         apiKey.setId(7L);
@@ -195,7 +342,7 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
 
         when(user.isActivated()).thenReturn(true);
         when(user.getLogin()).thenReturn("admin@localhost.com");
-        when(user.getAuthorityIds()).thenReturn(List.of());
+        when(user.getAuthorityIds()).thenReturn(authorityIds);
         when(userService.fetchUser(100L)).thenReturn(Optional.of(user));
     }
 }

@@ -33,6 +33,7 @@ import com.bytechef.automation.ai.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -294,7 +295,8 @@ class ClusterElementToolsTest {
         return new ClusterElementTools(
             componentDefinitionService, projectWorkflowFacade,
             new ScopedProjectGuard(
-                mock(ProjectOwnershipService.class), projectService, projectWorkflowService, scopedConnectionGuard,
+                mock(ProjectFacade.class), mock(ProjectOwnershipService.class), projectService, projectWorkflowService,
+                scopedConnectionGuard,
                 workspaceScopeResolver));
     }
 }

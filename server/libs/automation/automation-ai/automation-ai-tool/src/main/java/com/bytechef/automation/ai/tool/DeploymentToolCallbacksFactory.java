@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.tool;
 
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,10 +29,13 @@ import org.springframework.ai.tool.ToolCallback;
 public class DeploymentToolCallbacksFactory {
 
     private final ProjectDeploymentFacade projectDeploymentFacade;
+    private final ProjectFacade projectFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public DeploymentToolCallbacksFactory(ProjectDeploymentFacade projectDeploymentFacade) {
+    public DeploymentToolCallbacksFactory(ProjectDeploymentFacade projectDeploymentFacade,
+        ProjectFacade projectFacade) {
         this.projectDeploymentFacade = projectDeploymentFacade;
+        this.projectFacade = projectFacade;
     }
 
     public List<ToolCallback> readToolCallbacks() {
@@ -45,7 +49,7 @@ public class DeploymentToolCallbacksFactory {
     public List<ToolCallback> writeToolCallbacks() {
         List<ToolCallback> toolCallbacks = new ArrayList<>(readToolCallbacks());
 
-        toolCallbacks.add(new CreateProjectDeploymentToolCallback(projectDeploymentFacade));
+        toolCallbacks.add(new CreateProjectDeploymentToolCallback(projectDeploymentFacade, projectFacade));
         toolCallbacks.add(new UpdateProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new DeleteProjectDeploymentToolCallback(projectDeploymentFacade));
         toolCallbacks.add(new RollbackProjectDeploymentToolCallback(projectDeploymentFacade));

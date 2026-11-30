@@ -25,6 +25,7 @@ import com.bytechef.automation.configuration.domain.WorkspaceApiKey;
 import com.bytechef.automation.configuration.repository.WorkspaceApiKeyRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.ResourceOwner;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.repository.ApiKeyRepository;
@@ -122,6 +123,7 @@ class ApiKeyOwnershipResolverIntTest {
 
         apiKey.setName("ownership key");
         apiKey.setType(PlatformType.AUTOMATION);
+        apiKey.setEnvironment(Environment.DEVELOPMENT);
         apiKey.setUserId(OWNER_USER_ID);
 
         return apiKeyService.create(apiKey);

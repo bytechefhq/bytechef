@@ -183,7 +183,11 @@ class ManagementMcpServerSecurityIntTest {
         apiKey.setName("test");
         apiKey.setSecretKey(secretKey);
         apiKey.setType(type);
-        apiKey.setEnvironment(environment);
+
+        if (type != null) {
+            apiKey.setEnvironment(environment);
+        }
+
         apiKey.setUserId(USER_ID);
 
         apiKeyRepository.save(apiKey);
