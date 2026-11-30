@@ -1244,6 +1244,8 @@ describe('ConnectionDialog', () => {
                 expect(screen.getByTestId('connection-property-clientId')).toBeInTheDocument();
                 expect(screen.getByTestId('connection-property-tokenUrl')).toBeInTheDocument();
                 expect(screen.getByText('Redirect URI')).toBeInTheDocument();
+                expect(screen.getByText('ElevenLabs needs your own OAuth app.')).toBeInTheDocument();
+                expect(screen.queryByText('Leave these empty to sign in automatically.')).not.toBeInTheDocument();
             });
 
             it('collapses the own OAuth app fields again when a server that signs in automatically is picked', async () => {
