@@ -6,6 +6,7 @@
 
 Name | Type
 ------------ | -------------
+`clientIdMetadataDocumentUrl` | string
 `redirectUri` | string
 `predefinedApps` | Array&lt;string&gt;
 
@@ -16,6 +17,7 @@ import type { OAuth2Properties } from ''
 
 // TODO: Update the object below with actual values
 const example = {
+  "clientIdMetadataDocumentUrl": null,
   "redirectUri": null,
   "predefinedApps": null,
 } satisfies OAuth2Properties
