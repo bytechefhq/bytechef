@@ -18,7 +18,7 @@ vi.mock('@/shared/components/mcp-server/McpServerConfigurationCode', () => ({
 const MCP_SERVER_URL = 'https://example.com/api/automation/secret/mcp';
 
 const setAuthorizationServerEnabled = (enabled: boolean) =>
-    applicationInfoStore.setState({oauth2: {authorizationServer: {enabled}}});
+    applicationInfoStore.setState({oauth2: {authorizationServer: {enabled}, resourceServer: {externalIssuer: false}}});
 
 describe('McpConnectPanel', () => {
     beforeEach(() => {

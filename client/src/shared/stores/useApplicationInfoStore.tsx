@@ -64,6 +64,9 @@ export interface ApplicationInfoI {
         authorizationServer: {
             enabled: boolean;
         };
+        resourceServer: {
+            externalIssuer: boolean;
+        };
     };
     script: {
         injectConnections: boolean;
@@ -169,6 +172,9 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                             authorizationServer: {
                                 enabled: json.oauth2?.authorizationServer?.enabled === 'true',
                             },
+                            resourceServer: {
+                                externalIssuer: json.oauth2?.resourceServer?.externalIssuer === 'true',
+                            },
                         },
                         script: {
                             injectConnections: json.script?.injectConnections !== 'false',
@@ -263,6 +269,9 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                 oauth2: {
                     authorizationServer: {
                         enabled: false,
+                    },
+                    resourceServer: {
+                        externalIssuer: false,
                     },
                 },
                 script: {

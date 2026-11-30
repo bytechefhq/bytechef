@@ -1,15 +1,40 @@
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
-import {render, screen} from '@testing-library/react';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {fireEvent, render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpServer from '../McpServer';
 
+const SECRET_URL = 'https://app.example.com/api/management/secret-key/mcp';
+
+const hoisted = vi.hoisted(() => ({
+    mutate: vi.fn(),
+    urlQueryOptions: [] as Array<{enabled?: boolean} | undefined>,
+}));
+
 vi.mock('@/shared/middleware/graphql', () => ({
     useManagementMcpServerCanonicalUrlQuery: () => ({
         data: {managementMcpServerCanonicalUrl: 'https://app.example.com/api/management/mcp'},
     }),
+    useManagementMcpServerUrlQuery: (_variables: unknown, options?: {enabled?: boolean}) => {
+        hoisted.urlQueryOptions.push(options);
+
+        return {data: options?.enabled ? {managementMcpServerUrl: SECRET_URL} : undefined};
+    },
+    useUpdateManagementMcpServerUrlMutation: () => ({mutate: hoisted.mutate}),
+}));
+
+vi.mock('@/shared/components/mcp-server/McpServerConfigurationCode', () => ({
+    default: ({codeSnippet, onRefresh}: {codeSnippet: string; onRefresh?: () => void}) => (
+        <div data-testid="mcp-server-secret-url">
+            {codeSnippet}
+
+            {onRefresh && <button onClick={onRefresh}>Regenerate server URL</button>}
+        </div>
+    ),
 }));
 
 vi.mock('@/shared/layout/LayoutContainer', () => ({
@@ -48,14 +73,52 @@ vi.mock('@/shared/components/mcp-server/connect/McpConnectPanel', () => ({
 
 const renderMcpServer = () =>
     render(
-        <MemoryRouter>
-            <McpServer />
-        </MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}>
+            <MemoryRouter>
+                <McpServer />
+            </MemoryRouter>
+        </QueryClientProvider>
     );
+
+const setExternalIssuer = (externalIssuer: boolean) =>
+    applicationInfoStore.setState({
+        oauth2: {authorizationServer: {enabled: true}, resourceServer: {externalIssuer}},
+    });
 
 describe('McpServer', () => {
     beforeEach(() => {
+        hoisted.mutate.mockClear();
+        hoisted.urlQueryOptions.length = 0;
+
+        setExternalIssuer(false);
         usePlatformTypeStore.setState({currentType: PlatformType.AUTOMATION});
+    });
+
+    it('does not fetch the secret-key url without an external issuer', () => {
+        renderMcpServer();
+
+        expect(hoisted.urlQueryOptions.every((options) => options?.enabled === false)).toBe(true);
+        expect(screen.queryByTestId('mcp-server-secret-url')).not.toBeInTheDocument();
+    });
+
+    it('shows the secret-key url for external identity providers when an external issuer is configured', () => {
+        setExternalIssuer(true);
+
+        renderMcpServer();
+
+        expect(screen.getByRole('group', {name: 'URL for external identity providers'})).toBeInTheDocument();
+        expect(screen.getByTestId('mcp-server-secret-url')).toHaveTextContent(SECRET_URL);
+        expect(screen.getByText(/The token still has to carry the mcp:management scope/)).toBeInTheDocument();
+    });
+
+    it('regenerates the secret-key url', () => {
+        setExternalIssuer(true);
+
+        renderMcpServer();
+
+        fireEvent.click(screen.getByRole('button', {name: 'Regenerate server URL'}));
+
+        expect(hoisted.mutate).toHaveBeenCalledTimes(1);
     });
 
     it('offers no switch to turn authentication off', () => {
