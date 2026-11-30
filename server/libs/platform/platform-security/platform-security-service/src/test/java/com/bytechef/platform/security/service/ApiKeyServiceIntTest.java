@@ -18,6 +18,7 @@ package com.bytechef.platform.security.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.config.PlatformSecurityIntTestConfiguration;
 import com.bytechef.platform.security.domain.ApiKey;
@@ -157,6 +158,7 @@ class ApiKeyServiceIntTest {
 
         apiKey.setName(name);
         apiKey.setType(PlatformType.AUTOMATION);
+        apiKey.setEnvironment(Environment.DEVELOPMENT);
         apiKey.setUserId(user.getId());
 
         return apiKey;

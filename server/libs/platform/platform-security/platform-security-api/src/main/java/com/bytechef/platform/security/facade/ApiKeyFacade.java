@@ -36,7 +36,7 @@ public interface ApiKeyFacade {
 
     void delete(long id);
 
-    List<ApiKey> getAdminApiKeys(long environmentId);
+    List<ApiKey> getAdminApiKeys();
 
     ApiKey getApiKey(long id);
 

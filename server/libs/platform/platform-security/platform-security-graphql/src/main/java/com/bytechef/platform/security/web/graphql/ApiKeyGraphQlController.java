@@ -24,11 +24,13 @@ import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.facade.ApiKeyFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.stereotype.Controller;
+import org.springframework.util.Assert;
 
 /**
  * GraphQL controller for Platform Api Keys (non-workspace specific).
@@ -49,8 +51,8 @@ public class ApiKeyGraphQlController {
     }
 
     @QueryMapping(name = "adminApiKeys")
-    public List<ApiKey> adminApiKeys(@Argument Long environmentId) {
-        return apiKeyFacade.getAdminApiKeys(environmentId);
+    public List<ApiKey> adminApiKeys() {
+        return apiKeyFacade.getAdminApiKeys();
     }
 
     @QueryMapping(name = "apiKeys")
@@ -64,10 +66,19 @@ public class ApiKeyGraphQlController {
     }
 
     @MutationMapping(name = "createApiKey")
-    public String createApiKey(@Argument String name, @Argument long environmentId, @Argument PlatformType type) {
+    public String createApiKey(
+        @Argument String name, @Argument @Nullable Long environmentId, @Argument @Nullable PlatformType type) {
+
         ApiKey apiKey = new ApiKey();
 
-        apiKey.setEnvironment(environmentService.getEnvironment(environmentId));
+        apiKey.setType(type);
+
+        if (type != null) {
+            Assert.notNull(environmentId, "'environmentId' must not be null for a typed API key");
+
+            apiKey.setEnvironment(environmentService.getEnvironment(environmentId));
+        }
+
         apiKey.setName(name);
 
         apiKey = apiKeyFacade.create(apiKey, type);

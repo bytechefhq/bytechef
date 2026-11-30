@@ -20,7 +20,6 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.domain.ApiKey;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -45,7 +44,9 @@ public interface ApiKeyService {
 
     ApiKey getApiKey(long id);
 
-    List<ApiKey> getApiKeys(long environmentId, @Nullable PlatformType type);
+    List<ApiKey> getAdminApiKeys();
+
+    List<ApiKey> getApiKeys(long environmentId, PlatformType type);
 
     ApiKey update(ApiKey apiKey);
 

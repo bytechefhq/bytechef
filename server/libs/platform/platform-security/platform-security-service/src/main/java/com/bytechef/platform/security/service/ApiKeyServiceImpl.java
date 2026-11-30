@@ -53,6 +53,9 @@ public class ApiKeyServiceImpl implements ApiKeyService {
         Assert.notNull(apiKey, "'apiKey' must not be null");
         Assert.isTrue(apiKey.getId() == null, "'id' must be null");
         Assert.notNull(apiKey.getName(), "'name' must not be null");
+        Assert.isTrue(
+            (apiKey.getType() == null) == (apiKey.getEnvironment() == null),
+            "An admin API key must have no environment and a typed API key must have one");
 
         apiKey.setSecretKey(String.valueOf(TenantKey.of()));
 
@@ -111,12 +114,16 @@ public class ApiKeyServiceImpl implements ApiKeyService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<ApiKey> getAdminApiKeys() {
+        return apiKeyRepository.findAllByTypeIsNull();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<ApiKey> getApiKeys(long environmentId, PlatformType type) {
-        if (type == null) {
-            return apiKeyRepository.findAllByEnvironmentAndTypeIsNull((int) environmentId);
-        } else {
-            return apiKeyRepository.findAllByEnvironmentAndType((int) environmentId, type.ordinal());
-        }
+        Assert.notNull(type, "'type' must not be null");
+
+        return apiKeyRepository.findAllByEnvironmentAndType((int) environmentId, type.ordinal());
     }
 
     @Override

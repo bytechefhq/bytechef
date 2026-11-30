@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditOutcome;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.config.PlatformSecurityIntTestConfiguration;
 import com.bytechef.platform.security.domain.ApiKey;
@@ -112,6 +113,8 @@ class ApiKeyAuditMapperIntTest {
 
         apiKey.setType(PlatformType.EMBEDDED);
 
+        apiKey.setEnvironment(Environment.DEVELOPMENT);
+
         assertThat(apiKeyAuditMapper.platform(new AuditInvocation(
             ApiKeyAuditEvents.API_KEY_CREATED, Map.of("apiKey", createApiKey()), apiKey, null, AuditOutcome.SUCCESS,
             null)))
@@ -132,6 +135,7 @@ class ApiKeyAuditMapperIntTest {
 
         apiKey.setSecretKey(String.valueOf(UUID.randomUUID()));
         apiKey.setType(PlatformType.EMBEDDED);
+        apiKey.setEnvironment(Environment.DEVELOPMENT);
         apiKey.setUserId(user.getId());
 
         ApiKey savedApiKey = apiKeyRepository.save(apiKey);
@@ -171,6 +175,7 @@ class ApiKeyAuditMapperIntTest {
 
         apiKey.setName("automation key");
         apiKey.setType(PlatformType.AUTOMATION);
+        apiKey.setEnvironment(Environment.DEVELOPMENT);
 
         return apiKey;
     }

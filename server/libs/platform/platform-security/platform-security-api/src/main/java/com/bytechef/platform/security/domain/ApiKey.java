@@ -30,6 +30,7 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
+import org.springframework.util.Assert;
 
 /**
  * @author Ivica Cardic
@@ -63,7 +64,7 @@ public class ApiKey {
     private String name;
 
     @Column
-    private int environment;
+    private @Nullable Integer environment;
 
     @Column("secret_key")
     private String secretKey;
@@ -135,7 +136,11 @@ public class ApiKey {
         return PlatformType.values()[type];
     }
 
-    public Environment getEnvironment() {
+    public @Nullable Environment getEnvironment() {
+        if (environment == null) {
+            return null;
+        }
+
         return Environment.values()[environment];
     }
 
@@ -170,8 +175,12 @@ public class ApiKey {
         }
     }
 
-    public void setEnvironment(Environment environment) {
-        if (environment != null) {
+    public void setEnvironment(@Nullable Environment environment) {
+        if (environment == null) {
+            Assert.isNull(type, "Only an admin API key may have no environment");
+
+            this.environment = null;
+        } else {
             this.environment = environment.ordinal();
         }
     }
@@ -186,6 +195,7 @@ public class ApiKey {
             "id=" + id +
             ", name='" + name + '\'' +
             ", type=" + type +
+            ", environment=" + environment +
             ", userId=" + userId +
             ", createdBy='" + createdBy + '\'' +
             ", createdDate=" + createdDate +

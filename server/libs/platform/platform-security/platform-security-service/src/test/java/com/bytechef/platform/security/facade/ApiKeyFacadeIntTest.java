@@ -19,6 +19,7 @@ package com.bytechef.platform.security.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.config.PlatformSecurityIntTestConfiguration;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -29,11 +30,14 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.repository.UserRepository;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -57,6 +61,9 @@ class ApiKeyFacadeIntTest {
 
     @Autowired
     private ApiKeyRepository apiKeyRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private UserRepository userRepository;
@@ -207,14 +214,14 @@ class ApiKeyFacadeIntTest {
 
     @Test
     void testOnlyTheTenantAdminMayCreateAnEmbeddedKey() {
-        assertThatThrownBy(() -> apiKeyFacade.create(newApiKey("embedded key"), PlatformType.EMBEDDED))
+        assertThatThrownBy(() -> apiKeyFacade.create(newTypedApiKey("embedded key"), PlatformType.EMBEDDED))
             .isInstanceOf(AccessDeniedException.class);
 
         assertThat(apiKeyRepository.findAll()).isEmpty();
 
         authenticateAs(OWNER_LOGIN, true);
 
-        ApiKey createdApiKey = apiKeyFacade.create(newApiKey("embedded key"), PlatformType.EMBEDDED);
+        ApiKey createdApiKey = apiKeyFacade.create(newTypedApiKey("embedded key"), PlatformType.EMBEDDED);
 
         assertThat(apiKeyRepository.findById(createdApiKey.getId()))
             .hasValueSatisfying(apiKey -> {
@@ -225,7 +232,7 @@ class ApiKeyFacadeIntTest {
 
     @Test
     void testAMemberMayNotCreateAnUnscopedAutomationKey() {
-        assertThatThrownBy(() -> apiKeyFacade.create(newApiKey("automation key"), PlatformType.AUTOMATION))
+        assertThatThrownBy(() -> apiKeyFacade.create(newTypedApiKey("automation key"), PlatformType.AUTOMATION))
             .isInstanceOf(AccessDeniedException.class);
 
         assertThat(apiKeyRepository.findAll()).isEmpty();
@@ -233,7 +240,7 @@ class ApiKeyFacadeIntTest {
 
     @Test
     void testAMemberMayCreateAnOwnedKey() {
-        ApiKey createdApiKey = apiKeyFacade.createOwnedApiKey(newApiKey("owned key"), PlatformType.AUTOMATION);
+        ApiKey createdApiKey = apiKeyFacade.createOwnedApiKey(newTypedApiKey("owned key"), PlatformType.AUTOMATION);
 
         assertThat(apiKeyRepository.findById(createdApiKey.getId()))
             .hasValueSatisfying(apiKey -> {
@@ -249,14 +256,49 @@ class ApiKeyFacadeIntTest {
 
         saveApiKey("automation key", otherUser, PlatformType.AUTOMATION);
 
-        assertThatThrownBy(() -> apiKeyFacade.getAdminApiKeys(ENVIRONMENT_ID))
+        assertThatThrownBy(() -> apiKeyFacade.getAdminApiKeys())
             .isInstanceOf(AccessDeniedException.class);
 
         authenticateAs(OWNER_LOGIN, true);
 
-        assertThat(apiKeyFacade.getAdminApiKeys(ENVIRONMENT_ID))
+        assertThat(apiKeyFacade.getAdminApiKeys())
             .extracting(ApiKey::getId)
             .containsExactly(platformApiKey.getId());
+    }
+
+    @Test
+    void testAnAdminKeyIsCreatedWithoutAnEnvironment() {
+        authenticateAs(OWNER_LOGIN, true);
+
+        ApiKey apiKey = newApiKey("platform key");
+
+        apiKey.setEnvironment(Environment.PRODUCTION);
+
+        ApiKey createdApiKey = apiKeyFacade.create(apiKey, null);
+
+        assertThat(apiKeyRepository.findById(createdApiKey.getId()))
+            .hasValueSatisfying(savedApiKey -> {
+                assertThat(savedApiKey.getType()).isNull();
+                assertThat(savedApiKey.getEnvironment()).isNull();
+            });
+    }
+
+    @Test
+    void testTheDatabaseRejectsAnAdminKeyWithAnEnvironment() {
+        ApiKey apiKey = saveApiKey("platform key", ownerUser, null);
+
+        assertThatThrownBy(
+            () -> jdbcTemplate.update("UPDATE api_key SET environment = 0 WHERE id = ?", apiKey.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void testTheDatabaseRejectsATypedKeyWithoutAnEnvironment() {
+        ApiKey apiKey = saveApiKey("automation key", ownerUser, PlatformType.AUTOMATION);
+
+        assertThatThrownBy(
+            () -> jdbcTemplate.update("UPDATE api_key SET environment = NULL WHERE id = ?", apiKey.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -275,8 +317,9 @@ class ApiKeyFacadeIntTest {
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> apiKeyFacade.delete(ownerApiKey.getId()))
             .isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> apiKeyFacade.createOwnedApiKey(newApiKey("non-platform key"), PlatformType.AUTOMATION))
-            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(
+            () -> apiKeyFacade.createOwnedApiKey(newTypedApiKey("non-platform key"), PlatformType.AUTOMATION))
+                .isInstanceOf(AccessDeniedException.class);
 
         List<ApiKey> apiKeys = apiKeyRepository.findAll();
 
@@ -307,6 +350,15 @@ class ApiKeyFacadeIntTest {
         return apiKey;
     }
 
+    private static ApiKey newTypedApiKey(String name) {
+        ApiKey apiKey = newApiKey(name);
+
+        apiKey.setType(PlatformType.AUTOMATION);
+        apiKey.setEnvironment(Environment.DEVELOPMENT);
+
+        return apiKey;
+    }
+
     private static User newUser(String login) {
         User user = new User();
 
@@ -328,13 +380,18 @@ class ApiKeyFacadeIntTest {
         return apiKey;
     }
 
-    private ApiKey saveApiKey(String name, User user, PlatformType type) {
+    private ApiKey saveApiKey(String name, User user, @Nullable PlatformType type) {
         ApiKey apiKey = newApiKey(name);
 
         UUID secretKey = UUID.randomUUID();
 
         apiKey.setSecretKey(secretKey.toString());
         apiKey.setType(type);
+
+        if (type != null) {
+            apiKey.setEnvironment(Environment.DEVELOPMENT);
+        }
+
         apiKey.setUserId(user.getId());
 
         return apiKeyRepository.save(apiKey);

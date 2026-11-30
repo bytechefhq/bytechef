@@ -113,7 +113,10 @@ public class CredentialUsageAuditListener implements ApplicationListener<Credent
             Environment environment = mcpApiKeyEntity.getEnvironment();
 
             apiKeyId = mcpApiKeyEntity.getApiKeyId();
-            environmentId = (long) environment.ordinal();
+
+            if (environment != null) {
+                environmentId = (long) environment.ordinal();
+            }
         }
 
         CredentialKey credentialKey = new CredentialKey(

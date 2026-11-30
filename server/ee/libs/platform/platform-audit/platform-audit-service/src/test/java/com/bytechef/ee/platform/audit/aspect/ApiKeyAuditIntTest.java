@@ -15,6 +15,7 @@ import com.bytechef.ee.platform.audit.config.AuditIntTestConfiguration;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.audit.ApiKeyAuditEvents;
 import com.bytechef.platform.security.audit.ApiKeyAuditMapper;
@@ -178,6 +179,11 @@ class ApiKeyAuditIntTest {
 
         apiKey.setName("automation key");
         apiKey.setType(platformType);
+
+        if (platformType != null) {
+            apiKey.setEnvironment(Environment.DEVELOPMENT);
+        }
+
         apiKey.setUserId(userId);
 
         return apiKey;
