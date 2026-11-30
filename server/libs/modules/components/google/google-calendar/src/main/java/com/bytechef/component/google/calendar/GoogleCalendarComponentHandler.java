@@ -29,6 +29,7 @@ import com.bytechef.component.google.calendar.action.GoogleCalendarCreateQuickEv
 import com.bytechef.component.google.calendar.action.GoogleCalendarDeleteEventAction;
 import com.bytechef.component.google.calendar.action.GoogleCalendarGetEventsAction;
 import com.bytechef.component.google.calendar.action.GoogleCalendarGetFreeTimeSlotsAction;
+import com.bytechef.component.google.calendar.action.GoogleCalendarListCalendarsAction;
 import com.bytechef.component.google.calendar.action.GoogleCalendarListChangedEventsAction;
 import com.bytechef.component.google.calendar.action.GoogleCalendarUpdateEventAction;
 import com.bytechef.component.google.calendar.trigger.GoogleCalendarEventTrigger;
@@ -57,6 +58,7 @@ public class GoogleCalendarComponentHandler implements ComponentHandler {
             GoogleCalendarDeleteEventAction.ACTION_DEFINITION,
             GoogleCalendarGetEventsAction.ACTION_DEFINITION,
             GoogleCalendarGetFreeTimeSlotsAction.ACTION_DEFINITION,
+            GoogleCalendarListCalendarsAction.ACTION_DEFINITION,
             GoogleCalendarListChangedEventsAction.ACTION_DEFINITION,
             GoogleCalendarUpdateEventAction.ACTION_DEFINITION)
         .clusterElements(
