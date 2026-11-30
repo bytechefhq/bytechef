@@ -48,9 +48,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Runs the whole connection-invalid chain: the credential status update, the connection after-save listener, the
- * credentials-invalidated event and this listener, against the real trigger subscription manager and Postgres.
- *
  * @version ee
  *
  * @author Ivica Cardic

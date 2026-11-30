@@ -37,11 +37,6 @@ public interface TriggerSubscriptionRepository extends ListCrudRepository<Trigge
     @Query("SELECT * FROM connected_user_trigger_subscription WHERE id = :id FOR UPDATE")
     Optional<TriggerSubscription> findByIdForUpdate(@Param("id") long id);
 
-    /**
-     * Moves the registration lease while it is still {@code registrationLeaseUntil}, and skips a row another
-     * transaction has locked instead of waiting for it, so a renewal never blocks on a request that changes the
-     * subscription.
-     */
     @Modifying
     @Query("""
         UPDATE connected_user_trigger_subscription SET registration_lease_until = :extendedRegistrationLeaseUntil

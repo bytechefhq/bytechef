@@ -21,8 +21,6 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Rules shared by the public and the admin trigger subscription facades.
- *
  * @version ee
  *
  * @author Ivica Cardic

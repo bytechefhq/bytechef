@@ -17,8 +17,6 @@
 package com.bytechef.platform.connection.event;
 
 /**
- * Published synchronously, inside the transaction that marks the credentials of a connection invalid.
- *
  * @author Ivica Cardic
  */
 public record ConnectionCredentialsInvalidatedEvent(long connectionId) {

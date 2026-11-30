@@ -43,9 +43,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * Runs the settings accessor against a real property table and forces a second call to start while a first-time URL
- * save sits between reading the missing secret and writing a new one.
- *
  * @version ee
  *
  * @author Ivica Cardic

@@ -25,8 +25,6 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * A trigger subscription owned by a connected user, backed by a hidden project and deployment.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -227,11 +225,6 @@ public class TriggerSubscription {
         return lastDeliveryError;
     }
 
-    /**
-     * Returns when the registration lease of the subscription expires, or null when no request holds it. A request that
-     * registers the trigger sets the lease before the remote call and clears it with its final write, so a concurrent
-     * enable that finds an unexpired lease leaves the registration to its holder.
-     */
     public @Nullable Instant getRegistrationLeaseUntil() {
         return registrationLeaseUntil;
     }

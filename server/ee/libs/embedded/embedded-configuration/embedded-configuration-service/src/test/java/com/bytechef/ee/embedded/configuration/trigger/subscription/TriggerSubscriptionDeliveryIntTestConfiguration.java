@@ -18,9 +18,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.SyncTaskExecutor;
 
 /**
- * Supplies the webhook delivery lane, its executor and the invocation recorder to integration test contexts that
- * component-scan {@code com.bytechef.ee.embedded.configuration} without the modules that provide them.
- *
  * @version ee
  *
  * @author Ivica Cardic

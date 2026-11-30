@@ -1352,9 +1352,6 @@ class IntegrationInstanceFacadeIntTest {
         }
     }
 
-    /**
-     * Runs the integration instance hooks against the real trigger subscription manager.
-     */
     @TriggerSubscriptionLifecycleIntTest
     static class TriggerSubscriptions {
 

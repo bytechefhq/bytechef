@@ -8,8 +8,6 @@
 package com.bytechef.ee.embedded.configuration.domain;
 
 /**
- * Reason a trigger subscription failed, persisted by name.
- *
  * @version ee
  *
  * @author Ivica Cardic

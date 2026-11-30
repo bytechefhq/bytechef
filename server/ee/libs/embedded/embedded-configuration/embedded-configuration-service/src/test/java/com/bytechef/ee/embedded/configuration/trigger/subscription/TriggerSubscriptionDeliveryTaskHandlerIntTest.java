@@ -80,11 +80,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Runs a delivery through the task handler registered under the deliver task type, the event sender and the real
- * webhook delivery lane to a local HTTP endpoint, and checks the signature, the recorded invocation and the delivery
- * columns. The deliver task is taken from the generated workflow definition and evaluated against the trigger output
- * with the real evaluator; the coordinator and the worker that would run it are not on this module's test classpath.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -372,11 +367,6 @@ class TriggerSubscriptionDeliveryTaskHandlerIntTest {
         }
     }
 
-    /**
-     * Builds the deliver task from the workflow definition a subscription deploys and evaluates it against the job
-     * inputs {@code TriggerCompletionHandler} creates, which key the trigger output by the trigger node name. Running
-     * the coordinator and the worker is out of reach here because this module has neither on its test classpath.
-     */
     private TaskExecution createTaskExecution(long jobId, long triggerSubscriptionId, Object triggerOutput) {
         TaskExecution taskExecution = TaskExecution.builder()
             .jobId(jobId)
