@@ -114,6 +114,23 @@ class IntegrationJobPrincipalAccessorIntTest {
     }
 
     @Test
+    void testIsConnectionUsedWhenAnIntegrationInstanceUsesTheConnection() {
+        long connectionId = createUniqueConnectionId();
+
+        integrationInstanceService.create(
+            CONNECTED_USER_ID, connectionId, createIntegrationInstanceConfiguration(true, true, Map.of()));
+
+        assertThat(integrationJobPrincipalAccessor.isConnectionUsed(connectionId)).isTrue();
+    }
+
+    @Test
+    void testIsConnectionUsedIsFalseForAConnectionNothingUses() {
+        createIntegrationInstanceConfiguration(true, true, Map.of());
+
+        assertThat(integrationJobPrincipalAccessor.isConnectionUsed(createUniqueConnectionId())).isFalse();
+    }
+
+    @Test
     void testIsWorkflowEnabledUsesConfigurationIdNotInstanceId() {
         long integrationInstanceConfigurationId = createIntegrationInstanceConfiguration(true, true, Map.of());
 
@@ -276,6 +293,12 @@ class IntegrationJobPrincipalAccessorIntTest {
             CONNECTED_USER_ID, CONNECTION_ID, integrationInstanceConfigurationId);
 
         return integrationInstance.getId();
+    }
+
+    private static long createUniqueConnectionId() {
+        UUID uuid = UUID.randomUUID();
+
+        return uuid.getMostSignificantBits() & Long.MAX_VALUE;
     }
 
     private void createIntegrationInstanceWorkflow(

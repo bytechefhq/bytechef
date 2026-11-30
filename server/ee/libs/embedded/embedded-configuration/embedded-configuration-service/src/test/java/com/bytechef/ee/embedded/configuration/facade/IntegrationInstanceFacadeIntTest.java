@@ -80,6 +80,7 @@ import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacad
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -265,6 +266,8 @@ class IntegrationInstanceFacadeIntTest {
     @BeforeEach
     void beforeEach() {
         recordingDataStorage.reset();
+
+        when(connectionService.fetchConnection(anyLong())).thenReturn(Optional.of(new Connection()));
 
         connectionAId = UUID.randomUUID()
             .getMostSignificantBits() & Long.MAX_VALUE;

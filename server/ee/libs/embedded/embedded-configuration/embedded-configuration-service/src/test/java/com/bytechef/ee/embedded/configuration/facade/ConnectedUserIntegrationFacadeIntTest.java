@@ -298,6 +298,8 @@ class ConnectedUserIntegrationFacadeIntTest {
     void beforeEach() {
         recordingDataStorage.reset();
 
+        when(connectionService.fetchConnection(anyLong())).thenReturn(Optional.of(new Connection()));
+
         instanceConnectionId = UUID.randomUUID()
             .getMostSignificantBits() & Long.MAX_VALUE;
 
