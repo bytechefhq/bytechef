@@ -142,19 +142,36 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
         WorkflowTestParameters workflowTestParameters = getWorkflowTestParameters(
             workflowId, inputs, triggerName, environmentId);
 
-        long jobId = jobSyncExecutor.startJob(workflowTestParameters.jobParametersDTO());
-
-        String key = TenantCacheKeyUtils.getKey(jobId);
-
-        afterStartCallback.accept(key);
-
-        SseStreamBridge sseStreamBridge = sseStreamBridgeFactory.apply(key);
-
         String currentTenantId = TenantContext.getCurrentTenantId();
 
-        JobProgressPublisher jobProgressPublisher = new JobProgressPublisher(jobId, currentTenantId, sseStreamBridge);
+        AtomicReference<JobStream> jobStreamReference = new AtomicReference<>();
 
-        List<AutoCloseable> handles = registerListeners(jobId, sseStreamBridge, jobProgressPublisher);
+        long jobId;
+
+        try {
+            jobId = jobSyncExecutor.startJobWithJobCreatedCallback(
+                workflowTestParameters.jobParametersDTO(),
+                createdJobId -> jobStreamReference.set(
+                    openJobStream(createdJobId, currentTenantId, afterStartCallback, sseStreamBridgeFactory)));
+        } catch (RuntimeException runtimeException) {
+            JobStream jobStream = jobStreamReference.get();
+
+            if (jobStream != null) {
+                jobStream.jobProgressPublisher()
+                    .close();
+
+                unregisterListeners(jobStream.handles());
+            }
+
+            throw runtimeException;
+        }
+
+        JobStream jobStream = Objects.requireNonNull(jobStreamReference.get(), "jobStream");
+
+        String key = jobStream.key();
+        SseStreamBridge sseStreamBridge = jobStream.sseStreamBridge();
+        JobProgressPublisher jobProgressPublisher = jobStream.jobProgressPublisher();
+        List<AutoCloseable> handles = jobStream.handles();
 
         CompletableFuture<WorkflowTestExecutionDTO> future = CompletableFuture.supplyAsync(
             () -> TenantContext.callWithTenantId(currentTenantId, () -> {
@@ -498,6 +515,23 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             .orElseThrow(() -> new IllegalArgumentException("Workflow trigger not found: " + triggerName));
     }
 
+    private JobStream openJobStream(
+        long jobId, String tenantId, Consumer<String> afterStartCallback,
+        Function<String, SseStreamBridge> sseStreamBridgeFactory) {
+
+        String key = TenantCacheKeyUtils.getKey(jobId);
+
+        afterStartCallback.accept(key);
+
+        SseStreamBridge sseStreamBridge = sseStreamBridgeFactory.apply(key);
+
+        JobProgressPublisher jobProgressPublisher = new JobProgressPublisher(jobId, tenantId, sseStreamBridge);
+
+        return new JobStream(
+            key, sseStreamBridge, jobProgressPublisher,
+            registerListeners(jobId, sseStreamBridge, jobProgressPublisher));
+    }
+
     private List<AutoCloseable> registerListeners(
         long jobId, SseStreamBridge sseStreamBridge, JobProgressPublisher jobProgressPublisher) {
 
@@ -695,6 +729,11 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     private record DefinitionResult(String title, String icon) {
+    }
+
+    private record JobStream(
+        String key, SseStreamBridge sseStreamBridge, JobProgressPublisher jobProgressPublisher,
+        List<AutoCloseable> handles) {
     }
 
     private final class JobProgressPublisher implements AutoCloseable {

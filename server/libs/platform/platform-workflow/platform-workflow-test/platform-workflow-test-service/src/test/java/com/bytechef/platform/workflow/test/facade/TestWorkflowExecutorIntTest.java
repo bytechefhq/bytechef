@@ -523,6 +523,23 @@ class TestWorkflowExecutorIntTest {
     }
 
     @Test
+    void executeAsyncStreamsTheFirstTaskStartedEventWhenTheStreamBridgeIsSlowToCreate() throws InterruptedException {
+        String workflowId = createWorkflow(getEchoWorkflowDefinition());
+
+        CountDownLatch whenCompleteLatch = new CountDownLatch(1);
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        testWorkflowExecutor.executeAsync(
+            workflowId, Map.of(), null, ENVIRONMENT_ID, key -> {}, key -> createAfterDelay(sseStreamBridge),
+            (key, future) -> future.join(), key -> whenCompleteLatch.countDown());
+
+        assertThat(whenCompleteLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        assertThat(getTaskEventPayloads(sseStreamBridge, "task_started"))
+            .extracting(payload -> payload.get("name"))
+            .containsExactly("echo");
+    }
+
+    @Test
     void executeAsyncForwardsClusterElementCallEvents() throws Exception {
         String workflowId = createWorkflow(
             """
@@ -1212,6 +1229,17 @@ class TestWorkflowExecutorIntTest {
                 ]
             }
             """;
+    }
+
+    private static RecordingSseStreamBridge createAfterDelay(RecordingSseStreamBridge sseStreamBridge) {
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread()
+                .interrupt();
+        }
+
+        return sseStreamBridge;
     }
 
     private static String getEchoWorkflowDefinition() {
