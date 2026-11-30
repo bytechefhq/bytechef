@@ -19,12 +19,14 @@ import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Function;
@@ -94,6 +96,10 @@ public class PermissionServiceImpl implements PermissionService {
             return true;
         }
 
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId)) {
+            return false;
+        }
+
         if (isTenantAdmin()) {
             return true;
         }
@@ -122,6 +128,10 @@ public class PermissionServiceImpl implements PermissionService {
             return true;
         }
 
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId)) {
+            return false;
+        }
+
         if (isTenantAdmin()) {
             return true;
         }
@@ -143,6 +153,11 @@ public class PermissionServiceImpl implements PermissionService {
             return true;
         }
 
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> toOptionalLong(projectService.fetchProject(projectId)
+            .map(Project::getWorkspaceId)))) {
+            return false;
+        }
+
         if (isTenantAdmin()) {
             return true;
         }
@@ -162,6 +177,10 @@ public class PermissionServiceImpl implements PermissionService {
     public boolean hasResourceScope(Serializable id, String resourceType, String scope) {
         if (isAutomationAuthorizationSkipped()) {
             return true;
+        }
+
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> fetchResourceWorkspaceId(id, resourceType))) {
+            return false;
         }
 
         if (isTenantAdmin()) {
@@ -203,6 +222,10 @@ public class PermissionServiceImpl implements PermissionService {
             return true;
         }
 
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> fetchResourceWorkspaceId(id, resourceType))) {
+            return false;
+        }
+
         if (isTenantAdmin()) {
             return true;
         }
@@ -223,6 +246,10 @@ public class PermissionServiceImpl implements PermissionService {
     public boolean hasResourceRole(long id, String resourceType, String minimumRole) {
         if (isAutomationAuthorizationSkipped()) {
             return true;
+        }
+
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> fetchResourceWorkspaceId(id, resourceType))) {
+            return false;
         }
 
         if (isTenantAdmin()) {
@@ -251,6 +278,12 @@ public class PermissionServiceImpl implements PermissionService {
             return true;
         }
 
+        if (ApiKeyBoundPrincipal
+            .isOutsideCurrentBinding(() -> toOptionalLong(projectService.fetchWorkflowProject(workflowId)
+                .map(Project::getWorkspaceId)))) {
+            return false;
+        }
+
         if (isTenantAdmin()) {
             return true;
         }
@@ -269,6 +302,10 @@ public class PermissionServiceImpl implements PermissionService {
     @Override
     @PreAuthorize("isAuthenticated()")
     public String getMyWorkspaceRole(long workspaceId) {
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId)) {
+            return null;
+        }
+
         if (isTenantAdmin()) {
             return WorkspaceRole.ADMIN.name();
         }
@@ -288,6 +325,10 @@ public class PermissionServiceImpl implements PermissionService {
     @Override
     @PreAuthorize("isAuthenticated()")
     public Set<String> getMyWorkspaceScopes(long workspaceId) {
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId)) {
+            return Collections.emptySet();
+        }
+
         if (isTenantAdmin()) {
             return Set.copyOf(permissionScopeRegistry.getAllScopeNames());
         }
@@ -328,6 +369,10 @@ public class PermissionServiceImpl implements PermissionService {
 
             return null;
         }
+    }
+
+    private static OptionalLong toOptionalLong(Optional<Long> workspaceId) {
+        return workspaceId.isPresent() ? OptionalLong.of(workspaceId.get()) : OptionalLong.empty();
     }
 
     private static WorkspaceRole toWorkspaceRole(Integer ordinal) {

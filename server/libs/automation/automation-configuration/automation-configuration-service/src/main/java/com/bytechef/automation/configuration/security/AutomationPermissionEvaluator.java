@@ -17,11 +17,8 @@
 package com.bytechef.automation.configuration.security;
 
 import com.bytechef.automation.configuration.service.PermissionService;
-import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
-import java.util.Optional;
-import java.util.OptionalLong;
 import org.springframework.security.access.PermissionEvaluator;
 import org.springframework.security.core.Authentication;
 
@@ -57,24 +54,6 @@ public class AutomationPermissionEvaluator implements PermissionEvaluator {
             return true;
         }
 
-        if (isOutsideBoundWorkspace(authentication, targetId, targetType)) {
-            return false;
-        }
-
         return permissionService.hasResourceScope(targetId, targetType, String.valueOf(permission));
-    }
-
-    private boolean isOutsideBoundWorkspace(Authentication authentication, Serializable targetId, String targetType) {
-        Optional<ApiKeyBoundPrincipal> apiKeyBoundPrincipal = ApiKeyBoundPrincipal.fetch(authentication);
-
-        if (apiKeyBoundPrincipal.isEmpty()) {
-            return false;
-        }
-
-        ApiKeyBoundPrincipal boundPrincipal = apiKeyBoundPrincipal.get();
-
-        OptionalLong resourceWorkspaceId = permissionService.fetchResourceWorkspaceId(targetId, targetType);
-
-        return resourceWorkspaceId.isEmpty() || resourceWorkspaceId.getAsLong() != boundPrincipal.workspaceId();
     }
 }

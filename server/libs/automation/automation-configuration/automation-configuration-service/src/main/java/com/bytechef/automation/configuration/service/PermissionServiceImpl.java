@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.
 import com.bytechef.platform.annotation.ConditionalOnCEVersion;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.Serializable;
 import java.util.Collections;
@@ -74,22 +75,38 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public boolean hasWorkspaceRole(long workspaceId, String minimumRole) {
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId)) {
+            return false;
+        }
+
         return SecurityUtils.isAuthenticated();
     }
 
     @Override
     public boolean hasWorkspaceScope(long workspaceId, String scope) {
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId)) {
+            return false;
+        }
+
         return SecurityUtils.isAuthenticated();
     }
 
     @Override
     public boolean hasWorkspaceScopeForProject(long projectId, String scope) {
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> fetchResourceWorkspaceId(projectId, "Project"))) {
+            return false;
+        }
+
         return SecurityUtils.isAuthenticated();
     }
 
     @Override
     public boolean hasResourceScope(Serializable id, String resourceType, String scope) {
         if (!SecurityUtils.isAuthenticated()) {
+            return false;
+        }
+
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> fetchResourceWorkspaceId(id, resourceType))) {
             return false;
         }
 
@@ -130,16 +147,28 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public boolean isResourceOwner(String resourceType, long id) {
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> fetchResourceWorkspaceId(id, resourceType))) {
+            return false;
+        }
+
         return SecurityUtils.isAuthenticated();
     }
 
     @Override
     public boolean hasResourceRole(long id, String resourceType, String minimumRole) {
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(() -> fetchResourceWorkspaceId(id, resourceType))) {
+            return false;
+        }
+
         return SecurityUtils.isAuthenticated();
     }
 
     @Override
     public boolean hasWorkflowScope(String workflowId, String scope) {
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(OptionalLong::empty)) {
+            return false;
+        }
+
         return SecurityUtils.isAuthenticated();
     }
 
@@ -150,6 +179,10 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public String getMyWorkspaceRole(long workspaceId) {
+        if (ApiKeyBoundPrincipal.isOutsideCurrentBinding(workspaceId)) {
+            return null;
+        }
+
         return "ADMIN";
     }
 

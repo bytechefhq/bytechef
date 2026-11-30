@@ -27,8 +27,11 @@ import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -477,6 +480,100 @@ class PermissionServiceIntTest {
         permissionService.evictAllWorkspaceScopeCache();
 
         assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_EDIT")).isTrue();
+    }
+
+    @Test
+    void testApiKeyBoundToTheWorkspaceKeepsTheMemberScopes() {
+        addMember(WorkspaceRole.EDITOR);
+
+        authenticateApiKeyBoundTo(workspaceId);
+
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_EDIT")).isTrue();
+        assertThat(permissionService.hasWorkspaceRole(workspaceId, "EDITOR")).isTrue();
+        assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isEqualTo(WorkspaceRole.EDITOR.name());
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId)).contains("WORKFLOW_EDIT");
+    }
+
+    @Test
+    void testApiKeyBoundToAnotherWorkspaceIsDeniedEvenWhenTheUserIsAMember() {
+        addMember(WorkspaceRole.ADMIN);
+
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW")).isFalse();
+        assertThat(permissionService.hasWorkspaceRole(workspaceId, "VIEWER")).isFalse();
+        assertThat(permissionService.getMyWorkspaceRole(workspaceId)).isNull();
+        assertThat(permissionService.getMyWorkspaceScopes(workspaceId)).isEmpty();
+    }
+
+    @Test
+    void testApiKeyBoundToAnotherWorkspaceIsDeniedForItsProjectsAndWorkflows() {
+        addMember(WorkspaceRole.ADMIN);
+
+        Project project = createProject();
+
+        String workflowId = "wf-" + UUID.randomUUID();
+
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, workflowId, UUID.randomUUID()));
+
+        authenticateApiKeyBoundTo(workspaceId);
+
+        assertThat(permissionService.hasWorkspaceScopeForProject(project.getId(), "WORKFLOW_VIEW")).isTrue();
+        assertThat(permissionService.hasWorkflowScope(workflowId, "WORKFLOW_VIEW")).isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(permissionService.hasWorkspaceScopeForProject(project.getId(), "WORKFLOW_VIEW")).isFalse();
+        assertThat(permissionService.hasWorkflowScope(workflowId, "WORKFLOW_VIEW")).isFalse();
+    }
+
+    @Test
+    void testApiKeyBoundToAnotherWorkspaceIsDeniedForItsResources() {
+        addMember(WorkspaceRole.ADMIN);
+
+        PermissionService resourcePermissionService = createPermissionService(
+            resolver("Connection", ResourceOwner.of(OptionalLong.of(workspaceId), OptionalLong.of(USER_ID))));
+
+        authenticateApiKeyBoundTo(workspaceId);
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", "WORKFLOW_VIEW")).isTrue();
+        assertThat(resourcePermissionService.hasResourceRole(1L, "Connection", "VIEWER")).isTrue();
+        assertThat(resourcePermissionService.isResourceOwner("Connection", 1L)).isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        assertThat(resourcePermissionService.hasResourceScope(1L, "Connection", "WORKFLOW_VIEW")).isFalse();
+        assertThat(resourcePermissionService.hasResourceRole(1L, "Connection", "VIEWER")).isFalse();
+        assertThat(resourcePermissionService.isResourceOwner("Connection", 1L)).isFalse();
+    }
+
+    @Test
+    void testApiKeyBoundToAWorkspaceIsDeniedForAResourceWithoutAKnownWorkspace() {
+        PermissionService resourcePermissionService = createPermissionService(
+            resolver("ApiKey", ResourceOwner.ofUser(USER_ID)));
+
+        assertThat(resourcePermissionService.isResourceOwner("ApiKey", 1L)).isTrue();
+
+        authenticateApiKeyBoundTo(workspaceId);
+
+        assertThat(resourcePermissionService.isResourceOwner("ApiKey", 1L)).isFalse();
+    }
+
+    @Test
+    void testApiKeyBindingIsIgnoredUnderAutomationAuthorizationSkip() throws Throwable {
+        authenticateApiKeyBoundTo(workspaceId + 1);
+
+        boolean granted = AutomationAuthorizationContext.callSkippingChecks(
+            () -> permissionService.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW"));
+
+        assertThat(granted).isTrue();
+    }
+
+    private static void authenticateApiKeyBoundTo(long boundWorkspaceId) {
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                TestMcpApiKeyAuthentications.getWorkspaceApiKeyAuthentication(
+                    Environment.DEVELOPMENT, boundWorkspaceId));
     }
 
     private WorkspaceUser addMember(WorkspaceRole workspaceRole) {
