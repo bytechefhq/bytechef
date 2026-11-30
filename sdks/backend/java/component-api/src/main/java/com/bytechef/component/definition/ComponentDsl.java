@@ -24,6 +24,7 @@ import com.bytechef.component.definition.OptionsDataSource.BaseOptionsFunction;
 import com.bytechef.component.definition.Property.ObjectProperty;
 import com.bytechef.component.definition.Property.ValueProperty;
 import com.bytechef.component.definition.TriggerDefinition.PropertiesFunction;
+import com.bytechef.component.definition.ai.agent.ActionToolFunction;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.component.definition.unified.base.adapter.ProviderModelAdapter;
 import com.bytechef.component.definition.unified.base.mapper.ProviderModelMapper;
@@ -307,8 +308,7 @@ public final class ComponentDsl {
                 PerformFunction perform = (PerformFunction) basePerformFunction;
 
                 clusterElementDefinition.object(
-                    () -> (inputParameters, connectionParameters, context) -> perform.apply(
-                        inputParameters, connectionParameters, new ActionContextAdapater(context)));
+                    () -> new PerformActionToolFunction(actionDefinition.getName(), perform));
             });
 
         return clusterElementDefinition;
@@ -4221,6 +4221,36 @@ public final class ComponentDsl {
         @Override
         public Map<String, String> getAdditionalUrls() {
             return new HashMap<>(additionalUrls);
+        }
+    }
+
+    private static final class PerformActionToolFunction implements ActionToolFunction {
+
+        private final String actionName;
+        private final PerformFunction performFunction;
+
+        private PerformActionToolFunction(String actionName, PerformFunction performFunction) {
+            this.actionName = actionName;
+            this.performFunction = performFunction;
+        }
+
+        @Override
+        public Object apply(Parameters inputParameters, Parameters connectionParameters, ClusterElementContext context)
+            throws Exception {
+
+            return performFunction.apply(inputParameters, connectionParameters, new ActionContextAdapater(context));
+        }
+
+        @Override
+        public String actionName() {
+            return actionName;
+        }
+
+        @Override
+        public Object perform(Parameters inputParameters, Parameters connectionParameters, ActionContext actionContext)
+            throws Exception {
+
+            return performFunction.apply(inputParameters, connectionParameters, actionContext);
         }
     }
 

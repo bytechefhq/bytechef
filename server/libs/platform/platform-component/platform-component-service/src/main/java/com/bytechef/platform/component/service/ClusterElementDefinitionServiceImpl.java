@@ -21,6 +21,7 @@ import static com.bytechef.platform.component.util.ClusterElementTypeUtils.isSam
 
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
@@ -34,6 +35,7 @@ import com.bytechef.component.definition.OutputDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.PropertiesDataSource;
 import com.bytechef.component.definition.Property.DynamicPropertiesProperty;
+import com.bytechef.component.definition.ai.agent.ActionToolFunction;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.exception.ProviderException;
@@ -52,6 +54,7 @@ import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.ActionContextAdapater;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterRootComponentDefinition;
+import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.PropertyFactory;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
@@ -70,6 +73,8 @@ import com.bytechef.platform.util.WorkflowNodeDescriptionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -267,13 +272,9 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections, boolean editorEnvironment) {
 
-        ComponentConnection firstConnection = componentConnections.isEmpty()
-            ? null : componentConnections.values()
-                .iterator()
-                .next();
-
         ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
-            componentName, componentVersion, clusterElementName, firstConnection, editorEnvironment);
+            componentName, componentVersion, clusterElementName, getFirstConnection(componentConnections),
+            editorEnvironment);
 
         return doExecuteTool(
             componentName, componentVersion, clusterElementName, inputParameters, extensions, componentConnections,
@@ -301,13 +302,8 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections,
         ActionContextAware actionContext) {
 
-        ComponentConnection firstConnection = componentConnections.isEmpty()
-            ? null : componentConnections.values()
-                .iterator()
-                .next();
-
         ClusterElementContext clusterElementContext = actionContext.toClusterElementContext(
-            componentName, componentVersion, clusterElementName, firstConnection);
+            componentName, componentVersion, clusterElementName, getFirstConnection(componentConnections));
 
         return doExecuteTool(
             componentName, componentVersion, clusterElementName, inputParameters, extensions, componentConnections,
@@ -755,6 +751,14 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
                 return readAndCloseToolCallbackProvider(toolCallbackProvider, componentName, clusterElementName);
             }
 
+            if (clusterElement instanceof ActionToolFunction actionToolFunction &&
+                context instanceof JobContextAware jobContextAware) {
+
+                return performActionTool(
+                    componentName, componentVersion, actionToolFunction, inputParameters, connectionParameters,
+                    componentConnection, jobContextAware);
+            }
+
             if (clusterElement instanceof ToolFunction toolFunction) {
                 return toolFunction.apply(inputParameters, connectionParameters, context);
             }
@@ -797,6 +801,14 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
                 return readAndCloseToolCallbackProvider(toolCallbackProvider, componentName, clusterElementName);
             }
 
+            if (clusterElement instanceof ActionToolFunction actionToolFunction &&
+                context instanceof JobContextAware jobContextAware) {
+
+                return performActionTool(
+                    componentName, componentVersion, actionToolFunction, inputParameters, connectionParameters,
+                    getFirstConnection(componentConnections), jobContextAware);
+            }
+
             if (clusterElement instanceof ToolFunction toolFunction) {
                 return toolFunction.apply(inputParameters, connectionParameters, context);
             }
@@ -813,6 +825,31 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
             throw new ExecutionException(
                 exception, inputParameterMap, ClusterElementDefinitionErrorType.EXECUTE_PERFORM);
         }
+    }
+
+    private static Object performActionTool(
+        String componentName, int componentVersion, ActionToolFunction actionToolFunction,
+        Parameters inputParameters, Parameters connectionParameters, @Nullable ComponentConnection componentConnection,
+        JobContextAware jobContextAware) throws Exception {
+
+        ActionContext actionContext = jobContextAware.toActionContext(
+            componentName, componentVersion, actionToolFunction.actionName(), componentConnection);
+
+        return actionToolFunction.perform(inputParameters, connectionParameters, actionContext);
+    }
+
+    private static @Nullable ComponentConnection getFirstConnection(
+        Map<String, ComponentConnection> componentConnections) {
+
+        if (componentConnections.isEmpty()) {
+            return null;
+        }
+
+        Collection<ComponentConnection> connections = componentConnections.values();
+
+        Iterator<ComponentConnection> iterator = connections.iterator();
+
+        return iterator.next();
     }
 
     private String executeWorkflowNodeDescription(

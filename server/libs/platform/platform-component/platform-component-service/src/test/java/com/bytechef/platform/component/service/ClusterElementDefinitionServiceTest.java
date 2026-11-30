@@ -16,7 +16,9 @@
 
 package com.bytechef.platform.component.service;
 
+import static com.bytechef.component.definition.ComponentDsl.action;
 import static com.bytechef.component.definition.ComponentDsl.string;
+import static com.bytechef.component.definition.ComponentDsl.tool;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -34,10 +36,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.definition.ActionDefinition.PerformFunction;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.component.exception.ProviderException;
@@ -48,6 +52,7 @@ import com.bytechef.platform.component.aspect.TokenRefreshAspect;
 import com.bytechef.platform.component.aspect.TokenRefreshHandler;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
@@ -362,6 +367,54 @@ class ClusterElementDefinitionServiceTest {
             any(Parameters.class), any(Parameters.class), any(Parameters.class), eq(componentConnections),
             eq(parentDerivedContext));
         verifyNoInteractions(contextFactory);
+    }
+
+    @Test
+    void testExecuteToolGivesAnActionUsedAsAToolTheActionContextOfItsJob() {
+        String actionName = "findRecords";
+
+        ComponentDefinition componentDefinition = createComponentDefinitionWithActionTool(actionName);
+
+        when(componentDefinitionRegistry.getComponentDefinition(COMPONENT_NAME, COMPONENT_VERSION))
+            .thenReturn(componentDefinition);
+
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+        ClusterElementContextAware clusterElementContext = mock(ClusterElementContextAware.class);
+        ActionContextAware parentContext = mock(ActionContextAware.class);
+
+        when(parentContext.toClusterElementContext(COMPONENT_NAME, COMPONENT_VERSION, actionName, null))
+            .thenReturn(clusterElementContext);
+        when(clusterElementContext.toActionContext(COMPONENT_NAME, COMPONENT_VERSION, actionName, null))
+            .thenReturn(actionContext);
+
+        Object result = clusterElementDefinitionService.executeTool(
+            COMPONENT_NAME, COMPONENT_VERSION, actionName, Map.of(), null, parentContext);
+
+        assertSame(actionContext, result);
+    }
+
+    @Test
+    void testExecuteToolWithSeveralConnectionsGivesAnActionUsedAsAToolTheActionContextOfItsJob() {
+        String actionName = "findRecords";
+
+        ComponentDefinition componentDefinition = createComponentDefinitionWithActionTool(actionName);
+
+        when(componentDefinitionRegistry.getComponentDefinition(COMPONENT_NAME, COMPONENT_VERSION))
+            .thenReturn(componentDefinition);
+
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+        ClusterElementContextAware clusterElementContext = mock(ClusterElementContextAware.class);
+        ActionContextAware parentContext = mock(ActionContextAware.class);
+
+        when(parentContext.toClusterElementContext(COMPONENT_NAME, COMPONENT_VERSION, actionName, null))
+            .thenReturn(clusterElementContext);
+        when(clusterElementContext.toActionContext(COMPONENT_NAME, COMPONENT_VERSION, actionName, null))
+            .thenReturn(actionContext);
+
+        Object result = clusterElementDefinitionService.executeTool(
+            COMPONENT_NAME, COMPONENT_VERSION, actionName, Map.of(), Map.of(), Map.of(), parentContext);
+
+        assertSame(actionContext, result);
     }
 
     @Test
@@ -813,6 +866,20 @@ class ClusterElementDefinitionServiceTest {
         when(componentDefinition.getName()).thenReturn(COMPONENT_NAME);
         when(componentDefinition.getClusterElements()).thenReturn(clusterElementDefinitions);
         when(componentDefinition.getIcon()).thenReturn(Optional.empty());
+
+        return componentDefinition;
+    }
+
+    private ComponentDefinition createComponentDefinitionWithActionTool(String actionName) {
+        ModifiableActionDefinition actionDefinition = action(actionName)
+            .perform((PerformFunction) (inputParameters, connectionParameters, context) -> context);
+
+        List<com.bytechef.component.definition.ClusterElementDefinition<?>> clusterElementDefinitions =
+            List.of(tool(actionDefinition));
+
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getClusterElements()).thenReturn(clusterElementDefinitions);
 
         return componentDefinition;
     }
