@@ -51,14 +51,20 @@ const McpServer = () => {
                                 {embedded ? (
                                     <>
                                         <li>
-                                            For administration scripts across workspaces and environments, use an admin
-                                            API key created under{' '}
+                                            <span>
+                                                {
+                                                    'For administration scripts across workspaces and environments, use an admin API key created under '
+                                                }
+                                            </span>
 
                                             <Link className="underline" to="/settings/admin-api-keys">
                                                 Settings → Admin API Keys
                                             </Link>
-                                            . An admin key works in every environment: pick one with an X-ENVIRONMENT
-                                            header (DEVELOPMENT, STAGING or PRODUCTION).
+
+                                            <span>
+                                                . An admin key works in every environment: pick one with an
+                                                X-ENVIRONMENT header (DEVELOPMENT, STAGING or PRODUCTION).
+                                            </span>
                                         </li>
 
                                         <li>Embedded API keys are not accepted by this server.</li>
@@ -66,17 +72,21 @@ const McpServer = () => {
                                 ) : (
                                     <>
                                         <li>
-                                            {authorizationServerEnabled
-                                                ? 'Or give the agent your own API key, created under '
-                                                : 'For a coding agent or other MCP client, use your own API key, created under '}
+                                            <span>
+                                                {authorizationServerEnabled
+                                                    ? 'Or give the agent your own API key, created under '
+                                                    : 'For a coding agent or other MCP client, use your own API key, created under '}
+                                            </span>
 
                                             <Link className="underline" to="/automation/settings/workspace-api-keys">
                                                 Settings → API Keys
-                                            </Link>{' '}
-                                            of your workspace in the DEVELOPMENT environment. A workspace key belongs to
-                                            one workspace and one environment and acts with your own permissions, so a
-                                            leaked agent credential exposes only that workspace in that environment. An
-                                            X-ENVIRONMENT header other than the key&apos;s environment is refused.
+                                            </Link>
+
+                                            <span>
+                                                {
+                                                    " of your workspace in the DEVELOPMENT environment. A workspace key belongs to one workspace and one environment and acts with your own permissions, so a leaked agent credential exposes only that workspace in that environment. An X-ENVIRONMENT header other than the key's environment is refused."
+                                                }
+                                            </span>
                                         </li>
 
                                         <li>
