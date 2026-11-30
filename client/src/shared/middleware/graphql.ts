@@ -2488,9 +2488,7 @@ export type TriggerExecutionFileLogsExistQueryVariables = Exact<{
 
 export type TriggerExecutionFileLogsExistQuery = { triggerExecutionFileLogsExist: boolean };
 
-export type AdminApiKeysQueryVariables = Exact<{
-  environmentId: string | number;
-}>;
+export type AdminApiKeysQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type AdminApiKeysQuery = { adminApiKeys: Array<{ id: string | null, name: string | null, secretKey: string | null, lastUsedDate: any, createdBy: string | null, createdDate: any, lastModifiedBy: string | null, lastModifiedDate: any } | null> | null };
@@ -2668,7 +2666,7 @@ export type ComponentPropertyDisplayConditionsQuery = { componentPropertyDisplay
 
 export type CreateApiKeyMutationVariables = Exact<{
   name: string;
-  environmentId: string | number;
+  environmentId?: string | number | null | undefined;
   type?: Types.PlatformType | null | undefined;
 }>;
 
@@ -12070,8 +12068,8 @@ export const useTriggerExecutionFileLogsExistQuery = <
     )};
 
 export const AdminApiKeysDocument = new TypedDocumentString(`
-    query adminApiKeys($environmentId: ID!) {
-  adminApiKeys(environmentId: $environmentId) {
+    query adminApiKeys {
+  adminApiKeys {
     id
     name
     secretKey
@@ -12088,13 +12086,13 @@ export const useAdminApiKeysQuery = <
       TData = AdminApiKeysQuery,
       TError = unknown
     >(
-      variables: AdminApiKeysQueryVariables,
+      variables?: AdminApiKeysQueryVariables,
       options?: Omit<UseQueryOptions<AdminApiKeysQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AdminApiKeysQuery, TError, TData>['queryKey'] }
     ) => {
     
     return useQuery<AdminApiKeysQuery, TError, TData>(
       {
-    queryKey: ['adminApiKeys', variables],
+    queryKey: variables === undefined ? ['adminApiKeys'] : ['adminApiKeys', variables],
     queryFn: fetcher<AdminApiKeysQuery, AdminApiKeysQueryVariables>(AdminApiKeysDocument, variables),
     ...options
   }
@@ -12970,7 +12968,7 @@ export const useComponentPropertyDisplayConditionsQuery = <
     )};
 
 export const CreateApiKeyDocument = new TypedDocumentString(`
-    mutation createApiKey($name: String!, $environmentId: ID!, $type: PlatformType) {
+    mutation createApiKey($name: String!, $environmentId: ID, $type: PlatformType) {
   createApiKey(name: $name, environmentId: $environmentId, type: $type)
 }
     `);

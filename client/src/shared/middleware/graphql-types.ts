@@ -2524,7 +2524,7 @@ export type MutationCreateApiConnectorArgs = {
 
 
 export type MutationCreateApiKeyArgs = {
-  environmentId: Scalars['ID']['input'];
+  environmentId?: InputMaybe<Scalars['ID']['input']>;
   name: Scalars['String']['input'];
   type?: InputMaybe<PlatformType>;
 };
@@ -4181,11 +4181,6 @@ export type QueryActionDefinitionArgs = {
 export type QueryActionDefinitionsArgs = {
   componentName: Scalars['String']['input'];
   componentVersion: Scalars['Int']['input'];
-};
-
-
-export type QueryAdminApiKeysArgs = {
-  environmentId: Scalars['ID']['input'];
 };
 
 
