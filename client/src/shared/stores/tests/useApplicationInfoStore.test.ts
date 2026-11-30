@@ -102,6 +102,22 @@ describe('applicationInfoStore', () => {
             expect(applicationInfoStore.getState().oauth2.authorizationServer.enabled).toBe(false);
         });
 
+        it('parses an external resource server issuer from actuator info', async () => {
+            mockActuatorInfo({...ACTUATOR_INFO, oauth2: {resourceServer: {externalIssuer: 'true'}}});
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            expect(applicationInfoStore.getState().oauth2.resourceServer.externalIssuer).toBe(true);
+        });
+
+        it('defaults the external resource server issuer to false when the field is missing', async () => {
+            mockActuatorInfo(ACTUATOR_INFO);
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            expect(applicationInfoStore.getState().oauth2.resourceServer.externalIssuer).toBe(false);
+        });
+
         it('turns script connection injection off only when the actuator info says false', async () => {
             mockActuatorInfo({...ACTUATOR_INFO, script: {injectConnections: 'false'}});
 
