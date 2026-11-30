@@ -90,9 +90,20 @@ const McpServer = () => {
                                         </li>
 
                                         <li>
-                                            Admins running administration scripts across workspaces and environments can
-                                            use an admin API key instead. It works in every environment; pick one with
-                                            an X-ENVIRONMENT header. Do not give an admin key to a coding agent.
+                                            <span>
+                                                {
+                                                    'Admins running administration scripts across workspaces and environments can use an admin API key instead, created under '
+                                                }
+                                            </span>
+
+                                            <Link className="underline" to="/settings/admin-api-keys">
+                                                Settings → Admin API Keys
+                                            </Link>
+
+                                            <span>
+                                                . It works in every environment; pick one with an X-ENVIRONMENT header.
+                                                Do not give an admin key to a coding agent.
+                                            </span>
                                         </li>
                                     </>
                                 )}
