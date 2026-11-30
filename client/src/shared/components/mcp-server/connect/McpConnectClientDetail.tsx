@@ -17,15 +17,17 @@ interface McpConnectClientDetailPropsI {
     mcpServerUrl: string;
     mode: McpConnectAuthModeType;
     onRefresh?: () => void;
+    sensitive?: boolean;
 }
 
 interface McpConnectTabContentPropsI {
     mcpServerUrl: string;
     onRefresh?: () => void;
+    sensitive: boolean;
     tab: McpConnectTabI;
 }
 
-const McpConnectTabContent = ({mcpServerUrl, onRefresh, tab}: McpConnectTabContentPropsI) => {
+const McpConnectTabContent = ({mcpServerUrl, onRefresh, sensitive, tab}: McpConnectTabContentPropsI) => {
     const refreshStepIndex = tab.steps.findIndex((step) => step.codeSnippet?.includes(mcpServerUrl));
 
     return (
@@ -47,6 +49,7 @@ const McpConnectTabContent = ({mcpServerUrl, onRefresh, tab}: McpConnectTabConte
                             key={step.title}
                             number={index + 1}
                             onRefresh={index === refreshStepIndex ? onRefresh : undefined}
+                            sensitive={sensitive}
                             step={step}
                         />
                     ))}
@@ -62,6 +65,7 @@ const McpConnectClientDetail = ({
     mcpServerUrl,
     mode,
     onRefresh,
+    sensitive = true,
 }: McpConnectClientDetailPropsI) => {
     const [promptCopied, setPromptCopied] = useState(false);
 
@@ -124,12 +128,22 @@ const McpConnectClientDetail = ({
 
                     {tabs.map((tab) => (
                         <TabsContent className="mt-6" key={tab.id} value={tab.id}>
-                            <McpConnectTabContent mcpServerUrl={mcpServerUrl} onRefresh={onRefresh} tab={tab} />
+                            <McpConnectTabContent
+                                mcpServerUrl={mcpServerUrl}
+                                onRefresh={onRefresh}
+                                sensitive={sensitive}
+                                tab={tab}
+                            />
                         </TabsContent>
                     ))}
                 </Tabs>
             ) : (
-                <McpConnectTabContent mcpServerUrl={mcpServerUrl} onRefresh={onRefresh} tab={tabs[0]} />
+                <McpConnectTabContent
+                    mcpServerUrl={mcpServerUrl}
+                    onRefresh={onRefresh}
+                    sensitive={sensitive}
+                    tab={tabs[0]}
+                />
             )}
 
             <div className="flex items-start justify-between gap-4 rounded-lg bg-muted/50 p-4">

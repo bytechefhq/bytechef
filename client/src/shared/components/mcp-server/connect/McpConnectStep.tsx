@@ -10,10 +10,11 @@ import {McpConnectStepI} from './mcpConnectClients';
 interface McpConnectStepPropsI {
     number: number;
     onRefresh?: () => void;
+    sensitive?: boolean;
     step: McpConnectStepI;
 }
 
-const McpConnectStep = ({number, onRefresh, step}: McpConnectStepPropsI) => (
+const McpConnectStep = ({number, onRefresh, sensitive = true, step}: McpConnectStepPropsI) => (
     <li className="flex items-start gap-4">
         <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground">
             {number}
@@ -44,7 +45,13 @@ const McpConnectStep = ({number, onRefresh, step}: McpConnectStepPropsI) => (
                 </a>
             )}
 
-            {step.codeSnippet && <McpServerConfigurationCode codeSnippet={step.codeSnippet} onRefresh={onRefresh} />}
+            {step.codeSnippet && (
+                <McpServerConfigurationCode
+                    codeSnippet={step.codeSnippet}
+                    onRefresh={onRefresh}
+                    sensitive={sensitive}
+                />
+            )}
         </div>
     </li>
 );

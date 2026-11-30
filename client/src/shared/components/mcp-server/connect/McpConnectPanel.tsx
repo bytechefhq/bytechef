@@ -14,6 +14,7 @@ interface McpConnectPanelPropsI {
     authenticationRequired?: boolean;
     mcpServerUrl: string;
     onRefresh?: () => void;
+    sensitive?: boolean;
 }
 
 const McpConnectPanel = ({
@@ -21,6 +22,7 @@ const McpConnectPanel = ({
     authenticationRequired = true,
     mcpServerUrl,
     onRefresh,
+    sensitive = true,
 }: McpConnectPanelPropsI) => {
     const [selectedClientId, setSelectedClientId] = useState(MCP_CONNECT_CLIENTS[0].id);
 
@@ -86,6 +88,7 @@ const McpConnectPanel = ({
                         mcpServerUrl={mcpServerUrl}
                         mode={mode}
                         onRefresh={onRefresh}
+                        sensitive={sensitive}
                     />
                 </div>
             </div>

@@ -6,7 +6,13 @@ import {AlertTriangleIcon, CheckIcon, CopyIcon, RefreshCwIcon} from 'lucide-reac
 import {useEffect, useRef, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
-const McpServerConfigurationCode = ({codeSnippet, onRefresh}: {codeSnippet: string; onRefresh?: () => void}) => {
+interface McpServerConfigurationCodePropsI {
+    codeSnippet: string;
+    onRefresh?: () => void;
+    sensitive?: boolean;
+}
+
+const McpServerConfigurationCode = ({codeSnippet, onRefresh, sensitive = true}: McpServerConfigurationCodePropsI) => {
     const [copied, setCopied] = useState(false);
     const [refreshed, setRefreshed] = useState(false);
     const [showRefreshDialog, setShowRefreshDialog] = useState(false);
@@ -47,20 +53,22 @@ const McpServerConfigurationCode = ({codeSnippet, onRefresh}: {codeSnippet: stri
         <Card className="relative overflow-hidden border-border bg-card py-0">
             <div className="flex items-center justify-between border-b border-border bg-muted/30 px-4 py-2">
                 <div className="flex items-center gap-2">
-                    <Tooltip>
-                        <TooltipTrigger>
-                            <Badge
-                                className="flex items-center gap-1 border border-destructive"
-                                icon={<AlertTriangleIcon className="size-4 text-destructive" />}
-                                label="Sensitive"
-                                styleType="outline-outline"
-                            />
-                        </TooltipTrigger>
+                    {sensitive && (
+                        <Tooltip>
+                            <TooltipTrigger>
+                                <Badge
+                                    className="flex items-center gap-1 border border-destructive"
+                                    icon={<AlertTriangleIcon className="size-4 text-destructive" />}
+                                    label="Sensitive"
+                                    styleType="outline-outline"
+                                />
+                            </TooltipTrigger>
 
-                        <TooltipContent>
-                            This URL gives access to your tools and data. Only share it with trusted applications.
-                        </TooltipContent>
-                    </Tooltip>
+                            <TooltipContent>
+                                This URL gives access to your tools and data. Only share it with trusted applications.
+                            </TooltipContent>
+                        </Tooltip>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-2">
