@@ -76,7 +76,8 @@ public class IntegrationJobPrincipalAccessor implements JobPrincipalAccessor {
 
     @Override
     public boolean isConnectionUsed(long connectionId) {
-        return integrationInstanceConfigurationWorkflowService.isConnectionUsed(connectionId);
+        return integrationInstanceConfigurationWorkflowService.isConnectionUsed(connectionId) ||
+            integrationInstanceService.existsByConnectionId(connectionId);
     }
 
     @Override

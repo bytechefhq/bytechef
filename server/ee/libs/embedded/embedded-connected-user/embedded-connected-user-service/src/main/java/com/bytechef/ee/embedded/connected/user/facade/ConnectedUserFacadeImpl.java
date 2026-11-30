@@ -318,14 +318,17 @@ public class ConnectedUserFacadeImpl implements ConnectedUserFacade {
             CollectionUtils.map(
                 integrationInstances,
                 integrationInstance -> {
-                    Connection connection = connectionService.getConnection(integrationInstance.getConnectionId());
+                    Optional<Connection> connectionOptional = connectionService.fetchConnection(
+                        integrationInstance.getConnectionId());
                     IntegrationInstanceConfiguration integrationInstanceConfiguration =
                         getIntegrationInstanceConfiguration(
                             integrationInstance, integrationInstanceConfigurations);
 
                     return new ConnectedUserDTO.IntegrationInstance(
                         getComponentName(integrationInstance, integrationInstanceConfigurations, integrations),
-                        connection.getCredentialStatus(), integrationInstance.isEnabled(),
+                        connectionOptional.map(Connection::getCredentialStatus)
+                            .orElse(Connection.CredentialStatus.INVALID),
+                        integrationInstance.isEnabled(),
                         Validate.notNull(integrationInstance.getId(), "id"),
                         integrationInstanceConfiguration.getIntegrationId(), integrationInstanceConfiguration.getId(),
                         integrationInstanceConfiguration.getIntegrationVersion(),

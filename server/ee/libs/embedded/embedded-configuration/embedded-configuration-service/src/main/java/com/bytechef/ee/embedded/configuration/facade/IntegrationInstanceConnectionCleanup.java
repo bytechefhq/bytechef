@@ -11,9 +11,11 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.connection.service.ConnectionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -45,9 +47,7 @@ public class IntegrationInstanceConnectionCleanup {
     }
 
     public void deleteOrKeepForConnectedUser(long connectedUserId, long connectionId) {
-        if (connectedUserConnectionService.existsByConnectionId(connectionId) ||
-            integrationInstanceService.existsByConnectionId(connectionId)) {
-
+        if (isDeletedOrStillReferenced(connectionId)) {
             return;
         }
 
@@ -61,12 +61,17 @@ public class IntegrationInstanceConnectionCleanup {
     }
 
     public void keepForConnectedUser(long connectedUserId, long connectionId) {
-        if (connectedUserConnectionService.existsByConnectionId(connectionId) ||
-            integrationInstanceService.existsByConnectionId(connectionId)) {
-
+        if (isDeletedOrStillReferenced(connectionId)) {
             return;
         }
 
         connectedUserConnectionService.create(connectedUserId, connectionId);
+    }
+
+    private boolean isDeletedOrStillReferenced(long connectionId) {
+        Optional<Connection> connectionOptional = connectionService.fetchConnection(connectionId);
+
+        return connectionOptional.isEmpty() || connectedUserConnectionService.existsByConnectionId(connectionId) ||
+            integrationInstanceService.existsByConnectionId(connectionId);
     }
 }

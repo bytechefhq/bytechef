@@ -235,6 +235,8 @@ class ConnectedUserFacadeIntTest {
 
     @Test
     void testDeleteConnectedUserRemovesItsInstancesProjectsAndConnections() {
+        when(connectionService.fetchConnection(anyLong())).thenReturn(Optional.of(new Connection()));
+
         String externalUserId = "delete-user-" + UUID.randomUUID();
 
         ConnectedUser connectedUser = connectedUserService.createConnectedUser(externalUserId, Environment.PRODUCTION);

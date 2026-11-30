@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -287,7 +288,7 @@ class ConnectedUserFacadeIntTest {
         integration.setComponentName("slack");
         integration.setId(1L);
 
-        when(connectionService.getConnection(anyLong())).thenReturn(new Connection());
+        when(connectionService.fetchConnection(anyLong())).thenReturn(Optional.of(new Connection()));
         when(integrationInstanceConfigurationService.getIntegrationInstanceConfigurations(anyList()))
             .thenReturn(List.of(integrationInstanceConfiguration));
         when(integrationInstanceService.getConnectedUserIntegrationInstances(connectedUser.getId()))
@@ -299,6 +300,41 @@ class ConnectedUserFacadeIntTest {
         assertThat(connectedUserDTO.integrationInstances())
             .extracting(ConnectedUserDTO.IntegrationInstance::id, ConnectedUserDTO.IntegrationInstance::provisioned)
             .containsExactly(tuple(1L, true), tuple(2L, false));
+    }
+
+    @Test
+    void testGetConnectedUserDTOReportsAnInstanceWhoseConnectionIsGoneAsInvalid() {
+        ConnectedUser connectedUser =
+            connectedUserService.createConnectedUser("dangling-connection-user", Environment.PRODUCTION);
+
+        IntegrationInstance danglingInstance = createIntegrationInstance(1L, connectedUser.getId(), null);
+
+        IntegrationInstanceConfiguration integrationInstanceConfiguration = new IntegrationInstanceConfiguration();
+
+        integrationInstanceConfiguration.setId(1L);
+        integrationInstanceConfiguration.setIntegrationId(1L);
+        integrationInstanceConfiguration.setIntegrationVersion(1);
+
+        Integration integration = new Integration();
+
+        integration.setComponentName("slack");
+        integration.setId(1L);
+
+        when(connectionService.fetchConnection(anyLong())).thenReturn(Optional.empty());
+        when(connectionService.getConnection(anyLong()))
+            .thenThrow(new NoSuchElementException("Connection does not exist"));
+        when(integrationInstanceConfigurationService.getIntegrationInstanceConfigurations(anyList()))
+            .thenReturn(List.of(integrationInstanceConfiguration));
+        when(integrationInstanceService.getConnectedUserIntegrationInstances(connectedUser.getId()))
+            .thenReturn(List.of(danglingInstance));
+        when(integrationService.getIntegrations(anyList())).thenReturn(List.of(integration));
+
+        ConnectedUserDTO connectedUserDTO = connectedUserFacade.getConnectedUserDTO(connectedUser.getId());
+
+        assertThat(connectedUserDTO.integrationInstances())
+            .extracting(
+                ConnectedUserDTO.IntegrationInstance::id, ConnectedUserDTO.IntegrationInstance::credentialStatus)
+            .containsExactly(tuple(1L, Connection.CredentialStatus.INVALID));
     }
 
     @Test
