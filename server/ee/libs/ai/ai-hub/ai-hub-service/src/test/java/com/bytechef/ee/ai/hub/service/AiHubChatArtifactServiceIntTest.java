@@ -1,0 +1,400 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.ai.hub.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
+import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.repository.AiHubChatArtifactRepository;
+import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
+import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
+import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Limit;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@SpringBootTest(
+    classes = AiHubIntTestConfiguration.class,
+    properties = {
+        "bytechef.edition=ee", "spring.liquibase.change-log=classpath:config/liquibase/ai-hub-testint.xml",
+        "spring.liquibase.contexts=configuration"
+    })
+@Import(PostgreSQLContainerConfiguration.class)
+public class AiHubChatArtifactServiceIntTest {
+
+    private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);
+    private static final long OTHER_WORKSPACE_ID = 8L;
+    private static final String THREAD_ID = "thread-abc-123";
+    private static final long USER_ID = 42L;
+    private static final long WORKSPACE_ID = 7L;
+
+    private final JsonMapper jsonMapper = JsonMapper.builder()
+        .build();
+
+    @Autowired
+    private AiHubToolApprovalRepository aiHubToolApprovalRepository;
+
+    @Autowired
+    private AiHubChatArtifactRepository aiHubChatArtifactRepository;
+
+    @Autowired
+    private AiHubChatRepository aiHubChatRepository;
+
+    private AiHubChatArtifactServiceImpl aiHubChatArtifactService;
+    private ListAppender<ILoggingEvent> logAppender;
+
+    @SuppressWarnings("PMD")
+    private Logger serviceLogger;
+
+    private ProjectWorkflowService projectWorkflowService;
+
+    @BeforeEach
+    public void beforeEach() {
+        AiHubChatServiceImpl aiHubChatService = new AiHubChatServiceImpl(
+            aiHubChatRepository, new AiHubToolApprovalServiceImpl(aiHubToolApprovalRepository),
+            new AiHubSessionMemory(InMemorySessionRepository.builder()
+                .build(), null),
+            new InFlightAiHubRunRegistry());
+
+        projectWorkflowService = mock(ProjectWorkflowService.class);
+
+        when(projectWorkflowService.getWorkflowProjectWorkflows(anyList())).thenAnswer(
+            invocation -> projectWorkflows(invocation.<List<String>>getArgument(0)));
+
+        aiHubChatArtifactService = new AiHubChatArtifactServiceImpl(
+            aiHubChatArtifactRepository, aiHubChatService, jsonMapper, projectWorkflowService);
+
+        serviceLogger = (Logger) LoggerFactory.getLogger(AiHubChatArtifactServiceImpl.class);
+        logAppender = new ListAppender<>();
+
+        logAppender.start();
+        serviceLogger.addAppender(logAppender);
+    }
+
+    @AfterEach
+    public void afterEach() {
+        serviceLogger.detachAppender(logAppender);
+
+        aiHubChatArtifactRepository.deleteAll();
+        aiHubToolApprovalRepository.deleteAll();
+        aiHubChatRepository.deleteAll();
+    }
+
+    @Test
+    public void testRecordSavesArtifactWhenChatFound() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        aiHubChatArtifactService.record(
+            THREAD_ID, USER_ID, AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-001", "My Workflow", null);
+
+        List<AiHubChatArtifact> artifacts = findArtifacts(aiHubChat.getId());
+
+        assertThat(artifacts).hasSize(1);
+
+        AiHubChatArtifact saved = artifacts.getFirst();
+
+        assertThat(saved.getChatId()).isEqualTo(aiHubChat.getId());
+        assertThat(saved.getKind()).isEqualTo(AiHubChatArtifactKind.WORKFLOW_CREATED);
+        assertThat(saved.getArtifactId()).isEqualTo("wf-001");
+        assertThat(saved.getArtifactName()).isEqualTo("My Workflow");
+        assertThat(saved.getMetadataJson()).isNull();
+    }
+
+    @Test
+    public void testRecordWarnsAndSkipsSaveWhenChatNotFound() {
+        aiHubChatArtifactService.record(
+            THREAD_ID, USER_ID, AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-1", "My Flow", null);
+
+        assertThat(aiHubChatArtifactRepository.count()).isZero();
+
+        List<ILoggingEvent> warnEvents = logAppender.list.stream()
+            .filter(event -> event.getLevel() == Level.WARN)
+            .toList();
+
+        assertThat(warnEvents).hasSize(1);
+
+        String formattedMessage = warnEvents.getFirst()
+            .getFormattedMessage();
+
+        assertThat(formattedMessage).contains(THREAD_ID);
+        assertThat(formattedMessage).contains(String.valueOf(USER_ID));
+        assertThat(formattedMessage).contains(AiHubChatArtifactKind.WORKFLOW_CREATED.name());
+        assertThat(formattedMessage).contains("wf-1");
+        assertThat(formattedMessage).contains("My Flow");
+    }
+
+    @Test
+    public void testListByChatReturnsArtifactsOrderedNewestFirst() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact firstArtifact =
+            saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-001", 1);
+        AiHubChatArtifact secondArtifact =
+            saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_REFERENCED, "wf-002", 2);
+
+        List<AiHubChatArtifact> result = aiHubChatArtifactService.listByChat(aiHubChat.getId(), WORKSPACE_ID);
+
+        assertThat(result).extracting(AiHubChatArtifact::getId)
+            .containsExactly(secondArtifact.getId(), firstArtifact.getId());
+    }
+
+    @Test
+    public void testListByChatDropsWorkflowArtifactsWhoseWorkflowWasDeleted() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-deleted", 1);
+
+        AiHubChatArtifact updatedWorkflowArtifact =
+            saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_UPDATED, "wf-kept", 2);
+
+        saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_REFERENCED, "wf-deleted", 3);
+
+        when(projectWorkflowService.getWorkflowProjectWorkflows(List.of("wf-deleted", "wf-kept")))
+            .thenReturn(projectWorkflows(List.of("wf-kept")));
+
+        assertThat(aiHubChatArtifactService.listByChat(aiHubChat.getId(), WORKSPACE_ID))
+            .extracting(AiHubChatArtifact::getId)
+            .containsExactly(updatedWorkflowArtifact.getId());
+    }
+
+    @Test
+    public void testListByChatPropagatesAnyOtherWorkflowLookupFailure() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-001", 1);
+
+        when(projectWorkflowService.getWorkflowProjectWorkflows(List.of("wf-001")))
+            .thenThrow(new IllegalStateException("database down"));
+
+        assertThatThrownBy(() -> aiHubChatArtifactService.listByChat(aiHubChat.getId(), WORKSPACE_ID))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("database down");
+    }
+
+    @Test
+    public void testListByChatThrowsWhenWorkspaceMismatch() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-001", 1);
+
+        assertThatThrownBy(() -> aiHubChatArtifactService.listByChat(aiHubChat.getId(), OTHER_WORKSPACE_ID))
+            .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    public void testRecordWorkflowArtifactInsertsWhenAbsent() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        aiHubChatArtifactService.recordWorkflowArtifact(
+            THREAD_ID, USER_ID, AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-1", 7L, 55L, "My Flow");
+
+        List<AiHubChatArtifact> artifacts = findArtifacts(aiHubChat.getId());
+
+        assertThat(artifacts).hasSize(1);
+
+        AiHubChatArtifact saved = artifacts.getFirst();
+
+        assertThat(saved.getKind()).isEqualTo(AiHubChatArtifactKind.WORKFLOW_CREATED);
+        assertThat(saved.getArtifactId()).isEqualTo("wf-1");
+        assertThat(saved.getArtifactName()).isEqualTo("My Flow");
+        assertThat(saved.getChatId()).isEqualTo(aiHubChat.getId());
+        assertThat(readMetadata(saved)).isEqualTo(Map.of("projectId", "7", "projectWorkflowId", 55));
+    }
+
+    @Test
+    public void testRecordWorkflowArtifactDedupsAndKeepsExistingKind() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact existing = buildArtifact(
+            aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-1", 1);
+
+        existing.setArtifactName("Old Name");
+
+        AiHubChatArtifact savedExisting = aiHubChatArtifactRepository.save(existing);
+
+        aiHubChatArtifactService.recordWorkflowArtifact(
+            THREAD_ID, USER_ID, AiHubChatArtifactKind.WORKFLOW_REFERENCED, "wf-1", 7L, 55L, "New Name");
+
+        List<AiHubChatArtifact> artifacts = findArtifacts(aiHubChat.getId());
+
+        assertThat(artifacts).hasSize(1);
+
+        AiHubChatArtifact saved = artifacts.getFirst();
+
+        assertThat(saved.getId()).isEqualTo(savedExisting.getId());
+        assertThat(saved.getKind()).isEqualTo(AiHubChatArtifactKind.WORKFLOW_CREATED);
+        assertThat(saved.getArtifactName()).isEqualTo("New Name");
+        assertThat(readMetadata(saved)).isEqualTo(Map.of("projectId", "7", "projectWorkflowId", 55));
+    }
+
+    @Test
+    public void testRecordWorkflowArtifactDropsWhenChatMissing() {
+        aiHubChatArtifactService.recordWorkflowArtifact(
+            THREAD_ID, USER_ID, AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-1", 7L, 55L, "My Flow");
+
+        assertThat(aiHubChatArtifactRepository.count()).isZero();
+    }
+
+    @Test
+    public void testRecordWorkflowArtifactSkipsWhenUserIdNull() {
+        saveChat(WORKSPACE_ID, THREAD_ID);
+
+        aiHubChatArtifactService.recordWorkflowArtifact(
+            THREAD_ID, null, AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-1", 7L, 55L, "My Flow");
+
+        assertThat(aiHubChatArtifactRepository.count()).isZero();
+    }
+
+    @Test
+    public void testRecordReferenceCollapsesWorkflowOntoExistingCreatedRow() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact existing = saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-1", 1);
+
+        AiHubChatArtifact result = aiHubChatArtifactService.recordReference(
+            aiHubChat.getId(), WORKSPACE_ID, AiHubChatArtifactKind.WORKFLOW_REFERENCED, "wf-1", "Gmail to Slack", null);
+
+        assertThat(result.getId()).isEqualTo(existing.getId());
+        assertThat(result.getKind()).isEqualTo(AiHubChatArtifactKind.WORKFLOW_CREATED);
+        assertThat(aiHubChatArtifactRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    public void testDeleteReferenceRemovesWorkflowReferencedRow() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced =
+            saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_REFERENCED, "wf-1", 1);
+
+        aiHubChatArtifactService.deleteReference(referenced.getId(), WORKSPACE_ID);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isEmpty();
+    }
+
+    @Test
+    public void testDeleteReferenceIsIdempotentWhenRowIsGone() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced =
+            saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_REFERENCED, "wf-1", 1);
+
+        aiHubChatArtifactService.deleteReference(referenced.getId(), WORKSPACE_ID);
+        aiHubChatArtifactService.deleteReference(referenced.getId(), WORKSPACE_ID);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isEmpty();
+    }
+
+    @Test
+    public void testDeleteReferenceRefusesNonReferenceKinds() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact created = saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_CREATED, "wf-1", 1);
+
+        assertThatThrownBy(() -> aiHubChatArtifactService.deleteReference(created.getId(), WORKSPACE_ID))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("WORKFLOW_CREATED");
+
+        assertThat(aiHubChatArtifactRepository.findById(created.getId())).isPresent();
+    }
+
+    @Test
+    public void testDeleteReferenceThrowsWhenChatNotViewable() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        AiHubChatArtifact referenced =
+            saveArtifact(aiHubChat.getId(), AiHubChatArtifactKind.WORKFLOW_REFERENCED, "wf-1", 1);
+
+        assertThatThrownBy(() -> aiHubChatArtifactService.deleteReference(referenced.getId(), OTHER_WORKSPACE_ID))
+            .isInstanceOf(NotFoundException.class);
+
+        assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isPresent();
+    }
+
+    private List<AiHubChatArtifact> findArtifacts(long chatId) {
+        return aiHubChatArtifactRepository.findByChatIdOrderByCreatedAtDesc(chatId, Limit.of(100));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> readMetadata(AiHubChatArtifact aiHubChatArtifact) {
+        return jsonMapper.readValue(aiHubChatArtifact.getMetadataJson(), Map.class);
+    }
+
+    private static List<ProjectWorkflow> projectWorkflows(List<String> workflowIds) {
+        return workflowIds.stream()
+            .map(workflowId -> new ProjectWorkflow(1L, 1, workflowId))
+            .toList();
+    }
+
+    private AiHubChatArtifact
+        saveArtifact(
+            long chatId, AiHubChatArtifactKind aiHubChatArtifactKind, String artifactId, int minutesAfterCreation) {
+        return aiHubChatArtifactRepository
+            .save(buildArtifact(chatId, aiHubChatArtifactKind, artifactId, minutesAfterCreation));
+    }
+
+    private AiHubChat saveChat(long workspaceId, String threadId) {
+        AiHubChat aiHubChat = new AiHubChat();
+
+        aiHubChat.setUserId(USER_ID);
+        aiHubChat.setThreadId(threadId);
+        aiHubChat.setStatus(AiHubChatStatus.ACTIVE);
+        aiHubChat.setEnvironment(Environment.DEVELOPMENT);
+        aiHubChat.setCreatedAt(CREATED_AT);
+        aiHubChat.setUpdatedAt(CREATED_AT);
+        aiHubChat.setWorkspaceId(workspaceId);
+
+        return aiHubChatRepository.save(aiHubChat);
+    }
+
+    private static AiHubChatArtifact buildArtifact(
+        long chatId, AiHubChatArtifactKind aiHubChatArtifactKind, String artifactId, int minutesAfterCreation) {
+
+        AiHubChatArtifact aiHubChatArtifact = new AiHubChatArtifact();
+
+        aiHubChatArtifact.setChatId(chatId);
+        aiHubChatArtifact.setKind(aiHubChatArtifactKind);
+        aiHubChatArtifact.setArtifactId(artifactId);
+        aiHubChatArtifact.setArtifactName("Artifact " + artifactId);
+        aiHubChatArtifact.setCreatedAt(CREATED_AT.plusMinutes(minutesAfterCreation));
+
+        return aiHubChatArtifact;
+    }
+}
