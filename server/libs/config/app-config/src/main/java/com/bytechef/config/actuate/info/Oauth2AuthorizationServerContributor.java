@@ -32,6 +32,7 @@ import org.springframework.stereotype.Component;
 public class Oauth2AuthorizationServerContributor implements InfoContributor {
 
     private final boolean enabled;
+    private final boolean externalIssuer;
 
     public Oauth2AuthorizationServerContributor(ApplicationProperties applicationProperties) {
         Oauth2 oauth2 = applicationProperties.getOauth2();
@@ -43,10 +44,16 @@ public class Oauth2AuthorizationServerContributor implements InfoContributor {
 
         this.enabled = authorizationServer.isEnabled() && issuers.stream()
             .anyMatch(Issuer::isSelf);
+        this.externalIssuer = issuers.stream()
+            .anyMatch(issuer -> !issuer.isSelf());
     }
 
     @Override
     public void contribute(Info.Builder builder) {
-        builder.withDetail("oauth2", Map.of("authorizationServer", Map.of("enabled", String.valueOf(enabled))));
+        builder.withDetail(
+            "oauth2",
+            Map.of(
+                "authorizationServer", Map.of("enabled", String.valueOf(enabled)),
+                "resourceServer", Map.of("externalIssuer", String.valueOf(externalIssuer))));
     }
 }
