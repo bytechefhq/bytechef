@@ -47,6 +47,18 @@ class Oauth2AuthorizationServerContributorTest {
         assertThat(contribute(false, List.of(createIssuer(true)))).isEqualTo("false");
     }
 
+    @Test
+    void testContributeExternalIssuerWhenANonSelfIssuerIsConfigured() {
+        assertThat(contributeExternalIssuer(List.of(createIssuer(true), createIssuer(false)))).isEqualTo("true");
+        assertThat(contributeExternalIssuer(List.of(createIssuer(false)))).isEqualTo("true");
+    }
+
+    @Test
+    void testContributeNoExternalIssuerWithOnlyTheSelfIssuer() {
+        assertThat(contributeExternalIssuer(List.of(createIssuer(true)))).isEqualTo("false");
+        assertThat(contributeExternalIssuer(List.of())).isEqualTo("false");
+    }
+
     private static Issuer createIssuer(boolean self) {
         Issuer issuer = new Issuer();
 
@@ -56,8 +68,18 @@ class Oauth2AuthorizationServerContributorTest {
         return issuer;
     }
 
-    @SuppressWarnings("unchecked")
     private static Object contribute(boolean authorizationServerEnabled, List<Issuer> issuers) {
+        return getOauth2Detail(authorizationServerEnabled, issuers, "authorizationServer", "enabled");
+    }
+
+    private static Object contributeExternalIssuer(List<Issuer> issuers) {
+        return getOauth2Detail(true, issuers, "resourceServer", "externalIssuer");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object getOauth2Detail(
+        boolean authorizationServerEnabled, List<Issuer> issuers, String section, String key) {
+
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
         ApplicationProperties.Oauth2 oauth2 = applicationProperties.getOauth2();
@@ -77,9 +99,8 @@ class Oauth2AuthorizationServerContributorTest {
         Info info = builder.build();
 
         Map<String, Object> oauth2Detail = (Map<String, Object>) Objects.requireNonNull(info.get("oauth2"));
-        Map<String, Object> authorizationServerDetail = (Map<String, Object>) Objects.requireNonNull(
-            oauth2Detail.get("authorizationServer"));
+        Map<String, Object> sectionDetail = (Map<String, Object>) Objects.requireNonNull(oauth2Detail.get(section));
 
-        return authorizationServerDetail.get("enabled");
+        return sectionDetail.get(key);
     }
 }
