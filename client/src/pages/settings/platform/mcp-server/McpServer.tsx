@@ -116,6 +116,7 @@ const McpServer = () => {
                             <McpConnectPanel
                                 apiKeySource={embedded ? ADMIN_API_KEY_SOURCE : AUTOMATION_API_KEY_SOURCE}
                                 mcpServerUrl={canonicalUrlData.managementMcpServerCanonicalUrl}
+                                sensitive={false}
                             />
                         </div>
                     </div>

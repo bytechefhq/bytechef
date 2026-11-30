@@ -27,16 +27,19 @@ vi.mock('@/shared/components/mcp-server/connect/McpConnectPanel', () => ({
         authenticationRequired,
         mcpServerUrl,
         onRefresh,
+        sensitive,
     }: {
         apiKeySource?: string;
         authenticationRequired?: boolean;
         mcpServerUrl: string;
         onRefresh?: () => void;
+        sensitive?: boolean;
     }) => (
         <div
             data-api-key-source={apiKeySource}
             data-authentication-required={String(authenticationRequired)}
             data-mcp-server-url={mcpServerUrl}
+            data-sensitive={String(sensitive)}
             data-testid="mcp-server-configuration"
         >
             {onRefresh && <button onClick={onRefresh}>Regenerate canonical</button>}
@@ -68,6 +71,12 @@ describe('McpServer', () => {
             'data-authentication-required',
             'undefined'
         );
+    });
+
+    it('does not mark the secret-less management url as sensitive', () => {
+        renderMcpServer();
+
+        expect(screen.getByTestId('mcp-server-configuration')).toHaveAttribute('data-sensitive', 'false');
     });
 
     it('shows the canonical url under the MCP server URL heading', () => {

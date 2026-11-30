@@ -27,6 +27,23 @@ afterEach(() => {
 });
 
 describe('McpServerConfigurationCode', () => {
+    it('marks the snippet as sensitive by default', () => {
+        renderConfigurationCode();
+
+        expect(screen.getByText('Sensitive')).toBeInTheDocument();
+    });
+
+    it('hides the sensitive badge when the snippet holds no secret', () => {
+        render(
+            <TooltipProvider>
+                <McpServerConfigurationCode codeSnippet={SERVER_URL} sensitive={false} />
+            </TooltipProvider>
+        );
+
+        expect(screen.queryByText('Sensitive')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Copy server URL'})).toBeInTheDocument();
+    });
+
     it('hides the regenerate button when no refresh handler is given', () => {
         render(
             <TooltipProvider>
