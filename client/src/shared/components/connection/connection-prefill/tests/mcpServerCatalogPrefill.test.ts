@@ -36,6 +36,20 @@ const createEntry = (overrides: Partial<McpServerCatalogEntryType> = {}): McpSer
     ...overrides,
 });
 
+const BILL_ENTRY = createEntry({
+    authentication: createAuthentication({
+        authorizationUrl: 'https://auth.bill.com/authorize',
+        clientIdMetadataDocument: true,
+        dynamicClientRegistration: false,
+        pkce: true,
+        tokenUrl: 'https://auth.bill.com/token',
+        type: 'oauth2',
+    }),
+    slug: 'bill',
+    title: 'BILL',
+    url: 'https://mcp.bill.com/mcp',
+});
+
 const LINEAR_ENTRY = createEntry({
     authentication: createAuthentication({
         authorizationUrl: 'https://linear.app/oauth/authorize',
@@ -140,6 +154,39 @@ describe('getMcpServerCatalogPrefill', () => {
         });
     });
 
+    it('signs in automatically with the client metadata document when this instance can use one', () => {
+        expect(getMcpServerCatalogPrefill(BILL_ENTRY, [], true)).toEqual({
+            authorizationType: 'OAUTH2_AUTHORIZATION_CODE_PKCE',
+            credentialsRequired: false,
+            parameters: {transportType: 'httpStreamable', url: 'https://mcp.bill.com/mcp'},
+        });
+    });
+
+    it('signs in with the predefined app rather than the client metadata document when both apply', () => {
+        const entry = {...BILL_ENTRY, component: 'bill'};
+
+        expect(getMcpServerCatalogPrefill(entry, ['bill'], true).parameters).toEqual(
+            expect.objectContaining({
+                authorizationUrl: 'https://auth.bill.com/authorize',
+                tokenUrl: 'https://auth.bill.com/token',
+            })
+        );
+        expect(getMcpServerCatalogPrefillOption(entry, ['bill']).notes).toEqual([]);
+    });
+
+    it('asks for credentials of a client metadata document entry when this instance cannot use one', () => {
+        expect(getMcpServerCatalogPrefill(BILL_ENTRY)).toEqual({
+            authorizationType: 'OAUTH2_AUTHORIZATION_CODE_PKCE',
+            credentialsRequired: true,
+            parameters: {
+                authorizationUrl: 'https://auth.bill.com/authorize',
+                tokenUrl: 'https://auth.bill.com/token',
+                transportType: 'httpStreamable',
+                url: 'https://mcp.bill.com/mcp',
+            },
+        });
+    });
+
     it('asks for credentials when the entry component has no predefined app', () => {
         expect(getMcpServerCatalogPrefill(LINEAR_ENTRY, ['github'])).toEqual(
             expect.objectContaining({authorizationType: 'OAUTH2_AUTHORIZATION_CODE', credentialsRequired: true})
@@ -227,6 +274,17 @@ describe('getMcpServerCatalogPrefillOption', () => {
                 })
             ).notes
         ).toEqual([
+            'Enter the Client Id of an OAuth app registered with this server, and its Client Secret if it has one.',
+        ]);
+    });
+
+    it('does not ask for credentials of a client metadata document entry when this instance can use one', () => {
+        expect(getMcpServerCatalogPrefillOption(BILL_ENTRY, [], true).notes).toEqual([]);
+    });
+
+    it('explains why a client metadata document entry needs credentials when this instance cannot use one', () => {
+        expect(getMcpServerCatalogPrefillOption(BILL_ENTRY).notes).toEqual([
+            'Automatic sign-in to this server needs ByteChef at a public HTTPS URL.',
             'Enter the Client Id of an OAuth app registered with this server, and its Client Secret if it has one.',
         ]);
     });

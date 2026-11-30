@@ -8,15 +8,18 @@ const STALE_TIME = 5 * 60 * 1000;
 
 export default function useMcpServerCatalogPrefillOptions(
     enabled: boolean,
-    predefinedApps: string[] | undefined
+    predefinedApps: string[] | undefined,
+    clientIdMetadataDocumentAvailable: boolean
 ): ConnectionPrefillOptionI[] {
     const {data} = useMcpServerCatalogQuery(undefined, {enabled, retry: false, staleTime: STALE_TIME});
 
     return useMemo(
         () =>
             enabled && data?.mcpServerCatalog
-                ? data.mcpServerCatalog.map((entry) => getMcpServerCatalogPrefillOption(entry, predefinedApps))
+                ? data.mcpServerCatalog.map((entry) =>
+                      getMcpServerCatalogPrefillOption(entry, predefinedApps, clientIdMetadataDocumentAvailable)
+                  )
                 : [],
-        [data, enabled, predefinedApps]
+        [clientIdMetadataDocumentAvailable, data, enabled, predefinedApps]
     );
 }

@@ -18,9 +18,16 @@ const hasPredefinedApp = ({authentication, component}: McpServerCatalogEntryType
     !!component &&
     predefinedApps.includes(component);
 
+const signsInWithClientIdMetadataDocument = (entry: McpServerCatalogEntryType, predefinedApps: string[]) =>
+    entry.authentication.type === 'oauth2' &&
+    !entry.authentication.dynamicClientRegistration &&
+    !!entry.authentication.clientIdMetadataDocument &&
+    !hasPredefinedApp(entry, predefinedApps);
+
 export function getMcpServerCatalogPrefill(
     entry: McpServerCatalogEntryType,
-    predefinedApps: string[] = []
+    predefinedApps: string[] = [],
+    clientIdMetadataDocumentAvailable = false
 ): ConnectionPrefillI {
     const {authentication} = entry;
 
@@ -31,7 +38,10 @@ export function getMcpServerCatalogPrefill(
     }
 
     if (authentication.type === 'oauth2') {
-        if (authentication.dynamicClientRegistration) {
+        if (
+            authentication.dynamicClientRegistration ||
+            (clientIdMetadataDocumentAvailable && signsInWithClientIdMetadataDocument(entry, predefinedApps))
+        ) {
             return {authorizationType: 'OAUTH2_AUTHORIZATION_CODE_PKCE', credentialsRequired: false, parameters};
         }
 
@@ -69,7 +79,11 @@ export function getMcpServerCatalogPrefill(
     return {authorizationType: undefined, parameters};
 }
 
-function getMcpServerCatalogNotes(entry: McpServerCatalogEntryType, predefinedApps: string[]): string[] {
+function getMcpServerCatalogNotes(
+    entry: McpServerCatalogEntryType,
+    predefinedApps: string[],
+    clientIdMetadataDocumentAvailable: boolean
+): string[] {
     const {authentication} = entry;
 
     const notes: string[] = [];
@@ -80,9 +94,14 @@ function getMcpServerCatalogNotes(entry: McpServerCatalogEntryType, predefinedAp
         );
     }
 
+    if (signsInWithClientIdMetadataDocument(entry, predefinedApps) && !clientIdMetadataDocumentAvailable) {
+        notes.push('Automatic sign-in to this server needs ByteChef at a public HTTPS URL.');
+    }
+
     if (
         authentication.type === 'oauth2' &&
         !authentication.dynamicClientRegistration &&
+        !(clientIdMetadataDocumentAvailable && signsInWithClientIdMetadataDocument(entry, predefinedApps)) &&
         !hasPredefinedApp(entry, predefinedApps)
     ) {
         notes.push(
@@ -107,13 +126,14 @@ function getMcpServerCatalogNotes(entry: McpServerCatalogEntryType, predefinedAp
 
 export function getMcpServerCatalogPrefillOption(
     entry: McpServerCatalogEntryType,
-    predefinedApps: string[] = []
+    predefinedApps: string[] = [],
+    clientIdMetadataDocumentAvailable = false
 ): ConnectionPrefillOptionI {
     return {
         description: entry.description ?? undefined,
         label: entry.title,
-        notes: getMcpServerCatalogNotes(entry, predefinedApps),
-        prefill: getMcpServerCatalogPrefill(entry, predefinedApps),
+        notes: getMcpServerCatalogNotes(entry, predefinedApps, clientIdMetadataDocumentAvailable),
+        prefill: getMcpServerCatalogPrefill(entry, predefinedApps, clientIdMetadataDocumentAvailable),
         value: entry.slug,
         websiteUrl: entry.websiteUrl ?? undefined,
     };

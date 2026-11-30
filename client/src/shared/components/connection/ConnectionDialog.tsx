@@ -226,7 +226,8 @@ const ConnectionDialog = ({
     const connectionPrefillOptions = useConnectionPrefillOptions(
         selectedComponentDefinition?.name,
         isOpen && !connection?.id && currentType !== PlatformType.EMBEDDED,
-        oAuth2Properties?.predefinedApps
+        oAuth2Properties?.predefinedApps,
+        !!oAuth2Properties?.clientIdMetadataDocumentUrl
     );
 
     const queryClient = useQueryClient();
