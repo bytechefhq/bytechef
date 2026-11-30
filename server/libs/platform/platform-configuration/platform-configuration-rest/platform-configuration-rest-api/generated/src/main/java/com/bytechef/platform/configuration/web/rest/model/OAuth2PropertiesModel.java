@@ -24,12 +24,35 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("OAuth2Properties")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-10-16T17:05:21.726625+02:00[Europe/Zagreb]", comments = "Generator version: 7.26.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-30T00:54:25.411336+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class OAuth2PropertiesModel {
+
+  private @Nullable String clientIdMetadataDocumentUrl;
 
   private @Nullable String redirectUri;
 
   private List<String> predefinedApps = new ArrayList<>();
+
+  public OAuth2PropertiesModel clientIdMetadataDocumentUrl(@Nullable String clientIdMetadataDocumentUrl) {
+    this.clientIdMetadataDocumentUrl = clientIdMetadataDocumentUrl;
+    return this;
+  }
+
+  /**
+   * The client id MCP Client connections sign in with on authorization servers that support client ID metadata documents and have no registration endpoint, or null when this instance cannot use one.
+   * @return clientIdMetadataDocumentUrl
+   */
+  
+  @Schema(name = "clientIdMetadataDocumentUrl", accessMode = Schema.AccessMode.READ_ONLY, description = "The client id MCP Client connections sign in with on authorization servers that support client ID metadata documents and have no registration endpoint, or null when this instance cannot use one.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("clientIdMetadataDocumentUrl")
+  public @Nullable String getClientIdMetadataDocumentUrl() {
+    return clientIdMetadataDocumentUrl;
+  }
+
+  @JsonProperty("clientIdMetadataDocumentUrl")
+  public void setClientIdMetadataDocumentUrl(@Nullable String clientIdMetadataDocumentUrl) {
+    this.clientIdMetadataDocumentUrl = clientIdMetadataDocumentUrl;
+  }
 
   public OAuth2PropertiesModel redirectUri(@Nullable String redirectUri) {
     this.redirectUri = redirectUri;
@@ -90,19 +113,21 @@ public class OAuth2PropertiesModel {
       return false;
     }
     OAuth2PropertiesModel oauth2Properties = (OAuth2PropertiesModel) o;
-    return Objects.equals(this.redirectUri, oauth2Properties.redirectUri) &&
+    return Objects.equals(this.clientIdMetadataDocumentUrl, oauth2Properties.clientIdMetadataDocumentUrl) &&
+        Objects.equals(this.redirectUri, oauth2Properties.redirectUri) &&
         Objects.equals(this.predefinedApps, oauth2Properties.predefinedApps);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(redirectUri, predefinedApps);
+    return Objects.hash(clientIdMetadataDocumentUrl, redirectUri, predefinedApps);
   }
 
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
     sb.append("class OAuth2PropertiesModel {\n");
+    sb.append("    clientIdMetadataDocumentUrl: ").append(toIndentedString(clientIdMetadataDocumentUrl)).append("\n");
     sb.append("    redirectUri: ").append(toIndentedString(redirectUri)).append("\n");
     sb.append("    predefinedApps: ").append(toIndentedString(predefinedApps)).append("\n");
     sb.append("}");
