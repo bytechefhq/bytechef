@@ -2805,6 +2805,10 @@ components:
           type: "string"
     OAuth2Properties:
       properties:
+        clientIdMetadataDocumentUrl:
+          description: "The client id MCP Client connections sign in with on authorization servers that support client ID metadata documents and have no registration endpoint, or null when this instance cannot use one."
+          type: "string"
+          readOnly: true
         redirectUri:
           description: "The redirect URI used for OAuth2 callback URL."
           type: "string"
