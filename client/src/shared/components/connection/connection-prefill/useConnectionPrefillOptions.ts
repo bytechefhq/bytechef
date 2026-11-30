@@ -7,12 +7,14 @@ import {ConnectionPrefillOptionI} from './types';
 export default function useConnectionPrefillOptions(
     componentName: string | undefined,
     enabled: boolean,
-    predefinedApps?: string[]
+    predefinedApps?: string[],
+    clientIdMetadataDocumentAvailable = false
 ): ConnectionPrefillOptionI[] {
     const mcpServerCatalogEnabled = useApplicationInfoStore((state) => state.mcpServerCatalog.enabled);
 
     return useMcpServerCatalogPrefillOptions(
         enabled && mcpServerCatalogEnabled && componentName === MCP_CLIENT_COMPONENT_NAME,
-        predefinedApps
+        predefinedApps,
+        clientIdMetadataDocumentAvailable
     );
 }
