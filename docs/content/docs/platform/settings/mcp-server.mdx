@@ -28,7 +28,7 @@ The page also shows a second URL when your installation trusts an external token
 
 The server speaks the Streamable HTTP transport only.
 
-Every signed-in user can open the settings page. In Automation mode the client steps ask for your own workspace API key, or an admin API key for administration scripts; in Embedded mode they ask for an admin API key.
+Every signed-in user can open the settings page and copy the server URL. In Automation mode the client steps ask for your own workspace API key, or an admin API key for administration scripts; in Embedded mode they ask for an admin API key.
 
 The URL alone is never enough to connect: every request must also carry a credential - see [Authentication](#authentication).
 
@@ -110,7 +110,7 @@ See [Environment Variables](/platform/use-bytechef/self-hosted/configuration/env
 
 The management server can also accept a JWT from an external issuer that your installation trusts, listed under the `BYTECHEF_OAUTH2_RESOURCE_SERVER_ISSUERS_*` variables (see [MCP Servers → JWT from a trusted issuer](/platform/automation/deploy/mcp-servers#jwt-from-a-trusted-issuer-optional)). The token must carry the `mcp:management` scope, and its audience must name the URL the client connects to.
 
-Such a token does not say which ByteChef account it belongs to, so the shared URL above rejects it. Use the account's own URL instead: when at least one trusted issuer is not ByteChef's own, **Settings** → **MCP Server** shows a **URL for external identity providers** of the form `https://<your-host>/api/management/<secret>/mcp`. The secret in it names your account.
+Such a token does not say which ByteChef account it belongs to, so the shared URL above rejects it. Use the account's own URL instead: when at least one trusted issuer is not ByteChef's own, **Settings** → **MCP Server** shows admins a **URL for external identity providers** of the form `https://<your-host>/api/management/<secret>/mcp`. The secret in it names your account, so only admins can see or regenerate it.
 
 - Treat this URL as sensitive and give it only to clients that sign in with your identity provider.
 - Use **Regenerate** if it leaks. The old URL stops working at once, so update every client that uses it.
