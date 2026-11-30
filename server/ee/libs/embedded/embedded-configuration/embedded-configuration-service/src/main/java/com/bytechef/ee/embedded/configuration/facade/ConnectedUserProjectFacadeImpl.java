@@ -728,7 +728,10 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
             projectDeployment.setProjectId(connectedUserProject.getProjectId());
             projectDeployment.setProjectVersion(1);
 
-            projectDeploymentFacade.createProjectDeployment(projectDeployment, workflowId, connections);
+            long projectDeploymentId = projectDeploymentFacade.createProjectDeployment(
+                projectDeployment, workflowId, connections);
+
+            projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
         } else {
             projectDeploymentFacade.updateProjectDeployment(
                 connectedUserProject.getProjectId(), newProjectVersion - 1, workflowUuid, connections,
