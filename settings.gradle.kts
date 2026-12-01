@@ -32,6 +32,7 @@ include("cli:commands:component:init:openapi")
 
 include("server:apps:server-app")
 
+include("server:ee:libs:automation:automation-ai:automation-ai-a2a:automation-ai-a2a-promotion")
 include("server:ee:libs:automation:automation-ai:automation-ai-gateway:automation-ai-gateway-graphql")
 include("server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-promotion")
 include("server:libs:ai:ai-api")
