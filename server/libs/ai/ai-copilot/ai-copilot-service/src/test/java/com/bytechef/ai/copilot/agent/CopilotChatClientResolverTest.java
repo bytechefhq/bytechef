@@ -31,6 +31,7 @@ import com.agui.core.state.State;
 import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,7 @@ class CopilotChatClientResolverTest {
     void setUp() {
         catalogChatClientResolver = mock(CatalogChatClientResolver.class);
 
-        resolver = new CopilotChatClientResolver(catalogChatClientResolver, "");
+        resolver = new CopilotChatClientResolver(new ApplicationProperties(), catalogChatClientResolver);
     }
 
     @Test
@@ -187,7 +188,7 @@ class CopilotChatClientResolverTest {
         when(catalogChatClientResolver.resolveDefaultChatModel("anthropic", 1)).thenReturn(chatModel);
 
         CopilotChatClientResolver preferringResolver =
-            new CopilotChatClientResolver(catalogChatClientResolver, "anthropic");
+            new CopilotChatClientResolver(applicationProperties("anthropic"), catalogChatClientResolver);
 
         assertSame(chatModel, preferringResolver.resolveDefaultChatModel(1));
     }
@@ -204,7 +205,7 @@ class CopilotChatClientResolverTest {
         when(catalogChatClientResolver.resolvePreferred("anthropic", 3)).thenReturn(preferredChatClient);
 
         CopilotChatClientResolver preferringResolver =
-            new CopilotChatClientResolver(catalogChatClientResolver, "anthropic");
+            new CopilotChatClientResolver(applicationProperties("anthropic"), catalogChatClientResolver);
 
         State state = new State();
 
@@ -223,7 +224,7 @@ class CopilotChatClientResolverTest {
         when(catalogChatClientResolver.resolveDefault(3)).thenReturn(defaultChatClient);
 
         CopilotChatClientResolver preferringResolver =
-            new CopilotChatClientResolver(catalogChatClientResolver, "anthropic");
+            new CopilotChatClientResolver(applicationProperties("anthropic"), catalogChatClientResolver);
 
         State state = new State();
 
@@ -245,5 +246,17 @@ class CopilotChatClientResolverTest {
         assertSame(defaultChatClient, resolver.resolve(state));
 
         verify(catalogChatClientResolver, never()).resolvePreferred(anyString(), anyInt());
+    }
+
+    private static ApplicationProperties applicationProperties(String provider) {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Copilot copilot = ai.getCopilot();
+
+        copilot.setProvider(provider);
+
+        return applicationProperties;
     }
 }
