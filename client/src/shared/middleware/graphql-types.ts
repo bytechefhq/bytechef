@@ -728,6 +728,7 @@ export type AutomationProjectWorkflowTemplate = {
   description?: Maybe<Scalars['String']['output']>;
   label?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  multipleCopiesAllowed: Scalars['Boolean']['output'];
   permissionExpression?: Maybe<Scalars['String']['output']>;
   triggers: Array<AutomationProjectComponent>;
   workflowId: Scalars['ID']['output'];
@@ -2389,6 +2390,7 @@ export type Mutation = {
   updateAutomationProjectConfiguration: Scalars['Boolean']['output'];
   updateAutomationProjectConfigurationWorkflow: Scalars['Boolean']['output'];
   updateAutomationProjectWorkflow: Scalars['Boolean']['output'];
+  updateAutomationProjectWorkflowMultipleCopiesAllowed: Scalars['Boolean']['output'];
   updateAutomationProjectWorkflowPermissionExpression: Scalars['Boolean']['output'];
   updateCodeWorkflowSource: Scalars['Boolean']['output'];
   /**
@@ -3393,6 +3395,12 @@ export type MutationUpdateAutomationProjectConfigurationWorkflowArgs = {
 export type MutationUpdateAutomationProjectWorkflowArgs = {
   description?: InputMaybe<Scalars['String']['input']>;
   label: Scalars['String']['input'];
+  workflowUuid: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateAutomationProjectWorkflowMultipleCopiesAllowedArgs = {
+  multipleCopiesAllowed: Scalars['Boolean']['input'];
   workflowUuid: Scalars['ID']['input'];
 };
 

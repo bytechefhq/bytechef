@@ -1493,7 +1493,7 @@ export type AutomationProjectsQueryVariables = Exact<{
 }>;
 
 
-export type AutomationProjectsQuery = { automationProjects: Array<{ id: string, name: string, description: string | null, categoryId: string | null, tagIds: Array<string>, published: boolean, version: number, lastPublishedVersion: number | null, permissionExpression: string | null, codeWorkflowProject: boolean, codeWorkflowLanguage: Types.CodeWorkflowLanguage | null, codeWorkflowDraftPublishable: boolean | null, configurationCount: number, lastPublishedDate: string | null, unpublishedChanges: boolean, workflowTemplates: Array<{ workflowUuid: string, workflowId: string, label: string | null, description: string | null, permissionExpression: string | null, lastModifiedDate: string | null, triggers: Array<{ name: string, title: string | null, icon: string | null }>, components: Array<{ name: string, title: string | null, icon: string | null }> }> }> };
+export type AutomationProjectsQuery = { automationProjects: Array<{ id: string, name: string, description: string | null, categoryId: string | null, tagIds: Array<string>, published: boolean, version: number, lastPublishedVersion: number | null, permissionExpression: string | null, codeWorkflowProject: boolean, codeWorkflowLanguage: Types.CodeWorkflowLanguage | null, codeWorkflowDraftPublishable: boolean | null, configurationCount: number, lastPublishedDate: string | null, unpublishedChanges: boolean, workflowTemplates: Array<{ workflowUuid: string, workflowId: string, label: string | null, description: string | null, permissionExpression: string | null, multipleCopiesAllowed: boolean, lastModifiedDate: string | null, triggers: Array<{ name: string, title: string | null, icon: string | null }>, components: Array<{ name: string, title: string | null, icon: string | null }> }> }> };
 
 export type CreateAutomationProjectMutationVariables = Exact<{
   name: string;
@@ -1542,6 +1542,14 @@ export type UpdateAutomationProjectWorkflowMutationVariables = Exact<{
 
 
 export type UpdateAutomationProjectWorkflowMutation = { updateAutomationProjectWorkflow: boolean };
+
+export type UpdateAutomationProjectWorkflowMultipleCopiesAllowedMutationVariables = Exact<{
+  workflowUuid: string | number;
+  multipleCopiesAllowed: boolean;
+}>;
+
+
+export type UpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation = { updateAutomationProjectWorkflowMultipleCopiesAllowed: boolean };
 
 export type UpdateAutomationProjectWorkflowPermissionExpressionMutationVariables = Exact<{
   workflowUuid: string | number;
@@ -8468,6 +8476,7 @@ export const AutomationProjectsDocument = new TypedDocumentString(`
       label
       description
       permissionExpression
+      multipleCopiesAllowed
       lastModifiedDate
       triggers {
         name
@@ -8612,6 +8621,28 @@ export const useUpdateAutomationProjectWorkflowMutation = <
       {
     mutationKey: ['updateAutomationProjectWorkflow'],
     mutationFn: (variables?: UpdateAutomationProjectWorkflowMutationVariables) => fetcher<UpdateAutomationProjectWorkflowMutation, UpdateAutomationProjectWorkflowMutationVariables>(UpdateAutomationProjectWorkflowDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAutomationProjectWorkflowMultipleCopiesAllowedDocument = new TypedDocumentString(`
+    mutation updateAutomationProjectWorkflowMultipleCopiesAllowed($workflowUuid: ID!, $multipleCopiesAllowed: Boolean!) {
+  updateAutomationProjectWorkflowMultipleCopiesAllowed(
+    workflowUuid: $workflowUuid
+    multipleCopiesAllowed: $multipleCopiesAllowed
+  )
+}
+    `);
+
+export const useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation, TError, UpdateAutomationProjectWorkflowMultipleCopiesAllowedMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation, TError, UpdateAutomationProjectWorkflowMultipleCopiesAllowedMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAutomationProjectWorkflowMultipleCopiesAllowed'],
+    mutationFn: (variables?: UpdateAutomationProjectWorkflowMultipleCopiesAllowedMutationVariables) => fetcher<UpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation, UpdateAutomationProjectWorkflowMultipleCopiesAllowedMutationVariables>(UpdateAutomationProjectWorkflowMultipleCopiesAllowedDocument, variables)(),
     ...options
   }
     )};
