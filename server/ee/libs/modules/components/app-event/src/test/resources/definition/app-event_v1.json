@@ -8,7 +8,7 @@
   "connection": null,
   "customAction": false,
   "customActionHelp": null,
-  "description": "Use one event from your app tot trigger workflows across any integrations.",
+  "description": "Use one event from your app to trigger workflows across any integrations.",
   "icon": "path:assets/app-event.svg",
   "inputs": [ ],
   "metadata": { },
