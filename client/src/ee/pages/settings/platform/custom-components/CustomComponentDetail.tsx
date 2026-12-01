@@ -22,6 +22,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {ArrowLeftIcon, SendIcon, ZapIcon} from 'lucide-react';
 import {useMemo, useRef, useState} from 'react';
 import {useLocation, useNavigate, useParams} from 'react-router-dom';
+import {twMerge} from 'tailwind-merge';
 
 import CustomComponentDefinitionItemList from './components/CustomComponentDefinitionItemList';
 
@@ -96,8 +97,9 @@ const CustomComponentDetailHeader = ({
 
                 {status && (
                     <Badge
-                        label={status === CustomComponentStatus.Draft ? 'Draft' : 'Published'}
-                        styleType={status === CustomComponentStatus.Draft ? 'secondary-filled' : 'success-filled'}
+                        className={twMerge(status !== CustomComponentStatus.Draft && 'border-transparent')}
+                        label={status === CustomComponentStatus.Draft ? 'DRAFT' : 'PUBLISHED'}
+                        styleType={status === CustomComponentStatus.Draft ? 'secondary-filled' : 'success-outline'}
                         weight="semibold"
                     />
                 )}
