@@ -114,6 +114,7 @@ public class JobSyncExecutor {
 
     private static final int MAX_FAIL_UNFINISHED_JOB_ATTEMPTS = 3;
     private static final int NO_TIMEOUT = -1;
+    private static final Duration TASK_STARTED_DELIVERY_TIMEOUT = Duration.ofSeconds(10);
     private static final int UNLIMITED_TASK_EXECUTIONS = -1;
 
     private final ContextService contextService;
@@ -130,6 +131,7 @@ public class JobSyncExecutor {
         createCache();
     private final Cache<String, CopyOnWriteArrayList<Consumer<TaskExecutionCompleteEvent>>> taskExecutionCompleteListeners =
         createCache();
+    private final Map<String, PendingTaskStartedEvents> pendingTaskStartedEvents = new ConcurrentHashMap<>();
     private final TaskExecutionService taskExecutionService;
     private final TaskFileStorage taskFileStorage;
     private final Cache<String, CopyOnWriteArrayList<Consumer<TaskStartedApplicationEvent>>> taskStartedListeners =
@@ -166,7 +168,8 @@ public class JobSyncExecutor {
 
         this.contextService = contextService;
 
-        this.coordinatorEventPublisher = createEventPublisher(eventPublisher, memoryMessageBroker);
+        this.coordinatorEventPublisher = createCoordinatorEventPublisher(
+            createEventPublisher(eventPublisher, memoryMessageBroker));
 
         this.jobFacade = new JobFacadeImpl(
             coordinatorEventPublisher, contextService, jobService, taskExecutionService, taskFileStorage,
@@ -552,6 +555,37 @@ public class JobSyncExecutor {
             jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(), metadata);
     }
 
+    private ApplicationEventPublisher createCoordinatorEventPublisher(ApplicationEventPublisher eventPublisher) {
+        return event -> {
+            if (!(event instanceof TaskStartedApplicationEvent taskStartedEvent) ||
+                taskStartedEvent.getJobId() == null) {
+
+                eventPublisher.publishEvent(event);
+
+                return;
+            }
+
+            String key = getKey(taskStartedEvent.getJobId());
+
+            pendingTaskStartedEvents.compute(key, (pendingKey, pendingEvents) -> {
+                PendingTaskStartedEvents currentPendingEvents =
+                    pendingEvents == null ? new PendingTaskStartedEvents() : pendingEvents;
+
+                currentPendingEvents.increment();
+
+                return currentPendingEvents;
+            });
+
+            try {
+                eventPublisher.publishEvent(event);
+            } catch (RuntimeException runtimeException) {
+                completeTaskStartedEvent(taskStartedEvent);
+
+                throw runtimeException;
+            }
+        };
+    }
+
     private static ApplicationEventPublisher createEventPublisher(
         ApplicationEventPublisher eventPublisher, MessageBroker messageBroker) {
 
@@ -593,25 +627,47 @@ public class JobSyncExecutor {
         }
     }
 
+    private void awaitPendingTaskStartedEvents(long jobId) {
+        PendingTaskStartedEvents pendingEvents = pendingTaskStartedEvents.get(getKey(jobId));
+
+        if (pendingEvents == null) {
+            return;
+        }
+
+        try {
+            if (!pendingEvents.awaitDelivered(TASK_STARTED_DELIVERY_TIMEOUT)) {
+                log.warn(
+                    "Task started events of job {} were not delivered within {}", jobId,
+                    TASK_STARTED_DELIVERY_TIMEOUT);
+            }
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread()
+                .interrupt();
+        }
+    }
+
+    private void completeTaskStartedEvent(TaskStartedApplicationEvent taskStartedEvent) {
+        Long jobId = taskStartedEvent.getJobId();
+
+        if (jobId == null) {
+            return;
+        }
+
+        pendingTaskStartedEvents.computeIfPresent(
+            getKey(jobId), (pendingKey, pendingEvents) -> pendingEvents.decrement() ? null : pendingEvents);
+    }
+
     private void handleCoordinatorApplicationEvent(
         Object event, JobSyncAsyncTaskExecutor jobSyncAsyncTaskExecutor, TaskCoordinator taskCoordinator) {
 
-        Job taskStartedJob = null;
-
         if (event instanceof TaskStartedApplicationEvent taskStartedEvent) {
-            long taskExecutionId = taskStartedEvent.getTaskExecutionId();
-
-            Optional<Job> jobOptional = jobService.fetchTaskExecutionJob(taskExecutionId);
-
-            if (jobOptional.isEmpty()) {
-                if (log.isDebugEnabled()) {
-                    log.debug("Skipping task started event for deleted task execution: {}", taskExecutionId);
-                }
-
-                return;
+            try {
+                handleCoordinatorTaskStartedEvent(taskStartedEvent, taskCoordinator);
+            } finally {
+                completeTaskStartedEvent(taskStartedEvent);
             }
 
-            taskStartedJob = jobOptional.get();
+            return;
         }
 
         taskCoordinator.onApplicationEvent((ApplicationEvent) event);
@@ -620,6 +676,10 @@ public class JobSyncExecutor {
             long jobId = jobStatusEvent.getJobId();
 
             Job.Status status = jobStatusEvent.getStatus();
+
+            if (isTerminal(status)) {
+                awaitPendingTaskStartedEvents(jobId);
+            }
 
             notifyJobStatusListeners(jobId, jobStatusEvent);
 
@@ -634,9 +694,29 @@ public class JobSyncExecutor {
 
                 invalidateListeners(jobId);
             }
-        } else if (event instanceof TaskStartedApplicationEvent taskStartedEvent && taskStartedJob != null) {
-            notifyTaskStartedListeners(Validate.notNull(taskStartedJob.getId(), "id"), taskStartedEvent);
         }
+    }
+
+    private void handleCoordinatorTaskStartedEvent(
+        TaskStartedApplicationEvent taskStartedEvent, TaskCoordinator taskCoordinator) {
+
+        long taskExecutionId = taskStartedEvent.getTaskExecutionId();
+
+        Optional<Job> jobOptional = jobService.fetchTaskExecutionJob(taskExecutionId);
+
+        if (jobOptional.isEmpty()) {
+            if (log.isDebugEnabled()) {
+                log.debug("Skipping task started event for deleted task execution: {}", taskExecutionId);
+            }
+
+            return;
+        }
+
+        Job taskStartedJob = jobOptional.get();
+
+        taskCoordinator.onApplicationEvent(taskStartedEvent);
+
+        notifyTaskStartedListeners(Validate.notNull(taskStartedJob.getId(), "id"), taskStartedEvent);
     }
 
     private boolean isJobDeleted(TaskExecution taskExecution) {
@@ -1120,5 +1200,42 @@ public class JobSyncExecutor {
         Class<? extends RuntimeException> runtimeExceptionClass = runtimeException.getClass();
 
         return runtimeExceptionClass.getSimpleName();
+    }
+
+    private static final class PendingTaskStartedEvents {
+
+        private int count;
+
+        private synchronized boolean awaitDelivered(Duration timeout) throws InterruptedException {
+            long deadline = System.nanoTime() + timeout.toNanos();
+
+            while (count > 0) {
+                long remaining = deadline - System.nanoTime();
+
+                if (remaining <= 0) {
+                    return false;
+                }
+
+                TimeUnit.NANOSECONDS.timedWait(this, remaining);
+            }
+
+            return true;
+        }
+
+        private synchronized boolean decrement() {
+            count--;
+
+            if (count > 0) {
+                return false;
+            }
+
+            notifyAll();
+
+            return true;
+        }
+
+        private synchronized void increment() {
+            count++;
+        }
     }
 }
