@@ -1938,6 +1938,111 @@ class ConnectedUserProjectFacadeIntTest {
         }
 
         @Test
+        void testProvisionProjectWorkflowsRefusesCopyOnlyBeforeAssigning() {
+            givenSlackAutomationEnvironment();
+
+            long projectId = createProjectWithWorkflows("Provision Copy Only", 2);
+
+            publishAndPinProject(projectId);
+
+            ConnectedUser connectedUser = createConnectedUserWithConnection();
+
+            List<ConnectedUserWorkflowTemplateDTO> templates = findPublishedProject(connectedUser, projectId)
+                .workflowTemplates();
+
+            String allowedWorkflowUuid = templates.getFirst()
+                .workflowUuid();
+            String copyOnlyWorkflowUuid = templates.getLast()
+                .workflowUuid();
+
+            automationProjectService.updateWorkflowReferencesAllowed(
+                projectId, UUID.fromString(copyOnlyWorkflowUuid), false);
+
+            long connectedUserId = connectedUser.getId();
+            long configurationId = getConfigurationId(projectId);
+            List<ProvisionConnectedUserProjectWorkflowDTO> workflows = List.of(
+                new ProvisionConnectedUserProjectWorkflowDTO(allowedWorkflowUuid, null),
+                new ProvisionConnectedUserProjectWorkflowDTO(copyOnlyWorkflowUuid, null));
+
+            assertThatThrownBy(() -> connectedUserProjectFacade.provisionProjectWorkflows(
+                connectedUserId, configurationId, workflows))
+                    .isInstanceOfSatisfying(ConfigurationException.class, configurationException -> assertThat(
+                        configurationException.getErrorKey())
+                            .isEqualTo(ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_COPY_ONLY
+                                .getErrorKey()));
+
+            assertThat(connectedUserWorkflowReferenceFacade.getConnectedUserWorkflows(connectedUserId)).isEmpty();
+            assertThat(connectedUserProjectConfigurationService.fetchAssignment(connectedUserId, projectId))
+                .isEmpty();
+        }
+
+        @Test
+        void testProvisionProjectWorkflowsKeepsAnExistingCopyOnlyReference() {
+            givenSlackAutomationEnvironment();
+
+            long projectId = createProjectWithWorkflows("Provision Held Copy Only", 1);
+
+            publishAndPinProject(projectId);
+
+            ConnectedUser connectedUser = createConnectedUserWithConnection();
+
+            String workflowUuid = findPublishedProject(connectedUser, projectId)
+                .workflowTemplates()
+                .getFirst()
+                .workflowUuid();
+
+            long configurationId = getConfigurationId(projectId);
+            List<ProvisionConnectedUserProjectWorkflowDTO> workflows = List.of(
+                new ProvisionConnectedUserProjectWorkflowDTO(workflowUuid, null));
+
+            connectedUserProjectFacade.provisionProjectWorkflows(connectedUser.getId(), configurationId, workflows);
+
+            automationProjectService.updateWorkflowReferencesAllowed(projectId, UUID.fromString(workflowUuid), false);
+
+            connectedUserProjectFacade.provisionProjectWorkflows(connectedUser.getId(), configurationId, workflows);
+
+            assertThat(connectedUserWorkflowReferenceFacade.getConnectedUserWorkflows(connectedUser.getId()))
+                .extracting(ConnectedUserProjectWorkflow::getAutomationUuid)
+                .containsExactly(workflowUuid);
+        }
+
+        @Test
+        void testProvisionableProjectsOmitCopyOnlyTemplatesNotHeld() {
+            givenSlackAutomationEnvironment();
+
+            long projectId = createProjectWithWorkflows("Provisionable Copy Only", 2);
+
+            publishAndPinProject(projectId);
+
+            ConnectedUser connectedUser = createConnectedUserWithConnection();
+
+            List<ConnectedUserWorkflowTemplateDTO> templates = findPublishedProject(connectedUser, projectId)
+                .workflowTemplates();
+
+            String heldWorkflowUuid = templates.getFirst()
+                .workflowUuid();
+            String notHeldWorkflowUuid = templates.getLast()
+                .workflowUuid();
+
+            connectedUserProjectFacade.provisionProjectWorkflows(
+                connectedUser.getId(), getConfigurationId(projectId),
+                List.of(new ProvisionConnectedUserProjectWorkflowDTO(heldWorkflowUuid, null)));
+
+            automationProjectService.updateWorkflowReferencesAllowed(
+                projectId, UUID.fromString(heldWorkflowUuid), false);
+            automationProjectService.updateWorkflowReferencesAllowed(
+                projectId, UUID.fromString(notHeldWorkflowUuid), false);
+
+            ProvisionableAutomationProjectDTO provisionableProject = findProvisionableProject(
+                connectedUserProjectFacade.getProvisionableProjects(connectedUser.getId()), projectId);
+
+            assertThat(provisionableProject.workflows())
+                .extracting(ProvisionableAutomationProjectDTO.Workflow::workflowUuid,
+                    ProvisionableAutomationProjectDTO.Workflow::provisioned)
+                .containsExactly(tuple(heldWorkflowUuid, true));
+        }
+
+        @Test
         void testProvisionProjectWorkflowsKeepsEarlierReferencesWhenALaterWorkflowFails() {
             givenSlackAutomationEnvironment();
 
