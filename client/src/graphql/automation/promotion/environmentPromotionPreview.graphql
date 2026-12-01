@@ -1,0 +1,43 @@
+query environmentPromotionPreview(
+    $resourceType: PromotionResourceType!
+    $sourceEnvironmentId: ID!
+    $sourceId: ID!
+    $targetEnvironmentId: ID!
+) {
+    environmentPromotionPreview(
+        resourceType: $resourceType
+        sourceEnvironmentId: $sourceEnvironmentId
+        sourceId: $sourceId
+        targetEnvironmentId: $targetEnvironmentId
+    ) {
+        changes {
+            assetType
+            destructive
+            detail
+            key
+            kind
+            name
+            parentName
+        }
+        connections {
+            componentName
+            connectionVersion
+            sourceConnectionId
+            sourceConnectionName
+            suggestedTargetConnectionId
+            targetCandidates {
+                connectionId
+                name
+            }
+            usedBy
+        }
+        destructiveChangesHash
+        existingTargetId
+        existingTargetName
+        resourceType
+        sourceEnvironmentId
+        sourceId
+        targetEnvironmentId
+        warnings
+    }
+}
