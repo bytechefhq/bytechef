@@ -93,6 +93,28 @@ describe('ApiCollectionEndpointDialog', () => {
             expect(screen.queryByRole('option', {name: 'Scheduled Workflow'})).not.toBeInTheDocument();
             expect(screen.queryByRole('option', {name: 'Manual Workflow'})).not.toBeInTheDocument();
         });
+
+        it('should fill an empty name with the label of the selected workflow', async () => {
+            render(<ApiCollectionEndpointDialog {...defaultProps} />);
+
+            await userEvent.click(screen.getAllByRole('combobox')[0]);
+
+            await userEvent.click(await screen.findByRole('option', {name: 'My Workflow'}));
+
+            expect(screen.getByLabelText('Name')).toHaveValue('My Workflow');
+        });
+
+        it('should keep a typed name when a workflow is selected', async () => {
+            render(<ApiCollectionEndpointDialog {...defaultProps} />);
+
+            await userEvent.type(screen.getByLabelText('Name'), 'Custom name');
+
+            await userEvent.click(screen.getAllByRole('combobox')[0]);
+
+            await userEvent.click(await screen.findByRole('option', {name: 'My Workflow'}));
+
+            expect(screen.getByLabelText('Name')).toHaveValue('Custom name');
+        });
     });
 
     describe('edit mode', () => {
@@ -106,6 +128,17 @@ describe('ApiCollectionEndpointDialog', () => {
             render(<ApiCollectionEndpointDialog {...defaultProps} apiEndpoint={existingApiEndpoint} />);
 
             expect(screen.getByLabelText('Name')).toHaveValue('Existing');
+        });
+
+        it('should keep showing the current workflow when it has no API Platform trigger', () => {
+            render(
+                <ApiCollectionEndpointDialog
+                    {...defaultProps}
+                    apiEndpoint={{...existingApiEndpoint, workflowUuid: 'uuid-2'}}
+                />
+            );
+
+            expect(screen.getAllByRole('combobox')[0]).toHaveTextContent('Scheduled Workflow');
         });
     });
 
