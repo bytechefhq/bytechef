@@ -126,6 +126,8 @@ An automation a user activates in the hub is a **reference**: it points at your 
 
 **Edit workflow** makes a **copy** instead: the user's own editable workflow, made from the version of your template that the environment's configuration points at. Moving the configuration to another version does not change existing copies, and copies keep working if the project or workflow is later turned off; only new activations and new copies are blocked, with an error. Turn `editWorkflowAllowed` off to keep users on references only.
 
+By default a user makes one copy of a template: **Edit workflow** opens that copy again instead of making a second one. To let users make as many copies as they want, open the template's workflow settings in **Automations** and turn on **Users can make more than one copy**. The setting is off by default, and it applies at once in every environment and every version of the project, without publishing. With it on, the activation dialog shows **Create a copy** instead of **Edit workflow**, each click makes a new copy, and **My Automations** lists every copy as its own card while the template keeps its **Use** button. Turning the setting off keeps the copies users already made; **Edit workflow** then opens the newest one. The setting cannot be turned on for templates from code-workflow projects, which cannot be copied.
+
 ## Controlling what appears in the hub
 
 - **Enabled configuration.** A project appears in the hub for an environment only when it has an enabled configuration there. The hub shows the templates of the version the configuration points at, minus workflows switched off in it. Publishing alone changes nothing. See [Automations](/platform/embedded/build/automations#configurations).
