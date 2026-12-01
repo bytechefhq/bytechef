@@ -299,10 +299,12 @@ export const useObjectProperty = ({onDeleteClick, path, property}: UseObjectProp
                     ] as ControlType,
                     custom: true,
                     defaultValue: parameterKeyValue,
+                    description: undefined,
                     displayCondition,
                     expressionEnabled: true,
                     label: parameterKey,
                     name: encodePath(parameterKey),
+                    placeholder: undefined,
                     type: parameterItemType as PropertyType,
                 } as PropertyAllType;
             }
