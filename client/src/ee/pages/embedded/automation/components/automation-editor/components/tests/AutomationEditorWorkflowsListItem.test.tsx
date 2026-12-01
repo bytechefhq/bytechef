@@ -18,6 +18,7 @@ const workflow = {
     lastModifiedDate: '2026-02-11T09:30:00Z',
     multipleCopiesAllowed: false,
     permissionExpression: null,
+    referencesAllowed: true,
     triggers: [],
     workflowId: 'draft-wf-1',
     workflowUuid: 'wf-1',

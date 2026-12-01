@@ -75,6 +75,7 @@ describe('useCreateAutomationProjectWorkflow', () => {
             label: 'Mailer',
             multipleCopiesAllowed: false,
             permissionExpression: "hasRole('ADMIN')",
+            referencesAllowed: true,
         });
 
         const [variables] = hoisted.mutate.mock.calls[0];
@@ -101,6 +102,7 @@ describe('useCreateAutomationProjectWorkflow', () => {
             label: 'Mailer',
             multipleCopiesAllowed: false,
             permissionExpression: '',
+            referencesAllowed: true,
         });
 
         completeMutation('workflow-uuid-42');
@@ -119,6 +121,7 @@ describe('useCreateAutomationProjectWorkflow', () => {
             label: 'Mailer',
             multipleCopiesAllowed: false,
             permissionExpression: '',
+            referencesAllowed: true,
         });
 
         expect(hoisted.mutate).not.toHaveBeenCalled();

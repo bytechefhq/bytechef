@@ -24,6 +24,7 @@ import {
     useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation,
     useUpdateAutomationProjectWorkflowMutation,
     useUpdateAutomationProjectWorkflowPermissionExpressionMutation,
+    useUpdateAutomationProjectWorkflowReferencesAllowedMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {ChevronDownIcon, CodeIcon, FileUpIcon, FilterXIcon, FolderIcon, PlusIcon} from 'lucide-react';
@@ -119,6 +120,7 @@ const Automations = () => {
     const updateWorkflowMultipleCopiesAllowedMutation =
         useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation();
     const updateWorkflowPermissionExpressionMutation = useUpdateAutomationProjectWorkflowPermissionExpressionMutation();
+    const updateWorkflowReferencesAllowedMutation = useUpdateAutomationProjectWorkflowReferencesAllowedMutation();
 
     const invalidateProjects = () => {
         void queryClient.invalidateQueries({queryKey: ['automationProjectCategories']});
@@ -255,15 +257,28 @@ const Automations = () => {
                                     handleWorkflowDialogClose();
                                 };
 
+                                const saveReferencesAllowed = () => {
+                                    if (values.referencesAllowed === (editWorkflow.referencesAllowed ?? true)) {
+                                        finishEdit();
+
+                                        return;
+                                    }
+
+                                    updateWorkflowReferencesAllowedMutation.mutate(
+                                        {referencesAllowed: values.referencesAllowed, workflowUuid},
+                                        {onSuccess: finishEdit}
+                                    );
+                                };
+
                                 if (values.multipleCopiesAllowed === (editWorkflow.multipleCopiesAllowed ?? false)) {
-                                    finishEdit();
+                                    saveReferencesAllowed();
 
                                     return;
                                 }
 
                                 updateWorkflowMultipleCopiesAllowedMutation.mutate(
                                     {multipleCopiesAllowed: values.multipleCopiesAllowed, workflowUuid},
-                                    {onSuccess: finishEdit}
+                                    {onSuccess: saveReferencesAllowed}
                                 );
                             },
                         }
@@ -518,6 +533,7 @@ const Automations = () => {
                     onClose={handleWorkflowDialogClose}
                     onSubmit={editWorkflow ? handleEditWorkflowSubmit : handleWorkflowDialogSubmit}
                     showMultipleCopiesAllowed={!!editWorkflow}
+                    showReferencesAllowed={!!editWorkflow}
                     workflow={
                         editWorkflow
                             ? {
@@ -525,6 +541,7 @@ const Automations = () => {
                                   label: editWorkflow.label,
                                   multipleCopiesAllowed: editWorkflow.multipleCopiesAllowed,
                                   permissionExpression: editWorkflow.permissionExpression,
+                                  referencesAllowed: editWorkflow.referencesAllowed,
                               }
                             : undefined
                     }

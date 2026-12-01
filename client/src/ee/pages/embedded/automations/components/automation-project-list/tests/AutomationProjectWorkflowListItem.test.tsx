@@ -41,6 +41,7 @@ const workflow = {
     lastModifiedDate: '2026-02-11T09:30:00Z',
     multipleCopiesAllowed: false,
     permissionExpression: null,
+    referencesAllowed: true,
     triggers: [{icon: '<svg />', name: 'manual', title: 'Manual'}],
     workflowId: 'draft-wf-1',
     workflowUuid: 'wf-1',

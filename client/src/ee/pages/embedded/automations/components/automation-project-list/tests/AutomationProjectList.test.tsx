@@ -107,6 +107,7 @@ describe('AutomationProjectList', () => {
                     lastModifiedDate: null,
                     multipleCopiesAllowed: false,
                     permissionExpression: null,
+                    referencesAllowed: true,
                     triggers: [],
                     workflowId: 'workflow-1',
                     workflowUuid: 'workflow-uuid-1',
