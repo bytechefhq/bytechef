@@ -100,7 +100,7 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
 
                     <div className="min-w-0 flex-1" />
 
-                    <div className="relative z-10 mr-4 flex shrink-0 items-center gap-6">
+                    <div className="relative z-10 mr-4 flex shrink-0 items-center gap-8">
                         {a2aProject.projectVersion && (
                             <Badge
                                 label={`v${a2aProject.projectVersion}`}
