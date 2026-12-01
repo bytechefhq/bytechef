@@ -62,6 +62,7 @@ import com.bytechef.ee.embedded.configuration.dto.AutomationProjectVersionWorkfl
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowTemplateDTO;
 import com.bytechef.ee.embedded.configuration.exception.CodeWorkflowErrorType;
 import com.bytechef.ee.embedded.configuration.exception.ConnectedUserProjectWorkflowErrorType;
+import com.bytechef.ee.embedded.configuration.repository.AutomationProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
@@ -212,6 +213,9 @@ class AutomationProjectFacadeIntTest {
 
     @Autowired
     private AutomationProjectService automationProjectService;
+
+    @Autowired
+    private AutomationProjectWorkflowRepository automationProjectWorkflowRepository;
 
     @Autowired
     private CategoryService categoryService;
@@ -674,6 +678,63 @@ class AutomationProjectFacadeIntTest {
             .workflowTemplates()
             .getFirst()
             .permissionExpression()).isNull();
+    }
+
+    @Test
+    void testUpdateWorkflowMultipleCopiesAllowedCreatesRow() {
+        long projectId = automationProjectFacade.createProject("ManyCopies", "", null, List.of(), null);
+
+        UUID workflowUuid = UUID.fromString(automationProjectFacade.createProjectWorkflow(projectId, null, null));
+
+        assertThat(automationProjectService.isWorkflowMultipleCopiesAllowed(projectId, workflowUuid)).isFalse();
+
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(projectId, workflowUuid, true);
+
+        assertThat(automationProjectService.isWorkflowMultipleCopiesAllowed(projectId, workflowUuid)).isTrue();
+        assertThat(automationProjectService.getWorkflowMultipleCopiesAllowed(projectId)).containsExactly(workflowUuid);
+    }
+
+    @Test
+    void testClearingPermissionExpressionKeepsMultipleCopiesAllowed() {
+        long projectId = automationProjectFacade.createProject("ManyCopiesGated", "", null, List.of(), null);
+
+        UUID workflowUuid = UUID.fromString(automationProjectFacade.createProjectWorkflow(projectId, null, null));
+
+        automationProjectService.updateWorkflowPermissionExpression(projectId, workflowUuid,
+            "metadata['tier'] == 'pro'");
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(projectId, workflowUuid, true);
+        automationProjectService.updateWorkflowPermissionExpression(projectId, workflowUuid, null);
+
+        assertThat(automationProjectService.isWorkflowMultipleCopiesAllowed(projectId, workflowUuid)).isTrue();
+        assertThat(automationProjectService.getWorkflowPermissionExpressions(projectId)).isEmpty();
+    }
+
+    @Test
+    void testClearingMultipleCopiesAllowedKeepsPermissionExpression() {
+        long projectId = automationProjectFacade.createProject("GatedManyCopies", "", null, List.of(), null);
+
+        UUID workflowUuid = UUID.fromString(automationProjectFacade.createProjectWorkflow(projectId, null, null));
+
+        automationProjectService.updateWorkflowPermissionExpression(projectId, workflowUuid,
+            "metadata['tier'] == 'pro'");
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(projectId, workflowUuid, true);
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(projectId, workflowUuid, false);
+
+        assertThat(automationProjectService.getWorkflowPermissionExpressions(projectId))
+            .containsEntry(workflowUuid, "metadata['tier'] == 'pro'");
+    }
+
+    @Test
+    void testRowWithDefaultsIsDeleted() {
+        long projectId = automationProjectFacade.createProject("DefaultsDeleted", "", null, List.of(), null);
+
+        UUID workflowUuid = UUID.fromString(automationProjectFacade.createProjectWorkflow(projectId, null, null));
+
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(projectId, workflowUuid, true);
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(projectId, workflowUuid, false);
+
+        assertThat(automationProjectWorkflowRepository.findByProjectIdAndWorkflowUuid(projectId, workflowUuid))
+            .isEmpty();
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.bytechef.ee.embedded.configuration.domain.AutomationProject;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -31,9 +32,15 @@ public interface AutomationProjectService {
 
     List<AutomationProject> getAutomationProjects();
 
+    Set<UUID> getWorkflowMultipleCopiesAllowed(long projectId);
+
     Map<UUID, String> getWorkflowPermissionExpressions(long projectId);
 
+    boolean isWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid);
+
     void updatePermissionExpression(long projectId, @Nullable String permissionExpression);
+
+    void updateWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid, boolean multipleCopiesAllowed);
 
     void updateWorkflowPermissionExpression(long projectId, UUID workflowUuid, @Nullable String permissionExpression);
 }

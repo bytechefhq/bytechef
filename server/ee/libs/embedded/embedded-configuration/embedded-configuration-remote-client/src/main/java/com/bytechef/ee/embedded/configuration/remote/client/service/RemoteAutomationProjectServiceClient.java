@@ -13,6 +13,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -52,12 +53,27 @@ public class RemoteAutomationProjectServiceClient implements AutomationProjectSe
     }
 
     @Override
+    public Set<UUID> getWorkflowMultipleCopiesAllowed(long projectId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public Map<UUID, String> getWorkflowPermissionExpressions(long projectId) {
         throw new UnsupportedOperationException();
     }
 
     @Override
+    public boolean isWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void updatePermissionExpression(long projectId, @Nullable String permissionExpression) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void updateWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid, boolean multipleCopiesAllowed) {
         throw new UnsupportedOperationException();
     }
 

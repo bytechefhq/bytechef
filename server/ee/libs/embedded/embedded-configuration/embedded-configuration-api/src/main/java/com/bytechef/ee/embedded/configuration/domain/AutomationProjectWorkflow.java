@@ -32,6 +32,9 @@ public class AutomationProjectWorkflow {
     @Id
     private Long id;
 
+    @Column("multiple_copies_allowed")
+    private boolean multipleCopiesAllowed;
+
     @Column("permission_expression")
     private String permissionExpression;
 
@@ -106,6 +109,14 @@ public class AutomationProjectWorkflow {
         return workflowUuid;
     }
 
+    public boolean isMultipleCopiesAllowed() {
+        return multipleCopiesAllowed;
+    }
+
+    public void setMultipleCopiesAllowed(boolean multipleCopiesAllowed) {
+        this.multipleCopiesAllowed = multipleCopiesAllowed;
+    }
+
     public void setPermissionExpression(String permissionExpression) {
         this.permissionExpression = permissionExpression;
     }
@@ -117,6 +128,7 @@ public class AutomationProjectWorkflow {
             ", projectId=" + projectId +
             ", workflowUuid=" + workflowUuid +
             ", permissionExpression='" + permissionExpression + '\'' +
+            ", multipleCopiesAllowed=" + multipleCopiesAllowed +
             ", createdBy='" + createdBy + '\'' +
             ", createdDate=" + createdDate +
             ", lastModifiedBy='" + lastModifiedBy + '\'' +
