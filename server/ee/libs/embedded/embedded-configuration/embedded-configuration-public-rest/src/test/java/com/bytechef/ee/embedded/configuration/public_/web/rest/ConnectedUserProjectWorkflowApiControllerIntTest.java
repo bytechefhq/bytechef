@@ -52,6 +52,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.dto.WorkflowDTO;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.security.service.ApiKeyService;
+import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
 import io.jsonwebtoken.Jwts;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -66,6 +67,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -960,6 +962,47 @@ class ConnectedUserProjectWorkflowApiControllerIntTest {
             .isNotFound()
             .expectBody()
             .isEmpty();
+    }
+
+    @Nested
+    @Import(GlobalResponseEntityExceptionHandler.class)
+    class WithGlobalErrorHandler {
+
+        @Autowired
+        private ConnectedUserWorkflowReferenceFacade nestedConnectedUserWorkflowReferenceFacade;
+
+        @Autowired
+        private EnvironmentService nestedEnvironmentService;
+
+        @Autowired
+        private MockMvc nestedMockMvc;
+
+        @Test
+        @WithMockUser(username = EXTERNAL_USER_ID)
+        void testFrontendProvisionCopyOnlyTemplateNamesTheTemplate() {
+            when(nestedEnvironmentService.getEnvironment(any()))
+                .thenReturn(Environment.PRODUCTION);
+            when(nestedConnectedUserWorkflowReferenceFacade.getOrCreateReference(any(), any(), any(), any(), any()))
+                .thenThrow(new ConfigurationException(
+                    "Workflow template %s can only be copied, not added as a reference".formatted(WORKFLOW_UUID),
+                    Map.of("workflowUuid", WORKFLOW_UUID), new CopyOnlyErrorType()));
+
+            WebTestClient nestedWebTestClient = MockMvcWebTestClient
+                .bindTo(nestedMockMvc)
+                .build();
+
+            nestedWebTestClient
+                .post()
+                .uri("/v1/automation/workflow-templates/{workflowUuid}/provision", WORKFLOW_UUID)
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$..errorKey")
+                .isEqualTo(List.of(103))
+                .jsonPath("$..inputParameters.workflowUuid")
+                .isEqualTo(List.of(WORKFLOW_UUID));
+        }
     }
 
     @Nested
