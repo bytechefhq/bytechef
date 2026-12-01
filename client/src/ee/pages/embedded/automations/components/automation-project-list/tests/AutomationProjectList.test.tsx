@@ -105,6 +105,7 @@ describe('AutomationProjectList', () => {
                     description: null,
                     label: 'Greeting',
                     lastModifiedDate: null,
+                    multipleCopiesAllowed: false,
                     permissionExpression: null,
                     triggers: [],
                     workflowId: 'workflow-1',

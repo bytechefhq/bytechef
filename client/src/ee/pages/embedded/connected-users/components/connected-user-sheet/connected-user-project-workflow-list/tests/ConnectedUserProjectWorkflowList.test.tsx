@@ -60,6 +60,7 @@ const createWorkflowTemplate = (workflowUuid: string): ConnectedUserWorkflowTemp
     description: null,
     label: workflowUuid,
     lastModifiedDate: null,
+    multipleCopiesAllowed: false,
     permissionExpression: null,
     triggers: [],
     workflowId: `workflow-${workflowUuid}`,
