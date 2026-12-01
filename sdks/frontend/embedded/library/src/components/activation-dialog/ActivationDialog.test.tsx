@@ -69,6 +69,7 @@ const templates = [
     },
     {components: [], id: 'wf-code', inputs: [], kind: 'REFERENCE', label: 'Code workflow'},
     {components: [], id: 'wf-hidden', inputs: [], label: 'Hidden from the hub'},
+    {components: [], id: 'wf-many', inputs: [], label: 'Agent template', multipleCopiesAllowed: true},
 ];
 
 const WORKFLOW_TEMPLATE_URL_PATTERN = /\/automation\/workflow-templates\/([^/]+)$/;
@@ -757,6 +758,13 @@ describe('ActivationDialog', () => {
         renderDialog({onEditWorkflow: vi.fn(), workflowTemplateId: 'wf-plain'});
 
         expect(await screen.findByRole('button', {name: 'Edit workflow'})).toBeInTheDocument();
+    });
+
+    it('labels the edit button Create a copy for a template that allows many copies', async () => {
+        renderDialog({onEditWorkflow: vi.fn(), workflowTemplateId: 'wf-many'});
+
+        expect(await screen.findByRole('button', {name: 'Create a copy'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Edit workflow'})).not.toBeInTheDocument();
     });
 
     it('offers Edit workflow only when a handler is given, copies the template and hands over the uuid', async () => {

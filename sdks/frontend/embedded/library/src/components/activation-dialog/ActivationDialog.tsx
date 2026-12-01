@@ -853,7 +853,7 @@ const ActivationBody = ({
                                     onClick={() => void editWorkflow()}
                                     type="button"
                                 >
-                                    Edit workflow
+                                    {template.multipleCopiesAllowed ? 'Create a copy' : 'Edit workflow'}
                                 </button>
                             )}
 
