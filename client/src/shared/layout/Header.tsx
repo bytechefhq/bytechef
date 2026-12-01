@@ -58,6 +58,7 @@ const Header = ({
                             className={twMerge(
                                 'flex h-header-height flex-col justify-center text-lg tracking-tight text-foreground',
                                 position === 'sidebar' || leftSidebarHidden ? 'font-semibold' : '',
+                                position === 'sidebar' && 'text-base',
                                 titleClassName
                             )}
                         >
