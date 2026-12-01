@@ -30,7 +30,7 @@ public interface ConnectedUserProjectWorkflowRepository extends ListCrudReposito
     Optional<ConnectedUserProjectWorkflow> findByConnectedUserProjectIdAndAutomationUuid(
         long connectedUserProjectId, String automationUuid);
 
-    Optional<ConnectedUserProjectWorkflow> findByConnectedUserProjectIdAndCopiedFromWorkflowUuid(
+    List<ConnectedUserProjectWorkflow> findAllByConnectedUserProjectIdAndCopiedFromWorkflowUuidOrderByIdDesc(
         long connectedUserProjectId, String copiedFromWorkflowUuid);
 
     List<ConnectedUserProjectWorkflow> findAllByCopiedFromWorkflowUuid(String copiedFromWorkflowUuid);

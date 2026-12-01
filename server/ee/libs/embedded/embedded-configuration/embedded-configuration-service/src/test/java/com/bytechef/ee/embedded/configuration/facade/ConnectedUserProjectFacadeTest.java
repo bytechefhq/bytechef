@@ -25,6 +25,7 @@ import com.bytechef.ee.embedded.configuration.domain.ConnectedUserProject;
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowTemplateDTO;
 import com.bytechef.ee.embedded.configuration.exception.CodeWorkflowNotCopyableException;
+import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkflowService;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
@@ -48,6 +49,7 @@ class ConnectedUserProjectFacadeTest {
         mock(AutomationProjectConfigurationResolver.class);
     private final AutomationProjectFacade automationProjectFacade =
         mock(AutomationProjectFacade.class);
+    private final AutomationProjectService automationProjectService = mock(AutomationProjectService.class);
     private final ConnectedUserProjectService connectedUserProjectService = mock(ConnectedUserProjectService.class);
     private final ConnectedUserProjectWorkflowManager connectedUserProjectWorkflowManager =
         mock(ConnectedUserProjectWorkflowManager.class);
@@ -58,7 +60,7 @@ class ConnectedUserProjectFacadeTest {
     private final WorkflowService workflowService = mock(WorkflowService.class);
 
     private final ConnectedUserProjectFacadeImpl connectedUserProjectFacade = new ConnectedUserProjectFacadeImpl(
-        automationProjectConfigurationResolver, null, automationProjectFacade, null, null,
+        automationProjectConfigurationResolver, null, automationProjectFacade, automationProjectService, null, null,
         connectedUserProjectService, null,
         connectedUserProjectWorkflowManager, null, connectedUserProjectWorkflowService, null, null,
         connectedUserService,

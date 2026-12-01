@@ -56,8 +56,12 @@ public class ConnectedUserProjectWorkflowServiceImpl implements ConnectedUserPro
     public Optional<ConnectedUserProjectWorkflow> fetchCopiedConnectedUserProjectWorkflow(
         long connectedUserProjectId, String copiedFromWorkflowUuid) {
 
-        return connectedUserProjectWorkflowRepository.findByConnectedUserProjectIdAndCopiedFromWorkflowUuid(
-            connectedUserProjectId, copiedFromWorkflowUuid);
+        List<ConnectedUserProjectWorkflow> copies = connectedUserProjectWorkflowRepository
+            .findAllByConnectedUserProjectIdAndCopiedFromWorkflowUuidOrderByIdDesc(
+                connectedUserProjectId, copiedFromWorkflowUuid);
+
+        return copies.stream()
+            .findFirst();
     }
 
     @Override
