@@ -35,7 +35,7 @@ class IntegrationComponentDefinitionFilterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "aiAgent", "httpClient", "slack", "webhook"
+        "aiAgent", "appEvent", "httpClient", "request", "slack", "webhook"
     })
     void testFilterKeepsOtherComponents(String componentName) {
         assertThat(integrationComponentDefinitionFilter.filter(new ComponentDefinition(componentName))).isTrue();

@@ -31,14 +31,19 @@ class ProjectComponentDefinitionFilterTest {
         new ProjectComponentDefinitionFilter();
 
     @Test
-    void testFilterKeepsTheAppEventAndRequestComponents() {
-        assertThat(projectComponentDefinitionFilter.filter(new ComponentDefinition("appEvent"))).isTrue();
-        assertThat(projectComponentDefinitionFilter.filter(new ComponentDefinition("request"))).isTrue();
+    void testFilterHidesTheEmbeddedOnlyAppEventAndRequestComponents() {
+        assertThat(projectComponentDefinitionFilter.filter(new ComponentDefinition("appEvent"))).isFalse();
+        assertThat(projectComponentDefinitionFilter.filter(new ComponentDefinition("request"))).isFalse();
     }
 
     @Test
     void testFilterHidesTheCodeWorkflowComponent() {
         assertThat(projectComponentDefinitionFilter.filter(new ComponentDefinition("codeWorkflow"))).isFalse();
+    }
+
+    @Test
+    void testFilterKeepsOtherComponents() {
+        assertThat(projectComponentDefinitionFilter.filter(new ComponentDefinition("webhook"))).isTrue();
     }
 
     @Test
