@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.customcomponent.tool.config;
 
 import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
+import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ee.platform.customcomponent.tool.CustomComponentAgentType;
 import com.bytechef.ee.platform.customcomponent.tool.CustomComponentTools;
@@ -146,7 +147,7 @@ public class CustomComponentAgentConfiguration {
     }
 
     private ChatClient.Builder chatClientBuilder(ChatModel chatModel) {
-        return ChatClient.builder(chatModel);
+        return ToolCallBudget.chatClientBuilder(chatModel);
     }
 
     private List<ToolCallback> wrapTools(SecurityContextRehydrator securityContextRehydrator, List<Object> tools) {
