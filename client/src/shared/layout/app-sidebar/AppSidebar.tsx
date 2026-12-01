@@ -168,7 +168,7 @@ export function AppSidebar({navigation}: AppSidebarProps) {
                 <SidebarGroup>
                     <SidebarGroupContent>
                         <nav aria-label="Main navigation">
-                            <SidebarMenu>
+                            <SidebarMenu className="group-data-[collapsible=icon]:items-center">
                                 {sections.map((section, sectionIndex) => {
                                     const group = section.items.length < 2 ? undefined : section.group;
 
@@ -199,7 +199,7 @@ export function AppSidebar({navigation}: AppSidebarProps) {
                                                     <SidebarMenuItem key={item.name}>
                                                         <SidebarMenuButton
                                                             asChild
-                                                            className="h-10 gap-3 text-sm group-data-[collapsible=icon]:!size-10 data-[active=true]:font-medium data-[active=true]:text-sidebar-active-foreground [&>svg]:size-5 group-data-[collapsible=icon]:[&>svg]:size-6"
+                                                            className="h-10 gap-3 text-sm group-data-[collapsible=icon]:!size-9 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 data-[active=true]:font-medium data-[active=true]:text-sidebar-active-foreground [&>svg]:size-5"
                                                             isActive={isActive(item.href)}
                                                             tooltip={item.name}
                                                         >
