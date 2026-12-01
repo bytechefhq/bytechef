@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /**
  * @author Ivica Cardic
  */
-public class FileEntryImplTest {
+public class FileEntryTest {
 
     @Test
     public void testConstructorWithNulls() {
