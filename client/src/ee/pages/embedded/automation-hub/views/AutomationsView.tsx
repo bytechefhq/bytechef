@@ -36,6 +36,9 @@ const readStoredLayout = (): string | undefined => {
     }
 };
 
+const isNewer = (automation: ConnectedUserProjectWorkflow, other: ConnectedUserProjectWorkflow): boolean =>
+    !!automation.createdDate && !!other.createdDate && automation.createdDate > other.createdDate;
+
 interface AutomationsViewProps {
     onActivate?: (template: AutomationProjectWorkflowTemplate) => void;
 }
@@ -114,10 +117,22 @@ const AutomationsView = ({onActivate}: AutomationsViewProps) => {
 
             if (automation.kind !== 'REFERENCE' && multipleCopiesTemplateIds.has(templateId)) {
                 copies.push(automation);
-            } else if (matchedAutomations.has(templateId)) {
-                unmatched.push(automation);
-            } else {
+
+                continue;
+            }
+
+            const matchedAutomation = matchedAutomations.get(templateId);
+
+            if (!matchedAutomation) {
                 matchedAutomations.set(templateId, automation);
+            } else if (automation.kind === 'REFERENCE' || matchedAutomation.kind === 'REFERENCE') {
+                unmatched.push(automation);
+            } else if (isNewer(automation, matchedAutomation)) {
+                matchedAutomations.set(templateId, automation);
+
+                copies.push(matchedAutomation);
+            } else {
+                copies.push(automation);
             }
         }
 

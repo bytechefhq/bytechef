@@ -341,6 +341,58 @@ describe('AutomationsView', () => {
             expect(screen.getByText('Agent: Kit')).toBeInTheDocument();
         });
 
+        it('keeps every copy visible after many copies is turned off, the newest on the template card', () => {
+            useAutomationHubStore.setState({tabs: {automations: true, connections: true, newWorkflow: false}});
+
+            useGetTemplateProjectsQueryMock.mockReturnValue({
+                data: [
+                    {
+                        id: 3,
+                        name: 'Agents',
+                        workflowTemplates: [
+                            {components: [], id: 'wf-agent', label: 'Agent template', multipleCopiesAllowed: false},
+                        ],
+                    },
+                ],
+                error: null,
+                isLoading: false,
+            });
+
+            useGetAutomationsQueryMock.mockReturnValue({
+                data: [
+                    {
+                        ...copyAutomation,
+                        copiedFromWorkflowUuid: 'wf-agent',
+                        createdDate: new Date('2026-12-01T10:00:00Z'),
+                        label: 'Agent: Nova',
+                        workflowUuid: 'nova',
+                    },
+                    {
+                        ...copyAutomation,
+                        copiedFromWorkflowUuid: 'wf-agent',
+                        createdDate: new Date('2026-12-01T11:00:00Z'),
+                        label: 'Agent: Kit',
+                        workflowUuid: 'kit',
+                    },
+                ],
+                error: null,
+                isLoading: false,
+            });
+
+            renderView();
+
+            const myAutomationsHeading = screen.getByRole('heading', {level: 2, name: 'My Automations'});
+
+            expect(
+                myAutomationsHeading.compareDocumentPosition(templateCard('Agent: Kit')) &
+                    Node.DOCUMENT_POSITION_PRECEDING
+            ).toBeTruthy();
+            expect(
+                myAutomationsHeading.compareDocumentPosition(templateCard('Agent: Nova')) &
+                    Node.DOCUMENT_POSITION_FOLLOWING
+            ).toBeTruthy();
+        });
+
         it('omits the heading when every automation matches a published template', () => {
             useGetAutomationsQueryMock.mockReturnValue({
                 data: [copyAutomation, referenceAutomation],
