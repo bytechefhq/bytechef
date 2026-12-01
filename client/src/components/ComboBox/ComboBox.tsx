@@ -166,7 +166,9 @@ const ComboBox: FC<ComboBoxProps> = ({
                         />
 
                         <CommandList>
-                            <CommandEmpty>{emptyMessage ?? 'No item found.'}</CommandEmpty>
+                            <CommandEmpty className="px-3 py-6 text-left text-sm">
+                                {emptyMessage ?? 'No item found.'}
+                            </CommandEmpty>
 
                             {itemGroups.map((itemGroup) => (
                                 <CommandGroup heading={itemGroup.group} key={itemGroup.group ?? ''}>
