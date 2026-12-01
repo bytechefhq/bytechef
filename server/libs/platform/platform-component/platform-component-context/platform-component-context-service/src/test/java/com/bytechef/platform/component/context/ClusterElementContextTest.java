@@ -57,7 +57,7 @@ import org.springframework.context.ApplicationEventPublisher;
 /**
  * @author Ivica Cardic
  */
-class ClusterElementContextImplTest {
+class ClusterElementContextTest {
 
     private CacheManager cacheManager;
     private DataStorage dataStorage;

@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /**
  * @author Ivica Cardic
  */
-class HttpHeadersImplTest {
+class HttpHeadersTest {
 
     @Test
     void testFirstValueIgnoresHeaderNameCase() {

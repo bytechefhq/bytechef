@@ -43,7 +43,7 @@ import org.springframework.context.ApplicationEventPublisher;
 /**
  * @author Ivica Cardic
  */
-class ActionContextImplTest {
+class ActionContextTest {
 
     @Test
     void testGetApprovalLinksSignsTheTokenUntilTheApprovalExpires() {
