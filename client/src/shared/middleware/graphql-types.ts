@@ -730,6 +730,7 @@ export type AutomationProjectWorkflowTemplate = {
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
   multipleCopiesAllowed: Scalars['Boolean']['output'];
   permissionExpression?: Maybe<Scalars['String']['output']>;
+  referencesAllowed: Scalars['Boolean']['output'];
   triggers: Array<AutomationProjectComponent>;
   workflowId: Scalars['ID']['output'];
   workflowUuid: Scalars['ID']['output'];
@@ -2392,6 +2393,7 @@ export type Mutation = {
   updateAutomationProjectWorkflow: Scalars['Boolean']['output'];
   updateAutomationProjectWorkflowMultipleCopiesAllowed: Scalars['Boolean']['output'];
   updateAutomationProjectWorkflowPermissionExpression: Scalars['Boolean']['output'];
+  updateAutomationProjectWorkflowReferencesAllowed: Scalars['Boolean']['output'];
   updateCodeWorkflowSource: Scalars['Boolean']['output'];
   /**
    * Replace an existing connection's authorization parameters. A parameter that is not submitted is cleared.
@@ -3407,6 +3409,12 @@ export type MutationUpdateAutomationProjectWorkflowMultipleCopiesAllowedArgs = {
 
 export type MutationUpdateAutomationProjectWorkflowPermissionExpressionArgs = {
   permissionExpression?: InputMaybe<Scalars['String']['input']>;
+  workflowUuid: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateAutomationProjectWorkflowReferencesAllowedArgs = {
+  referencesAllowed: Scalars['Boolean']['input'];
   workflowUuid: Scalars['ID']['input'];
 };
 
