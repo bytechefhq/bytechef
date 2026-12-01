@@ -61,6 +61,7 @@ import com.bytechef.ee.embedded.configuration.dto.AutomationProjectVersionDTO;
 import com.bytechef.ee.embedded.configuration.dto.AutomationProjectVersionWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowTemplateDTO;
 import com.bytechef.ee.embedded.configuration.exception.CodeWorkflowErrorType;
+import com.bytechef.ee.embedded.configuration.exception.CodeWorkflowNotCopyableException;
 import com.bytechef.ee.embedded.configuration.exception.ConnectedUserProjectWorkflowErrorType;
 import com.bytechef.ee.embedded.configuration.repository.AutomationProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
@@ -735,6 +736,83 @@ class AutomationProjectFacadeIntTest {
 
         assertThat(automationProjectWorkflowRepository.findByProjectIdAndWorkflowUuid(projectId, workflowUuid))
             .isEmpty();
+    }
+
+    @Test
+    void testUpdateProjectWorkflowMultipleCopiesAllowed() {
+        long projectId = automationProjectFacade.createProject("ManyCopiesAdmin", "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        assertThat(automationProjectFacade.getProject(projectId)
+            .workflowTemplates()
+            .getFirst()
+            .multipleCopiesAllowed()).isFalse();
+
+        automationProjectFacade.updateProjectWorkflowMultipleCopiesAllowed(workflowUuid, true);
+
+        assertThat(automationProjectFacade.getProject(projectId)
+            .workflowTemplates()
+            .getFirst()
+            .multipleCopiesAllowed()).isTrue();
+    }
+
+    @Test
+    void testUpdateMultipleCopiesAllowedRefusedForCodeWorkflowProject() {
+        long projectId = automationProjectFacade.createProject("CodeProjectManyCopies", "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        when(projectCodeWorkflowService.fetchProjectCodeWorkflow(projectId))
+            .thenReturn(Optional.of(mock(ProjectCodeWorkflow.class)));
+
+        try {
+            assertThatThrownBy(
+                () -> automationProjectFacade.updateProjectWorkflowMultipleCopiesAllowed(workflowUuid, true))
+                    .isInstanceOf(CodeWorkflowNotCopyableException.class);
+
+            assertThat(automationProjectService.getWorkflowMultipleCopiesAllowed(projectId)).isEmpty();
+        } finally {
+            reset(projectCodeWorkflowService);
+        }
+    }
+
+    @Test
+    void testDuplicateProjectWorkflowCarriesTemplateSettings() {
+        long projectId = automationProjectFacade.createProject("DuplicateSettings", "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        automationProjectFacade.updateProjectWorkflowPermissionExpression(workflowUuid, "metadata['tier'] == 'pro'");
+        automationProjectFacade.updateProjectWorkflowMultipleCopiesAllowed(workflowUuid, true);
+
+        UUID duplicateWorkflowUuid = UUID.fromString(automationProjectFacade.duplicateProjectWorkflow(workflowUuid));
+
+        assertThat(automationProjectService.getWorkflowPermissionExpressions(projectId))
+            .containsEntry(duplicateWorkflowUuid, "metadata['tier'] == 'pro'");
+        assertThat(automationProjectService.isWorkflowMultipleCopiesAllowed(projectId, duplicateWorkflowUuid))
+            .isTrue();
+    }
+
+    @Test
+    void testDuplicateProjectCarriesTemplateSettings() {
+        long projectId = automationProjectFacade.createProject(
+            "DuplicateProjectSettings " + UUID.randomUUID(), "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        automationProjectFacade.updateProjectWorkflowPermissionExpression(workflowUuid, "metadata['tier'] == 'pro'");
+        automationProjectFacade.updateProjectWorkflowMultipleCopiesAllowed(workflowUuid, true);
+
+        long duplicateProjectId = automationProjectFacade.duplicateProject(projectId);
+
+        ConnectedUserWorkflowTemplateDTO duplicateTemplate = automationProjectFacade.getProject(duplicateProjectId)
+            .workflowTemplates()
+            .getFirst();
+
+        assertThat(duplicateTemplate.workflowUuid()).isNotEqualTo(workflowUuid);
+        assertThat(duplicateTemplate.permissionExpression()).isEqualTo("metadata['tier'] == 'pro'");
+        assertThat(duplicateTemplate.multipleCopiesAllowed()).isTrue();
     }
 
     @Test

@@ -175,6 +175,11 @@ public class RemoteAutomationProjectFacadeClient implements AutomationProjectFac
     }
 
     @Override
+    public void updateProjectWorkflowMultipleCopiesAllowed(String workflowUuid, boolean multipleCopiesAllowed) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void updateProjectWorkflowPermissionExpression(String workflowUuid, String permissionExpression) {
         throw new UnsupportedOperationException();
     }

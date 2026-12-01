@@ -14,6 +14,8 @@ package com.bytechef.ee.embedded.configuration.audit;
  */
 public final class WorkflowAuditEvents {
 
+    public static final String AUTOMATION_MULTIPLE_COPIES_ALLOWED_UPDATED =
+        "AUTOMATION_MULTIPLE_COPIES_ALLOWED_UPDATED";
     public static final String AUTOMATION_PERMISSION_EXPRESSION_UPDATED =
         "AUTOMATION_PERMISSION_EXPRESSION_UPDATED";
     public static final String INTEGRATION_WORKFLOW_CREATED = "INTEGRATION_WORKFLOW_CREATED";

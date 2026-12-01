@@ -102,5 +102,7 @@ public interface AutomationProjectFacade {
 
     void updateProjectWorkflow(String workflowUuid, String label, String description);
 
+    void updateProjectWorkflowMultipleCopiesAllowed(String workflowUuid, boolean multipleCopiesAllowed);
+
     void updateProjectWorkflowPermissionExpression(String workflowUuid, String permissionExpression);
 }
