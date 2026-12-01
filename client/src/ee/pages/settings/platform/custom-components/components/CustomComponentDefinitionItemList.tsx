@@ -25,7 +25,7 @@ const CustomComponentDefinitionItemList = ({emptyMessage, items}: CustomComponen
             ))}
         </ul>
     ) : (
-        <p className="text-sm text-content-neutral-secondary">{emptyMessage}</p>
+        <p className="py-2 text-sm text-content-neutral-secondary">{emptyMessage}</p>
     );
 
 export default CustomComponentDefinitionItemList;
