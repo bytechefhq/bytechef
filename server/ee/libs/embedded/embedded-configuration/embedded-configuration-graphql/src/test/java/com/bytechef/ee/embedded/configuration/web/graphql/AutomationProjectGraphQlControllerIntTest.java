@@ -79,6 +79,7 @@ class AutomationProjectGraphQlControllerIntTest {
                     label
                     description
                     permissionExpression
+                    multipleCopiesAllowed
                     lastModifiedDate
                     triggers {
                         name
@@ -200,6 +201,9 @@ class AutomationProjectGraphQlControllerIntTest {
             .isEqualTo("First workflow")
             .path("automationProjects[0].workflowTemplates[0].permissionExpression")
             .valueIsNull()
+            .path("automationProjects[0].workflowTemplates[0].multipleCopiesAllowed")
+            .entity(Boolean.class)
+            .isEqualTo(false)
             .path("automationProjects[0].workflowTemplates[0].lastModifiedDate")
             .entity(String.class)
             .isEqualTo("2026-05-22T10:00:00Z")
@@ -437,6 +441,25 @@ class AutomationProjectGraphQlControllerIntTest {
 
         verify(automationProjectFacade).updateProjectWorkflowPermissionExpression(
             WORKFLOW_UUID, "metadata['tier'] == 'pro'");
+    }
+
+    @Test
+    void testUpdateAutomationProjectWorkflowMultipleCopiesAllowedDelegatesToFacadeAndReturnsTrue() {
+        this.graphQlTester
+            .document("""
+                mutation($workflowUuid: ID!, $multipleCopiesAllowed: Boolean!) {
+                    updateAutomationProjectWorkflowMultipleCopiesAllowed(
+                        workflowUuid: $workflowUuid, multipleCopiesAllowed: $multipleCopiesAllowed)
+                }
+                """)
+            .variable("workflowUuid", WORKFLOW_UUID)
+            .variable("multipleCopiesAllowed", true)
+            .execute()
+            .path("updateAutomationProjectWorkflowMultipleCopiesAllowed")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(automationProjectFacade).updateProjectWorkflowMultipleCopiesAllowed(WORKFLOW_UUID, true);
     }
 
     @Test

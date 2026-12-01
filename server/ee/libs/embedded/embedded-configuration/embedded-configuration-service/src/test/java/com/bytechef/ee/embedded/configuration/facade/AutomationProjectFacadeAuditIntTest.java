@@ -230,6 +230,19 @@ class AutomationProjectFacadeAuditIntTest {
     }
 
     @Test
+    void testUpdateProjectWorkflowMultipleCopiesAllowedOfAnUnknownWorkflowRecordsAFailure() {
+        String workflowUuid = String.valueOf(UUID.randomUUID());
+
+        assertThatThrownBy(() -> automationProjectFacade.updateProjectWorkflowMultipleCopiesAllowed(workflowUuid, true))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(findSingleEvent(WorkflowAuditEvents.AUTOMATION_MULTIPLE_COPIES_ALLOWED_UPDATED).getData())
+            .containsEntry("result", "ERROR")
+            .containsEntry("workflowUuid", workflowUuid)
+            .containsEntry("multipleCopiesAllowed", "true");
+    }
+
+    @Test
     void testUpdateProjectWorkflowPermissionExpressionOfAnUnknownWorkflowRecordsAFailure() {
         String workflowUuid = String.valueOf(UUID.randomUUID());
 

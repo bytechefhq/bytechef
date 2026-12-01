@@ -145,6 +145,15 @@ public class AutomationProjectGraphQlController {
     }
 
     @MutationMapping
+    public boolean updateAutomationProjectWorkflowMultipleCopiesAllowed(
+        @Argument String workflowUuid, @Argument boolean multipleCopiesAllowed) {
+
+        automationProjectFacade.updateProjectWorkflowMultipleCopiesAllowed(workflowUuid, multipleCopiesAllowed);
+
+        return true;
+    }
+
+    @MutationMapping
     public boolean updateAutomationProjectWorkflowPermissionExpression(
         @Argument String workflowUuid, @Argument String permissionExpression) {
 
