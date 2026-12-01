@@ -35,7 +35,15 @@ const McpConnectStep = ({number, onRefresh, sensitive = true, step}: McpConnectS
                 </div>
             )}
 
-            {step.description && <p className="text-sm text-muted-foreground">{step.description}</p>}
+            {step.apiKeyNote ? (
+                <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+                    {step.description && <li>{step.description}</li>}
+
+                    <li>{step.apiKeyNote}</li>
+                </ul>
+            ) : (
+                step.description && <p className="text-sm text-muted-foreground">{step.description}</p>
+            )}
 
             {step.action && (
                 <a className={twMerge(buttonVariants(), 'gap-2')} href={step.action.href}>
