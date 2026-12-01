@@ -237,10 +237,24 @@ public class RequestTriggerApiController extends AbstractWebhookTriggerControlle
             return dispatchReferenceModeWorkflow(reference.get());
         }
 
-        return findExistingCopyOfTemplate(connectedUserProjectWorkflows, workflowUuid)
-            .map(copy -> dispatchCopyModeWorkflow(copy, environment))
-            .orElseGet(() -> ResponseEntity.notFound()
-                .build());
+        List<ConnectedUserProjectWorkflow> copiesOfTemplate = findCopiesOfTemplate(
+            connectedUserProjectWorkflows, workflowUuid);
+
+        if (copiesOfTemplate.size() > 1) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(
+                    ProblemDetail.forStatusAndDetail(
+                        HttpStatus.CONFLICT,
+                        "Automation workflow template %s has several copies; call a copy by its own workflow uuid"
+                            .formatted(workflowUuid)));
+        }
+
+        if (copiesOfTemplate.isEmpty()) {
+            return ResponseEntity.notFound()
+                .build();
+        }
+
+        return dispatchCopyModeWorkflow(copiesOfTemplate.getFirst(), environment);
     }
 
     private ResponseEntity<Object> dispatchReferenceModeWorkflow(ConnectedUserProjectWorkflow reference) {
@@ -321,13 +335,13 @@ public class RequestTriggerApiController extends AbstractWebhookTriggerControlle
             .findFirst();
     }
 
-    private static Optional<ConnectedUserProjectWorkflow> findExistingCopyOfTemplate(
+    private static List<ConnectedUserProjectWorkflow> findCopiesOfTemplate(
         List<ConnectedUserProjectWorkflow> connectedUserProjectWorkflows, String automationUuid) {
 
         return connectedUserProjectWorkflows.stream()
             .filter(row -> row.getAutomationUuid() == null)
             .filter(row -> Objects.equals(row.getCopiedFromWorkflowUuid(), automationUuid))
-            .findFirst();
+            .toList();
     }
 
     private ResponseEntity<Object> dispatch(WorkflowExecutionId workflowExecutionId) {
