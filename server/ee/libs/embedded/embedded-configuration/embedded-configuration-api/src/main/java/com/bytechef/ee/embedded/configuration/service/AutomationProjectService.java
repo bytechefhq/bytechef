@@ -38,9 +38,13 @@ public interface AutomationProjectService {
 
     boolean isWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid);
 
+    boolean isWorkflowReferencesAllowed(long projectId, UUID workflowUuid);
+
     void updatePermissionExpression(long projectId, @Nullable String permissionExpression);
 
     void updateWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid, boolean multipleCopiesAllowed);
+
+    void updateWorkflowReferencesAllowed(long projectId, UUID workflowUuid, boolean referencesAllowed);
 
     void updateWorkflowPermissionExpression(long projectId, UUID workflowUuid, @Nullable String permissionExpression);
 }

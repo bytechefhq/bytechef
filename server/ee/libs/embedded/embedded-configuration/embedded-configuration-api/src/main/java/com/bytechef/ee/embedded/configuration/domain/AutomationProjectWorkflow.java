@@ -41,6 +41,9 @@ public class AutomationProjectWorkflow {
     @Column("project_id")
     private AggregateReference<Project, Long> projectId;
 
+    @Column("references_allowed")
+    private boolean referencesAllowed = true;
+
     @Column("workflow_uuid")
     private UUID workflowUuid;
 
@@ -113,12 +116,20 @@ public class AutomationProjectWorkflow {
         return multipleCopiesAllowed;
     }
 
+    public boolean isReferencesAllowed() {
+        return referencesAllowed;
+    }
+
     public void setMultipleCopiesAllowed(boolean multipleCopiesAllowed) {
         this.multipleCopiesAllowed = multipleCopiesAllowed;
     }
 
     public void setPermissionExpression(String permissionExpression) {
         this.permissionExpression = permissionExpression;
+    }
+
+    public void setReferencesAllowed(boolean referencesAllowed) {
+        this.referencesAllowed = referencesAllowed;
     }
 
     @Override
@@ -129,6 +140,7 @@ public class AutomationProjectWorkflow {
             ", workflowUuid=" + workflowUuid +
             ", permissionExpression='" + permissionExpression + '\'' +
             ", multipleCopiesAllowed=" + multipleCopiesAllowed +
+            ", referencesAllowed=" + referencesAllowed +
             ", createdBy='" + createdBy + '\'' +
             ", createdDate=" + createdDate +
             ", lastModifiedBy='" + lastModifiedBy + '\'' +
