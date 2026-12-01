@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.toolsearch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,6 +19,7 @@ import static org.mockito.Mockito.when;
 
 import com.agui.spring.ai.TurnEndingToolCallingManager;
 import com.bytechef.ai.copilot.connection.CopilotConnectionLister;
+import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.copilot.tool.context.AgentToolInvocationContext;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.approval.AiHubApprovalGate;
@@ -31,6 +33,7 @@ import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import io.micrometer.observation.ObservationRegistry;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -38,7 +41,16 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallLimitExceededException;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -193,6 +205,30 @@ class ToolSearchAdvisorConfigurationTest {
     }
 
     @Test
+    void testToolCallingManagerEndsATurnThatKeepsCallingAnUnknownToolTheSameWay() {
+        ToolCallingManager toolCallingManager = ToolSearchAdvisorConfiguration.buildToolCallingManager(
+            ObservationRegistry.NOOP, Map::of);
+
+        List<Message> instructions = new ArrayList<>();
+
+        instructions.add(new UserMessage("Build a workflow"));
+
+        for (int index = 0; index < ToolCallBudget.MAX_IDENTICAL_CALLS; index++) {
+            instructions.add(toolCallMessage("madeUpTool", "call-" + index));
+            instructions.add(
+                ToolResponseMessage.builder()
+                    .responses(
+                        List.of(new ToolResponseMessage.ToolResponse("call-" + index, "madeUpTool", "Error")))
+                    .build());
+        }
+
+        ChatResponse chatResponse = new ChatResponse(List.of(new Generation(toolCallMessage("madeUpTool", "next"))));
+
+        assertThatThrownBy(() -> toolCallingManager.executeToolCalls(new Prompt(instructions), chatResponse))
+            .isInstanceOf(ToolCallLimitExceededException.class);
+    }
+
+    @Test
     void testFeederIsAbsentWithoutTheToolSearchVectorStore() {
         ToolSearchCatalogFeeder feeder = configuration.toolSearchCatalogFeeder(
             provider(mock(ClusterElementDefinitionService.class)), provider(null), provider(mock(JdbcTemplate.class)),
@@ -298,5 +334,12 @@ class ToolSearchAdvisorConfigurationTest {
                     "slack_listChannels", "List channels", "slack", 1, "listChannels",
                     clusterElementDefinitionService, clusterElementDefinitionFacade, connectionDefinitionService,
                     connectionLister)));
+    }
+
+    private static AssistantMessage toolCallMessage(String toolName, String callId) {
+        return AssistantMessage.builder()
+            .content("")
+            .toolCalls(List.of(new AssistantMessage.ToolCall(callId, "function", toolName, "{}")))
+            .build();
     }
 }

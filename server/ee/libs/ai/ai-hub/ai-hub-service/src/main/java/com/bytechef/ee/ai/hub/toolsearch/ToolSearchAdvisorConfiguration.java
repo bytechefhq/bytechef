@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.toolsearch;
 
 import com.agui.spring.ai.TurnEndingToolCallingManager;
+import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.connection.tool.WorkspaceCopilotConnectionLister;
 import com.bytechef.commons.util.MemoizationUtils;
@@ -310,12 +311,15 @@ public class ToolSearchAdvisorConfiguration {
         ObservationRegistry observationRegistry, Supplier<Map<String, ToolCallback>> callbackMapSupplier) {
 
         return new TurnEndingToolCallingManager(
-            new LazyToolCallingManager(
-                () -> new UnknownToolRecoveringToolCallingManager(
-                    new RunCatalogToolCallingManager(
-                        new DefaultToolCallingManager(
-                            observationRegistry, new MapToolCallbackResolver(callbackMapSupplier.get()),
-                            new DefaultToolExecutionExceptionProcessor(false))))),
+            ToolCallBudget.guard(
+                new LazyToolCallingManager(
+                    () -> new UnknownToolRecoveringToolCallingManager(
+                        new RunCatalogToolCallingManager(
+                            ToolCallBudget.limit(DefaultToolCallingManager.builder())
+                                .observationRegistry(observationRegistry)
+                                .toolCallbackResolver(new MapToolCallbackResolver(callbackMapSupplier.get()))
+                                .toolExecutionExceptionProcessor(new DefaultToolExecutionExceptionProcessor(false))
+                                .build())))),
             AiHubSpringAIAgent::isTurnEnding);
     }
 
