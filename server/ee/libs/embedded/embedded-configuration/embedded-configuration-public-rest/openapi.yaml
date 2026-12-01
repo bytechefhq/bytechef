@@ -3116,6 +3116,9 @@ components:
         multipleCopiesAllowed:
           description: "Whether the connected user may copy this workflow template more than once."
           type: "boolean"
+        referencesAllowed:
+          description: "Whether the connected user may add this workflow template as a reference. When false, the template can only be copied."
+          type: "boolean"
     UpdateWorkflowInputsRequest:
       type: "object"
       description: "The input values a connected user supplied for a workflow."
