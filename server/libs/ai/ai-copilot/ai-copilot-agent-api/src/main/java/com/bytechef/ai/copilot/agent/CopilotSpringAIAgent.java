@@ -164,12 +164,8 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         try {
             override = overrideChatClientResolver.resolve(input.state());
         } catch (ChatModelUnavailableException exception) {
-            log.warn("{}: {}", getClass().getSimpleName(), exception.getMessage());
-
             throw new AGUIException(exception.getMessage(), exception);
         } catch (RuntimeException exception) {
-            log.warn("{}: resolving the chat model failed", getClass().getSimpleName(), exception);
-
             throw new AGUIException(
                 "Could not resolve the AI model for this Copilot run: " + ToolErrors.toUserFacingDetail(exception),
                 exception);

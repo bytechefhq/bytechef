@@ -139,8 +139,6 @@ public class ConfigureMcpServerToolCallback implements ToolCallback {
 
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {
-            log.warn("configureMcpServer cannot run its sub-agent: {}", exception.getMessage());
-
             throw exception;
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(
