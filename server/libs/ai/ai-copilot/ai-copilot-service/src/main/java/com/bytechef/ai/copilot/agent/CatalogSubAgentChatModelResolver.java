@@ -19,12 +19,13 @@ package com.bytechef.ai.copilot.agent;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.copilot.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ai.copilot.tool.catalog.SubAgentModelRequest;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,15 +37,18 @@ public class CatalogSubAgentChatModelResolver implements SubAgentChatModelResolv
     private static final Logger log = LoggerFactory.getLogger(CatalogSubAgentChatModelResolver.class);
 
     private final CatalogChatClientResolver catalogChatClientResolver;
-    private final String defaultProvider;
+    private final @Nullable String defaultProvider;
 
     @SuppressFBWarnings("EI")
     public CatalogSubAgentChatModelResolver(
-        CatalogChatClientResolver catalogChatClientResolver,
-        @Value("${bytechef.ai.copilot.provider:}") String defaultProvider) {
+        ApplicationProperties applicationProperties, CatalogChatClientResolver catalogChatClientResolver) {
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Copilot copilot = ai.getCopilot();
 
         this.catalogChatClientResolver = catalogChatClientResolver;
-        this.defaultProvider = defaultProvider;
+        this.defaultProvider = copilot.getProvider();
     }
 
     @Override
