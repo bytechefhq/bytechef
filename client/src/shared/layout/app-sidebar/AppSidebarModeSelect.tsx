@@ -15,7 +15,7 @@ import {useNavigate} from 'react-router-dom';
 
 export const AppSidebarLogo = () => (
     <span className="flex size-10 shrink-0 items-center justify-center">
-        <img alt="ByteChef" className="size-8 max-w-none shrink-0" src={reactLogo} />
+        <img alt="ByteChef" className="size-6 max-w-none shrink-0" src={reactLogo} />
     </span>
 );
 

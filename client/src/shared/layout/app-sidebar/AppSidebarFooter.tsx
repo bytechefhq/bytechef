@@ -139,7 +139,7 @@ export function AppSidebarFooter() {
                 >
                     <Avatar className="shrink-0">
                         <AvatarFallback className="bg-surface-neutral-primary text-primary">
-                            <User2Icon className="size-7" />
+                            <User2Icon className="size-5" />
                         </AvatarFallback>
                     </Avatar>
 
@@ -159,7 +159,7 @@ export function AppSidebarFooter() {
                 <div className="flex items-center space-x-2">
                     <Avatar className="cursor-pointer">
                         <AvatarFallback className="bg-muted">
-                            <User2Icon className="size-6" />
+                            <User2Icon className="size-5" />
                         </AvatarFallback>
                     </Avatar>
 
