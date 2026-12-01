@@ -22,6 +22,7 @@ import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.AiAgentSpringAIAgent;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
@@ -39,7 +40,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
@@ -131,7 +131,8 @@ public class AiAgentAgentConfiguration {
 
         toolCallbacks.add(interactivePickerToolCallbacks.listConnectionsForComponent());
 
-        return candidateChatModel -> ChatClient.builder(candidateChatModel == null ? chatModel : candidateChatModel)
+        return candidateChatModel -> ToolCallBudget
+            .chatClientBuilder(candidateChatModel == null ? chatModel : candidateChatModel)
             .defaultSystem(systemPrompt)
             .defaultToolCallbacks(toolCallbacks)
             .build();
