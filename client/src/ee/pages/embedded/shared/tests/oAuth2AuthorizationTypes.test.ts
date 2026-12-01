@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {isOAuth2AppCredentialParameter, isOAuth2AuthorizationType} from '../oAuth2AuthorizationTypes';
+import {connectedUserEntersAuthorizationFields, isOAuth2AuthorizationType} from '../oAuth2AuthorizationTypes';
 
 describe('isOAuth2AuthorizationType', () => {
     it.each(['OAUTH2_AUTHORIZATION_CODE', 'OAUTH2_AUTHORIZATION_CODE_PKCE', 'OAUTH2_IMPLICIT_CODE'])(
@@ -18,22 +18,21 @@ describe('isOAuth2AuthorizationType', () => {
     );
 });
 
-describe('isOAuth2AppCredentialParameter', () => {
-    it.each(['clientId', 'clientSecret'])(
-        'treats %s of an OAuth2 authorization as an app credential',
-        (parameterName) => {
-            expect(isOAuth2AppCredentialParameter('OAUTH2_AUTHORIZATION_CODE', parameterName)).toBe(true);
-        }
-    );
-
-    it.each(['shopName', 'subdomain', 'tenantId', 'signingSecret', undefined])(
-        'leaves the account field %s of an OAuth2 authorization to the connected user',
-        (parameterName) => {
-            expect(isOAuth2AppCredentialParameter('OAUTH2_AUTHORIZATION_CODE', parameterName)).toBe(false);
-        }
-    );
-
-    it('does not treat clientId of a non-OAuth2 authorization as an app credential', () => {
-        expect(isOAuth2AppCredentialParameter('OAUTH2_CLIENT_CREDENTIALS', 'clientId')).toBe(false);
+describe('connectedUserEntersAuthorizationFields', () => {
+    it.each([
+        'OAUTH2_AUTHORIZATION_CODE',
+        'OAUTH2_AUTHORIZATION_CODE_PKCE',
+        'OAUTH2_CLIENT_CREDENTIALS',
+        'OAUTH2_IMPLICIT_CODE',
+        'OAUTH2_RESOURCE_OWNER_PASSWORD',
+    ])('leaves the %s authorization fields to the configuration', (authorizationType) => {
+        expect(connectedUserEntersAuthorizationFields(authorizationType)).toBe(false);
     });
+
+    it.each(['API_KEY', 'BASIC_AUTH', 'BEARER_TOKEN', 'CUSTOM', undefined])(
+        'lets the connected user enter the %s authorization fields',
+        (authorizationType) => {
+            expect(connectedUserEntersAuthorizationFields(authorizationType)).toBe(true);
+        }
+    );
 });

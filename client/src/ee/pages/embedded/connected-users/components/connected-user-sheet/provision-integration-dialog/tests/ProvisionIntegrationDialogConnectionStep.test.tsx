@@ -37,6 +37,7 @@ const oAuth2ConnectionDefinitionResult = {
                 properties: [
                     {controlType: 'TEXT', label: 'Client Id', name: 'clientId', type: 'STRING'},
                     {controlType: 'TEXT', label: 'Client Secret', name: 'clientSecret', type: 'STRING'},
+                    {controlType: 'TEXT', label: 'Signing Secret', name: 'signingSecret', type: 'STRING'},
                     {controlType: 'TEXT', label: 'Shop Name', name: 'shopName', type: 'STRING'},
                 ],
                 type: 'OAUTH2_AUTHORIZATION_CODE',
@@ -129,7 +130,7 @@ describe('ProvisionIntegrationDialogConnectionStep', () => {
         expect(screen.queryByText('Connection value')).not.toBeInTheDocument();
     });
 
-    it('asks the connected user for an OAuth2 account field the configuration left for them', () => {
+    it('does not ask the connected user for any OAuth2 authorization field the configuration left empty', () => {
         hoisted.useGetConnectionDefinitionQuery.mockReturnValue(oAuth2ConnectionDefinitionResult);
 
         render(
@@ -142,9 +143,9 @@ describe('ProvisionIntegrationDialogConnectionStep', () => {
             </QueryClientProvider>
         );
 
-        expect(screen.getByText('Shop Name')).toBeInTheDocument();
-        expect(screen.queryByText('Client Id')).not.toBeInTheDocument();
-        expect(screen.queryByText('Client Secret')).not.toBeInTheDocument();
+        expect(screen.queryByText('Signing Secret')).not.toBeInTheDocument();
+        expect(screen.queryByText('Shop Name')).not.toBeInTheDocument();
+        expect(screen.queryByText('Connection')).not.toBeInTheDocument();
     });
 
     it('does not ask the connected user for OAuth2 app credentials when the configuration uses a predefined app', () => {
@@ -171,7 +172,32 @@ describe('ProvisionIntegrationDialogConnectionStep', () => {
 
         expect(screen.queryByText('Client Id')).not.toBeInTheDocument();
         expect(screen.queryByText('Client Secret')).not.toBeInTheDocument();
-        expect(screen.getByText('Shop Name')).toBeInTheDocument();
+        expect(screen.queryByText('Shop Name')).not.toBeInTheDocument();
+    });
+
+    it('does not ask the connected user for the fields of an OAuth2 client credentials authorization', () => {
+        hoisted.useGetConnectionDefinitionQuery.mockReturnValue({
+            data: {
+                authorizations: [
+                    {
+                        ...oAuth2ConnectionDefinitionResult.data.authorizations[0],
+                        type: 'OAUTH2_CLIENT_CREDENTIALS',
+                    },
+                ],
+            },
+        });
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ConnectionStepHarness
+                    authorizationType={AuthorizationType.Oauth2ClientCredentials}
+                    sharedConnectionParameterNames={[]}
+                />
+            </QueryClientProvider>
+        );
+
+        expect(screen.queryByText('Client Id')).not.toBeInTheDocument();
+        expect(screen.queryByText('Shop Name')).not.toBeInTheDocument();
     });
 
     it('still asks the connected user for connection-level fields of an OAuth2 configuration', () => {
