@@ -96,12 +96,14 @@ public class HttpClientConstants {
                 .label("Headers")
                 .description("Headers to send.")
                 .placeholder("Add header")
-                .additionalProperties(array().items(string())),
+                .additionalProperties(array().placeholder("Add value")
+                    .items(string())),
             object(QUERY_PARAMETERS)
                 .label("Query Parameters")
                 .description("Query parameters to send.")
                 .placeholder("Add parameter")
-                .additionalProperties(array().items(string()))));
+                .additionalProperties(array().placeholder("Add value")
+                    .items(string()))));
 
     public static final List<? extends Property> COMMON_PROPERTIESV2 = Collections.unmodifiableList(
         Arrays.asList(
