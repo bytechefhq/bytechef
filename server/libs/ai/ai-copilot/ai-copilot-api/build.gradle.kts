@@ -1,4 +1,6 @@
 dependencies {
+    api(project(":server:libs:core:exception:exception-api"))
+
     implementation("org.springframework.ai:spring-ai-model")
     api("io.projectreactor:reactor-core")
 
