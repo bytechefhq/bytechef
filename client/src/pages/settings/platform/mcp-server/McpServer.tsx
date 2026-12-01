@@ -19,7 +19,8 @@ const ADMIN_API_KEY_SOURCE = 'an admin API key created under Settings → Admin 
 const ADMIN_SCRIPT_API_KEY_ALTERNATIVE =
     'an admin API key created under Settings → Admin API Keys, for administration scripts';
 
-const AUTOMATION_API_KEY_SOURCE = 'your own API key created under Settings → API Keys of your workspace';
+const AUTOMATION_API_KEY_SOURCE =
+    'your own workspace API key created under Settings → API Keys (a Development key is best for building workflows)';
 
 const MANAGEMENT_MCP_SERVER_URL_QUERY_KEY = ['managementMcpServerUrl'];
 
