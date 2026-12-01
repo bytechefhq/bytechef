@@ -98,6 +98,11 @@ const config: NextConfig = {
         permanent: true,
       },
       {
+        source: '/platform/embedded/build/code-integrations',
+        destination: '/platform/embedded/build/integration-code-workflows',
+        permanent: true,
+      },
+      {
         source: '/platform/settings/workspaces',
         destination: '/platform/automation/settings/workspaces',
         permanent: true,
