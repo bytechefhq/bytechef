@@ -108,6 +108,7 @@ let enableResponse: {body: unknown; status: number} = {body: {}, status: 200};
 let componentInputOptionsByConnectionId: Record<number, Array<{label: string; value: string}>> = {};
 let provisionResponse: {body: unknown; status: number} = {body: {}, status: 200};
 let workflowsResponse: {body: unknown; status: number} = {body: [], status: 200};
+let workflowsFailuresLeft = 0;
 let copyResponse: {body: unknown; status: number} = {body: 'wf-copy', status: 200};
 
 const installFetch = () => {
@@ -131,6 +132,12 @@ const installFetch = () => {
         }
 
         if (url.endsWith('/automation/workflows') && method === 'GET') {
+            if (workflowsFailuresLeft > 0) {
+                workflowsFailuresLeft -= 1;
+
+                return respond(500, {});
+            }
+
             return respond(workflowsResponse.status, workflowsResponse.body);
         }
 
@@ -184,6 +191,7 @@ describe('ActivationDialog', () => {
         enableResponse = {body: {}, status: 200};
         provisionResponse = {body: {}, status: 200};
         workflowsResponse = {body: [], status: 200};
+        workflowsFailuresLeft = 0;
         copyResponse = {body: 'wf-copy', status: 200};
         componentInputOptionsByConnectionId = {};
         installFetch();
@@ -861,6 +869,33 @@ describe('ActivationDialog', () => {
             expect(
                 screen.queryByText('This automation can only be added as a copy, which this app does not offer.')
             ).not.toBeInTheDocument();
+        });
+
+        it('shows the regular steps when it cannot tell whether the user holds the reference', async () => {
+            workflowsFailuresLeft = 1;
+
+            renderDialog({onEditWorkflow: vi.fn(), workflowTemplateId: 'wf-copy-only'});
+
+            expect(await screen.findByText('Connect the accounts this automation needs.')).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Next'})).toBeInTheDocument();
+        });
+
+        it('says the automation can only be added as a copy when the server refuses a reference', async () => {
+            workflowsFailuresLeft = 1;
+            provisionResponse = {
+                body: {
+                    errorKey: 103,
+                    inputParameters: {workflowUuid: 'wf-copy-only-many'},
+                    status: 400,
+                },
+                status: 400,
+            };
+
+            renderDialog({onEditWorkflow: vi.fn(), workflowTemplateId: 'wf-copy-only-many'});
+
+            await userEvent.click(await screen.findByRole('button', {name: 'Activate'}));
+
+            expect(await screen.findByText('This automation can only be added as a copy.')).toBeInTheDocument();
         });
 
         it('behaves as before when the template does not say whether references are allowed', async () => {

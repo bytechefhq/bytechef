@@ -70,6 +70,7 @@ const PROVIDED_VALUE_LOCKED_MESSAGE =
     'Your administrator already provides a connection for this automation, so it cannot be changed. Reload the page and try again.';
 const AI_AGENTS_SWITCH_LABEL = 'Available to AI agents';
 const COPY_ONLY_OFFERED_MESSAGE = 'This automation is added as a copy that you own and can change.';
+const COPY_ONLY_REFUSED_MESSAGE = 'This automation can only be added as a copy.';
 const COPY_ONLY_UNAVAILABLE_MESSAGE = 'This automation can only be added as a copy, which this app does not offer.';
 const AI_AGENTS_SWITCH_FAILED_MESSAGE = 'Could not change whether AI agents can use this automation. Please try again.';
 const NOT_ENABLED_MESSAGE = 'Your settings were saved, but the automation could not be switched on. Please try again.';
@@ -118,6 +119,11 @@ const readMissingConnectionComponentName = (error: unknown): string | undefined 
     return undefined;
 };
 
+const isCopyOnlyRefusal = (error: unknown): boolean =>
+    error instanceof ApiResponseError &&
+    error.status === 400 &&
+    (error.body as {errorKey?: unknown} | null | undefined)?.errorKey === 103;
+
 const isProvidedValueLockedError = (error: unknown): boolean => {
     if (error instanceof ApiResponseError && error.status === 409) {
         const body = error.body as ProvidedValueLockedErrorType | undefined;
@@ -158,6 +164,7 @@ interface LoadResultType {
     error?: string;
     existingReference?: ExistingReferenceType;
     key: string;
+    referenceStatusUnknown?: boolean;
     template?: AutomationTemplateType;
 }
 
@@ -266,6 +273,7 @@ interface ActivationBodyProps {
     onDeactivated?: (workflowTemplateId: string) => void;
     onEditWorkflow?: (workflowUuid: string) => void;
     onSaved?: (workflowUuid: string) => void;
+    referenceStatusUnknown: boolean;
     template: AutomationTemplateType;
 }
 
@@ -285,6 +293,7 @@ const ActivationBody = ({
     onDeactivated,
     onEditWorkflow,
     onSaved,
+    referenceStatusUnknown,
     template,
 }: ActivationBodyProps) => {
     const [busy, setBusy] = useState(false);
@@ -426,6 +435,8 @@ const ActivationBody = ({
                 dispatch({error: ROLLBACK_FAILED_MESSAGE, type: 'FAILED'});
             } else if (providedValueLocked) {
                 dispatch({error: PROVIDED_VALUE_LOCKED_MESSAGE, type: 'FAILED'});
+            } else if (isCopyOnlyRefusal(error)) {
+                dispatch({error: COPY_ONLY_REFUSED_MESSAGE, type: 'FAILED'});
             } else if (missingConnectionComponentName) {
                 dispatch({componentName: missingConnectionComponentName, type: 'MISSING_CONNECTION'});
             } else if (activatedBefore && provisioned) {
@@ -637,7 +648,7 @@ const ActivationBody = ({
         [fetch, loadAiAgentsWorkflow, template.id]
     );
 
-    const copyOnly = template.referencesAllowed === false && !existingReference;
+    const copyOnly = template.referencesAllowed === false && !existingReference && !referenceStatusUnknown;
 
     const copyOffered = copyOnly && !!onEditWorkflow && editable;
 
@@ -1001,6 +1012,7 @@ const ActivationDialog = ({
                     aiAgentsWorkflow: findAiAgentsWorkflow(workflows, loadedTemplate.id),
                     existingReference: findExistingReference(workflows, loadedTemplate.id),
                     key: workflowTemplateId,
+                    referenceStatusUnknown: workflows === undefined,
                     template: loadedTemplate,
                 };
             })
@@ -1130,6 +1142,7 @@ const ActivationDialog = ({
                         onEditWorkflow={onEditWorkflow}
                         onSaved={onSaved}
                         key={template.id}
+                        referenceStatusUnknown={loadResult?.referenceStatusUnknown === true}
                         template={template}
                     />
                 ) : (
