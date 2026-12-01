@@ -90,7 +90,7 @@ describe('ConnectedUserSheetPanelTriggerSubscriptionList', () => {
         renderList();
 
         expect(hoisted.connectedUserTriggerSubscriptionsQueryMock).toHaveBeenCalledWith({connectedUserId: '1050'});
-        expect(screen.getByRole('heading', {name: 'Triggers'})).toBeInTheDocument();
+        expect(screen.queryByRole('heading', {name: 'Triggers'})).not.toBeInTheDocument();
         expect(screen.getByText('newStar')).toBeInTheDocument();
         expect(screen.getByText('Repo stars')).toBeInTheDocument();
         expect(screen.getByText('newMessage')).toBeInTheDocument();
@@ -146,6 +146,18 @@ describe('ConnectedUserSheetPanelTriggerSubscriptionList', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
 
         expect(hoisted.deleteMutateMock).toHaveBeenCalledWith({id: '12'});
+    });
+
+    it('renders a skeleton while loading', () => {
+        hoisted.connectedUserTriggerSubscriptionsQueryMock.mockReturnValue({data: undefined, isLoading: true});
+
+        renderList();
+
+        expect(screen.getByRole('status', {name: 'Loading trigger subscriptions'})).toHaveAttribute(
+            'aria-busy',
+            'true'
+        );
+        expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
     });
 
     it('renders empty state', () => {
