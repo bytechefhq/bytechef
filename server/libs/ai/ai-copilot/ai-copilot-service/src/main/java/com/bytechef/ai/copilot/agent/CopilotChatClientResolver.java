@@ -83,10 +83,6 @@ public class CopilotChatClientResolver implements OverrideChatClientResolver {
         }
 
         if (llmProvider != null || llmModel != null) {
-            log.warn(
-                "Copilot user-selected LLM half-set (provider={}, model={}) in environment {}", llmProvider, llmModel,
-                environmentId);
-
             throw new IncompleteChatModelSelectionException(llmProvider, llmModel);
         }
 
@@ -120,10 +116,6 @@ public class CopilotChatClientResolver implements OverrideChatClientResolver {
         }
 
         if (selected == null) {
-            log.warn(
-                "Copilot user-selected LLM (provider={}, model={}) is not usable in environment {}", llmProvider,
-                llmModel, environmentId);
-
             throw new SelectedChatModelUnavailableException(llmProvider, llmModel, environmentId);
         }
 

@@ -26,8 +26,6 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Component;
 
@@ -36,8 +34,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class CatalogSubAgentChatModelResolver implements SubAgentChatModelResolver {
-
-    private static final Logger log = LoggerFactory.getLogger(CatalogSubAgentChatModelResolver.class);
 
     private final CatalogChatClientResolver catalogChatClientResolver;
     private final @Nullable String defaultProvider;
@@ -70,10 +66,6 @@ public class CatalogSubAgentChatModelResolver implements SubAgentChatModelResolv
         }
 
         if (providerKey == null || model == null) {
-            log.warn(
-                "Subagent user-selected LLM half-set (provider={}, model={}) in environment {}", providerKey, model,
-                environmentId);
-
             throw new IncompleteChatModelSelectionException(providerKey, model);
         }
 
@@ -86,10 +78,6 @@ public class CatalogSubAgentChatModelResolver implements SubAgentChatModelResolv
         }
 
         if (chatModel == null) {
-            log.warn(
-                "Subagent user-selected LLM (provider={}, model={}) could not be resolved in environment {}",
-                providerKey, model, environmentId);
-
             throw new SelectedChatModelUnavailableException(providerKey, model, environmentId);
         }
 

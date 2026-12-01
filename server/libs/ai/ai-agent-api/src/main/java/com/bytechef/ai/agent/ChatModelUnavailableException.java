@@ -16,17 +16,28 @@
 
 package com.bytechef.ai.agent;
 
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ErrorType;
+
 /**
  * @author Ivica Cardic
  */
-public class ChatModelUnavailableException extends RuntimeException {
+public class ChatModelUnavailableException extends ConfigurationException {
 
     public ChatModelUnavailableException(String message) {
-        super(message);
+        this(message, ChatModelErrorType.CHAT_MODEL_UNAVAILABLE);
     }
 
     public ChatModelUnavailableException(String message, Throwable cause) {
-        super(message, cause);
+        this(message, cause, ChatModelErrorType.CHAT_MODEL_UNAVAILABLE);
+    }
+
+    protected ChatModelUnavailableException(String message, ErrorType errorType) {
+        super(message, errorType);
+    }
+
+    protected ChatModelUnavailableException(String message, Throwable cause, ErrorType errorType) {
+        super(message, cause, errorType);
     }
 
     public static ChatModelUnavailableException noProviderEnabled(long environmentId) {
