@@ -3,6 +3,7 @@ import McpComponentDialog from '@/pages/automation/mcp-servers/components/mcp-co
 import McpServerListItem from '@/pages/automation/mcp-servers/components/mcp-server-list/McpServerListItem';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import McpServerCollapsibleItem from '@/shared/components/mcp-server/McpServerCollapsibleItem';
+import {McpServerTabsProps} from '@/shared/components/mcp-server/McpServerTabs';
 import McpConnectPanel from '@/shared/components/mcp-server/connect/McpConnectPanel';
 import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
 import {McpServer, Tag, useMcpProjectsByServerIdQuery} from '@/shared/middleware/graphql';
@@ -18,7 +19,13 @@ interface McpServerListProps {
     tags?: Tag[];
 }
 
-const McpServerListItemWithWorkflows = ({mcpServer, tags}: {mcpServer: McpServer; tags?: Tag[]}) => {
+interface McpServerListEntryProps extends Omit<McpServerTabsProps, 'workflowToolCount'> {
+    tags?: Tag[];
+}
+
+const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryProps) => {
+    const {mcpServer} = mcpServerTabsProps;
+
     const {data: mcpProjectsData} = useMcpProjectsByServerIdQuery({
         mcpServerId: mcpServer.id!,
     });
@@ -29,7 +36,13 @@ const McpServerListItemWithWorkflows = ({mcpServer, tags}: {mcpServer: McpServer
         .flatMap((project) => project?.mcpProjectWorkflows || [])
         .filter((workflow): workflow is NonNullable<typeof workflow> => workflow !== null);
 
-    return <McpServerListItem mcpProjectWorkflows={mcpProjectWorkflows} mcpServer={mcpServer} tags={tags} />;
+    return (
+        <McpServerCollapsibleItem
+            {...mcpServerTabsProps}
+            header={<McpServerListItem mcpProjectWorkflows={mcpProjectWorkflows} mcpServer={mcpServer} tags={tags} />}
+            workflowToolCount={mcpProjectWorkflows.length}
+        />
+    );
 };
 
 const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
@@ -46,7 +59,7 @@ const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
                     const handleRefresh = createHandleRefresh(mcpServer.id!);
 
                     return (
-                        <McpServerCollapsibleItem
+                        <McpServerListEntry
                             connectContent={
                                 <McpConnectPanel
                                     authenticationRequired={mcpServer.authenticationRequired}
@@ -54,11 +67,11 @@ const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
                                     onRefresh={handleRefresh}
                                 />
                             }
-                            header={<McpServerListItemWithWorkflows mcpServer={mcpServer} tags={tags} />}
                             key={mcpServer.id}
                             mcpComponentDialog={McpComponentDialog}
                             mcpServer={mcpServer}
                             mcpServerToolsTabEnabled={isMcpServerToolsTabEnabled}
+                            tags={tags}
                             toolsContent={McpServerToolsContent}
                             workflowDialog={McpProjectWorkflowDialog}
                         />
