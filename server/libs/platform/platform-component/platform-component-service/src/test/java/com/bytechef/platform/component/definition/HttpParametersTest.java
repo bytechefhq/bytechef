@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /**
  * @author Ivica Cardic
  */
-class HttpParametersImplTest {
+class HttpParametersTest {
 
     @Test
     void testFirstValueMatchesParameterNameCase() {

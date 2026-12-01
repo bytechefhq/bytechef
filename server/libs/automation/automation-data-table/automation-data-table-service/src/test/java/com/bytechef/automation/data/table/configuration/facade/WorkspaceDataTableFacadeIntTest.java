@@ -19,6 +19,10 @@ package com.bytechef.automation.data.table.configuration.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import com.bytechef.automation.data.table.config.AutomationDataTableIntTestConfiguration;
 import com.bytechef.automation.data.table.configuration.domain.DataTableLinkOption;
@@ -36,6 +40,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
 import com.bytechef.platform.tag.domain.Tag;
+import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -48,6 +53,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * @author Ivica Cardic
@@ -77,6 +83,9 @@ class WorkspaceDataTableFacadeIntTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @MockitoSpyBean
+    private TagService tagService;
+
     @Autowired
     private WorkspaceDataTableFacade workspaceDataTableFacade;
 
@@ -89,6 +98,8 @@ class WorkspaceDataTableFacadeIntTest {
         originalMaxSizeBytes = dataTable.getMaxSizeBytes();
 
         dropTestTables();
+
+        jdbcTemplate.update("DELETE FROM tag WHERE name LIKE 'dt-tag-%'");
 
         for (long workspaceId : List.of(WORKSPACE_ID, SECOND_WORKSPACE_ID)) {
             jdbcTemplate.update("DELETE FROM workspace WHERE id = ?", workspaceId);
@@ -106,6 +117,8 @@ class WorkspaceDataTableFacadeIntTest {
         setLimit(originalMaxSizeBytes);
 
         dropTestTables();
+
+        jdbcTemplate.update("DELETE FROM tag WHERE name LIKE 'dt-tag-%'");
 
         for (long workspaceId : List.of(WORKSPACE_ID, SECOND_WORKSPACE_ID)) {
             jdbcTemplate.update("DELETE FROM workspace WHERE id = ?", workspaceId);
@@ -253,6 +266,92 @@ class WorkspaceDataTableFacadeIntTest {
         Map<Long, List<Tag>> tagsByTableId = workspaceDataTableFacade.getTagsByTableId(WORKSPACE_ID);
 
         assertThat(tagsByTableId).containsOnlyKeys(eventsDataTableId, originalDataTableId);
+    }
+
+    @Test
+    void testGetDataTableTagsScopesToWorkspace() {
+        long eventsDataTableId = workspaceDataTableFacade.createTable(
+            "events", null, COLUMN_SPECS, WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+        long ordersDataTableId = workspaceDataTableFacade.createTable(
+            "orders", null, COLUMN_SPECS, WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+        long copyDataTableId = workspaceDataTableFacade.createTable(
+            "copy", null, COLUMN_SPECS, SECOND_WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+
+        workspaceDataTableFacade.updateTags(eventsDataTableId, List.of(new Tag("dt-tag-a")));
+        workspaceDataTableFacade.updateTags(ordersDataTableId, List.of(new Tag("dt-tag-b")));
+        workspaceDataTableFacade.updateTags(copyDataTableId, List.of(new Tag("dt-tag-c")));
+
+        assertThat(workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID))
+            .extracting(Tag::getName)
+            .containsExactlyInAnyOrder("dt-tag-a", "dt-tag-b");
+    }
+
+    @Test
+    void testGetDataTableTagsSkipsTagLookupWhenNoTagIds() {
+        workspaceDataTableFacade.createTable("events", null, COLUMN_SPECS, WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+
+        clearInvocations(tagService);
+
+        assertThat(workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID)).isEmpty();
+
+        verify(tagService, never()).getTags(anyList());
+    }
+
+    @Test
+    void testGetTagsByTableIdResolvesTagsForWorkspaceTables() {
+        long eventsDataTableId = workspaceDataTableFacade.createTable(
+            "events", null, COLUMN_SPECS, WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+        long ordersDataTableId = workspaceDataTableFacade.createTable(
+            "orders", null, COLUMN_SPECS, WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+        long copyDataTableId = workspaceDataTableFacade.createTable(
+            "copy", null, COLUMN_SPECS, SECOND_WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+
+        workspaceDataTableFacade.updateTags(eventsDataTableId, List.of(new Tag("dt-tag-a"), new Tag("dt-tag-b")));
+        workspaceDataTableFacade.updateTags(copyDataTableId, List.of(new Tag("dt-tag-c")));
+
+        Map<Long, List<Tag>> tagsByTableId = workspaceDataTableFacade.getTagsByTableId(WORKSPACE_ID);
+
+        assertThat(tagsByTableId).containsOnlyKeys(eventsDataTableId, ordersDataTableId);
+        assertThat(tagsByTableId.get(eventsDataTableId))
+            .extracting(Tag::getName)
+            .containsExactlyInAnyOrder("dt-tag-a", "dt-tag-b");
+        assertThat(tagsByTableId.get(ordersDataTableId)).isEmpty();
+    }
+
+    @Test
+    void testUpdateTagsSavesNewTagsAndStoresAllTagIds() {
+        long dataTableId = workspaceDataTableFacade.createTable(
+            "events", null, COLUMN_SPECS, WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+
+        List<Tag> existingTags = tagService.save(List.of(new Tag("dt-tag-existing")));
+
+        Tag existingTag = existingTags.getFirst();
+
+        workspaceDataTableFacade.updateTags(dataTableId, List.of(existingTag, new Tag("dt-tag-new")));
+
+        List<Tag> tags = workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID);
+
+        assertThat(tags).extracting(Tag::getName)
+            .containsExactlyInAnyOrder("dt-tag-existing", "dt-tag-new");
+        assertThat(tags).extracting(Tag::getId)
+            .doesNotContainNull()
+            .contains(existingTag.getId());
+    }
+
+    @Test
+    void testUpdateTagsWithNoTagsClearsTagIds() {
+        long dataTableId = workspaceDataTableFacade.createTable(
+            "events", null, COLUMN_SPECS, WORKSPACE_ID, DEV_ENVIRONMENT_ID);
+
+        workspaceDataTableFacade.updateTags(dataTableId, List.of(new Tag("dt-tag-a")));
+
+        clearInvocations(tagService);
+
+        workspaceDataTableFacade.updateTags(dataTableId, List.of());
+
+        assertThat(workspaceDataTableFacade.getDataTableTags(WORKSPACE_ID)).isEmpty();
+
+        verify(tagService, never()).save(anyList());
     }
 
     @Test
