@@ -8,6 +8,9 @@
 package com.bytechef.ee.ai.hub.agent;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
@@ -16,6 +19,7 @@ import org.springframework.ai.chat.client.advisor.api.StreamAdvisor;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.ai.chat.memory.ChatMemory;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 /**
  * @version ee
@@ -24,11 +28,20 @@ import reactor.core.publisher.Flux;
  */
 public final class RunStopAdvisor implements CallAdvisor, StreamAdvisor {
 
+    public static final Duration MAX_TURN_DURATION = Duration.ofMinutes(10);
+
     private final InFlightAiHubRunRegistry inFlightRunRegistry;
+    private final Duration maxTurnDuration;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public RunStopAdvisor(InFlightAiHubRunRegistry inFlightRunRegistry) {
+        this(inFlightRunRegistry, MAX_TURN_DURATION);
+    }
+
+    @SuppressFBWarnings("EI_EXPOSE_REP2")
+    RunStopAdvisor(InFlightAiHubRunRegistry inFlightRunRegistry, Duration maxTurnDuration) {
         this.inFlightRunRegistry = inFlightRunRegistry;
+        this.maxTurnDuration = maxTurnDuration;
     }
 
     @Override
@@ -50,13 +63,29 @@ public final class RunStopAdvisor implements CallAdvisor, StreamAdvisor {
     public Flux<ChatClientResponse> adviseStream(
         ChatClientRequest chatClientRequest, StreamAdvisorChain streamAdvisorChain) {
 
-        if (!(chatClientRequest.context()
-            .get(ChatMemory.CONVERSATION_ID) instanceof String threadId)) {
+        Flux<ChatClientResponse> stream = streamAdvisorChain.nextStream(chatClientRequest);
 
-            return streamAdvisorChain.nextStream(chatClientRequest);
+        if (chatClientRequest.context()
+            .get(ChatMemory.CONVERSATION_ID) instanceof String threadId) {
+
+            stream = stream.takeUntilOther(inFlightRunRegistry.stopRequested(threadId));
         }
 
-        return streamAdvisorChain.nextStream(chatClientRequest)
-            .takeUntilOther(inFlightRunRegistry.stopRequested(threadId));
+        return withDeadline(stream);
+    }
+
+    private Flux<ChatClientResponse> withDeadline(Flux<ChatClientResponse> stream) {
+        AtomicBoolean deadlineReached = new AtomicBoolean();
+
+        return stream.takeUntilOther(
+            Mono.delay(maxTurnDuration)
+                .doOnNext(tick -> deadlineReached.set(true)))
+            .concatWith(Mono.defer(() -> deadlineReached.get() ? Mono.error(turnTimeoutException()) : Mono.empty()));
+    }
+
+    private TimeoutException turnTimeoutException() {
+        return new TimeoutException(
+            "The model did not finish this turn within %d minutes, so it was stopped".formatted(
+                maxTurnDuration.toMinutes()));
     }
 }
