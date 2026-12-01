@@ -30,7 +30,7 @@ const AppSidebarCollapsedGroup = ({group, isActive, items, onOpenChange, open}: 
                     <div className="flex w-full justify-center">
                         <SidebarMenuButton
                             aria-label={group.name}
-                            className="h-10 gap-3 text-sm group-data-[collapsible=icon]:!size-10 data-[active=true]:font-medium data-[active=true]:text-content-brand-primary [&>svg]:size-6"
+                            className="h-10 gap-3 text-sm group-data-[collapsible=icon]:!size-9 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 data-[active=true]:font-medium data-[active=true]:text-content-brand-primary [&>svg]:size-5"
                             isActive={!!activeItem}
                         >
                             <TriggerIcon aria-hidden="true" />
