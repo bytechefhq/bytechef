@@ -105,6 +105,7 @@ const project = {
             label: 'Mailer',
             lastExecutionDate: null,
             lastModifiedDate: null,
+            multipleCopiesAllowed: false,
             permissionExpression: null,
             triggers: [],
             workflowId: 'draft-wf-1',

@@ -85,6 +85,7 @@ const workflowTemplate: WorkflowTemplateType = {
     description: null,
     label: 'Mailer',
     lastModifiedDate: null,
+    multipleCopiesAllowed: false,
     permissionExpression: null,
     triggers: [{icon: '<svg/>', name: 'gmail', title: null}],
     workflowId: 'draft-wf-1',

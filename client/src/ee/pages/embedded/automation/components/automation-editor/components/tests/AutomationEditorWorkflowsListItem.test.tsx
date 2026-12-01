@@ -16,6 +16,7 @@ const workflow = {
     label: 'Mailer',
     lastExecutionDate: null,
     lastModifiedDate: '2026-02-11T09:30:00Z',
+    multipleCopiesAllowed: false,
     permissionExpression: null,
     triggers: [],
     workflowId: 'draft-wf-1',

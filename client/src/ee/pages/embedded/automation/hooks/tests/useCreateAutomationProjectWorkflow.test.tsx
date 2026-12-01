@@ -73,6 +73,7 @@ describe('useCreateAutomationProjectWorkflow', () => {
         result.current.createWorkflow({
             description: 'Sends mail',
             label: 'Mailer',
+            multipleCopiesAllowed: false,
             permissionExpression: "hasRole('ADMIN')",
         });
 
@@ -95,7 +96,12 @@ describe('useCreateAutomationProjectWorkflow', () => {
             bottomResizablePanelRef: {current: {resize}},
         });
 
-        result.current.createWorkflow({description: '', label: 'Mailer', permissionExpression: ''});
+        result.current.createWorkflow({
+            description: '',
+            label: 'Mailer',
+            multipleCopiesAllowed: false,
+            permissionExpression: '',
+        });
 
         completeMutation('workflow-uuid-42');
 
@@ -108,7 +114,12 @@ describe('useCreateAutomationProjectWorkflow', () => {
     it('does not create a workflow before the project is known', () => {
         const {result} = renderUseCreateAutomationProjectWorkflow({projectId: ''});
 
-        result.current.createWorkflow({description: '', label: 'Mailer', permissionExpression: ''});
+        result.current.createWorkflow({
+            description: '',
+            label: 'Mailer',
+            multipleCopiesAllowed: false,
+            permissionExpression: '',
+        });
 
         expect(hoisted.mutate).not.toHaveBeenCalled();
     });
