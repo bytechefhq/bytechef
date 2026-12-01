@@ -116,7 +116,7 @@ const A2aServerListItem = ({a2aServer, tags}: A2aServerListItemProps) => {
                                 className="group flex items-center gap-1 text-xs font-semibold text-muted-foreground"
                                 ref={toolsCollapsibleTriggerRef}
                             >
-                                {workflowCount === 1 ? '1 workflow skill' : `${workflowCount} workflow skills`}
+                                {workflowCount === 1 ? '1 skill' : `${workflowCount} skills`}
                             </CollapsibleTrigger>
 
                             <div data-interactive>

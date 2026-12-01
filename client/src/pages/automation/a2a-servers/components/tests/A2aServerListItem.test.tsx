@@ -52,7 +52,7 @@ const a2aServer = {
 } as A2aServer;
 
 const expandListItem = (user: ReturnType<typeof userEvent.setup>) =>
-    user.click(screen.getByRole('button', {name: /2 workflow skills/}));
+    user.click(screen.getByRole('button', {name: /2 skills/}));
 
 const renderListItem = (listedA2aServer: A2aServer = a2aServer, queryClient: QueryClient = new QueryClient()) =>
     render(
@@ -151,7 +151,7 @@ describe('A2aServerListItem', () => {
 
         expect(container.querySelector('[role="presentation"]')).toHaveTextContent(/Modified at|No modifications/);
 
-        screen.getByRole('button', {name: /2 workflow skills/}).focus();
+        screen.getByRole('button', {name: /2 skills/}).focus();
 
         await user.keyboard('{Enter}');
 
