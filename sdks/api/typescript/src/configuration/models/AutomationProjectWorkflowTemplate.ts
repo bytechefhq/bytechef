@@ -54,6 +54,10 @@ export interface AutomationProjectWorkflowTemplate {
      * The values the connected user is asked for before this workflow runs.
      */
     inputs?: Array<AutomationProjectWorkflowInput>;
+    /**
+     * Whether the connected user may copy this workflow template more than once.
+     */
+    multipleCopiesAllowed?: boolean;
 }
 
 /**
@@ -78,6 +82,7 @@ export function AutomationProjectWorkflowTemplateFromJSONTyped(json: any, ignore
         'description': json['description'] == null ? undefined : json['description'],
         'components': json['components'] == null ? undefined : ((json['components'] as Array<any>).map(AutomationProjectComponentFromJSON)),
         'inputs': json['inputs'] == null ? undefined : ((json['inputs'] as Array<any>).map(AutomationProjectWorkflowInputFromJSON)),
+        'multipleCopiesAllowed': json['multipleCopiesAllowed'] == null ? undefined : json['multipleCopiesAllowed'],
     };
 }
 
@@ -97,6 +102,7 @@ export function AutomationProjectWorkflowTemplateToJSONTyped(value?: AutomationP
         'description': value['description'],
         'components': value['components'] == null ? undefined : ((value['components'] as Array<any>).map(AutomationProjectComponentToJSON)),
         'inputs': value['inputs'] == null ? undefined : ((value['inputs'] as Array<any>).map(AutomationProjectWorkflowInputToJSON)),
+        'multipleCopiesAllowed': value['multipleCopiesAllowed'],
     };
 }
 

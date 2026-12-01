@@ -27,7 +27,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AutomationProjectWorkflowTemplate", description = "An automation workflow template within an automation project.")
 @JsonTypeName("AutomationProjectWorkflowTemplate")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-20T21:37:42.770599+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-01T10:21:28.852017+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AutomationProjectWorkflowTemplateModel {
 
   private @Nullable String id;
@@ -39,6 +39,8 @@ public class AutomationProjectWorkflowTemplateModel {
   private List<@Valid AutomationProjectComponentModel> components = new ArrayList<>();
 
   private List<@Valid AutomationProjectWorkflowInputModel> inputs = new ArrayList<>();
+
+  private @Nullable Boolean multipleCopiesAllowed;
 
   public AutomationProjectWorkflowTemplateModel id(@Nullable String id) {
     this.id = id;
@@ -161,6 +163,27 @@ public class AutomationProjectWorkflowTemplateModel {
     this.inputs = inputs;
   }
 
+  public AutomationProjectWorkflowTemplateModel multipleCopiesAllowed(@Nullable Boolean multipleCopiesAllowed) {
+    this.multipleCopiesAllowed = multipleCopiesAllowed;
+    return this;
+  }
+
+  /**
+   * Whether the connected user may copy this workflow template more than once.
+   * @return multipleCopiesAllowed
+   */
+  
+  @Schema(name = "multipleCopiesAllowed", description = "Whether the connected user may copy this workflow template more than once.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("multipleCopiesAllowed")
+  public @Nullable Boolean getMultipleCopiesAllowed() {
+    return multipleCopiesAllowed;
+  }
+
+  @JsonProperty("multipleCopiesAllowed")
+  public void setMultipleCopiesAllowed(@Nullable Boolean multipleCopiesAllowed) {
+    this.multipleCopiesAllowed = multipleCopiesAllowed;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -174,12 +197,13 @@ public class AutomationProjectWorkflowTemplateModel {
         Objects.equals(this.label, automationProjectWorkflowTemplate.label) &&
         Objects.equals(this.description, automationProjectWorkflowTemplate.description) &&
         Objects.equals(this.components, automationProjectWorkflowTemplate.components) &&
-        Objects.equals(this.inputs, automationProjectWorkflowTemplate.inputs);
+        Objects.equals(this.inputs, automationProjectWorkflowTemplate.inputs) &&
+        Objects.equals(this.multipleCopiesAllowed, automationProjectWorkflowTemplate.multipleCopiesAllowed);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, label, description, components, inputs);
+    return Objects.hash(id, label, description, components, inputs, multipleCopiesAllowed);
   }
 
   @Override
@@ -191,6 +215,7 @@ public class AutomationProjectWorkflowTemplateModel {
     sb.append("    description: ").append(toIndentedString(description)).append("\n");
     sb.append("    components: ").append(toIndentedString(components)).append("\n");
     sb.append("    inputs: ").append(toIndentedString(inputs)).append("\n");
+    sb.append("    multipleCopiesAllowed: ").append(toIndentedString(multipleCopiesAllowed)).append("\n");
     sb.append("}");
     return sb.toString();
   }
