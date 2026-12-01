@@ -30,6 +30,7 @@ export interface AutomationTemplateType {
     kind?: 'COPY' | 'REFERENCE';
     label?: string;
     multipleCopiesAllowed?: boolean;
+    referencesAllowed?: boolean;
     triggers?: TemplateComponentType[];
 }
 

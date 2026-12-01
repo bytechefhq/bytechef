@@ -69,6 +69,8 @@ const PROVIDED_BY_ADMINISTRATOR_LABEL = 'Provided by your administrator';
 const PROVIDED_VALUE_LOCKED_MESSAGE =
     'Your administrator already provides a connection for this automation, so it cannot be changed. Reload the page and try again.';
 const AI_AGENTS_SWITCH_LABEL = 'Available to AI agents';
+const COPY_ONLY_OFFERED_MESSAGE = 'This automation is added as a copy that you own and can change.';
+const COPY_ONLY_UNAVAILABLE_MESSAGE = 'This automation can only be added as a copy, which this app does not offer.';
 const AI_AGENTS_SWITCH_FAILED_MESSAGE = 'Could not change whether AI agents can use this automation. Please try again.';
 const NOT_ENABLED_MESSAGE = 'Your settings were saved, but the automation could not be switched on. Please try again.';
 
@@ -635,6 +637,10 @@ const ActivationBody = ({
         [fetch, loadAiAgentsWorkflow, template.id]
     );
 
+    const copyOnly = template.referencesAllowed === false && !existingReference;
+
+    const copyOffered = copyOnly && !!onEditWorkflow && editable;
+
     const nothingToEdit = !!existingReference && state.requiredComponents.length === 0 && !hasEditableInputs(inputs);
 
     const backShown =
@@ -729,7 +735,13 @@ const ActivationBody = ({
                     <WebhookUrl subject="automation" webhookUrl={aiAgentsWorkflow.staticWebhookUrl} />
                 )}
 
-                {state.step === 'connect' && (
+                {copyOnly && (
+                    <p className={styles.notice}>
+                        {copyOffered ? COPY_ONLY_OFFERED_MESSAGE : COPY_ONLY_UNAVAILABLE_MESSAGE}
+                    </p>
+                )}
+
+                {!copyOnly && state.step === 'connect' && (
                     <div className={styles.steps}>
                         <p className={styles.stepHint}>
                             {existingReference
@@ -762,7 +774,7 @@ const ActivationBody = ({
                     </div>
                 )}
 
-                {state.step === 'configure' && (
+                {!copyOnly && state.step === 'configure' && (
                     <div className={styles.steps}>
                         <p className={styles.stepHint}>
                             {existingReference
@@ -812,7 +824,7 @@ const ActivationBody = ({
                     </div>
                 )}
 
-                {state.step === 'activate' && (
+                {!copyOnly && state.step === 'activate' && (
                     <div className={styles.steps}>
                         {providedRows}
 
@@ -833,7 +845,23 @@ const ActivationBody = ({
                 <DialogPoweredBy />
 
                 <div className={styles.footerActions}>
-                    {state.step !== 'done' && (
+                    {copyOnly &&
+                        (copyOffered ? (
+                            <button
+                                className={dialogStyles.buttonPrimary}
+                                disabled={busy}
+                                onClick={() => void editWorkflow()}
+                                type="button"
+                            >
+                                Create a copy
+                            </button>
+                        ) : (
+                            <button className={dialogStyles.buttonPrimary} onClick={onClose} type="button">
+                                Close
+                            </button>
+                        ))}
+
+                    {!copyOnly && state.step !== 'done' && (
                         <>
                             {existingReference && (
                                 <button
