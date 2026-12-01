@@ -1529,6 +1529,33 @@ export enum EnvironmentEnum {
   Staging = 'STAGING'
 }
 
+/**
+ * A dry-run preview of promoting one resource from its source environment to a target environment, returned before
+ * the caller commits to `promoteToEnvironment`.
+ */
+export type EnvironmentPromotionPreview = {
+  __typename?: 'EnvironmentPromotionPreview';
+  changes: Array<PromotionChange>;
+  connections: Array<PromotionConnectionMapping>;
+  destructiveChangesHash: Scalars['String']['output'];
+  existingTargetId?: Maybe<Scalars['ID']['output']>;
+  existingTargetName?: Maybe<Scalars['String']['output']>;
+  resourceType: PromotionResourceType;
+  sourceEnvironmentId: Scalars['ID']['output'];
+  sourceId: Scalars['ID']['output'];
+  targetEnvironmentId: Scalars['ID']['output'];
+  warnings: Array<Scalars['String']['output']>;
+};
+
+/** The outcome of promoting one resource to a target environment. */
+export type EnvironmentPromotionResult = {
+  __typename?: 'EnvironmentPromotionResult';
+  created: Scalars['Boolean']['output'];
+  targetId: Scalars['ID']['output'];
+  targetUrl?: Maybe<Scalars['String']['output']>;
+  unresolvedConnectionIds: Array<Scalars['ID']['output']>;
+};
+
 export enum EvaluatorFunctionCategory {
   Collection = 'COLLECTION',
   DateTime = 'DATE_TIME',
@@ -2339,6 +2366,8 @@ export type Mutation = {
   insertDataTableRow: DataTableRow;
   inviteUser: Scalars['Boolean']['output'];
   moveAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
+  /** Promote a resource into another environment: creates the counterpart on first promotion, syncs it afterwards. */
+  promoteToEnvironment: EnvironmentPromotionResult;
   provisionConnectedUserMcpServer?: Maybe<Scalars['Boolean']['output']>;
   provisionConnectedUserProjectWorkflows?: Maybe<Scalars['Boolean']['output']>;
   publishAutomationProject: Scalars['Boolean']['output'];
@@ -3095,6 +3124,11 @@ export type MutationMoveAutomationProjectConfigurationConnectedUsersArgs = {
   sourceId: Scalars['ID']['input'];
   targetId: Scalars['ID']['input'];
   workflowInputs?: InputMaybe<Array<ConfigurationMoveWorkflowInputs>>;
+};
+
+
+export type MutationPromoteToEnvironmentArgs = {
+  input: PromoteToEnvironmentInput;
 };
 
 
@@ -3861,6 +3895,81 @@ export type ProjectWorkflow = {
   workflowId: Scalars['String']['output'];
 };
 
+/** Input for promoting a resource into another environment. */
+export type PromoteToEnvironmentInput = {
+  connectionMappings: Array<PromotionConnectionMappingInput>;
+  expectedDestructiveChangesHash?: InputMaybe<Scalars['String']['input']>;
+  resourceType: PromotionResourceType;
+  sourceEnvironmentId: Scalars['ID']['input'];
+  sourceId: Scalars['ID']['input'];
+  targetEnvironmentId: Scalars['ID']['input'];
+};
+
+/**
+ * One asset promoting a resource creates, updates or deletes in the target environment, such as a project version
+ * move or a data table column change. The optional detail describes the change, for example "v2 → v3" or
+ * "STRING → INTEGER". A destructive change removes or irreversibly alters target data.
+ */
+export type PromotionChange = {
+  __typename?: 'PromotionChange';
+  assetType: Scalars['String']['output'];
+  destructive: Scalars['Boolean']['output'];
+  detail?: Maybe<Scalars['String']['output']>;
+  key: Scalars['String']['output'];
+  kind: PromotionChangeKind;
+  name: Scalars['String']['output'];
+  parentName?: Maybe<Scalars['String']['output']>;
+};
+
+/** The kinds of change promoting a resource applies to a single asset in the target environment. */
+export enum PromotionChangeKind {
+  Create = 'CREATE',
+  Delete = 'DELETE',
+  Update = 'UPDATE'
+}
+
+/** A connection in the target environment that a source connection can be rewired to. */
+export type PromotionConnectionCandidate = {
+  __typename?: 'PromotionConnectionCandidate';
+  connectionId: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+};
+
+/**
+ * A connection referenced by the source resource being promoted, together with a suggestion for which connection in
+ * the target environment it should be rewired to.
+ */
+export type PromotionConnectionMapping = {
+  __typename?: 'PromotionConnectionMapping';
+  componentName: Scalars['String']['output'];
+  connectionVersion: Scalars['Int']['output'];
+  sourceConnectionId: Scalars['ID']['output'];
+  sourceConnectionName: Scalars['String']['output'];
+  suggestedTargetConnectionId?: Maybe<Scalars['ID']['output']>;
+  targetCandidates: Array<PromotionConnectionCandidate>;
+  usedBy: Array<Scalars['String']['output']>;
+};
+
+/** An explicit source-connection-to-target-connection mapping supplied by the caller for `promoteToEnvironment`. */
+export type PromotionConnectionMappingInput = {
+  sourceConnectionId: Scalars['ID']['input'];
+  targetConnectionId: Scalars['ID']['input'];
+};
+
+/**
+ * The kinds of environment-scoped automation and embedded resources that can be promoted from one environment to
+ * another. Each promotion module adds its own values with extend enum.
+ */
+export enum PromotionResourceType {
+  A2AServer = 'A2A_SERVER',
+  ApiCollection = 'API_COLLECTION',
+  AutomationConfiguration = 'AUTOMATION_CONFIGURATION',
+  DataTable = 'DATA_TABLE',
+  IntegrationInstanceConfiguration = 'INTEGRATION_INSTANCE_CONFIGURATION',
+  McpServer = 'MCP_SERVER',
+  ProjectDeployment = 'PROJECT_DEPLOYMENT'
+}
+
 export type PropertiesDataSource = {
   __typename?: 'PropertiesDataSource';
   propertiesLookupDependsOn?: Maybe<Array<Scalars['String']['output']>>;
@@ -4099,6 +4208,11 @@ export type Query = {
   embeddedMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   embeddedMcpToolsByComponentId?: Maybe<Array<Maybe<McpTool>>>;
   endpointDiscoveryStatus?: Maybe<EndpointDiscoveryResult>;
+  /**
+   * Preview what promoting a resource into another environment will do (create vs. update, version moves,
+   * suggested connection re-bindings, schema changes, warnings).
+   */
+  environmentPromotionPreview: EnvironmentPromotionPreview;
   environments?: Maybe<Array<Maybe<Environment>>>;
   evaluatorFunctionDefinition: EvaluatorFunctionDefinition;
   evaluatorFunctionDefinitions: Array<EvaluatorFunctionDefinition>;
@@ -4785,6 +4899,14 @@ export type QueryEmbeddedMcpToolsByComponentIdArgs = {
 
 export type QueryEndpointDiscoveryStatusArgs = {
   jobId: Scalars['String']['input'];
+};
+
+
+export type QueryEnvironmentPromotionPreviewArgs = {
+  resourceType: PromotionResourceType;
+  sourceEnvironmentId: Scalars['ID']['input'];
+  sourceId: Scalars['ID']['input'];
+  targetEnvironmentId: Scalars['ID']['input'];
 };
 
 
