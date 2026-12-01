@@ -72,6 +72,7 @@ import com.bytechef.ee.embedded.configuration.listener.AutomationProjectConfigur
 import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
+import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
@@ -244,6 +245,9 @@ class ConnectedUserProjectFacadeIntTest {
 
     @Autowired
     private AutomationProjectFacade automationProjectFacade;
+
+    @Autowired
+    private AutomationProjectService automationProjectService;
 
     @MockitoBean
     private AutomationProjectConfigurationUpdatedEventListener automationProjectConfigurationUpdatedEventListener;
@@ -1051,6 +1055,54 @@ class ConnectedUserProjectFacadeIntTest {
     }
 
     @Test
+    void testCopyWorkflowTemplateTwiceWithMultipleCopiesAllowed() {
+        long automationProjectId = createAutomationProject("Copy Many");
+
+        String workflowTemplateUuid = addAutomation(automationProjectId, SLACK_WORKFLOW_DEFINITION);
+
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(
+            automationProjectId, UUID.fromString(workflowTemplateUuid), true);
+
+        publishAndPinProject(automationProjectId);
+
+        String firstCopyUuid = connectedUserProjectFacade.copyWorkflowTemplate(
+            externalUserId, workflowTemplateUuid, Environment.PRODUCTION);
+        String secondCopyUuid = connectedUserProjectFacade.copyWorkflowTemplate(
+            externalUserId, workflowTemplateUuid, Environment.PRODUCTION);
+
+        assertThat(secondCopyUuid).isNotEqualTo(firstCopyUuid);
+        assertThat(copiesOf(workflowTemplateUuid)).hasSize(2);
+    }
+
+    @Test
+    void testCopyAfterMultipleCopiesTurnedOffNamesNewestCopy() {
+        long automationProjectId = createAutomationProject("Copy Many Then One");
+
+        String workflowTemplateUuid = addAutomation(automationProjectId, SLACK_WORKFLOW_DEFINITION);
+        UUID templateUuid = UUID.fromString(workflowTemplateUuid);
+
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(automationProjectId, templateUuid, true);
+
+        publishAndPinProject(automationProjectId);
+
+        connectedUserProjectFacade.copyWorkflowTemplate(externalUserId, workflowTemplateUuid, Environment.PRODUCTION);
+
+        String newestCopyUuid = connectedUserProjectFacade.copyWorkflowTemplate(
+            externalUserId, workflowTemplateUuid, Environment.PRODUCTION);
+
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(automationProjectId, templateUuid, false);
+
+        assertThatThrownBy(() -> connectedUserProjectFacade.copyWorkflowTemplate(
+            externalUserId, workflowTemplateUuid, Environment.PRODUCTION))
+                .isInstanceOfSatisfying(ConfigurationException.class, configurationException -> {
+                    assertThat(configurationException.getErrorKey()).isEqualTo(
+                        ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_ALREADY_COPIED.getErrorKey());
+                    assertThat(configurationException.getInputParameters()
+                        .get("copiedWorkflowUuid")).isEqualTo(newestCopyUuid);
+                });
+    }
+
+    @Test
     void testGetConnectedUserProjectWorkflowsForwardsTheStoredInputsAndAttentionReason() {
         long automationProjectId = createAutomationProject("Attention");
 
@@ -1345,6 +1397,10 @@ class ConnectedUserProjectFacadeIntTest {
 
             throw new IllegalStateException(interruptedException);
         }
+    }
+
+    private List<ConnectedUserProjectWorkflow> copiesOf(String workflowTemplateUuid) {
+        return connectedUserProjectWorkflowRepository.findAllByCopiedFromWorkflowUuid(workflowTemplateUuid);
     }
 
     private String addAutomation(long automationProjectId, String definition) {

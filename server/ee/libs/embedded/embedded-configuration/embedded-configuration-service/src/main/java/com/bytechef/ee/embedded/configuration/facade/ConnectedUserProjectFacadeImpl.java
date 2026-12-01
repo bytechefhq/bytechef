@@ -55,6 +55,7 @@ import com.bytechef.ee.embedded.configuration.exception.MissingConnectionExcepti
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserReferenceAttentionResolver.ReferenceState;
 import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
+import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkflowService;
@@ -124,6 +125,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
     private final AutomationProjectConfigurationResolver automationProjectConfigurationResolver;
     private final AutomationProjectConfigurationService automationProjectConfigurationService;
     private final AutomationProjectFacade automationProjectFacade;
+    private final AutomationProjectService automationProjectService;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectedUserProjectConfigurationService connectedUserProjectConfigurationService;
     private final ConnectedUserProjectService connectUserProjectService;
@@ -160,7 +162,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
     public ConnectedUserProjectFacadeImpl(
         AutomationProjectConfigurationResolver automationProjectConfigurationResolver,
         AutomationProjectConfigurationService automationProjectConfigurationService,
-        AutomationProjectFacade automationProjectFacade,
+        AutomationProjectFacade automationProjectFacade, AutomationProjectService automationProjectService,
         ComponentDefinitionService componentDefinitionService,
         ConnectedUserProjectConfigurationService connectedUserProjectConfigurationService,
         ConnectedUserProjectService connectUserProjectService,
@@ -186,6 +188,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         this.automationProjectConfigurationResolver = automationProjectConfigurationResolver;
         this.automationProjectConfigurationService = automationProjectConfigurationService;
         this.automationProjectFacade = automationProjectFacade;
+        this.automationProjectService = automationProjectService;
         this.componentDefinitionService = componentDefinitionService;
         this.connectedUserProjectConfigurationService = connectedUserProjectConfigurationService;
         this.connectUserProjectService = connectUserProjectService;
@@ -252,17 +255,11 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
 
         connectUserProjectService.lockConnectedUserProject(connectedUserProject.getId());
 
-        connectedUserProjectWorkflowService
-            .fetchCopiedConnectedUserProjectWorkflow(connectedUserProject.getId(), workflowUuid)
-            .ifPresent(connectedUserProjectWorkflow -> {
-                ProjectWorkflow copiedProjectWorkflow = projectWorkflowService.getProjectWorkflow(
-                    connectedUserProjectWorkflow.getProjectWorkflowId());
+        if (!automationProjectService.isWorkflowMultipleCopiesAllowed(
+            releasedProject.id(), UUID.fromString(workflowUuid))) {
 
-                throw new ConfigurationException(
-                    "Automation workflow template %s is already copied".formatted(workflowUuid),
-                    Map.of("copiedWorkflowUuid", copiedProjectWorkflow.getUuidAsString()),
-                    ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_ALREADY_COPIED);
-            });
+            checkNotCopiedYet(connectedUserProject.getId(), workflowUuid);
+        }
 
         AutomationProjectConfiguration configuration = automationProjectConfigurationResolver
             .resolveAndAssign(connectedUser, releasedProject.id())
@@ -1066,6 +1063,20 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         return projectWorkflowService.fetchProjectWorkflowWorkflowId(projectDeploymentId, workflowUuid)
             .map(workflowId -> connectedUserWorkflowValidator.getAttentionReason(workflowId, environment))
             .orElse(null);
+    }
+
+    private void checkNotCopiedYet(long connectedUserProjectId, String workflowUuid) {
+        connectedUserProjectWorkflowService
+            .fetchCopiedConnectedUserProjectWorkflow(connectedUserProjectId, workflowUuid)
+            .ifPresent(connectedUserProjectWorkflow -> {
+                ProjectWorkflow copiedProjectWorkflow = projectWorkflowService.getProjectWorkflow(
+                    connectedUserProjectWorkflow.getProjectWorkflowId());
+
+                throw new ConfigurationException(
+                    "Automation workflow template %s is already copied".formatted(workflowUuid),
+                    Map.of("copiedWorkflowUuid", copiedProjectWorkflow.getUuidAsString()),
+                    ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_ALREADY_COPIED);
+            });
     }
 
     private void checkWorkflowTemplateReleased(ConnectedUser connectedUser, String workflowUuid) {
