@@ -59,6 +59,7 @@ const DataTable = () => {
                             trigger={
                                 <Button
                                     aria-label="Create table"
+                                    className="hover:bg-surface-neutral-secondary-hover dark:hover:bg-surface-neutral-secondary-hover"
                                     icon={<Plus className="h-4 w-4" />}
                                     size="icon"
                                     variant="ghost"
