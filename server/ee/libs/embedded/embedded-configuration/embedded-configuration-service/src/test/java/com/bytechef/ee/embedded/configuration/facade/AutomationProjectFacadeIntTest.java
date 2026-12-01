@@ -765,6 +765,57 @@ class AutomationProjectFacadeIntTest {
     }
 
     @Test
+    void testReferencesAllowedDefaultsToTrue() {
+        long projectId = automationProjectFacade.createProject("ReferencesDefault", "", null, List.of(), null);
+
+        UUID workflowUuid = UUID.fromString(automationProjectFacade.createProjectWorkflow(projectId, null, null));
+
+        assertThat(automationProjectService.isWorkflowReferencesAllowed(projectId, workflowUuid)).isTrue();
+    }
+
+    @Test
+    void testUpdateWorkflowReferencesAllowedCreatesRow() {
+        long projectId = automationProjectFacade.createProject("CopyOnly", "", null, List.of(), null);
+
+        UUID workflowUuid = UUID.fromString(automationProjectFacade.createProjectWorkflow(projectId, null, null));
+
+        automationProjectService.updateWorkflowReferencesAllowed(projectId, workflowUuid, false);
+
+        assertThat(automationProjectService.isWorkflowReferencesAllowed(projectId, workflowUuid)).isFalse();
+        assertThat(automationProjectWorkflowRepository.findByProjectIdAndWorkflowUuid(projectId, workflowUuid))
+            .isPresent();
+    }
+
+    @Test
+    void testClearingOtherSettingsKeepsReferencesOff() {
+        long projectId = automationProjectFacade.createProject("CopyOnlyGated", "", null, List.of(), null);
+
+        UUID workflowUuid = UUID.fromString(automationProjectFacade.createProjectWorkflow(projectId, null, null));
+
+        automationProjectService.updateWorkflowPermissionExpression(projectId, workflowUuid,
+            "metadata['tier'] == 'pro'");
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(projectId, workflowUuid, true);
+        automationProjectService.updateWorkflowReferencesAllowed(projectId, workflowUuid, false);
+        automationProjectService.updateWorkflowPermissionExpression(projectId, workflowUuid, null);
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(projectId, workflowUuid, false);
+
+        assertThat(automationProjectService.isWorkflowReferencesAllowed(projectId, workflowUuid)).isFalse();
+    }
+
+    @Test
+    void testRowWithAllDefaultsIsDeleted() {
+        long projectId = automationProjectFacade.createProject("CopyOnlyDefaults", "", null, List.of(), null);
+
+        UUID workflowUuid = UUID.fromString(automationProjectFacade.createProjectWorkflow(projectId, null, null));
+
+        automationProjectService.updateWorkflowReferencesAllowed(projectId, workflowUuid, false);
+        automationProjectService.updateWorkflowReferencesAllowed(projectId, workflowUuid, true);
+
+        assertThat(automationProjectWorkflowRepository.findByProjectIdAndWorkflowUuid(projectId, workflowUuid))
+            .isEmpty();
+    }
+
+    @Test
     void testUpdateProjectWorkflowMultipleCopiesAllowed() {
         long projectId = automationProjectFacade.createProject("ManyCopiesAdmin", "", null, List.of(), null);
 

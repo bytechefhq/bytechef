@@ -112,6 +112,14 @@ public class AutomationProjectServiceImpl implements AutomationProjectService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean isWorkflowReferencesAllowed(long projectId, UUID workflowUuid) {
+        return automationProjectWorkflowRepository.findByProjectIdAndWorkflowUuid(projectId, workflowUuid)
+            .map(AutomationProjectWorkflow::isReferencesAllowed)
+            .orElse(true);
+    }
+
+    @Override
     public void updatePermissionExpression(long projectId, @Nullable String permissionExpression) {
         AutomationProject automationProject = getAutomationProject(projectId);
 
@@ -126,6 +134,16 @@ public class AutomationProjectServiceImpl implements AutomationProjectService {
             projectId, workflowUuid);
 
         automationProjectWorkflow.setMultipleCopiesAllowed(multipleCopiesAllowed);
+
+        saveOrDeleteAutomationProjectWorkflow(automationProjectWorkflow);
+    }
+
+    @Override
+    public void updateWorkflowReferencesAllowed(long projectId, UUID workflowUuid, boolean referencesAllowed) {
+        AutomationProjectWorkflow automationProjectWorkflow = getOrCreateAutomationProjectWorkflow(
+            projectId, workflowUuid);
+
+        automationProjectWorkflow.setReferencesAllowed(referencesAllowed);
 
         saveOrDeleteAutomationProjectWorkflow(automationProjectWorkflow);
     }
@@ -149,7 +167,7 @@ public class AutomationProjectServiceImpl implements AutomationProjectService {
 
     private void saveOrDeleteAutomationProjectWorkflow(AutomationProjectWorkflow automationProjectWorkflow) {
         boolean hasOnlyDefaults = automationProjectWorkflow.getPermissionExpression() == null &&
-            !automationProjectWorkflow.isMultipleCopiesAllowed();
+            !automationProjectWorkflow.isMultipleCopiesAllowed() && automationProjectWorkflow.isReferencesAllowed();
 
         if (!hasOnlyDefaults) {
             automationProjectWorkflowRepository.save(automationProjectWorkflow);
