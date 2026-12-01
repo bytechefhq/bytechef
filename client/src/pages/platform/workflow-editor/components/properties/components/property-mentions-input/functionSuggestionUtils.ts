@@ -1,4 +1,8 @@
-import {EvaluatorFunctionDefinition, EvaluatorFunctionType} from '@/shared/middleware/graphql';
+import {
+    EvaluatorFunctionCategory,
+    EvaluatorFunctionDefinition,
+    EvaluatorFunctionType,
+} from '@/shared/middleware/graphql';
 import {Editor} from '@tiptap/react';
 
 const MAX_RESULTS = 50;
@@ -28,11 +32,17 @@ function formatFunctionType(type: EvaluatorFunctionType): string {
 }
 
 export function formatFunctionSignature(definition: EvaluatorFunctionDefinition): string {
-    const parameters = definition.parameters
-        .map((parameter) => `${parameter.name}: ${formatFunctionType(parameter.type)}`)
-        .join(', ');
+    const parameterTypes = definition.parameters.map((parameter) => formatFunctionType(parameter.type)).join(', ');
 
-    return `(${parameters}): ${formatFunctionType(definition.returnType)}`;
+    return `(${parameterTypes}): ${formatFunctionType(definition.returnType)}`;
+}
+
+export function formatFunctionPlaceholderSignature(overloads: EvaluatorFunctionDefinition[]): string {
+    const parameterCount = Math.max(0, ...overloads.map((overload) => overload.parameters.length));
+
+    const placeholders = Array.from({length: parameterCount}, (_, index) => `value${index + 1}`);
+
+    return `(${placeholders.join(', ')})`;
 }
 
 export function filterFunctionDefinitions(
@@ -480,4 +490,29 @@ export function groupFunctionOverloads(definitions: EvaluatorFunctionDefinition[
     }
 
     return [...groupsByName.values()];
+}
+
+const FUNCTION_CATEGORY_LABELS: Record<EvaluatorFunctionCategory, string> = {
+    [EvaluatorFunctionCategory.String]: 'String',
+    [EvaluatorFunctionCategory.Collection]: 'Array',
+    [EvaluatorFunctionCategory.Map]: 'Object',
+    [EvaluatorFunctionCategory.DateTime]: 'Date Time',
+    [EvaluatorFunctionCategory.Type]: 'Type Conversion',
+    [EvaluatorFunctionCategory.Utility]: 'Utility',
+};
+
+const FUNCTION_CATEGORY_ORDER = Object.keys(FUNCTION_CATEGORY_LABELS);
+
+export function formatFunctionCategory(category: EvaluatorFunctionCategory): string {
+    return FUNCTION_CATEGORY_LABELS[category] ?? category;
+}
+
+function getFunctionCategoryRank(group: FunctionOverloadGroupI): number {
+    const rank = FUNCTION_CATEGORY_ORDER.indexOf(group.overloads[0].category);
+
+    return rank === -1 ? FUNCTION_CATEGORY_ORDER.length : rank;
+}
+
+export function sortFunctionOverloadGroupsByCategory(groups: FunctionOverloadGroupI[]): FunctionOverloadGroupI[] {
+    return [...groups].sort((first, second) => getFunctionCategoryRank(first) - getFunctionCategoryRank(second));
 }

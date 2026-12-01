@@ -33,6 +33,7 @@ export const FROM_AI_FUNCTION_DEFINITION: EvaluatorFunctionDefinition = {
         },
     ],
     returnType: EvaluatorFunctionType.String,
+    summary: 'Let the AI model supply this value at runtime.',
     title: 'fromAi',
 };
 
