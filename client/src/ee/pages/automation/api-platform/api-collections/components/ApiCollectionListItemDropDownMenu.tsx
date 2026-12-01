@@ -39,10 +39,6 @@ const ApiCollectionListItemDropDownMenu = ({
                     <RefreshCcwIcon /> Change Project Version
                 </DropdownMenuItem>
 
-                <DropdownMenuItem className="dropdown-menu-item" onClick={onNewEndpoint}>
-                    <PlusIcon /> New Endpoint
-                </DropdownMenuItem>
-
                 <DropdownMenuItem
                     className="dropdown-menu-item"
                     onClick={() =>
@@ -50,6 +46,12 @@ const ApiCollectionListItemDropDownMenu = ({
                     }
                 >
                     <DownloadIcon /> Download OpenAPI Spec
+                </DropdownMenuItem>
+
+                <DropdownMenuSeparator className="m-0" />
+
+                <DropdownMenuItem className="dropdown-menu-item" onClick={onNewEndpoint}>
+                    <PlusIcon /> New Endpoint
                 </DropdownMenuItem>
 
                 <DropdownMenuSeparator className="m-0" />

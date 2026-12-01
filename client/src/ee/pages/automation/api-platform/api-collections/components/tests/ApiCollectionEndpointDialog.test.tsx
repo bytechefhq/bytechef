@@ -28,7 +28,13 @@ vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
 }));
 
 vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
-    useGetProjectVersionWorkflowsQuery: () => ({data: [{label: 'My Workflow', workflowUuid: 'uuid-1'}]}),
+    useGetProjectVersionWorkflowsQuery: () => ({
+        data: [
+            {label: 'My Workflow', triggers: [{type: 'apiPlatform/v1/newApiRequest'}], workflowUuid: 'uuid-1'},
+            {label: 'Scheduled Workflow', triggers: [{type: 'schedule/v1/everyDay'}], workflowUuid: 'uuid-2'},
+            {label: 'Manual Workflow', triggers: [{type: 'manual/v1/manual'}], workflowUuid: 'uuid-3'},
+        ],
+    }),
 }));
 
 const onClose = vi.fn();
@@ -44,6 +50,9 @@ const defaultProps = {
 
 beforeEach(() => {
     windowResizeObserver();
+
+    Element.prototype.hasPointerCapture = Element.prototype.hasPointerCapture || vi.fn();
+    Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || vi.fn();
 });
 
 afterEach(() => {
@@ -73,6 +82,16 @@ describe('ApiCollectionEndpointDialog', () => {
             render(<ApiCollectionEndpointDialog {...defaultProps} />);
 
             expect(screen.getByText('/v2/orders/')).toBeInTheDocument();
+        });
+
+        it('should list only workflows that define an API Platform trigger', async () => {
+            render(<ApiCollectionEndpointDialog {...defaultProps} />);
+
+            await userEvent.click(screen.getAllByRole('combobox')[0]);
+
+            expect(await screen.findByRole('option', {name: 'My Workflow'})).toBeInTheDocument();
+            expect(screen.queryByRole('option', {name: 'Scheduled Workflow'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('option', {name: 'Manual Workflow'})).not.toBeInTheDocument();
         });
     });
 
