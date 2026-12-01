@@ -105,4 +105,6 @@ public interface AutomationProjectFacade {
     void updateProjectWorkflowMultipleCopiesAllowed(String workflowUuid, boolean multipleCopiesAllowed);
 
     void updateProjectWorkflowPermissionExpression(String workflowUuid, String permissionExpression);
+
+    void updateProjectWorkflowReferencesAllowed(String workflowUuid, boolean referencesAllowed);
 }

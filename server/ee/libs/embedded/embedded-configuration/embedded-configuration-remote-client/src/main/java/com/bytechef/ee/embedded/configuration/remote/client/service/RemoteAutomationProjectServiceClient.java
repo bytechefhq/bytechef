@@ -63,6 +63,11 @@ public class RemoteAutomationProjectServiceClient implements AutomationProjectSe
     }
 
     @Override
+    public Set<UUID> getWorkflowReferencesNotAllowed(long projectId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public boolean isWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid) {
         throw new UnsupportedOperationException();
     }

@@ -992,7 +992,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
             .findFirst();
     }
 
-    private ProvisionableAutomationProjectDTO.Configuration toProvisionableConfiguration(
+    private static ProvisionableAutomationProjectDTO.Configuration toProvisionableConfiguration(
         AutomationProjectConfigurationReleaseDTO release, @Nullable Long selfServeConfigurationId,
         Map<String, ConnectedUserProjectWorkflow> referencesByWorkflowUuid) {
 
@@ -1000,8 +1000,8 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
 
         List<ProvisionableAutomationProjectDTO.Workflow> workflows = project.workflowTemplates()
             .stream()
-            .filter(template -> referencesByWorkflowUuid.containsKey(template.workflowUuid()) ||
-                isReferencesAllowed(project.id(), template.workflowUuid()))
+            .filter(template -> template.referencesAllowed() ||
+                referencesByWorkflowUuid.containsKey(template.workflowUuid()))
             .map(template -> toProvisionableWorkflow(template, referencesByWorkflowUuid.get(template.workflowUuid())))
             .toList();
 

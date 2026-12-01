@@ -163,6 +163,15 @@ public class AutomationProjectGraphQlController {
     }
 
     @MutationMapping
+    public boolean updateAutomationProjectWorkflowReferencesAllowed(
+        @Argument String workflowUuid, @Argument boolean referencesAllowed) {
+
+        automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, referencesAllowed);
+
+        return true;
+    }
+
+    @MutationMapping
     public boolean deleteAutomationProjectWorkflow(@Argument String workflowUuid) {
         automationProjectFacade.deleteProjectWorkflow(workflowUuid);
 

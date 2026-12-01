@@ -36,6 +36,8 @@ public interface AutomationProjectService {
 
     Map<UUID, String> getWorkflowPermissionExpressions(long projectId);
 
+    Set<UUID> getWorkflowReferencesNotAllowed(long projectId);
+
     boolean isWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid);
 
     boolean isWorkflowReferencesAllowed(long projectId, UUID workflowUuid);

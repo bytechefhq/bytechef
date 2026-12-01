@@ -23,7 +23,17 @@ import org.jspecify.annotations.Nullable;
 public record ConnectedUserWorkflowTemplateDTO(
     String workflowUuid, String label, String description, String lastModifiedDate,
     List<Component> triggers, List<Component> components, List<Input> inputs, String permissionExpression,
-    @Nullable String workflowId, boolean multipleCopiesAllowed) {
+    @Nullable String workflowId, boolean multipleCopiesAllowed, boolean referencesAllowed) {
+
+    public ConnectedUserWorkflowTemplateDTO(
+        String workflowUuid, String label, String description, String lastModifiedDate, List<Component> triggers,
+        List<Component> components, List<Input> inputs, String permissionExpression, @Nullable String workflowId,
+        boolean multipleCopiesAllowed) {
+
+        this(
+            workflowUuid, label, description, lastModifiedDate, triggers, components, inputs, permissionExpression,
+            workflowId, multipleCopiesAllowed, true);
+    }
 
     public ConnectedUserWorkflowTemplateDTO(
         String workflowUuid, String label, String description, String lastModifiedDate, List<Component> triggers,
@@ -48,14 +58,14 @@ public record ConnectedUserWorkflowTemplateDTO(
             workflowUuid, label, description, lastModifiedDate,
             resolveIntegrationIds(triggers, integrationIdsByComponentName),
             resolveIntegrationIds(components, integrationIdsByComponentName), inputs, permissionExpression,
-            workflowId, multipleCopiesAllowed);
+            workflowId, multipleCopiesAllowed, referencesAllowed);
     }
 
     public ConnectedUserWorkflowTemplateDTO withProvided(Set<String> providedComponentNames) {
         return new ConnectedUserWorkflowTemplateDTO(
             workflowUuid, label, description, lastModifiedDate, markProvided(triggers, providedComponentNames),
             markProvided(components, providedComponentNames), inputs, permissionExpression, workflowId,
-            multipleCopiesAllowed);
+            multipleCopiesAllowed, referencesAllowed);
     }
 
     private static List<Component> markProvided(List<Component> components, Set<String> providedComponentNames) {

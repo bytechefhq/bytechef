@@ -203,6 +203,10 @@ class AutomationProjectFacadeIntTest {
 
     private static final String TEST_EXTERNAL_USER_ID = "test-external-user-42";
 
+    private static final String TOOL_ONLY_WORKFLOW_DEFINITION = """
+        {"label":"Tool only","triggers":[{"name":"trigger_1","type":"workflow/v1/newWorkflowCall","parameters":{}}],\
+        "tasks":[]}""";
+
     private final List<Long> createdIntegrationInstanceConfigurationIds = new ArrayList<>();
     private final List<Long> createdIntegrationIds = new ArrayList<>();
 
@@ -852,6 +856,99 @@ class AutomationProjectFacadeIntTest {
         } finally {
             reset(projectCodeWorkflowService);
         }
+    }
+
+    @Test
+    void testUpdateProjectWorkflowReferencesAllowed() {
+        long projectId = automationProjectFacade.createProject("CopyOnlyAdmin", "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        assertThat(automationProjectFacade.getProject(projectId)
+            .workflowTemplates()
+            .getFirst()
+            .referencesAllowed()).isTrue();
+
+        automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, false);
+
+        assertThat(automationProjectFacade.getProject(projectId)
+            .workflowTemplates()
+            .getFirst()
+            .referencesAllowed()).isFalse();
+    }
+
+    @Test
+    void testUpdateReferencesAllowedRefusedForCodeWorkflowProject() {
+        long projectId = automationProjectFacade.createProject("CodeProjectCopyOnly", "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        when(projectCodeWorkflowService.fetchProjectCodeWorkflow(projectId))
+            .thenReturn(Optional.of(mock(ProjectCodeWorkflow.class)));
+
+        try {
+            assertThatThrownBy(
+                () -> automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, false))
+                    .isInstanceOf(CodeWorkflowNotCopyableException.class);
+
+            automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, true);
+
+            assertThat(automationProjectService.isWorkflowReferencesAllowed(projectId, UUID.fromString(workflowUuid)))
+                .isTrue();
+        } finally {
+            reset(projectCodeWorkflowService);
+        }
+    }
+
+    @Test
+    void testUpdateReferencesAllowedRefusedForToolOnlyTemplate() {
+        long projectId = automationProjectFacade.createProject("ToolOnlyCopyOnly", "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(
+            projectId, TOOL_ONLY_WORKFLOW_DEFINITION, null);
+
+        assertThatThrownBy(() -> automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, false))
+            .isInstanceOfSatisfying(ConfigurationException.class, configurationException -> assertThat(
+                configurationException.getErrorKey())
+                    .isEqualTo(ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_COPY_ONLY_NOT_ALLOWED
+                        .getErrorKey()));
+
+        automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, true);
+
+        assertThat(automationProjectService.isWorkflowReferencesAllowed(projectId, UUID.fromString(workflowUuid)))
+            .isTrue();
+    }
+
+    @Test
+    void testDuplicateProjectWorkflowKeepsReferencesOff() {
+        long projectId = automationProjectFacade.createProject("DuplicateCopyOnly", "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, false);
+
+        UUID duplicateWorkflowUuid = UUID.fromString(automationProjectFacade.duplicateProjectWorkflow(workflowUuid));
+
+        assertThat(automationProjectService.isWorkflowReferencesAllowed(projectId, duplicateWorkflowUuid)).isFalse();
+    }
+
+    @Test
+    void testDuplicateProjectKeepsReferencesOff() {
+        long projectId = automationProjectFacade.createProject(
+            "DuplicateProjectCopyOnly " + UUID.randomUUID(), "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, false);
+
+        long duplicateProjectId = automationProjectFacade.duplicateProject(projectId);
+
+        ConnectedUserWorkflowTemplateDTO duplicateTemplate = automationProjectFacade.getProject(duplicateProjectId)
+            .workflowTemplates()
+            .getFirst();
+
+        assertThat(duplicateTemplate.workflowUuid()).isNotEqualTo(workflowUuid);
+        assertThat(duplicateTemplate.referencesAllowed()).isFalse();
     }
 
     @Test
