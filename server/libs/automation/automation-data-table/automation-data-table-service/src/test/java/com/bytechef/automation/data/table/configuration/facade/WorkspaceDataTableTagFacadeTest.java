@@ -39,7 +39,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
  * @author Ivica Cardic
  */
 @ExtendWith(MockitoExtension.class)
-class WorkspaceDataTableTagFacadeImplTest {
+class WorkspaceDataTableTagFacadeTest {
 
     @Mock
     private DataTableService dataTableService;
