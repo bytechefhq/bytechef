@@ -22,6 +22,7 @@ import static com.bytechef.component.definition.ComponentDsl.dynamicProperties;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
+import static com.bytechef.component.infobip.constant.InfobipConstants.CALLBACK_DATA;
 import static com.bytechef.component.infobip.constant.InfobipConstants.CONTENT;
 import static com.bytechef.component.infobip.constant.InfobipConstants.FROM;
 import static com.bytechef.component.infobip.constant.InfobipConstants.LANGUAGE;
@@ -91,6 +92,13 @@ public class InfobipSendWhatsAppTemplateMessageAction {
             string(NOTIFY_URL)
                 .label("Notify URL")
                 .description("URL Infobip sends the delivery report for this message to.")
+                .required(false),
+            string(CALLBACK_DATA)
+                .label("Callback Data")
+                .description(
+                    "Your own reference for this message, e.g. an appointment id. Infobip returns it in the " +
+                        "delivery report, so the report can be matched to the message.")
+                .maxLength(4000)
                 .required(false))
         .output(
             outputSchema(
@@ -133,6 +141,12 @@ public class InfobipSendWhatsAppTemplateMessageAction {
 
         if (notifyUrl != null && !notifyUrl.isBlank()) {
             message.put(NOTIFY_URL, notifyUrl);
+        }
+
+        String callbackData = inputParameters.getString(CALLBACK_DATA);
+
+        if (callbackData != null && !callbackData.isBlank()) {
+            message.put(CALLBACK_DATA, callbackData);
         }
 
         return context

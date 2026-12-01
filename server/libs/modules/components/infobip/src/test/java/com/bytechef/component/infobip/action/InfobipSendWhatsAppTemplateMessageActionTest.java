@@ -157,6 +157,32 @@ class InfobipSendWhatsAppTemplateMessageActionTest {
     }
 
     @Test
+    void testPerformWithCallbackData(
+        ActionContext mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
+
+        Parameters parameters = MockParametersFactory.create(
+            Map.of(
+                FROM, "123", TO, "456", TEMPLATE_NAME, "reminder", LANGUAGE, "en", "placeholderValues", List.of("A"),
+                "callbackData", "appointment:abc123"));
+
+        try (MockedStatic<InfobipUtils> ignored = mockStatic(InfobipUtils.class)) {
+            when(mockedHttp.post(any(String.class))).thenReturn(mockedExecutor);
+            when(mockedExecutor.body(bodyArgumentCaptor.capture())).thenReturn(mockedExecutor);
+            when(mockedResponse.getBody(any(TypeReference.class))).thenReturn(responseMap);
+
+            InfobipSendWhatsAppTemplateMessageAction.perform(parameters, parameters, mockedContext);
+
+            // Infobip echoes callbackData in the delivery report, so a report can be matched to its message.
+            assertEquals(
+                Body.of("messages",
+                    List.of(Map.of(FROM, "123", TO, "456", CONTENT, Map.of(TEMPLATE_NAME, "reminder", "templateData",
+                        Map.of("body", Map.of(PLACEHOLDERS, List.of("A"))), LANGUAGE, "en"),
+                        "callbackData", "appointment:abc123"))),
+                bodyArgumentCaptor.getValue());
+        }
+    }
+
+    @Test
     void testPlaceholdersSortedNumerically(
         ActionContext mockedContext, Response mockedResponse, Executor mockedExecutor, Http mockedHttp) {
 
