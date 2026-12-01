@@ -92,7 +92,7 @@ const KnowledgeBaseListItem = ({knowledgeBase, remainingTags, tags}: KnowledgeBa
                                     <div className="text-sm text-muted-foreground">
                                         {knowledgeBase.lastModifiedDate ? (
                                             <span className="text-xs">
-                                                {`Modified ${new Date(knowledgeBase.lastModifiedDate).toLocaleDateString()} ${new Date(knowledgeBase.lastModifiedDate).toLocaleTimeString()}`}
+                                                {`Last Modified ${new Date(knowledgeBase.lastModifiedDate).toLocaleDateString()} ${new Date(knowledgeBase.lastModifiedDate).toLocaleTimeString()}`}
                                             </span>
                                         ) : (
                                             <span className="text-xs">Never modified</span>
