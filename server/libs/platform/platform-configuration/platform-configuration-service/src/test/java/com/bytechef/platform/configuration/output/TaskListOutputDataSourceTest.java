@@ -46,7 +46,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith({
     MockitoExtension.class, ObjectMapperSetupExtension.class
 })
-class TaskListOutputDataSourceImplTest {
+class TaskListOutputDataSourceTest {
 
     private static final String WORKFLOW_ID = "workflow1";
     private static final String LAST_TASK_NAME = "action1";
