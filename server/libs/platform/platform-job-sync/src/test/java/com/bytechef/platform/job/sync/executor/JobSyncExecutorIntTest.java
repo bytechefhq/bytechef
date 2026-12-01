@@ -128,6 +128,7 @@ class JobSyncExecutorIntTest {
     private static final String GATE_THEN_OUTPUT_WORKFLOW_ID = EncodingUtils.base64EncodeToString("gate-then-output");
     private static final String GATE_WORKFLOW_ID = EncodingUtils.base64EncodeToString("gate");
     private static final String OUTPUT_WORKFLOW_ID = EncodingUtils.base64EncodeToString("output");
+    private static final long SLOW_TASK_STARTED_DELAY_MILLIS = 500;
     private static final String STREAM_SUSPEND_WORKFLOW_ID = EncodingUtils.base64EncodeToString("stream-suspend");
     private static final String STREAMED_TOOL_NAME = "tool_1";
     private static final String TASK_STARTED_FAILURE_MESSAGE = "fetchTaskExecutionJob failed";
@@ -392,6 +393,48 @@ class JobSyncExecutorIntTest {
         assertThat(taskStartedApplicationEvents).isEmpty();
 
         verify(recordingTaskExecutionService, never()).getTaskExecution(anyLong());
+    }
+
+    @Test
+    @SuppressWarnings("PMD.UnusedLocalVariable")
+    void testTaskStartedListenerIsNotifiedBeforeTheJobCompletesWhenTheTaskStartedEventIsSlow() throws Exception {
+        AtomicBoolean taskStartedDelayed = new AtomicBoolean();
+
+        doAnswer(invocation -> {
+            Optional<Job> jobOptional = jobService.fetchTaskExecutionJob(invocation.getArgument(0));
+
+            if (jobOptional.isPresent() && taskStartedDelayed.compareAndSet(false, true)) {
+                Job job = jobOptional.get();
+
+                long delayedJobId = Objects.requireNonNull(job.getId());
+
+                awaitCondition()
+                    .until(() -> getJobStatus(delayedJobId) == Job.Status.COMPLETED);
+
+                TimeUnit.MILLISECONDS.sleep(SLOW_TASK_STARTED_DELAY_MILLIS);
+            }
+
+            return jobOptional;
+        }).when(recordingJobService)
+            .fetchTaskExecutionJob(anyLong());
+
+        List<TaskStartedApplicationEvent> taskStartedApplicationEvents = new CopyOnWriteArrayList<>();
+        AtomicReference<AutoCloseable> handleReference = new AtomicReference<>();
+
+        long jobId = jobSyncExecutor.startJobWithJobCreatedCallback(
+            new JobParametersDTO(OUTPUT_WORKFLOW_ID, Map.of()),
+            jobCreatedId -> handleReference.set(
+                jobSyncExecutor.addTaskStartedListener(jobCreatedId, taskStartedApplicationEvents::add)));
+
+        try (AutoCloseable handle = Objects.requireNonNull(handleReference.get())) {
+            Job job = jobSyncExecutor.awaitJob(jobId, true);
+
+            assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+            assertThat(taskStartedDelayed).isTrue();
+            assertThat(taskStartedApplicationEvents)
+                .extracting(TaskStartedApplicationEvent::getJobId)
+                .containsExactly(jobId);
+        }
     }
 
     @Test
