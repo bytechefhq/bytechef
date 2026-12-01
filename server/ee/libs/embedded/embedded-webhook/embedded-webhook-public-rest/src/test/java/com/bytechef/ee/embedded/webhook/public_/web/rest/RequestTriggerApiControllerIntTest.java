@@ -608,6 +608,43 @@ class RequestTriggerApiControllerIntTest {
 
     @Test
     @WithMockUser(username = "user-1")
+    void testTemplateUuidWithTwoCopiesAnswersConflict() {
+        stubConnectedUser("user-1", 1L);
+
+        when(integrationInstanceService.getIntegrationInstancesByWorkflowUuid(anyLong(), eq("template-uuid-6"), any()))
+            .thenReturn(List.of());
+
+        ConnectedUserProjectWorkflow firstCopy = copyModeFor(311L, true, false);
+        ConnectedUserProjectWorkflow secondCopy = copyModeFor(312L, true, false);
+
+        firstCopy.setCopiedFromWorkflowUuid("template-uuid-6");
+        secondCopy.setCopiedFromWorkflowUuid("template-uuid-6");
+
+        when(connectedUserWorkflowReferenceFacade.getConnectedUserWorkflows(1L))
+            .thenReturn(List.of(firstCopy, secondCopy));
+        when(projectWorkflowService.getProjectWorkflow(311L))
+            .thenReturn(
+                new ProjectWorkflow(10L, 2, "copy-wf-a", UUID.fromString("00000000-0000-0000-0000-000000000311")));
+        when(projectWorkflowService.getProjectWorkflow(312L))
+            .thenReturn(
+                new ProjectWorkflow(10L, 2, "copy-wf-b", UUID.fromString("00000000-0000-0000-0000-000000000312")));
+
+        webTestClient
+            .post()
+            .uri(WORKFLOW_PATH, "template-uuid-6")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody()
+            .jsonPath("$.detail")
+            .value(detail -> Assertions.assertTrue(
+                ((String) detail).contains("template-uuid-6") && ((String) detail).contains("own workflow uuid")));
+
+        verifyNoInteractions(webhookWorkflowExecutor);
+    }
+
+    @Test
+    @WithMockUser(username = "user-1")
     void testUnactivatedAutomationTemplateReturnsTheSameNotFoundAsAnUnknownUuidAndProvisionsNothing() {
         stubConnectedUser("user-1", 1L);
 
