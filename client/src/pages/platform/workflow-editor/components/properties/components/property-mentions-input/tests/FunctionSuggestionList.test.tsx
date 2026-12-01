@@ -1,10 +1,14 @@
-import {EvaluatorFunctionDefinition, EvaluatorFunctionType} from '@/shared/middleware/graphql';
+import {
+    EvaluatorFunctionCategory,
+    EvaluatorFunctionDefinition,
+    EvaluatorFunctionType,
+} from '@/shared/middleware/graphql';
 import {act, fireEvent, render, screen} from '@testing-library/react';
 import {SuggestionProps} from '@tiptap/suggestion';
 import {type Ref, createRef} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 
-import FunctionSuggestionList, {FunctionSuggestionListRefType} from './FunctionSuggestionList';
+import FunctionSuggestionList, {FunctionSuggestionListRefType} from '../FunctionSuggestionList';
 
 function definition(name: string, overrides: Partial<EvaluatorFunctionDefinition> = {}): EvaluatorFunctionDefinition {
     return {
@@ -14,6 +18,7 @@ function definition(name: string, overrides: Partial<EvaluatorFunctionDefinition
         name,
         parameters: [],
         returnType: 'STRING',
+        summary: `${name} description`,
         title: name,
         ...overrides,
     } as EvaluatorFunctionDefinition;
@@ -31,27 +36,41 @@ function renderFunctionSuggestionList(
 }
 
 describe('FunctionSuggestionList', () => {
-    it('renders the function names and shows detail for the highlighted row only', () => {
+    it('renders the function names with a description on every row', () => {
         renderFunctionSuggestionList([definition('concat'), definition('contains')], vi.fn());
 
         expect(screen.getByText('concat')).toBeInTheDocument();
         expect(screen.getByText('contains')).toBeInTheDocument();
-        // First row is highlighted by default -> its description is shown.
         expect(screen.getByText('concat description')).toBeInTheDocument();
-        // Non-highlighted row detail is not rendered.
-        expect(screen.queryByText('contains description')).not.toBeInTheDocument();
+        expect(screen.getByText('contains description')).toBeInTheDocument();
     });
 
-    it('shows a function with overloads once and lists its variations under the highlighted row', () => {
+    it('shows parameter types without names and no example for a single function', () => {
+        renderFunctionSuggestionList(
+            [
+                definition('substring', {
+                    parameters: [{description: '', name: 'value', required: true, type: EvaluatorFunctionType.String}],
+                }),
+            ],
+            vi.fn()
+        );
+
+        expect(screen.getByText('(String): String')).toBeInTheDocument();
+        expect(screen.queryByText('substring(...)')).not.toBeInTheDocument();
+    });
+
+    it('collapses a function with overloads and expands its variations on click', () => {
         const command = vi.fn();
         const items = [
             definition('contains', {
                 description: 'Checks for a boolean element.',
                 parameters: [{description: '', name: 'element', required: true, type: EvaluatorFunctionType.Boolean}],
+                summary: 'Checks for an element.',
             }),
             definition('contains', {
                 description: 'Checks for a map element.',
                 parameters: [{description: '', name: 'element', required: true, type: EvaluatorFunctionType.Map}],
+                summary: 'Checks for an element.',
             }),
             definition('concat'),
         ];
@@ -61,23 +80,51 @@ describe('FunctionSuggestionList', () => {
 
         expect(screen.getAllByText('contains')).toHaveLength(1);
         expect(screen.getAllByRole('listitem')).toHaveLength(2);
-        expect(screen.getByText('2 variations')).toBeInTheDocument();
-        expect(screen.getByText('(element: Boolean): String')).toBeInTheDocument();
-        expect(screen.getByText('(element: Object): String')).toBeInTheDocument();
+        expect(screen.getByText('(value1)')).toBeInTheDocument();
+        expect(screen.queryByText('(Boolean): String')).not.toBeInTheDocument();
+        expect(screen.queryByText('Checks for a boolean element.')).not.toBeInTheDocument();
+        expect(screen.getByText('Checks for an element.')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', {name: '2 variations'}));
+
+        expect(screen.getByText('(Boolean): String')).toBeInTheDocument();
+        expect(screen.getByText('(Object): String')).toBeInTheDocument();
         expect(screen.getByText('Checks for a boolean element.')).toBeInTheDocument();
         expect(screen.getByText('Checks for a map element.')).toBeInTheDocument();
+        expect(command).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', {name: '2 variations'}));
+
+        expect(screen.queryByText('(Object): String')).not.toBeInTheDocument();
 
         act(() => {
             ref.current!.onKeyDown({event: new KeyboardEvent('keydown', {key: 'ArrowDown'})} as never);
         });
-
-        expect(screen.queryByText('(element: Object): String')).not.toBeInTheDocument();
 
         act(() => {
             ref.current!.onKeyDown({event: new KeyboardEvent('keydown', {key: 'Enter'})} as never);
         });
 
         expect(command).toHaveBeenCalledWith(items[2]);
+    });
+
+    it('groups functions under category headers in category order', () => {
+        renderFunctionSuggestionList(
+            [
+                definition('size', {category: EvaluatorFunctionCategory.Collection}),
+                definition('concat', {category: EvaluatorFunctionCategory.String}),
+                definition('sort', {category: EvaluatorFunctionCategory.Collection}),
+            ],
+            vi.fn()
+        );
+
+        const listItems = screen.getAllByRole('listitem');
+
+        expect(listItems.map((listItem) => listItem.textContent)).toEqual([
+            expect.stringMatching(/^Stringconcat/),
+            expect.stringMatching(/^Arraysize/),
+            expect.stringMatching(/^sort/),
+        ]);
     });
 
     it('renders an empty state when there are no items', () => {

@@ -10,13 +10,14 @@ import {
     findForcedFunctionSuggestionMatch,
     findForcedFunctionSuggestionStart,
     findFunctionSuggestionMatch,
+    formatFunctionPlaceholderSignature,
     formatFunctionSignature,
     formatFunctionSignatureParts,
     getPropertyFunctionType,
     groupFunctionOverloads,
     isFormulaModeActive,
     isFunctionTypeCompatible,
-} from './functionSuggestionUtils';
+} from '../functionSuggestionUtils';
 
 function definition(overrides: Partial<EvaluatorFunctionDefinition>): EvaluatorFunctionDefinition {
     return {
@@ -44,7 +45,7 @@ describe('formatFunctionSignature', () => {
             })
         );
 
-        expect(result).toBe('(value: String, beginIndex: Integer): String');
+        expect(result).toBe('(String, Integer): String');
     });
 
     it('names types the way data pills do', () => {
@@ -62,7 +63,7 @@ describe('formatFunctionSignature', () => {
             })
         );
 
-        expect(result).toBe('(list: Array, map: Object, long: Integer, double: Number, character: String): Date Time');
+        expect(result).toBe('(Array, Object, Integer, Number, String): Date Time');
     });
 
     it('formats a zero-argument signature', () => {
@@ -71,6 +72,23 @@ describe('formatFunctionSignature', () => {
         );
 
         expect(result).toBe('(): String');
+    });
+});
+
+describe('formatFunctionPlaceholderSignature', () => {
+    it('numbers one placeholder per parameter of the longest overload', () => {
+        const parameter = {description: '', name: 'value', required: true, type: EvaluatorFunctionType.String};
+
+        const result = formatFunctionPlaceholderSignature([
+            definition({name: 'add', parameters: [parameter]}),
+            definition({name: 'add', parameters: [parameter, parameter]}),
+        ]);
+
+        expect(result).toBe('(value1, value2)');
+    });
+
+    it('formats overloads without parameters as empty parentheses', () => {
+        expect(formatFunctionPlaceholderSignature([definition({name: 'now', parameters: []})])).toBe('()');
     });
 });
 
