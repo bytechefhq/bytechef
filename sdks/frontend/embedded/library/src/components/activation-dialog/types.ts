@@ -29,6 +29,7 @@ export interface AutomationTemplateType {
     inputs?: TemplateInputType[];
     kind?: 'COPY' | 'REFERENCE';
     label?: string;
+    multipleCopiesAllowed?: boolean;
     triggers?: TemplateComponentType[];
 }
 
