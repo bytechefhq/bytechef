@@ -21,6 +21,7 @@ query automationProjects($environmentId: ID) {
             label
             description
             permissionExpression
+            multipleCopiesAllowed
             lastModifiedDate
             triggers {
                 name
@@ -84,6 +85,13 @@ mutation createAutomationProjectWorkflow($projectId: ID!, $definition: String, $
 
 mutation updateAutomationProjectWorkflow($workflowUuid: ID!, $label: String!, $description: String) {
     updateAutomationProjectWorkflow(workflowUuid: $workflowUuid, label: $label, description: $description)
+}
+
+mutation updateAutomationProjectWorkflowMultipleCopiesAllowed($workflowUuid: ID!, $multipleCopiesAllowed: Boolean!) {
+    updateAutomationProjectWorkflowMultipleCopiesAllowed(
+        workflowUuid: $workflowUuid
+        multipleCopiesAllowed: $multipleCopiesAllowed
+    )
 }
 
 mutation updateAutomationProjectWorkflowPermissionExpression(
