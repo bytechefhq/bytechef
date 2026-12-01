@@ -45,7 +45,7 @@ public class AppEventComponentHandler implements ComponentHandler {
         public AppEventComponentDefinitionImpl(AppEventService appEventService) {
             super(component(APP_EVENT)
                 .title("App Event")
-                .description("Use one event from your app tot trigger workflows across any integrations.")
+                .description("Use one event from your app to trigger workflows across any integrations.")
                 .icon("path:assets/app-event.svg")
                 .categories(ComponentCategory.HELPERS)
                 .triggers(AppEventTrigger.of(appEventService)));
