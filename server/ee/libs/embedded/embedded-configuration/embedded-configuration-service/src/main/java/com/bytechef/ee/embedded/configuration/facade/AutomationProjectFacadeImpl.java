@@ -1051,6 +1051,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
 
             Map<UUID, String> workflowPermissionExpressions =
                 automationProjectService.getWorkflowPermissionExpressions(project.getId());
+            Set<UUID> workflowMultipleCopiesAllowed =
+                automationProjectService.getWorkflowMultipleCopiesAllowed(project.getId());
 
             workflowTemplates = projectWorkflows.stream()
                 .filter(projectWorkflowFilter)
@@ -1062,7 +1064,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
                         Objects.toString(workflow.getLastModifiedDate(), null),
                         workflowComponentResolver.getTriggerComponents(workflow),
                         workflowComponentResolver.getTaskComponents(workflow), toInputs(workflow),
-                        workflowPermissionExpressions.get(projectWorkflow.getUuid()));
+                        workflowPermissionExpressions.get(projectWorkflow.getUuid()), null,
+                        workflowMultipleCopiesAllowed.contains(projectWorkflow.getUuid()));
                 })
                 .filter(Objects::nonNull)
                 .toList();

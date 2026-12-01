@@ -468,6 +468,32 @@ class AutomationProjectFacadeIntTest {
     }
 
     @Test
+    void testPublishedTemplateCarriesMultipleCopiesAllowed() {
+        long projectId = automationProjectFacade.createProject("PublishedManyCopies", "", null, List.of(), null);
+
+        String manyCopiesWorkflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+        String oneCopyWorkflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        automationProjectFacade.updateProjectWorkflowMultipleCopiesAllowed(manyCopiesWorkflowUuid, true);
+        automationProjectFacade.publishProject(projectId);
+
+        createEnabledConfiguration(projectId, 1);
+
+        Map<String, Boolean> multipleCopiesAllowedByWorkflowUuid = automationProjectFacade.getPublishedProjects()
+            .stream()
+            .filter(project -> project.id() == projectId)
+            .flatMap(project -> project.workflowTemplates()
+                .stream())
+            .collect(Collectors.toMap(
+                ConnectedUserWorkflowTemplateDTO::workflowUuid,
+                ConnectedUserWorkflowTemplateDTO::multipleCopiesAllowed));
+
+        assertThat(multipleCopiesAllowedByWorkflowUuid)
+            .containsEntry(manyCopiesWorkflowUuid, true)
+            .containsEntry(oneCopyWorkflowUuid, false);
+    }
+
+    @Test
     void testCopyWorkflowTemplateRecordsCopiedFromWorkflowUuid() {
         long projectId = automationProjectFacade.createProject("Onboarding", "", null, List.of(), null);
         automationProjectFacade.createProjectWorkflow(projectId, null, null);
