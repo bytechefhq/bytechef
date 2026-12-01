@@ -240,6 +240,24 @@ describe('useObjectProperty', () => {
             );
         });
 
+        it('does not inherit the add button label and description of the parent object', () => {
+            hoisted.nodeDetailsPanelState.currentNode = {parameters: {headers: {'X-Node-Id': ['node-1']}}};
+
+            const {result} = renderObjectProperty({
+                property: asProperty({
+                    additionalProperties: [{items: [{type: 'STRING'}], type: 'ARRAY'}],
+                    description: 'Headers to send.',
+                    name: 'headers',
+                    placeholder: 'Add header',
+                    type: 'OBJECT',
+                }),
+            });
+
+            expect(result.current.placeholder).toBe('Add header');
+            expect(result.current.subProperties?.[0].placeholder).toBeUndefined();
+            expect(result.current.subProperties?.[0].description).toBeUndefined();
+        });
+
         it('decodes encoded keys for the label and re-encodes them for the name', () => {
             hoisted.nodeDetailsPanelState.currentNode = {parameters: {settings: {'first name': 'Ada'}}};
 
