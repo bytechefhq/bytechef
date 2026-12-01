@@ -63,6 +63,7 @@ public final class EvaluatorFunctionDsl {
         private final String name;
         private List<ModifiableEvaluatorFunctionParameter> parameters = new ArrayList<>();
         private EvaluatorFunctionType returnType;
+        private String summary;
         private String title;
 
         private ModifiableEvaluatorFunctionDefinition(String name) {
@@ -77,6 +78,12 @@ public final class EvaluatorFunctionDsl {
 
         public ModifiableEvaluatorFunctionDefinition description(String description) {
             this.description = description;
+
+            return this;
+        }
+
+        public ModifiableEvaluatorFunctionDefinition summary(String summary) {
+            this.summary = summary;
 
             return this;
         }
@@ -116,7 +123,8 @@ public final class EvaluatorFunctionDsl {
                 .toList();
 
             return new EvaluatorFunctionDefinition(
-                name, title, description, category, Collections.unmodifiableList(builtParameters), returnType, example);
+                name, title, description, summary == null ? description : summary, category,
+                Collections.unmodifiableList(builtParameters), returnType, example);
         }
     }
 

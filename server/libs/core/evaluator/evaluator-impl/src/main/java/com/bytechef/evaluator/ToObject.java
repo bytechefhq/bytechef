@@ -27,7 +27,7 @@ import org.springframework.expression.TypedValue;
 /**
  * @author Ivica Cardic
  */
-class ToMap implements MethodExecutor {
+class ToObject implements MethodExecutor {
 
     @Override
     public TypedValue execute(EvaluationContext context, Object target, Object... arguments) throws AccessException {

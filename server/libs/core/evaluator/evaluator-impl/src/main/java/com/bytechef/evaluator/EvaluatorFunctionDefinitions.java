@@ -44,10 +44,49 @@ import org.springframework.stereotype.Component;
 @Component
 class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory {
 
+    private static final String ADD_SUMMARY = "Adds an element to a list and returns the new list.";
+
+    private static final String CONTAINS_SUMMARY =
+        "Checks whether a list contains an element, or a string contains a substring.";
+
+    private static final String REMOVE_SUMMARY =
+        "Removes an element from a list, or a key from a map, and returns the modified collection.";
+
+    private static final String SET_SUMMARY =
+        "Sets an element at a specific index in a list and returns the new list.";
+
+    private static final String CONCAT_SUMMARY =
+        "Concatenates values into a single string, or lists into a single list.";
+
+    private static final String FORMAT_SUMMARY =
+        "Formats a date or date-time using an optional pattern, or a string using String.format arguments.";
+
+    private static final String PUT_SUMMARY = "Adds or replaces a key with a value in a map and returns the new map.";
+
+    private static final String BOOLEAN_SUMMARY = "Casts a number or a string to a boolean.";
+
+    private static final String BYTE_SUMMARY = "Casts a number or a string to a byte.";
+
+    private static final String CHAR_SUMMARY = "Casts a number (code point) or a string to a character.";
+
+    private static final String SHORT_SUMMARY = "Casts a number or a string to a short.";
+
+    private static final String INT_SUMMARY = "Casts a number or a string to an integer.";
+
+    private static final String LONG_SUMMARY = "Casts a number or a string to a long.";
+
+    private static final String FLOAT_SUMMARY = "Casts a number or a string to a float.";
+
+    private static final String DOUBLE_SUMMARY = "Casts a number or a string to a double.";
+
+    private static final String GET_OR_DEFAULT_SUMMARY =
+        "Returns the value of a data pill, or a default value when the data pill does not resolve or is null. A missing value does not leave the formula unresolved.";
+
     // Collection functions
 
     static final EvaluatorFunctionDefinition ADD_BOOLEAN = function(EvaluatorFunctionName.ADD)
         .title("Add")
+        .summary(ADD_SUMMARY)
         .description("Adds a boolean element to a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -65,6 +104,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition ADD_DATETIME = function(EvaluatorFunctionName.ADD)
         .title("Add")
+        .summary(ADD_SUMMARY)
         .description("Adds a datetime element to a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -82,6 +122,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition ADD_LIST = function(EvaluatorFunctionName.ADD)
         .title("Add")
+        .summary(ADD_SUMMARY)
         .description("Adds a list element to a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -99,6 +140,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition ADD_MAP = function(EvaluatorFunctionName.ADD)
         .title("Add")
+        .summary(ADD_SUMMARY)
         .description("Adds a map element to a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -116,6 +158,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition ADD_NUMBER = function(EvaluatorFunctionName.ADD)
         .title("Add")
+        .summary(ADD_SUMMARY)
         .description("Adds a number element to a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -133,6 +176,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition ADD_STRING = function(EvaluatorFunctionName.ADD)
         .title("Add")
+        .summary(ADD_SUMMARY)
         .description("Adds a string element to a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -167,6 +211,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition CONTAINS_LIST_BOOLEAN = function(EvaluatorFunctionName.CONTAINS)
         .title("Contains")
+        .summary(CONTAINS_SUMMARY)
         .description("Checks whether a list contains a boolean element.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -184,6 +229,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition CONTAINS_LIST_DATETIME = function(EvaluatorFunctionName.CONTAINS)
         .title("Contains")
+        .summary(CONTAINS_SUMMARY)
         .description("Checks whether a list contains a datetime element.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -201,6 +247,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition CONTAINS_LIST_MAP = function(EvaluatorFunctionName.CONTAINS)
         .title("Contains")
+        .summary(CONTAINS_SUMMARY)
         .description("Checks whether a list contains a map element.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -218,6 +265,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition CONTAINS_LIST_NUMBER = function(EvaluatorFunctionName.CONTAINS)
         .title("Contains")
+        .summary(CONTAINS_SUMMARY)
         .description("Checks whether a list contains a number element.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -235,6 +283,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition CONTAINS_LIST_STRING = function(EvaluatorFunctionName.CONTAINS)
         .title("Contains")
+        .summary(CONTAINS_SUMMARY)
         .description("Checks whether a list contains a string element.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -252,6 +301,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition CONTAINS_STRING = function(EvaluatorFunctionName.CONTAINS)
         .title("Contains")
+        .summary(CONTAINS_SUMMARY)
         .description("Checks whether a string contains a substring.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -316,6 +366,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition REMOVE_LIST_BOOLEAN = function(EvaluatorFunctionName.REMOVE)
         .title("Remove")
+        .summary(REMOVE_SUMMARY)
         .description("Removes a boolean element from a list and returns the modified list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -333,6 +384,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition REMOVE_LIST_DATETIME = function(EvaluatorFunctionName.REMOVE)
         .title("Remove")
+        .summary(REMOVE_SUMMARY)
         .description("Removes a datetime element from a list and returns the modified list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -350,6 +402,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition REMOVE_LIST_MAP = function(EvaluatorFunctionName.REMOVE)
         .title("Remove")
+        .summary(REMOVE_SUMMARY)
         .description("Removes a map element from a list and returns the modified list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -367,6 +420,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition REMOVE_LIST_NUMBER = function(EvaluatorFunctionName.REMOVE)
         .title("Remove")
+        .summary(REMOVE_SUMMARY)
         .description("Removes a number element from a list and returns the modified list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -384,6 +438,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition REMOVE_LIST_STRING = function(EvaluatorFunctionName.REMOVE)
         .title("Remove")
+        .summary(REMOVE_SUMMARY)
         .description("Removes a string element from a list and returns the modified list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -401,6 +456,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition REMOVE_MAP = function(EvaluatorFunctionName.REMOVE)
         .title("Remove")
+        .summary(REMOVE_SUMMARY)
         .description("Removes a key from a map and returns the modified map.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -418,6 +474,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition SET_BOOLEAN = function(EvaluatorFunctionName.SET)
         .title("Set")
+        .summary(SET_SUMMARY)
         .description("Sets a boolean element at a specific index in a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -439,6 +496,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition SET_DATETIME = function(EvaluatorFunctionName.SET)
         .title("Set")
+        .summary(SET_SUMMARY)
         .description("Sets a datetime element at a specific index in a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -460,6 +518,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition SET_LIST = function(EvaluatorFunctionName.SET)
         .title("Set")
+        .summary(SET_SUMMARY)
         .description("Sets a list element at a specific index in a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -481,6 +540,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition SET_MAP = function(EvaluatorFunctionName.SET)
         .title("Set")
+        .summary(SET_SUMMARY)
         .description("Sets a map element at a specific index in a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -502,6 +562,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition SET_NUMBER = function(EvaluatorFunctionName.SET)
         .title("Set")
+        .summary(SET_SUMMARY)
         .description("Sets a number element at a specific index in a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -523,6 +584,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition SET_STRING = function(EvaluatorFunctionName.SET)
         .title("Set")
+        .summary(SET_SUMMARY)
         .description("Sets a string element at a specific index in a list and returns the new list.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
@@ -569,10 +631,10 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
         .example("=sort(${list})")
         .toDefinition();
 
-    static final EvaluatorFunctionDefinition TO_MAP = function(EvaluatorFunctionName.TO_MAP)
-        .title("To Map")
+    static final EvaluatorFunctionDefinition TO_OBJECT = function(EvaluatorFunctionName.TO_OBJECT)
+        .title("To Object")
         .description(
-            "Converts a list of maps with 'key' and 'value' entries into a single map.")
+            "Converts a list of maps with 'key' and 'value' entries into a single object.")
         .category(EvaluatorFunctionCategory.COLLECTION)
         .parameters(
             parameter("list")
@@ -580,13 +642,14 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
                 .type(LIST)
                 .required(true))
         .returnType(MAP)
-        .example("=toMap(${keyValueList})")
+        .example("=toObject(${keyValueList})")
         .toDefinition();
 
     // String functions
 
     static final EvaluatorFunctionDefinition CONCAT_STRING = function(EvaluatorFunctionName.CONCAT)
         .title("Concat")
+        .summary(CONCAT_SUMMARY)
         .description(
             "Concatenates one or more values into a single string. Numbers, booleans and other non-list values are " +
                 "converted to text, and null values are skipped.")
@@ -606,6 +669,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition CONCAT_LIST = function(EvaluatorFunctionName.CONCAT)
         .title("Concat")
+        .summary(CONCAT_SUMMARY)
         .description("Concatenates one or more lists into a single list.")
         .category(EvaluatorFunctionCategory.STRING)
         .parameters(
@@ -640,6 +704,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition FORMAT_DATETIME = function(EvaluatorFunctionName.FORMAT)
         .title("Format")
+        .summary(FORMAT_SUMMARY)
         .description("Formats a date, date-time, or instant using an optional pattern.")
         .category(EvaluatorFunctionCategory.STRING)
         .parameters(
@@ -657,6 +722,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition FORMAT_STRING = function(EvaluatorFunctionName.FORMAT)
         .title("Format")
+        .summary(FORMAT_SUMMARY)
         .description("Formats a string using String.format with the provided arguments.")
         .category(EvaluatorFunctionCategory.STRING)
         .parameters(
@@ -1154,6 +1220,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition PUT_BOOLEAN = function(EvaluatorFunctionName.PUT)
         .title("Put")
+        .summary(PUT_SUMMARY)
         .description("Adds or replaces a key with a boolean value in a map and returns the new map.")
         .category(EvaluatorFunctionCategory.MAP)
         .parameters(
@@ -1175,6 +1242,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition PUT_DATETIME = function(EvaluatorFunctionName.PUT)
         .title("Put")
+        .summary(PUT_SUMMARY)
         .description("Adds or replaces a key with a datetime value in a map and returns the new map.")
         .category(EvaluatorFunctionCategory.MAP)
         .parameters(
@@ -1196,6 +1264,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition PUT_LIST = function(EvaluatorFunctionName.PUT)
         .title("Put")
+        .summary(PUT_SUMMARY)
         .description("Adds or replaces a key with a list value in a map and returns the new map.")
         .category(EvaluatorFunctionCategory.MAP)
         .parameters(
@@ -1217,6 +1286,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition PUT_MAP = function(EvaluatorFunctionName.PUT)
         .title("Put")
+        .summary(PUT_SUMMARY)
         .description("Adds or replaces a key with a map value in a map and returns the new map.")
         .category(EvaluatorFunctionCategory.MAP)
         .parameters(
@@ -1238,6 +1308,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition PUT_NUMBER = function(EvaluatorFunctionName.PUT)
         .title("Put")
+        .summary(PUT_SUMMARY)
         .description("Adds or replaces a key with a number value in a map and returns the new map.")
         .category(EvaluatorFunctionCategory.MAP)
         .parameters(
@@ -1259,6 +1330,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition PUT_STRING = function(EvaluatorFunctionName.PUT)
         .title("Put")
+        .summary(PUT_SUMMARY)
         .description("Adds or replaces a key with a string value in a map and returns the new map.")
         .category(EvaluatorFunctionCategory.MAP)
         .parameters(
@@ -1299,6 +1371,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition BOOLEAN_FROM_NUMBER = function(EvaluatorFunctionName.BOOLEAN)
         .title("Boolean")
+        .summary(BOOLEAN_SUMMARY)
         .description("Casts a number to a boolean.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1312,6 +1385,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition BOOLEAN_FROM_STRING = function(EvaluatorFunctionName.BOOLEAN)
         .title("Boolean")
+        .summary(BOOLEAN_SUMMARY)
         .description("Casts a string to a boolean.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1325,6 +1399,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition BYTE_FROM_NUMBER = function(EvaluatorFunctionName.BYTE)
         .title("Byte")
+        .summary(BYTE_SUMMARY)
         .description("Casts a number to a byte.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1338,6 +1413,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition BYTE_FROM_STRING = function(EvaluatorFunctionName.BYTE)
         .title("Byte")
+        .summary(BYTE_SUMMARY)
         .description("Casts a string to a byte.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1351,6 +1427,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition CHAR_FROM_NUMBER = function(EvaluatorFunctionName.CHAR)
         .title("Char")
+        .summary(CHAR_SUMMARY)
         .description("Casts a number (code point) to a character.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1364,6 +1441,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition CHAR_FROM_STRING = function(EvaluatorFunctionName.CHAR)
         .title("Char")
+        .summary(CHAR_SUMMARY)
         .description("Casts a string to a character.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1377,6 +1455,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition SHORT_FROM_NUMBER = function(EvaluatorFunctionName.SHORT)
         .title("Short")
+        .summary(SHORT_SUMMARY)
         .description("Casts a number to a short.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1390,6 +1469,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition SHORT_FROM_STRING = function(EvaluatorFunctionName.SHORT)
         .title("Short")
+        .summary(SHORT_SUMMARY)
         .description("Casts a string to a short.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1403,6 +1483,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition INT_FROM_NUMBER = function(EvaluatorFunctionName.INT)
         .title("Int")
+        .summary(INT_SUMMARY)
         .description("Casts a number to an integer.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1416,6 +1497,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition INT_FROM_STRING = function(EvaluatorFunctionName.INT)
         .title("Int")
+        .summary(INT_SUMMARY)
         .description("Casts a string to an integer.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1429,6 +1511,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition LONG_FROM_NUMBER = function(EvaluatorFunctionName.LONG)
         .title("Long")
+        .summary(LONG_SUMMARY)
         .description("Casts a number to a long.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1442,6 +1525,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition LONG_FROM_STRING = function(EvaluatorFunctionName.LONG)
         .title("Long")
+        .summary(LONG_SUMMARY)
         .description("Casts a string to a long.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1455,6 +1539,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition FLOAT_FROM_NUMBER = function(EvaluatorFunctionName.FLOAT)
         .title("Float")
+        .summary(FLOAT_SUMMARY)
         .description("Casts a number to a float.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1468,6 +1553,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition FLOAT_FROM_STRING = function(EvaluatorFunctionName.FLOAT)
         .title("Float")
+        .summary(FLOAT_SUMMARY)
         .description("Casts a string to a float.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1481,6 +1567,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition DOUBLE_FROM_NUMBER = function(EvaluatorFunctionName.DOUBLE)
         .title("Double")
+        .summary(DOUBLE_SUMMARY)
         .description("Casts a number to a double.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1494,6 +1581,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition DOUBLE_FROM_STRING = function(EvaluatorFunctionName.DOUBLE)
         .title("Double")
+        .summary(DOUBLE_SUMMARY)
         .description("Casts a string to a double.")
         .category(EvaluatorFunctionCategory.TYPE)
         .parameters(
@@ -1537,6 +1625,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition GET_OR_DEFAULT_BOOLEAN = function(EvaluatorFunctionName.GET_OR_DEFAULT)
         .title("Get or Default")
+        .summary(GET_OR_DEFAULT_SUMMARY)
         .description(
             "Returns the value of a data pill, or the default boolean when the data pill does not " +
                 "resolve or is null. A missing value does not leave the formula unresolved.")
@@ -1556,6 +1645,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition GET_OR_DEFAULT_LIST = function(EvaluatorFunctionName.GET_OR_DEFAULT)
         .title("Get or Default")
+        .summary(GET_OR_DEFAULT_SUMMARY)
         .description(
             "Returns the value of a data pill, or the default list when the data pill does not " +
                 "resolve or is null. A missing value does not leave the formula unresolved.")
@@ -1575,6 +1665,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition GET_OR_DEFAULT_MAP = function(EvaluatorFunctionName.GET_OR_DEFAULT)
         .title("Get or Default")
+        .summary(GET_OR_DEFAULT_SUMMARY)
         .description(
             "Returns the value of a data pill, or the default map when the data pill does not " +
                 "resolve or is null. A missing value does not leave the formula unresolved.")
@@ -1594,6 +1685,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition GET_OR_DEFAULT_NUMBER = function(EvaluatorFunctionName.GET_OR_DEFAULT)
         .title("Get or Default")
+        .summary(GET_OR_DEFAULT_SUMMARY)
         .description(
             "Returns the value of a data pill, or the default number when the data pill does not " +
                 "resolve or is null. A missing value does not leave the formula unresolved.")
@@ -1613,6 +1705,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
 
     static final EvaluatorFunctionDefinition GET_OR_DEFAULT_STRING = function(EvaluatorFunctionName.GET_OR_DEFAULT)
         .title("Get or Default")
+        .summary(GET_OR_DEFAULT_SUMMARY)
         .description(
             "Returns the value of a data pill, or the default string when the data pill does not " +
                 "resolve or is null. A missing value does not leave the formula unresolved.")
@@ -1671,7 +1764,7 @@ class EvaluatorFunctionDefinitions implements EvaluatorFunctionDefinitionFactory
         SET_STRING,
         SIZE,
         SORT,
-        TO_MAP,
+        TO_OBJECT,
 
         // String
         CONCAT_LIST,

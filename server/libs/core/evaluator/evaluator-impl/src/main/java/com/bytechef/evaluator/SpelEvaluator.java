@@ -154,7 +154,8 @@ public class SpelEvaluator implements Evaluator {
         map.put(EvaluatorFunctionName.SPLIT, new Split());
         map.put(EvaluatorFunctionName.SUBSTRING, new Substring());
         map.put(EvaluatorFunctionName.TIMESTAMP, new Timestamp());
-        map.put(EvaluatorFunctionName.TO_MAP, new ToMap());
+        map.put(EvaluatorFunctionName.TO_MAP, new ToObject());
+        map.put(EvaluatorFunctionName.TO_OBJECT, new ToObject());
         map.put(EvaluatorFunctionName.UUID, new Uuid());
         map.putAll(builder.methodExecutors);
 

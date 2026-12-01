@@ -33,6 +33,7 @@ type EvaluatorFunctionDefinition {
     name: String!
     title: String!
     description: String!
+    summary: String!
     category: EvaluatorFunctionCategory!
     parameters: [EvaluatorFunctionParameter!]!
     returnType: EvaluatorFunctionType!

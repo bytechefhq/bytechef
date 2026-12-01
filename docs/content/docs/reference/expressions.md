@@ -230,9 +230,9 @@ For the examples below, assume `listOfPersons` contains:
 | `listOfPersons.![#this.age]` | `{42, 24}` | `List[Integer]` |
 | `listOfPersons.![7]` | `{7, 7}` | `List[Integer]` |
 | `listOfPersons.![{key: #this.name, value: #this.age}]` | `[{"key": "Alex", "value": 42}, {"key": "John", "value": 24}]` | `List[Record]` |
-| `toMap(listOfPersons.![{key: #this.name, value: #this.age}])` | `{Alex: 42, John: 24}` | `Map[String, Integer]` |
+| `toObject(listOfPersons.![{key: #this.name, value: #this.age}])` | `{Alex: 42, John: 24}` | `Map[String, Integer]` |
 
-Note: `toMap()` function can be applied to lists of maps where each map contains `key` and `value` properties. For other list operations, see the List Functions section.
+Note: `toObject()` function can be applied to lists of maps where each map contains `key` and `value` properties. For other list operations, see the List Functions section.
 
 ## Safe Navigation
 
@@ -396,7 +396,7 @@ Implicit conversion occurs when an input value of one type is used in a context 
 | put(map, key, value) | Adds a key-value pair to a map and returns a new map. |
 | putAll(map1, map2) | Adds all key-value pairs from map2 to map1 and returns a new map. |
 | remove(map, key) | Removes a key-value pair from a map and returns the modified map. |
-| toMap(list) | Converts a list of maps with "key" and "value" entries to a single map. |
+| toObject(list) | Converts a list of maps with "key" and "value" entries to a single map. |
 
 ### Utility Functions
 
