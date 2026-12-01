@@ -1,6 +1,6 @@
 import {HttpMethod} from '@/ee/shared/middleware/automation/api-platform';
 import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ApiCollectionEndpointDialog from '../ApiCollectionEndpointDialog';
 
@@ -28,7 +28,17 @@ vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
 }));
 
 vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
-    useGetProjectVersionWorkflowsQuery: () => ({data: [{label: 'My Workflow', workflowUuid: 'uuid-1'}]}),
+    useGetProjectVersionWorkflowsQuery: () => ({
+        data: [
+            {label: 'My Workflow', triggers: [{type: 'apiPlatform/v1/newApiRequest'}], workflowUuid: 'uuid-1'},
+            {
+                label: 'Webhook Workflow',
+                triggers: [{type: 'webhook/v1/autoRespondWithHTTP200'}],
+                workflowUuid: 'uuid-2',
+            },
+            {label: 'Manual Workflow', workflowUuid: 'uuid-3'},
+        ],
+    }),
 }));
 
 const onClose = vi.fn();
@@ -41,6 +51,11 @@ const defaultProps = {
     projectId: 3,
     projectVersion: 4,
 };
+
+beforeAll(() => {
+    Element.prototype.hasPointerCapture = Element.prototype.hasPointerCapture || vi.fn();
+    Element.prototype.releasePointerCapture = Element.prototype.releasePointerCapture || vi.fn();
+});
 
 beforeEach(() => {
     windowResizeObserver();
@@ -87,6 +102,22 @@ describe('ApiCollectionEndpointDialog', () => {
             render(<ApiCollectionEndpointDialog {...defaultProps} apiEndpoint={existingApiEndpoint} />);
 
             expect(screen.getByLabelText('Name')).toHaveValue('Existing');
+        });
+    });
+
+    describe('workflow options', () => {
+        it('should list only workflows started by the API Platform new API request trigger', async () => {
+            const user = userEvent.setup();
+
+            render(<ApiCollectionEndpointDialog {...defaultProps} />);
+
+            const workflowSelectTrigger = screen.getByText('Select Workflow').closest('button');
+
+            await user.click(workflowSelectTrigger!);
+
+            expect(screen.getByRole('option', {name: 'My Workflow'})).toBeInTheDocument();
+            expect(screen.queryByRole('option', {name: 'Webhook Workflow'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('option', {name: 'Manual Workflow'})).not.toBeInTheDocument();
         });
     });
 

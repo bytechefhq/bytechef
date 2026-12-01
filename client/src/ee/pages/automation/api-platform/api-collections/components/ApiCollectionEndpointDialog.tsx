@@ -21,9 +21,11 @@ import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections
 import {useGetProjectVersionWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
-import {ReactNode, useState} from 'react';
+import {ReactNode, useMemo, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {z} from 'zod';
+
+const API_PLATFORM_TRIGGER_TYPE_PATTERN = /^apiPlatform\/v\d+\/newApiRequest$/;
 
 const formSchema = z.object({
     enabled: z.boolean(),
@@ -71,9 +73,17 @@ const ApiCollectionEndpointDialog = ({
 
     const {control, getValues, handleSubmit, reset, setValue} = form;
 
-    const {data: workflows} = useGetProjectVersionWorkflowsQuery(projectId, projectVersion);
+    const {data: projectVersionWorkflows} = useGetProjectVersionWorkflowsQuery(projectId, projectVersion);
 
     const queryClient = useQueryClient();
+
+    const workflows = useMemo(
+        () =>
+            projectVersionWorkflows?.filter((workflow) =>
+                workflow.triggers?.some((trigger) => API_PLATFORM_TRIGGER_TYPE_PATTERN.test(trigger.type))
+            ),
+        [projectVersionWorkflows]
+    );
 
     const onSuccess = () => {
         void queryClient.invalidateQueries({
