@@ -43,6 +43,8 @@ In Community Edition every user can create, view, and delete keys.
 
 A new key is bound to the workspace you are in and to the environment active in the **Environment** selector at the moment of creation. Switching the selector re-lists the keys for that environment; it does not move an existing key.
 
+Every call made with the key stays inside that workspace and environment, on the public Automation API (`/api/automation/v1`) as on the management MCP server. The key acts with your own role in its workspace, a request for another workspace is refused, and an administrator's key carries no tenant administration rights. The key stops working when you leave the workspace. For administration scripts across workspaces, use an [Admin API key](/platform/settings/admin-api-keys).
+
 ## Create a key
 
 1. Confirm the **Environment** selector is set to the environment the key should be bound to.
