@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.ai.mcp.tool;
 
+import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
@@ -50,7 +51,7 @@ public class McpServerSubAgentConfiguration {
         ChatModel chatModel, McpProjectWorkflowFacade mcpProjectWorkflowFacade,
         WorkspaceMcpServerFacade workspaceMcpServerFacade) {
 
-        return ChatClient.builder(chatModel)
+        return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(readPrompt(promptResource))
             .defaultTools(
                 new ListMcpProjectWorkflowsToolCallback(mcpProjectWorkflowFacade, workspaceMcpServerFacade),
