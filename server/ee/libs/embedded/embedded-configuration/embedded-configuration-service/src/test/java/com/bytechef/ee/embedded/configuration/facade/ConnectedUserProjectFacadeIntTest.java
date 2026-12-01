@@ -126,6 +126,7 @@ import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade.WorkflowValidationResult;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -133,6 +134,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -1025,6 +1027,62 @@ class ConnectedUserProjectFacadeIntTest {
 
                 assertThatCode(() -> copyFuture.get(60, TimeUnit.SECONDS)).doesNotThrowAnyException();
                 assertThatCode(() -> provisionFuture.get(60, TimeUnit.SECONDS)).doesNotThrowAnyException();
+            } finally {
+                startLatch.countDown();
+
+                executorService.shutdownNow();
+            }
+        }
+    }
+
+    @Test
+    void testConcurrentCopiesOfOneTemplateForOneUserMakeExactlyOneCopy() throws Exception {
+        long automationProjectId = createAutomationProject("Concurrent Copies");
+
+        String workflowTemplateUuid = addAutomation(automationProjectId, SLACK_WORKFLOW_DEFINITION);
+
+        publishAndPinProject(automationProjectId);
+
+        for (int round = 0; round < CONCURRENT_ROUND_COUNT; round++) {
+            String roundExternalUserId = createConnectedUser();
+
+            connectedUserProjectWorkflowManager.getOrCreateConnectedUserProject(
+                roundExternalUserId, Environment.PRODUCTION);
+
+            CountDownLatch startLatch = new CountDownLatch(1);
+            ExecutorService executorService = Executors.newFixedThreadPool(2);
+
+            try {
+                List<Future<String>> copyFutures = new ArrayList<>();
+
+                for (int copyIndex = 0; copyIndex < 2; copyIndex++) {
+                    copyFutures.add(executorService.submit(() -> {
+                        awaitLatch(startLatch);
+
+                        return connectedUserProjectFacade.copyWorkflowTemplate(
+                            roundExternalUserId, workflowTemplateUuid, Environment.PRODUCTION);
+                    }));
+                }
+
+                startLatch.countDown();
+
+                int successCount = 0;
+
+                for (Future<String> copyFuture : copyFutures) {
+                    try {
+                        copyFuture.get(60, TimeUnit.SECONDS);
+
+                        successCount++;
+                    } catch (ExecutionException executionException) {
+                        assertThat(executionException.getCause()).isInstanceOfSatisfying(
+                            ConfigurationException.class,
+                            configurationException -> assertThat(configurationException.getErrorKey()).isEqualTo(
+                                ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_ALREADY_COPIED.getErrorKey()));
+                    }
+                }
+
+                assertThat(successCount).isEqualTo(1);
+                assertThat(copiesOf(workflowTemplateUuid)).hasSize(round + 1);
             } finally {
                 startLatch.countDown();
 
