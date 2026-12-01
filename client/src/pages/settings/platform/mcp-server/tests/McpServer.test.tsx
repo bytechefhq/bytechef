@@ -171,14 +171,14 @@ describe('McpServer', () => {
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
     });
 
-    it("asks for the member's own DEVELOPMENT workspace API key, or an admin key for scripts, in Automation mode", () => {
+    it("asks for the member's own workspace API key, or an admin key for scripts, in Automation mode", () => {
         renderMcpServer();
 
         const configuration = screen.getByTestId('mcp-server-configuration');
 
         expect(configuration).toHaveAttribute(
             'data-api-key-source',
-            'your own DEVELOPMENT API key created under Settings → API Keys of your workspace'
+            'your own API key created under Settings → API Keys of your workspace'
         );
         expect(configuration).toHaveAttribute(
             'data-api-key-alternative',
