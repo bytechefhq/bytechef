@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 /**
  * @author Ivica Cardic
  */
-public class FileEntryImplTest {
+public class FileEntryTest {
 
     @Test
     public void testConstructorWithNulls() {
@@ -57,7 +57,6 @@ public class FileEntryImplTest {
 
         assertEquals("filename.txt", fileEntry.getName());
         assertEquals("url", fileEntry.getUrl());
-        // Note: FileEntry(name, url) constructor calculates extension/mimeType from name
         assertEquals("txt", fileEntry.getExtension());
         assertEquals("text/plain", fileEntry.getMimeType());
     }
