@@ -66,7 +66,7 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
                     {skill.lastModifiedDate && (
                         <Tooltip>
                             <TooltipTrigger className="text-xs text-content-neutral-secondary">
-                                {`Modified ${new Date(skill.lastModifiedDate).toLocaleDateString()}`}
+                                {`Last modified ${new Date(skill.lastModifiedDate).toLocaleDateString()}`}
                             </TooltipTrigger>
 
                             <TooltipContent>
