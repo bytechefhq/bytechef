@@ -157,4 +157,43 @@ describe('AutomationDialog', () => {
             expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({multipleCopiesAllowed: true}));
         });
     });
+
+    describe('references', () => {
+        it('should hide the references switch unless asked to show it', () => {
+            render(<AutomationDialog onClose={onClose} onSubmit={onSubmit} workflow={{label: 'Agent template'}} />);
+
+            expect(screen.queryByRole('switch', {name: 'Users can add it as a reference'})).not.toBeInTheDocument();
+        });
+
+        it('should show the references switch on by default', () => {
+            render(
+                <AutomationDialog
+                    onClose={onClose}
+                    onSubmit={onSubmit}
+                    showReferencesAllowed
+                    workflow={{label: 'Agent template'}}
+                />
+            );
+
+            expect(screen.getByRole('switch', {name: 'Users can add it as a reference'})).toBeChecked();
+        });
+
+        it('should submit references turned off', async () => {
+            const user = userEvent.setup();
+
+            render(
+                <AutomationDialog
+                    onClose={onClose}
+                    onSubmit={onSubmit}
+                    showReferencesAllowed
+                    workflow={{label: 'Agent template', referencesAllowed: true}}
+                />
+            );
+
+            await user.click(screen.getByRole('switch', {name: 'Users can add it as a reference'}));
+            await user.click(screen.getByRole('button', {name: 'Save'}));
+
+            expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({referencesAllowed: false}));
+        });
+    });
 });

@@ -87,6 +87,7 @@ const workflowTemplate: WorkflowTemplateType = {
     lastModifiedDate: null,
     multipleCopiesAllowed: false,
     permissionExpression: null,
+    referencesAllowed: true,
     triggers: [{icon: '<svg/>', name: 'gmail', title: null}],
     workflowId: 'draft-wf-1',
     workflowUuid: 'wf-1',

@@ -19,21 +19,30 @@ export interface AutomationFormValuesI {
     label: string;
     multipleCopiesAllowed: boolean;
     permissionExpression: string;
+    referencesAllowed: boolean;
 }
 
 interface AutomationDialogProps {
     onClose: () => void;
     onSubmit: (values: AutomationFormValuesI) => void;
     showMultipleCopiesAllowed?: boolean;
+    showReferencesAllowed?: boolean;
     workflow?: {
         description?: string | null;
         label?: string | null;
         multipleCopiesAllowed?: boolean | null;
         permissionExpression?: string | null;
+        referencesAllowed?: boolean | null;
     };
 }
 
-const AutomationDialog = ({onClose, onSubmit, showMultipleCopiesAllowed = false, workflow}: AutomationDialogProps) => {
+const AutomationDialog = ({
+    onClose,
+    onSubmit,
+    showMultipleCopiesAllowed = false,
+    showReferencesAllowed = false,
+    workflow,
+}: AutomationDialogProps) => {
     const isEditMode = workflow !== undefined;
 
     const form = useForm<AutomationFormValuesI>({
@@ -42,6 +51,7 @@ const AutomationDialog = ({onClose, onSubmit, showMultipleCopiesAllowed = false,
             label: workflow?.label ?? '',
             multipleCopiesAllowed: workflow?.multipleCopiesAllowed ?? false,
             permissionExpression: workflow?.permissionExpression ?? '',
+            referencesAllowed: workflow?.referencesAllowed ?? true,
         },
     });
 
@@ -138,6 +148,29 @@ const AutomationDialog = ({onClose, onSubmit, showMultipleCopiesAllowed = false,
 
                                                     <FormDescription>
                                                         Each copy is a separate workflow the user owns.
+                                                    </FormDescription>
+                                                </div>
+
+                                                <FormControl>
+                                                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                                                </FormControl>
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
+
+                                {showReferencesAllowed && (
+                                    <FormField
+                                        control={control}
+                                        name="referencesAllowed"
+                                        render={({field}) => (
+                                            <FormItem className="flex items-center justify-between gap-4">
+                                                <div className="space-y-1">
+                                                    <FormLabel>Users can add it as a reference</FormLabel>
+
+                                                    <FormDescription>
+                                                        A reference follows the template and can be offered to AI
+                                                        agents. Turn this off to let users only copy it.
                                                     </FormDescription>
                                                 </div>
 

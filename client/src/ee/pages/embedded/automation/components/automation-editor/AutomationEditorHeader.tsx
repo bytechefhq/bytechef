@@ -44,6 +44,7 @@ import {
     useUpdateAutomationProjectMutation,
     useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation,
     useUpdateAutomationProjectWorkflowPermissionExpressionMutation,
+    useUpdateAutomationProjectWorkflowReferencesAllowedMutation,
 } from '@/shared/middleware/graphql';
 import {WorkflowKeys} from '@/shared/queries/automation/workflows.queries';
 import {UpdateWorkflowMutationType} from '@/shared/types';
@@ -151,6 +152,7 @@ const AutomationEditorHeader = ({
     const updateWorkflowMultipleCopiesAllowedMutation =
         useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation();
     const updateWorkflowPermissionExpressionMutation = useUpdateAutomationProjectWorkflowPermissionExpressionMutation();
+    const updateWorkflowReferencesAllowedMutation = useUpdateAutomationProjectWorkflowReferencesAllowedMutation();
 
     const currentWorkflowTemplate = project?.workflowTemplates.find(
         (workflowTemplate) => workflowTemplate.workflowUuid === currentWorkflowId
@@ -245,11 +247,30 @@ const AutomationEditorHeader = ({
                                     setShowWorkflowEditDialog(false);
                                 };
 
+                                const saveReferencesAllowed = () => {
+                                    if (
+                                        values.referencesAllowed ===
+                                        (currentWorkflowTemplate?.referencesAllowed ?? true)
+                                    ) {
+                                        finishEdit();
+
+                                        return;
+                                    }
+
+                                    updateWorkflowReferencesAllowedMutation.mutate(
+                                        {
+                                            referencesAllowed: values.referencesAllowed,
+                                            workflowUuid: currentWorkflowId,
+                                        },
+                                        {onSuccess: finishEdit}
+                                    );
+                                };
+
                                 if (
                                     values.multipleCopiesAllowed ===
                                     (currentWorkflowTemplate?.multipleCopiesAllowed ?? false)
                                 ) {
-                                    finishEdit();
+                                    saveReferencesAllowed();
 
                                     return;
                                 }
@@ -259,7 +280,7 @@ const AutomationEditorHeader = ({
                                         multipleCopiesAllowed: values.multipleCopiesAllowed,
                                         workflowUuid: currentWorkflowId,
                                     },
-                                    {onSuccess: finishEdit}
+                                    {onSuccess: saveReferencesAllowed}
                                 );
                             },
                         }
@@ -475,11 +496,13 @@ const AutomationEditorHeader = ({
                     onClose={() => setShowWorkflowEditDialog(false)}
                     onSubmit={handleEditWorkflowSubmit}
                     showMultipleCopiesAllowed
+                    showReferencesAllowed
                     workflow={{
                         description: workflow.description,
                         label: workflow.label,
                         multipleCopiesAllowed: currentWorkflowTemplate?.multipleCopiesAllowed,
                         permissionExpression: currentWorkflowTemplate?.permissionExpression,
+                        referencesAllowed: currentWorkflowTemplate?.referencesAllowed,
                     }}
                 />
             )}

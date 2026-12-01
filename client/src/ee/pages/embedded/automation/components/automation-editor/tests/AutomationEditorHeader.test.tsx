@@ -26,6 +26,7 @@ const hoisted = vi.hoisted(() => ({
     updateMultipleCopiesAllowedMutate: vi.fn(),
     updatePermissionExpressionMutate: vi.fn(),
     updateProjectMutate: vi.fn(),
+    updateReferencesAllowedMutate: vi.fn(),
     useCreateAutomationProjectWorkflow: vi.fn(),
     useRestoreAutomationProjectVersion: vi.fn(),
     versionHistorySheetProps: vi.fn(),
@@ -94,6 +95,9 @@ vi.mock('@/shared/middleware/graphql', () => ({
     }),
     useUpdateAutomationProjectWorkflowPermissionExpressionMutation: () => ({
         mutate: hoisted.updatePermissionExpressionMutate,
+    }),
+    useUpdateAutomationProjectWorkflowReferencesAllowedMutation: () => ({
+        mutate: hoisted.updateReferencesAllowedMutate,
     }),
 }));
 
@@ -507,6 +511,53 @@ it('saves the multiple copies switch from the Edit Workflow dialog', async () =>
             expect.anything()
         );
     });
+});
+
+it('saves the references switch turned off from the Edit Workflow dialog', async () => {
+    updateWorkflowMutate.mockImplementation((_variables, options) => options.onSuccess());
+    hoisted.updatePermissionExpressionMutate.mockImplementation((_variables, options) => options.onSuccess());
+
+    renderAutomationEditorHeader();
+
+    await userEvent.click(screen.getByLabelText('Settings'));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Edit'}));
+
+    const workflowDialog = await screen.findByRole('dialog', {name: 'Edit Workflow'});
+    const referencesSwitch = within(workflowDialog).getByRole('switch', {name: 'Users can add it as a reference'});
+
+    expect(referencesSwitch).toBeChecked();
+
+    await userEvent.click(referencesSwitch);
+    await userEvent.click(within(workflowDialog).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => {
+        expect(hoisted.updateReferencesAllowedMutate).toHaveBeenCalledWith(
+            {referencesAllowed: false, workflowUuid: 'workflow-1'},
+            expect.anything()
+        );
+    });
+
+    expect(hoisted.updateMultipleCopiesAllowedMutate).not.toHaveBeenCalled();
+});
+
+it('leaves the references setting alone when the switch is unchanged', async () => {
+    updateWorkflowMutate.mockImplementation((_variables, options) => options.onSuccess());
+    hoisted.updatePermissionExpressionMutate.mockImplementation((_variables, options) => options.onSuccess());
+
+    renderAutomationEditorHeader();
+
+    await userEvent.click(screen.getByLabelText('Settings'));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Edit'}));
+
+    const workflowDialog = await screen.findByRole('dialog', {name: 'Edit Workflow'});
+
+    await userEvent.click(within(workflowDialog).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => {
+        expect(screen.queryByRole('dialog', {name: 'Edit Workflow'})).not.toBeInTheDocument();
+    });
+
+    expect(hoisted.updateReferencesAllowedMutate).not.toHaveBeenCalled();
 });
 
 it('opens the next remaining workflow of the project after deleting the current workflow', async () => {

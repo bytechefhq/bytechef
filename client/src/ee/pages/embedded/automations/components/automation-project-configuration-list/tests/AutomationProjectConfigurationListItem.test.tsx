@@ -107,6 +107,7 @@ const project = {
             lastModifiedDate: null,
             multipleCopiesAllowed: false,
             permissionExpression: null,
+            referencesAllowed: true,
             triggers: [],
             workflowId: 'draft-wf-1',
             workflowUuid: 'wf-1',
