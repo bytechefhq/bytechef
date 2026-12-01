@@ -16,12 +16,15 @@
 
 package com.bytechef.platform.ai.llm;
 
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.ai.llm.exception.AiLlmErrorType;
+
 /**
  * @author Ivica Cardic
  */
-public class NoChatProviderActivatedException extends IllegalStateException {
+public class NoChatProviderActivatedException extends ConfigurationException {
 
     public NoChatProviderActivatedException(String message) {
-        super(message);
+        super(message, AiLlmErrorType.NO_CHAT_PROVIDER_ACTIVATED);
     }
 }
