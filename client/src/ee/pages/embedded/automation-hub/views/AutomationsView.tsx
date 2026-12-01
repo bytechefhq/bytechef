@@ -90,11 +90,15 @@ const AutomationsView = ({onActivate}: AutomationsViewProps) => {
         [navigate]
     );
 
-    const {automationsByTemplateId, unmatchedAutomations} = useMemo(() => {
-        const publishedTemplateIds = new Set(
-            (projects || []).flatMap((project) => project.workflowTemplates || []).map((template) => template.id)
+    const {automationsByTemplateId, templateCopies, unmatchedAutomations} = useMemo(() => {
+        const publishedTemplates = (projects || []).flatMap((project) => project.workflowTemplates || []);
+
+        const publishedTemplateIds = new Set(publishedTemplates.map((template) => template.id));
+        const multipleCopiesTemplateIds = new Set(
+            publishedTemplates.filter((template) => template.multipleCopiesAllowed).map((template) => template.id)
         );
 
+        const copies: ConnectedUserProjectWorkflow[] = [];
         const matchedAutomations = new Map<string, ConnectedUserProjectWorkflow>();
         const unmatched: ConnectedUserProjectWorkflow[] = [];
 
@@ -108,14 +112,16 @@ const AutomationsView = ({onActivate}: AutomationsViewProps) => {
                 continue;
             }
 
-            if (matchedAutomations.has(templateId)) {
+            if (automation.kind !== 'REFERENCE' && multipleCopiesTemplateIds.has(templateId)) {
+                copies.push(automation);
+            } else if (matchedAutomations.has(templateId)) {
                 unmatched.push(automation);
             } else {
                 matchedAutomations.set(templateId, automation);
             }
         }
 
-        return {automationsByTemplateId: matchedAutomations, unmatchedAutomations: unmatched};
+        return {automationsByTemplateId: matchedAutomations, templateCopies: copies, unmatchedAutomations: unmatched};
     }, [automations, projects]);
 
     const layout = layoutSwitcherAllowed ? (storedLayout ?? defaultLayout) : defaultLayout;
@@ -196,6 +202,7 @@ const AutomationsView = ({onActivate}: AutomationsViewProps) => {
                     onUseTemplate={handleUseTemplate}
                     projects={projects || []}
                     search={search}
+                    templateCopies={templateCopies}
                     unmatchedAutomations={unmatchedAutomations}
                 />
             )}

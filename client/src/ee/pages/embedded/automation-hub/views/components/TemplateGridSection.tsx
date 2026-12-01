@@ -26,6 +26,7 @@ interface TemplateGridSectionProps {
     newWorkflowEnabled: boolean;
     projects: AutomationProject[];
     search: string;
+    templateCopies: ConnectedUserProjectWorkflow[];
     unmatchedAutomations: ConnectedUserProjectWorkflow[];
 }
 
@@ -42,6 +43,7 @@ const TemplateGridSection = ({
     onUseTemplate,
     projects,
     search,
+    templateCopies,
     unmatchedAutomations,
 }: TemplateGridSectionProps) => {
     const normalizedSearch = useMemo(() => search.trim().toLowerCase(), [search]);
@@ -66,12 +68,10 @@ const TemplateGridSection = ({
 
     const automations = useMemo(
         () =>
-            newWorkflowEnabled
-                ? unmatchedAutomations
-                      .filter((automation) => (automation.label || '').toLowerCase().includes(normalizedSearch))
-                      .filter((automation) => filter !== 'enabled' || !!automation.enabled)
-                : [],
-        [filter, newWorkflowEnabled, normalizedSearch, unmatchedAutomations]
+            [...templateCopies, ...(newWorkflowEnabled ? unmatchedAutomations : [])]
+                .filter((automation) => (automation.label || '').toLowerCase().includes(normalizedSearch))
+                .filter((automation) => filter !== 'enabled' || !!automation.enabled),
+        [filter, newWorkflowEnabled, normalizedSearch, templateCopies, unmatchedAutomations]
     );
 
     if (templates.length === 0 && automations.length === 0) {
