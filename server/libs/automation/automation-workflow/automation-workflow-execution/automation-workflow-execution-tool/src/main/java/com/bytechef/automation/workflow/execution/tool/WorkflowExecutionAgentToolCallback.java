@@ -132,8 +132,6 @@ public class WorkflowExecutionAgentToolCallback implements ToolCallback {
 
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {
-            log.warn("debugWorkflowExecution cannot run its sub-agent: {}", exception.getMessage());
-
             throw exception;
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(
