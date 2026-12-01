@@ -29,6 +29,7 @@ public record EvaluatorFunctionDefinition(
     String name,
     String title,
     String description,
+    String summary,
     EvaluatorFunctionCategory category,
     List<EvaluatorFunctionParameter> parameters,
     EvaluatorFunctionType returnType,

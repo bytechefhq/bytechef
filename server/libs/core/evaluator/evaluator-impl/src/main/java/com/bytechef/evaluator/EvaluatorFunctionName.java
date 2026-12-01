@@ -78,6 +78,7 @@ final class EvaluatorFunctionName {
     static final String SUBSTRING = "substring";
     static final String TIMESTAMP = "timestamp";
     static final String TO_MAP = "toMap";
+    static final String TO_OBJECT = "toObject";
     static final String UUID = "uuid";
 
     private EvaluatorFunctionName() {
