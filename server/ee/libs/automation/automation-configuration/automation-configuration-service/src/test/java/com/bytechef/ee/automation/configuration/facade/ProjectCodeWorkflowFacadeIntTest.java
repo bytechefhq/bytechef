@@ -1048,18 +1048,6 @@ class ProjectCodeWorkflowFacadeIntTest {
         when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", scope)).thenReturn(granted);
     }
 
-    private void assertRequiresAdminAuthority(ThrowingCallable call) {
-        authenticate(AuthorityConstants.USER);
-
-        assertDenied(call);
-
-        authenticate(AuthorityConstants.ADMIN);
-
-        assertNotDenied(call);
-
-        authenticate(AuthorityConstants.USER);
-    }
-
     private static void assertDenied(ThrowingCallable call) {
         assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
     }

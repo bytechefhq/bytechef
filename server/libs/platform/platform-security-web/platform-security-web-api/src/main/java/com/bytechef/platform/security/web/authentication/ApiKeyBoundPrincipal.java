@@ -17,6 +17,7 @@
 package com.bytechef.platform.security.web.authentication;
 
 import com.bytechef.platform.configuration.domain.Environment;
+import java.io.Serializable;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Supplier;
@@ -28,7 +29,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 /**
  * @author Ivica Cardic
  */
-public record ApiKeyBoundPrincipal(Environment environment, long workspaceId) {
+public record ApiKeyBoundPrincipal(Environment environment, long workspaceId) implements Serializable {
 
     public static boolean isOutsideCurrentBinding(Supplier<OptionalLong> workspaceIdSupplier) {
         Optional<ApiKeyBoundPrincipal> apiKeyBoundPrincipal = fetchCurrent();
