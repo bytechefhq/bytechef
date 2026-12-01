@@ -22,12 +22,12 @@ import static org.mockito.Mockito.mock;
 import com.agui.server.LocalAgent;
 import com.bytechef.ai.agent.tool.AgentTypeRegistry;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
+import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.automation.ai.mcp.tool.config.McpServerAgentConfiguration;
 import com.bytechef.automation.configuration.tool.config.CodeEditorAgentConfiguration;
 import com.bytechef.automation.configuration.tool.config.ConverterAgentConfiguration;
 import com.bytechef.automation.configuration.tool.config.SkillsAgentConfiguration;
 import com.bytechef.automation.configuration.tool.config.WorkflowEditorAgentConfiguration;
-import com.bytechef.automation.data.table.tool.DataTableTools;
 import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionAgentConfiguration;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -113,7 +113,7 @@ class CopilotConfigurationTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static ObjectProvider<DataTableTools> emptyDataTableToolsProvider() {
+    private static ObjectProvider<AgentToolCallbackContributor> emptyAgentToolCallbackContributorProvider() {
         return mock(ObjectProvider.class);
     }
 
@@ -122,7 +122,7 @@ class CopilotConfigurationTest {
             new CodeEditorAgentConfiguration(PROMPT_RESOURCE, PROMPT_RESOURCE, mock(WorkflowValidatorTools.class),
                 mock(WorkflowInstructionTools.class)),
             new ConverterAgentConfiguration(PROMPT_RESOURCE, mock(WorkflowValidatorTools.class),
-                mock(WorkflowInstructionTools.class), emptyDataTableToolsProvider()),
+                mock(WorkflowInstructionTools.class), emptyAgentToolCallbackContributorProvider()),
             new McpServerAgentConfiguration(),
             new SkillsAgentConfiguration(PROMPT_RESOURCE, PROMPT_RESOURCE, mock(WorkflowValidatorTools.class),
                 mock(WorkflowInstructionTools.class)),
@@ -131,7 +131,7 @@ class CopilotConfigurationTest {
                 mock(InteractivePickerToolCallbacks.class), mock(ActionDefinitionService.class),
                 mock(ActionDefinitionFacade.class), mock(TriggerDefinitionService.class),
                 mock(TriggerDefinitionFacade.class), mock(PropertyOptionsResolver.class),
-                mock(ScopedConnectionGuard.class), emptyDataTableToolsProvider()),
+                mock(ScopedConnectionGuard.class), emptyAgentToolCallbackContributorProvider()),
             new WorkflowExecutionAgentConfiguration(PROMPT_RESOURCE, mock(WorkflowValidatorTools.class),
                 mock(WorkflowInstructionTools.class)));
     }
