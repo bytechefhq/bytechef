@@ -25,6 +25,6 @@ public class IncompleteChatModelSelectionException extends ChatModelUnavailableE
 
     public IncompleteChatModelSelectionException(@Nullable String provider, @Nullable String model) {
         super("The model selection is incomplete (provider=%s, model=%s). Pick a model again.".formatted(
-            provider, model));
+            provider, model), ChatModelErrorType.INCOMPLETE_CHAT_MODEL_SELECTION);
     }
 }
