@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261201120000-1" author="Ivica Cardic">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="automation_project_workflow" columnName="multiple_copies_allowed"/>
+            </not>
+        </preConditions>
+
+        <addColumn tableName="automation_project_workflow">
+            <column name="multiple_copies_allowed" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+
+        <rollback>
+            <dropColumn tableName="automation_project_workflow" columnName="multiple_copies_allowed"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261201120000-2" author="Ivica Cardic">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="connected_user_project_workflow"
+                         indexName="uk_cupw_connected_user_project_id_copied_from_workflow_uuid"/>
+        </preConditions>
+
+        <dropIndex tableName="connected_user_project_workflow"
+                   indexName="uk_cupw_connected_user_project_id_copied_from_workflow_uuid"/>
+
+        <createIndex tableName="connected_user_project_workflow"
+                     indexName="idx_cupw_connected_user_project_id_copied_from_workflow_uuid">
+            <column name="connected_user_project_id"/>
+            <column name="copied_from_workflow_uuid"/>
+        </createIndex>
+
+        <rollback>
+            <dropIndex tableName="connected_user_project_workflow"
+                       indexName="idx_cupw_connected_user_project_id_copied_from_workflow_uuid"/>
+
+            <createIndex tableName="connected_user_project_workflow"
+                         indexName="uk_cupw_connected_user_project_id_copied_from_workflow_uuid" unique="true">
+                <column name="connected_user_project_id"/>
+                <column name="copied_from_workflow_uuid"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
