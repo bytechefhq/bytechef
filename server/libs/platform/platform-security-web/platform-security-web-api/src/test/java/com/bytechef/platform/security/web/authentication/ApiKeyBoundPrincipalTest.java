@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +48,15 @@ class ApiKeyBoundPrincipalTest {
 
         assertThat(ApiKeyBoundPrincipal.fetch(authentication))
             .contains(new ApiKeyBoundPrincipal(Environment.STAGING, 3L));
+    }
+
+    @Test
+    void testFetchReturnsTheBindingOfAnAuthenticationThatCarriesOne() {
+        Authentication authentication = new BoundTestingAuthenticationToken(
+            new ApiKeyBoundPrincipal(Environment.PRODUCTION, 4L));
+
+        assertThat(ApiKeyBoundPrincipal.fetch(authentication))
+            .contains(new ApiKeyBoundPrincipal(Environment.PRODUCTION, 4L));
     }
 
     @Test
@@ -115,5 +125,24 @@ class ApiKeyBoundPrincipalTest {
             return OptionalLong.empty();
         })).isFalse();
         assertThat(resolved).isFalse();
+    }
+
+    private static final class BoundTestingAuthenticationToken extends TestingAuthenticationToken
+        implements ApiKeyBoundPrincipalSource {
+
+        private final ApiKeyBoundPrincipal apiKeyBoundPrincipal;
+
+        private BoundTestingAuthenticationToken(ApiKeyBoundPrincipal apiKeyBoundPrincipal) {
+            super("user", null, List.of());
+
+            this.apiKeyBoundPrincipal = apiKeyBoundPrincipal;
+
+            setAuthenticated(true);
+        }
+
+        @Override
+        public Optional<ApiKeyBoundPrincipal> fetchApiKeyBoundPrincipal() {
+            return Optional.of(apiKeyBoundPrincipal);
+        }
     }
 }

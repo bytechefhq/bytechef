@@ -7,6 +7,8 @@
 
 package com.bytechef.ee.automation.security.web.config;
 
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.ee.automation.security.web.configurer.AutomationApiKeySecurityConfigurer;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -31,23 +33,28 @@ public class AutomationApiKeySecurityConfigurerContributor implements SecurityCo
     private final ApiKeyService apiKeyService;
     private final EnvironmentService environmentService;
     private final AuthorityService authorityService;
+    private final PermissionService permissionService;
     private final UserService userService;
+    private final WorkspaceApiKeyService workspaceApiKeyService;
 
     @SuppressFBWarnings("EI")
     public AutomationApiKeySecurityConfigurerContributor(
         ApiKeyService apiKeyService, EnvironmentService environmentService, AuthorityService authorityService,
-        UserService userService) {
+        PermissionService permissionService, UserService userService, WorkspaceApiKeyService workspaceApiKeyService) {
 
         this.apiKeyService = apiKeyService;
         this.environmentService = environmentService;
         this.authorityService = authorityService;
+        this.permissionService = permissionService;
         this.userService = userService;
+        this.workspaceApiKeyService = workspaceApiKeyService;
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public <T extends AbstractHttpConfigurer<T, B>, B extends HttpSecurityBuilder<B>> T getSecurityConfigurerAdapter() {
-        return (T) new AutomationApiKeySecurityConfigurer(apiKeyService, environmentService, authorityService,
-            userService);
+        return (T) new AutomationApiKeySecurityConfigurer(
+            apiKeyService, environmentService, authorityService, permissionService, userService,
+            workspaceApiKeyService);
     }
 }
