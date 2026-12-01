@@ -853,7 +853,7 @@ const ActivationBody = ({
                                 onClick={() => void editWorkflow()}
                                 type="button"
                             >
-                                Create a copy
+                                {template.multipleCopiesAllowed ? 'Create a copy' : 'Edit workflow'}
                             </button>
                         ) : (
                             <button className={dialogStyles.buttonPrimary} onClick={onClose} type="button">

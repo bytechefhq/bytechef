@@ -77,6 +77,14 @@ const templates = [
         label: 'Copy only template',
         referencesAllowed: false,
     },
+    {
+        components: [],
+        id: 'wf-copy-only-many',
+        inputs: [],
+        label: 'Copy only, many copies',
+        multipleCopiesAllowed: true,
+        referencesAllowed: false,
+    },
 ];
 
 const WORKFLOW_TEMPLATE_URL_PATTERN = /\/automation\/workflow-templates\/([^/]+)$/;
@@ -799,7 +807,7 @@ describe('ActivationDialog', () => {
 
             renderDialog({onClose, onEditWorkflow, workflowTemplateId: 'wf-copy-only'});
 
-            const copyButton = await screen.findByRole('button', {name: 'Create a copy'});
+            const copyButton = await screen.findByRole('button', {name: 'Edit workflow'});
 
             expect(copyButton.className).toContain('buttonPrimary');
             expect(screen.queryByRole('button', {name: 'Activate'})).not.toBeInTheDocument();
@@ -811,6 +819,15 @@ describe('ActivationDialog', () => {
             await waitFor(() => expect(onEditWorkflow).toHaveBeenCalledWith('wf-copy'));
             expect(onClose).toHaveBeenCalled();
             expect(calls.some((call) => call.url.endsWith('/provision'))).toBe(false);
+        });
+
+        it('labels the copy button Create a copy when many copies are allowed', async () => {
+            renderDialog({onEditWorkflow: vi.fn(), workflowTemplateId: 'wf-copy-only-many'});
+
+            const copyButton = await screen.findByRole('button', {name: 'Create a copy'});
+
+            expect(copyButton.className).toContain('buttonPrimary');
+            expect(screen.queryByRole('button', {name: 'Edit workflow'})).not.toBeInTheDocument();
         });
 
         it('explains that the app offers no copy when no edit handler is given', async () => {
