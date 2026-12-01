@@ -36,7 +36,7 @@ const WorkflowExecutionsEmptyState = ({onRefresh}: WorkflowExecutionsEmptyStateP
     const navigate = useNavigate();
 
     const {captureEmptyStateAction} = useAnalytics();
-    const environmentScopeNote = useEnvironmentScopeNote('Executions');
+    const environmentScopeNote = useEnvironmentScopeNote();
     const {isLoading, journey} = useAutomationJourney();
 
     if (isLoading) {

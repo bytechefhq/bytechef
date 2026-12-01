@@ -49,7 +49,7 @@ const ExternalInvocationsEmptyState = ({
 }: ExternalInvocationsEmptyStateProps) => {
     const navigate = useNavigate();
 
-    const environmentScopeNote = useEnvironmentScopeNote('External invocations');
+    const environmentScopeNote = useEnvironmentScopeNote();
 
     const steps: JourneyStepI[] = useMemo(() => {
         const goToMcpServersButton = (

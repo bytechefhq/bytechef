@@ -88,7 +88,7 @@ export const WithJourneyAndDocs: Story = {
                 label: 'How deployments work',
             }}
             icon={<Layers3Icon />}
-            note="Deployments are separate for each environment. You're viewing Development."
+            note="You're viewing Development."
             title="Create your first deployment"
         >
             <JourneySteps

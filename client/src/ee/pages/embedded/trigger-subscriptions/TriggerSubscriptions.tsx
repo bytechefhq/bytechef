@@ -86,7 +86,7 @@ export const TriggerSubscriptions = () => {
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
-    const environmentScopeNote = useEnvironmentScopeNote('Trigger subscriptions');
+    const environmentScopeNote = useEnvironmentScopeNote();
 
     const debouncedSetConnectedUserSearch = useDebouncedCallback(
         (connectedUserSearchValue: string) => setConnectedUserSearch(connectedUserSearchValue),

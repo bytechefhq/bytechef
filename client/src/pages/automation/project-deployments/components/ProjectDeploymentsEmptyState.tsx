@@ -31,7 +31,7 @@ const ProjectDeploymentsEmptyState = ({onDeploymentCreated}: ProjectDeploymentsE
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const {captureEmptyStateAction} = useAnalytics();
-    const environmentScopeNote = useEnvironmentScopeNote('Deployments');
+    const environmentScopeNote = useEnvironmentScopeNote();
     const {isLoading, journey} = useAutomationJourney();
 
     if (isLoading) {

@@ -77,9 +77,7 @@ describe('Connections empty states', () => {
     it('tells the reader the list only shows the current environment', () => {
         renderConnections();
 
-        expect(
-            screen.getByText("Connections are separate for each environment. You're viewing Development.")
-        ).toBeInTheDocument();
+        expect(screen.getByText("You're viewing Development.")).toBeInTheDocument();
     });
 
     it('records a click on Create Connection', async () => {

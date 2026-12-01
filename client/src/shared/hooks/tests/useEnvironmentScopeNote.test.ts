@@ -33,15 +33,15 @@ beforeEach(() => {
 
 describe('useEnvironmentScopeNote', () => {
     it('names the environment being viewed when there is more than one', () => {
-        const {result} = renderHook(() => useEnvironmentScopeNote('Deployments'));
+        const {result} = renderHook(() => useEnvironmentScopeNote());
 
-        expect(result.current).toBe("Deployments are separate for each environment. You're viewing Staging.");
+        expect(result.current).toBe("You're viewing Staging.");
     });
 
     it('says nothing when the workspace has a single environment', () => {
         hoisted.environments = [{id: '1', name: 'STAGING'}];
 
-        const {result} = renderHook(() => useEnvironmentScopeNote('Deployments'));
+        const {result} = renderHook(() => useEnvironmentScopeNote());
 
         expect(result.current).toBeUndefined();
     });
@@ -52,7 +52,7 @@ describe('useEnvironmentScopeNote', () => {
             {id: '9', name: 'PRE_PROD'},
         ];
 
-        const {result} = renderHook(() => useEnvironmentScopeNote('Deployments'));
+        const {result} = renderHook(() => useEnvironmentScopeNote());
 
         expect(result.current).toBeUndefined();
     });
@@ -60,7 +60,7 @@ describe('useEnvironmentScopeNote', () => {
     it('says nothing outside the enterprise edition, where environments are not selectable', () => {
         hoisted.edition = 'CE';
 
-        const {result} = renderHook(() => useEnvironmentScopeNote('Deployments'));
+        const {result} = renderHook(() => useEnvironmentScopeNote());
 
         expect(result.current).toBeUndefined();
     });

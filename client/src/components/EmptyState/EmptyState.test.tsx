@@ -37,7 +37,7 @@ it('should render actions, children and the note', () => {
         <EmptyState
             actions={<Button label="Create Project" />}
             icon={<FolderIcon />}
-            note="Deployments are separate for each environment."
+            note="You're viewing Development."
             title="Create your first project"
         >
             <ol aria-label="Getting started" />
@@ -46,7 +46,7 @@ it('should render actions, children and the note', () => {
 
     expect(screen.getByRole('button', {name: 'Create Project'})).toBeInTheDocument();
     expect(screen.getByRole('list', {name: 'Getting started'})).toBeInTheDocument();
-    expect(screen.getByText('Deployments are separate for each environment.')).toBeInTheDocument();
+    expect(screen.getByText("You're viewing Development.")).toBeInTheDocument();
 });
 
 it('should open the docs link in a new tab without leaking the opener', () => {
