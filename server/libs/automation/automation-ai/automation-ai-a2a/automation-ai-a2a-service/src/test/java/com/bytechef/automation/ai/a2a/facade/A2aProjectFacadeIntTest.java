@@ -206,6 +206,12 @@ class A2aProjectFacadeIntTest {
                     "user", "n/a", List.of(new SimpleGrantedAuthority(authority))));
     }
 
+    private static A2aServer withWorkspace(A2aServer a2aServer, Long workspaceId) {
+        a2aServer.setWorkspaceId(workspaceId);
+
+        return a2aServer;
+    }
+
     @Nested
     @NestedTestConfiguration(OVERRIDE)
     @SpringBootTest(classes = A2aIntTestConfiguration.class)
@@ -379,9 +385,13 @@ class A2aProjectFacadeIntTest {
         void testCreateA2aProjectRejectsAProjectVersionTheServerAlreadyHas() {
             a2aProjectFacade.createA2aProject(a2aServer.getId(), project.getId(), 1, List.of(workflowId));
 
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+            List<String> workflowIds = List.of(workflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                    a2aServer.getId(), project.getId(), 1, List.of(workflowId)))
+                    a2aServerId, projectId, 1, workflowIds))
                 .withMessageContaining("already attached");
 
             assertThat(projectDeploymentRepository.findAll()).hasSize(1);
@@ -402,9 +412,13 @@ class A2aProjectFacadeIntTest {
 
                 a2aProjectFacade.createA2aProject(a2aServer.getId(), project.getId(), 1, List.of(workflowId));
 
+                long a2aServerId = a2aServer.getId();
+                long projectId = project.getId();
+                List<String> workflowIds = List.of(secondVersionWorkflowId);
+
                 assertThatExceptionOfType(IllegalArgumentException.class)
                     .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                        a2aServer.getId(), project.getId(), 2, List.of(secondVersionWorkflowId)))
+                        a2aServerId, projectId, 2, workflowIds))
                     .withMessageContaining("already attached");
 
                 assertThat(projectDeploymentRepository.findAll()).hasSize(1);
@@ -423,9 +437,13 @@ class A2aProjectFacadeIntTest {
 
             systemA2aProjectService.create(firstProjectDeployment.getId(), a2aServer.getId(), project.getId());
 
+            long secondProjectDeploymentId = secondProjectDeployment.getId();
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> systemA2aProjectService.create(
-                    secondProjectDeployment.getId(), a2aServer.getId(), project.getId()))
+                    secondProjectDeploymentId, a2aServerId, projectId))
                 .withMessageContaining("already attached");
 
             assertThat(a2aProjectRepository.findAllByA2aServerId(a2aServer.getId())).hasSize(1);
@@ -448,9 +466,13 @@ class A2aProjectFacadeIntTest {
                 projectWorkflowRepository.save(
                     new ProjectWorkflow(unpublishedProject.getId(), 1, unpublishedWorkflowId, UUID.randomUUID()));
 
+                long a2aServerId = a2aServer.getId();
+                long unpublishedProjectId = unpublishedProject.getId();
+                List<String> workflowIds = List.of(unpublishedWorkflowId);
+
                 assertThatExceptionOfType(IllegalArgumentException.class)
                     .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                        a2aServer.getId(), unpublishedProject.getId(), 1, List.of(unpublishedWorkflowId)))
+                        a2aServerId, unpublishedProjectId, 1, workflowIds))
                     .withMessageContaining("is not published");
 
                 assertThat(projectDeploymentRepository.findAll()).isEmpty();
@@ -468,9 +490,13 @@ class A2aProjectFacadeIntTest {
                 projectWorkflowRepository.save(
                     new ProjectWorkflow(project.getId(), 2, draftWorkflowId, UUID.randomUUID()));
 
+                long a2aServerId = a2aServer.getId();
+                long projectId = project.getId();
+                List<String> workflowIds = List.of(draftWorkflowId);
+
                 assertThatExceptionOfType(IllegalArgumentException.class)
                     .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                        a2aServer.getId(), project.getId(), 2, List.of(draftWorkflowId)))
+                        a2aServerId, projectId, 2, workflowIds))
                     .withMessageContaining("Version 2 of project " + project.getId() + " is not published");
 
                 assertThat(projectDeploymentRepository.findAll()).isEmpty();
@@ -527,9 +553,13 @@ class A2aProjectFacadeIntTest {
         void testCreateA2aProjectRejectsAWorkflowWithoutItsRequiredConnection() {
             stubSlackConnection(true);
 
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+            List<String> workflowIds = List.of(workflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                    a2aServer.getId(), project.getId(), 1, List.of(workflowId)))
+                    a2aServerId, projectId, 1, workflowIds))
                 .withMessageContaining("requires a slack connection");
 
             assertThat(projectDeploymentRepository.findAll()).isEmpty();
@@ -606,8 +636,12 @@ class A2aProjectFacadeIntTest {
 
         @Test
         void testCreateA2aProjectRejectsAProjectVersionThatDoesNotExist() {
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+            List<String> workflowIds = List.of();
+
             assertThatExceptionOfType(IllegalArgumentException.class)
-                .isThrownBy(() -> a2aProjectFacade.createA2aProject(a2aServer.getId(), project.getId(), 9, List.of()))
+                .isThrownBy(() -> a2aProjectFacade.createA2aProject(a2aServerId, projectId, 9, workflowIds))
                 .withMessageContaining("Version 9 of project " + project.getId() + " is not published");
 
             assertThat(projectDeploymentRepository.findAll()).isEmpty();
@@ -655,9 +689,13 @@ class A2aProjectFacadeIntTest {
 
             additionalWorkflowIds.add(foreignWorkflowId);
 
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+            List<String> workflowIds = List.of(workflowId, foreignWorkflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                    a2aServer.getId(), project.getId(), 1, List.of(workflowId, foreignWorkflowId)))
+                    a2aServerId, projectId, 1, workflowIds))
                 .withMessageContaining(foreignWorkflowId);
 
             assertThat(projectDeploymentRepository.findAll()).isEmpty();
@@ -668,9 +706,13 @@ class A2aProjectFacadeIntTest {
             String webhookWorkflowId = createProjectWorkflow(
                 workflowDefinition("webhook/v1/autoRespondingWithHTTP200"));
 
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+            List<String> workflowIds = List.of(workflowId, webhookWorkflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                    a2aServer.getId(), project.getId(), 1, List.of(workflowId, webhookWorkflowId)))
+                    a2aServerId, projectId, 1, workflowIds))
                 .withMessageContaining(webhookWorkflowId)
                 .withMessageContaining("New Workflow Call");
 
@@ -682,9 +724,13 @@ class A2aProjectFacadeIntTest {
             String ticketWorkflowId = createProjectWorkflow(
                 newWorkflowCallDefinition("[\\\"message\\\", \\\"ticketId\\\"]"));
 
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+            List<String> workflowIds = List.of(ticketWorkflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                    a2aServer.getId(), project.getId(), 1, List.of(ticketWorkflowId)))
+                    a2aServerId, projectId, 1, workflowIds))
                 .withMessageContaining(ticketWorkflowId)
                 .withMessageContaining("[ticketId]");
 
@@ -713,9 +759,12 @@ class A2aProjectFacadeIntTest {
             A2aProject a2aProject = a2aProjectFacade.createA2aProject(
                 a2aServer.getId(), project.getId(), 1, List.of(workflowId));
 
+            long a2aProjectId = a2aProject.getId();
+            List<String> workflowIds = List.of(workflowId, webhookWorkflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.updateA2aProject(
-                    a2aProject.getId(), List.of(workflowId, webhookWorkflowId)))
+                    a2aProjectId, workflowIds))
                 .withMessageContaining(webhookWorkflowId);
 
             assertSkillWorkflowIds(a2aProject, workflowId);
@@ -790,9 +839,12 @@ class A2aProjectFacadeIntTest {
             A2aProject a2aProject = a2aProjectFacade.createA2aProject(
                 a2aServer.getId(), project.getId(), 1, List.of(workflowId));
 
+            long a2aProjectId = a2aProject.getId();
+            List<String> workflowIds = List.of(workflowId, foreignWorkflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.updateA2aProject(
-                    a2aProject.getId(), List.of(workflowId, foreignWorkflowId)))
+                    a2aProjectId, workflowIds))
                 .withMessageContaining(foreignWorkflowId);
 
             assertSkillWorkflowIds(a2aProject, workflowId);
@@ -825,9 +877,13 @@ class A2aProjectFacadeIntTest {
             stubWorkflowTestConfiguration(workflowId, Environment.DEVELOPMENT, 77L);
             stubConnection(77L, "slack", Environment.PRODUCTION);
 
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+            List<String> workflowIds = List.of(workflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                    a2aServer.getId(), project.getId(), 1, List.of(workflowId)))
+                    a2aServerId, projectId, 1, workflowIds))
                 .withMessageContaining(workflowId);
 
             assertThat(projectDeploymentRepository.findAll()).isEmpty();
@@ -839,9 +895,13 @@ class A2aProjectFacadeIntTest {
             stubWorkflowTestConfiguration(workflowId, Environment.DEVELOPMENT, 77L);
             stubConnection(77L, "github", Environment.DEVELOPMENT);
 
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+            List<String> workflowIds = List.of(workflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                    a2aServer.getId(), project.getId(), 1, List.of(workflowId)))
+                    a2aServerId, projectId, 1, workflowIds))
                 .withMessageContaining(workflowId);
 
             assertThat(projectDeploymentRepository.findAll()).isEmpty();
@@ -866,9 +926,12 @@ class A2aProjectFacadeIntTest {
 
             stubSlackConnection(true);
 
+            long a2aProjectId = a2aProject.getId();
+            List<String> workflowIds = List.of(workflowId, addedWorkflowId);
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.updateA2aProject(
-                    a2aProject.getId(), List.of(workflowId, addedWorkflowId)))
+                    a2aProjectId, workflowIds))
                 .withMessageContaining(addedWorkflowId);
 
             assertSkillWorkflowIds(a2aProject, workflowId);
@@ -966,10 +1029,15 @@ class A2aProjectFacadeIntTest {
             stubSlackConnection(true);
             stubConnection(90L, "github", Environment.DEVELOPMENT);
 
+            long a2aServerId = a2aServer.getId();
+            long projectId = project.getId();
+            List<String> workflowIds = List.of(workflowId);
+            List<WorkflowConfigurationDTO> workflowConfigurations = List.of(
+                slackWorkflowConfiguration(workflowId, 90L, Map.of()));
+
             assertThatExceptionOfType(IllegalArgumentException.class)
                 .isThrownBy(() -> a2aProjectFacade.createA2aProject(
-                    a2aServer.getId(), project.getId(), 1, List.of(workflowId),
-                    List.of(slackWorkflowConfiguration(workflowId, 90L, Map.of()))))
+                    a2aServerId, projectId, 1, workflowIds, workflowConfigurations))
                 .withMessageContaining("Connection 90 cannot be used");
 
             assertThat(a2aProjectRepository.findAllByA2aServerId(a2aServer.getId())).isEmpty();
@@ -1073,14 +1141,9 @@ class A2aProjectFacadeIntTest {
             projectDeployment.setName(name);
             projectDeployment.setProjectId(project.getId());
             projectDeployment.setProjectVersion(projectVersion);
+            projectDeployment.setUuid(UUID.randomUUID());
 
             return projectDeployment;
         }
-    }
-
-    private static A2aServer withWorkspace(A2aServer a2aServer, Long workspaceId) {
-        a2aServer.setWorkspaceId(workspaceId);
-
-        return a2aServer;
     }
 }

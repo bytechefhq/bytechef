@@ -196,7 +196,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
         private JdbcTemplate jdbcTemplate;
 
         @Autowired
-        private McpIntegrationInstanceConfigurationWorkflowFacade mcpIntegrationInstanceConfigurationWorkflowFacade;
+        private McpIntegrationInstanceConfigurationWorkflowFacade nestedConfigurationWorkflowFacade;
 
         @MockitoBean
         private McpIntegrationInstanceConfigurationWorkflowService mcpIntegrationInstanceConfigurationWorkflowService;
@@ -216,10 +216,10 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
 
             integrationInstanceConfigurationId = insert(
                 """
-                    INSERT INTO integration_instance_configuration (integration_id, integration_version, name,
+                    INSERT INTO integration_instance_configuration (uuid, integration_id, integration_version, name,
                         enabled, environment, connection_parameters, authorization_type, created_date, created_by,
                         last_modified_date, last_modified_by, version)
-                    VALUES (?, ?, 'gmail', true, 0, ?, 0, now(), 'system', now(), 'system', 0)
+                    VALUES (gen_random_uuid(), ?, ?, 'gmail', true, 0, ?, 0, now(), 'system', now(), 'system', 0)
                     RETURNING id
                     """,
                 integrationId, INTEGRATION_VERSION, encryption.encrypt("{}"));
@@ -254,7 +254,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
         @Test
         void testGetToolEligibleIntegrationVersionWorkflowsKeepsOnlyWorkflowCallTriggeredWorkflows() {
             List<IntegrationWorkflowDTO> integrationWorkflowDTOs =
-                mcpIntegrationInstanceConfigurationWorkflowFacade.getToolEligibleIntegrationVersionWorkflows(
+                nestedConfigurationWorkflowFacade.getToolEligibleIntegrationVersionWorkflows(
                     integrationId, INTEGRATION_VERSION);
 
             assertThat(integrationWorkflowDTOs)
@@ -271,7 +271,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
                     {"triggers":[{"name":"trigger_1","type":"workflow/v1/newWorkflowCall"}],"tasks":[]}""");
 
             List<IntegrationWorkflowDTO> integrationWorkflowDTOs =
-                mcpIntegrationInstanceConfigurationWorkflowFacade
+                nestedConfigurationWorkflowFacade
                     .getToolEligibleIntegrationInstanceConfigurationWorkflows(integrationInstanceConfigurationId);
 
             assertThat(integrationWorkflowDTOs)
@@ -282,7 +282,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
 
         @Test
         void testGetToolEligibleIntegrationInstanceConfigurationWorkflowReturnsAnEligibleWorkflow() {
-            Workflow workflow = mcpIntegrationInstanceConfigurationWorkflowFacade
+            Workflow workflow = nestedConfigurationWorkflowFacade
                 .getToolEligibleIntegrationInstanceConfigurationWorkflow(
                     integrationInstanceConfigurationId, "5eed0000-0000-0000-0000-0000000000a1");
 
@@ -292,7 +292,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
         @Test
         void testGetToolEligibleIntegrationInstanceConfigurationWorkflowRejectsAWorkflowWithoutAWorkflowCallTrigger() {
             assertThatThrownBy(
-                () -> mcpIntegrationInstanceConfigurationWorkflowFacade
+                () -> nestedConfigurationWorkflowFacade
                     .getToolEligibleIntegrationInstanceConfigurationWorkflow(
                         integrationInstanceConfigurationId, "5eed0000-0000-0000-0000-0000000000a2"))
                             .isInstanceOf(IllegalArgumentException.class)
@@ -307,7 +307,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
                     {"triggers":[{"name":"trigger_1","type":"workflow/v1/newWorkflowCall"}],"tasks":[]}""");
 
             assertThatThrownBy(
-                () -> mcpIntegrationInstanceConfigurationWorkflowFacade
+                () -> nestedConfigurationWorkflowFacade
                     .getToolEligibleIntegrationInstanceConfigurationWorkflow(
                         integrationInstanceConfigurationId, "5eed0000-0000-0000-0000-0000000000a5"))
                             .isInstanceOf(IllegalArgumentException.class)
@@ -381,7 +381,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
         private McpIntegrationInstanceConfigurationService mcpIntegrationInstanceConfigurationService;
 
         @Autowired
-        private McpIntegrationInstanceConfigurationWorkflowFacade mcpIntegrationInstanceConfigurationWorkflowFacade;
+        private McpIntegrationInstanceConfigurationWorkflowFacade nestedConfigurationWorkflowFacade;
 
         @MockitoBean
         private McpIntegrationInstanceConfigurationWorkflowService mcpIntegrationInstanceConfigurationWorkflowService;
@@ -414,7 +414,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
                                     MCP_INTEGRATION_INSTANCE_CONFIGURATION_ID, INTEGRATION_INSTANCE_CONFIGURATION_ID,
                                     MCP_SERVER_ID)));
 
-            mcpIntegrationInstanceConfigurationWorkflowFacade.createMcpIntegrationInstanceConfigurationWorkflow(
+            nestedConfigurationWorkflowFacade.createMcpIntegrationInstanceConfigurationWorkflow(
                 MCP_INTEGRATION_INSTANCE_CONFIGURATION_ID, INTEGRATION_INSTANCE_CONFIGURATION_WORKFLOW_ID);
 
             assertThat(
@@ -439,7 +439,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
                     MCP_INTEGRATION_INSTANCE_CONFIGURATION_WORKFLOW_ID))
                         .thenReturn(Optional.of(newMcpIntegrationInstanceConfigurationWorkflow()));
 
-            mcpIntegrationInstanceConfigurationWorkflowFacade.deleteMcpIntegrationInstanceConfigurationWorkflow(
+            nestedConfigurationWorkflowFacade.deleteMcpIntegrationInstanceConfigurationWorkflow(
                 MCP_INTEGRATION_INSTANCE_CONFIGURATION_WORKFLOW_ID);
 
             assertThat(
@@ -459,7 +459,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
                         .thenReturn(Optional.empty());
 
             assertThatThrownBy(
-                () -> mcpIntegrationInstanceConfigurationWorkflowFacade
+                () -> nestedConfigurationWorkflowFacade
                     .deleteMcpIntegrationInstanceConfigurationWorkflow(
                         MCP_INTEGRATION_INSTANCE_CONFIGURATION_WORKFLOW_ID))
                             .isInstanceOf(IllegalArgumentException.class);
@@ -481,7 +481,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
                     MCP_INTEGRATION_INSTANCE_CONFIGURATION_WORKFLOW_ID, false))
                         .thenReturn(newMcpIntegrationInstanceConfigurationWorkflow());
 
-            mcpIntegrationInstanceConfigurationWorkflowFacade.updateMcpIntegrationInstanceConfigurationWorkflowEnabled(
+            nestedConfigurationWorkflowFacade.updateMcpIntegrationInstanceConfigurationWorkflowEnabled(
                 MCP_INTEGRATION_INSTANCE_CONFIGURATION_WORKFLOW_ID, false);
 
             assertThat(
@@ -541,7 +541,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
         private JdbcTemplate jdbcTemplate;
 
         @Autowired
-        private McpIntegrationInstanceConfigurationWorkflowFacade mcpIntegrationInstanceConfigurationWorkflowFacade;
+        private McpIntegrationInstanceConfigurationWorkflowFacade nestedConfigurationWorkflowFacade;
 
         @Autowired
         private McpIntegrationInstanceConfigurationWorkflowService mcpIntegrationInstanceConfigurationWorkflowService;
@@ -595,7 +595,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
 
         @Test
         void testDeleteMcpWorkflowKeepsTheIntegrationConfigurationWorkflow() {
-            mcpIntegrationInstanceConfigurationWorkflowFacade.deleteMcpIntegrationInstanceConfigurationWorkflow(
+            nestedConfigurationWorkflowFacade.deleteMcpIntegrationInstanceConfigurationWorkflow(
                 linkId);
 
             assertThat(
@@ -613,12 +613,12 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
         @Test
         void testRepointingALinkIsRejected() {
             assertThatThrownBy(
-                () -> mcpIntegrationInstanceConfigurationWorkflowFacade
+                () -> nestedConfigurationWorkflowFacade
                     .updateMcpIntegrationInstanceConfigurationWorkflow(
                         linkId, null, secondIntegrationInstanceConfigurationWorkflowId))
                             .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(
-                () -> mcpIntegrationInstanceConfigurationWorkflowFacade
+                () -> nestedConfigurationWorkflowFacade
                     .updateMcpIntegrationInstanceConfigurationWorkflow(
                         linkId, mcpIntegrationInstanceConfigurationId + 1, null))
                             .isInstanceOf(IllegalArgumentException.class);
@@ -637,7 +637,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
         @Test
         void testCreatedLinkReachesConnectedUserWithTheServer() {
             McpIntegrationInstanceConfigurationWorkflow mcpIntegrationInstanceConfigurationWorkflow =
-                mcpIntegrationInstanceConfigurationWorkflowFacade.createMcpIntegrationInstanceConfigurationWorkflow(
+                nestedConfigurationWorkflowFacade.createMcpIntegrationInstanceConfigurationWorkflow(
                     mcpIntegrationInstanceConfigurationId, secondIntegrationInstanceConfigurationWorkflowId);
 
             assertThat(mcpIntegrationInstanceWorkflowService.getMcpIntegrationInstanceWorkflows(integrationInstanceId))
@@ -653,7 +653,7 @@ class McpIntegrationInstanceConfigurationWorkflowFacadeIntTest {
             long secondLinkId = fixture.insertLink(
                 mcpIntegrationInstanceConfigurationId, secondIntegrationInstanceConfigurationWorkflowId, false);
 
-            mcpIntegrationInstanceConfigurationWorkflowFacade.updateMcpIntegrationInstanceConfigurationWorkflowEnabled(
+            nestedConfigurationWorkflowFacade.updateMcpIntegrationInstanceConfigurationWorkflowEnabled(
                 secondLinkId, true);
 
             assertThat(mcpIntegrationInstanceWorkflowService.getMcpIntegrationInstanceWorkflows(integrationInstanceId))

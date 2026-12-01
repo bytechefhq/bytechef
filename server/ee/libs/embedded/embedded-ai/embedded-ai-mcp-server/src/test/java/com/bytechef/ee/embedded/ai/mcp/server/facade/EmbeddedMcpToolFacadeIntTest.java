@@ -875,11 +875,11 @@ class EmbeddedMcpToolFacadeIntTest {
         long integrationId = insertIntegration("httpClient");
         long connectionId = insertConnection();
 
-        long integrationInstanceId = insertIntegrationInstance(integrationId, connectedUserId, connectionId, 0);
+        long listedIntegrationInstanceId = insertIntegrationInstance(integrationId, connectedUserId, connectionId, 0);
 
         mcpIntegrationComponentService.create(mcpTool.getMcpComponentId(), integrationId);
         mcpIntegrationInstanceToolService.createMcpIntegrationInstanceTool(
-            integrationInstanceId, Objects.requireNonNull(mcpTool.getId()), true);
+            listedIntegrationInstanceId, Objects.requireNonNull(mcpTool.getId()), true);
 
         mockPostClusterElementDefinition(CHANNEL_OPTIONS_PROPERTIES);
 
@@ -1237,10 +1237,10 @@ class EmbeddedMcpToolFacadeIntTest {
 
         long integrationInstanceConfigurationId = insert(
             """
-                INSERT INTO integration_instance_configuration (integration_id, integration_version, name, enabled,
+                INSERT INTO integration_instance_configuration (uuid, integration_id, integration_version, name, enabled,
                     environment, connection_parameters, authorization_type, created_date, created_by,
                     last_modified_date, last_modified_by, version)
-                VALUES (?, 1, 'myComponent', true, ?, ?, 0, now(), 'system', now(), 'system', 0)
+                VALUES (gen_random_uuid(), ?, 1, 'myComponent', true, ?, ?, 0, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
             integrationId, environment, encryption.encrypt("{}"));
@@ -1361,10 +1361,10 @@ class EmbeddedMcpToolFacadeIntTest {
 
         long siblingIntegrationInstanceConfigurationId = insert(
             """
-                INSERT INTO integration_instance_configuration (integration_id, integration_version, name, enabled,
+                INSERT INTO integration_instance_configuration (uuid, integration_id, integration_version, name, enabled,
                     environment, connection_parameters, authorization_type, created_date, created_by,
                     last_modified_date, last_modified_by, version)
-                VALUES (?, 1, 'myComponent Code', true, ?, ?, 0, now(), 'system', now(), 'system', 0)
+                VALUES (gen_random_uuid(), ?, 1, 'myComponent Code', true, ?, ?, 0, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
             siblingIntegrationId, environment, encryption.encrypt("{}"));
@@ -1422,10 +1422,10 @@ class EmbeddedMcpToolFacadeIntTest {
 
         long integrationInstanceConfigurationId = insert(
             """
-                INSERT INTO integration_instance_configuration (integration_id, integration_version, name, enabled,
+                INSERT INTO integration_instance_configuration (uuid, integration_id, integration_version, name, enabled,
                     environment, connection_parameters, authorization_type, created_date, created_by,
                     last_modified_date, last_modified_by, version)
-                VALUES (?, 1, 'httpClient', true, ?, ?, 0, now(), 'system', now(), 'system', 0)
+                VALUES (gen_random_uuid(), ?, 1, 'httpClient', true, ?, ?, 0, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
             integrationId, Environment.PRODUCTION.ordinal(), encryption.encrypt("{}"));

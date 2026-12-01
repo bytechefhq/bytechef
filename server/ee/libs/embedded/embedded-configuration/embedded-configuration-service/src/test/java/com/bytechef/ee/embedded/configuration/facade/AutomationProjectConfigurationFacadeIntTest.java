@@ -855,6 +855,29 @@ class AutomationProjectConfigurationFacadeIntTest {
     }
 
     @Test
+    void testValidateVersionChangeRejectsOlderVersionLackingReferencedWorkflow() {
+        long projectId = createPublishedProject("Validate Blocked", 1);
+
+        String workflowUuid = addWorkflowAndPublish(projectId, "Validate Blocked Workflow");
+
+        long configurationId = automationProjectConfigurationFacade.createConfiguration(
+            projectId, ENVIRONMENT_ID, CONFIGURATION_NAME, null, 2, true, true);
+
+        givenReferences(configurationId,
+            newReference(workflowUuid, Environment.values()[(int) ENVIRONMENT_ID].name(), false));
+
+        assertThatThrownBy(() -> automationProjectConfigurationFacade.validateVersionChange(configurationId, 1))
+            .isInstanceOfSatisfying(ConfigurationException.class, configurationException -> assertThat(
+                configurationException.getErrorKey()).isEqualTo(
+                    AutomationProjectConfigurationErrorType.VERSION_LACKS_REFERENCED_WORKFLOWS.getErrorKey()));
+
+        automationProjectConfigurationFacade.validateVersionChange(configurationId, 2);
+
+        assertThat(automationProjectConfigurationService.getConfiguration(configurationId)
+            .getProjectVersion()).isEqualTo(2);
+    }
+
+    @Test
     void testUpdateConfigurationRejectsOlderVersionLackingReferencedWorkflow() {
         long projectId = createPublishedProject("Rollback Blocked", 1);
 
@@ -2168,8 +2191,10 @@ class AutomationProjectConfigurationFacadeIntTest {
 
         List<Long> configurationIdsBefore = getConfigurationIds(fixture.projectId());
 
+        long sourceConfigurationId = fixture.sourceConfigurationId();
+
         assertThatThrownBy(() -> automationProjectConfigurationFacade.changeConnectedUserVersion(
-            fixture.sourceConfigurationId(), connectedUserId, 1, null))
+            sourceConfigurationId, connectedUserId, 1, null))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(getConfigurationIds(fixture.projectId())).isEqualTo(configurationIdsBefore);
@@ -2207,8 +2232,10 @@ class AutomationProjectConfigurationFacadeIntTest {
 
         List<Long> configurationIdsBefore = getConfigurationIds(fixture.projectId());
 
+        long sourceConfigurationId = fixture.sourceConfigurationId();
+
         assertThatThrownBy(() -> automationProjectConfigurationFacade.changeConnectedUserVersion(
-            fixture.sourceConfigurationId(), connectedUserId, 2, targetConfigurationId))
+            sourceConfigurationId, connectedUserId, 2, targetConfigurationId))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(getConfigurationIds(fixture.projectId())).isEqualTo(configurationIdsBefore);
@@ -2227,8 +2254,10 @@ class AutomationProjectConfigurationFacadeIntTest {
 
         List<Long> configurationIdsBefore = getConfigurationIds(fixture.projectId());
 
+        long sourceConfigurationId = fixture.sourceConfigurationId();
+
         assertThatThrownBy(() -> automationProjectConfigurationFacade.changeConnectedUserVersion(
-            fixture.sourceConfigurationId(), connectedUserId, 2, targetConfigurationId))
+            sourceConfigurationId, connectedUserId, 2, targetConfigurationId))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(getConfigurationIds(fixture.projectId())).isEqualTo(configurationIdsBefore);
@@ -2607,16 +2636,6 @@ class AutomationProjectConfigurationFacadeIntTest {
         return projectId;
     }
 
-    private record InputOptionsFixture(long configurationId, String workflowUuid) {
-    }
-
-    private record ProvidedValuesFixture(long projectId, long configurationId, String workflowUuid) {
-    }
-
-    private record VersionedProjectFixture(
-        long projectId, long sourceConfigurationId, String firstWorkflowUuid, String secondWorkflowUuid) {
-    }
-
     private static Authentication admin() {
         return new UsernamePasswordAuthenticationToken(
             "admin", "n/a",
@@ -2632,6 +2651,29 @@ class AutomationProjectConfigurationFacadeIntTest {
     private static Authentication nonAdmin() {
         return new UsernamePasswordAuthenticationToken(
             "user", "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.USER)));
+    }
+
+    private List<String> getAwaitedInputLabels(long projectId) {
+        List<AutomationProjectConfigurationDTO> configurations =
+            automationProjectConfigurationFacade.getConfigurations(projectId);
+
+        AutomationProjectConfigurationDTO configuration = configurations.getFirst();
+
+        List<AutomationProjectConfigurationDTO.Workflow> workflows = configuration.workflows();
+
+        AutomationProjectConfigurationDTO.Workflow workflow = workflows.getFirst();
+
+        return workflow.awaitedInputLabels();
+    }
+
+    private record InputOptionsFixture(long configurationId, String workflowUuid) {
+    }
+
+    private record ProvidedValuesFixture(long projectId, long configurationId, String workflowUuid) {
+    }
+
+    private record VersionedProjectFixture(
+        long projectId, long sourceConfigurationId, String firstWorkflowUuid, String secondWorkflowUuid) {
     }
 
     @Configuration
@@ -2665,18 +2707,5 @@ class AutomationProjectConfigurationFacadeIntTest {
                 return RETURNS_DEFAULTS.answer(invocation);
             });
         }
-    }
-
-    private List<String> getAwaitedInputLabels(long projectId) {
-        List<AutomationProjectConfigurationDTO> configurations =
-            automationProjectConfigurationFacade.getConfigurations(projectId);
-
-        AutomationProjectConfigurationDTO configuration = configurations.getFirst();
-
-        List<AutomationProjectConfigurationDTO.Workflow> workflows = configuration.workflows();
-
-        AutomationProjectConfigurationDTO.Workflow workflow = workflows.getFirst();
-
-        return workflow.awaitedInputLabels();
     }
 }

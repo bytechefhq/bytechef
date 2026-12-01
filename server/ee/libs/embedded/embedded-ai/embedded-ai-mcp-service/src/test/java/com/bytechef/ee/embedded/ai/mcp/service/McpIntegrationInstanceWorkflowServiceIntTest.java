@@ -36,7 +36,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * @author Ivica Cardic
  */
 @SpringBootTest(classes = EmbeddedMcpIntTestConfiguration.class, properties = "bytechef.edition=ee")
-public class McpIntegrationInstanceWorkflowServiceIntTest {
+class McpIntegrationInstanceWorkflowServiceIntTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -68,7 +68,7 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
     private McpServer otherMcpServer;
 
     @BeforeEach
-    public void beforeEach() {
+    void beforeEach() {
         mcpServer = mcpServerRepository.save(
             new McpServer("workflow-server", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
         otherMcpServer = mcpServerRepository.save(
@@ -99,10 +99,10 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
 
         integrationInstanceConfigurationId = insert(
             """
-                INSERT INTO integration_instance_configuration (integration_id, integration_version, name, enabled,
+                INSERT INTO integration_instance_configuration (uuid, integration_id, integration_version, name, enabled,
                     environment, connection_parameters, authorization_type, created_date, created_by,
                     last_modified_date, last_modified_by, version)
-                VALUES (?, 1, 'gmail', true, 0, '{}', 0, now(), 'system', now(), 'system', 0)
+                VALUES (gen_random_uuid(), ?, 1, 'gmail', true, 0, '{}', 0, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
             integrationId);
@@ -114,7 +114,7 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
     }
 
     @AfterEach
-    public void afterEach() {
+    void afterEach() {
         jdbcTemplate.update("DELETE FROM mcp_integration_instance_workflow");
         jdbcTemplate.update("DELETE FROM mcp_integration_instance_tool");
         jdbcTemplate.update("DELETE FROM mcp_integration_instance_configuration_workflow");
@@ -132,7 +132,7 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
     }
 
     @Test
-    public void testCreateAndFetch() {
+    void testCreateAndFetch() {
         McpIntegrationInstanceWorkflow mcpIntegrationInstanceWorkflow =
             mcpIntegrationInstanceWorkflowService.createMcpIntegrationInstanceWorkflow(
                 integrationInstanceId, mcpIntegrationInstanceConfigurationWorkflowId, true);
@@ -150,7 +150,7 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
     }
 
     @Test
-    public void testUpdateEnabled() {
+    void testUpdateEnabled() {
         McpIntegrationInstanceWorkflow mcpIntegrationInstanceWorkflow =
             mcpIntegrationInstanceWorkflowService.createMcpIntegrationInstanceWorkflow(
                 integrationInstanceId, mcpIntegrationInstanceConfigurationWorkflowId, true);
@@ -165,7 +165,7 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
     }
 
     @Test
-    public void testDeletingTheMcpConfigurationWorkflowDeletesTheRows() {
+    void testDeletingTheMcpConfigurationWorkflowDeletesTheRows() {
         mcpIntegrationInstanceWorkflowService.createMcpIntegrationInstanceWorkflow(
             integrationInstanceId, mcpIntegrationInstanceConfigurationWorkflowId, true);
 
@@ -176,7 +176,7 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
     }
 
     @Test
-    public void testDeletingTheIntegrationInstanceDeletesTheRows() {
+    void testDeletingTheIntegrationInstanceDeletesTheRows() {
         mcpIntegrationInstanceWorkflowService.createMcpIntegrationInstanceWorkflow(
             integrationInstanceId, mcpIntegrationInstanceConfigurationWorkflowId, true);
 
@@ -187,7 +187,7 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
     }
 
     @Test
-    public void testGetIntegrationInstanceIdsByMcpServerId() {
+    void testGetIntegrationInstanceIdsByMcpServerId() {
         long otherIntegrationInstanceId = createIntegrationInstance();
         long otherMcpIntegrationInstanceConfigurationWorkflowId = createMcpIntegrationInstanceConfigurationWorkflow(
             otherMcpServer.getId());
@@ -205,7 +205,7 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
     }
 
     @Test
-    public void testGetIntegrationInstanceIdsByMcpServerIdForTools() {
+    void testGetIntegrationInstanceIdsByMcpServerIdForTools() {
         long otherIntegrationInstanceId = createIntegrationInstance();
 
         McpComponent mcpComponent = mcpComponentRepository.save(
@@ -226,7 +226,7 @@ public class McpIntegrationInstanceWorkflowServiceIntTest {
     }
 
     @Test
-    public void testGetLinksByConfigurationAndWorkflowId() {
+    void testGetLinksByConfigurationAndWorkflowId() {
         long integrationInstanceConfigurationWorkflowId = getIntegrationInstanceConfigurationWorkflowId(
             mcpIntegrationInstanceConfigurationWorkflowId);
         String workflowId = getWorkflowId(integrationInstanceConfigurationWorkflowId);

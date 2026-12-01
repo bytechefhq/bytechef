@@ -36,7 +36,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * @author Ivica Cardic
  */
 @SpringBootTest(classes = EmbeddedMcpIntTestConfiguration.class, properties = "bytechef.edition=ee")
-public class McpAutomationServicesIntTest {
+class McpAutomationServicesIntTest {
 
     private static final String WORKFLOW_UUID = "11111111-1111-1111-1111-111111111111";
 
@@ -63,7 +63,7 @@ public class McpAutomationServicesIntTest {
     private long projectId;
 
     @BeforeEach
-    public void beforeEach() {
+    void beforeEach() {
         mcpServer = mcpServerRepository.save(
             new McpServer("automation-server", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
 
@@ -91,7 +91,7 @@ public class McpAutomationServicesIntTest {
     }
 
     @AfterEach
-    public void afterEach() {
+    void afterEach() {
         jdbcTemplate.update("DELETE FROM mcp_connected_user_project_workflow");
         jdbcTemplate.update("DELETE FROM mcp_automation_project_configuration_workflow");
         jdbcTemplate.update("DELETE FROM mcp_automation_project_configuration");
@@ -106,7 +106,7 @@ public class McpAutomationServicesIntTest {
     }
 
     @Test
-    public void testCreateAndReadLinkWorkflowRow() {
+    void testCreateAndReadLinkWorkflowRow() {
         McpAutomationProjectConfiguration link = mcpAutomationProjectConfigurationService.create(
             new McpAutomationProjectConfiguration(automationProjectConfigurationId, mcpServer.getId()));
 
@@ -167,7 +167,7 @@ public class McpAutomationServicesIntTest {
     }
 
     @Test
-    public void testDuplicateLinkRejected() {
+    void testDuplicateLinkRejected() {
         mcpAutomationProjectConfigurationService.create(
             new McpAutomationProjectConfiguration(automationProjectConfigurationId, mcpServer.getId()));
 
@@ -178,7 +178,7 @@ public class McpAutomationServicesIntTest {
     }
 
     @Test
-    public void testDeletingAutomationProjectConfigurationCascades() {
+    void testDeletingAutomationProjectConfigurationCascades() {
         McpAutomationProjectConfiguration link = mcpAutomationProjectConfigurationService.create(
             new McpAutomationProjectConfiguration(automationProjectConfigurationId, mcpServer.getId()));
         McpAutomationProjectConfigurationWorkflow linkWorkflow =
@@ -195,7 +195,7 @@ public class McpAutomationServicesIntTest {
     }
 
     @Test
-    public void testDeletingReferenceCascades() {
+    void testDeletingReferenceCascades() {
         McpAutomationProjectConfiguration link = mcpAutomationProjectConfigurationService.create(
             new McpAutomationProjectConfiguration(automationProjectConfigurationId, mcpServer.getId()));
         McpAutomationProjectConfigurationWorkflow linkWorkflow =
@@ -210,7 +210,7 @@ public class McpAutomationServicesIntTest {
     }
 
     @Test
-    public void testGetConnectedUserIdsByMcpServerId() {
+    void testGetConnectedUserIdsByMcpServerId() {
         McpServer otherMcpServer = mcpServerRepository.save(
             new McpServer("other-automation-server", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
 
@@ -245,10 +245,10 @@ public class McpAutomationServicesIntTest {
     private long createAutomationProjectConfiguration(int environmentId) {
         return insert(
             """
-                INSERT INTO automation_project_configuration (project_id, environment_id, project_version, enabled,
+                INSERT INTO automation_project_configuration (uuid, project_id, environment_id, project_version, enabled,
                     automation_hub_visible, name, created_date, created_by, last_modified_date, last_modified_by,
                     version)
-                VALUES (?, ?, 1, true, true, ?, now(), 'system', now(), 'system', 0)
+                VALUES (gen_random_uuid(), ?, ?, 1, true, true, ?, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
             projectId, environmentId, "configuration-" + environmentId);

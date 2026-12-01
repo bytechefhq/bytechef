@@ -28,10 +28,6 @@ import org.springframework.data.relational.core.mapping.Table;
 @Table("api_collection_endpoint")
 public class ApiCollectionEndpoint {
 
-    public enum HttpMethod {
-        DELETE, GET, PATCH, POST, PUT
-    }
-
     @Column("api_collection_id")
     private AggregateReference<ApiCollection, Long> apiCollectionId;
 
@@ -124,7 +120,7 @@ public class ApiCollectionEndpoint {
     }
 
     public Long getProjectDeploymentWorkflowId() {
-        return projectDeploymentWorkflowId.getId();
+        return projectDeploymentWorkflowId == null ? null : projectDeploymentWorkflowId.getId();
     }
 
     public int getVersion() {
@@ -173,5 +169,9 @@ public class ApiCollectionEndpoint {
             ", lastModifiedDate=" + lastModifiedDate +
             ", version=" + version +
             '}';
+    }
+
+    public enum HttpMethod {
+        DELETE, GET, PATCH, POST, PUT
     }
 }

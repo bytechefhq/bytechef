@@ -104,7 +104,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     properties = {
         "bytechef.edition=ee", "bytechef.audit.enabled=true", "bytechef.workflow.repository.jdbc.enabled=true"
     })
-public class ConnectedUserMcpServerFacadeIntTest {
+class ConnectedUserMcpServerFacadeIntTest {
 
     private static final String ARCHIVE_AUTOMATION_UUID = "5eed0000-0000-0000-0000-0000000000d2";
     private static final String ARCHIVE_EMAIL_WORKFLOW_ID = "5eed0000-0000-0000-0000-0000000000b1";
@@ -174,7 +174,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     private McpServer workflowsMcpServer;
 
     @BeforeEach
-    public void beforeEach() {
+    void beforeEach() {
         persistenceAuditEventRepository.deleteAll();
 
         fixture = new McpRowsIntTestFixture(encryption, jdbcTemplate);
@@ -209,10 +209,10 @@ public class ConnectedUserMcpServerFacadeIntTest {
                 """);
         integrationInstanceConfigurationId = insert(
             """
-                INSERT INTO integration_instance_configuration (integration_id, integration_version, name, enabled,
+                INSERT INTO integration_instance_configuration (uuid, integration_id, integration_version, name, enabled,
                     environment, connection_parameters, authorization_type, created_date, created_by,
                     last_modified_date, last_modified_by, version)
-                VALUES (?, 6, 'gmail', true, 0, ?, 0, now(), 'system', now(), 'system', 0)
+                VALUES (gen_random_uuid(), ?, 6, 'gmail', true, 0, ?, 0, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
             integrationId, encryption.encrypt("{}"));
@@ -269,7 +269,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @AfterEach
-    public void afterEach() {
+    void afterEach() {
         jdbcTemplate.update("DELETE FROM project_workflow");
 
         fixture.deleteAll();
@@ -293,7 +293,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testGetConnectedUserMcpServers() {
+    void testGetConnectedUserMcpServers() {
         List<ConnectedUserMcpServerDTO> connectedUserMcpServers =
             connectedUserMcpServerFacade.getConnectedUserMcpServers(connectedUserId);
 
@@ -324,7 +324,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testGetConnectedUserMcpServersOmitsGloballyDisabledTools() {
+    void testGetConnectedUserMcpServersOmitsGloballyDisabledTools() {
         McpTool getEmailTool = mcpToolRepository.findAll()
             .stream()
             .filter(mcpTool -> "getEmail".equals(mcpTool.getName()))
@@ -346,7 +346,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testSwitchingOffAServerKeepsTheInstanceWorkflowsEnabled() {
+    void testSwitchingOffAServerKeepsTheInstanceWorkflowsEnabled() {
         connectedUserMcpServerFacade.enableConnectedUserMcpServer(connectedUserId, workflowsMcpServer.getId(), false);
 
         assertThat(mcpIntegrationInstanceWorkflowService.getMcpIntegrationInstanceWorkflows(integrationInstanceId))
@@ -365,7 +365,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testLinkedConfigurationWithoutRowsListsNothing() {
+    void testLinkedConfigurationWithoutRowsListsNothing() {
         jdbcTemplate.update("DELETE FROM mcp_integration_instance_workflow");
 
         assertThat(connectedUserMcpServerFacade.getConnectedUserMcpServers(connectedUserId))
@@ -374,7 +374,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testDisabledLinkIsNotListed() {
+    void testDisabledLinkIsNotListed() {
         jdbcTemplate.update(
             "UPDATE mcp_integration_instance_configuration_workflow SET enabled = false WHERE id = ?",
             getLinkId(sendEmailMcpWorkflowId));
@@ -389,7 +389,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testDeleteRemovesAServerThatExposesWorkflows() {
+    void testDeleteRemovesAServerThatExposesWorkflows() {
         long otherConnectedUserId = insert(
             """
                 INSERT INTO connected_user (external_id, enabled, environment, created_date, created_by,
@@ -427,7 +427,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testEnableMcpWorkflowFlipsOnlyTheRow() {
+    void testEnableMcpWorkflowFlipsOnlyTheRow() {
         connectedUserMcpServerFacade.enableMcpWorkflow(sendEmailMcpWorkflowId, false);
 
         assertThat(mcpIntegrationInstanceWorkflowService.getMcpIntegrationInstanceWorkflow(sendEmailMcpWorkflowId)
@@ -442,7 +442,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testGetProvisionableMcpServersSkipsDisabledLinks() {
+    void testGetProvisionableMcpServersSkipsDisabledLinks() {
         jdbcTemplate.update("UPDATE mcp_integration_instance_configuration_workflow SET enabled = false");
 
         assertThat(connectedUserMcpServerFacade.getProvisionableMcpServers(connectedUserId))
@@ -453,7 +453,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testEnableConnectedUserMcpServerFlipsOnlyItsOwnTools() {
+    void testEnableConnectedUserMcpServerFlipsOnlyItsOwnTools() {
         connectedUserMcpServerFacade.enableConnectedUserMcpServer(connectedUserId, toolsMcpServer.getId(), true);
 
         assertThat(mcpIntegrationInstanceToolService.getMcpIntegrationInstanceTools(integrationInstanceId))
@@ -463,7 +463,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testGetProvisionableMcpServersReportsCoverageFromComponentsAndConfigurations() {
+    void testGetProvisionableMcpServersReportsCoverageFromComponentsAndConfigurations() {
         List<ProvisionableConnectedUserMcpServerDTO> provisionableMcpServers =
             connectedUserMcpServerFacade.getProvisionableMcpServers(connectedUserId);
 
@@ -477,7 +477,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testGetProvisionableMcpServersListsMissingComponentsForUncoveredServer() {
+    void testGetProvisionableMcpServersListsMissingComponentsForUncoveredServer() {
         McpServer uncoveredMcpServer = mcpServerRepository.save(
             new McpServer("Chat", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
 
@@ -497,7 +497,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testGetProvisionableMcpServersSkipsDisabledServersAndOtherEnvironments() {
+    void testGetProvisionableMcpServersSkipsDisabledServersAndOtherEnvironments() {
         mcpServerRepository.save(new McpServer("Disabled", PlatformType.EMBEDDED, Environment.DEVELOPMENT, false));
         mcpServerRepository.save(new McpServer("Production", PlatformType.EMBEDDED, Environment.PRODUCTION));
 
@@ -507,7 +507,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testGetProvisionableMcpServersSkipsComponentsWithoutEnabledTools() {
+    void testGetProvisionableMcpServersSkipsComponentsWithoutEnabledTools() {
         for (McpTool mcpTool : mcpToolRepository.findAll()) {
             mcpTool.setEnabled(false);
 
@@ -531,7 +531,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testGetProvisionableMcpServersSkipsConfigurationsWithoutEnabledWorkflows() {
+    void testGetProvisionableMcpServersSkipsConfigurationsWithoutEnabledWorkflows() {
         jdbcTemplate.update("UPDATE integration_instance_configuration_workflow SET enabled = false");
 
         assertThat(connectedUserMcpServerFacade.getProvisionableMcpServers(connectedUserId))
@@ -551,7 +551,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testGetProvisionableMcpServersMarksProvisionedServers() {
+    void testGetProvisionableMcpServersMarksProvisionedServers() {
         assertThat(connectedUserMcpServerFacade.getProvisionableMcpServers(connectedUserId))
             .extracting(ProvisionableConnectedUserMcpServerDTO::provisioned)
             .containsExactly(true, true);
@@ -565,7 +565,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionMcpServerCreatesToolRowsOnlyForMatchingInstances() {
+    void testProvisionMcpServerCreatesToolRowsOnlyForMatchingInstances() {
         connectedUserMcpServerFacade.deleteConnectedUserMcpServer(connectedUserId, toolsMcpServer.getId());
 
         long otherIntegrationId = insert(
@@ -577,10 +577,10 @@ public class ConnectedUserMcpServerFacadeIntTest {
                 """);
         long otherConfigurationId = insert(
             """
-                INSERT INTO integration_instance_configuration (integration_id, integration_version, name, enabled,
+                INSERT INTO integration_instance_configuration (uuid, integration_id, integration_version, name, enabled,
                     environment, connection_parameters, authorization_type, created_date, created_by,
                     last_modified_date, last_modified_by, version)
-                VALUES (?, 1, 'slack', true, 0, ?, 0, now(), 'system', now(), 'system', 0)
+                VALUES (gen_random_uuid(), ?, 1, 'slack', true, 0, ?, 0, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
             otherIntegrationId, encryption.encrypt("{}"));
@@ -609,7 +609,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionMcpServerReEnablesExistingRows() {
+    void testProvisionMcpServerReEnablesExistingRows() {
         connectedUserMcpServerFacade.enableConnectedUserMcpServer(connectedUserId, toolsMcpServer.getId(), false);
 
         connectedUserMcpServerFacade.provisionMcpServer(connectedUserId, toolsMcpServer.getId());
@@ -620,7 +620,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionMcpServerSkipsGloballyDisabledTools() {
+    void testProvisionMcpServerSkipsGloballyDisabledTools() {
         connectedUserMcpServerFacade.deleteConnectedUserMcpServer(connectedUserId, toolsMcpServer.getId());
 
         McpTool getEmailTool = mcpToolRepository.findAll()
@@ -647,7 +647,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionMcpServerEnablesRowsAndCreatesMissingInstanceWorkflowsDisabled() {
+    void testProvisionMcpServerEnablesRowsAndCreatesMissingInstanceWorkflowsDisabled() {
         connectedUserMcpServerFacade.deleteConnectedUserMcpServer(connectedUserId, workflowsMcpServer.getId());
 
         jdbcTemplate.update(
@@ -670,7 +670,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionMcpServerRejectsServerWithoutCoveredIntegration() {
+    void testProvisionMcpServerRejectsServerWithoutCoveredIntegration() {
         McpServer uncoveredMcpServer = mcpServerRepository.save(
             new McpServer("Chat", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
 
@@ -688,7 +688,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionMcpServerRejectsDisabledServersAndOtherEnvironments() {
+    void testProvisionMcpServerRejectsDisabledServersAndOtherEnvironments() {
         McpServer disabledMcpServer = mcpServerRepository.save(
             new McpServer("Disabled", PlatformType.EMBEDDED, Environment.DEVELOPMENT, false));
         McpServer productionMcpServer = mcpServerRepository.save(
@@ -713,7 +713,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionMcpServerMakesTheServerAppearForTheUser() {
+    void testProvisionMcpServerMakesTheServerAppearForTheUser() {
         connectedUserMcpServerFacade.deleteConnectedUserMcpServer(connectedUserId, toolsMcpServer.getId());
 
         assertThat(connectedUserMcpServerFacade.getConnectedUserMcpServers(connectedUserId))
@@ -728,7 +728,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionMcpServerRecordsTheConnectedUserAndTheServer() {
+    void testProvisionMcpServerRecordsTheConnectedUserAndTheServer() {
         connectedUserMcpServerFacade.deleteConnectedUserMcpServer(connectedUserId, toolsMcpServer.getId());
 
         connectedUserMcpServerFacade.provisionMcpServer(connectedUserId, toolsMcpServer.getId());
@@ -744,7 +744,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testDeleteThatRemovesNothingIsNotRecorded() {
+    void testDeleteThatRemovesNothingIsNotRecorded() {
         assertThat(connectedUserMcpServerFacade.deleteConnectedUserMcpServer(connectedUserId, toolsMcpServer.getId()))
             .isTrue();
         assertThat(connectedUserMcpServerFacade.deleteConnectedUserMcpServer(connectedUserId, toolsMcpServer.getId()))
@@ -758,7 +758,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testRejectedProvisionRecordsAFailure() {
+    void testRejectedProvisionRecordsAFailure() {
         McpServer uncoveredMcpServer = mcpServerRepository.save(
             new McpServer("Chat", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
 
@@ -775,7 +775,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testEnableConnectedUserMcpServerRecordsTheNewState() {
+    void testEnableConnectedUserMcpServerRecordsTheNewState() {
         connectedUserMcpServerFacade.enableConnectedUserMcpServer(connectedUserId, toolsMcpServer.getId(), false);
 
         assertThat(findSingleEventData(ConnectedUserMcpServerAuditEvents.CONNECTED_USER_MCP_SERVER_ENABLED_UPDATED))
@@ -786,7 +786,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testEnableMcpToolRecordsTheToolAndTheNewState() {
+    void testEnableMcpToolRecordsTheToolAndTheNewState() {
         List<McpIntegrationInstanceTool> mcpIntegrationInstanceTools =
             mcpIntegrationInstanceToolService.getMcpIntegrationInstanceTools(integrationInstanceId);
 
@@ -801,7 +801,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testEnableOfAnUnknownMcpToolRecordsAFailure() {
+    void testEnableOfAnUnknownMcpToolRecordsAFailure() {
         assertThatThrownBy(() -> connectedUserMcpServerFacade.enableMcpTool(Long.MAX_VALUE, true))
             .isInstanceOf(IllegalArgumentException.class);
 
@@ -813,7 +813,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testAutomationOnlyServerListed() {
+    void testAutomationOnlyServerListed() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         Automation automation = createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
@@ -838,7 +838,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testAutomationRowAvailableFalseWhenConfigurationWorkflowOff() {
+    void testAutomationRowAvailableFalseWhenConfigurationWorkflowOff() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         Automation automation = createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, false);
@@ -857,7 +857,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testAutomationRowAvailableFalseWhenNotToolCallable() {
+    void testAutomationRowAvailableFalseWhenNotToolCallable() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         Automation automation = createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
@@ -879,7 +879,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testAutomationRowUnavailableWhenResolverThrows() {
+    void testAutomationRowUnavailableWhenResolverThrows() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         Automation failingAutomation = createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
@@ -904,7 +904,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testAutomationRowWithoutReferenceIsNotListed() {
+    void testAutomationRowWithoutReferenceIsNotListed() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         Automation automation = createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
@@ -919,15 +919,16 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testEnableMcpAutomationRejectsOtherUsersRow() {
+    void testEnableMcpAutomationRejectsOtherUsersRow() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         Automation automation = createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
 
         long otherConnectedUserId = fixture.insertConnectedUser("user-2");
+        long automationRowId = automation.rowId();
 
         assertThatThrownBy(
-            () -> connectedUserMcpServerFacade.enableMcpAutomation(otherConnectedUserId, automation.rowId(), false))
+            () -> connectedUserMcpServerFacade.enableMcpAutomation(otherConnectedUserId, automationRowId, false))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(mcpConnectedUserProjectWorkflowService.fetch(automation.rowId())
@@ -939,7 +940,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testEnableMcpAutomationLeavesAutomationSwitch() {
+    void testEnableMcpAutomationLeavesAutomationSwitch() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         Automation automation = createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
@@ -964,7 +965,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testEnableServerTogglesAutomationRows() {
+    void testEnableServerTogglesAutomationRows() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         Automation automation = createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
@@ -986,7 +987,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testDeleteServerRemovesAutomationRows() {
+    void testDeleteServerRemovesAutomationRows() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
@@ -1003,7 +1004,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionableCoverage() {
+    void testProvisionableCoverage() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
@@ -1028,7 +1029,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testProvisionAllowedWithOnlyAutomationsCovered() {
+    void testProvisionAllowedWithOnlyAutomationsCovered() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         long automationOnlyConnectedUserId = fixture.insertConnectedUser("user-automation-only");
@@ -1053,7 +1054,7 @@ public class ConnectedUserMcpServerFacadeIntTest {
     }
 
     @Test
-    public void testLastExecutionDateAcrossVersions() {
+    void testLastExecutionDateAcrossVersions() {
         McpServer automationsMcpServer = saveAutomationsMcpServer();
 
         Automation automation = createAutomation(automationsMcpServer, SEND_AUTOMATION_UUID, true);
@@ -1163,12 +1164,6 @@ public class ConnectedUserMcpServerFacadeIntTest {
     private McpServer saveAutomationsMcpServer() {
         return mcpServerRepository
             .save(new McpServer("Automations only", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
-    }
-
-    private record Automation(long configurationId, long referenceId, long rowId, String workflowId) {
-    }
-
-    private record AutomationTemplate(long configurationId, long linkWorkflowId, long projectId, String workflowId) {
     }
 
     private Map<String, String> findSingleEventData(String eventType) {
@@ -1285,5 +1280,11 @@ public class ConnectedUserMcpServerFacadeIntTest {
 
             return new WorkflowServiceImpl(cacheManager, workflowCrudRepositories, workflowRepositories);
         }
+    }
+
+    private record Automation(long configurationId, long referenceId, long rowId, String workflowId) {
+    }
+
+    private record AutomationTemplate(long configurationId, long linkWorkflowId, long projectId, String workflowId) {
     }
 }

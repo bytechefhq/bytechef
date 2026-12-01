@@ -28,6 +28,7 @@ import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -43,7 +44,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @SpringBootTest(classes = ProjectIntTestConfiguration.class)
 @Import(PostgreSQLContainerConfiguration.class)
 @ProjectIntTestConfigurationSharedMocks
-public class ProjectDeploymentRepositoryIntTest {
+class ProjectDeploymentRepositoryIntTest {
 
     @Autowired
     private JdbcClient jdbcClient;
@@ -63,12 +64,12 @@ public class ProjectDeploymentRepositoryIntTest {
     private Workspace workspace;
 
     @BeforeEach
-    public void beforeEach() {
+    void beforeEach() {
         workspace = workspaceRepository.save(new Workspace("test"));
     }
 
     @AfterEach
-    public void afterEach() {
+    void afterEach() {
         projectDeploymentRepository.deleteAll();
         projectRepository.deleteAll();
 
@@ -76,176 +77,6 @@ public class ProjectDeploymentRepositoryIntTest {
             .update();
 
         workspaceRepository.deleteAll();
-    }
-
-    @Nested
-    class FindAllProjectDeploymentsTest {
-
-        @Test
-        public void testEmbeddedFilterSelectsEmbeddedOwnedDeployments() {
-            Project automationProject = projectRepository.save(getProject("Automation Project"));
-            Project connectedUserProject = projectRepository.save(getProject("ext"));
-            Project project = projectRepository.save(getProject("project"));
-
-            ProjectDeployment referenceDeployment = saveProjectDeployment("ref", automationProject);
-            ProjectDeployment connectedUserDeployment = saveProjectDeployment("user", connectedUserProject);
-
-            saveProjectDeployment("deployment", project);
-            saveProjectDeployment("xxEMBEDDEDyyext", project);
-
-            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, referenceDeployment.getId());
-            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, connectedUserDeployment.getId());
-
-            assertThat(
-                projectDeploymentRepository.findAllProjectDeployments(true, null, null, null, workspace.getId()))
-                    .extracting(ProjectDeployment::getName)
-                    .containsExactly("ref", "user");
-            assertThat(
-                projectDeploymentRepository.findAllProjectDeployments(false, null, null, null, workspace.getId()))
-                    .extracting(ProjectDeployment::getName)
-                    .containsExactly("deployment", "xxEMBEDDEDyyext");
-        }
-
-        @Test
-        public void testEmbeddedFilterCombinesWithEnvironmentProjectAndTagFilters() {
-            Project firstProject = projectRepository.save(getProject("first"));
-            Project secondProject = projectRepository.save(getProject("second"));
-
-            long tagId = saveTag("combined");
-
-            ProjectDeployment plainDevelopment = saveProjectDeployment(
-                "a", firstProject, Environment.DEVELOPMENT, List.of(tagId));
-
-            saveProjectDeployment("b", firstProject, Environment.PRODUCTION, List.of());
-
-            ProjectDeployment embeddedSecondProject = saveProjectDeployment(
-                "c", secondProject, Environment.DEVELOPMENT, List.of(tagId));
-            ProjectDeployment embeddedProduction = saveProjectDeployment(
-                "d", firstProject, Environment.PRODUCTION, List.of(tagId));
-
-            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, embeddedSecondProject.getId());
-            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, embeddedProduction.getId());
-
-            int production = Environment.PRODUCTION.ordinal();
-            int development = Environment.DEVELOPMENT.ordinal();
-
-            assertThat(findNames(true, production, null, null)).containsExactly("d");
-            assertThat(findNames(false, development, null, null)).containsExactly("a");
-            assertThat(findNames(true, null, secondProject.getId(), null)).containsExactly("c");
-            assertThat(findNames(false, null, firstProject.getId(), null)).containsExactly("a", "b");
-            assertThat(findNames(true, null, null, tagId)).containsExactly("c", "d");
-            assertThat(findNames(false, null, null, tagId)).containsExactly(plainDevelopment.getName());
-            assertThat(findNames(false, production, firstProject.getId(), tagId)).isEmpty();
-            assertThat(findNames(true, production, firstProject.getId(), tagId)).containsExactly("d");
-        }
-
-        @Test
-        public void testFindAllProjectDeploymentsWithoutTheEmbeddedFilterKeepsEmbeddedDeployments() {
-            Project project = projectRepository.save(getProject("project"));
-
-            ProjectDeployment embeddedDeployment = saveProjectDeployment("embedded", project);
-            ProjectDeployment mcpDeployment = saveProjectDeployment("mcp", project);
-
-            saveProjectDeployment("plain", project);
-
-            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, embeddedDeployment.getId());
-            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.MCP_SERVER, mcpDeployment.getId());
-
-            assertThat(
-                projectDeploymentRepository.findAllProjectDeployments(null, null, null, null, workspace.getId()))
-                    .extracting(ProjectDeployment::getName)
-                    .containsExactly("embedded", "plain");
-        }
-
-        @Test
-        public void testEmbeddedFilterExcludesTriggerSubscriptionDeployments() {
-            Project connectedUserProject = projectRepository.save(getProject("ext"));
-            Project triggerSubscriptionProject = projectRepository.save(getProject("subscription"));
-
-            ProjectDeployment connectedUserDeployment = saveProjectDeployment("user", connectedUserProject);
-            ProjectDeployment triggerSubscriptionDeployment = saveProjectDeployment(
-                "subscription", triggerSubscriptionProject);
-
-            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, connectedUserDeployment.getId());
-            testOwnerContributors.addDeploymentId(
-                ProjectDeploymentOwner.EMBEDDED, triggerSubscriptionDeployment.getId());
-            testOwnerContributors.addTriggerSubscriptionProjectId(triggerSubscriptionProject.getId());
-
-            assertThat(
-                projectDeploymentRepository.findAllProjectDeployments(true, null, null, null, workspace.getId()))
-                    .extracting(ProjectDeployment::getName)
-                    .containsExactly("user");
-            assertThat(
-                projectDeploymentRepository.findAllProjectDeployments(null, null, null, null, workspace.getId()))
-                    .extracting(ProjectDeployment::getName)
-                    .containsExactly("subscription", "user");
-        }
-
-        @Test
-        public void testNonEmbeddedFilterExcludesPlainDeploymentsOfAutomationProjects() {
-            Project automationProject = projectRepository.save(getProject("Automation Project"));
-            Project project = projectRepository.save(getProject("project"));
-
-            saveProjectDeployment("automation-project", automationProject);
-            saveProjectDeployment("plain", project);
-
-            testOwnerContributors.addAutomationProjectId(automationProject.getId());
-
-            assertThat(
-                projectDeploymentRepository.findAllProjectDeployments(false, null, null, null, workspace.getId()))
-                    .extracting(ProjectDeployment::getName)
-                    .containsExactly("plain");
-            assertThat(
-                projectDeploymentRepository.findAllProjectDeployments(null, null, null, null, workspace.getId()))
-                    .extracting(ProjectDeployment::getName)
-                    .containsExactly("automation-project", "plain");
-        }
-
-        @Test
-        public void testNonEmbeddedFilterExcludesPlainDeploymentsOfConnectedUserProjects() {
-            Project connectedUserProject = projectRepository.save(getProject("Connected User"));
-            Project project = projectRepository.save(getProject("project"));
-
-            saveProjectDeployment("connected user", connectedUserProject);
-            saveProjectDeployment("plain", project);
-
-            testOwnerContributors.addConnectedUserId(connectedUserProject.getId());
-
-            assertThat(
-                projectDeploymentRepository.findAllProjectDeployments(false, null, null, null, workspace.getId()))
-                    .extracting(ProjectDeployment::getName)
-                    .containsExactly("plain");
-        }
-
-        @Test
-        public void testFindAllProjectDeploymentsListsLegacyPrefixedDeploymentsWithoutAnOwner() {
-            Project project = projectRepository.save(getProject("project"));
-
-            saveProjectDeployment("__MCP_SERVER__legacy", project);
-            saveProjectDeployment("__A2A_SERVER__legacy", project);
-            saveProjectDeployment("__API_COLLECTION__legacy", project);
-
-            assertThat(
-                projectDeploymentRepository.findAllProjectDeployments(false, null, null, null, workspace.getId()))
-                    .extracting(ProjectDeployment::getName)
-                    .containsExactlyInAnyOrder("__MCP_SERVER__legacy", "__A2A_SERVER__legacy",
-                        "__API_COLLECTION__legacy");
-        }
-
-        @Test
-        public void testFindAllProjectDeploymentsWithoutAnyFilterExcludesOwnedDeployments() {
-            Project project = projectRepository.save(getProject("project"));
-
-            ProjectDeployment mcpDeployment = saveProjectDeployment("mcp", project);
-
-            saveProjectDeployment("plain", project);
-
-            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.MCP_SERVER, mcpDeployment.getId());
-
-            assertThat(projectDeploymentRepository.findAllProjectDeployments(null, null, null, null, null))
-                .extracting(ProjectDeployment::getName)
-                .containsExactly("plain");
-        }
     }
 
     private List<String> findNames(Boolean embedded, Integer environment, Long projectId, Long tagId) {
@@ -287,7 +118,178 @@ public class ProjectDeploymentRepositoryIntTest {
         projectDeployment.setProjectId(project.getId());
         projectDeployment.setProjectVersion(1);
         projectDeployment.setTagIds(tagIds);
+        projectDeployment.setUuid(UUID.randomUUID());
 
         return projectDeploymentRepository.save(projectDeployment);
+    }
+
+    @Nested
+    class FindAllProjectDeploymentsTest {
+
+        @Test
+        void testEmbeddedFilterSelectsEmbeddedOwnedDeployments() {
+            Project automationProject = projectRepository.save(getProject("Automation Project"));
+            Project connectedUserProject = projectRepository.save(getProject("ext"));
+            Project project = projectRepository.save(getProject("project"));
+
+            ProjectDeployment referenceDeployment = saveProjectDeployment("ref", automationProject);
+            ProjectDeployment connectedUserDeployment = saveProjectDeployment("user", connectedUserProject);
+
+            saveProjectDeployment("deployment", project);
+            saveProjectDeployment("xxEMBEDDEDyyext", project);
+
+            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, referenceDeployment.getId());
+            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, connectedUserDeployment.getId());
+
+            assertThat(
+                projectDeploymentRepository.findAllProjectDeployments(true, null, null, null, workspace.getId()))
+                    .extracting(ProjectDeployment::getName)
+                    .containsExactly("ref", "user");
+            assertThat(
+                projectDeploymentRepository.findAllProjectDeployments(false, null, null, null, workspace.getId()))
+                    .extracting(ProjectDeployment::getName)
+                    .containsExactly("deployment", "xxEMBEDDEDyyext");
+        }
+
+        @Test
+        void testEmbeddedFilterCombinesWithEnvironmentProjectAndTagFilters() {
+            Project firstProject = projectRepository.save(getProject("first"));
+            Project secondProject = projectRepository.save(getProject("second"));
+
+            long tagId = saveTag("combined");
+
+            ProjectDeployment plainDevelopment = saveProjectDeployment(
+                "a", firstProject, Environment.DEVELOPMENT, List.of(tagId));
+
+            saveProjectDeployment("b", firstProject, Environment.PRODUCTION, List.of());
+
+            ProjectDeployment embeddedSecondProject = saveProjectDeployment(
+                "c", secondProject, Environment.DEVELOPMENT, List.of(tagId));
+            ProjectDeployment embeddedProduction = saveProjectDeployment(
+                "d", firstProject, Environment.PRODUCTION, List.of(tagId));
+
+            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, embeddedSecondProject.getId());
+            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, embeddedProduction.getId());
+
+            int production = Environment.PRODUCTION.ordinal();
+            int development = Environment.DEVELOPMENT.ordinal();
+
+            assertThat(findNames(true, production, null, null)).containsExactly("d");
+            assertThat(findNames(false, development, null, null)).containsExactly("a");
+            assertThat(findNames(true, null, secondProject.getId(), null)).containsExactly("c");
+            assertThat(findNames(false, null, firstProject.getId(), null)).containsExactly("a", "b");
+            assertThat(findNames(true, null, null, tagId)).containsExactly("c", "d");
+            assertThat(findNames(false, null, null, tagId)).containsExactly(plainDevelopment.getName());
+            assertThat(findNames(false, production, firstProject.getId(), tagId)).isEmpty();
+            assertThat(findNames(true, production, firstProject.getId(), tagId)).containsExactly("d");
+        }
+
+        @Test
+        void testFindAllProjectDeploymentsWithoutTheEmbeddedFilterKeepsEmbeddedDeployments() {
+            Project project = projectRepository.save(getProject("project"));
+
+            ProjectDeployment embeddedDeployment = saveProjectDeployment("embedded", project);
+            ProjectDeployment mcpDeployment = saveProjectDeployment("mcp", project);
+
+            saveProjectDeployment("plain", project);
+
+            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, embeddedDeployment.getId());
+            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.MCP_SERVER, mcpDeployment.getId());
+
+            assertThat(
+                projectDeploymentRepository.findAllProjectDeployments(null, null, null, null, workspace.getId()))
+                    .extracting(ProjectDeployment::getName)
+                    .containsExactly("embedded", "plain");
+        }
+
+        @Test
+        void testEmbeddedFilterExcludesTriggerSubscriptionDeployments() {
+            Project connectedUserProject = projectRepository.save(getProject("ext"));
+            Project triggerSubscriptionProject = projectRepository.save(getProject("subscription"));
+
+            ProjectDeployment connectedUserDeployment = saveProjectDeployment("user", connectedUserProject);
+            ProjectDeployment triggerSubscriptionDeployment = saveProjectDeployment(
+                "subscription", triggerSubscriptionProject);
+
+            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.EMBEDDED, connectedUserDeployment.getId());
+            testOwnerContributors.addDeploymentId(
+                ProjectDeploymentOwner.EMBEDDED, triggerSubscriptionDeployment.getId());
+            testOwnerContributors.addTriggerSubscriptionProjectId(triggerSubscriptionProject.getId());
+
+            assertThat(
+                projectDeploymentRepository.findAllProjectDeployments(true, null, null, null, workspace.getId()))
+                    .extracting(ProjectDeployment::getName)
+                    .containsExactly("user");
+            assertThat(
+                projectDeploymentRepository.findAllProjectDeployments(null, null, null, null, workspace.getId()))
+                    .extracting(ProjectDeployment::getName)
+                    .containsExactly("subscription", "user");
+        }
+
+        @Test
+        void testNonEmbeddedFilterExcludesPlainDeploymentsOfAutomationProjects() {
+            Project automationProject = projectRepository.save(getProject("Automation Project"));
+            Project project = projectRepository.save(getProject("project"));
+
+            saveProjectDeployment("automation-project", automationProject);
+            saveProjectDeployment("plain", project);
+
+            testOwnerContributors.addAutomationProjectId(automationProject.getId());
+
+            assertThat(
+                projectDeploymentRepository.findAllProjectDeployments(false, null, null, null, workspace.getId()))
+                    .extracting(ProjectDeployment::getName)
+                    .containsExactly("plain");
+            assertThat(
+                projectDeploymentRepository.findAllProjectDeployments(null, null, null, null, workspace.getId()))
+                    .extracting(ProjectDeployment::getName)
+                    .containsExactly("automation-project", "plain");
+        }
+
+        @Test
+        void testNonEmbeddedFilterExcludesPlainDeploymentsOfConnectedUserProjects() {
+            Project connectedUserProject = projectRepository.save(getProject("Connected User"));
+            Project project = projectRepository.save(getProject("project"));
+
+            saveProjectDeployment("connected user", connectedUserProject);
+            saveProjectDeployment("plain", project);
+
+            testOwnerContributors.addConnectedUserId(connectedUserProject.getId());
+
+            assertThat(
+                projectDeploymentRepository.findAllProjectDeployments(false, null, null, null, workspace.getId()))
+                    .extracting(ProjectDeployment::getName)
+                    .containsExactly("plain");
+        }
+
+        @Test
+        void testFindAllProjectDeploymentsListsLegacyPrefixedDeploymentsWithoutAnOwner() {
+            Project project = projectRepository.save(getProject("project"));
+
+            saveProjectDeployment("__MCP_SERVER__legacy", project);
+            saveProjectDeployment("__A2A_SERVER__legacy", project);
+            saveProjectDeployment("__API_COLLECTION__legacy", project);
+
+            assertThat(
+                projectDeploymentRepository.findAllProjectDeployments(false, null, null, null, workspace.getId()))
+                    .extracting(ProjectDeployment::getName)
+                    .containsExactlyInAnyOrder("__MCP_SERVER__legacy", "__A2A_SERVER__legacy",
+                        "__API_COLLECTION__legacy");
+        }
+
+        @Test
+        void testFindAllProjectDeploymentsWithoutAnyFilterExcludesOwnedDeployments() {
+            Project project = projectRepository.save(getProject("project"));
+
+            ProjectDeployment mcpDeployment = saveProjectDeployment("mcp", project);
+
+            saveProjectDeployment("plain", project);
+
+            testOwnerContributors.addDeploymentId(ProjectDeploymentOwner.MCP_SERVER, mcpDeployment.getId());
+
+            assertThat(projectDeploymentRepository.findAllProjectDeployments(null, null, null, null, null))
+                .extracting(ProjectDeployment::getName)
+                .containsExactly("plain");
+        }
     }
 }
