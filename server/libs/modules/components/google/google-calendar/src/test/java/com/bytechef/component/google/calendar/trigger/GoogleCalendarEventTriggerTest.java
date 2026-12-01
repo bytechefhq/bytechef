@@ -220,6 +220,43 @@ class GoogleCalendarEventTriggerTest {
     }
 
     @Test
+    void testWebhookRequestFollowsEveryPage() throws IOException {
+        Parameters parameters = MockParametersFactory.create(Map.of(CALENDAR_ID, "calendar_id"));
+
+        when(mockedData.fetch(WORKFLOW, "lastTimeChecked")).thenReturn(Optional.empty());
+
+        try (MockedStatic<GoogleServices> googleServicesMockedStatic = mockStatic(GoogleServices.class);
+            MockedStatic<GoogleUtils> googleUtilsMockedStatic = mockStatic(GoogleUtils.class)) {
+
+            googleServicesMockedStatic.when(() -> GoogleServices.getCalendar(any(Parameters.class)))
+                .thenReturn(mockedCalendar);
+            googleUtilsMockedStatic.when(() -> GoogleUtils.getCalendarTimezone(any(Calendar.class)))
+                .thenReturn("Europe/Zagreb");
+
+            when(mockedCalendar.events()).thenReturn(mockedCalendarEvents);
+            when(mockedCalendarEvents.list("calendar_id")).thenReturn(mockedList);
+            when(mockedList.execute()).thenReturn(
+                new com.google.api.services.calendar.model.Events()
+                    .setItems(List.of(new Event().setId("e1"), new Event().setId("e2")))
+                    .setNextPageToken("page2"),
+                new com.google.api.services.calendar.model.Events()
+                    .setItems(List.of(new Event().setId("e3"))));
+
+            List<CustomEvent> result = GoogleCalendarEventTrigger.webhookRequest(
+                parameters, parameters, mock(HttpHeaders.class), mock(HttpParameters.class), mock(WebhookBody.class),
+                mock(WebhookMethod.class), mock(Parameters.class), mockedTriggerContext, NOW);
+
+            assertEquals(
+                List.of("e1", "e2", "e3"),
+                result.stream()
+                    .map(CustomEvent::id)
+                    .toList());
+
+            verify(mockedList).setPageToken("page2");
+        }
+    }
+
+    @Test
     void testParseInstantReadsAnOlderLocalDateTimeValueInTheServerZone() {
         // Values written before the UTC change were LocalDateTime.now(ZoneId.systemDefault()).
         assertEquals(
