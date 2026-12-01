@@ -176,15 +176,14 @@ const ApiCollectionEndpointDialog = ({
                                                     </SelectTrigger>
 
                                                     <SelectContent>
-                                                        {apiPlatformWorkflows &&
-                                                            apiPlatformWorkflows.map((workflow) => (
-                                                                <SelectItem
-                                                                    key={workflow.workflowUuid!}
-                                                                    value={workflow.workflowUuid!}
-                                                                >
-                                                                    {workflow.label}
-                                                                </SelectItem>
-                                                            ))}
+                                                        {apiPlatformWorkflows?.map((workflow) => (
+                                                            <SelectItem
+                                                                key={workflow.workflowUuid!}
+                                                                value={workflow.workflowUuid!}
+                                                            >
+                                                                {workflow.label}
+                                                            </SelectItem>
+                                                        ))}
                                                     </SelectContent>
                                                 </Select>
                                             </FormControl>
