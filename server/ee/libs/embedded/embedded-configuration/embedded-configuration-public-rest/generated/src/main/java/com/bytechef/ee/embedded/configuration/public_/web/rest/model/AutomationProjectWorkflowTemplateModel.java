@@ -27,7 +27,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AutomationProjectWorkflowTemplate", description = "An automation workflow template within an automation project.")
 @JsonTypeName("AutomationProjectWorkflowTemplate")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-01T10:21:28.852017+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-01T12:20:47.972183+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AutomationProjectWorkflowTemplateModel {
 
   private @Nullable String id;
@@ -41,6 +41,8 @@ public class AutomationProjectWorkflowTemplateModel {
   private List<@Valid AutomationProjectWorkflowInputModel> inputs = new ArrayList<>();
 
   private @Nullable Boolean multipleCopiesAllowed;
+
+  private @Nullable Boolean referencesAllowed;
 
   public AutomationProjectWorkflowTemplateModel id(@Nullable String id) {
     this.id = id;
@@ -184,6 +186,27 @@ public class AutomationProjectWorkflowTemplateModel {
     this.multipleCopiesAllowed = multipleCopiesAllowed;
   }
 
+  public AutomationProjectWorkflowTemplateModel referencesAllowed(@Nullable Boolean referencesAllowed) {
+    this.referencesAllowed = referencesAllowed;
+    return this;
+  }
+
+  /**
+   * Whether the connected user may add this workflow template as a reference. When false, the template can only be copied.
+   * @return referencesAllowed
+   */
+  
+  @Schema(name = "referencesAllowed", description = "Whether the connected user may add this workflow template as a reference. When false, the template can only be copied.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("referencesAllowed")
+  public @Nullable Boolean getReferencesAllowed() {
+    return referencesAllowed;
+  }
+
+  @JsonProperty("referencesAllowed")
+  public void setReferencesAllowed(@Nullable Boolean referencesAllowed) {
+    this.referencesAllowed = referencesAllowed;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -198,12 +221,13 @@ public class AutomationProjectWorkflowTemplateModel {
         Objects.equals(this.description, automationProjectWorkflowTemplate.description) &&
         Objects.equals(this.components, automationProjectWorkflowTemplate.components) &&
         Objects.equals(this.inputs, automationProjectWorkflowTemplate.inputs) &&
-        Objects.equals(this.multipleCopiesAllowed, automationProjectWorkflowTemplate.multipleCopiesAllowed);
+        Objects.equals(this.multipleCopiesAllowed, automationProjectWorkflowTemplate.multipleCopiesAllowed) &&
+        Objects.equals(this.referencesAllowed, automationProjectWorkflowTemplate.referencesAllowed);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, label, description, components, inputs, multipleCopiesAllowed);
+    return Objects.hash(id, label, description, components, inputs, multipleCopiesAllowed, referencesAllowed);
   }
 
   @Override
@@ -216,6 +240,7 @@ public class AutomationProjectWorkflowTemplateModel {
     sb.append("    components: ").append(toIndentedString(components)).append("\n");
     sb.append("    inputs: ").append(toIndentedString(inputs)).append("\n");
     sb.append("    multipleCopiesAllowed: ").append(toIndentedString(multipleCopiesAllowed)).append("\n");
+    sb.append("    referencesAllowed: ").append(toIndentedString(referencesAllowed)).append("\n");
     sb.append("}");
     return sb.toString();
   }

@@ -13,6 +13,7 @@ Name | Type
 `components` | [Array&lt;AutomationProjectComponent&gt;](AutomationProjectComponent.md)
 `inputs` | [Array&lt;AutomationProjectWorkflowInput&gt;](AutomationProjectWorkflowInput.md)
 `multipleCopiesAllowed` | boolean
+`referencesAllowed` | boolean
 
 ## Example
 
@@ -27,6 +28,7 @@ const example = {
   "components": null,
   "inputs": null,
   "multipleCopiesAllowed": null,
+  "referencesAllowed": null,
 } satisfies AutomationProjectWorkflowTemplate
 
 console.log(example)
