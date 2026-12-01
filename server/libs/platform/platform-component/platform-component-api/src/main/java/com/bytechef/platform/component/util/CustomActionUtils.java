@@ -92,6 +92,7 @@ public class CustomActionUtils {
                     .placeholder("Add header")
                     .additionalProperties(
                         array()
+                            .placeholder("Add value")
                             .items(
                                 string())),
                 object(QUERY_PARAMETERS)
@@ -100,6 +101,7 @@ public class CustomActionUtils {
                     .placeholder("Add parameter")
                     .additionalProperties(
                         array()
+                            .placeholder("Add value")
                             .items(
                                 string())),
                 string(BODY_CONTENT_TYPE)
