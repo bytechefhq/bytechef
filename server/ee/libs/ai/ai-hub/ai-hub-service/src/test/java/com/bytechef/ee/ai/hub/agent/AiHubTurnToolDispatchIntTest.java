@@ -29,13 +29,19 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.Attachment;
 import com.bytechef.ee.ai.hub.config.AiHubAgentFixtures;
+import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacadeImpl;
+import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
+import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
+import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
@@ -49,6 +55,7 @@ import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -58,6 +65,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -70,8 +78,17 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 import tools.jackson.databind.json.JsonMapper;
@@ -82,10 +99,19 @@ import tools.jackson.databind.json.JsonMapper;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class AiHubTurnToolDispatchTest {
+@SpringBootTest(
+    classes = AiHubIntTestConfiguration.class,
+    properties = {
+        "bytechef.edition=ee", "spring.liquibase.change-log=classpath:config/liquibase/ai-hub-testint.xml",
+        "spring.liquibase.contexts=configuration"
+    })
+@Import({
+    AiHubTurnToolDispatchIntTest.AiHubTurnToolDispatchIntTestConfiguration.class,
+    PostgreSQLContainerConfiguration.class
+})
+public class AiHubTurnToolDispatchIntTest {
 
     private static final int ENVIRONMENT = 0;
-    private static final long CHAT_ID = 100L;
     private static final String DEFAULT_MODEL = "claude-default";
     private static final String SELECTED_MODEL = "gpt-selected";
     private static final String THREAD_ID = "thread-tool-dispatch";
@@ -94,15 +120,31 @@ class AiHubTurnToolDispatchTest {
 
     private final AiProviderFacade aiProviderFacade = mock(AiProviderFacade.class);
     private final CatalogChatModelFactory catalogChatModelFactory = mock(CatalogChatModelFactory.class);
-    private final AiHubAgentFixtures aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow();
-    private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry = aiHubAgentFixtures.inFlightAiHubRunRegistry;
     private final PromptCapturingChatModel providerChatModel = new PromptCapturingChatModel();
 
+    @Autowired
+    private AiHubToolApprovalRepository aiHubToolApprovalRepository;
+
+    @Autowired
+    private AiHubToolApprovalService aiHubToolApprovalService;
+
+    @Autowired
+    private AiHubChatRepository aiHubChatRepository;
+
+    @Autowired
+    private AiHubChatService aiHubChatService;
+
+    private AiHubChat aiHubChat;
     private AiHubApiController aiHubApiController;
+    private AiHubAgentFixtures aiHubAgentFixtures;
+    private InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
-    void setUp() throws AGUIException {
+    public void beforeEach() throws AGUIException {
+        aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow(aiHubChatService, aiHubToolApprovalService);
+        inFlightAiHubRunRegistry = aiHubAgentFixtures.inFlightAiHubRunRegistry;
+
         when(catalogChatModelFactory.createChatModel(any(), anyString(), any(), any())).thenReturn(providerChatModel);
 
         CatalogChatModel catalogChatModel = new CatalogChatModel(aiProviderFacade, catalogChatModelFactory);
@@ -116,16 +158,7 @@ class AiHubTurnToolDispatchTest {
                 aiHubAgentFixtures.askAgent(catalogChatModel, aiHubChatClientResolver),
                 aiHubAgentFixtures.buildAgent(catalogChatModel, aiHubChatClientResolver)));
 
-        AiHubChat aiHubChat = new AiHubChat(USER_ID);
-
-        aiHubChat.setId(CHAT_ID);
-        aiHubChat.setThreadId(THREAD_ID);
-        aiHubChat.setWorkspaceId(WORKSPACE_ID);
-
-        AiHubChatService aiHubChatService = mock(AiHubChatService.class);
-
-        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
-        when(aiHubChatService.findNotDeletedByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
+        aiHubChat = aiHubChatService.create(WORKSPACE_ID, USER_ID, ENVIRONMENT, THREAD_ID);
 
         User currentUser = mock(User.class);
 
@@ -138,16 +171,21 @@ class AiHubTurnToolDispatchTest {
         AiHubChatFacade aiHubChatFacade = new AiHubChatFacadeImpl(
             mock(AiHubChatArtifactService.class), aiHubChatService,
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
-            mock(AiHubChatTitleGenerator.class), inFlightAiHubRunRegistry, aiHubAgents,
-            mock(AiHubToolApprovalService.class),
+            mock(AiHubChatTitleGenerator.class), inFlightAiHubRunRegistry, aiHubAgents, aiHubToolApprovalService,
             userService, mock(ProjectDeploymentFacade.class), mock(PropertyService.class),
             mock(WebhookBridgeAgent.class));
 
         aiHubApiController = new AiHubApiController(aiHubChatFacade);
     }
 
+    @AfterEach
+    public void afterEach() {
+        aiHubToolApprovalRepository.deleteAll();
+        aiHubChatRepository.deleteAll();
+    }
+
     @Test
-    void testBuildTurnWithoutASelectedModelSendsTheBuildToolsToTheEnvironmentDefaultModel() {
+    public void testBuildTurnWithoutASelectedModelSendsTheBuildToolsToTheEnvironmentDefaultModel() {
         activateDefaultProvider();
 
         List<BaseEvent> events = runTurn("BUILD", null);
@@ -159,7 +197,7 @@ class AiHubTurnToolDispatchTest {
     }
 
     @Test
-    void testAskTurnWithoutASelectedModelSendsOnlyTheReadToolsToTheEnvironmentDefaultModel() {
+    public void testAskTurnWithoutASelectedModelSendsOnlyTheReadToolsToTheEnvironmentDefaultModel() {
         activateDefaultProvider();
 
         runTurn("ASK", null);
@@ -169,7 +207,7 @@ class AiHubTurnToolDispatchTest {
     }
 
     @Test
-    void testBuildTurnWithASelectedModelSendsTheBuildToolsToTheSelectedModel() {
+    public void testBuildTurnWithASelectedModelSendsTheBuildToolsToTheSelectedModel() {
         activateDefaultProvider();
 
         when(aiProviderFacade.getApiKey(Provider.OPEN_AI.getKey(), ENVIRONMENT)).thenReturn("open-ai-key");
@@ -183,7 +221,7 @@ class AiHubTurnToolDispatchTest {
     }
 
     @Test
-    void testAskTurnWithASelectedModelSendsOnlyTheReadToolsToTheSelectedModel() {
+    public void testAskTurnWithASelectedModelSendsOnlyTheReadToolsToTheSelectedModel() {
         when(aiProviderFacade.getApiKey(Provider.OPEN_AI.getKey(), ENVIRONMENT)).thenReturn("open-ai-key");
 
         runTurn("ASK", SELECTED_MODEL);
@@ -193,7 +231,7 @@ class AiHubTurnToolDispatchTest {
     }
 
     @Test
-    void testTurnWithoutAnActivatedProviderEndsWithARunErrorInsteadOfAToollessModel() {
+    public void testTurnWithoutAnActivatedProviderEndsWithARunErrorInsteadOfAToollessModel() {
         List<BaseEvent> events = runTurn("BUILD", null);
 
         assertThat(events).filteredOn(RunErrorEvent.class::isInstance)
@@ -206,7 +244,7 @@ class AiHubTurnToolDispatchTest {
     }
 
     @Test
-    void testTurnWithoutAnActivatedProviderCodesItsRunErrorNoAiProvider() {
+    public void testTurnWithoutAnActivatedProviderCodesItsRunErrorNoAiProvider() {
         List<BaseEvent> events = runTurn("BUILD", null);
 
         assertThat(events).filteredOn(RunErrorEvent.class::isInstance)
@@ -216,7 +254,7 @@ class AiHubTurnToolDispatchTest {
     }
 
     @Test
-    void testTurnFailingForAnUnrelatedReasonEmitsARunErrorWithoutACode() {
+    public void testTurnFailingForAnUnrelatedReasonEmitsARunErrorWithoutACode() {
         activateDefaultProvider();
 
         providerChatModel.streamFailure = new IllegalStateException("Provider outage");
@@ -230,7 +268,7 @@ class AiHubTurnToolDispatchTest {
     }
 
     @Test
-    void testTurnWithAnUnusableSelectedModelEndsWithARunErrorInsteadOfTheEnvironmentDefault() {
+    public void testTurnWithAnUnusableSelectedModelEndsWithARunErrorInsteadOfTheEnvironmentDefault() {
         activateDefaultProvider();
 
         List<BaseEvent> events = runTurn("BUILD", SELECTED_MODEL);
@@ -247,7 +285,7 @@ class AiHubTurnToolDispatchTest {
     }
 
     @Test
-    void testAStopMidStreamLeavesOnlyTheUserRowInTheSession() throws InterruptedException {
+    public void testAStopMidStreamLeavesOnlyTheUserRowInTheSession() throws InterruptedException {
         activateDefaultProvider();
 
         Sinks.Many<ChatResponse> modelStream = Sinks.many()
@@ -281,27 +319,11 @@ class AiHubTurnToolDispatchTest {
     }
 
     @Test
-    void testATurnEndingOnAnApprovalRequestRecordsTheApprovalsToolCallForItsOwnThread() {
+    public void testATurnEndingOnAnApprovalRequestRecordsTheApprovalsToolCallForItsOwnThread() {
         activateDefaultProvider();
 
-        AiHubChat aiHubChat = new AiHubChat(USER_ID);
-
-        aiHubChat.setId(CHAT_ID);
-        aiHubChat.setThreadId(THREAD_ID);
-        aiHubChat.setWorkspaceId(WORKSPACE_ID);
-
-        when(aiHubAgentFixtures.aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(aiHubChat));
-        when(aiHubAgentFixtures.aiHubChatService.findNotDeletedByThreadId(THREAD_ID))
-            .thenReturn(Optional.of(aiHubChat));
         when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
             .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of("createProject"), Set.of()));
-        when(aiHubAgentFixtures.aiHubToolApprovalService.createPending(any())).thenAnswer(invocation -> {
-            AiHubToolApproval aiHubToolApproval = invocation.getArgument(0);
-
-            aiHubToolApproval.setId(99L);
-
-            return aiHubToolApproval;
-        });
 
         AssistantMessage toolCallMessage = AssistantMessage.builder()
             .content("")
@@ -313,7 +335,13 @@ class AiHubTurnToolDispatchTest {
 
         runTurn("BUILD", null);
 
-        verify(aiHubAgentFixtures.aiHubToolApprovalService).recordToolCallId(CHAT_ID, 99L, "call-create");
+        assertThat(aiHubToolApprovalService.list(Objects.requireNonNull(aiHubChat.getId())))
+            .singleElement()
+            .satisfies(approval -> {
+                assertThat(approval.getToolName()).isEqualTo("createProject");
+                assertThat(approval.getStatus()).isEqualTo(AiHubToolApproval.Status.PENDING);
+                assertThat(approval.getToolCallId()).isEqualTo("call-create");
+            });
         verify(aiHubAgentFixtures.projectFacade, never()).createProject(any());
     }
 
@@ -385,6 +413,31 @@ class AiHubTurnToolDispatchTest {
             .map(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .toList();
+    }
+
+    @Configuration
+    static class AiHubTurnToolDispatchIntTestConfiguration {
+
+        @Bean
+        AiHubChatService aiHubChatService(
+            AiHubChatRepository aiHubChatRepository, AiHubToolApprovalService aiHubToolApprovalService,
+            PlatformTransactionManager transactionManager, ApplicationEventPublisher eventPublisher) {
+
+            AiHubSessionMemory aiHubSessionMemory = new AiHubSessionMemory(InMemorySessionRepository.builder()
+                .build(), null);
+            WebhookResumeRegistry webhookResumeRegistry = new WebhookResumeRegistry(
+                new ConcurrentMapCacheManager(WebhookResumeRegistry.CACHE_NAME));
+
+            return new AiHubChatServiceImpl(
+                aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, new InFlightAiHubRunRegistry(),
+                transactionManager,
+                webhookResumeRegistry, eventPublisher);
+        }
+
+        @Bean
+        AiHubToolApprovalService aiHubToolApprovalService(AiHubToolApprovalRepository aiHubToolApprovalRepository) {
+            return new AiHubToolApprovalServiceImpl(aiHubToolApprovalRepository);
+        }
     }
 
     private static final class PromptCapturingChatModel implements ChatModel {
