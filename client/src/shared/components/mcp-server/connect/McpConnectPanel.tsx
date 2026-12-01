@@ -38,9 +38,9 @@ const McpConnectPanel = ({
     );
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-col gap-6 md:flex-row md:gap-8">
-                <div className="md:hidden">
+        <div className="@container space-y-6">
+            <div className="flex flex-col gap-6 @2xl:flex-row @2xl:gap-8">
+                <div className="@2xl:hidden">
                     <Select onValueChange={setSelectedClientId} value={selectedClient.id}>
                         <SelectTrigger aria-label="Client">
                             <SelectValue />
@@ -56,7 +56,7 @@ const McpConnectPanel = ({
                     </Select>
                 </div>
 
-                <fieldset className="hidden w-56 shrink-0 flex-col gap-1 border-0 p-0 md:flex">
+                <fieldset className="hidden w-56 shrink-0 flex-col gap-1 border-0 p-0 @2xl:flex">
                     <legend className="mb-2 text-sm font-medium text-muted-foreground">Pick your client</legend>
 
                     {MCP_CONNECT_CLIENTS.map((client) => {

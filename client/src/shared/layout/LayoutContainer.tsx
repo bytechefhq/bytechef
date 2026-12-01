@@ -212,7 +212,7 @@ const LayoutContainer = ({
                         {rightSidebarOpen && !!rightSidebarBody && (
                             <aside className={twMerge('hidden lg:flex lg:shrink-0', rightSidebarClass)}>
                                 <div className={twMerge('flex', rightSidebarWidths[rightSidebarWidth])}>
-                                    <div className="flex h-full flex-1 flex-col">
+                                    <div className="flex h-full min-w-0 flex-1 flex-col">
                                         {rightSidebarHeader}
 
                                         {rightSidebarBody}
