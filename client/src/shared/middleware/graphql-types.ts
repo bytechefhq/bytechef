@@ -1546,6 +1546,7 @@ export type EvaluatorFunctionDefinition = {
   name: Scalars['String']['output'];
   parameters: Array<EvaluatorFunctionParameter>;
   returnType: EvaluatorFunctionType;
+  summary: Scalars['String']['output'];
   title: Scalars['String']['output'];
 };
 

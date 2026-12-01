@@ -1,7 +1,3 @@
-/** Internal type. DO NOT USE DIRECTLY. */
-type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
-/** Internal type. DO NOT USE DIRECTLY. */
-export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 import type * as Types from './graphql-types';
 
 import type { DocumentTypeDecoration } from '@graphql-typed-document-node/core';
@@ -10,6 +6,10 @@ import { fetcher } from './graphqlFetcher';
 export * from './graphql-types';
 import type {KnowledgeBaseDocument as KnowledgeBaseDocumentSchemaType} from './graphql-types';
 export type KnowledgeBaseDocument = KnowledgeBaseDocumentSchemaType;
+/** Internal type. DO NOT USE DIRECTLY. */
+type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
+/** Internal type. DO NOT USE DIRECTLY. */
+export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 export type AiAgentEvalResultQueryVariables = Exact<{
   id: string | number;
 }>;
@@ -2808,7 +2808,7 @@ export type EnvironmentsQuery = { environments: Array<{ id: string, name: string
 export type EvaluatorFunctionDefinitionsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type EvaluatorFunctionDefinitionsQuery = { evaluatorFunctionDefinitions: Array<{ name: string, title: string, description: string, category: Types.EvaluatorFunctionCategory, returnType: Types.EvaluatorFunctionType, example: string, parameters: Array<{ name: string, description: string, type: Types.EvaluatorFunctionType, required: boolean }> }> };
+export type EvaluatorFunctionDefinitionsQuery = { evaluatorFunctionDefinitions: Array<{ name: string, title: string, description: string, summary: string, category: Types.EvaluatorFunctionCategory, returnType: Types.EvaluatorFunctionType, example: string, parameters: Array<{ name: string, description: string, type: Types.EvaluatorFunctionType, required: boolean }> }> };
 
 export type ManagementMcpServerCanonicalUrlQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -13537,6 +13537,7 @@ export const EvaluatorFunctionDefinitionsDocument = new TypedDocumentString(`
     name
     title
     description
+    summary
     category
     returnType
     example
