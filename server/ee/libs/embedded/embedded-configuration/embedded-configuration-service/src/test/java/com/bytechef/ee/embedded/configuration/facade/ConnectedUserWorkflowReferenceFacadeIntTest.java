@@ -67,6 +67,7 @@ import com.bytechef.ee.embedded.configuration.repository.ConnectUserProjectRepos
 import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
+import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
@@ -204,6 +205,9 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
 
     @MockitoSpyBean
     private AutomationProjectFacade automationProjectFacade;
+
+    @Autowired
+    private AutomationProjectService automationProjectService;
 
     @MockitoBean
     private AutomationProjectConfigurationUpdatedEventListener automationProjectConfigurationUpdatedEventListener;
@@ -445,6 +449,130 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
         verify(connectedUserReferenceDeploymentManager).fetchReleasedVersion(
             connectedUser.getId(), automationProjectId);
         verifyNoMoreInteractions(connectedUserReferenceDeploymentManager);
+    }
+
+    @Test
+    void testGetOrCreateReferenceIsRefusedForCopyOnlyTemplate() {
+        long automationProjectId = createAutomationProject("Copy Only Refused");
+
+        String workflowUuid = addAutomation(automationProjectId, SLACK_WORKFLOW_DEFINITION);
+
+        automationProjectService.updateWorkflowReferencesAllowed(
+            automationProjectId, UUID.fromString(workflowUuid), false);
+
+        publishAndPinProject(automationProjectId);
+
+        ConnectedUser connectedUser = createConnectedUser(Environment.PRODUCTION);
+
+        givenOwnedConnection(connectedUser);
+
+        assertThatThrownBy(() -> connectedUserWorkflowReferenceFacade.getOrCreateReference(
+            connectedUser.getExternalId(), workflowUuid, Environment.PRODUCTION))
+                .isInstanceOfSatisfying(ConfigurationException.class, configurationException -> assertThat(
+                    configurationException.getErrorKey()).isEqualTo(
+                        ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_COPY_ONLY.getErrorKey()));
+
+        assertThat(connectedUserWorkflowReferenceFacade.getConnectedUserWorkflows(connectedUser.getId())).isEmpty();
+
+        verify(connectedUserReferenceDeploymentManager, never()).getOrCreateDeployment(
+            anyLong(), anyString(), any(Environment.class));
+    }
+
+    @Test
+    void testExistingReferenceKeepsWorkingAfterCopyOnly() {
+        long automationProjectId = createAutomationProject("Copy Only Existing");
+
+        String workflowUuid = addAutomation(automationProjectId, SLACK_WORKFLOW_DEFINITION);
+
+        publishAndPinProject(automationProjectId);
+
+        ConnectedUser connectedUser = createConnectedUser(Environment.PRODUCTION);
+
+        long firstConnectionId = givenOwnedConnection(connectedUser);
+        long secondConnectionId = givenOwnedConnection(connectedUser);
+
+        ConnectedUserProjectWorkflow reference = connectedUserWorkflowReferenceFacade.getOrCreateReference(
+            connectedUser.getExternalId(), workflowUuid, Environment.PRODUCTION);
+
+        automationProjectService.updateWorkflowReferencesAllowed(
+            automationProjectId, UUID.fromString(workflowUuid), false);
+
+        long wiredConnectionId = getConnectionIds(reference).getFirst();
+        long requestedConnectionId = wiredConnectionId == firstConnectionId ? secondConnectionId : firstConnectionId;
+
+        ConnectedUserProjectWorkflow updatedReference = connectedUserWorkflowReferenceFacade.getOrCreateReference(
+            connectedUser.getExternalId(), workflowUuid, Environment.PRODUCTION,
+            Map.of("slack", requestedConnectionId));
+
+        assertThat(updatedReference.getId()).isEqualTo(reference.getId());
+        assertThat(fetchRow(reference))
+            .get()
+            .satisfies(row -> assertThat(row.getConnections()).containsExactly(
+                new ProjectDeploymentWorkflowConnection(requestedConnectionId, "slack", "postMessage1")));
+
+        connectedUserWorkflowReferenceFacade.enableReference(
+            connectedUser.getExternalId(), workflowUuid, false, Environment.PRODUCTION);
+
+        assertThat(getReference(reference.getId()).isEnabled()).isFalse();
+
+        connectedUserWorkflowReferenceFacade.enableReference(
+            connectedUser.getExternalId(), workflowUuid, true, Environment.PRODUCTION);
+
+        assertThat(getReference(reference.getId()).isEnabled()).isTrue();
+    }
+
+    @Test
+    void testRemovedReferenceToCopyOnlyTemplateCannotBeAddedBack() {
+        long automationProjectId = createAutomationProject("Copy Only Removed");
+
+        String workflowUuid = addAutomation(automationProjectId, SLACK_WORKFLOW_DEFINITION);
+
+        publishAndPinProject(automationProjectId);
+
+        ConnectedUser connectedUser = createConnectedUser(Environment.PRODUCTION);
+
+        givenOwnedConnection(connectedUser);
+
+        connectedUserWorkflowReferenceFacade.getOrCreateReference(
+            connectedUser.getExternalId(), workflowUuid, Environment.PRODUCTION);
+
+        automationProjectService.updateWorkflowReferencesAllowed(
+            automationProjectId, UUID.fromString(workflowUuid), false);
+
+        connectedUserWorkflowReferenceFacade.deleteReference(
+            connectedUser.getExternalId(), workflowUuid, Environment.PRODUCTION);
+
+        assertThatThrownBy(() -> connectedUserWorkflowReferenceFacade.getOrCreateReference(
+            connectedUser.getExternalId(), workflowUuid, Environment.PRODUCTION))
+                .isInstanceOfSatisfying(ConfigurationException.class, configurationException -> assertThat(
+                    configurationException.getErrorKey()).isEqualTo(
+                        ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_COPY_ONLY.getErrorKey()));
+    }
+
+    @Test
+    void testCopyOnlyTemplateWithManyCopiesStillCopies() {
+        long automationProjectId = createAutomationProject("Copy Only Many Copies");
+
+        String workflowUuid = addAutomation(automationProjectId, SLACK_WORKFLOW_DEFINITION);
+        UUID templateUuid = UUID.fromString(workflowUuid);
+
+        automationProjectService.updateWorkflowReferencesAllowed(automationProjectId, templateUuid, false);
+        automationProjectService.updateWorkflowMultipleCopiesAllowed(automationProjectId, templateUuid, true);
+
+        publishAndPinProject(automationProjectId);
+
+        ConnectedUser connectedUser = createConnectedUser(Environment.PRODUCTION);
+
+        String firstCopyUuid = connectedUserProjectFacade.copyWorkflowTemplate(
+            connectedUser.getExternalId(), workflowUuid, Environment.PRODUCTION);
+        String secondCopyUuid = connectedUserProjectFacade.copyWorkflowTemplate(
+            connectedUser.getExternalId(), workflowUuid, Environment.PRODUCTION);
+
+        assertThat(secondCopyUuid).isNotEqualTo(firstCopyUuid);
+
+        assertThatThrownBy(() -> connectedUserWorkflowReferenceFacade.getOrCreateReference(
+            connectedUser.getExternalId(), workflowUuid, Environment.PRODUCTION))
+                .isInstanceOf(ConfigurationException.class);
     }
 
     @Test
