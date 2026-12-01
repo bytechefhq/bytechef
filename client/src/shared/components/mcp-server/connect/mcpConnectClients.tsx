@@ -15,7 +15,7 @@ const BEARER_HEADER_VALUE = `Bearer ${MCP_API_KEY_PLACEHOLDER}`;
 
 export interface McpConnectStepI {
     action?: {href: string; label: string};
-    apiKeyNote?: string;
+    apiKeyNote?: string[];
     codeSnippet?: string;
     description?: string;
     path?: string[];
@@ -30,6 +30,7 @@ export interface McpConnectTabI {
 }
 
 export interface McpConnectContextI {
+    apiKeyAlternative?: string;
     apiKeySource: string;
     mode: McpConnectAuthModeType;
     url: string;
@@ -48,11 +49,19 @@ const oneClickTab = (steps: McpConnectStepI[]): McpConnectTabI => ({id: 'ONE_CLI
 
 const manualTab = (steps: McpConnectStepI[]): McpConnectTabI => ({id: 'MANUAL', label: 'Manual', steps});
 
-const replaceApiKeyText = (apiKeySource: string) => `Replace ${MCP_API_KEY_PLACEHOLDER} with ${apiKeySource}.`;
+const describeApiKey = ({apiKeyAlternative, apiKeySource}: McpConnectContextI) =>
+    apiKeyAlternative ? `${apiKeySource} or ${apiKeyAlternative}` : apiKeySource;
+
+const replaceApiKeyText = ({apiKeyAlternative, apiKeySource}: McpConnectContextI): string[] =>
+    apiKeyAlternative
+        ? [`Replace ${MCP_API_KEY_PLACEHOLDER} with ${apiKeySource}`, `or ${apiKeyAlternative}.`]
+        : [`Replace ${MCP_API_KEY_PLACEHOLDER} with ${apiKeySource}.`];
 
 const toJson = (value: unknown) => JSON.stringify(value, null, 2);
 
-const getClaudeTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnectTabI[] => {
+const getClaudeTabs = (context: McpConnectContextI): McpConnectTabI[] => {
+    const {mode, url} = context;
+
     const addConnectorStep: McpConnectStepI = {
         codeSnippet: url,
         description:
@@ -76,14 +85,14 @@ const getClaudeTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnec
     const manual = manualTab([
         addConnectorStep,
         {
-            apiKeyNote: replaceApiKeyText(apiKeySource),
+            apiKeyNote: replaceApiKeyText(context),
             codeSnippet: BEARER_HEADER_VALUE,
             description:
                 'Choose No sign-in, then under Request headers add the name authorization with the value below. Request headers are in beta and may not be available to your organization yet.',
             title: 'Add the API key header',
         },
         {
-            apiKeyNote: replaceApiKeyText(apiKeySource),
+            apiKeyNote: replaceApiKeyText(context),
             codeSnippet: toJson({
                 mcpServers: {
                     bytechef: {
@@ -115,7 +124,9 @@ const getClaudeTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnec
     ];
 };
 
-const getClaudeCodeTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnectTabI[] => {
+const getClaudeCodeTabs = (context: McpConnectContextI): McpConnectTabI[] => {
+    const {mode, url} = context;
+
     const addCommand = `claude mcp add --transport http bytechef ${url}`;
 
     if (mode === 'URL_ONLY') {
@@ -128,13 +139,13 @@ const getClaudeCodeTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpCo
 
     const manual = manualTab([
         {
-            apiKeyNote: replaceApiKeyText(apiKeySource),
+            apiKeyNote: replaceApiKeyText(context),
             codeSnippet: `${addCommand} --header "Authorization: ${BEARER_HEADER_VALUE}"`,
             description: 'Run this in your terminal.',
             title: 'Add the server with your API key',
         },
         {
-            apiKeyNote: replaceApiKeyText(apiKeySource),
+            apiKeyNote: replaceApiKeyText(context),
             codeSnippet: toJson({
                 mcpServers: {bytechef: {headers: {Authorization: BEARER_HEADER_VALUE}, type: 'http', url}},
             }),
@@ -159,11 +170,13 @@ const getClaudeCodeTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpCo
     ];
 };
 
-const getCursorTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnectTabI[] => {
+const getCursorTabs = (context: McpConnectContextI): McpConnectTabI[] => {
+    const {mode, url} = context;
+
     const apiKeyHeader = mode === 'API_KEY';
 
     const oneClickDescriptions: Record<McpConnectAuthModeType, string> = {
-        API_KEY: `Opens Cursor and adds the ByteChef server. Then open ~/.cursor/mcp.json and replace ${MCP_API_KEY_PLACEHOLDER} with ${apiKeySource}.`,
+        API_KEY: `Opens Cursor and adds the ByteChef server. Then open ~/.cursor/mcp.json and replace ${MCP_API_KEY_PLACEHOLDER} with ${describeApiKey(context)}.`,
         API_KEY_OR_OAUTH:
             'Opens Cursor and adds the ByteChef server. Cursor asks you to sign in to ByteChef when it connects.',
         URL_ONLY: 'Opens Cursor and adds the ByteChef server.',
@@ -187,7 +200,7 @@ const getCursorTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnec
         ]),
         manualTab([
             {
-                apiKeyNote: withHeaders ? replaceApiKeyText(apiKeySource) : undefined,
+                apiKeyNote: withHeaders ? replaceApiKeyText(context) : undefined,
                 codeSnippet: toJson({
                     mcpServers: {
                         bytechef: withHeaders ? {headers: {Authorization: BEARER_HEADER_VALUE}, url} : {url},
@@ -200,9 +213,11 @@ const getCursorTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnec
     ];
 };
 
-const getVsCodeTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnectTabI[] => {
+const getVsCodeTabs = (context: McpConnectContextI): McpConnectTabI[] => {
+    const {mode, url} = context;
+
     const oneClickDescriptions: Record<McpConnectAuthModeType, string> = {
-        API_KEY: `Opens VS Code and adds the ByteChef server. VS Code asks for ${apiKeySource} the first time the server starts.`,
+        API_KEY: `Opens VS Code and adds the ByteChef server. VS Code asks for ${describeApiKey(context)} the first time the server starts.`,
         API_KEY_OR_OAUTH:
             'Opens VS Code and adds the ByteChef server. VS Code asks you to sign in to ByteChef when the server starts.',
         URL_ONLY: 'Opens VS Code and adds the ByteChef server.',
@@ -242,7 +257,7 @@ const getVsCodeTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnec
                         : {servers: {bytechef: {type: 'http', url}}}
                 ),
                 description: withHeaders
-                    ? `Paste this into .vscode/mcp.json in your workspace, or run MCP: Open User Configuration to add it everywhere. VS Code asks for ${apiKeySource} when the server starts.`
+                    ? `Paste this into .vscode/mcp.json in your workspace, or run MCP: Open User Configuration to add it everywhere. VS Code asks for ${describeApiKey(context)} when the server starts.`
                     : 'Paste this into .vscode/mcp.json in your workspace, or run MCP: Open User Configuration to add it everywhere.',
                 title: 'Add to mcp.json',
             },
@@ -277,7 +292,9 @@ const getChatGptTabs = ({mode, url}: McpConnectContextI): McpConnectTabI[] => {
     ];
 };
 
-const getCodexCliTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnectTabI[] => {
+const getCodexCliTabs = (context: McpConnectContextI): McpConnectTabI[] => {
+    const {mode, url} = context;
+
     const addStep: McpConnectStepI = {
         codeSnippet: `codex mcp add bytechef --url ${url}`,
         description: 'Run this in your terminal.',
@@ -295,7 +312,7 @@ const getCodexCliTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConn
             title: 'Add to config.toml',
         },
         {
-            apiKeyNote: replaceApiKeyText(apiKeySource),
+            apiKeyNote: replaceApiKeyText(context),
             codeSnippet: `export BYTECHEF_API_KEY=${MCP_API_KEY_PLACEHOLDER}`,
             description: 'Set BYTECHEF_API_KEY before starting Codex.',
             title: 'Set your API key',
@@ -319,13 +336,15 @@ const getCodexCliTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConn
     ];
 };
 
-const getDevinDesktopTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnectTabI[] => {
+const getDevinDesktopTabs = (context: McpConnectContextI): McpConnectTabI[] => {
+    const {mode, url} = context;
+
     const apiKeyHeader = mode !== 'URL_ONLY';
 
     return [
         manualTab([
             {
-                apiKeyNote: apiKeyHeader ? replaceApiKeyText(apiKeySource) : undefined,
+                apiKeyNote: apiKeyHeader ? replaceApiKeyText(context) : undefined,
                 codeSnippet: toJson({
                     mcpServers: {
                         bytechef: apiKeyHeader
@@ -341,10 +360,12 @@ const getDevinDesktopTabs = ({apiKeySource, mode, url}: McpConnectContextI): Mcp
     ];
 };
 
-const getAnyMcpClientTabs = ({apiKeySource, mode, url}: McpConnectContextI): McpConnectTabI[] => {
+const getAnyMcpClientTabs = (context: McpConnectContextI): McpConnectTabI[] => {
+    const {mode, url} = context;
+
     const descriptions: Record<McpConnectAuthModeType, string> = {
-        API_KEY: `This URL requires ${apiKeySource}, sent with every request as an Authorization: Bearer header.`,
-        API_KEY_OR_OAUTH: `Sign in with a ByteChef account if your client supports MCP OAuth, or send ${apiKeySource} with every request as an Authorization: Bearer header.`,
+        API_KEY: `This URL requires ${describeApiKey(context)}, sent with every request as an Authorization: Bearer header.`,
+        API_KEY_OR_OAUTH: `Sign in with a ByteChef account if your client supports MCP OAuth, or send ${describeApiKey(context)} with every request as an Authorization: Bearer header.`,
         URL_ONLY: 'This server does not require authentication, so the URL can be used as is.',
     };
 

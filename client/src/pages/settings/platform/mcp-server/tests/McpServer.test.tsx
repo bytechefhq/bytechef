@@ -50,12 +50,14 @@ vi.mock('@/shared/layout/Header', () => ({
 
 vi.mock('@/shared/components/mcp-server/connect/McpConnectPanel', () => ({
     default: ({
+        apiKeyAlternative,
         apiKeySource,
         authenticationRequired,
         mcpServerUrl,
         onRefresh,
         sensitive,
     }: {
+        apiKeyAlternative?: string;
         apiKeySource?: string;
         authenticationRequired?: boolean;
         mcpServerUrl: string;
@@ -63,6 +65,7 @@ vi.mock('@/shared/components/mcp-server/connect/McpConnectPanel', () => ({
         sensitive?: boolean;
     }) => (
         <div
+            data-api-key-alternative={apiKeyAlternative}
             data-api-key-source={apiKeySource}
             data-authentication-required={String(authenticationRequired)}
             data-mcp-server-url={mcpServerUrl}
@@ -171,9 +174,15 @@ describe('McpServer', () => {
     it("asks for the member's own DEVELOPMENT workspace API key, or an admin key for scripts, in Automation mode", () => {
         renderMcpServer();
 
-        expect(screen.getByTestId('mcp-server-configuration')).toHaveAttribute(
+        const configuration = screen.getByTestId('mcp-server-configuration');
+
+        expect(configuration).toHaveAttribute(
             'data-api-key-source',
-            'your own DEVELOPMENT API key created under Settings → API Keys of your workspace (or, for administration scripts, an admin API key created under Settings → Admin API Keys)'
+            'your own DEVELOPMENT API key created under Settings → API Keys of your workspace'
+        );
+        expect(configuration).toHaveAttribute(
+            'data-api-key-alternative',
+            'an admin API key created under Settings → Admin API Keys, for administration scripts'
         );
     });
 
@@ -182,10 +191,13 @@ describe('McpServer', () => {
 
         renderMcpServer();
 
-        expect(screen.getByTestId('mcp-server-configuration')).toHaveAttribute(
+        const configuration = screen.getByTestId('mcp-server-configuration');
+
+        expect(configuration).toHaveAttribute(
             'data-api-key-source',
             'an admin API key created under Settings → Admin API Keys'
         );
+        expect(configuration).not.toHaveAttribute('data-api-key-alternative');
     });
 
     it('shows no url for external identity providers', () => {

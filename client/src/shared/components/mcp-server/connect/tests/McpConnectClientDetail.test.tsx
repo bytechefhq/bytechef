@@ -74,6 +74,25 @@ describe('McpConnectClientDetail', () => {
         expect(items).toContain(`Replace YOUR_API_KEY with ${API_KEY_SOURCE}.`);
     });
 
+    it('lists an API key alternative as its own or item', () => {
+        render(
+            <McpConnectClientDetail
+                apiKeyAlternative="an admin API key, for scripts"
+                apiKeySource={API_KEY_SOURCE}
+                client={getClient('devin-desktop')}
+                mcpServerUrl={MCP_SERVER_URL}
+                mode="API_KEY"
+            />
+        );
+
+        expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+            expect.stringContaining('Add a custom server'),
+            'Add a custom server, paste this configuration and save.',
+            `Replace YOUR_API_KEY with ${API_KEY_SOURCE}`,
+            'or an admin API key, for scripts.',
+        ]);
+    });
+
     it('shows a single paragraph when the step needs no API key', () => {
         render(
             <McpConnectClientDetail

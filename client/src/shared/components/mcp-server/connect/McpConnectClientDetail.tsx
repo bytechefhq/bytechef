@@ -12,6 +12,7 @@ import {McpConnectClientI, McpConnectTabI} from './mcpConnectClients';
 const THEN_TRY_PROMPT = 'What ByteChef tools do you have? List a few things you could run for me.';
 
 interface McpConnectClientDetailPropsI {
+    apiKeyAlternative?: string;
     apiKeySource: string;
     client: McpConnectClientI;
     mcpServerUrl: string;
@@ -60,6 +61,7 @@ const McpConnectTabContent = ({mcpServerUrl, onRefresh, sensitive, tab}: McpConn
 };
 
 const McpConnectClientDetail = ({
+    apiKeyAlternative,
     apiKeySource,
     client,
     mcpServerUrl,
@@ -72,8 +74,8 @@ const McpConnectClientDetail = ({
     const promptCopiedTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
     const tabs = useMemo(
-        () => client.getTabs({apiKeySource, mode, url: mcpServerUrl}),
-        [apiKeySource, client, mcpServerUrl, mode]
+        () => client.getTabs({apiKeyAlternative, apiKeySource, mode, url: mcpServerUrl}),
+        [apiKeyAlternative, apiKeySource, client, mcpServerUrl, mode]
     );
 
     const Logo = client.logo;
