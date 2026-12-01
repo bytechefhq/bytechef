@@ -12,7 +12,7 @@ import {MessagesSquareIcon} from 'lucide-react';
  * projects and deployments, under a button that opens the project to work on.
  */
 const ChatsEmptyState = () => {
-    const environmentScopeNote = useEnvironmentScopeNote('Chats');
+    const environmentScopeNote = useEnvironmentScopeNote();
     const {isLoading, journey} = useAutomationJourney();
 
     if (isLoading) {

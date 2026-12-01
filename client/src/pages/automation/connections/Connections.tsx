@@ -39,7 +39,7 @@ export const Connections = () => {
 
     const {captureEmptyStateAction} = useAnalytics();
 
-    const environmentScopeNote = useEnvironmentScopeNote('Connections');
+    const environmentScopeNote = useEnvironmentScopeNote();
 
     const componentName = searchParams.get('componentName');
     const tagId = searchParams.get('tagId');

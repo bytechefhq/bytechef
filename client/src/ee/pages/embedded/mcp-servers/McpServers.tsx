@@ -48,7 +48,7 @@ const McpServers = () => {
         validMcpServers,
     } = useMcpServers();
 
-    const environmentScopeNote = useEnvironmentScopeNote('MCP servers');
+    const environmentScopeNote = useEnvironmentScopeNote();
 
     const hasActiveFilter = filterData.id !== undefined;
 

@@ -25,7 +25,7 @@ const IntegrationInstanceConfigurationsEmptyState = () => {
 
     const navigate = useNavigate();
 
-    const environmentScopeNote = useEnvironmentScopeNote('Instance configurations');
+    const environmentScopeNote = useEnvironmentScopeNote();
 
     const {data: integrations} = useGetIntegrationsQuery({includeAllFields: true});
 

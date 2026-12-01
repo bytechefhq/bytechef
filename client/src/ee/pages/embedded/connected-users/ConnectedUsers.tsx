@@ -145,7 +145,7 @@ const ConnectedUsers = () => {
 
     const queryClient = useQueryClient();
 
-    const environmentScopeNote = useEnvironmentScopeNote('Connected users');
+    const environmentScopeNote = useEnvironmentScopeNote();
 
     const form = useForm<z.infer<typeof formSchema>>({
         defaultValues: {

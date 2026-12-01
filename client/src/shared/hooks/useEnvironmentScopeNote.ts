@@ -6,11 +6,11 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 const toTitleCase = (name: string) => name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
 
 /*
- * A sentence telling the reader that a per-environment list only shows the current environment. Counts and names
- * environments the way EnvironmentSelect does, but returns undefined unless there is another one to switch to
- * (outside EE, or with a single environment).
+ * A sentence naming the environment a per-environment list shows. Counts and names environments the way
+ * EnvironmentSelect does, but returns undefined unless there is another one to switch to (outside EE, or with a
+ * single environment).
  */
-export const useEnvironmentScopeNote = (entityTitle: string, suffix?: string): string | undefined => {
+export const useEnvironmentScopeNote = (): string | undefined => {
     const application = useApplicationInfoStore((state) => state.application);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
@@ -27,7 +27,5 @@ export const useEnvironmentScopeNote = (entityTitle: string, suffix?: string): s
         return undefined;
     }
 
-    const note = `${entityTitle} are separate for each environment. You're viewing ${toTitleCase(currentEnvironmentConfig.label)}.`;
-
-    return suffix ? `${note} ${suffix}` : note;
+    return `You're viewing ${toTitleCase(currentEnvironmentConfig.label)}.`;
 };

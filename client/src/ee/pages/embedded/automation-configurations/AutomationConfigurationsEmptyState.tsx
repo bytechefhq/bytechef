@@ -22,7 +22,7 @@ const AutomationConfigurationsEmptyState = ({
     onCreateConfiguration,
     onGoToAutomations,
 }: AutomationConfigurationsEmptyStateProps) => {
-    const environmentScopeNote = useEnvironmentScopeNote('Configurations');
+    const environmentScopeNote = useEnvironmentScopeNote();
 
     const steps: JourneyStepI[] = useMemo(() => {
         const goToAutomationsButton = <Button label="Go to Automations" onClick={onGoToAutomations} size="sm" />;
