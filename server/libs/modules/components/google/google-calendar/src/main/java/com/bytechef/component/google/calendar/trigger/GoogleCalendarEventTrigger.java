@@ -52,6 +52,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -151,25 +152,32 @@ public class GoogleCalendarEventTrigger {
 
         String calendarTimezone = GoogleUtils.getCalendarTimezone(calendar);
 
-        List<Event> events;
+        List<Event> events = new ArrayList<>();
 
         try {
-            events = calendar.events()
+            Calendar.Events.List request = calendar.events()
                 .list(inputParameters.getRequiredString(CALENDAR_ID))
                 .setOrderBy("updated")
                 .setShowDeleted(true)
-                .setUpdatedMin(new DateTime(since.toEpochMilli()))
-                .execute()
-                .getItems();
+                .setUpdatedMin(new DateTime(since.toEpochMilli()));
+
+            String pageToken = null;
+
+            do {
+                com.google.api.services.calendar.model.Events page = request.setPageToken(pageToken)
+                    .execute();
+
+                if (page.getItems() != null) {
+                    events.addAll(page.getItems());
+                }
+
+                pageToken = page.getNextPageToken();
+            } while (pageToken != null);
         } catch (IOException e) {
             throw translateGoogleIOException(e);
         }
 
         context.data(data -> data.put(WORKFLOW, LAST_TIME_CHECKED, now.toString()));
-
-        if (events == null) {
-            return List.of();
-        }
 
         return events.stream()
             .map(event -> createCustomEvent(event, calendarTimezone))
