@@ -29,6 +29,9 @@ public class ConnectedUserProjectWorkflowErrorType extends AbstractErrorType {
     public static final ConnectedUserProjectWorkflowErrorType WORKFLOW_TEMPLATE_COPY_ONLY =
         new ConnectedUserProjectWorkflowErrorType(103);
 
+    public static final ConnectedUserProjectWorkflowErrorType WORKFLOW_TEMPLATE_COPY_ONLY_NOT_ALLOWED =
+        new ConnectedUserProjectWorkflowErrorType(104);
+
     private ConnectedUserProjectWorkflowErrorType(int errorKey) {
         super(ConnectedUserProjectWorkflow.class, errorKey);
     }

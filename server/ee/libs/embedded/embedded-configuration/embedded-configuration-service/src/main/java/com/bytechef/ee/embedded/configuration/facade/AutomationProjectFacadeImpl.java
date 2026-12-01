@@ -37,6 +37,7 @@ import com.bytechef.ee.embedded.configuration.dto.AutomationProjectVersionWorkfl
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowTemplateDTO;
 import com.bytechef.ee.embedded.configuration.exception.CodeWorkflowErrorType;
 import com.bytechef.ee.embedded.configuration.exception.CodeWorkflowNotCopyableException;
+import com.bytechef.ee.embedded.configuration.exception.ConnectedUserProjectWorkflowErrorType;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
@@ -51,13 +52,16 @@ import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.service.CategoryService;
+import com.bytechef.platform.component.constant.WorkflowConstants;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowInput;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -776,6 +780,41 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
 
     @Override
     @PreAuthorize("isTenantAdmin()")
+    @Audited(event = WorkflowAuditEvents.AUTOMATION_REFERENCES_ALLOWED_UPDATED, data = {
+        @AuditData(key = "workflowUuid", value = "#workflowUuid"),
+        @AuditData(key = "referencesAllowed", value = "#referencesAllowed")
+    })
+    public void updateProjectWorkflowReferencesAllowed(String workflowUuid, boolean referencesAllowed) {
+        String workflowId = projectWorkflowService.getLastWorkflowId(workflowUuid);
+
+        ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
+
+        long projectId = projectWorkflow.getProjectId();
+
+        getProjectOfAutomationProject(projectId);
+
+        if (!referencesAllowed) {
+            if (projectCodeWorkflowService.fetchProjectCodeWorkflow(projectId)
+                .isPresent()) {
+
+                throw new CodeWorkflowNotCopyableException(workflowUuid);
+            }
+
+            if (isToolOnly(workflowService.getWorkflow(workflowId))) {
+                throw new ConfigurationException(
+                    "Workflow template %s is called only by AI agents and cannot be limited to copies".formatted(
+                        workflowUuid),
+                    Map.of("workflowUuid", workflowUuid),
+                    ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_COPY_ONLY_NOT_ALLOWED);
+            }
+        }
+
+        automationProjectService.updateWorkflowReferencesAllowed(
+            projectId, projectWorkflow.getUuid(), referencesAllowed);
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
     @Audited(event = WorkflowAuditEvents.AUTOMATION_PERMISSION_EXPRESSION_UPDATED, data = {
         @AuditData(key = "workflowUuid", value = "#workflowUuid"),
         @AuditData(key = "permissionExpression", value = "#permissionExpression")
@@ -982,6 +1021,22 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
         if (automationProjectService.isWorkflowMultipleCopiesAllowed(sourceProjectId, sourceWorkflowUuid)) {
             automationProjectService.updateWorkflowMultipleCopiesAllowed(targetProjectId, targetWorkflowUuid, true);
         }
+
+        if (!automationProjectService.isWorkflowReferencesAllowed(sourceProjectId, sourceWorkflowUuid)) {
+            automationProjectService.updateWorkflowReferencesAllowed(targetProjectId, targetWorkflowUuid, false);
+        }
+    }
+
+    private static boolean isToolOnly(Workflow workflow) {
+        List<WorkflowTrigger> workflowTriggers = WorkflowTrigger.ofEnabled(workflow);
+
+        return !workflowTriggers.isEmpty() && workflowTriggers.stream()
+            .allMatch(workflowTrigger -> {
+                WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
+
+                return Objects.equals(workflowNodeType.name(), WorkflowConstants.WORKFLOW) &&
+                    Objects.equals(workflowNodeType.operation(), WorkflowConstants.NEW_WORKFLOW_CALL);
+            });
     }
 
     private AutomationProjectDTO toDTO(
@@ -995,6 +1050,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
             automationProjectService.getWorkflowPermissionExpressions(project.getId());
         Set<UUID> workflowMultipleCopiesAllowed =
             automationProjectService.getWorkflowMultipleCopiesAllowed(project.getId());
+        Set<UUID> workflowReferencesNotAllowed =
+            automationProjectService.getWorkflowReferencesNotAllowed(project.getId());
 
         List<ConnectedUserWorkflowTemplateDTO> workflowTemplates = projectWorkflows.stream()
             .map(projectWorkflow -> {
@@ -1006,7 +1063,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
                     workflowComponentResolver.getTriggerComponents(workflow),
                     workflowComponentResolver.getTaskComponents(workflow), toInputs(workflow),
                     workflowPermissionExpressions.get(projectWorkflow.getUuid()), projectWorkflow.getWorkflowId(),
-                    workflowMultipleCopiesAllowed.contains(projectWorkflow.getUuid()));
+                    workflowMultipleCopiesAllowed.contains(projectWorkflow.getUuid()),
+                    !workflowReferencesNotAllowed.contains(projectWorkflow.getUuid()));
             })
             .filter(Objects::nonNull)
             .toList();
@@ -1053,6 +1111,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
                 automationProjectService.getWorkflowPermissionExpressions(project.getId());
             Set<UUID> workflowMultipleCopiesAllowed =
                 automationProjectService.getWorkflowMultipleCopiesAllowed(project.getId());
+            Set<UUID> workflowReferencesNotAllowed =
+                automationProjectService.getWorkflowReferencesNotAllowed(project.getId());
 
             workflowTemplates = projectWorkflows.stream()
                 .filter(projectWorkflowFilter)
@@ -1065,7 +1125,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
                         workflowComponentResolver.getTriggerComponents(workflow),
                         workflowComponentResolver.getTaskComponents(workflow), toInputs(workflow),
                         workflowPermissionExpressions.get(projectWorkflow.getUuid()), null,
-                        workflowMultipleCopiesAllowed.contains(projectWorkflow.getUuid()));
+                        workflowMultipleCopiesAllowed.contains(projectWorkflow.getUuid()),
+                        !workflowReferencesNotAllowed.contains(projectWorkflow.getUuid()));
                 })
                 .filter(Objects::nonNull)
                 .toList();

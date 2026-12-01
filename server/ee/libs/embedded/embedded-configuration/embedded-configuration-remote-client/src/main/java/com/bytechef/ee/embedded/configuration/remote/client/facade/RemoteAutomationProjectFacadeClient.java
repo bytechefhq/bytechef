@@ -183,4 +183,9 @@ public class RemoteAutomationProjectFacadeClient implements AutomationProjectFac
     public void updateProjectWorkflowPermissionExpression(String workflowUuid, String permissionExpression) {
         throw new UnsupportedOperationException();
     }
+
+    @Override
+    public void updateProjectWorkflowReferencesAllowed(String workflowUuid, boolean referencesAllowed) {
+        throw new UnsupportedOperationException();
+    }
 }

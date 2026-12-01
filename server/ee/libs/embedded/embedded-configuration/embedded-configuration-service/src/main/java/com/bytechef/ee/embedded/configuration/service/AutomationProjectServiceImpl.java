@@ -105,6 +105,16 @@ public class AutomationProjectServiceImpl implements AutomationProjectService {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<UUID> getWorkflowReferencesNotAllowed(long projectId) {
+        return automationProjectWorkflowRepository.findAllByProjectId(projectId)
+            .stream()
+            .filter(automationProjectWorkflow -> !automationProjectWorkflow.isReferencesAllowed())
+            .map(AutomationProjectWorkflow::getWorkflowUuid)
+            .collect(Collectors.toSet());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid) {
         return automationProjectWorkflowRepository.findByProjectIdAndWorkflowUuid(projectId, workflowUuid)
             .map(AutomationProjectWorkflow::isMultipleCopiesAllowed)

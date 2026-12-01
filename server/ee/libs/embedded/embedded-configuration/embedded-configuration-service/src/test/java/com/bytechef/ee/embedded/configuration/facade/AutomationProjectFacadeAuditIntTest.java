@@ -243,6 +243,21 @@ class AutomationProjectFacadeAuditIntTest {
     }
 
     @Test
+    void testUpdateProjectWorkflowReferencesAllowedRecordsTheWorkflowAndTheFlag() {
+        long projectId = automationProjectFacade.createProject(
+            "audit-" + UUID.randomUUID(), "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
+
+        automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, false);
+
+        assertThat(findSingleEvent(WorkflowAuditEvents.AUTOMATION_REFERENCES_ALLOWED_UPDATED).getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("workflowUuid", workflowUuid)
+            .containsEntry("referencesAllowed", "false");
+    }
+
+    @Test
     void testUpdateProjectWorkflowPermissionExpressionOfAnUnknownWorkflowRecordsAFailure() {
         String workflowUuid = String.valueOf(UUID.randomUUID());
 

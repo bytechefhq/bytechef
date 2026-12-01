@@ -24,6 +24,7 @@ type AutomationProjectWorkflowTemplate {
     description: String
     permissionExpression: String
     multipleCopiesAllowed: Boolean!
+    referencesAllowed: Boolean!
     lastModifiedDate: String
     triggers: [AutomationProjectComponent!]!
     components: [AutomationProjectComponent!]!
@@ -78,6 +79,7 @@ extend type Mutation {
     updateAutomationProjectWorkflow(workflowUuid: ID!, label: String!, description: String): Boolean!
     updateAutomationProjectWorkflowMultipleCopiesAllowed(workflowUuid: ID!, multipleCopiesAllowed: Boolean!): Boolean!
     updateAutomationProjectWorkflowPermissionExpression(workflowUuid: ID!, permissionExpression: String): Boolean!
+    updateAutomationProjectWorkflowReferencesAllowed(workflowUuid: ID!, referencesAllowed: Boolean!): Boolean!
     deleteAutomationProjectWorkflow(workflowUuid: ID!): Boolean!
     duplicateAutomationProjectWorkflow(workflowUuid: ID!): ID!
     duplicateAutomationProject(id: ID!): ID!
