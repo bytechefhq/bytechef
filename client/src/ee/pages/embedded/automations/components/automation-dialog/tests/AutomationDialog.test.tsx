@@ -118,4 +118,43 @@ describe('AutomationDialog', () => {
             expect(onSubmit).not.toHaveBeenCalled();
         });
     });
+
+    describe('multiple copies', () => {
+        it('should hide the multiple copies switch unless asked to show it', () => {
+            render(<AutomationDialog onClose={onClose} onSubmit={onSubmit} workflow={{label: 'Agent template'}} />);
+
+            expect(screen.queryByRole('switch', {name: 'Users can make more than one copy'})).not.toBeInTheDocument();
+        });
+
+        it('should show the multiple copies switch with the workflow value', () => {
+            render(
+                <AutomationDialog
+                    onClose={onClose}
+                    onSubmit={onSubmit}
+                    showMultipleCopiesAllowed
+                    workflow={{label: 'Agent template', multipleCopiesAllowed: true}}
+                />
+            );
+
+            expect(screen.getByRole('switch', {name: 'Users can make more than one copy'})).toBeChecked();
+        });
+
+        it('should submit the multiple copies value', async () => {
+            const user = userEvent.setup();
+
+            render(
+                <AutomationDialog
+                    onClose={onClose}
+                    onSubmit={onSubmit}
+                    showMultipleCopiesAllowed
+                    workflow={{label: 'Agent template'}}
+                />
+            );
+
+            await user.click(screen.getByRole('switch', {name: 'Users can make more than one copy'}));
+            await user.click(screen.getByRole('button', {name: 'Save'}));
+
+            expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({multipleCopiesAllowed: true}));
+        });
+    });
 });

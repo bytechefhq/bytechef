@@ -42,6 +42,7 @@ import {
     useDuplicateAutomationProjectMutation,
     useDuplicateAutomationProjectWorkflowMutation,
     useUpdateAutomationProjectMutation,
+    useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation,
     useUpdateAutomationProjectWorkflowPermissionExpressionMutation,
 } from '@/shared/middleware/graphql';
 import {WorkflowKeys} from '@/shared/queries/automation/workflows.queries';
@@ -147,6 +148,8 @@ const AutomationEditorHeader = ({
     const duplicateWorkflowMutation = useDuplicateAutomationProjectWorkflowMutation();
     const duplicateProjectMutation = useDuplicateAutomationProjectMutation();
     const updateProjectMutation = useUpdateAutomationProjectMutation();
+    const updateWorkflowMultipleCopiesAllowedMutation =
+        useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation();
     const updateWorkflowPermissionExpressionMutation = useUpdateAutomationProjectWorkflowPermissionExpressionMutation();
 
     const currentWorkflowTemplate = project?.workflowTemplates.find(
@@ -236,9 +239,28 @@ const AutomationEditorHeader = ({
                         {permissionExpression: values.permissionExpression, workflowUuid: currentWorkflowId},
                         {
                             onSuccess: () => {
-                                void queryClient.invalidateQueries({queryKey: ['automationProjects']});
+                                const finishEdit = () => {
+                                    void queryClient.invalidateQueries({queryKey: ['automationProjects']});
 
-                                setShowWorkflowEditDialog(false);
+                                    setShowWorkflowEditDialog(false);
+                                };
+
+                                if (
+                                    values.multipleCopiesAllowed ===
+                                    (currentWorkflowTemplate?.multipleCopiesAllowed ?? false)
+                                ) {
+                                    finishEdit();
+
+                                    return;
+                                }
+
+                                updateWorkflowMultipleCopiesAllowedMutation.mutate(
+                                    {
+                                        multipleCopiesAllowed: values.multipleCopiesAllowed,
+                                        workflowUuid: currentWorkflowId,
+                                    },
+                                    {onSuccess: finishEdit}
+                                );
                             },
                         }
                     );
@@ -452,9 +474,11 @@ const AutomationEditorHeader = ({
                 <AutomationDialog
                     onClose={() => setShowWorkflowEditDialog(false)}
                     onSubmit={handleEditWorkflowSubmit}
+                    showMultipleCopiesAllowed
                     workflow={{
                         description: workflow.description,
                         label: workflow.label,
+                        multipleCopiesAllowed: currentWorkflowTemplate?.multipleCopiesAllowed,
                         permissionExpression: currentWorkflowTemplate?.permissionExpression,
                     }}
                 />

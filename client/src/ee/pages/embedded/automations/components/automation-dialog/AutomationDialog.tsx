@@ -9,29 +9,38 @@ import {
     DialogMain,
 } from '@/components/Dialog';
 import {Input} from '@/components/Input/Input';
-import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import {Switch} from '@/components/ui/switch';
 import {Textarea} from '@/components/ui/textarea';
 import {useForm} from 'react-hook-form';
 
 export interface AutomationFormValuesI {
     description: string;
     label: string;
+    multipleCopiesAllowed: boolean;
     permissionExpression: string;
 }
 
 interface AutomationDialogProps {
     onClose: () => void;
     onSubmit: (values: AutomationFormValuesI) => void;
-    workflow?: {description?: string | null; label?: string | null; permissionExpression?: string | null};
+    showMultipleCopiesAllowed?: boolean;
+    workflow?: {
+        description?: string | null;
+        label?: string | null;
+        multipleCopiesAllowed?: boolean | null;
+        permissionExpression?: string | null;
+    };
 }
 
-const AutomationDialog = ({onClose, onSubmit, workflow}: AutomationDialogProps) => {
+const AutomationDialog = ({onClose, onSubmit, showMultipleCopiesAllowed = false, workflow}: AutomationDialogProps) => {
     const isEditMode = workflow !== undefined;
 
     const form = useForm<AutomationFormValuesI>({
         defaultValues: {
             description: workflow?.description ?? '',
             label: workflow?.label ?? '',
+            multipleCopiesAllowed: workflow?.multipleCopiesAllowed ?? false,
             permissionExpression: workflow?.permissionExpression ?? '',
         },
     });
@@ -117,6 +126,28 @@ const AutomationDialog = ({onClose, onSubmit, workflow}: AutomationDialogProps) 
                                         </FormItem>
                                     )}
                                 />
+
+                                {showMultipleCopiesAllowed && (
+                                    <FormField
+                                        control={control}
+                                        name="multipleCopiesAllowed"
+                                        render={({field}) => (
+                                            <FormItem className="flex items-center justify-between gap-4">
+                                                <div className="space-y-1">
+                                                    <FormLabel>Users can make more than one copy</FormLabel>
+
+                                                    <FormDescription>
+                                                        Each copy is a separate workflow the user owns.
+                                                    </FormDescription>
+                                                </div>
+
+                                                <FormControl>
+                                                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                                                </FormControl>
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
                             </DialogBody>
 
                             <DialogFooter>

@@ -68,6 +68,7 @@ const hoisted = vi.hoisted(() => {
         tags: [] as Array<{id: string; name: string}>,
         toast: vi.fn(),
         updateProjectMutate: vi.fn(),
+        updateWorkflowMultipleCopiesAllowedMutate: vi.fn(),
         updateWorkflowMutate: vi.fn(),
         updateWorkflowPermissionExpressionMutate: vi.fn(),
     };
@@ -132,6 +133,10 @@ vi.mock('@/shared/middleware/graphql', () => ({
         isPending: false,
         mutate: hoisted.updateProjectMutate,
     }),
+    useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation: () => ({
+        isPending: false,
+        mutate: hoisted.updateWorkflowMultipleCopiesAllowedMutate,
+    }),
     useUpdateAutomationProjectWorkflowMutation: () => ({
         isPending: false,
         mutate: hoisted.updateWorkflowMutate,
@@ -195,6 +200,7 @@ beforeEach(() => {
     hoisted.toast.mockReset();
     hoisted.updateProjectMutate.mockReset();
     hoisted.updateWorkflowMutate.mockReset();
+    hoisted.updateWorkflowMultipleCopiesAllowedMutate.mockReset();
     hoisted.updateWorkflowPermissionExpressionMutate.mockReset();
 
     useAutomationExecutionsSheetStore.setState({
@@ -690,6 +696,109 @@ describe('Automations', () => {
             expect.objectContaining({workflowUuid: 'wf-uuid-12'}),
             expect.anything()
         );
+        expect(screen.queryByRole('textbox', {name: /label/i})).not.toBeInTheDocument();
+    });
+
+    it('saves the multiple copies switch after the permission expression', async () => {
+        const user = userEvent.setup();
+
+        hoisted.projects = [
+            {
+                categoryId: null,
+                description: null,
+                id: 'project-14',
+                lastPublishedVersion: null,
+                name: 'Agents',
+                published: false,
+                tagIds: [],
+                workflowTemplates: [
+                    {
+                        components: [],
+                        description: null,
+                        label: 'Agent template',
+                        lastModifiedDate: null,
+                        multipleCopiesAllowed: false,
+                        permissionExpression: null,
+                        triggers: [],
+                        workflowUuid: 'wf-uuid-14',
+                    } as unknown as {description: string | null; label: string | null; workflowUuid: string},
+                ],
+            },
+        ];
+
+        hoisted.updateWorkflowMutate.mockImplementation((_variables, options) => options?.onSuccess?.());
+        hoisted.updateWorkflowPermissionExpressionMutate.mockImplementation((_variables, options) =>
+            options?.onSuccess?.()
+        );
+        hoisted.updateWorkflowMultipleCopiesAllowedMutate.mockImplementation((_variables, options) =>
+            options?.onSuccess?.()
+        );
+
+        renderWithProviders(<Automations />);
+
+        await user.click(screen.getByText('1 workflow'));
+
+        const workflowRowButtons = within((await screen.findByText('Agent template')).closest('li')!).getAllByRole(
+            'button'
+        );
+
+        await user.click(workflowRowButtons[workflowRowButtons.length - 1]);
+        await user.click(await screen.findByRole('menuitem', {name: 'Edit'}));
+        await user.click(await screen.findByRole('switch', {name: 'Users can make more than one copy'}));
+        await user.click(screen.getByRole('button', {name: /^save$/i}));
+
+        expect(hoisted.updateWorkflowMultipleCopiesAllowedMutate).toHaveBeenCalledWith(
+            {multipleCopiesAllowed: true, workflowUuid: 'wf-uuid-14'},
+            expect.anything()
+        );
+        expect(screen.queryByRole('textbox', {name: /label/i})).not.toBeInTheDocument();
+    });
+
+    it('leaves the multiple copies setting alone when the switch is unchanged', async () => {
+        const user = userEvent.setup();
+
+        hoisted.projects = [
+            {
+                categoryId: null,
+                description: null,
+                id: 'project-15',
+                lastPublishedVersion: null,
+                name: 'Reports',
+                published: false,
+                tagIds: [],
+                workflowTemplates: [
+                    {
+                        components: [],
+                        description: null,
+                        label: 'Weekly report',
+                        lastModifiedDate: null,
+                        multipleCopiesAllowed: false,
+                        permissionExpression: null,
+                        triggers: [],
+                        workflowUuid: 'wf-uuid-15',
+                    } as unknown as {description: string | null; label: string | null; workflowUuid: string},
+                ],
+            },
+        ];
+
+        hoisted.updateWorkflowMutate.mockImplementation((_variables, options) => options?.onSuccess?.());
+        hoisted.updateWorkflowPermissionExpressionMutate.mockImplementation((_variables, options) =>
+            options?.onSuccess?.()
+        );
+
+        renderWithProviders(<Automations />);
+
+        await user.click(screen.getByText('1 workflow'));
+
+        const workflowRowButtons = within((await screen.findByText('Weekly report')).closest('li')!).getAllByRole(
+            'button'
+        );
+
+        await user.click(workflowRowButtons[workflowRowButtons.length - 1]);
+        await user.click(await screen.findByRole('menuitem', {name: 'Edit'}));
+        await user.click(screen.getByRole('button', {name: /^save$/i}));
+
+        expect(hoisted.updateWorkflowMultipleCopiesAllowedMutate).not.toHaveBeenCalled();
         expect(screen.queryByRole('textbox', {name: /label/i})).not.toBeInTheDocument();
     });
 

@@ -23,6 +23,7 @@ const hoisted = vi.hoisted(() => ({
         current: undefined as Record<string, unknown> | undefined,
     },
     restoreProjectVersion: vi.fn(),
+    updateMultipleCopiesAllowedMutate: vi.fn(),
     updatePermissionExpressionMutate: vi.fn(),
     updateProjectMutate: vi.fn(),
     useCreateAutomationProjectWorkflow: vi.fn(),
@@ -88,6 +89,9 @@ vi.mock('@/shared/middleware/graphql', () => ({
     useDuplicateAutomationProjectMutation: () => ({mutate: vi.fn()}),
     useDuplicateAutomationProjectWorkflowMutation: () => ({mutate: vi.fn()}),
     useUpdateAutomationProjectMutation: () => ({mutate: hoisted.updateProjectMutate}),
+    useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation: () => ({
+        mutate: hoisted.updateMultipleCopiesAllowedMutate,
+    }),
     useUpdateAutomationProjectWorkflowPermissionExpressionMutation: () => ({
         mutate: hoisted.updatePermissionExpressionMutate,
     }),
@@ -481,6 +485,28 @@ it("prefills and saves the current workflow's permission expression from the Edi
         expect.objectContaining({id: 'draft-1', workflow: expect.objectContaining({version: 1})}),
         expect.anything()
     );
+});
+
+it('saves the multiple copies switch from the Edit Workflow dialog', async () => {
+    updateWorkflowMutate.mockImplementation((_variables, options) => options.onSuccess());
+    hoisted.updatePermissionExpressionMutate.mockImplementation((_variables, options) => options.onSuccess());
+
+    renderAutomationEditorHeader();
+
+    await userEvent.click(screen.getByLabelText('Settings'));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Edit'}));
+
+    const workflowDialog = await screen.findByRole('dialog', {name: 'Edit Workflow'});
+
+    await userEvent.click(within(workflowDialog).getByRole('switch', {name: 'Users can make more than one copy'}));
+    await userEvent.click(within(workflowDialog).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => {
+        expect(hoisted.updateMultipleCopiesAllowedMutate).toHaveBeenCalledWith(
+            {multipleCopiesAllowed: true, workflowUuid: 'workflow-1'},
+            expect.anything()
+        );
+    });
 });
 
 it('opens the next remaining workflow of the project after deleting the current workflow', async () => {
