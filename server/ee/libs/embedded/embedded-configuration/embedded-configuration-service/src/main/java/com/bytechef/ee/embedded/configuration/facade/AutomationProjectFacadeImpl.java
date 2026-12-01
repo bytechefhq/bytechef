@@ -44,6 +44,7 @@ import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.configuration.util.InternalOnlyInputUtils;
+import com.bytechef.ee.embedded.configuration.util.ToolOnlyWorkflowUtils;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.exception.ConfigurationException;
@@ -52,16 +53,13 @@ import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.service.CategoryService;
-import com.bytechef.platform.component.constant.WorkflowConstants;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowInput;
-import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
-import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -791,7 +789,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
 
         long projectId = projectWorkflow.getProjectId();
 
-        getProjectOfAutomationProject(projectId);
+        Project project = getProjectOfAutomationProject(projectId);
 
         if (!referencesAllowed) {
             if (projectCodeWorkflowService.fetchProjectCodeWorkflow(projectId)
@@ -800,7 +798,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
                 throw new CodeWorkflowNotCopyableException(workflowUuid);
             }
 
-            if (isToolOnly(workflowService.getWorkflow(workflowId))) {
+            if (isToolOnlyInDraftOrPublished(project, workflowId, workflowUuid)) {
                 throw new ConfigurationException(
                     "Workflow template %s is called only by AI agents and cannot be limited to copies".formatted(
                         workflowUuid),
@@ -1027,16 +1025,22 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
         }
     }
 
-    private static boolean isToolOnly(Workflow workflow) {
-        List<WorkflowTrigger> workflowTriggers = WorkflowTrigger.ofEnabled(workflow);
+    private boolean isToolOnlyInDraftOrPublished(Project project, String draftWorkflowId, String workflowUuid) {
+        if (ToolOnlyWorkflowUtils.isToolOnly(workflowService.getWorkflow(draftWorkflowId))) {
+            return true;
+        }
 
-        return !workflowTriggers.isEmpty() && workflowTriggers.stream()
-            .allMatch(workflowTrigger -> {
-                WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
+        ProjectVersion lastPublishedProjectVersion = project.getLastPublishedProjectVersion();
 
-                return Objects.equals(workflowNodeType.name(), WorkflowConstants.WORKFLOW) &&
-                    Objects.equals(workflowNodeType.operation(), WorkflowConstants.NEW_WORKFLOW_CALL);
-            });
+        if (lastPublishedProjectVersion == null) {
+            return false;
+        }
+
+        return projectWorkflowService
+            .fetchProjectWorkflow(project.getId(), lastPublishedProjectVersion.getVersion(), workflowUuid)
+            .map(publishedProjectWorkflow -> ToolOnlyWorkflowUtils.isToolOnly(
+                workflowService.getWorkflow(publishedProjectWorkflow.getWorkflowId())))
+            .orElse(false);
     }
 
     private AutomationProjectDTO toDTO(

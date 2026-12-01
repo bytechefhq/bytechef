@@ -7,10 +7,13 @@
 
 package com.bytechef.ee.embedded.configuration.util;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.platform.component.constant.WorkflowConstants;
+import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.dto.WorkflowDTO;
 import com.bytechef.platform.configuration.dto.WorkflowTriggerDTO;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -46,8 +49,19 @@ public final class ToolOnlyWorkflowUtils {
         return workflowCallTriggerFound;
     }
 
+    public static boolean isToolOnly(Workflow workflow) {
+        List<WorkflowTrigger> workflowTriggers = WorkflowTrigger.ofEnabled(workflow);
+
+        return !workflowTriggers.isEmpty() && workflowTriggers.stream()
+            .allMatch(workflowTrigger -> isWorkflowCallType(workflowTrigger.getType()));
+    }
+
     private static boolean isWorkflowCallTrigger(WorkflowTriggerDTO workflowTrigger) {
-        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.type());
+        return isWorkflowCallType(workflowTrigger.type());
+    }
+
+    private static boolean isWorkflowCallType(String type) {
+        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(type);
 
         return Objects.equals(workflowNodeType.name(), WorkflowConstants.WORKFLOW) &&
             Objects.equals(workflowNodeType.operation(), WorkflowConstants.NEW_WORKFLOW_CALL);
