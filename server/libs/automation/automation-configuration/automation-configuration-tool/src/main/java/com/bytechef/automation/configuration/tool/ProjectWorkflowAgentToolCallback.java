@@ -191,8 +191,6 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
 
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {
-            log.warn("buildWorkflow cannot run its sub-agent: {}", exception.getMessage());
-
             throw exception;
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(

@@ -20,16 +20,12 @@ import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
 
 /**
  * @author Ivica Cardic
  */
 public final class SubAgentChatModelResolution {
-
-    private static final Logger log = LoggerFactory.getLogger(SubAgentChatModelResolution.class);
 
     private SubAgentChatModelResolution() {
     }
@@ -47,8 +43,6 @@ public final class SubAgentChatModelResolution {
         } catch (ChatModelUnavailableException exception) {
             throw exception;
         } catch (RuntimeException exception) {
-            log.warn("Subagent chat model resolution failed", exception);
-
             throw new ChatModelUnavailableException(
                 "Could not resolve the AI model for the sub-agent: " + ToolErrors.toUserFacingDetail(exception),
                 exception);

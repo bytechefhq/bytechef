@@ -26,7 +26,7 @@ public class SelectedChatModelUnavailableException extends ChatModelUnavailableE
     private final long environmentId;
 
     public SelectedChatModelUnavailableException(String provider, String model, long environmentId) {
-        super(getMessage(provider, model, environmentId));
+        super(getMessage(provider, model, environmentId), ChatModelErrorType.SELECTED_CHAT_MODEL_UNAVAILABLE);
 
         this.provider = provider;
         this.model = model;
@@ -36,7 +36,8 @@ public class SelectedChatModelUnavailableException extends ChatModelUnavailableE
     public SelectedChatModelUnavailableException(
         String provider, String model, long environmentId, Throwable cause) {
 
-        super(getMessage(provider, model, environmentId), cause);
+        super(
+            getMessage(provider, model, environmentId), cause, ChatModelErrorType.SELECTED_CHAT_MODEL_UNAVAILABLE);
 
         this.provider = provider;
         this.model = model;

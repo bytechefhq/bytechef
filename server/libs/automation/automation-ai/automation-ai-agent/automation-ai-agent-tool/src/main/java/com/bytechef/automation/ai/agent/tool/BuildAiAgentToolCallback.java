@@ -145,8 +145,6 @@ public class BuildAiAgentToolCallback implements ToolCallback {
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {
-            log.warn("buildAiAgent cannot run its sub-agent: {}", exception.getMessage());
-
             throw exception;
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(BuildAiAgentToolCallback.class, TOOL_NAME, exception);
