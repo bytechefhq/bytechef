@@ -178,7 +178,7 @@ describe('McpServer', () => {
 
         expect(configuration).toHaveAttribute(
             'data-api-key-source',
-            'your own API key created under Settings → API Keys of your workspace'
+            'your own workspace API key created under Settings → API Keys (a Development key is best for building workflows)'
         );
         expect(configuration).toHaveAttribute(
             'data-api-key-alternative',
