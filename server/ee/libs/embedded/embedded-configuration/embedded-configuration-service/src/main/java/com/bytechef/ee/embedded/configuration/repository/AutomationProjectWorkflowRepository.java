@@ -27,5 +27,5 @@ public interface AutomationProjectWorkflowRepository
 
     List<AutomationProjectWorkflow> findAllByProjectId(long projectId);
 
-    Optional<AutomationProjectWorkflow> findByWorkflowUuid(UUID workflowUuid);
+    Optional<AutomationProjectWorkflow> findByProjectIdAndWorkflowUuid(long projectId, UUID workflowUuid);
 }

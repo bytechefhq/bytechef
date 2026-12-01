@@ -16,6 +16,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -81,6 +82,16 @@ public class AutomationProjectServiceImpl implements AutomationProjectService {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<UUID> getWorkflowMultipleCopiesAllowed(long projectId) {
+        return automationProjectWorkflowRepository.findAllByProjectId(projectId)
+            .stream()
+            .filter(AutomationProjectWorkflow::isMultipleCopiesAllowed)
+            .map(AutomationProjectWorkflow::getWorkflowUuid)
+            .collect(Collectors.toSet());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<UUID, String> getWorkflowPermissionExpressions(long projectId) {
         return automationProjectWorkflowRepository.findAllByProjectId(projectId)
             .stream()
@@ -93,6 +104,14 @@ public class AutomationProjectServiceImpl implements AutomationProjectService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean isWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid) {
+        return automationProjectWorkflowRepository.findByProjectIdAndWorkflowUuid(projectId, workflowUuid)
+            .map(AutomationProjectWorkflow::isMultipleCopiesAllowed)
+            .orElse(false);
+    }
+
+    @Override
     public void updatePermissionExpression(long projectId, @Nullable String permissionExpression) {
         AutomationProject automationProject = getAutomationProject(projectId);
 
@@ -102,23 +121,40 @@ public class AutomationProjectServiceImpl implements AutomationProjectService {
     }
 
     @Override
+    public void updateWorkflowMultipleCopiesAllowed(long projectId, UUID workflowUuid, boolean multipleCopiesAllowed) {
+        AutomationProjectWorkflow automationProjectWorkflow = getOrCreateAutomationProjectWorkflow(
+            projectId, workflowUuid);
+
+        automationProjectWorkflow.setMultipleCopiesAllowed(multipleCopiesAllowed);
+
+        saveOrDeleteAutomationProjectWorkflow(automationProjectWorkflow);
+    }
+
+    @Override
     public void updateWorkflowPermissionExpression(
         long projectId, UUID workflowUuid, @Nullable String permissionExpression) {
 
-        Optional<AutomationProjectWorkflow> automationProjectWorkflowOptional =
-            automationProjectWorkflowRepository.findByWorkflowUuid(workflowUuid);
-
-        if (permissionExpression == null) {
-            automationProjectWorkflowOptional.ifPresent(automationProjectWorkflowRepository::delete);
-
-            return;
-        }
-
-        AutomationProjectWorkflow automationProjectWorkflow = automationProjectWorkflowOptional
-            .orElseGet(() -> new AutomationProjectWorkflow(projectId, workflowUuid));
+        AutomationProjectWorkflow automationProjectWorkflow = getOrCreateAutomationProjectWorkflow(
+            projectId, workflowUuid);
 
         automationProjectWorkflow.setPermissionExpression(permissionExpression);
 
-        automationProjectWorkflowRepository.save(automationProjectWorkflow);
+        saveOrDeleteAutomationProjectWorkflow(automationProjectWorkflow);
+    }
+
+    private AutomationProjectWorkflow getOrCreateAutomationProjectWorkflow(long projectId, UUID workflowUuid) {
+        return automationProjectWorkflowRepository.findByProjectIdAndWorkflowUuid(projectId, workflowUuid)
+            .orElseGet(() -> new AutomationProjectWorkflow(projectId, workflowUuid));
+    }
+
+    private void saveOrDeleteAutomationProjectWorkflow(AutomationProjectWorkflow automationProjectWorkflow) {
+        boolean hasOnlyDefaults = automationProjectWorkflow.getPermissionExpression() == null &&
+            !automationProjectWorkflow.isMultipleCopiesAllowed();
+
+        if (!hasOnlyDefaults) {
+            automationProjectWorkflowRepository.save(automationProjectWorkflow);
+        } else if (automationProjectWorkflow.getId() != null) {
+            automationProjectWorkflowRepository.delete(automationProjectWorkflow);
+        }
     }
 }
