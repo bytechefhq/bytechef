@@ -55,8 +55,13 @@ const hasPersistableValue = (value: unknown): boolean => {
 const getAdditionalPropertyPlaceholder = (
     additionalProperties: PropertyAllType['additionalProperties'],
     type: string
-): string | undefined =>
-    additionalProperties?.find((additionalProperty) => additionalProperty.type === type)?.placeholder;
+): string | undefined => {
+    const matchingAdditionalProperty = additionalProperties?.find(
+        (additionalProperty) => additionalProperty.type === type
+    ) as PropertyAllType | undefined;
+
+    return matchingAdditionalProperty?.placeholder;
+};
 
 export const useObjectProperty = ({onDeleteClick, path, property}: UseObjectPropertyProps) => {
     const [subProperties, setSubProperties] = useState<Array<PropertyAllType>>();
