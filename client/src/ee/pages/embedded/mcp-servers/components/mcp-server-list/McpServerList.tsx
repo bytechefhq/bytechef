@@ -3,6 +3,7 @@ import McpComponentDialog from '@/ee/pages/embedded/mcp-servers/components/mcp-c
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import McpServerCollapsibleItem from '@/shared/components/mcp-server/McpServerCollapsibleItem';
 import McpServerConfigurationCode from '@/shared/components/mcp-server/McpServerConfigurationCode';
+import {McpServerTabsProps} from '@/shared/components/mcp-server/McpServerTabs';
 import {
     McpServer,
     Tag,
@@ -21,7 +22,13 @@ interface McpServerListProps {
     tags?: Tag[];
 }
 
-const McpServerListItemWithWorkflows = ({mcpServer, tags}: {mcpServer: McpServer; tags?: Tag[]}) => {
+interface McpServerListEntryProps extends Omit<McpServerTabsProps, 'workflowToolCount'> {
+    tags?: Tag[];
+}
+
+const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryProps) => {
+    const {mcpServer} = mcpServerTabsProps;
+
     const {data: mcpIntegrationInstanceConfigurationsData} = useMcpIntegrationInstanceConfigurationsByServerIdQuery({
         mcpServerId: mcpServer.id!,
     });
@@ -48,11 +55,13 @@ const McpServerListItemWithWorkflows = ({mcpServer, tags}: {mcpServer: McpServer
         0
     );
 
+    const workflowToolCount = mcpIntegrationInstanceConfigurationWorkflows.length + mcpAutomationWorkflowCount;
+
     return (
-        <McpServerListItem
-            mcpServer={mcpServer}
-            tags={tags}
-            workflowToolCount={mcpIntegrationInstanceConfigurationWorkflows.length + mcpAutomationWorkflowCount}
+        <McpServerCollapsibleItem
+            {...mcpServerTabsProps}
+            header={<McpServerListItem mcpServer={mcpServer} tags={tags} workflowToolCount={workflowToolCount} />}
+            workflowToolCount={workflowToolCount}
         />
     );
 };
@@ -71,7 +80,7 @@ const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
                     const handleRefresh = createHandleRefresh(mcpServer.id!);
 
                     return (
-                        <McpServerCollapsibleItem
+                        <McpServerListEntry
                             connectContent={
                                 <div className="flex-1 space-y-4">
                                     <h2 className="font-semibold text-foreground">Server URL</h2>
@@ -82,10 +91,10 @@ const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
                                     />
                                 </div>
                             }
-                            header={<McpServerListItemWithWorkflows mcpServer={mcpServer} tags={tags} />}
                             key={mcpServer.id}
                             mcpComponentDialog={McpComponentDialog}
                             mcpServer={mcpServer}
+                            tags={tags}
                             toolsContent={McpServerToolsContent}
                             workflowDialog={McpIntegrationInstanceConfigurationWorkflowDialog}
                         />

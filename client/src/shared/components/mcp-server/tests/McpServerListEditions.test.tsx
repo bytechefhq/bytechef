@@ -125,7 +125,7 @@ describe.each(editions)(
         it('opens its own workflow dialog from the Workflow Tools tab Add Workflows button', async () => {
             render(<McpServerList mcpServers={mcpServers} />);
 
-            await userEvent.click(screen.getByRole('tab', {name: 'Workflow Tools'}));
+            await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
             await userEvent.click(screen.getByRole('button', {name: 'Add Workflows'}));
 
             expect(screen.getByText(workflowDialogLabel)).toBeInTheDocument();

@@ -4,6 +4,8 @@ import {McpServer} from '@/shared/middleware/graphql';
 import {PlusIcon} from 'lucide-react';
 import {ComponentType, ReactNode, useState} from 'react';
 
+import {isMcpServerToolComponent} from './utils/mcpServerToolComponents';
+
 export type McpServerToolsTabType = 'components' | 'servers' | 'workflows';
 
 export type McpComponentDialogModeType = 'components' | 'servers';
@@ -36,6 +38,7 @@ export interface McpServerTabsProps {
     mcpServerToolsTabEnabled?: boolean;
     toolsContent: ComponentType<McpServerToolsContentProps>;
     workflowDialog: ComponentType<McpServerWorkflowDialogProps>;
+    workflowToolCount?: number;
 }
 
 const McpServerTabs = ({
@@ -45,6 +48,7 @@ const McpServerTabs = ({
     mcpServerToolsTabEnabled = false,
     toolsContent: ToolsContent,
     workflowDialog: WorkflowDialog,
+    workflowToolCount = 0,
 }: McpServerTabsProps) => {
     const [activeTab, setActiveTab] = useState<McpServerToolsTabType | 'connect'>('components');
     const [mcpComponentDialogMode, setMcpComponentDialogMode] = useState<McpComponentDialogModeType>('components');
@@ -56,6 +60,19 @@ const McpServerTabs = ({
         : ['components', 'workflows'];
 
     const currentTab = activeTab === 'servers' && !mcpServerToolsTabEnabled ? 'components' : activeTab;
+
+    const {componentToolCount, serverToolCount} = (mcpServer.mcpComponents ?? []).reduce(
+        (toolCounts, mcpComponent) => {
+            const mcpToolCount = mcpComponent?.mcpTools?.length ?? 0;
+
+            if (mcpServerToolsTabEnabled && isMcpServerToolComponent(mcpComponent)) {
+                return {...toolCounts, serverToolCount: toolCounts.serverToolCount + mcpToolCount};
+            }
+
+            return {...toolCounts, componentToolCount: toolCounts.componentToolCount + mcpToolCount};
+        },
+        {componentToolCount: 0, serverToolCount: 0}
+    );
 
     const openMcpComponentDialog = (mode: McpComponentDialogModeType) => {
         setMcpComponentDialogMode(mode);
@@ -86,11 +103,13 @@ const McpServerTabs = ({
             >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <TabsList>
-                        <TabsTrigger value="components">Component Tools</TabsTrigger>
+                        <TabsTrigger value="components">Component Tools ({componentToolCount})</TabsTrigger>
 
-                        <TabsTrigger value="workflows">Workflow Tools</TabsTrigger>
+                        <TabsTrigger value="workflows">Workflow Tools ({workflowToolCount})</TabsTrigger>
 
-                        {mcpServerToolsTabEnabled && <TabsTrigger value="servers">MCP Server Tools</TabsTrigger>}
+                        {mcpServerToolsTabEnabled && (
+                            <TabsTrigger value="servers">MCP Server Tools ({serverToolCount})</TabsTrigger>
+                        )}
 
                         <TabsTrigger value="connect">Connect</TabsTrigger>
                     </TabsList>

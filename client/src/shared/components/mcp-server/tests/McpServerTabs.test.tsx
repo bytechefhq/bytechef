@@ -62,7 +62,7 @@ describe('McpServerTabs', () => {
         renderTabs();
 
         expect(screen.getByText('Showing components')).toBeInTheDocument();
-        expect(screen.getByRole('tab', {name: 'Component Tools', selected: true})).toBeInTheDocument();
+        expect(screen.getByRole('tab', {name: /^Component Tools/, selected: true})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Add Component'})).toBeInTheDocument();
     });
 
@@ -81,7 +81,7 @@ describe('McpServerTabs', () => {
     it('switches the button to Add Workflows on the Workflow Tools tab', async () => {
         renderTabs();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Workflow Tools'}));
+        await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
 
         expect(screen.getByText('Showing workflows')).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Add Component'})).not.toBeInTheDocument();
@@ -112,8 +112,8 @@ describe('McpServerTabs', () => {
         renderTabs();
 
         expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-            'Component Tools',
-            'Workflow Tools',
+            'Component Tools (0)',
+            'Workflow Tools (0)',
             'Connect',
         ]);
     });
@@ -131,17 +131,61 @@ describe('McpServerTabs', () => {
         renderTabs(true);
 
         expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-            'Component Tools',
-            'Workflow Tools',
-            'MCP Server Tools',
+            'Component Tools (0)',
+            'Workflow Tools (0)',
+            'MCP Server Tools (0)',
             'Connect',
         ]);
+    });
+
+    it('counts component, MCP server and workflow tools in the tab labels', () => {
+        const mcpServer = {
+            id: '1',
+            mcpComponents: [
+                {componentName: 'gmail', mcpTools: [{id: '1'}, {id: '2'}]},
+                {componentName: 'slack', mcpTools: [{id: '3'}]},
+                {componentName: 'mcpClient', mcpTools: [{id: '4'}, {id: '5'}, {id: '6'}, {id: '7'}]},
+            ],
+            name: 'mcpserver1',
+        } as unknown as McpServer;
+
+        const {rerender} = render(
+            <McpServerTabs
+                connectContent={<div>Connect content</div>}
+                mcpComponentDialog={FakeMcpComponentDialog}
+                mcpServer={mcpServer}
+                mcpServerToolsTabEnabled
+                toolsContent={FakeToolsContent}
+                workflowDialog={FakeWorkflowDialog}
+                workflowToolCount={5}
+            />
+        );
+
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+            'Component Tools (3)',
+            'Workflow Tools (5)',
+            'MCP Server Tools (4)',
+            'Connect',
+        ]);
+
+        rerender(
+            <McpServerTabs
+                connectContent={<div>Connect content</div>}
+                mcpComponentDialog={FakeMcpComponentDialog}
+                mcpServer={mcpServer}
+                toolsContent={FakeToolsContent}
+                workflowDialog={FakeWorkflowDialog}
+                workflowToolCount={5}
+            />
+        );
+
+        expect(screen.getByRole('tab', {name: 'Component Tools (7)'})).toBeInTheDocument();
     });
 
     it('opens the component dialog in servers mode from Add MCP Server', async () => {
         renderTabs(true);
 
-        await userEvent.click(screen.getByRole('tab', {name: 'MCP Server Tools'}));
+        await userEvent.click(screen.getByRole('tab', {name: /^MCP Server Tools/}));
 
         expect(screen.getByText('Showing servers')).toBeInTheDocument();
 
