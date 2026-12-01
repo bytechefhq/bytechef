@@ -920,6 +920,30 @@ class AutomationProjectFacadeIntTest {
     }
 
     @Test
+    void testUpdateReferencesAllowedRefusedWhenOnlyThePublishedVersionIsToolOnly() {
+        long projectId = automationProjectFacade.createProject("PublishedToolOnly", "", null, List.of(), null);
+
+        String workflowUuid = automationProjectFacade.createProjectWorkflow(
+            projectId, TOOL_ONLY_WORKFLOW_DEFINITION, null);
+
+        automationProjectFacade.publishProject(projectId);
+
+        Workflow draftWorkflow = workflowService.getWorkflow(getDraftTemplate(projectId, workflowUuid).workflowId());
+
+        workflowService.update(draftWorkflow.getId(), "{\"label\":\"Tool only\",\"tasks\":[]}",
+            draftWorkflow.getVersion());
+
+        assertThatThrownBy(() -> automationProjectFacade.updateProjectWorkflowReferencesAllowed(workflowUuid, false))
+            .isInstanceOfSatisfying(ConfigurationException.class, configurationException -> assertThat(
+                configurationException.getErrorKey())
+                    .isEqualTo(ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_COPY_ONLY_NOT_ALLOWED
+                        .getErrorKey()));
+
+        assertThat(automationProjectService.isWorkflowReferencesAllowed(projectId, UUID.fromString(workflowUuid)))
+            .isTrue();
+    }
+
+    @Test
     void testDuplicateProjectWorkflowKeepsReferencesOff() {
         long projectId = automationProjectFacade.createProject("DuplicateCopyOnly", "", null, List.of(), null);
 
