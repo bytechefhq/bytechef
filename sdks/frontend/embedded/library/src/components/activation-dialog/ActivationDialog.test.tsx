@@ -70,6 +70,13 @@ const templates = [
     {components: [], id: 'wf-code', inputs: [], kind: 'REFERENCE', label: 'Code workflow'},
     {components: [], id: 'wf-hidden', inputs: [], label: 'Hidden from the hub'},
     {components: [], id: 'wf-many', inputs: [], label: 'Agent template', multipleCopiesAllowed: true},
+    {
+        components: [{connectionRequired: true, integrationId: 5, name: 'slack', title: 'Slack'}],
+        id: 'wf-copy-only',
+        inputs: [{label: 'Channel', name: 'channel', required: true}],
+        label: 'Copy only template',
+        referencesAllowed: false,
+    },
 ];
 
 const WORKFLOW_TEMPLATE_URL_PATTERN = /\/automation\/workflow-templates\/([^/]+)$/;
@@ -783,6 +790,68 @@ describe('ActivationDialog', () => {
 
         await waitFor(() => expect(onEditWorkflow).toHaveBeenCalledWith('wf-copy'));
         expect(onClose).toHaveBeenCalled();
+    });
+
+    describe('copy only template', () => {
+        it('offers only a copy, without the connect step or Activate', async () => {
+            const onEditWorkflow = vi.fn();
+            const onClose = vi.fn();
+
+            renderDialog({onClose, onEditWorkflow, workflowTemplateId: 'wf-copy-only'});
+
+            const copyButton = await screen.findByRole('button', {name: 'Create a copy'});
+
+            expect(copyButton.className).toContain('buttonPrimary');
+            expect(screen.queryByRole('button', {name: 'Activate'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
+            expect(screen.queryByText('Connect the accounts this automation needs.')).not.toBeInTheDocument();
+
+            await userEvent.click(copyButton);
+
+            await waitFor(() => expect(onEditWorkflow).toHaveBeenCalledWith('wf-copy'));
+            expect(onClose).toHaveBeenCalled();
+            expect(calls.some((call) => call.url.endsWith('/provision'))).toBe(false);
+        });
+
+        it('explains that the app offers no copy when no edit handler is given', async () => {
+            renderDialog({workflowTemplateId: 'wf-copy-only'});
+
+            expect(
+                await screen.findByText('This automation can only be added as a copy, which this app does not offer.')
+            ).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Activate'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Next'})).not.toBeInTheDocument();
+        });
+
+        it('keeps Save and Deactivate for a reference the user already holds', async () => {
+            connections = [{componentName: 'slack', id: 7, name: 'Team Slack'}];
+            workflowsResponse = {
+                body: [
+                    {
+                        automationUuid: 'wf-copy-only',
+                        connections: {slack: 7},
+                        inputValues: {channel: 'general'},
+                        kind: 'REFERENCE',
+                    },
+                ],
+                status: 200,
+            };
+
+            renderDialog({onEditWorkflow: vi.fn(), workflowTemplateId: 'wf-copy-only'});
+
+            expect(await screen.findByRole('button', {name: 'Deactivate'})).toBeInTheDocument();
+            expect(screen.getByText('Choose the accounts this automation uses.')).toBeInTheDocument();
+            expect(
+                screen.queryByText('This automation can only be added as a copy, which this app does not offer.')
+            ).not.toBeInTheDocument();
+        });
+
+        it('behaves as before when the template does not say whether references are allowed', async () => {
+            renderDialog({onEditWorkflow: vi.fn(), workflowTemplateId: 'wf-plain'});
+
+            expect(await screen.findByRole('button', {name: 'Activate'})).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Edit workflow'}).className).toContain('buttonSecondary');
+        });
     });
 
     const alreadyCopiedBody = {
