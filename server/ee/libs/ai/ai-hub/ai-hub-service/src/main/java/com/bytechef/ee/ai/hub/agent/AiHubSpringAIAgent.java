@@ -305,15 +305,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             return resolveDefaultChatClient(input);
         }
 
-        ChatClient override;
-
-        try {
-            override = overrideChatClientResolver.resolve(input.state());
-        } catch (RuntimeException exception) {
-            log.warn("{}: resolving the chat model failed: {}", getAgentId(), exception.getMessage());
-
-            throw exception;
-        }
+        ChatClient override = overrideChatClientResolver.resolve(input.state());
 
         if (override != null) {
             return override;
