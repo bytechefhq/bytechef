@@ -21,6 +21,7 @@ import com.agui.core.state.State;
 import com.bytechef.ai.copilot.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
+import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.copilot.tool.ask.SubAgentAskRelay;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -321,7 +322,7 @@ public class WorkflowEditorAgentConfiguration {
         List<ToolCallback> webSearchToolCallbacks,
         Advisor questionAnswerAdvisor) {
 
-        ChatClient.Builder builder = ChatClient.builder(chatModel)
+        ChatClient.Builder builder = ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(workflowEditorAskSystemPrompt)
             .defaultAdvisors(questionAnswerAdvisor);
 
@@ -382,7 +383,7 @@ public class WorkflowEditorAgentConfiguration {
                 propertyOptionsResolver, ToolStateVisibilityMetrics.NOOP, scopedConnectionGuard));
         toolCallbacks.addAll(webSearchToolCallbacks);
 
-        return ChatClient.builder(chatModel)
+        return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(buildWorkflowSubAgentSystemPrompt(askToolAvailable))
             .defaultTools(
                 withDataTableTools(

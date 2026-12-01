@@ -19,6 +19,7 @@ package com.bytechef.automation.configuration.tool.config;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.copilot.agent.OverrideChatClientResolver;
+import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
@@ -200,7 +201,7 @@ public class SkillsAgentConfiguration {
         ReadProjectWorkflowTools readProjectWorkflowTools, ReadSkillsTools readSkillsTools,
         List<ToolCallback> webSearchToolCallbacks) {
 
-        ChatClient.Builder builder = ChatClient.builder(chatModel)
+        ChatClient.Builder builder = ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(skillsAskSystemPrompt);
 
         List<Object> tools = new ArrayList<>(
@@ -242,7 +243,7 @@ public class SkillsAgentConfiguration {
         ReadProjectWorkflowTools readProjectWorkflowTools, SkillsTools skillsTools,
         ComponentTools componentTools) {
 
-        return ChatClient.builder(chatModel)
+        return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(skillsBuildSystemPrompt)
             .defaultTools(
                 skillsTools, readProjectTools, readProjectWorkflowTools, componentTools, workflowValidatorTools,

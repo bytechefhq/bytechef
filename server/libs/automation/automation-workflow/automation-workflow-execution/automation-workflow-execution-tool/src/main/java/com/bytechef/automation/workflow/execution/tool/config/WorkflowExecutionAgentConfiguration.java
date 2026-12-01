@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.workflow.execution.tool.config;
 
+import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
@@ -85,7 +86,7 @@ public class WorkflowExecutionAgentConfiguration {
         ChatModel chatModel, WorkflowExecutionTools workflowExecutionTools, ProjectWorkflowTools projectWorkflowTools,
         ScriptTools scriptTools, TaskTools taskTools) {
 
-        return ChatClient.builder(chatModel)
+        return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(workflowExecutionBuildSystemPrompt)
             .defaultTools(
                 workflowExecutionTools, projectWorkflowTools, scriptTools, taskTools, workflowValidatorTools,
