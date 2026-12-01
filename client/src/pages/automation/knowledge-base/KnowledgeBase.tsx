@@ -1,16 +1,22 @@
+import Button from '@/components/Button/Button';
 import PageLoader from '@/components/PageLoader';
 import KnowledgeBaseHeader from '@/pages/automation/knowledge-base/components/KnowledgeBaseHeader';
 import KnowledgeBaseInfoCard from '@/pages/automation/knowledge-base/components/KnowledgeBaseInfoCard';
 import KnowledgeBaseLeftSidebarNav from '@/pages/automation/knowledge-base/components/KnowledgeBaseLeftSidebarNav';
 import KnowledgeBaseTabs from '@/pages/automation/knowledge-base/components/KnowledgeBaseTabs';
 import useKnowledgeBase from '@/pages/automation/knowledge-base/hooks/useKnowledgeBase';
+import CreateKnowledgeBaseDialog from '@/pages/automation/knowledge-bases/components/CreateKnowledgeBaseDialog';
 import KnowledgeBaseEmbeddingInactiveEmptyState from '@/pages/automation/knowledge-bases/components/KnowledgeBaseEmbeddingInactiveEmptyState';
 import useKnowledgeBaseEmbeddingActive from '@/pages/automation/knowledge-bases/components/hooks/useKnowledgeBaseEmbeddingActive';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
+import {PlusIcon} from 'lucide-react';
 
 const KnowledgeBase = () => {
+    const currentWorkspaceId = String(useWorkspaceStore((state) => state.currentWorkspaceId));
+
     const {documents, error, isLoading, knowledgeBase, knowledgeBaseId} = useKnowledgeBase();
 
     const {embeddingActive, isLoading: embeddingActiveLoading} = useKnowledgeBaseEmbeddingActive();
@@ -21,7 +27,26 @@ const KnowledgeBase = () => {
         <LayoutContainer
             header={<KnowledgeBaseHeader knowledgeBaseName={knowledgeBase?.name} />}
             leftSidebarBody={embeddingActive && <KnowledgeBaseLeftSidebarNav />}
-            leftSidebarHeader={<Header position="sidebar" title="Knowledge Base" />}
+            leftSidebarHeader={
+                <Header
+                    position="sidebar"
+                    right={
+                        <CreateKnowledgeBaseDialog
+                            trigger={
+                                <Button
+                                    aria-label="Create knowledge base"
+                                    className="hover:bg-surface-neutral-secondary-hover dark:hover:bg-surface-neutral-secondary-hover"
+                                    icon={<PlusIcon className="size-4" />}
+                                    size="icon"
+                                    variant="ghost"
+                                />
+                            }
+                            workspaceId={currentWorkspaceId}
+                        />
+                    }
+                    title="Knowledge Base"
+                />
+            }
             leftSidebarHidden={!initialLoadComplete || !embeddingActive}
             leftSidebarWidth="64"
         >

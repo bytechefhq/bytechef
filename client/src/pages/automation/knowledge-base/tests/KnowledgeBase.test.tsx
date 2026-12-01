@@ -59,8 +59,22 @@ vi.mock('../components/KnowledgeBaseTabs', () => ({
     ),
 }));
 
+vi.mock('@/pages/automation/knowledge-bases/components/CreateKnowledgeBaseDialog', () => ({
+    default: ({trigger, workspaceId}: {trigger: React.ReactNode; workspaceId: string}) => (
+        <div data-testid="create-knowledge-base-dialog" data-workspace-id={workspaceId}>
+            {trigger}
+        </div>
+    ),
+}));
+
 vi.mock('@/shared/layout/Header', () => ({
-    default: ({title}: {position?: string; title: string}) => <header data-testid="sidebar-header">{title}</header>,
+    default: ({right, title}: {position?: string; right?: React.ReactNode; title: string}) => (
+        <header data-testid="sidebar-header">
+            {title}
+
+            {right}
+        </header>
+    ),
 }));
 
 vi.mock('@/shared/layout/LayoutContainer', () => ({
@@ -143,6 +157,14 @@ describe('KnowledgeBase', () => {
         render(<KnowledgeBase />);
 
         expect(screen.getByTestId('sidebar-header')).toHaveTextContent('Knowledge Base');
+    });
+
+    it('renders a create knowledge base button in the sidebar header', () => {
+        render(<KnowledgeBase />);
+
+        expect(screen.getByTestId('sidebar-header')).toContainElement(
+            screen.getByRole('button', {name: 'Create knowledge base'})
+        );
     });
 
     it('renders left sidebar nav', () => {
