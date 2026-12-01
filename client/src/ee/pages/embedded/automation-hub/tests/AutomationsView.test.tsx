@@ -307,6 +307,40 @@ describe('AutomationsView', () => {
             expect(screen.getByText('Slack sync')).toBeInTheDocument();
         });
 
+        it('lists every copy of a many-copies template and keeps Use on its card, even without New Automation', () => {
+            useAutomationHubStore.setState({tabs: {automations: true, connections: true, newWorkflow: false}});
+
+            useGetTemplateProjectsQueryMock.mockReturnValue({
+                data: [
+                    {
+                        id: 3,
+                        name: 'Agents',
+                        workflowTemplates: [
+                            {components: [], id: 'wf-agent', label: 'Agent template', multipleCopiesAllowed: true},
+                        ],
+                    },
+                ],
+                error: null,
+                isLoading: false,
+            });
+
+            useGetAutomationsQueryMock.mockReturnValue({
+                data: [
+                    {...copyAutomation, copiedFromWorkflowUuid: 'wf-agent', label: 'Agent: Nova', workflowUuid: 'nova'},
+                    {...copyAutomation, copiedFromWorkflowUuid: 'wf-agent', label: 'Agent: Kit', workflowUuid: 'kit'},
+                ],
+                error: null,
+                isLoading: false,
+            });
+
+            renderView();
+
+            expect(within(templateCard('Agent template')).getByRole('button', {name: 'Use'})).toBeInTheDocument();
+            expect(screen.getByRole('heading', {level: 2, name: 'My Automations'})).toBeInTheDocument();
+            expect(screen.getByText('Agent: Nova')).toBeInTheDocument();
+            expect(screen.getByText('Agent: Kit')).toBeInTheDocument();
+        });
+
         it('omits the heading when every automation matches a published template', () => {
             useGetAutomationsQueryMock.mockReturnValue({
                 data: [copyAutomation, referenceAutomation],
