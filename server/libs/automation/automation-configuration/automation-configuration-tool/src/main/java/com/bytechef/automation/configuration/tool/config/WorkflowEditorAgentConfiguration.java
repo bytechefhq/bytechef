@@ -24,6 +24,7 @@ import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.ask.SubAgentAskRelay;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -318,7 +319,7 @@ public class WorkflowEditorAgentConfiguration {
         List<ToolCallback> webSearchToolCallbacks,
         Advisor questionAnswerAdvisor) {
 
-        ChatClient.Builder builder = ChatClient.builder(chatModel)
+        ChatClient.Builder builder = ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(workflowEditorAskSystemPrompt)
             .defaultAdvisors(questionAnswerAdvisor);
 
@@ -381,7 +382,7 @@ public class WorkflowEditorAgentConfiguration {
         toolCallbacks.addAll(webSearchToolCallbacks);
         toolCallbacks.addAll(workflowBuilderToolCallbacks());
 
-        return ChatClient.builder(chatModel)
+        return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(buildWorkflowSubAgentSystemPrompt(askToolAvailable))
             .defaultTools(
                 projectWorkflowTools, taskTools, scriptTools, workflowValidatorTools, workflowInstructionTools)
