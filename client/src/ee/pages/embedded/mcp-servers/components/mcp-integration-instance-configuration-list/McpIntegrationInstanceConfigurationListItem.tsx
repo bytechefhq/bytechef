@@ -68,17 +68,17 @@ const McpIntegrationInstanceConfigurationListItem = ({
                     )}
 
                     <Tooltip>
-                        <TooltipTrigger className="relative z-10 flex min-w-56 items-center justify-end text-sm text-content-neutral-secondary tabular-nums">
-                            {mcpIntegrationInstanceConfiguration.lastModifiedDate ? (
-                                <span className="text-xs">
-                                    {`Modified at ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleDateString()} ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleTimeString()}`}
-                                </span>
-                            ) : (
-                                '-'
-                            )}
+                        <TooltipTrigger className="relative z-10 flex shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
+                            {mcpIntegrationInstanceConfiguration.lastModifiedDate
+                                ? new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleDateString()
+                                : '-'}
                         </TooltipTrigger>
 
-                        <TooltipContent>Last Updated Date</TooltipContent>
+                        <TooltipContent>
+                            {mcpIntegrationInstanceConfiguration.lastModifiedDate
+                                ? `Modified at ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleDateString()} ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleTimeString()}`
+                                : 'Last Updated Date'}
+                        </TooltipContent>
                     </Tooltip>
 
                     <McpIntegrationInstanceConfigurationListItemDropdownMenu

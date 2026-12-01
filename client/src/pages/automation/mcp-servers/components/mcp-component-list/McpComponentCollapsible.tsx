@@ -74,13 +74,17 @@ const McpComponentCollapsible = ({
                 </Tooltip>
 
                 <Tooltip>
-                    <TooltipTrigger className="relative z-10 flex min-w-56 items-center justify-end text-xs text-content-neutral-secondary tabular-nums">
+                    <TooltipTrigger className="relative z-10 flex shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
                         {mcpComponent.lastModifiedDate
-                            ? `Modified at ${new Date(mcpComponent.lastModifiedDate).toLocaleDateString()} ${new Date(mcpComponent.lastModifiedDate).toLocaleTimeString()}`
+                            ? new Date(mcpComponent.lastModifiedDate).toLocaleDateString()
                             : '-'}
                     </TooltipTrigger>
 
-                    <TooltipContent>Last Updated Date</TooltipContent>
+                    <TooltipContent>
+                        {mcpComponent.lastModifiedDate
+                            ? `Modified at ${new Date(mcpComponent.lastModifiedDate).toLocaleDateString()} ${new Date(mcpComponent.lastModifiedDate).toLocaleTimeString()}`
+                            : 'Last Updated Date'}
+                    </TooltipContent>
                 </Tooltip>
 
                 {dropdownMenu}

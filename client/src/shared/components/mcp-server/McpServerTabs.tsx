@@ -84,7 +84,7 @@ const McpServerTabs = ({
                 onValueChange={(value) => setActiveTab(value as McpServerToolsTabType | 'connect')}
                 value={currentTab}
             >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <TabsList>
                         <TabsTrigger value="components">Component Tools</TabsTrigger>
 

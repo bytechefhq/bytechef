@@ -39,13 +39,13 @@ describe('McpConnectPanel', () => {
         expect(screen.getByRole('button', {name: /^Cursor$/})).toHaveAttribute('aria-pressed', 'true');
     });
 
-    it('renders a client select on small screens', () => {
+    it('renders a client select when its container is narrow', () => {
         render(<McpConnectPanel mcpServerUrl={MCP_SERVER_URL} />);
 
         const clientList = screen.getByRole('group', {name: 'Pick your client'});
 
-        expect(clientList).toHaveClass('hidden', 'md:flex');
-        expect(screen.getByRole('combobox', {name: 'Client'}).closest('.md\\:hidden')).not.toBeNull();
+        expect(clientList).toHaveClass('hidden', '@2xl:flex');
+        expect(screen.getByRole('combobox', {name: 'Client'}).closest('.\\@2xl\\:hidden')).not.toBeNull();
     });
 
     it('uses OAuth steps only when the authorization server is enabled', () => {
