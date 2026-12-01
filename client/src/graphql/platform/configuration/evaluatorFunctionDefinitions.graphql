@@ -3,6 +3,7 @@ query evaluatorFunctionDefinitions {
         name
         title
         description
+        summary
         category
         returnType
         example
