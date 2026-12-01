@@ -37,6 +37,8 @@ import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,6 +55,19 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * @author Ivica Cardic
  */
 class A2aProjectWorkflowServiceIntTest {
+
+    private static void authenticate(String authority) {
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                    "user", "n/a", List.of(new SimpleGrantedAuthority(authority))));
+    }
+
+    private static A2aServer withWorkspace(A2aServer a2aServer, Long workspaceId) {
+        a2aServer.setWorkspaceId(workspaceId);
+
+        return a2aServer;
+    }
 
     @Nested
     @SpringBootTest(classes = A2aIntTestConfiguration.class)
@@ -110,6 +125,7 @@ class A2aProjectWorkflowServiceIntTest {
             projectDeployment.setEnvironment(Environment.DEVELOPMENT);
             projectDeployment.setProjectId(project.getId());
             projectDeployment.setProjectVersion(1);
+            projectDeployment.setUuid(UUID.randomUUID());
 
             projectDeployment = projectDeploymentRepository.save(projectDeployment);
 
@@ -149,6 +165,30 @@ class A2aProjectWorkflowServiceIntTest {
         }
 
         @Test
+        void testUpdateParametersReplacesThePersistedParameters() {
+            A2aProjectWorkflow a2aProjectWorkflow = new A2aProjectWorkflow(
+                a2aProject.getId(), projectDeploymentWorkflow.getId());
+
+            a2aProjectWorkflow.setSkillName("Old skill");
+
+            a2aProjectWorkflow = a2aProjectWorkflowRepository.save(a2aProjectWorkflow);
+
+            long a2aProjectWorkflowId = Validate.notNull(a2aProjectWorkflow.getId(), "id");
+
+            authenticate("ROLE_ADMIN");
+
+            a2aProjectWorkflowService.updateParameters(
+                a2aProjectWorkflowId, Map.of("skillDescription", "Summarizes the order"));
+
+            A2aProjectWorkflow persistedA2aProjectWorkflow = a2aProjectWorkflowRepository.findById(
+                a2aProjectWorkflowId)
+                .orElseThrow();
+
+            assertThat(persistedA2aProjectWorkflow.getSkillName()).isNull();
+            assertThat(persistedA2aProjectWorkflow.getSkillDescription()).isEqualTo("Summarizes the order");
+        }
+
+        @Test
         void testUpdateEnabledPersistsTheFlag() {
             A2aProjectWorkflow a2aProjectWorkflow = a2aProjectWorkflowRepository.save(
                 new A2aProjectWorkflow(a2aProject.getId(), projectDeploymentWorkflow.getId()));
@@ -171,18 +211,5 @@ class A2aProjectWorkflowServiceIntTest {
                 .extracting(A2aProjectWorkflow::isEnabled)
                 .isEqualTo(true);
         }
-    }
-
-    private static void authenticate(String authority) {
-        SecurityContextHolder.getContext()
-            .setAuthentication(
-                new UsernamePasswordAuthenticationToken(
-                    "user", "n/a", List.of(new SimpleGrantedAuthority(authority))));
-    }
-
-    private static A2aServer withWorkspace(A2aServer a2aServer, Long workspaceId) {
-        a2aServer.setWorkspaceId(workspaceId);
-
-        return a2aServer;
     }
 }

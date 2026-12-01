@@ -702,57 +702,6 @@ class McpServerFacadeIntTest {
             new McpServer("embedded-server", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
     }
 
-    private record TestMcpServerTypeDefinition(PlatformType type, boolean sharedAdministration)
-        implements McpServerTypeDefinition {
-
-        @Override
-        public PlatformType getType() {
-            return type;
-        }
-
-        @Override
-        public boolean isSharedAdministration() {
-            return sharedAdministration;
-        }
-
-        @Override
-        public String resolvePath(String secretKey) {
-            return "/" + secretKey;
-        }
-    }
-
-    private static final class TestMcpToolNameResolver implements McpToolNameResolver {
-
-        @Override
-        public List<ResolvedToolName> resolveToolNames(McpComponent mcpComponent, List<McpTool> mcpTools) {
-            List<ResolvedToolName> resolvedToolNames = new ArrayList<>();
-
-            for (McpTool mcpTool : mcpTools) {
-                Map<String, ?> parameters = mcpTool.getParameters();
-
-                if (parameters.get("remoteToolNames") instanceof List<?> remoteToolNames) {
-                    for (Object remoteToolName : remoteToolNames) {
-                        resolvedToolNames.add(new ResolvedToolName(String.valueOf(remoteToolName), false));
-                    }
-
-                    continue;
-                }
-
-                if (parameters.get("toolName") instanceof String toolName) {
-                    resolvedToolNames.add(new ResolvedToolName(toolName, true));
-
-                    continue;
-                }
-
-                String defaultToolName = mcpComponent.getComponentName() + "_" + mcpTool.getName();
-
-                resolvedToolNames.add(new ResolvedToolName(defaultToolName.toUpperCase(Locale.ROOT), true));
-            }
-
-            return resolvedToolNames;
-        }
-    }
-
     @Nested
     @Import({
         PlatformMcpMethodSecurityTestConfiguration.class, McpServerFacadeIntTest.MethodSecurityFacadeConfiguration.class
@@ -846,11 +795,83 @@ class McpServerFacadeIntTest {
         }
 
         @Test
+        void testGetMcpServerSecretKeyRequiresEditor() {
+            long mcpServerId = mcpServer.getId();
+
+            assertThatThrownBy(() -> securedMcpServerFacade.getMcpServerSecretKey(mcpServerId))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(any(), eq(mcpServerId), eq("McpServer"), eq("MCP_EDIT"));
+        }
+
+        @Test
+        void testGetMcpServerSecretKeyReturnsTheKeyToAnEditor() {
+            long mcpServerId = mcpServer.getId();
+
+            when(permissionEvaluator.hasPermission(any(), eq(mcpServerId), eq("McpServer"), eq("MCP_EDIT")))
+                .thenReturn(true);
+
+            assertThat(securedMcpServerFacade.getMcpServerSecretKey(mcpServerId))
+                .isEqualTo(mcpServer.getSecretKey());
+        }
+
+        @Test
         void testDeleteMcpComponentRequiresEditor() {
             assertThatThrownBy(() -> securedMcpServerFacade.deleteMcpComponent(4L))
                 .isInstanceOf(AccessDeniedException.class);
 
             verify(permissionEvaluator).hasPermission(any(), eq(4L), eq("McpComponent"), eq("MCP_EDIT"));
+        }
+    }
+
+    private record TestMcpServerTypeDefinition(PlatformType type, boolean sharedAdministration)
+        implements McpServerTypeDefinition {
+
+        @Override
+        public PlatformType getType() {
+            return type;
+        }
+
+        @Override
+        public boolean isSharedAdministration() {
+            return sharedAdministration;
+        }
+
+        @Override
+        public String resolvePath(String secretKey) {
+            return "/" + secretKey;
+        }
+    }
+
+    private static final class TestMcpToolNameResolver implements McpToolNameResolver {
+
+        @Override
+        public List<ResolvedToolName> resolveToolNames(McpComponent mcpComponent, List<McpTool> mcpTools) {
+            List<ResolvedToolName> resolvedToolNames = new ArrayList<>();
+
+            for (McpTool mcpTool : mcpTools) {
+                Map<String, ?> parameters = mcpTool.getParameters();
+
+                if (parameters.get("remoteToolNames") instanceof List<?> remoteToolNames) {
+                    for (Object remoteToolName : remoteToolNames) {
+                        resolvedToolNames.add(new ResolvedToolName(String.valueOf(remoteToolName), false));
+                    }
+
+                    continue;
+                }
+
+                if (parameters.get("toolName") instanceof String toolName) {
+                    resolvedToolNames.add(new ResolvedToolName(toolName, true));
+
+                    continue;
+                }
+
+                String defaultToolName = mcpComponent.getComponentName() + "_" + mcpTool.getName();
+
+                resolvedToolNames.add(new ResolvedToolName(defaultToolName.toUpperCase(Locale.ROOT), true));
+            }
+
+            return resolvedToolNames;
         }
     }
 

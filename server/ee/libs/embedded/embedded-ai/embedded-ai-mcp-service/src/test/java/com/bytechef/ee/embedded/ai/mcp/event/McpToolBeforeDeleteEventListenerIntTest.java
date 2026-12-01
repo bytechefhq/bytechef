@@ -35,7 +35,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * @author Ivica Cardic
  */
 @SpringBootTest(classes = EmbeddedMcpIntTestConfiguration.class, properties = "bytechef.edition=ee")
-public class McpToolBeforeDeleteEventListenerIntTest {
+class McpToolBeforeDeleteEventListenerIntTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -59,7 +59,7 @@ public class McpToolBeforeDeleteEventListenerIntTest {
     private McpComponent mcpComponent;
 
     @BeforeEach
-    public void beforeEach() {
+    void beforeEach() {
         McpServer mcpServer = mcpServerRepository.save(
             new McpServer("test-server", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
 
@@ -88,10 +88,10 @@ public class McpToolBeforeDeleteEventListenerIntTest {
                 """);
         long integrationInstanceConfigurationId = insert(
             """
-                INSERT INTO integration_instance_configuration (integration_id, integration_version, name, enabled,
+                INSERT INTO integration_instance_configuration (uuid, integration_id, integration_version, name, enabled,
                     environment, connection_parameters, authorization_type, created_date, created_by,
                     last_modified_date, last_modified_by, version)
-                VALUES (?, 1, 'gmail', true, 0, '{}', 0, now(), 'system', now(), 'system', 0)
+                VALUES (gen_random_uuid(), ?, 1, 'gmail', true, 0, '{}', 0, now(), 'system', now(), 'system', 0)
                 RETURNING id
                 """,
             integrationId);
@@ -107,7 +107,7 @@ public class McpToolBeforeDeleteEventListenerIntTest {
     }
 
     @AfterEach
-    public void afterEach() {
+    void afterEach() {
         jdbcTemplate.update("DELETE FROM mcp_integration_instance_tool");
         jdbcTemplate.update("DELETE FROM integration_instance");
         jdbcTemplate.update("DELETE FROM integration_instance_configuration");
@@ -121,7 +121,7 @@ public class McpToolBeforeDeleteEventListenerIntTest {
     }
 
     @Test
-    public void testDeleteMcpToolEnabledForIntegrationInstance() {
+    void testDeleteMcpToolEnabledForIntegrationInstance() {
         McpTool mcpTool = mcpToolRepository.save(
             new McpTool("sendEmail", Map.of("to", "user@example.com"), mcpComponent.getId()));
 
@@ -139,7 +139,7 @@ public class McpToolBeforeDeleteEventListenerIntTest {
     }
 
     @Test
-    public void testDeleteMcpToolKeepsOtherToolsEnabledForIntegrationInstance() {
+    void testDeleteMcpToolKeepsOtherToolsEnabledForIntegrationInstance() {
         McpTool deletedMcpTool = mcpToolRepository.save(new McpTool("sendEmail", Map.of(), mcpComponent.getId()));
         McpTool keptMcpTool = mcpToolRepository.save(new McpTool("searchEmail", Map.of(), mcpComponent.getId()));
 
@@ -157,7 +157,7 @@ public class McpToolBeforeDeleteEventListenerIntTest {
     }
 
     @Test
-    public void testDeleteMcpToolWithoutIntegrationInstanceTools() {
+    void testDeleteMcpToolWithoutIntegrationInstanceTools() {
         McpTool mcpTool = mcpToolRepository.save(new McpTool("getEmail", Map.of(), mcpComponent.getId()));
 
         mcpToolService.delete(mcpTool);

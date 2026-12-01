@@ -220,6 +220,7 @@ class McpProjectFacadeIntTest {
         projectDeployment.setEnvironment(Environment.DEVELOPMENT);
         projectDeployment.setProjectId(project.getId());
         projectDeployment.setProjectVersion(1);
+        projectDeployment.setUuid(UUID.randomUUID());
 
         projectDeployment = projectDeploymentRepository.save(projectDeployment);
     }
@@ -543,6 +544,145 @@ class McpProjectFacadeIntTest {
         return mcpProjectWorkflowMap;
     }
 
+    @Test
+    void testDeleteMcpProject() {
+        McpProject mcpProject = new McpProject(projectDeployment.getId(), mcpServer.getId());
+
+        mcpProject = mcpProjectRepository.save(mcpProject);
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+        projectDeploymentWorkflow.setProjectDeploymentId(projectDeployment.getId());
+        projectDeploymentWorkflow.setWorkflowId(workflowId1);
+
+        projectDeploymentWorkflow = projectDeploymentWorkflowRepository.save(projectDeploymentWorkflow);
+
+        McpProjectWorkflow workflow1 = new McpProjectWorkflow(mcpProject.getId(), projectDeploymentWorkflow.getId());
+
+        mcpProjectWorkflowRepository.save(workflow1);
+
+        projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+        projectDeploymentWorkflow.setProjectDeploymentId(projectDeployment.getId());
+        projectDeploymentWorkflow.setWorkflowId(workflowId2);
+
+        projectDeploymentWorkflow = projectDeploymentWorkflowRepository.save(projectDeploymentWorkflow);
+
+        McpProjectWorkflow workflow2 = new McpProjectWorkflow(mcpProject.getId(), projectDeploymentWorkflow.getId());
+
+        mcpProjectWorkflowRepository.save(workflow2);
+
+        assertThat(mcpProjectRepository.findById(mcpProject.getId())).isPresent();
+
+        List<McpProjectWorkflow> mcpProjectWorkflows =
+            mcpProjectWorkflowRepository.findAllByMcpProjectId(mcpProject.getId());
+        assertThat(mcpProjectWorkflows).hasSize(2);
+
+        mcpProjectFacade.deleteMcpProject(mcpProject.getId());
+
+        assertThat(mcpProjectRepository.findById(mcpProject.getId())).isNotPresent();
+
+        List<McpProjectWorkflow> remainingWorkflows =
+            mcpProjectWorkflowRepository.findAllByMcpProjectId(mcpProject.getId());
+        assertThat(remainingWorkflows).isEmpty();
+    }
+
+    @Nested
+    @Import({
+        McpMethodSecurityTestConfiguration.class, PostgreSQLContainerConfiguration.class
+    })
+    @WithMockUser
+    class MethodSecurity {
+
+        @Autowired
+        private PermissionEvaluator permissionEvaluator;
+
+        @AfterEach
+        void resetPermissionEvaluator() {
+            reset(permissionEvaluator);
+        }
+
+        @Test
+        void testCreateRequiresServerEditor() {
+            when(permissionEvaluator.hasPermission(any(), eq(3L), eq("McpServer"), eq("MCP_EDIT"))).thenReturn(false);
+
+            assertThatThrownBy(() -> mcpProjectFacade.createMcpProject(3L, 4L, 1, List.of()))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testCreateWithToolParametersRequiresServerEditor() {
+            when(permissionEvaluator.hasPermission(any(), eq(3L), eq("McpServer"), eq("MCP_EDIT"))).thenReturn(false);
+
+            assertThatThrownBy(() -> mcpProjectFacade.createMcpProject(3L, 4L, 1, List.of(), List.of(), List.of()))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testDeleteRequiresProjectEditor() {
+            when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
+
+            assertThatThrownBy(() -> mcpProjectFacade.deleteMcpProject(5L))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testUpdateRequiresProjectEditor() {
+            when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
+
+            assertThatThrownBy(() -> mcpProjectFacade.updateMcpProject(5L, List.of()))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testUpdateWithToolParametersRequiresProjectEditor() {
+            when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
+
+            assertThatThrownBy(() -> mcpProjectFacade.updateMcpProject(5L, List.of(), List.of(), List.of()))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testCloneRequiresProjectEditorAndTargetServerEditor() {
+            when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
+
+            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(5L, 6L))
+                .isInstanceOf(AccessDeniedException.class);
+
+            reset(permissionEvaluator);
+
+            when(permissionEvaluator.hasPermission(any(), eq(6L), eq("McpServer"), eq("MCP_EDIT"))).thenReturn(false);
+
+            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(5L, 6L))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+    }
+
+    private String createProjectVersionWebhookWorkflow() {
+        Workflow workflow = workflowService.create(
+            """
+                {
+                    "label": "Webhook",
+                    "triggers": [{"name": "trigger_1", "type": "webhook/v1/autoRespondWithHTTP200"}],
+                    "tasks": []
+                }
+                """,
+            Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, workflow.getId(), UUID.randomUUID()));
+
+        return workflow.getId();
+    }
+
+    private McpServer saveMcpServer(String name, Environment environment, Long workspaceId) {
+        McpServer savedMcpServer = mcpServerRepository.save(
+            new McpServer(name, PlatformType.AUTOMATION, environment));
+
+        workspaceMcpServerRepository.save(new WorkspaceMcpServer(savedMcpServer.getId(), workspaceId));
+
+        return savedMcpServer;
+    }
+
     @Nested
     class WorkflowOwnership {
 
@@ -697,6 +837,7 @@ class McpProjectFacadeIntTest {
             unpublishedProjectDeployment.setName("unpublished-deployment");
             unpublishedProjectDeployment.setProjectId(unpublishedProject.getId());
             unpublishedProjectDeployment.setProjectVersion(1);
+            unpublishedProjectDeployment.setUuid(UUID.randomUUID());
 
             unpublishedProjectDeployment = projectDeploymentRepository.save(unpublishedProjectDeployment);
 
@@ -979,9 +1120,14 @@ class McpProjectFacadeIntTest {
             stubRequiredSlackConnection();
             stubConnection(90L, "slack", Environment.PRODUCTION);
 
+            long mcpServerId = mcpServer.getId();
+            long projectId = project.getId();
+            List<String> selectedWorkflowIds = List.of(workflowId1);
+            List<WorkflowConfigurationDTO> workflowConfigurations = List.of(
+                slackWorkflowConfiguration(workflowId1, 90L, Map.of()));
+
             assertThatThrownBy(() -> mcpProjectFacade.createMcpProject(
-                mcpServer.getId(), project.getId(), 1, List.of(workflowId1),
-                List.of(slackWorkflowConfiguration(workflowId1, 90L, Map.of()))))
+                mcpServerId, projectId, 1, selectedWorkflowIds, workflowConfigurations))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("Connection 90 cannot be used");
         }
@@ -990,9 +1136,14 @@ class McpProjectFacadeIntTest {
         void testCreateMcpProjectRejectsAConfigurationWithoutTheRequiredConnection() {
             stubRequiredSlackConnection();
 
+            long mcpServerId = mcpServer.getId();
+            long projectId = project.getId();
+            List<String> selectedWorkflowIds = List.of(workflowId1);
+            List<WorkflowConfigurationDTO> workflowConfigurations = List.of(
+                new WorkflowConfigurationDTO(workflowId1, List.of(), Map.of()));
+
             assertThatThrownBy(() -> mcpProjectFacade.createMcpProject(
-                mcpServer.getId(), project.getId(), 1, List.of(workflowId1),
-                List.of(new WorkflowConfigurationDTO(workflowId1, List.of(), Map.of()))))
+                mcpServerId, projectId, 1, selectedWorkflowIds, workflowConfigurations))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("requires a slack connection");
         }
@@ -1058,49 +1209,6 @@ class McpProjectFacadeIntTest {
                 testConfigurationWorkflowId, environment.ordinal()))
                     .thenReturn(Optional.of(workflowTestConfiguration));
         }
-    }
-
-    @Test
-    void testDeleteMcpProject() {
-        McpProject mcpProject = new McpProject(projectDeployment.getId(), mcpServer.getId());
-
-        mcpProject = mcpProjectRepository.save(mcpProject);
-
-        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
-
-        projectDeploymentWorkflow.setProjectDeploymentId(projectDeployment.getId());
-        projectDeploymentWorkflow.setWorkflowId(workflowId1);
-
-        projectDeploymentWorkflow = projectDeploymentWorkflowRepository.save(projectDeploymentWorkflow);
-
-        McpProjectWorkflow workflow1 = new McpProjectWorkflow(mcpProject.getId(), projectDeploymentWorkflow.getId());
-
-        mcpProjectWorkflowRepository.save(workflow1);
-
-        projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
-
-        projectDeploymentWorkflow.setProjectDeploymentId(projectDeployment.getId());
-        projectDeploymentWorkflow.setWorkflowId(workflowId2);
-
-        projectDeploymentWorkflow = projectDeploymentWorkflowRepository.save(projectDeploymentWorkflow);
-
-        McpProjectWorkflow workflow2 = new McpProjectWorkflow(mcpProject.getId(), projectDeploymentWorkflow.getId());
-
-        mcpProjectWorkflowRepository.save(workflow2);
-
-        assertThat(mcpProjectRepository.findById(mcpProject.getId())).isPresent();
-
-        List<McpProjectWorkflow> mcpProjectWorkflows =
-            mcpProjectWorkflowRepository.findAllByMcpProjectId(mcpProject.getId());
-        assertThat(mcpProjectWorkflows).hasSize(2);
-
-        mcpProjectFacade.deleteMcpProject(mcpProject.getId());
-
-        assertThat(mcpProjectRepository.findById(mcpProject.getId())).isNotPresent();
-
-        List<McpProjectWorkflow> remainingWorkflows =
-            mcpProjectWorkflowRepository.findAllByMcpProjectId(mcpProject.getId());
-        assertThat(remainingWorkflows).isEmpty();
     }
 
     @Nested
@@ -1268,101 +1376,5 @@ class McpProjectFacadeIntTest {
                 .isEmpty();
             assertThat(projectDeploymentRepository.findById(projectDeploymentId)).isEmpty();
         }
-    }
-
-    @Nested
-    @Import({
-        McpMethodSecurityTestConfiguration.class, PostgreSQLContainerConfiguration.class
-    })
-    @WithMockUser
-    class MethodSecurity {
-
-        @Autowired
-        private PermissionEvaluator permissionEvaluator;
-
-        @AfterEach
-        void resetPermissionEvaluator() {
-            reset(permissionEvaluator);
-        }
-
-        @Test
-        void testCreateRequiresServerEditor() {
-            when(permissionEvaluator.hasPermission(any(), eq(3L), eq("McpServer"), eq("MCP_EDIT"))).thenReturn(false);
-
-            assertThatThrownBy(() -> mcpProjectFacade.createMcpProject(3L, 4L, 1, List.of()))
-                .isInstanceOf(AccessDeniedException.class);
-        }
-
-        @Test
-        void testCreateWithToolParametersRequiresServerEditor() {
-            when(permissionEvaluator.hasPermission(any(), eq(3L), eq("McpServer"), eq("MCP_EDIT"))).thenReturn(false);
-
-            assertThatThrownBy(() -> mcpProjectFacade.createMcpProject(3L, 4L, 1, List.of(), List.of(), List.of()))
-                .isInstanceOf(AccessDeniedException.class);
-        }
-
-        @Test
-        void testDeleteRequiresProjectEditor() {
-            when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
-
-            assertThatThrownBy(() -> mcpProjectFacade.deleteMcpProject(5L))
-                .isInstanceOf(AccessDeniedException.class);
-        }
-
-        @Test
-        void testUpdateRequiresProjectEditor() {
-            when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
-
-            assertThatThrownBy(() -> mcpProjectFacade.updateMcpProject(5L, List.of()))
-                .isInstanceOf(AccessDeniedException.class);
-        }
-
-        @Test
-        void testUpdateWithToolParametersRequiresProjectEditor() {
-            when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
-
-            assertThatThrownBy(() -> mcpProjectFacade.updateMcpProject(5L, List.of(), List.of(), List.of()))
-                .isInstanceOf(AccessDeniedException.class);
-        }
-
-        @Test
-        void testCloneRequiresProjectEditorAndTargetServerEditor() {
-            when(permissionEvaluator.hasPermission(any(), eq(5L), eq("McpProject"), eq("MCP_EDIT"))).thenReturn(false);
-
-            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(5L, 6L))
-                .isInstanceOf(AccessDeniedException.class);
-
-            reset(permissionEvaluator);
-
-            when(permissionEvaluator.hasPermission(any(), eq(6L), eq("McpServer"), eq("MCP_EDIT"))).thenReturn(false);
-
-            assertThatThrownBy(() -> mcpProjectFacade.cloneMcpProject(5L, 6L))
-                .isInstanceOf(AccessDeniedException.class);
-        }
-    }
-
-    private String createProjectVersionWebhookWorkflow() {
-        Workflow workflow = workflowService.create(
-            """
-                {
-                    "label": "Webhook",
-                    "triggers": [{"name": "trigger_1", "type": "webhook/v1/autoRespondWithHTTP200"}],
-                    "tasks": []
-                }
-                """,
-            Workflow.Format.JSON, Workflow.SourceType.JDBC);
-
-        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, workflow.getId(), UUID.randomUUID()));
-
-        return workflow.getId();
-    }
-
-    private McpServer saveMcpServer(String name, Environment environment, Long workspaceId) {
-        McpServer savedMcpServer = mcpServerRepository.save(
-            new McpServer(name, PlatformType.AUTOMATION, environment));
-
-        workspaceMcpServerRepository.save(new WorkspaceMcpServer(savedMcpServer.getId(), workspaceId));
-
-        return savedMcpServer;
     }
 }
