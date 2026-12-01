@@ -168,6 +168,10 @@ describe('ConnectedUserSheetPanelTriggerSubscriptionList', () => {
 
         renderList();
 
-        expect(screen.getByText('No trigger subscriptions. Create them with the Trigger API.')).toBeInTheDocument();
+        expect(screen.getByText('No trigger subscriptions yet')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: /How trigger subscriptions work/})).toHaveAttribute(
+            'href',
+            'https://docs.bytechef.io/platform/embedded/build/component-kit/trigger-subscriptions'
+        );
     });
 });

@@ -1,7 +1,10 @@
+import EmptyState from '@/components/EmptyState/EmptyState';
 import ConnectedUserTriggerSubscriptionListItem from '@/ee/pages/embedded/connected-users/components/connected-user-sheet/connected-user-trigger-subscription-list/ConnectedUserTriggerSubscriptionListItem';
 import ConnectedUserTriggerSubscriptionListSkeleton from '@/ee/pages/embedded/connected-users/components/connected-user-sheet/connected-user-trigger-subscription-list/ConnectedUserTriggerSubscriptionListSkeleton';
+import {EMBEDDED_TRIGGER_SUBSCRIPTIONS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import {useGetComponentDefinitionsQuery} from '@/ee/shared/queries/embedded/componentDefinitions.queries';
 import {useConnectedUserTriggerSubscriptionsQuery} from '@/shared/middleware/graphql';
+import {SatelliteDishIcon} from 'lucide-react';
 
 interface ConnectedUserSheetPanelTriggerSubscriptionListProps {
     connectedUserId: number;
@@ -20,24 +23,32 @@ const ConnectedUserSheetPanelTriggerSubscriptionList = ({
 
     const triggerSubscriptions = data?.connectedUserTriggerSubscriptions ?? [];
 
+    if (triggerSubscriptions.length === 0) {
+        return (
+            <EmptyState
+                description="When your app subscribes this user to a component trigger with the Trigger API, the subscription shows up here with its status and last event, so you can enable, disable or delete it."
+                docsLink={{
+                    href: EMBEDDED_TRIGGER_SUBSCRIPTIONS_DOCUMENTATION_URL,
+                    label: 'How trigger subscriptions work',
+                }}
+                icon={<SatelliteDishIcon />}
+                title="No trigger subscriptions yet"
+            />
+        );
+    }
+
     return (
-        <div>
-            {triggerSubscriptions.length > 0 ? (
-                <ul className="flex flex-col gap-y-1">
-                    {triggerSubscriptions.map((triggerSubscription) => (
-                        <ConnectedUserTriggerSubscriptionListItem
-                            componentDefinition={componentDefinitions?.find(
-                                (componentDefinition) => componentDefinition.name === triggerSubscription.componentName
-                            )}
-                            key={triggerSubscription.id}
-                            triggerSubscription={triggerSubscription}
-                        />
-                    ))}
-                </ul>
-            ) : (
-                <div className="py-4 text-sm">No trigger subscriptions. Create them with the Trigger API.</div>
-            )}
-        </div>
+        <ul className="flex flex-col gap-y-1">
+            {triggerSubscriptions.map((triggerSubscription) => (
+                <ConnectedUserTriggerSubscriptionListItem
+                    componentDefinition={componentDefinitions?.find(
+                        (componentDefinition) => componentDefinition.name === triggerSubscription.componentName
+                    )}
+                    key={triggerSubscription.id}
+                    triggerSubscription={triggerSubscription}
+                />
+            ))}
+        </ul>
     );
 };
 
