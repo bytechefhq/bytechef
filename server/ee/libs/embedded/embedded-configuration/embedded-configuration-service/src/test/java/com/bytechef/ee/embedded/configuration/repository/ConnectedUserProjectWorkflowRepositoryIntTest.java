@@ -190,7 +190,7 @@ class ConnectedUserProjectWorkflowRepositoryIntTest {
     }
 
     @Test
-    void testPartialUniqueIndexRejectsDuplicateCopyFromSameTemplate() {
+    void testCopiedFromIndexAllowsSeveralCopiesOfSameTemplate() {
         long workspaceId = insertWorkspace();
         long projectId = insertProject(workspaceId);
         long connectedUserProjectId = insertConnectedUserProject(projectId);
@@ -207,15 +207,22 @@ class ConnectedUserProjectWorkflowRepositoryIntTest {
                 """,
             connectedUserProjectId, firstProjectWorkflowId, templateUuid);
 
-        assertThatThrownBy(() -> {
-            jdbcTemplate.update(
-                """
-                    INSERT INTO connected_user_project_workflow
-                        (connected_user_project_id, project_workflow_id, copied_from_workflow_uuid)
-                    VALUES (?, ?, ?)
-                    """,
-                connectedUserProjectId, secondProjectWorkflowId, templateUuid);
-        }).isInstanceOf(DataIntegrityViolationException.class);
+        jdbcTemplate.update(
+            """
+                INSERT INTO connected_user_project_workflow
+                    (connected_user_project_id, project_workflow_id, copied_from_workflow_uuid)
+                VALUES (?, ?, ?)
+                """,
+            connectedUserProjectId, secondProjectWorkflowId, templateUuid);
+
+        Integer copyCount = jdbcTemplate.queryForObject(
+            """
+                SELECT COUNT(*) FROM connected_user_project_workflow
+                WHERE connected_user_project_id = ? AND copied_from_workflow_uuid = ?
+                """,
+            Integer.class, connectedUserProjectId, templateUuid);
+
+        assertThat(copyCount).isEqualTo(2);
     }
 
     @Test
