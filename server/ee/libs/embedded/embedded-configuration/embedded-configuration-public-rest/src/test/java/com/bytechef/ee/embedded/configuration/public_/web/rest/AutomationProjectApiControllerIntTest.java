@@ -144,6 +144,35 @@ class AutomationProjectApiControllerIntTest {
 
     @Test
     @WithMockUser(username = EXTERNAL_USER_ID)
+    void testWorkflowTemplateCarriesReferencesAllowed() {
+        ConnectedUserWorkflowTemplateDTO copyOnlyWorkflowDTO = new ConnectedUserWorkflowTemplateDTO(
+            WORKFLOW_UUID, "Agent template", null, null, List.of(), List.of(), List.of(), null, null, false, false);
+        ConnectedUserWorkflowTemplateDTO referenceWorkflowDTO = new ConnectedUserWorkflowTemplateDTO(
+            "b2c5d4e1-0000-4000-8000-000000000002", "Report", null, null, List.of(), List.of(), List.of(), null);
+
+        AutomationProjectDTO projectDTO = new AutomationProjectDTO(
+            PROJECT_ID, "Agents", null, null, List.of(), true, 1, 1,
+            List.of(copyOnlyWorkflowDTO, referenceWorkflowDTO), null, false, true, 0, null);
+
+        when(automationProjectFacade.getPublishedProjects(EXTERNAL_USER_ID, Environment.PRODUCTION))
+            .thenReturn(List.of(projectDTO));
+
+        webTestClient
+            .get()
+            .uri("/v1/automation/projects")
+            .accept(MediaType.APPLICATION_JSON)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody()
+            .jsonPath("$[0].workflowTemplates[0].referencesAllowed")
+            .isEqualTo(false)
+            .jsonPath("$[0].workflowTemplates[1].referencesAllowed")
+            .isEqualTo(true);
+    }
+
+    @Test
+    @WithMockUser(username = EXTERNAL_USER_ID)
     void testGetFrontendProjectsMarksTheComponentsTheConfigurationProvides() {
         ConnectedUserWorkflowTemplateDTO.Component openAiComponent =
             new ConnectedUserWorkflowTemplateDTO.Component("openAi", "OpenAI", "openai-icon-svg", true, null, true);
