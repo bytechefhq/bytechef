@@ -21,6 +21,7 @@ import {
     useCreateAutomationProjectWorkflowMutation,
     useDeleteAutomationProjectWorkflowMutation,
     useUpdateAutomationProjectMutation,
+    useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation,
     useUpdateAutomationProjectWorkflowMutation,
     useUpdateAutomationProjectWorkflowPermissionExpressionMutation,
 } from '@/shared/middleware/graphql';
@@ -115,6 +116,8 @@ const Automations = () => {
     const deleteWorkflowMutation = useDeleteAutomationProjectWorkflowMutation();
     const updateProjectMutation = useUpdateAutomationProjectMutation();
     const updateWorkflowMutation = useUpdateAutomationProjectWorkflowMutation();
+    const updateWorkflowMultipleCopiesAllowedMutation =
+        useUpdateAutomationProjectWorkflowMultipleCopiesAllowedMutation();
     const updateWorkflowPermissionExpressionMutation = useUpdateAutomationProjectWorkflowPermissionExpressionMutation();
 
     const invalidateProjects = () => {
@@ -246,9 +249,22 @@ const Automations = () => {
                         {permissionExpression: values.permissionExpression, workflowUuid},
                         {
                             onSuccess: () => {
-                                invalidateProjects();
+                                const finishEdit = () => {
+                                    invalidateProjects();
 
-                                handleWorkflowDialogClose();
+                                    handleWorkflowDialogClose();
+                                };
+
+                                if (values.multipleCopiesAllowed === (editWorkflow.multipleCopiesAllowed ?? false)) {
+                                    finishEdit();
+
+                                    return;
+                                }
+
+                                updateWorkflowMultipleCopiesAllowedMutation.mutate(
+                                    {multipleCopiesAllowed: values.multipleCopiesAllowed, workflowUuid},
+                                    {onSuccess: finishEdit}
+                                );
                             },
                         }
                     );
@@ -501,11 +517,13 @@ const Automations = () => {
                 <AutomationDialog
                     onClose={handleWorkflowDialogClose}
                     onSubmit={editWorkflow ? handleEditWorkflowSubmit : handleWorkflowDialogSubmit}
+                    showMultipleCopiesAllowed={!!editWorkflow}
                     workflow={
                         editWorkflow
                             ? {
                                   description: editWorkflow.description,
                                   label: editWorkflow.label,
+                                  multipleCopiesAllowed: editWorkflow.multipleCopiesAllowed,
                                   permissionExpression: editWorkflow.permissionExpression,
                               }
                             : undefined
