@@ -2043,6 +2043,28 @@ class ConnectedUserProjectFacadeIntTest {
         }
 
         @Test
+        void testProvisionableProjectsOmitProjectWithOnlyCopyOnlyTemplatesNotHeld() {
+            givenSlackAutomationEnvironment();
+
+            long projectId = createProjectWithWorkflows("Provisionable All Copy Only", 2);
+
+            publishAndPinProject(projectId);
+
+            ConnectedUser connectedUser = createConnectedUserWithConnection();
+
+            for (ConnectedUserWorkflowTemplateDTO template : findPublishedProject(connectedUser, projectId)
+                .workflowTemplates()) {
+
+                automationProjectService.updateWorkflowReferencesAllowed(
+                    projectId, UUID.fromString(template.workflowUuid()), false);
+            }
+
+            assertThat(connectedUserProjectFacade.getProvisionableProjects(connectedUser.getId()))
+                .extracting(ProvisionableAutomationProjectDTO::projectId)
+                .doesNotContain(projectId);
+        }
+
+        @Test
         void testProvisionProjectWorkflowsKeepsEarlierReferencesWhenALaterWorkflowFails() {
             givenSlackAutomationEnvironment();
 

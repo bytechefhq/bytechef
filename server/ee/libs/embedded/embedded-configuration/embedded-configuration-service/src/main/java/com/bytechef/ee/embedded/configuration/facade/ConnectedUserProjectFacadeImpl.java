@@ -616,6 +616,10 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         return releasesByProjectId.values()
             .stream()
             .map(releases -> toProvisionableProject(connectedUser, releases, referencesByWorkflowUuid))
+            .filter(provisionableProject -> provisionableProject.configurations()
+                .stream()
+                .anyMatch(configuration -> !configuration.workflows()
+                    .isEmpty()))
             .sorted(
                 Comparator.comparing(ProvisionableAutomationProjectDTO::name, String.CASE_INSENSITIVE_ORDER))
             .toList();
