@@ -50,7 +50,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
@@ -144,7 +144,7 @@ public class GoogleCalendarEventTrigger {
 
         Optional<Object> lastTimeCheckedOptional = context.data(data -> data.fetch(WORKFLOW, LAST_TIME_CHECKED));
 
-        Instant since = lastTimeCheckedOptional.map(value -> parseInstant(value.toString()))
+        Instant since = lastTimeCheckedOptional.map(value -> parseInstant(value.toString(), ZoneId.systemDefault()))
             .orElse(context.isEditorEnvironment() ? now.minus(EDITOR_LOOKBACK) : now);
 
         Calendar calendar = GoogleServices.getCalendar(connectionParameters);
@@ -176,13 +176,17 @@ public class GoogleCalendarEventTrigger {
             .toList();
     }
 
-    /** Reads the stored window start; values written before this change are LocalDateTime strings, read as UTC. */
-    private static Instant parseInstant(String value) {
+    /**
+     * Reads the stored window start. It is written as a UTC instant; values written before that change are
+     * LocalDateTime strings in the server's zone ({@code legacyZone}).
+     */
+    static Instant parseInstant(String value, ZoneId legacyZone) {
         try {
             return Instant.parse(value);
         } catch (DateTimeParseException e) {
             return LocalDateTime.parse(value)
-                .toInstant(ZoneOffset.UTC);
+                .atZone(legacyZone)
+                .toInstant();
         }
     }
 

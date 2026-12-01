@@ -52,6 +52,7 @@ import com.google.api.services.calendar.model.Channel;
 import com.google.api.services.calendar.model.Event;
 import java.io.IOException;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -219,15 +220,14 @@ class GoogleCalendarEventTriggerTest {
     }
 
     @Test
-    void testWebhookRequestReadsAnOlderLocalDateTimeValueAsUtc() throws IOException {
-        Parameters parameters = MockParametersFactory.create(Map.of(CALENDAR_ID, "calendar_id"));
-
-        when(mockedData.fetch(WORKFLOW, "lastTimeChecked")).thenReturn(Optional.of("2026-11-30T11:55"));
-
-        webhookRequest(parameters, List.of());
-
-        verify(mockedList).setUpdatedMin(new DateTime(Instant.parse("2026-11-30T11:55:00Z")
-            .toEpochMilli()));
+    void testParseInstantReadsAnOlderLocalDateTimeValueInTheServerZone() {
+        // Values written before the UTC change were LocalDateTime.now(ZoneId.systemDefault()).
+        assertEquals(
+            Instant.parse("2026-11-30T10:55:00Z"),
+            GoogleCalendarEventTrigger.parseInstant("2026-11-30T11:55", ZoneId.of("Europe/Zagreb")));
+        assertEquals(
+            Instant.parse("2026-11-30T11:55:00Z"),
+            GoogleCalendarEventTrigger.parseInstant("2026-11-30T11:55:00Z", ZoneId.of("Europe/Zagreb")));
     }
 
     @Test
