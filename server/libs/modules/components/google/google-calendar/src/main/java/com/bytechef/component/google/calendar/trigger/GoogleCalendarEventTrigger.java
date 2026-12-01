@@ -61,8 +61,9 @@ import java.util.UUID;
 /**
  * Fires once per changed event (a non-batch trigger returning a list fans out to one execution per item), so a
  * notification covering several changes loses none of them. The "changed since" window is kept in UTC instants. Google
- * watch channels expire (about a week by default), so the channel's expiration is reported and the trigger renews it
- * before then; the calendar id and webhook URL are kept in the enable output for that.
+ * watch channels expire (about a week by default): the reported date is a day before that, so the platform renews the
+ * channel ahead of expiry, and a failed renewal is retried; the calendar id and webhook URL are kept in the enable
+ * output for that.
  *
  * @author Monika Kušter
  */
@@ -72,6 +73,12 @@ public class GoogleCalendarEventTrigger {
     static final String WEBHOOK_URL = "webhookUrl";
 
     private static final Duration EDITOR_LOOKBACK = Duration.ofHours(3);
+
+    /** How long before a channel expires it is renewed (at most half its lifetime). */
+    private static final Duration RENEW_AHEAD = Duration.ofDays(1);
+
+    /** When a renewal fails, the next attempt comes this much later; the old channel keeps working meanwhile. */
+    private static final Duration RENEW_RETRY_DELAY = Duration.ofHours(1);
 
     public static final ModifiableTriggerDefinition TRIGGER_DEFINITION = trigger("newOrUpdatedEvent")
         .title("New or Updated Event")
@@ -98,9 +105,17 @@ public class GoogleCalendarEventTrigger {
         Parameters inputParameters, Parameters connectionParameters, String webhookUrl, String workflowExecutionId,
         TriggerContext context) {
 
+        return webhookEnable(
+            inputParameters, connectionParameters, webhookUrl, workflowExecutionId, context, Instant.now());
+    }
+
+    static WebhookEnableOutput webhookEnable(
+        Parameters inputParameters, Parameters connectionParameters, String webhookUrl, String workflowExecutionId,
+        TriggerContext context, Instant now) {
+
         return watch(
             GoogleServices.getCalendar(connectionParameters), inputParameters.getRequiredString(CALENDAR_ID),
-            webhookUrl);
+            webhookUrl, now);
     }
 
     protected static void webhookDisable(
@@ -112,15 +127,38 @@ public class GoogleCalendarEventTrigger {
 
     /**
      * A Google channel cannot be extended: open a new one for the same calendar and address, then stop the old one.
-     * Stopping is best-effort — the old channel expires on its own anyway.
+     * Stopping is best-effort — the old channel expires on its own anyway. The platform schedules the next refresh at
+     * the returned date, so a failed renewal returns the current channel with a date a little later: it is retried
+     * instead of being dropped, while the old channel (renewed a day ahead) still delivers.
      */
     protected static WebhookEnableOutput webhookRefresh(
         Parameters connectionParameters, Parameters outputParameters, TriggerContext context) {
 
+        return webhookRefresh(connectionParameters, outputParameters, context, Instant.now());
+    }
+
+    static WebhookEnableOutput webhookRefresh(
+        Parameters connectionParameters, Parameters outputParameters, TriggerContext context, Instant now) {
+
         Calendar calendar = GoogleServices.getCalendar(connectionParameters);
 
-        WebhookEnableOutput webhookEnableOutput = watch(
-            calendar, outputParameters.getRequiredString(CALENDAR_ID), outputParameters.getRequiredString(WEBHOOK_URL));
+        WebhookEnableOutput webhookEnableOutput;
+
+        try {
+            webhookEnableOutput = watch(
+                calendar, outputParameters.getRequiredString(CALENDAR_ID),
+                outputParameters.getRequiredString(WEBHOOK_URL), now);
+        } catch (RuntimeException e) {
+            context.log(log -> log.warn("Could not renew the Google Calendar channel; retrying later", e));
+
+            return new WebhookEnableOutput(
+                Map.of(
+                    ID, outputParameters.getRequiredString(ID),
+                    RESOURCE_ID, outputParameters.getRequiredString(RESOURCE_ID),
+                    CALENDAR_ID, outputParameters.getRequiredString(CALENDAR_ID),
+                    WEBHOOK_URL, outputParameters.getRequiredString(WEBHOOK_URL)),
+                now.plus(RENEW_RETRY_DELAY));
+        }
 
         try {
             stop(calendar, outputParameters);
@@ -198,7 +236,7 @@ public class GoogleCalendarEventTrigger {
         }
     }
 
-    private static WebhookEnableOutput watch(Calendar calendar, String calendarId, String webhookUrl) {
+    private static WebhookEnableOutput watch(Calendar calendar, String calendarId, String webhookUrl, Instant now) {
         Channel channelConfig = new Channel()
             .setAddress(webhookUrl)
             .setId(String.valueOf(UUID.randomUUID()))
@@ -215,13 +253,23 @@ public class GoogleCalendarEventTrigger {
             throw translateGoogleIOException(e);
         }
 
-        Instant expiration = channel.getExpiration() == null ? null : Instant.ofEpochMilli(channel.getExpiration());
+        Instant renewAt = channel.getExpiration() == null
+            ? null : renewAt(Instant.ofEpochMilli(channel.getExpiration()), now);
 
         return new WebhookEnableOutput(
             Map.of(
                 ID, channel.getId(), RESOURCE_ID, channel.getResourceId(), CALENDAR_ID, calendarId, WEBHOOK_URL,
                 webhookUrl),
-            expiration);
+            renewAt);
+    }
+
+    /** A day before the channel expires, or halfway there for a channel that lives less than two days. */
+    private static Instant renewAt(Instant expiration, Instant now) {
+        Duration lifetime = Duration.between(now, expiration);
+        Duration ahead = lifetime.dividedBy(2)
+            .compareTo(RENEW_AHEAD) < 0 ? lifetime.dividedBy(2) : RENEW_AHEAD;
+
+        return expiration.minus(ahead);
     }
 
     private static void stop(Calendar calendar, Parameters outputParameters) {
