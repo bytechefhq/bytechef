@@ -28,6 +28,7 @@ import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.tool.catalog.SubAgentModelRequest;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,7 +48,7 @@ class CatalogSubAgentChatModelResolverTest {
     void setUp() {
         catalogChatClientResolver = mock(CatalogChatClientResolver.class);
 
-        resolver = new CatalogSubAgentChatModelResolver(catalogChatClientResolver, "anthropic");
+        resolver = new CatalogSubAgentChatModelResolver(applicationProperties("anthropic"), catalogChatClientResolver);
     }
 
     @Test
@@ -166,5 +167,17 @@ class CatalogSubAgentChatModelResolverTest {
             AgentToolInvocationContext.TOOL_CONTEXT_LLM_PROVIDER_KEY, "anthropic",
             AgentToolInvocationContext.TOOL_CONTEXT_LLM_MODEL_KEY, "claude-opus-4",
             AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 1L);
+    }
+
+    private static ApplicationProperties applicationProperties(String provider) {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Copilot copilot = ai.getCopilot();
+
+        copilot.setProvider(provider);
+
+        return applicationProperties;
     }
 }
