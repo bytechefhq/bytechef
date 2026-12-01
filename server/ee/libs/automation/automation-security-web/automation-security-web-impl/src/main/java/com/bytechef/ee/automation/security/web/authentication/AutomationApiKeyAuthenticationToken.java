@@ -9,7 +9,10 @@ package com.bytechef.ee.automation.security.web.authentication;
 
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.authentication.AbstractApiKeyAuthenticationToken;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipalSource;
 import com.bytechef.platform.security.web.authentication.CredentialType;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.userdetails.User;
 
@@ -18,8 +21,10 @@ import org.springframework.security.core.userdetails.User;
  *
  * @author Ivica Cardic
  */
-public class AutomationApiKeyAuthenticationToken extends AbstractApiKeyAuthenticationToken {
+public class AutomationApiKeyAuthenticationToken extends AbstractApiKeyAuthenticationToken
+    implements ApiKeyBoundPrincipalSource {
 
+    private @Nullable ApiKeyBoundPrincipal apiKeyBoundPrincipal;
     private String secretKey;
 
     public AutomationApiKeyAuthenticationToken(long environmentId, String secretKey, String tenantId) {
@@ -28,8 +33,17 @@ public class AutomationApiKeyAuthenticationToken extends AbstractApiKeyAuthentic
         this.secretKey = secretKey;
     }
 
-    public AutomationApiKeyAuthenticationToken(long environmentId, User user, @Nullable Long apiKeyId) {
+    public AutomationApiKeyAuthenticationToken(
+        long environmentId, User user, @Nullable Long apiKeyId, ApiKeyBoundPrincipal apiKeyBoundPrincipal) {
+
         super(environmentId, user, apiKeyId);
+
+        this.apiKeyBoundPrincipal = apiKeyBoundPrincipal;
+    }
+
+    @Override
+    public Optional<ApiKeyBoundPrincipal> fetchApiKeyBoundPrincipal() {
+        return Optional.ofNullable(apiKeyBoundPrincipal);
     }
 
     public String getSecretKey() {

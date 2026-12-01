@@ -211,6 +211,9 @@ class ProjectCodeWorkflowFacadeIntTest {
             projectFacade, projectService, projectWorkflowService, workflowService);
 
         authenticate(AuthorityConstants.USER);
+
+        grantWorkspaceScope("PROJECT_CREATE", true);
+        grantWorkspaceScope("DEPLOYMENT_PUSH", true);
     }
 
     @AfterEach
@@ -219,8 +222,27 @@ class ProjectCodeWorkflowFacadeIntTest {
     }
 
     @Test
-    void testSaveIsAdminOnly() {
-        assertRequiresAdminAuthority(() -> projectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA));
+    void testSaveRequiresProjectCreateInTheWorkspace() {
+        ThrowingCallable call = () -> projectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA);
+
+        assertNotDenied(call);
+
+        grantWorkspaceScope("PROJECT_CREATE", false);
+
+        assertDenied(call);
+    }
+
+    @Test
+    void testSaveWithEnableAlsoRequiresDeploymentPushInTheWorkspace() {
+        ThrowingCallable enableCall = () -> projectCodeWorkflowFacade.save(
+            WORKSPACE_ID, new byte[0], Language.JAVA, Environment.STAGING, true);
+        ThrowingCallable noEnableCall = () -> projectCodeWorkflowFacade.save(
+            WORKSPACE_ID, new byte[0], Language.JAVA, Environment.STAGING, false);
+
+        grantWorkspaceScope("DEPLOYMENT_PUSH", false);
+
+        assertDenied(enableCall);
+        assertNotDenied(noEnableCall);
     }
 
     @Test
@@ -1020,6 +1042,10 @@ class ProjectCodeWorkflowFacadeIntTest {
         when(projectService.getProject(PROJECT_ID)).thenAnswer(invocation -> publishedProject(1));
 
         stubCodeWorkflowContainer();
+    }
+
+    private void grantWorkspaceScope(String scope, boolean granted) {
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", scope)).thenReturn(granted);
     }
 
     private void assertRequiresAdminAuthority(ThrowingCallable call) {

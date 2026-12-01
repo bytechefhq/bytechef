@@ -17,7 +17,6 @@
 package com.bytechef.platform.security.web.authentication;
 
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.Supplier;
@@ -54,13 +53,19 @@ public record ApiKeyBoundPrincipal(Environment environment, long workspaceId) {
     }
 
     public static Optional<ApiKeyBoundPrincipal> fetch(@Nullable Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated() ||
-            !(authentication.getPrincipal() instanceof McpApiKeyEntity mcpApiKeyEntity)) {
-
+        if (authentication == null || !authentication.isAuthenticated()) {
             return Optional.empty();
         }
 
-        return mcpApiKeyEntity.fetchApiKeyBoundPrincipal();
+        if (authentication.getPrincipal() instanceof ApiKeyBoundPrincipalSource apiKeyBoundPrincipalSource) {
+            return apiKeyBoundPrincipalSource.fetchApiKeyBoundPrincipal();
+        }
+
+        if (authentication instanceof ApiKeyBoundPrincipalSource apiKeyBoundPrincipalSource) {
+            return apiKeyBoundPrincipalSource.fetchApiKeyBoundPrincipal();
+        }
+
+        return Optional.empty();
     }
 
     public boolean admits(OptionalLong resourceWorkspaceId) {

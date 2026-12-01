@@ -15,10 +15,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.exception.UserNotActivatedException;
 import com.bytechef.platform.security.service.ApiKeyService;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
+import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -27,6 +33,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 /**
@@ -38,7 +45,12 @@ class AutomationApiKeyAuthenticationProviderTest {
 
     private static final String SECRET_KEY = "secret-key-value";
 
+    private static final long WORKSPACE_ID = 3L;
+
     private final ApiKeyService apiKeyService = mock(ApiKeyService.class);
+    private final AuthorityService authorityService = mock(AuthorityService.class);
+    private final PermissionService permissionService = mock(PermissionService.class);
+    private final WorkspaceApiKeyService workspaceApiKeyService = mock(WorkspaceApiKeyService.class);
 
     @Test
     void testUnknownSecretKeyIsRejectedAsBadCredentials() {
@@ -56,6 +68,62 @@ class AutomationApiKeyAuthenticationProviderTest {
         assertThat(((AutomationApiKeyAuthenticationToken) authentication).getApiKeyId()).isEqualTo(7L);
 
         verify(apiKeyService).updateLastUsedDate(7L);
+    }
+
+    @Test
+    void testAuthenticatedTokenIsBoundToTheKeyWorkspaceAndEnvironment() {
+        AutomationApiKeyAuthenticationToken authentication =
+            (AutomationApiKeyAuthenticationToken) newProvider(true, true).authenticate(newToken());
+
+        assertThat(authentication.fetchApiKeyBoundPrincipal())
+            .contains(new ApiKeyBoundPrincipal(Environment.STAGING, WORKSPACE_ID));
+        assertThat(ApiKeyBoundPrincipal.fetch(authentication))
+            .contains(new ApiKeyBoundPrincipal(Environment.STAGING, WORKSPACE_ID));
+    }
+
+    @Test
+    void testOwnerAdminAuthorityIsDropped() {
+        AutomationApiKeyAuthenticationProvider provider = newProvider(true, true);
+
+        Authority adminAuthority = mock(Authority.class);
+        Authority userAuthority = mock(Authority.class);
+
+        when(adminAuthority.getName()).thenReturn(AuthorityConstants.ADMIN);
+        when(userAuthority.getName()).thenReturn(AuthorityConstants.USER);
+        when(authorityService.fetchAuthority(1L)).thenReturn(Optional.of(adminAuthority));
+        when(authorityService.fetchAuthority(2L)).thenReturn(Optional.of(userAuthority));
+
+        Authentication authentication = provider.authenticate(newToken());
+
+        assertThat(authentication.getAuthorities())
+            .extracting(GrantedAuthority::getAuthority)
+            .containsExactly(AuthorityConstants.USER);
+    }
+
+    @Test
+    void testApiKeyWithoutAWorkspaceIsRejected() {
+        AutomationApiKeyAuthenticationProvider provider = newProvider(true, true);
+
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> provider.authenticate(newToken()))
+            .isInstanceOf(BadCredentialsException.class)
+            .hasMessage("Invalid API key");
+
+        verify(apiKeyService, never()).updateLastUsedDate(anyLong());
+    }
+
+    @Test
+    void testApiKeyOfAFormerWorkspaceMemberIsRejected() {
+        AutomationApiKeyAuthenticationProvider provider = newProvider(true, true);
+
+        when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn(null);
+
+        assertThatThrownBy(() -> provider.authenticate(newToken()))
+            .isInstanceOf(BadCredentialsException.class)
+            .hasMessage("Invalid API key");
+
+        verify(apiKeyService, never()).updateLastUsedDate(anyLong());
     }
 
     @Test
@@ -108,6 +176,7 @@ class AutomationApiKeyAuthenticationProviderTest {
         ApiKey apiKey = mock(ApiKey.class);
 
         when(apiKey.getId()).thenReturn(7L);
+        when(apiKey.getEnvironment()).thenReturn(Environment.STAGING);
         when(apiKey.getType()).thenReturn(type);
         when(apiKey.getUserId()).thenReturn(1L);
 
@@ -118,12 +187,21 @@ class AutomationApiKeyAuthenticationProviderTest {
         when(user.isActivated()).thenReturn(activated);
         when(user.getLogin()).thenReturn("admin@localhost.com");
         when(user.getPassword()).thenReturn("password");
-        when(user.getAuthorityIds()).thenReturn(List.of());
+        when(user.getAuthorityIds()).thenReturn(List.of(1L, 2L));
 
         UserService userService = mock(UserService.class);
 
         when(userService.fetchUser(anyLong())).thenReturn(userExists ? Optional.of(user) : Optional.empty());
 
-        return new AutomationApiKeyAuthenticationProvider(apiKeyService, mock(AuthorityService.class), userService);
+        Authority userAuthority = mock(Authority.class);
+
+        when(userAuthority.getName()).thenReturn(AuthorityConstants.USER);
+        when(authorityService.fetchAuthority(anyLong())).thenReturn(Optional.of(userAuthority));
+
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(7L)).thenReturn(Optional.of(WORKSPACE_ID));
+        when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
+
+        return new AutomationApiKeyAuthenticationProvider(
+            apiKeyService, authorityService, permissionService, userService, workspaceApiKeyService);
     }
 }

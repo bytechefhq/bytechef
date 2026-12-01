@@ -9,6 +9,8 @@ package com.bytechef.ee.automation.security.web.configurer;
 
 import static org.springframework.security.web.util.matcher.RegexRequestMatcher.regexMatcher;
 
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.ee.automation.security.web.authentication.AutomationApiKeyAuthenticationProvider;
 import com.bytechef.ee.automation.security.web.authentication.AutomationApiKeyAuthenticationToken;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -31,11 +33,12 @@ public class AutomationApiKeySecurityConfigurer extends AbstractApiKeyHttpConfig
 
     public AutomationApiKeySecurityConfigurer(
         ApiKeyService apiKeyService, EnvironmentService environmentService, AuthorityService authorityService,
-        UserService userService) {
+        PermissionService permissionService, UserService userService, WorkspaceApiKeyService workspaceApiKeyService) {
 
         super(
             PATH_PATTERN, new AutomationApiKeyAuthenticationConverter(environmentService),
-            new AutomationApiKeyAuthenticationProvider(apiKeyService, authorityService, userService));
+            new AutomationApiKeyAuthenticationProvider(
+                apiKeyService, authorityService, permissionService, userService, workspaceApiKeyService));
     }
 
     @Override

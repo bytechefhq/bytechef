@@ -21,6 +21,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
+import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipalSource;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
@@ -34,7 +35,7 @@ import org.springframework.util.Assert;
 /**
  * @author Ivica Cardic
  */
-public class McpApiKeyEntity implements ApiKeyEntity, UserDetails {
+public class McpApiKeyEntity implements ApiKeyBoundPrincipalSource, ApiKeyEntity, UserDetails {
 
     private final long apiKeyId;
     private final List<GrantedAuthority> authorities;
@@ -112,6 +113,7 @@ public class McpApiKeyEntity implements ApiKeyEntity, UserDetails {
         return apiKeyId;
     }
 
+    @Override
     public Optional<ApiKeyBoundPrincipal> fetchApiKeyBoundPrincipal() {
         if (environment == null || workspaceId == null) {
             return Optional.empty();
