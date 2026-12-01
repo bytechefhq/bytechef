@@ -258,6 +258,21 @@ describe('useObjectProperty', () => {
             expect(result.current.subProperties?.[0].description).toBeUndefined();
         });
 
+        it('takes the add button label of a stored entry from its additional property definition', () => {
+            hoisted.nodeDetailsPanelState.currentNode = {parameters: {headers: {'X-Node-Id': ['node-1']}}};
+
+            const {result} = renderObjectProperty({
+                property: asProperty({
+                    additionalProperties: [{items: [{type: 'STRING'}], placeholder: 'Add value', type: 'ARRAY'}],
+                    name: 'headers',
+                    placeholder: 'Add header',
+                    type: 'OBJECT',
+                }),
+            });
+
+            expect(result.current.subProperties?.[0].placeholder).toBe('Add value');
+        });
+
         it('decodes encoded keys for the label and re-encodes them for the name', () => {
             hoisted.nodeDetailsPanelState.currentNode = {parameters: {settings: {'first name': 'Ada'}}};
 
@@ -461,6 +476,23 @@ describe('useObjectProperty', () => {
             expect(getSubPropertySummaries(result.current.subProperties)).toEqual([
                 {controlType: 'NUMBER', name: 'rate', type: 'NUMBER'},
             ]);
+        });
+
+        it('takes the add button label of a new entry from its additional property definition', () => {
+            const {result} = renderObjectProperty({
+                property: asProperty({
+                    additionalProperties: [{items: [{type: 'STRING'}], placeholder: 'Add value', type: 'ARRAY'}],
+                    name: 'settings',
+                    placeholder: 'Add header',
+                    type: 'OBJECT',
+                }),
+            });
+
+            act(() => {
+                result.current.handleAddItemClick({name: 'X-Node-Id', type: ''});
+            });
+
+            expect(result.current.subProperties?.[0].placeholder).toBe('Add value');
         });
 
         it('falls back to STRING without additional properties', () => {
