@@ -31,7 +31,7 @@ const collectTabText = (tab: McpConnectTabI): string =>
         ...tab.steps.flatMap((step) => [
             step.title,
             step.description,
-            step.apiKeyNote,
+            ...(step.apiKeyNote ?? []),
             step.codeSnippet,
             ...(step.path ?? []),
             step.action ? decodeHref(step.action.href) : undefined,

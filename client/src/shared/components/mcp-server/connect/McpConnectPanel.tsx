@@ -10,6 +10,7 @@ import {MCP_CONNECT_CLIENTS} from './mcpConnectClients';
 const DEFAULT_API_KEY_SOURCE = 'an API key created under Settings → API Keys';
 
 interface McpConnectPanelPropsI {
+    apiKeyAlternative?: string;
     apiKeySource?: string;
     authenticationRequired?: boolean;
     mcpServerUrl: string;
@@ -18,6 +19,7 @@ interface McpConnectPanelPropsI {
 }
 
 const McpConnectPanel = ({
+    apiKeyAlternative,
     apiKeySource = DEFAULT_API_KEY_SOURCE,
     authenticationRequired = true,
     mcpServerUrl,
@@ -83,6 +85,7 @@ const McpConnectPanel = ({
 
                 <div className="min-w-0 flex-1">
                     <McpConnectClientDetail
+                        apiKeyAlternative={apiKeyAlternative}
                         apiKeySource={apiKeySource}
                         client={selectedClient}
                         mcpServerUrl={mcpServerUrl}

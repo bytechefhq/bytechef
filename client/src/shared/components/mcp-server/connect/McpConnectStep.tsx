@@ -39,7 +39,9 @@ const McpConnectStep = ({number, onRefresh, sensitive = true, step}: McpConnectS
                 <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
                     {step.description && <li>{step.description}</li>}
 
-                    <li>{step.apiKeyNote}</li>
+                    {step.apiKeyNote.map((note) => (
+                        <li key={note}>{note}</li>
+                    ))}
                 </ul>
             ) : (
                 step.description && <p className="text-sm text-muted-foreground">{step.description}</p>

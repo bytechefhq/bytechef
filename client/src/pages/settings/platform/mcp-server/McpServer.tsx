@@ -16,8 +16,10 @@ import {useQueryClient} from '@tanstack/react-query';
 
 const ADMIN_API_KEY_SOURCE = 'an admin API key created under Settings → Admin API Keys';
 
-const AUTOMATION_API_KEY_SOURCE =
-    'your own DEVELOPMENT API key created under Settings → API Keys of your workspace (or, for administration scripts, an admin API key created under Settings → Admin API Keys)';
+const ADMIN_SCRIPT_API_KEY_ALTERNATIVE =
+    'an admin API key created under Settings → Admin API Keys, for administration scripts';
+
+const AUTOMATION_API_KEY_SOURCE = 'your own DEVELOPMENT API key created under Settings → API Keys of your workspace';
 
 const MANAGEMENT_MCP_SERVER_URL_QUERY_KEY = ['managementMcpServerUrl'];
 
@@ -53,6 +55,7 @@ const McpServer = () => {
             <div className="w-full space-y-8 self-start p-4 pt-0 3xl:mx-auto 3xl:w-4/5">
                 {canonicalUrlData?.managementMcpServerCanonicalUrl && (
                     <McpConnectPanel
+                        apiKeyAlternative={embedded ? undefined : ADMIN_SCRIPT_API_KEY_ALTERNATIVE}
                         apiKeySource={embedded ? ADMIN_API_KEY_SOURCE : AUTOMATION_API_KEY_SOURCE}
                         mcpServerUrl={canonicalUrlData.managementMcpServerCanonicalUrl}
                         sensitive={false}
