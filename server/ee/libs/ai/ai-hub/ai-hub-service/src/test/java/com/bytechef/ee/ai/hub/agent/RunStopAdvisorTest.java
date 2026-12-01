@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClientRequest;
@@ -72,6 +73,45 @@ class RunStopAdvisorTest {
             .expectNoEvent(Duration.ofMillis(100))
             .thenCancel()
             .verify();
+    }
+
+    @Test
+    void testATurnPastItsDeadlineFailsWithATimeoutAndCancelsTheModelStream() {
+        InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
+
+        registry.tryStart("thread-1", "run-1");
+
+        AtomicBoolean upstreamCancelled = new AtomicBoolean();
+        StreamAdvisorChain chain = mock(StreamAdvisorChain.class);
+
+        when(chain.nextStream(any())).thenReturn(Flux.<ChatClientResponse>never()
+            .doOnCancel(() -> upstreamCancelled.set(true)));
+
+        RunStopAdvisor runStopAdvisor = new RunStopAdvisor(registry, Duration.ofMillis(100));
+
+        StepVerifier.create(runStopAdvisor.adviseStream(request("thread-1"), chain))
+            .expectErrorSatisfies(throwable -> assertThat(throwable).isInstanceOf(TimeoutException.class)
+                .hasMessageContaining("did not finish this turn"))
+            .verify(Duration.ofSeconds(5));
+
+        assertThat(upstreamCancelled).isTrue();
+    }
+
+    @Test
+    void testATurnThatEndsBeforeItsDeadlineCompletesNormally() {
+        InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
+
+        registry.tryStart("thread-1", "run-1");
+
+        StreamAdvisorChain chain = mock(StreamAdvisorChain.class);
+
+        when(chain.nextStream(any())).thenReturn(Flux.empty());
+
+        RunStopAdvisor runStopAdvisor = new RunStopAdvisor(registry, Duration.ofMillis(100));
+
+        StepVerifier.create(runStopAdvisor.adviseStream(request("thread-1"), chain))
+            .expectComplete()
+            .verify(Duration.ofSeconds(5));
     }
 
     private static ChatClientRequest request(String threadId) {

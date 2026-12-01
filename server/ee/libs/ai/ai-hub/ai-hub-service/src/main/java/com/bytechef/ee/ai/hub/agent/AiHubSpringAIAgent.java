@@ -21,6 +21,7 @@ import com.agui.spring.ai.SpringAIAgent;
 import com.bytechef.ai.agent.tool.AgentTypeRegistry;
 import com.bytechef.ai.agent.tool.CurrentAgentContext;
 import com.bytechef.ai.copilot.agent.CopilotRunErrorCode;
+import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.copilot.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
@@ -51,6 +52,7 @@ import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 
 /**
@@ -245,6 +247,11 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         Object stateMode = state == null ? null : state.get("mode");
 
         return stateMode instanceof String stringMode ? stringMode : null;
+    }
+
+    @Override
+    protected ToolCallingManager toolCallingManager() {
+        return ToolCallBudget.toolCallingManager();
     }
 
     @Override
