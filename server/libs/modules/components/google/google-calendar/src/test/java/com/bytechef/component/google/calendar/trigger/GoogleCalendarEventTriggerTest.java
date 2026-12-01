@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,6 +52,7 @@ import com.google.api.services.calendar.Calendar.Events.Watch;
 import com.google.api.services.calendar.model.Channel;
 import com.google.api.services.calendar.model.Event;
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -110,16 +112,18 @@ class GoogleCalendarEventTriggerTest {
                 new Channel()
                     .setId("1234")
                     .setResourceId("resourceId")
-                    .setExpiration(1767225600000L));
+                    .setExpiration(NOW.plus(Duration.ofDays(7))
+                        .toEpochMilli()));
 
             WebhookEnableOutput result = GoogleCalendarEventTrigger.webhookEnable(
-                parameters, parameters, WEBHOOK_URL, WORKFLOW_EXECUTION_ID, mockedTriggerContext);
+                parameters, parameters, WEBHOOK_URL, WORKFLOW_EXECUTION_ID, mockedTriggerContext, NOW);
 
+            // The refresh is scheduled for the reported date: a day before the channel really expires.
             assertEquals(
                 new WebhookEnableOutput(
                     Map.of(
                         ID, "1234", RESOURCE_ID, "resourceId", CALENDAR_ID, "calendar_id", "webhookUrl", WEBHOOK_URL),
-                    Instant.ofEpochMilli(1767225600000L)),
+                    NOW.plus(Duration.ofDays(6))),
                 result);
             assertEquals(
                 new Channel()
@@ -174,18 +178,20 @@ class GoogleCalendarEventTriggerTest {
                 new Channel()
                     .setId("new")
                     .setResourceId("newResource")
-                    .setExpiration(1767830400000L));
+                    .setExpiration(NOW.plus(Duration.ofHours(2))
+                        .toEpochMilli()));
             when(mockedCalendar.channels()).thenReturn(mockedChannels);
             when(mockedChannels.stop(channelArgumentCaptor.capture())).thenReturn(mockedStop);
 
             WebhookEnableOutput result = GoogleCalendarEventTrigger.webhookRefresh(
-                connectionParameters, outputParameters, mockedTriggerContext);
+                connectionParameters, outputParameters, mockedTriggerContext, NOW);
 
+            // A short-lived channel is renewed halfway through its life.
             assertEquals(
                 new WebhookEnableOutput(
                     Map.of(
                         ID, "new", RESOURCE_ID, "newResource", CALENDAR_ID, "calendar_id", "webhookUrl", WEBHOOK_URL),
-                    Instant.ofEpochMilli(1767830400000L)),
+                    NOW.plus(Duration.ofHours(1))),
                 result);
             assertEquals(
                 new Channel()
@@ -194,6 +200,35 @@ class GoogleCalendarEventTriggerTest {
                 channelArgumentCaptor.getValue());
 
             verify(mockedStop).execute();
+        }
+    }
+
+    @Test
+    void testWebhookRefreshFailureKeepsTheChannelAndRetriesLater() throws IOException {
+        Parameters connectionParameters = MockParametersFactory.create(Map.of());
+        Parameters outputParameters = MockParametersFactory.create(
+            Map.of(ID, "old", RESOURCE_ID, "oldResource", CALENDAR_ID, "calendar_id", "webhookUrl", WEBHOOK_URL));
+
+        try (MockedStatic<GoogleServices> googleServicesMockedStatic = mockStatic(GoogleServices.class)) {
+            googleServicesMockedStatic.when(() -> GoogleServices.getCalendar(any(Parameters.class)))
+                .thenReturn(mockedCalendar);
+
+            when(mockedCalendar.events()).thenReturn(mockedCalendarEvents);
+            when(mockedCalendarEvents.watch(eq("calendar_id"), any(Channel.class))).thenReturn(mockedWatch);
+            when(mockedWatch.execute()).thenThrow(new IOException("Google is down"));
+
+            WebhookEnableOutput result = GoogleCalendarEventTrigger.webhookRefresh(
+                connectionParameters, outputParameters, mockedTriggerContext, NOW);
+
+            // The old channel stays in use, and the returned date schedules the next attempt.
+            assertEquals(
+                new WebhookEnableOutput(
+                    Map.of(
+                        ID, "old", RESOURCE_ID, "oldResource", CALENDAR_ID, "calendar_id", "webhookUrl", WEBHOOK_URL),
+                    NOW.plus(Duration.ofHours(1))),
+                result);
+
+            verify(mockedCalendar, never()).channels();
         }
     }
 
