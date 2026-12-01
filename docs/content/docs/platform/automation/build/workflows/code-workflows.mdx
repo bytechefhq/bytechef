@@ -23,7 +23,7 @@ For a comparison with the canvas and the Script step, see
 [Build approaches](/platform/automation/build/workflows/build-approaches).
 
 The same contract also builds two embedded artifacts: [catalog code projects](/platform/embedded/build/automations/automation-code-workflows),
-which your connected users run by reference, and [code integrations](/platform/embedded/build/code-integrations). This
+which your connected users run by reference, and [code integrations](/platform/embedded/build/integration-code-workflows). This
 page describes the contract; those pages describe what is specific to each.
 
 ## Two ways to author
@@ -132,7 +132,7 @@ ByteChef re-evaluates the file for every task run, so top-level code should only
 | `description` | string | No | |
 | `workflows` | list of workflows | No | |
 
-A [code integration](/platform/embedded/build/code-integrations) is identified by `componentName` (string) and
+A [code integration](/platform/embedded/build/integration-code-workflows) is identified by `componentName` (string) and
 `componentVersion` (integer), both required, and takes an optional `name` as its display name.
 
 ### Workflow
@@ -701,7 +701,7 @@ deployment's connection step - so each environment picks its own credentials, ex
 A `connectionName` that was never declared and wired cannot resolve, so the call fails at run time.
 `componentVersion` is optional and pins to the component's latest version at save time.
 
-In an [embedded code integration](/platform/embedded/build/code-integrations#connections), a call to the integration's
+In an [embedded code integration](/platform/embedded/build/integration-code-workflows#connections), a call to the integration's
 own component needs neither: ByteChef declares that connection on every code task under the component's name, so
 `context.component.googleMail.searchEmail({maxResults: 10})` works without a connection name. Declare only connections
 to other components.
