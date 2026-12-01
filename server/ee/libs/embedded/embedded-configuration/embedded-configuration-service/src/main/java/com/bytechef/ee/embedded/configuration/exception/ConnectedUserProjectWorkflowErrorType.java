@@ -26,6 +26,9 @@ public class ConnectedUserProjectWorkflowErrorType extends AbstractErrorType {
     public static final ConnectedUserProjectWorkflowErrorType WORKFLOW_NOT_PROVISIONABLE =
         new ConnectedUserProjectWorkflowErrorType(102);
 
+    public static final ConnectedUserProjectWorkflowErrorType WORKFLOW_TEMPLATE_COPY_ONLY =
+        new ConnectedUserProjectWorkflowErrorType(103);
+
     private ConnectedUserProjectWorkflowErrorType(int errorKey) {
         super(ConnectedUserProjectWorkflow.class, errorKey);
     }

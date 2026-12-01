@@ -45,6 +45,8 @@ import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.security.service.JwtTokenService;
 import com.bytechef.ee.embedded.security.service.SigningKeyService;
 import com.bytechef.ee.embedded.security.web.configurer.EmbeddedApiKeySecurityConfigurer;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.dto.WorkflowDTO;
@@ -408,6 +410,22 @@ class ConnectedUserProjectWorkflowApiControllerIntTest {
             .post()
             .uri("/v1/automation/workflow-templates/{workflowUuid}/provision", WORKFLOW_UUID)
             .bodyValue(Map.of("connections", Map.of("slack", 12)))
+            .exchange()
+            .expectStatus()
+            .isBadRequest();
+    }
+
+    @Test
+    @WithMockUser(username = EXTERNAL_USER_ID)
+    void testFrontendProvisionCopyOnlyTemplateReturns400() {
+        when(connectedUserWorkflowReferenceFacade.getOrCreateReference(any(), any(), any(), any(), any()))
+            .thenThrow(new ConfigurationException(
+                "Workflow template %s can only be copied, not added as a reference".formatted(WORKFLOW_UUID),
+                Map.of("workflowUuid", WORKFLOW_UUID), new CopyOnlyErrorType()));
+
+        webTestClient
+            .post()
+            .uri("/v1/automation/workflow-templates/{workflowUuid}/provision", WORKFLOW_UUID)
             .exchange()
             .expectStatus()
             .isBadRequest();
@@ -1084,6 +1102,19 @@ class ConnectedUserProjectWorkflowApiControllerIntTest {
 
                 return httpSecurity.build();
             }
+        }
+    }
+
+    private static final class CopyOnlyErrorType implements ErrorType {
+
+        @Override
+        public Class<?> getErrorClass() {
+            return ConnectedUserProjectWorkflow.class;
+        }
+
+        @Override
+        public int getErrorKey() {
+            return 103;
         }
     }
 }

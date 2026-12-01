@@ -34,6 +34,7 @@ import com.bytechef.ee.embedded.configuration.facade.ConnectedUserReferenceDeplo
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserReferenceDeploymentManager.RowSpec;
 import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
+import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkflowService;
 import com.bytechef.ee.embedded.configuration.util.InternalOnlyInputUtils;
@@ -70,6 +71,7 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
     private final AutomationProjectConfigurationResolver automationProjectConfigurationResolver;
     private final AutomationProjectConfigurationService automationProjectConfigurationService;
     private final AutomationProjectFacade automationProjectFacade;
+    private final AutomationProjectService automationProjectService;
     private final ConnectedUserProjectService connectedUserProjectService;
     private final ConnectedUserProjectWorkflowManager connectedUserProjectWorkflowManager;
     private final ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository;
@@ -86,7 +88,7 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
     public ConnectedUserWorkflowReferenceFacadeImpl(
         AutomationProjectConfigurationResolver automationProjectConfigurationResolver,
         AutomationProjectConfigurationService automationProjectConfigurationService,
-        AutomationProjectFacade automationProjectFacade,
+        AutomationProjectFacade automationProjectFacade, AutomationProjectService automationProjectService,
         ConnectedUserProjectService connectedUserProjectService,
         ConnectedUserProjectWorkflowManager connectedUserProjectWorkflowManager,
         ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository,
@@ -101,6 +103,7 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
         this.automationProjectConfigurationResolver = automationProjectConfigurationResolver;
         this.automationProjectConfigurationService = automationProjectConfigurationService;
         this.automationProjectFacade = automationProjectFacade;
+        this.automationProjectService = automationProjectService;
         this.connectedUserProjectService = connectedUserProjectService;
         this.connectedUserProjectWorkflowManager = connectedUserProjectWorkflowManager;
         this.connectedUserProjectWorkflowRepository = connectedUserProjectWorkflowRepository;
@@ -227,6 +230,15 @@ public class ConnectedUserWorkflowReferenceFacadeImpl implements ConnectedUserWo
 
         AutomationProjectDTO automationProject = getVisibleAutomationProject(
             externalUserId, automationUuid, environment);
+
+        if (!automationProjectService.isWorkflowReferencesAllowed(
+            automationProject.id(), UUID.fromString(automationUuid))) {
+
+            throw new ConfigurationException(
+                "Workflow template %s can only be copied, not added as a reference".formatted(automationUuid),
+                Map.of("workflowUuid", automationUuid),
+                ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_COPY_ONLY);
+        }
 
         long projectDeploymentId = connectedUserReferenceDeploymentManager.getOrCreateDeployment(
             automationProject.id(), externalUserId, environment);
