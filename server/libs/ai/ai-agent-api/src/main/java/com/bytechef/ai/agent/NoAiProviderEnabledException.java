@@ -22,11 +22,11 @@ package com.bytechef.ai.agent;
 public class NoAiProviderEnabledException extends ChatModelUnavailableException {
 
     public NoAiProviderEnabledException(long environmentId) {
-        super(getMessage(environmentId));
+        super(getMessage(environmentId), ChatModelErrorType.NO_AI_PROVIDER_ENABLED);
     }
 
     public NoAiProviderEnabledException(long environmentId, Throwable cause) {
-        super(getMessage(environmentId), cause);
+        super(getMessage(environmentId), cause, ChatModelErrorType.NO_AI_PROVIDER_ENABLED);
     }
 
     private static String getMessage(long environmentId) {
