@@ -58,6 +58,36 @@ describe('McpConnectClientDetail', () => {
         expect(getCodeSnippets()[0]).toContain(MCP_SERVER_URL);
     });
 
+    it('lists the step instruction and the API key note as two items', () => {
+        render(
+            <McpConnectClientDetail
+                apiKeySource={API_KEY_SOURCE}
+                client={getClient('devin-desktop')}
+                mcpServerUrl={MCP_SERVER_URL}
+                mode="API_KEY"
+            />
+        );
+
+        const items = screen.getAllByRole('listitem').map((item) => item.textContent);
+
+        expect(items).toContain('Add a custom server, paste this configuration and save.');
+        expect(items).toContain(`Replace YOUR_API_KEY with ${API_KEY_SOURCE}.`);
+    });
+
+    it('shows a single paragraph when the step needs no API key', () => {
+        render(
+            <McpConnectClientDetail
+                apiKeySource={API_KEY_SOURCE}
+                client={getClient('devin-desktop')}
+                mcpServerUrl={MCP_SERVER_URL}
+                mode="URL_ONLY"
+            />
+        );
+
+        expect(screen.getByText('Add a custom server, paste this configuration and save.').tagName).toBe('P');
+        expect(screen.queryByText(/Replace YOUR_API_KEY/)).not.toBeInTheDocument();
+    });
+
     it('renders the Add to Cursor action with the install href', () => {
         render(
             <McpConnectClientDetail
