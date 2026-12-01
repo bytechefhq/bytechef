@@ -628,6 +628,7 @@ include("server:ee:libs:automation:automation-configuration:automation-configura
 include("server:ee:libs:automation:automation-configuration:automation-configuration-remote-rest")
 include("server:ee:libs:automation:automation-configuration:automation-configuration-rest")
 include("server:ee:libs:automation:automation-configuration:automation-configuration-service")
+include("server:ee:libs:automation:automation-data-table:automation-data-table-promotion")
 include("server:ee:libs:automation:automation-data-table:automation-data-table-public-rest")
 include("server:ee:libs:automation:automation-data-table:automation-data-table-remote-client")
 include("server:ee:libs:automation:automation-promotion:automation-promotion-api")
