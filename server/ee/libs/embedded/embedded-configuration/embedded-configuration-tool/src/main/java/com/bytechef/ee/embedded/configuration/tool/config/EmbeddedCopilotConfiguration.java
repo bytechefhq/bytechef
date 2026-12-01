@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.tool.config;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.copilot.agent.OverrideChatClientResolver;
+import com.bytechef.ai.copilot.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.copilot.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -167,7 +168,7 @@ public class EmbeddedCopilotConfiguration {
         ChatModel chatModel, IntegrationTools integrationTools, IntegrationWorkflowTools integrationWorkflowTools,
         ComponentTools componentTools, TaskTools taskTools) {
 
-        return ChatClient.builder(chatModel)
+        return ToolCallBudget.chatClientBuilder(chatModel)
             .defaultSystem(workflowEditorEmbeddedBuildSystemPrompt)
             .defaultTools(
                 integrationTools, integrationWorkflowTools, componentTools, taskTools, workflowValidatorTools,
