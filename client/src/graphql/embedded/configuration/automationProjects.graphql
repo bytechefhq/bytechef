@@ -22,6 +22,7 @@ query automationProjects($environmentId: ID) {
             description
             permissionExpression
             multipleCopiesAllowed
+            referencesAllowed
             lastModifiedDate
             triggers {
                 name
@@ -94,10 +95,11 @@ mutation updateAutomationProjectWorkflowMultipleCopiesAllowed($workflowUuid: ID!
     )
 }
 
-mutation updateAutomationProjectWorkflowPermissionExpression(
-    $workflowUuid: ID!
-    $permissionExpression: String
-) {
+mutation updateAutomationProjectWorkflowReferencesAllowed($workflowUuid: ID!, $referencesAllowed: Boolean!) {
+    updateAutomationProjectWorkflowReferencesAllowed(workflowUuid: $workflowUuid, referencesAllowed: $referencesAllowed)
+}
+
+mutation updateAutomationProjectWorkflowPermissionExpression($workflowUuid: ID!, $permissionExpression: String) {
     updateAutomationProjectWorkflowPermissionExpression(
         workflowUuid: $workflowUuid
         permissionExpression: $permissionExpression
