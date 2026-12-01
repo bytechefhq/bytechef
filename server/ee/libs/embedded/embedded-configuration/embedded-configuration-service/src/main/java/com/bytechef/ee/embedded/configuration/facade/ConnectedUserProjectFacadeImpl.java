@@ -655,6 +655,8 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
 
         ConnectedUser connectedUser = connectedUserService.getConnectedUser(connectedUserId);
 
+        checkReferencesAllowed(connectedUserId, configurationId, workflows);
+
         transactionTemplate.executeWithoutResult(
             transactionStatus -> assignConfiguration(connectedUser, configurationId, workflows));
 
@@ -886,6 +888,43 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         }
     }
 
+    private void checkReferencesAllowed(
+        long connectedUserId, long configurationId, List<ProvisionConnectedUserProjectWorkflowDTO> workflows) {
+
+        AutomationProjectConfiguration configuration =
+            automationProjectConfigurationService.getConfiguration(configurationId);
+
+        Set<String> heldWorkflowUuids = connectedUserWorkflowReferenceFacade.getConnectedUserWorkflows(connectedUserId)
+            .stream()
+            .map(ConnectedUserProjectWorkflow::getAutomationUuid)
+            .collect(Collectors.toSet());
+
+        for (ProvisionConnectedUserProjectWorkflowDTO workflow : workflows) {
+            String workflowUuid = workflow.workflowUuid();
+
+            if (!heldWorkflowUuids.contains(workflowUuid) &&
+                !isReferencesAllowed(configuration.getProjectId(), workflowUuid)) {
+
+                throw new ConfigurationException(
+                    "Workflow template %s can only be copied, not added as a reference".formatted(workflowUuid),
+                    Map.of("workflowUuid", workflowUuid),
+                    ConnectedUserProjectWorkflowErrorType.WORKFLOW_TEMPLATE_COPY_ONLY);
+            }
+        }
+    }
+
+    private boolean isReferencesAllowed(long projectId, String workflowUuid) {
+        UUID uuid;
+
+        try {
+            uuid = UUID.fromString(workflowUuid);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            return true;
+        }
+
+        return automationProjectService.isWorkflowReferencesAllowed(projectId, uuid);
+    }
+
     private ProvisionableAutomationProjectDTO.Configuration getProvisionableConfiguration(
         ConnectedUser connectedUser, long projectId, long configurationId) {
 
@@ -953,7 +992,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
             .findFirst();
     }
 
-    private static ProvisionableAutomationProjectDTO.Configuration toProvisionableConfiguration(
+    private ProvisionableAutomationProjectDTO.Configuration toProvisionableConfiguration(
         AutomationProjectConfigurationReleaseDTO release, @Nullable Long selfServeConfigurationId,
         Map<String, ConnectedUserProjectWorkflow> referencesByWorkflowUuid) {
 
@@ -961,6 +1000,8 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
 
         List<ProvisionableAutomationProjectDTO.Workflow> workflows = project.workflowTemplates()
             .stream()
+            .filter(template -> referencesByWorkflowUuid.containsKey(template.workflowUuid()) ||
+                isReferencesAllowed(project.id(), template.workflowUuid()))
             .map(template -> toProvisionableWorkflow(template, referencesByWorkflowUuid.get(template.workflowUuid())))
             .toList();
 
