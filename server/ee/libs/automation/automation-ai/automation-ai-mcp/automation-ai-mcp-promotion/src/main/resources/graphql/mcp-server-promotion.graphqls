@@ -1,0 +1,3 @@
+extend enum PromotionResourceType {
+    MCP_SERVER
+}
