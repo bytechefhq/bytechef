@@ -63,7 +63,7 @@ const McpComponentCollapsible = ({
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <Badge
-                            className="relative z-10"
+                            className="relative z-10 mr-3"
                             label={`v${mcpComponent.componentVersion}`}
                             styleType="outline-outline"
                             weight="semibold"

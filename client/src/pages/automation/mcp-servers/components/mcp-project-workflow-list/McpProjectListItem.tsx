@@ -54,7 +54,7 @@ const McpProjectListItem = ({mcpProject}: McpProjectListItemProps) => {
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <Badge
-                                    className="relative z-10"
+                                    className="relative z-10 mr-3"
                                     label={`v${mcpProject.projectVersion}`}
                                     styleType="secondary-filled"
                                     weight="semibold"
