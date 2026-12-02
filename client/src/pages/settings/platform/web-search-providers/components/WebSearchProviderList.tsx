@@ -133,16 +133,16 @@ const WebSearchProviderList = ({environment, webSearchProviders}: WebSearchProvi
                                 ) : (
                                     <div className="flex flex-col gap-1">
                                         <div className="flex items-center gap-2">
-                                            <span className="text-base text-muted-foreground">API Key:</span>
+                                            <span className="text-sm text-muted-foreground">API Key:</span>
 
-                                            <span className="text-base">{webSearchProvider.maskedApiKey}</span>
+                                            <span className="text-sm">{webSearchProvider.maskedApiKey}</span>
                                         </div>
 
                                         {webSearchProvider.baseUrl !== webSearchProvider.defaultBaseUrl && (
                                             <div className="flex items-center gap-2">
-                                                <span className="text-base text-muted-foreground">Base URL:</span>
+                                                <span className="text-sm text-muted-foreground">Base URL:</span>
 
-                                                <span className="text-base">{webSearchProvider.baseUrl}</span>
+                                                <span className="text-sm">{webSearchProvider.baseUrl}</span>
                                             </div>
                                         )}
 

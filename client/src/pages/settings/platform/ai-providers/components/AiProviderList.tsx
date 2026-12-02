@@ -175,11 +175,11 @@ const AiProviderList = ({aiProviders, environment}: {aiProviders: AiProvider[]; 
                                     />
                                 ) : (
                                     <div className="flex items-center gap-2">
-                                        <span className="text-base text-muted-foreground">
+                                        <span className="text-sm text-muted-foreground">
                                             {isOllamaProvider(aiProvider) ? 'Base URL: ' : 'API Key: '}
                                         </span>
 
-                                        <span className="text-base">
+                                        <span className="text-sm">
                                             {isOllamaProvider(aiProvider)
                                                 ? aiProvider.url || 'http://localhost:11434'
                                                 : aiProvider.apiKey}
