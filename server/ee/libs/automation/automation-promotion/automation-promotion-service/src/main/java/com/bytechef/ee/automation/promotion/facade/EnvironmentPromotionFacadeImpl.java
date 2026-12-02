@@ -63,13 +63,15 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
     public EnvironmentPromotionPreview preview(
         String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId) {
 
-        EnvironmentPromotionContributor contributor = contributor(resourceType);
-        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
-        Environment targetEnvironment = availableEnvironment(targetEnvironmentId);
+        return previewResource(resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId, Map.of());
+    }
 
-        checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
+    @Override
+    public EnvironmentPromotionPreview preview(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<String, String> parameters) {
 
-        return contributor.preview(sourceId, sourceEnvironment, targetEnvironment);
+        return previewResource(resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId, parameters);
     }
 
     @Override
@@ -87,36 +89,30 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
         String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash) {
 
-        EnvironmentPromotionContributor contributor = contributor(resourceType);
-        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
-        Environment targetEnvironment = availableEnvironment(targetEnvironmentId);
+        return promoteResource(
+            resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId, connectionMappings,
+            expectedDestructiveChangesHash, Map.of());
+    }
 
-        checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
+    @Override
+    @Audited(
+        event = EnvironmentPromotionAuditEvents.ENVIRONMENT_PROMOTED, mapper = EnvironmentPromotionAuditMapper.class,
+        data = {
+            @AuditData(key = "resourceType", value = "#resourceType"),
+            @AuditData(key = "sourceId", value = "#sourceId"),
+            @AuditData(key = "sourceEnvironmentId", value = "#sourceEnvironmentId"),
+            @AuditData(key = "targetEnvironmentId", value = "#targetEnvironmentId"),
+            @AuditData(key = "targetId", value = "#result?.targetId"),
+            @AuditData(key = "created", value = "#result?.created")
+        })
+    public EnvironmentPromotionResult promote(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+        Map<String, String> parameters) {
 
-        try {
-            EnvironmentPromotionResult result = contributor.promote(
-                sourceId, sourceEnvironment, targetEnvironment, connectionMappings,
-                expectedDestructiveChangesHash);
-
-            record(resourceType, result.created() ? "created" : "updated");
-
-            List<Long> unresolvedConnectionIds = result.unresolvedConnectionIds();
-
-            log.info(
-                "Promoted {} id={} from {} to {} (targetId={}, created={}, unresolvedConnections={})", resourceType,
-                sourceId, sourceEnvironment, targetEnvironment, result.targetId(), result.created(),
-                unresolvedConnectionIds.size());
-
-            return result;
-        } catch (RuntimeException runtimeException) {
-            record(resourceType, "failed");
-
-            log.warn(
-                "Promoting {} id={} from {} to {} failed", resourceType, sourceId, sourceEnvironment, targetEnvironment,
-                runtimeException);
-
-            throw runtimeException;
-        }
+        return promoteResource(
+            resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId, connectionMappings,
+            expectedDestructiveChangesHash, parameters);
     }
 
     private static Map<String, EnvironmentPromotionContributor> contributorsByResourceType(
@@ -148,6 +144,68 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
             throw new ConfigurationException(
                 "Source and target environment are both %s".formatted(targetEnvironment),
                 EnvironmentPromotionErrorType.SAME_ENVIRONMENT);
+        }
+    }
+
+    private EnvironmentPromotionPreview previewResource(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<String, String> parameters) {
+
+        EnvironmentPromotionContributor contributor = contributor(resourceType);
+        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
+        Environment targetEnvironment = availableEnvironment(targetEnvironmentId);
+
+        checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
+
+        if (parameters.isEmpty()) {
+            return contributor.preview(sourceId, sourceEnvironment, targetEnvironment);
+        }
+
+        return contributor.preview(sourceId, sourceEnvironment, targetEnvironment, parameters);
+    }
+
+    private EnvironmentPromotionResult promoteResource(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+        Map<String, String> parameters) {
+
+        EnvironmentPromotionContributor contributor = contributor(resourceType);
+        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
+        Environment targetEnvironment = availableEnvironment(targetEnvironmentId);
+
+        checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
+
+        try {
+            EnvironmentPromotionResult result;
+
+            if (parameters.isEmpty()) {
+                result = contributor.promote(
+                    sourceId, sourceEnvironment, targetEnvironment, connectionMappings,
+                    expectedDestructiveChangesHash);
+            } else {
+                result = contributor.promote(
+                    sourceId, sourceEnvironment, targetEnvironment, connectionMappings,
+                    expectedDestructiveChangesHash, parameters);
+            }
+
+            record(resourceType, result.created() ? "created" : "updated");
+
+            List<Long> unresolvedConnectionIds = result.unresolvedConnectionIds();
+
+            log.info(
+                "Promoted {} id={} from {} to {} (targetId={}, created={}, unresolvedConnections={})", resourceType,
+                sourceId, sourceEnvironment, targetEnvironment, result.targetId(), result.created(),
+                unresolvedConnectionIds.size());
+
+            return result;
+        } catch (RuntimeException runtimeException) {
+            record(resourceType, "failed");
+
+            log.warn(
+                "Promoting {} id={} from {} to {} failed", resourceType, sourceId, sourceEnvironment, targetEnvironment,
+                runtimeException);
+
+            throw runtimeException;
         }
     }
 

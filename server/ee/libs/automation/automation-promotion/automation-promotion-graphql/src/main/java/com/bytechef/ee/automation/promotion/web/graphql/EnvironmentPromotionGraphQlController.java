@@ -11,11 +11,14 @@ import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionConnectionMapping;
+import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.facade.EnvironmentPromotionFacade;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -43,10 +46,10 @@ public class EnvironmentPromotionGraphQlController {
     @QueryMapping
     public EnvironmentPromotionPreviewModel environmentPromotionPreview(
         @Argument String resourceType, @Argument long sourceId, @Argument long sourceEnvironmentId,
-        @Argument long targetEnvironmentId) {
+        @Argument long targetEnvironmentId, @Argument @Nullable List<PromotionParameterInput> parameters) {
 
         EnvironmentPromotionPreview preview = environmentPromotionFacade.preview(
-            resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId);
+            resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId, toParameters(parameters));
 
         return toModel(preview);
     }
@@ -61,7 +64,27 @@ public class EnvironmentPromotionGraphQlController {
 
         return environmentPromotionFacade.promote(
             input.resourceType(), input.sourceId(), input.sourceEnvironmentId(), input.targetEnvironmentId(),
-            connectionMappings, input.expectedDestructiveChangesHash());
+            connectionMappings, input.expectedDestructiveChangesHash(), toParameters(input.parameters()));
+    }
+
+    private static Map<String, String> toParameters(@Nullable List<PromotionParameterInput> parameterInputs) {
+        if (parameterInputs == null) {
+            return Map.of();
+        }
+
+        Map<String, String> parameters = new LinkedHashMap<>();
+
+        for (PromotionParameterInput parameterInput : parameterInputs) {
+            String key = parameterInput.key();
+
+            if (parameters.putIfAbsent(key, parameterInput.value()) != null) {
+                throw new ConfigurationException(
+                    "Promotion parameter '%s' is given more than once".formatted(key),
+                    EnvironmentPromotionErrorType.PARAMETER_DUPLICATED);
+            }
+        }
+
+        return parameters;
     }
 
     private static EnvironmentPromotionPreviewModel toModel(EnvironmentPromotionPreview preview) {
@@ -76,7 +99,11 @@ public class EnvironmentPromotionGraphQlController {
 
     record PromoteToEnvironmentInput(
         String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
-        List<PromotionConnectionMappingInput> connectionMappings, @Nullable String expectedDestructiveChangesHash) {
+        List<PromotionConnectionMappingInput> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+        @Nullable List<PromotionParameterInput> parameters) {
+    }
+
+    record PromotionParameterInput(String key, String value) {
     }
 
     record PromotionConnectionMappingInput(long sourceConnectionId, long targetConnectionId) {
