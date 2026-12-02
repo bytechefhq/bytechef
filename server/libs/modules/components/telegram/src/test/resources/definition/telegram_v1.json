@@ -3311,6 +3311,13 @@
     "title": "Send Media",
     "workflowNodeDescription": null
   }, {
+    "agentReplyDefinition": {
+      "attachmentsProperty": null,
+      "channelParameters": { },
+      "conversationIdProperty": "chat_id",
+      "fixedParameters": { },
+      "messageProperty": "text"
+    },
     "batch": false,
     "beforeResume": null,
     "beforeSuspend": null,
@@ -6297,6 +6304,17 @@
     "resumePerform": null,
     "title": "Send Message",
     "workflowNodeDescription": null
+  } ],
+  "agentChannels": [ {
+    "approvalChannelName": "telegram",
+    "description": null,
+    "name": "telegram",
+    "replyActionName": "sendMessage",
+    "title": "Telegram",
+    "triggerName": "newMessage",
+    "triggerParameters": {
+      "textMessagesOnly": true
+    }
   } ],
   "clusterElements": [ {
     "name": "telegram",
@@ -12727,6 +12745,11 @@
   "tags": [ ],
   "title": "Telegram",
   "triggers": [ {
+    "agentRequestDefinition": {
+      "attachmentsPath": null,
+      "conversationIdPath": "message.chat.id",
+      "messagePath": "message.text"
+    },
     "batch": false,
     "deduplicate": null,
     "deprecated": false,
@@ -15633,7 +15656,31 @@
     },
     "poll": null,
     "processErrorResponse": null,
-    "properties": [ ],
+    "properties": [ {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Ignore messages that carry neither text nor a caption, such as stickers. A message that has only a caption fires with the caption as its text.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Text Messages Only",
+      "metadata": { },
+      "name": "textMessagesOnly",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    } ],
     "title": "New Message",
     "type": "DYNAMIC_WEBHOOK",
     "webhookDisable": { },

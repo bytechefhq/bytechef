@@ -21,6 +21,7 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_FORMAT;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_SCHEMA;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.RESPONSE_PROMPT;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.SIMULATION_MODEL;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_SIMULATIONS;
@@ -57,6 +58,7 @@ import com.bytechef.component.ai.llm.util.ModelUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
@@ -75,10 +77,12 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallSco
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallTarget;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementFailureAttributingAdvisor;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementFailureAttributingChatModel;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementFailureRecording;
 import com.bytechef.platform.component.definition.ai.agent.ConversationHistoryReader;
 import com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.RagFunction;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
@@ -95,12 +99,14 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
+import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.model.ChatModel;
@@ -133,11 +139,11 @@ public abstract class AbstractAiAgentChatAction {
 
     protected AbstractAiAgentChatAction(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager) {
+        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
-        this.clusterElementToolCallbacks =
-            new ClusterElementToolCallbacks(aiAgentToolFacade, clusterElementDefinitionService);
+        this.clusterElementToolCallbacks = new ClusterElementToolCallbacks(
+            aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
         this.toolCallingManager = toolCallingManager;
     }
 
@@ -235,7 +241,8 @@ public abstract class AbstractAiAgentChatAction {
                 .tools(
                     concatToolCallbacks(
                         getToolCallbacks(
-                            clusterElementMap.getClusterElements(BaseToolFunction.TOOLS), connectionParameters,
+                            clusterElementMap.getClusterElements(BaseToolFunction.TOOLS),
+                            clusterElementMap.getClusterElements(APPROVAL_CHANNELS), connectionParameters,
                             toolExecutionListener, toolSimulations, providerChatModel, conversationId, context),
                         chatMemoryResult, toolExecutionListener, context)
                             .toArray());
@@ -512,8 +519,8 @@ public abstract class AbstractAiAgentChatAction {
             PendingToolCall pendingToolCall = agentToolSuspension.single();
 
             String toolResult = resolveGatedToolResumeData(
-                inputParameters, gatedToolSuspensionOptional.get(), gateDecision, connectionParameters, extensions,
-                context, getSuspendedCallRef(pendingToolCall));
+                inputParameters, continueParameters, gatedToolSuspensionOptional.get(), gateDecision,
+                connectionParameters, extensions, context, getSuspendedCallRef(pendingToolCall));
 
             if (context instanceof ActionContextAware actionContextAware &&
                 ToolSuspension.isSuspendedToolResult(toolResult, actionContextAware.getSuspend())) {
@@ -686,16 +693,26 @@ public abstract class AbstractAiAgentChatAction {
 
     @SuppressWarnings("unchecked")
     String resolveGatedToolResumeData(
-        Parameters inputParameters, GatedToolSuspension gatedToolSuspension, GateDecision gateDecision,
-        Map<String, ComponentConnection> connectionParameters, Parameters extensions, ActionContext context,
-        @Nullable ClusterElementCallRef suspendedCallRef)
+        Parameters inputParameters, Parameters continueParameters, GatedToolSuspension gatedToolSuspension,
+        GateDecision gateDecision, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        ActionContext context, @Nullable ClusterElementCallRef suspendedCallRef)
         throws Exception {
 
         String comment = gateDecision.comment();
         String reviewer = gateDecision.reviewer();
         String gatedToolName = gatedToolSuspension.toolName();
 
+        List<Long> ruleIds = continueParameters.getList(ToolSuspendConstants.RULE_IDS, Long.class, List.of());
+        String ruleComponentName = continueParameters.getString(ToolSuspendConstants.RULE_COMPONENT_NAME, "");
+        String ruleToolName = continueParameters.getString(ToolSuspendConstants.RULE_TOOL_NAME, "");
+
         if (gateDecision instanceof GateDecision.Denied) {
+            if (!ruleIds.isEmpty()) {
+                clusterElementToolCallbacks.recordRuleApprovalResolution(
+                    ruleIds, ruleComponentName, ruleToolName, gatedToolName, false, reviewer,
+                    ((ActionContextAware) context).getJobId());
+            }
+
             Map<String, Object> denial = new HashMap<>();
 
             denial.put("denied", true);
@@ -709,14 +726,19 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         String gatedToolInput = gatedToolSuspension.toolInput();
+        String resolvedApprovedBy = reviewer == null ? "anonymous" : reviewer;
+
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
+
+        List<ClusterElement> approvalChannelClusterElements = clusterElementMap.getClusterElements(
+            APPROVAL_CHANNELS);
 
         ClusterElement gatedClusterElement = null;
         ToolCallback gatedToolCallback = null;
 
         for (ClusterElement clusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
             for (ToolCallback toolCallback : clusterElementToolCallbacks.build(
-                clusterElement, connectionParameters, context)) {
+                clusterElement, connectionParameters, context, approvalChannelClusterElements)) {
 
                 ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
@@ -747,6 +769,12 @@ public abstract class AbstractAiAgentChatAction {
         String approvedToolWorkflowNodeName =
             gate == null ? gatedClusterElement.getWorkflowNodeName() : gate.getGatedWorkflowNodeName();
 
+        if (!ruleIds.isEmpty()) {
+            clusterElementToolCallbacks.recordRuleApprovalResolution(
+                ruleIds, ruleComponentName, ruleToolName, gatedToolName, true, resolvedApprovedBy,
+                ((ActionContextAware) context).getJobId());
+        }
+
         Map<String, Map<String, String>> toolSimulations =
             (Map<String, Map<String, String>>) inputParameters.get(TOOL_SIMULATIONS);
 
@@ -770,7 +798,11 @@ public abstract class AbstractAiAgentChatAction {
             approvedResult.put("reviewer", reviewer);
         }
 
-        ToolContext toolContext = new ToolContext(new AiAgentToolContext(context).toMap());
+        Map<String, Object> toolContextMap = new HashMap<>(new AiAgentToolContext(context).toMap());
+
+        toolContextMap.put(AiAgentToolContext.APPROVED_BY_KEY, resolvedApprovedBy);
+
+        ToolContext toolContext = new ToolContext(toolContextMap);
 
         try {
             String result = ClusterElementCallScope.callWith(
@@ -1036,12 +1068,34 @@ public abstract class AbstractAiAgentChatAction {
 
         advisors.add(toolCallingAdvisor);
 
-        Optional<ClusterElement> ragClusterElement = clusterElementMap.fetchClusterElement(RAG);
+        List<ClusterElement> ragClusterElements = clusterElementMap.getClusterElements(RAG);
 
-        ragClusterElement
+        List<Advisor> ragAdvisors = ragClusterElements.stream()
             .map(clusterElement -> getRagAdvisor(connectionParameters, clusterElement, context))
-            .map(advisor -> attributeFailures(advisor, ragClusterElement, clusterElementCallTarget))
-            .ifPresent(advisors::add);
+            .toList();
+
+        Stream<Advisor> ragAdvisorStream = ragAdvisors.stream();
+
+        boolean combinableRagAdvisors = ragAdvisorStream.allMatch(ragAdvisor -> ragAdvisor instanceof BaseAdvisor);
+
+        if (ragAdvisors.size() > 1 && combinableRagAdvisors) {
+            List<CombinedRagAdvisor.RagAdvisor> combinedRagAdvisors = new ArrayList<>();
+
+            for (int i = 0; i < ragAdvisors.size(); i++) {
+                combinedRagAdvisors.add(
+                    new CombinedRagAdvisor.RagAdvisor(
+                        (BaseAdvisor) ragAdvisors.get(i),
+                        getFailureRecorder(ragClusterElements.get(i), clusterElementCallTarget)));
+            }
+
+            advisors.add(new CombinedRagAdvisor(combinedRagAdvisors));
+        } else {
+            for (int i = 0; i < ragAdvisors.size(); i++) {
+                advisors.add(
+                    attributeFailures(
+                        ragAdvisors.get(i), Optional.of(ragClusterElements.get(i)), clusterElementCallTarget));
+            }
+        }
 
         advisors.add(new ContextLoggerAdvisor(context));
 
@@ -1060,6 +1114,14 @@ public abstract class AbstractAiAgentChatAction {
 
         return new ClusterElementFailureAttributingAdvisor(
             advisor, element.getWorkflowNodeName(), element.getComponentName(), clusterElementCallTarget.get());
+    }
+
+    private static Consumer<RuntimeException> getFailureRecorder(
+        ClusterElement clusterElement, Optional<ClusterElementCallTarget> clusterElementCallTarget) {
+
+        return exception -> clusterElementCallTarget.ifPresent(
+            target -> ClusterElementFailureRecording.record(
+                target, clusterElement.getWorkflowNodeName(), clusterElement.getComponentName(), exception));
     }
 
     private static Advisor getResumedTurnChatMemoryAdvisor(ChatMemoryFunction.Result chatMemoryResult) {
@@ -1176,7 +1238,8 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     private List<ToolCallback> getToolCallbacks(
-        List<ClusterElement> toolClusterElements, Map<String, ComponentConnection> connectionParameters,
+        List<ClusterElement> toolClusterElements, List<ClusterElement> approvalChannelClusterElements,
+        Map<String, ComponentConnection> connectionParameters,
         @Nullable ToolExecutionListener toolExecutionListener,
         @Nullable Map<String, Map<String, String>> toolSimulations, ChatModel chatModel,
         @Nullable String conversationId, ActionContext context) {
@@ -1187,7 +1250,7 @@ public abstract class AbstractAiAgentChatAction {
         for (ClusterElement clusterElement : toolClusterElements) {
             List<ToolCallback> clusterElementCallbacks = clusterElementToolCallbacks.build(
                 clusterElement, connectionParameters, getSubagentConversationId(clusterElement, conversationId),
-                context);
+                context, approvalChannelClusterElements);
 
             if (toolSimulations != null && !toolSimulations.isEmpty()) {
                 clusterElementCallbacks = clusterElementCallbacks.stream()

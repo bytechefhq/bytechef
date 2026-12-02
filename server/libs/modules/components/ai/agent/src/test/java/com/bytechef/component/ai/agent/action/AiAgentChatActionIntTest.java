@@ -95,6 +95,7 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResume
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.CallableAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
@@ -1055,7 +1056,8 @@ class AiAgentChatActionIntTest {
             AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
             ToolCallingManager toolCallingManager) {
 
-            return new AiAgentComponentHandler(aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager);
+            return new AiAgentComponentHandler(
+                aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of());
         }
 
         @Bean
@@ -1164,7 +1166,11 @@ class AiAgentChatActionIntTest {
                 }
             };
 
-            return new WorkflowComponentHandler(subflowDataSource, subflowResolver, subflowSyncExecutor);
+            StaticListableBeanFactory callableAiAgentDataSourceBeanFactory = new StaticListableBeanFactory();
+
+            return new WorkflowComponentHandler(
+                subflowDataSource, subflowResolver, subflowSyncExecutor,
+                callableAiAgentDataSourceBeanFactory.getBeanProvider(CallableAiAgentDataSource.class));
         }
 
         @Bean
