@@ -127,6 +127,14 @@ export type AdminUserPage = {
   totalPages: Scalars['Int']['output'];
 };
 
+/** A workflow affected by connection reassignment. */
+export type AffectedWorkflow = {
+  __typename?: 'AffectedWorkflow';
+  connectionIds: Array<Scalars['ID']['output']>;
+  workflowId: Scalars['String']['output'];
+  workflowName: Scalars['String']['output'];
+};
+
 export type AiAgent = {
   __typename?: 'AiAgent';
   channels: Array<AiAgentChannel>;
@@ -591,6 +599,7 @@ export type AiProviderModel = {
 
 export type AiSkill = {
   __typename?: 'AiSkill';
+  createdBy?: Maybe<Scalars['String']['output']>;
   /** Epoch milliseconds (UTC) */
   createdDate?: Maybe<Scalars['Long']['output']>;
   description?: Maybe<Scalars['String']['output']>;
@@ -668,6 +677,299 @@ export type ApiKey = {
   lastUsedDate?: Maybe<Scalars['Long']['output']>;
   name?: Maybe<Scalars['String']['output']>;
   secretKey?: Maybe<Scalars['String']['output']>;
+};
+
+export type App = {
+  __typename?: 'App';
+  categoryId?: Maybe<Scalars['ID']['output']>;
+  createdBy?: Maybe<Scalars['String']['output']>;
+  createdDate?: Maybe<Scalars['String']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  foreignInstances: Array<ForeignAppInstance>;
+  hasIcon: Scalars['Boolean']['output'];
+  id: Scalars['ID']['output'];
+  instances: Array<AppInstance>;
+  lastModifiedBy?: Maybe<Scalars['String']['output']>;
+  lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  ownerUserId: Scalars['ID']['output'];
+  portalDiscoverable: Scalars['Boolean']['output'];
+  status: AppStatus;
+  tagIds: Array<Scalars['ID']['output']>;
+  uuid: Scalars['String']['output'];
+  version: Scalars['Int']['output'];
+  versions: Array<AppVersion>;
+  visibility: Scalars['String']['output'];
+  workspaceId: Scalars['ID']['output'];
+};
+
+
+export type AppVersionsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type AppApiCollectionBinding = {
+  __typename?: 'AppApiCollectionBinding';
+  apiCollectionId: Scalars['ID']['output'];
+  appInstanceId: Scalars['ID']['output'];
+  available: Scalars['Boolean']['output'];
+  collectionVersion: Scalars['Int']['output'];
+  contextPath?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  projectDeploymentId?: Maybe<Scalars['ID']['output']>;
+  projectId?: Maybe<Scalars['ID']['output']>;
+  projectName?: Maybe<Scalars['String']['output']>;
+  projectVersion?: Maybe<Scalars['Int']['output']>;
+};
+
+export type AppBindableApiCollection = {
+  __typename?: 'AppBindableApiCollection';
+  apiCollectionId: Scalars['ID']['output'];
+  available: Scalars['Boolean']['output'];
+  collectionVersion: Scalars['Int']['output'];
+  contextPath?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectName?: Maybe<Scalars['String']['output']>;
+};
+
+export type AppBindableConnection = {
+  __typename?: 'AppBindableConnection';
+  componentName: Scalars['String']['output'];
+  componentVersion: Scalars['Int']['output'];
+  connectionVersion: Scalars['Int']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type AppBindableWorkflow = {
+  __typename?: 'AppBindableWorkflow';
+  description?: Maybe<Scalars['String']['output']>;
+  projectDeploymentId: Scalars['ID']['output'];
+  projectDeploymentName: Scalars['String']['output'];
+  projectName: Scalars['String']['output'];
+  workflowName: Scalars['String']['output'];
+  workflowUuid: Scalars['String']['output'];
+};
+
+export type AppBinding = {
+  __typename?: 'AppBinding';
+  actionNames: Array<Scalars['String']['output']>;
+  appInstanceId: Scalars['ID']['output'];
+  bindingKey: Scalars['String']['output'];
+  componentName: Scalars['String']['output'];
+  componentVersion?: Maybe<Scalars['Int']['output']>;
+  connectionId: Scalars['ID']['output'];
+  connectionName: Scalars['String']['output'];
+  connectionVersion: Scalars['Int']['output'];
+  id: Scalars['ID']['output'];
+  proxyAllowedMethods: Array<Scalars['String']['output']>;
+  proxyEnabled: Scalars['Boolean']['output'];
+  toolNames: Array<Scalars['String']['output']>;
+};
+
+export type AppBindingInput = {
+  actionNames: Array<Scalars['String']['input']>;
+  bindingKey: Scalars['String']['input'];
+  connectionId: Scalars['ID']['input'];
+  proxyAllowedMethods: Array<Scalars['String']['input']>;
+  proxyEnabled: Scalars['Boolean']['input'];
+  toolNames: Array<Scalars['String']['input']>;
+};
+
+export type AppCategoryInput = {
+  id?: InputMaybe<Scalars['ID']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type AppComponentOperations = {
+  __typename?: 'AppComponentOperations';
+  actionNames: Array<Scalars['String']['output']>;
+  toolNames: Array<Scalars['String']['output']>;
+};
+
+export type AppDeployment = {
+  __typename?: 'AppDeployment';
+  appInstanceId: Scalars['ID']['output'];
+  appVersion: AppVersion;
+  createdBy?: Maybe<Scalars['String']['output']>;
+  createdDate?: Maybe<Scalars['String']['output']>;
+  current: Scalars['Boolean']['output'];
+  errorMessage?: Maybe<Scalars['String']['output']>;
+  finishedDate?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  provider: AppDeploymentProviderType;
+  providerDeploymentId?: Maybe<Scalars['String']['output']>;
+  status: AppDeploymentStatus;
+  url?: Maybe<Scalars['String']['output']>;
+};
+
+export enum AppDeploymentProviderType {
+  DeployHook = 'DEPLOY_HOOK',
+  External = 'EXTERNAL',
+  Vercel = 'VERCEL'
+}
+
+export type AppDeploymentRecordInput = {
+  gitCommitSha?: InputMaybe<Scalars['String']['input']>;
+  url?: InputMaybe<Scalars['String']['input']>;
+  versionName: Scalars['String']['input'];
+};
+
+export enum AppDeploymentStatus {
+  Building = 'BUILDING',
+  Canceled = 'CANCELED',
+  Failed = 'FAILED',
+  Queued = 'QUEUED',
+  Ready = 'READY'
+}
+
+export enum AppHostingTarget {
+  SelfHosted = 'SELF_HOSTED',
+  Vercel = 'VERCEL'
+}
+
+export type AppInput = {
+  category?: InputMaybe<AppCategoryInput>;
+  description?: InputMaybe<Scalars['String']['input']>;
+  hostingTarget: AppHostingTarget;
+  name: Scalars['String']['input'];
+  portalDiscoverable?: InputMaybe<Scalars['Boolean']['input']>;
+  userAuthMode?: InputMaybe<AppUserAuthMode>;
+  visibility?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type AppInstance = {
+  __typename?: 'AppInstance';
+  app: AppSummary;
+  configuration: Scalars['Map']['output'];
+  createdBy?: Maybe<Scalars['String']['output']>;
+  createdDate?: Maybe<Scalars['String']['output']>;
+  currentAppDeploymentId?: Maybe<Scalars['ID']['output']>;
+  currentDeployment?: Maybe<AppDeployment>;
+  deploymentConnectionId?: Maybe<Scalars['ID']['output']>;
+  deploymentProviderAvailable: Scalars['Boolean']['output'];
+  deploymentSettings: Scalars['Map']['output'];
+  deployments: Array<AppDeployment>;
+  environmentId: Scalars['ID']['output'];
+  hostingTarget: AppHostingTarget;
+  id: Scalars['ID']['output'];
+  lastModifiedBy?: Maybe<Scalars['String']['output']>;
+  lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  ownerUserId: Scalars['ID']['output'];
+  secretKeyHint?: Maybe<Scalars['String']['output']>;
+  secretKeyLastUsedDate?: Maybe<Scalars['String']['output']>;
+  status: AppInstanceStatus;
+  url?: Maybe<Scalars['String']['output']>;
+  userAuthMode: AppUserAuthMode;
+  uuid: Scalars['String']['output'];
+  version: Scalars['Int']['output'];
+  visibility: Scalars['String']['output'];
+  workspaceId: Scalars['ID']['output'];
+};
+
+
+export type AppInstanceDeploymentsArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type AppInstanceDeploymentSettingsInput = {
+  deploymentConnectionId?: InputMaybe<Scalars['ID']['input']>;
+  deploymentSettings?: InputMaybe<Scalars['Map']['input']>;
+};
+
+export type AppInstanceInput = {
+  hostingTarget: AppHostingTarget;
+  name: Scalars['String']['input'];
+  userAuthMode?: InputMaybe<AppUserAuthMode>;
+  visibility?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type AppInstanceSecretKey = {
+  __typename?: 'AppInstanceSecretKey';
+  appInstance: AppInstance;
+  secretKey: Scalars['String']['output'];
+};
+
+export enum AppInstanceStatus {
+  Active = 'ACTIVE',
+  Suspended = 'SUSPENDED',
+  Terminated = 'TERMINATED'
+}
+
+export type AppInstanceUpdateInput = {
+  hostingTarget?: InputMaybe<AppHostingTarget>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  url?: InputMaybe<Scalars['String']['input']>;
+};
+
+export enum AppStatus {
+  Active = 'ACTIVE',
+  Archived = 'ARCHIVED',
+  Draft = 'DRAFT',
+  Suspended = 'SUSPENDED'
+}
+
+export type AppSummary = {
+  __typename?: 'AppSummary';
+  categoryId?: Maybe<Scalars['ID']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  hasIcon: Scalars['Boolean']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  status: AppStatus;
+};
+
+export type AppUpdateInput = {
+  category?: InputMaybe<AppCategoryInput>;
+  description?: InputMaybe<Scalars['String']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  portalDiscoverable?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+export enum AppUserAuthMode {
+  None = 'NONE',
+  Optional = 'OPTIONAL',
+  Required = 'REQUIRED'
+}
+
+export type AppVersion = {
+  __typename?: 'AppVersion';
+  appId: Scalars['ID']['output'];
+  createdBy?: Maybe<Scalars['String']['output']>;
+  createdDate?: Maybe<Scalars['String']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  gitCommitSha?: Maybe<Scalars['String']['output']>;
+  gitRef?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type AppVersionInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  gitCommitSha?: InputMaybe<Scalars['String']['input']>;
+  gitRef?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+};
+
+export type AppWorkflowBinding = {
+  __typename?: 'AppWorkflowBinding';
+  appInstanceId: Scalars['ID']['output'];
+  available: Scalars['Boolean']['output'];
+  id: Scalars['ID']['output'];
+  projectDeploymentId: Scalars['ID']['output'];
+  projectDeploymentName?: Maybe<Scalars['String']['output']>;
+  workflowKey: Scalars['String']['output'];
+  workflowName?: Maybe<Scalars['String']['output']>;
+  workflowUuid: Scalars['String']['output'];
+};
+
+export type AppWorkflowBindingInput = {
+  projectDeploymentId: Scalars['ID']['input'];
+  workflowKey: Scalars['String']['input'];
+  workflowUuid: Scalars['String']['input'];
 };
 
 export type ApprovalTask = {
@@ -1070,6 +1372,40 @@ export type BooleanProperty = Property & {
   placeholder?: Maybe<Scalars['String']['output']>;
   required?: Maybe<Scalars['Boolean']['output']>;
   type: PropertyType;
+};
+
+/**
+ * A fixed role tier and everything it grants. The tiers nest (VIEWER ⊆ EDITOR ⊆ ADMIN), so `scopes` is
+ * the full set a role holds, inherited scopes included, not the delta over the tier below.
+ */
+export type BuiltInRole = {
+  __typename?: 'BuiltInRole';
+  /** The role: VIEWER, EDITOR or ADMIN */
+  name: Scalars['String']['output'];
+  /** Every scope name the role grants, in the catalogue's order */
+  scopes: Array<Scalars['String']['output']>;
+};
+
+export type BulkReassignFailure = {
+  __typename?: 'BulkReassignFailure';
+  connectionId: Scalars['ID']['output'];
+  /** Stable classifier the client can key on for localized rendering — either a ConnectionErrorType key or UNEXPECTED. */
+  errorCode: Scalars['String']['output'];
+  /** Human-readable fallback. Sanitized server-side so SQL/JDBC detail never reaches the admin UI. */
+  message: Scalars['String']['output'];
+};
+
+/** Outcome of a bulk connection reassignment / mark-pending operation. */
+export type BulkReassignResult = {
+  __typename?: 'BulkReassignResult';
+  failed: Scalars['Int']['output'];
+  failures: Array<BulkReassignFailure>;
+  /** Rows in a terminal state (e.g. REVOKED) that could not legally transition — counted separately from failed so a silent no-op does not look like an error. */
+  skipped: Scalars['Int']['output'];
+  /** Rows considered by the operation (pre-filter size of the candidate set). */
+  total: Scalars['Int']['output'];
+  /** Rows whose state was successfully advanced in this call. */
+  updated: Scalars['Int']['output'];
 };
 
 export type Category = {
@@ -1508,6 +1844,16 @@ export type ConnectionDefinition = {
   version: Scalars['Int']['output'];
 };
 
+/** A connection that needs reassignment, with metadata about its usage. */
+export type ConnectionReassignmentItem = {
+  __typename?: 'ConnectionReassignmentItem';
+  connectionId: Scalars['ID']['output'];
+  connectionName: Scalars['String']['output'];
+  dependentWorkflowCount: Scalars['Int']['output'];
+  environmentId: Scalars['Int']['output'];
+  visibility: ResourceVisibility;
+};
+
 export type ConnectionSearchResult = SearchResult & {
   __typename?: 'ConnectionSearchResult';
   description?: Maybe<Scalars['String']['output']>;
@@ -1515,6 +1861,13 @@ export type ConnectionSearchResult = SearchResult & {
   name: Scalars['String']['output'];
   type: SearchAssetType;
 };
+
+/** Connection status indicating the lifecycle state of a connection. */
+export enum ConnectionStatus {
+  Active = 'ACTIVE',
+  PendingReassignment = 'PENDING_REASSIGNMENT',
+  Revoked = 'REVOKED'
+}
 
 export type ConnectionWorkflow = {
   __typename?: 'ConnectionWorkflow';
@@ -1579,6 +1932,13 @@ export type CreateAiAgentInput = {
   workspaceId: Scalars['ID']['input'];
 };
 
+export type CreateCustomRoleInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+  /** Permission scope names to grant (must be names registered by the server's PermissionScopeProvider SPI) */
+  scopes: Array<Scalars['String']['input']>;
+};
+
 export type CreateDataSyncInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   projectId?: InputMaybe<Scalars['ID']['input']>;
@@ -1592,6 +1952,11 @@ export type CreateDataTableInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   environmentId: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
+};
+
+export type CreateEmbeddedApiKeyInput = {
+  environmentId: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
 };
 
 export type CreateEmbeddedMcpServerInput = {
@@ -1621,6 +1986,17 @@ export type CreateMcpProjectInput = {
   selectedWorkflowIds: Array<Scalars['String']['input']>;
   toolParameters?: InputMaybe<Array<WorkflowToolParametersInput>>;
   workflowConfigurations?: InputMaybe<Array<WorkflowConfigurationInput>>;
+};
+
+/** Input for creating a new organization connection. */
+export type CreateOrganizationConnectionInput = {
+  authorizationType?: InputMaybe<AuthorizationType>;
+  componentName: Scalars['String']['input'];
+  connectionVersion: Scalars['Int']['input'];
+  environmentId: Scalars['Int']['input'];
+  name: Scalars['String']['input'];
+  parameters: Scalars['Map']['input'];
+  tags?: InputMaybe<Array<TagInput>>;
 };
 
 export type CreateWorkspaceMcpServerInput = {
@@ -1681,6 +2057,17 @@ export type CustomComponentTriggerDefinition = {
   description?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   title?: Maybe<Scalars['String']['output']>;
+};
+
+/** A custom permission role (EE) with a user-defined set of permission scopes */
+export type CustomRole = {
+  __typename?: 'CustomRole';
+  createdDate?: Maybe<Scalars['String']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  /** Permission scope names granted by this role (e.g., WORKFLOW_VIEW, PROJECT_CREATE) */
+  scopes: Array<Scalars['String']['output']>;
 };
 
 export type DataSync = {
@@ -2028,6 +2415,24 @@ export type EmbeddedSearchResult = {
   type: EmbeddedSearchAssetType;
 };
 
+export type EmbeddedUser = {
+  __typename?: 'EmbeddedUser';
+  createdDate?: Maybe<Scalars['String']['output']>;
+  /** Custom role ID, null if using a built-in role */
+  customRoleId?: Maybe<Scalars['ID']['output']>;
+  /** Built-in embedded role, null if using a custom role */
+  embeddedRole?: Maybe<WorkspaceRole>;
+  /** The environment this role applies to, or null when it applies to every environment */
+  environment?: Maybe<EnvironmentEnum>;
+  /** Membership row id, or null for an inherited entry which has no row */
+  id?: Maybe<Scalars['ID']['output']>;
+  /** True when the entry is a tenant admin, who administers the embedded side and has no row */
+  inherited: Scalars['Boolean']['output'];
+  /** The person behind the membership, or null when no account answers to `userId` */
+  user?: Maybe<WorkspaceUserInfo>;
+  userId: Scalars['ID']['output'];
+};
+
 export type EndpointDefinitionInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   httpMethod: HttpMethod;
@@ -2167,6 +2572,8 @@ export type ExternalInvocationLogPageType = {
 export type ExternalInvocationLogType = {
   __typename?: 'ExternalInvocationLogType';
   a2aServerId?: Maybe<Scalars['Long']['output']>;
+  appId?: Maybe<Scalars['Long']['output']>;
+  appInstanceId?: Maybe<Scalars['Long']['output']>;
   componentName?: Maybe<Scalars['String']['output']>;
   componentVersion?: Maybe<Scalars['Int']['output']>;
   connectedUserId?: Maybe<Scalars['Long']['output']>;
@@ -2186,6 +2593,8 @@ export type ExternalInvocationLogType = {
   operationName?: Maybe<Scalars['String']['output']>;
   source: Scalars['String']['output'];
   status: Scalars['String']['output'];
+  userId?: Maybe<Scalars['Long']['output']>;
+  userName?: Maybe<Scalars['String']['output']>;
   workflowName?: Maybe<Scalars['String']['output']>;
   workspaceId?: Maybe<Scalars['Long']['output']>;
 };
@@ -2213,6 +2622,16 @@ export type FileEntryProperty = Property & {
   placeholder?: Maybe<Scalars['String']['output']>;
   required?: Maybe<Scalars['Boolean']['output']>;
   type: PropertyType;
+};
+
+export type ForeignAppInstance = {
+  __typename?: 'ForeignAppInstance';
+  currentAppDeploymentId?: Maybe<Scalars['ID']['output']>;
+  environmentId: Scalars['ID']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  status: AppInstanceStatus;
+  workspaceId: Scalars['ID']['output'];
 };
 
 export type GenerateForEndpointsInput = {
@@ -2850,6 +3269,26 @@ export type Mutation = {
   addAiAgentChannel: AiAgentChannel;
   addAiAgentElement: AiAgentElement;
   addDataTableColumn: Scalars['Boolean']['output'];
+  /** Add a user as an embedded member with a built-in role. */
+  addEmbeddedUser: EmbeddedUser;
+  /** Add an existing user, found by email, as an embedded member with a built-in role. */
+  addEmbeddedUserByEmail: EmbeddedUser;
+  /**
+   * Add a user to a workspace. Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of the
+   * workspace, so a member holding it in only some of them is denied. Supply exactly one of `role` or
+   * `customRoleId`. Every custom role is tenant-global and assignable in any workspace, so the only
+   * requirement on `customRoleId` is that the role exists.
+   */
+  addWorkspaceUser: WorkspaceUser;
+  /**
+   * Replace a member's built-in role with a custom one. The role must exist; every custom role is
+   * tenant-global and assignable in any workspace. Requires the WORKSPACE_MEMBER_MANAGE scope in every
+   * environment of the workspace.
+   */
+  assignWorkspaceUserCustomRole: WorkspaceUser;
+  bindAppApiCollection: AppApiCollectionBinding;
+  bindAppConnection: AppBinding;
+  bindAppWorkflow: AppWorkflowBinding;
   /** Archives the caller's active workflow chats in the environment. Returns the number archived. */
   bulkArchiveWorkflowChatAiHubChats: Scalars['Int']['output'];
   cancelAiAgentEvalRun: AiAgentEvalRun;
@@ -2859,6 +3298,7 @@ export type Mutation = {
    * stopped; when supplied the server tombstones it so a Stop that arrives before the run registers still sticks.
    */
   cancelAiHubRun: Scalars['Boolean']['output'];
+  cancelAppDeployment: AppDeployment;
   cancelGenerationJob: Scalars['Boolean']['output'];
   /** Stops the in-flight turn of a workflow chat. Returns true when a live turn was cancelled. */
   cancelWorkflowChatTurn: Scalars['Boolean']['output'];
@@ -2881,6 +3321,9 @@ export type Mutation = {
   createAiSkill: AiSkill;
   createAiSkillFromInstructions: AiSkill;
   createApiKey: Scalars['String']['output'];
+  createApp: AppInstanceSecretKey;
+  createAppInstance: AppInstanceSecretKey;
+  createAppVersion: AppVersion;
   createApprovalTask?: Maybe<ApprovalTask>;
   createAutomationProject: Scalars['ID']['output'];
   createAutomationProjectCodeWorkflow: Scalars['ID']['output'];
@@ -2888,8 +3331,11 @@ export type Mutation = {
   createAutomationProjectWorkflow: Scalars['ID']['output'];
   createCodeWorkflow: Scalars['ID']['output'];
   createCustomComponent: CustomComponent;
+  /** Create a tenant-global custom role, assignable in every workspace. Requires tenant admin. */
+  createCustomRole: CustomRole;
   createDataSync: DataSync;
   createDataTable: Scalars['Boolean']['output'];
+  createEmbeddedApiKey?: Maybe<Scalars['String']['output']>;
   createEmbeddedMcpComponent?: Maybe<McpComponent>;
   createEmbeddedMcpServer?: Maybe<McpServer>;
   createIdentityProvider: IdentityProviderType;
@@ -2903,6 +3349,8 @@ export type Mutation = {
   createMcpProject?: Maybe<McpProject>;
   createMcpProjectWorkflow?: Maybe<McpProjectWorkflow>;
   createMcpTool?: Maybe<McpTool>;
+  /** Create a new connection with ORGANIZATION visibility. (admin only, EE only) */
+  createOrganizationConnection: Scalars['ID']['output'];
   /**
    * Creates a workflow chat bound to a workflow execution id. Always inserts a new chat. The caller needs the
    * workspace VIEWER role and the WORKFLOW_VIEW scope, and the workflow must be one the workspace may chat with;
@@ -2954,6 +3402,8 @@ export type Mutation = {
   deleteAiSkill: Scalars['Boolean']['output'];
   deleteApiConnector: Scalars['Boolean']['output'];
   deleteApiKey: Scalars['Boolean']['output'];
+  deleteApp: Scalars['Boolean']['output'];
+  deleteAppInstance: Scalars['Boolean']['output'];
   deleteApprovalTask?: Maybe<Scalars['Boolean']['output']>;
   deleteAssetFile: Scalars['Boolean']['output'];
   deleteAutomationProject: Scalars['Boolean']['output'];
@@ -2964,6 +3414,8 @@ export type Mutation = {
   deleteConnectedUserMcpServer?: Maybe<Scalars['Boolean']['output']>;
   deleteConnectedUserProjectWorkflow?: Maybe<Scalars['Boolean']['output']>;
   deleteCustomComponent: Scalars['Boolean']['output'];
+  /** Delete a custom role. Fails if it is still assigned to any member. Requires tenant admin. */
+  deleteCustomRole: Scalars['Boolean']['output'];
   deleteDataSync: Scalars['Boolean']['output'];
   deleteDataTableRow: Scalars['Boolean']['output'];
   /**
@@ -2971,6 +3423,7 @@ export type Mutation = {
    * an Embedded owner. Admin only.
    */
   deleteEmbeddedAiAutoMemory: Scalars['Boolean']['output'];
+  deleteEmbeddedApiKey?: Maybe<Scalars['Boolean']['output']>;
   deleteEmbeddedMcpComponent?: Maybe<Scalars['Boolean']['output']>;
   deleteEmbeddedMcpServer?: Maybe<Scalars['Boolean']['output']>;
   deleteEmbeddedMcpTool?: Maybe<Scalars['Boolean']['output']>;
@@ -2988,6 +3441,8 @@ export type Mutation = {
   deleteMcpProjectWorkflow?: Maybe<Scalars['Boolean']['output']>;
   deleteMcpServer?: Maybe<Scalars['Boolean']['output']>;
   deleteMcpTool?: Maybe<Scalars['Boolean']['output']>;
+  /** Delete an organization connection. Fails if the connection is not ORGANIZATION-scoped. (admin only, EE only) */
+  deleteOrganizationConnection: Scalars['Boolean']['output'];
   deleteRegisteredClient: Scalars['Boolean']['output'];
   deleteSharedProject: Scalars['Boolean']['output'];
   deleteSharedWorkflow: Scalars['Boolean']['output'];
@@ -2996,7 +3451,9 @@ export type Mutation = {
   deleteWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
   deleteWorkspaceApiKey: Scalars['Boolean']['output'];
   deleteWorkspaceMcpServer?: Maybe<Scalars['Boolean']['output']>;
+  deployAppInstance: AppDeployment;
   disableAssetFilePublicLink: AssetFile;
+  /** Unlink a connection from all deployed workflows and test configurations, without deleting the connection itself. */
   disconnectConnection: Scalars['Boolean']['output'];
   /** Remove a connection from one workflow that uses it. The id is the one returned by connectionWorkflows. */
   disconnectConnectionFromWorkflow: Scalars['Boolean']['output'];
@@ -3029,13 +3486,32 @@ export type Mutation = {
   generatePropertyValue: GeneratePropertyValuePayload;
   generateSpecification: GenerateSpecificationResponse;
   generateWorkflowDescription: GenerateWorkflowDescriptionPayload;
+  grantAppAccess: Scalars['Boolean']['output'];
+  grantAppInstanceAccess: Scalars['Boolean']['output'];
+  /** Grant a named workspace member access to a connection its owner has withheld. Idempotent. (owner or admin, EE only) */
+  grantConnectionAccess: Scalars['Boolean']['output'];
+  /** Grant a named workspace member access to a project its owner has withheld. Idempotent. (owner or admin, EE only) */
+  grantProjectAccess: Scalars['Boolean']['output'];
   importAiAgent: AiAgent;
   importDataTableCsv: Scalars['Boolean']['output'];
   importOpenApiSpecification: ApiConnector;
   importProjectTemplate: Scalars['ID']['output'];
   importWorkflowTemplate: Scalars['ID']['output'];
   insertDataTableRow: DataTableRow;
+  /**
+   * Invite a user, who sets their own password on the mailed invitation link.
+   * Optionally place the invitee into workspaces; an empty or omitted list provisions an account
+   * belonging to no workspace, which is how a second tenant admin is created.
+   */
   inviteUser: Scalars['Boolean']['output'];
+  /**
+   * Invite someone into a workspace by email, provisioning a tenant account and mailing a claim link
+   * when no account exists yet. An address that already has an account is reused, not rejected.
+   * Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of the workspace.
+   */
+  inviteWorkspaceUser: WorkspaceUser;
+  /** Mark all of a user's connections as pending reassignment. Returns per-row outcome so partial failures surface; a silent no-op batch does not look like an error. (admin only) */
+  markConnectionsPendingReassignment: BulkReassignResult;
   moveAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
   /** Promote a resource into another environment: creates the counterpart on first promotion, syncs it afterwards. */
   promoteToEnvironment: EnvironmentPromotionResult;
@@ -3043,6 +3519,12 @@ export type Mutation = {
   provisionConnectedUserProjectWorkflows?: Maybe<Scalars['Boolean']['output']>;
   publishAutomationProject: Scalars['Boolean']['output'];
   publishCustomComponent: CustomComponent;
+  /** Reassign all of a user's unresolved connections to a new owner. (admin only) */
+  reassignAllConnections: Scalars['Boolean']['output'];
+  /** Reassign a single connection to a new owner. Resets status to ACTIVE if pending. (admin only) */
+  reassignConnection: Scalars['Boolean']['output'];
+  recordAppDeployment: AppDeployment;
+  recordAppLaunch: Scalars['Boolean']['output'];
   /**
    * Records a user-attached workflow reference as a chat
    * artifact so it appears in the sidebar artifact list. Idempotent - re-attaching the same resource hits
@@ -3051,7 +3533,25 @@ export type Mutation = {
    */
   recordReferencedAiHubChatArtifact: AiHubChatArtifact;
   removeDataTableColumn: Scalars['Boolean']['output'];
+  /** Remove a user from the embedded members. */
+  removeEmbeddedUser: Scalars['Boolean']['output'];
+  /** Remove an embedded member's role in one environment. */
+  removeEmbeddedUserEnvironmentRole: Scalars['Boolean']['output'];
   removeFileInSkill: AiSkill;
+  /**
+   * Remove a user from a workspace. Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of
+   * the workspace.
+   */
+  removeWorkspaceUser: Scalars['Boolean']['output'];
+  /**
+   * Remove a member's role in one environment, denying them there. Removing their last
+   * environment role turns it into a workspace-wide role, so the member keeps that role in
+   * every environment; that widening requires the WORKSPACE_MEMBER_MANAGE scope in every
+   * environment. Fails when the member holds no role specific to that environment, including
+   * a member whose access there comes from a workspace-wide role. Requires the
+   * WORKSPACE_MEMBER_MANAGE scope in the named environment.
+   */
+  removeWorkspaceUserEnvironmentRole: Scalars['Boolean']['output'];
   renameDataTable: Scalars['Boolean']['output'];
   renameDataTableColumn: Scalars['Boolean']['output'];
   /**
@@ -3062,8 +3562,16 @@ export type Mutation = {
   resolveAiHubToolApproval: AiHubToolApprovalResolution;
   restoreAssetFileVersion: AssetFile;
   restoreAutomationProjectVersion: Scalars['Boolean']['output'];
+  revokeAppAccess: Scalars['Boolean']['output'];
+  revokeAppInstanceAccess: Scalars['Boolean']['output'];
+  /** Revoke a grant. Silent when no grant exists. (owner or admin, EE only) */
+  revokeConnectionAccess: Scalars['Boolean']['output'];
+  /** Revoke a grant. Silent when no grant exists. (owner or admin, EE only) */
+  revokeProjectAccess: Scalars['Boolean']['output'];
   revokeRegisteredClientGrant: Scalars['Boolean']['output'];
   revokeRegisteredClientGrants: Scalars['Boolean']['output'];
+  rollbackAppInstance: AppDeployment;
+  rotateAppInstanceSecretKey: AppInstanceSecretKey;
   rotateTriggerSubscriptionWebhookSecret: TriggerSubscriptionWebhookSettings;
   runDataSyncDeployment: Scalars['ID']['output'];
   saveClusterElementTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
@@ -3077,7 +3585,24 @@ export type Mutation = {
   saveComponentRule: ComponentRule;
   saveWorkflowTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
   sendTriggerSubscriptionTestEvent: TriggerSubscriptionTestEventResult;
+  setAppFavorite: Scalars['Boolean']['output'];
+  setAppInstanceVisibility: Scalars['Boolean']['output'];
+  setAppVisibility: Scalars['Boolean']['output'];
+  /** Set a connection's reach. PRIVATE withholds it from the workspace; WORKSPACE shares it. ORGANIZATION is set through createOrganizationConnection instead and is rejected here. Narrowing to PRIVATE fails while any deployment references the connection. (owner or admin, EE only) */
+  setConnectionVisibility: Scalars['Boolean']['output'];
   setDataSyncElement: DataSyncElement;
+  /** Give an embedded member a role in one environment. */
+  setEmbeddedUserEnvironmentRole: EmbeddedUser;
+  /** Set a project's reach. PRIVATE withholds it (and its workflows, deployments and executions) from the workspace; WORKSPACE shares it. ORGANIZATION is not supported for projects. (owner or admin, EE only) */
+  setProjectVisibility: Scalars['Boolean']['output'];
+  /**
+   * Give a member a role in one environment. The first such call switches the member from a
+   * single workspace-wide role to per-environment roles, deleting their workspace-wide row.
+   * Environments the member has no row for are then denied. Fails when the user is not a member
+   * of the workspace; add them first. Supply exactly one of `role` or `customRoleId`. Requires
+   * the WORKSPACE_MEMBER_MANAGE scope in the named environment.
+   */
+  setWorkspaceUserEnvironmentRole: WorkspaceUser;
   startAiAgentEvalRun: AiAgentEvalRun;
   startDiscoverEndpoints: EndpointDiscoveryResult;
   startGenerateForEndpoints: GenerationJobStatus;
@@ -3093,6 +3618,9 @@ export type Mutation = {
    * anything is deleted.
    */
   truncateAiHubChatMessages?: Maybe<Scalars['Int']['output']>;
+  unbindAppApiCollection: Scalars['Boolean']['output'];
+  unbindAppConnection: Scalars['Boolean']['output'];
+  unbindAppWorkflow: Scalars['Boolean']['output'];
   updateA2aProject?: Maybe<A2aProject>;
   updateA2aProjectWorkflowEnabled?: Maybe<A2aProjectWorkflow>;
   updateA2aProjectWorkflowParameters?: Maybe<A2aProjectWorkflow>;
@@ -3131,6 +3659,14 @@ export type Mutation = {
   updateAiSkillTags: AiSkill;
   updateApiConnector: ApiConnector;
   updateApiKey: Scalars['Boolean']['output'];
+  updateApp: App;
+  updateAppInstance: AppInstance;
+  updateAppInstanceConfiguration: AppInstance;
+  updateAppInstanceDeploymentSettings: AppInstance;
+  updateAppInstanceStatus: AppInstance;
+  updateAppInstanceUserAuth: AppInstance;
+  updateAppStatus: App;
+  updateAppTags: App;
   updateApprovalTask?: Maybe<ApprovalTask>;
   updateAssetFile: AssetFile;
   updateAssetFileTags: AssetFile;
@@ -3159,6 +3695,8 @@ export type Mutation = {
    */
   updateConnectionCredentials: Scalars['Boolean']['output'];
   updateCustomComponentSource: CustomComponent;
+  /** Update a custom role. Requires tenant admin. */
+  updateCustomRole: CustomRole;
   updateDataSync: DataSync;
   updateDataSyncElement: Scalars['Boolean']['output'];
   updateDataSyncTrigger: Scalars['Boolean']['output'];
@@ -3169,12 +3707,15 @@ export type Mutation = {
    * or is not an Embedded owner, and with CONFLICT when it changed since expectedVersion. Admin only.
    */
   updateEmbeddedAiAutoMemory: EmbeddedAiAutoMemory;
+  updateEmbeddedApiKey?: Maybe<ApiKey>;
   updateEmbeddedMcpComponent?: Maybe<McpComponent>;
   updateEmbeddedMcpServer?: Maybe<McpServer>;
   updateEmbeddedMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   updateEmbeddedMcpServerUrl?: Maybe<McpServer>;
   updateEmbeddedMcpTool?: Maybe<McpTool>;
   updateEmbeddedMcpToolEnabled?: Maybe<McpTool>;
+  /** Update an embedded member's role. */
+  updateEmbeddedUserRole: EmbeddedUser;
   updateIdentityProvider: IdentityProviderType;
   updateIntegrationCodeWorkflowSource: Scalars['Boolean']['output'];
   updateIntegrationWorkflowPermissionExpression?: Maybe<IntegrationWorkflow>;
@@ -3195,11 +3736,18 @@ export type Mutation = {
   updateMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   updateMcpServerUrl: Scalars['String']['output'];
   updateMcpTool?: Maybe<McpTool>;
+  /** Update an organization connection's name and tags. (admin only, EE only) */
+  updateOrganizationConnection: Scalars['Boolean']['output'];
   updateTriggerSubscriptionWebhookUrl: TriggerSubscriptionWebhookSettings;
   updateUser: AdminUser;
   updateWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
   updateWorkspaceApiKey: Scalars['Boolean']['output'];
   updateWorkspaceMcpToolEnabled?: Maybe<McpTool>;
+  /**
+   * Update a workspace user's role. Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of
+   * the workspace.
+   */
+  updateWorkspaceUserRole: WorkspaceUser;
   upgradeAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
 };
 
@@ -3219,6 +3767,51 @@ export type MutationAddDataTableColumnArgs = {
 };
 
 
+export type MutationAddEmbeddedUserArgs = {
+  role: WorkspaceRole;
+  userId: Scalars['ID']['input'];
+};
+
+
+export type MutationAddEmbeddedUserByEmailArgs = {
+  email: Scalars['String']['input'];
+  role: WorkspaceRole;
+};
+
+
+export type MutationAddWorkspaceUserArgs = {
+  customRoleId?: InputMaybe<Scalars['ID']['input']>;
+  role?: InputMaybe<WorkspaceRole>;
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationAssignWorkspaceUserCustomRoleArgs = {
+  customRoleId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationBindAppApiCollectionArgs = {
+  apiCollectionId: Scalars['ID']['input'];
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
+export type MutationBindAppConnectionArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  input: AppBindingInput;
+};
+
+
+export type MutationBindAppWorkflowArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  input: AppWorkflowBindingInput;
+};
+
+
 export type MutationBulkArchiveWorkflowChatAiHubChatsArgs = {
   environment: Scalars['Int']['input'];
   workspaceId: Scalars['ID']['input'];
@@ -3234,6 +3827,12 @@ export type MutationCancelAiHubRunArgs = {
   id: Scalars['ID']['input'];
   runId?: InputMaybe<Scalars['String']['input']>;
   workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationCancelAppDeploymentArgs = {
+  appDeploymentId: Scalars['ID']['input'];
+  appInstanceId: Scalars['ID']['input'];
 };
 
 
@@ -3359,6 +3958,27 @@ export type MutationCreateApiKeyArgs = {
 };
 
 
+export type MutationCreateAppArgs = {
+  environmentId: Scalars['ID']['input'];
+  input: AppInput;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationCreateAppInstanceArgs = {
+  appId: Scalars['ID']['input'];
+  environmentId: Scalars['ID']['input'];
+  input: AppInstanceInput;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationCreateAppVersionArgs = {
+  appId: Scalars['ID']['input'];
+  input: AppVersionInput;
+};
+
+
 export type MutationCreateApprovalTaskArgs = {
   approvalTask: ApprovalTaskInput;
 };
@@ -3417,6 +4037,11 @@ export type MutationCreateCustomComponentArgs = {
 };
 
 
+export type MutationCreateCustomRoleArgs = {
+  input: CreateCustomRoleInput;
+};
+
+
 export type MutationCreateDataSyncArgs = {
   input: CreateDataSyncInput;
 };
@@ -3424,6 +4049,11 @@ export type MutationCreateDataSyncArgs = {
 
 export type MutationCreateDataTableArgs = {
   input: CreateDataTableInput;
+};
+
+
+export type MutationCreateEmbeddedApiKeyArgs = {
+  input: CreateEmbeddedApiKeyInput;
 };
 
 
@@ -3498,6 +4128,11 @@ export type MutationCreateMcpProjectWorkflowArgs = {
 
 export type MutationCreateMcpToolArgs = {
   input: McpToolInput;
+};
+
+
+export type MutationCreateOrganizationConnectionArgs = {
+  input: CreateOrganizationConnectionInput;
 };
 
 
@@ -3627,6 +4262,16 @@ export type MutationDeleteApiKeyArgs = {
 };
 
 
+export type MutationDeleteAppArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteAppInstanceArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteApprovalTaskArgs = {
   id: Scalars['ID']['input'];
 };
@@ -3673,6 +4318,11 @@ export type MutationDeleteCustomComponentArgs = {
 };
 
 
+export type MutationDeleteCustomRoleArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteDataSyncArgs = {
   id: Scalars['ID']['input'];
 };
@@ -3688,6 +4338,11 @@ export type MutationDeleteEmbeddedAiAutoMemoryArgs = {
   id: Scalars['ID']['input'];
   principalId: Scalars['ID']['input'];
   principalType: AiAutoMemoryPrincipalType;
+};
+
+
+export type MutationDeleteEmbeddedApiKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -3776,6 +4431,11 @@ export type MutationDeleteMcpToolArgs = {
 };
 
 
+export type MutationDeleteOrganizationConnectionArgs = {
+  connectionId: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteRegisteredClientArgs = {
   id: Scalars['ID']['input'];
 };
@@ -3814,6 +4474,12 @@ export type MutationDeleteWorkspaceApiKeyArgs = {
 
 export type MutationDeleteWorkspaceMcpServerArgs = {
   mcpServerId: Scalars['ID']['input'];
+};
+
+
+export type MutationDeployAppInstanceArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  appVersionId: Scalars['ID']['input'];
 };
 
 
@@ -3974,6 +4640,34 @@ export type MutationGenerateWorkflowDescriptionArgs = {
 };
 
 
+export type MutationGrantAppAccessArgs = {
+  appId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationGrantAppInstanceAccessArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationGrantConnectionAccessArgs = {
+  connectionId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationGrantProjectAccessArgs = {
+  projectId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationImportAiAgentArgs = {
   json: Scalars['String']['input'];
   projectId?: InputMaybe<Scalars['ID']['input']>;
@@ -4013,6 +4707,21 @@ export type MutationInsertDataTableRowArgs = {
 export type MutationInviteUserArgs = {
   email: Scalars['String']['input'];
   role: Scalars['String']['input'];
+  workspaces?: InputMaybe<Array<WorkspaceAssignmentInput>>;
+};
+
+
+export type MutationInviteWorkspaceUserArgs = {
+  customRoleId?: InputMaybe<Scalars['ID']['input']>;
+  email: Scalars['String']['input'];
+  role?: InputMaybe<WorkspaceRole>;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationMarkConnectionsPendingReassignmentArgs = {
+  userLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4053,6 +4762,31 @@ export type MutationPublishCustomComponentArgs = {
 };
 
 
+export type MutationReassignAllConnectionsArgs = {
+  newOwnerLogin: Scalars['String']['input'];
+  userLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationReassignConnectionArgs = {
+  connectionId: Scalars['ID']['input'];
+  newOwnerLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationRecordAppDeploymentArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  input: AppDeploymentRecordInput;
+};
+
+
+export type MutationRecordAppLaunchArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
 export type MutationRecordReferencedAiHubChatArtifactArgs = {
   input: RecordReferencedAiHubChatArtifactInput;
 };
@@ -4063,9 +4797,33 @@ export type MutationRemoveDataTableColumnArgs = {
 };
 
 
+export type MutationRemoveEmbeddedUserArgs = {
+  userId: Scalars['ID']['input'];
+};
+
+
+export type MutationRemoveEmbeddedUserEnvironmentRoleArgs = {
+  environment: EnvironmentEnum;
+  userId: Scalars['ID']['input'];
+};
+
+
 export type MutationRemoveFileInSkillArgs = {
   id: Scalars['ID']['input'];
   path: Scalars['String']['input'];
+};
+
+
+export type MutationRemoveWorkspaceUserArgs = {
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationRemoveWorkspaceUserEnvironmentRoleArgs = {
+  environment: EnvironmentEnum;
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4104,6 +4862,34 @@ export type MutationRestoreAutomationProjectVersionArgs = {
 };
 
 
+export type MutationRevokeAppAccessArgs = {
+  appId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationRevokeAppInstanceAccessArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationRevokeConnectionAccessArgs = {
+  connectionId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationRevokeProjectAccessArgs = {
+  projectId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationRevokeRegisteredClientGrantArgs = {
   principalName: Scalars['String']['input'];
   registeredClientId: Scalars['ID']['input'];
@@ -4112,6 +4898,17 @@ export type MutationRevokeRegisteredClientGrantArgs = {
 
 export type MutationRevokeRegisteredClientGrantsArgs = {
   registeredClientId: Scalars['ID']['input'];
+};
+
+
+export type MutationRollbackAppInstanceArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  appVersionId: Scalars['ID']['input'];
+};
+
+
+export type MutationRotateAppInstanceSecretKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -4176,8 +4973,58 @@ export type MutationSendTriggerSubscriptionTestEventArgs = {
 };
 
 
+export type MutationSetAppFavoriteArgs = {
+  appId: Scalars['ID']['input'];
+  favorite: Scalars['Boolean']['input'];
+};
+
+
+export type MutationSetAppInstanceVisibilityArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  visibility: ResourceVisibility;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationSetAppVisibilityArgs = {
+  appId: Scalars['ID']['input'];
+  visibility: ResourceVisibility;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationSetConnectionVisibilityArgs = {
+  connectionId: Scalars['ID']['input'];
+  visibility: ResourceVisibility;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationSetDataSyncElementArgs = {
   input: SetDataSyncElementInput;
+};
+
+
+export type MutationSetEmbeddedUserEnvironmentRoleArgs = {
+  environment: EnvironmentEnum;
+  role: WorkspaceRole;
+  userId: Scalars['ID']['input'];
+};
+
+
+export type MutationSetProjectVisibilityArgs = {
+  projectId: Scalars['ID']['input'];
+  visibility: ResourceVisibility;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationSetWorkspaceUserEnvironmentRoleArgs = {
+  customRoleId?: InputMaybe<Scalars['ID']['input']>;
+  environment: EnvironmentEnum;
+  role?: InputMaybe<WorkspaceRole>;
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4243,6 +5090,24 @@ export type MutationTruncateAiHubChatMessagesArgs = {
   keepMessage: Scalars['Boolean']['input'];
   messageId: Scalars['String']['input'];
   workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationUnbindAppApiCollectionArgs = {
+  apiCollectionId: Scalars['ID']['input'];
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
+export type MutationUnbindAppConnectionArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  bindingKey: Scalars['String']['input'];
+};
+
+
+export type MutationUnbindAppWorkflowArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  workflowKey: Scalars['String']['input'];
 };
 
 
@@ -4388,6 +5253,54 @@ export type MutationUpdateApiKeyArgs = {
 };
 
 
+export type MutationUpdateAppArgs = {
+  id: Scalars['ID']['input'];
+  input: AppUpdateInput;
+};
+
+
+export type MutationUpdateAppInstanceArgs = {
+  id: Scalars['ID']['input'];
+  input: AppInstanceUpdateInput;
+};
+
+
+export type MutationUpdateAppInstanceConfigurationArgs = {
+  configuration: Scalars['Map']['input'];
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateAppInstanceDeploymentSettingsArgs = {
+  id: Scalars['ID']['input'];
+  input: AppInstanceDeploymentSettingsInput;
+};
+
+
+export type MutationUpdateAppInstanceStatusArgs = {
+  id: Scalars['ID']['input'];
+  status: AppInstanceStatus;
+};
+
+
+export type MutationUpdateAppInstanceUserAuthArgs = {
+  id: Scalars['ID']['input'];
+  userAuthMode: AppUserAuthMode;
+};
+
+
+export type MutationUpdateAppStatusArgs = {
+  id: Scalars['ID']['input'];
+  status: AppStatus;
+};
+
+
+export type MutationUpdateAppTagsArgs = {
+  id: Scalars['ID']['input'];
+  tags: Array<TagInput>;
+};
+
+
 export type MutationUpdateApprovalTaskArgs = {
   approvalTask: ApprovalTaskInput;
 };
@@ -4506,6 +5419,12 @@ export type MutationUpdateCustomComponentSourceArgs = {
 };
 
 
+export type MutationUpdateCustomRoleArgs = {
+  id: Scalars['ID']['input'];
+  input: UpdateCustomRoleInput;
+};
+
+
 export type MutationUpdateDataSyncArgs = {
   input: UpdateDataSyncInput;
 };
@@ -4533,6 +5452,11 @@ export type MutationUpdateDataTableTagsArgs = {
 
 export type MutationUpdateEmbeddedAiAutoMemoryArgs = {
   input: UpdateEmbeddedAiAutoMemoryInput;
+};
+
+
+export type MutationUpdateEmbeddedApiKeyArgs = {
+  input: UpdateEmbeddedApiKeyInput;
 };
 
 
@@ -4569,6 +5493,12 @@ export type MutationUpdateEmbeddedMcpToolArgs = {
 export type MutationUpdateEmbeddedMcpToolEnabledArgs = {
   enabled: Scalars['Boolean']['input'];
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateEmbeddedUserRoleArgs = {
+  role: WorkspaceRole;
+  userId: Scalars['ID']['input'];
 };
 
 
@@ -4683,6 +5613,14 @@ export type MutationUpdateMcpToolArgs = {
 };
 
 
+export type MutationUpdateOrganizationConnectionArgs = {
+  connectionId: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
+  tagIds?: InputMaybe<Array<Scalars['ID']['input']>>;
+  version: Scalars['Int']['input'];
+};
+
+
 export type MutationUpdateTriggerSubscriptionWebhookUrlArgs = {
   environmentId: Scalars['ID']['input'];
   webhookUrl: Scalars['String']['input'];
@@ -4712,6 +5650,13 @@ export type MutationUpdateWorkspaceApiKeyArgs = {
 export type MutationUpdateWorkspaceMcpToolEnabledArgs = {
   enabled: Scalars['Boolean']['input'];
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationUpdateWorkspaceUserRoleArgs = {
+  role: WorkspaceRole;
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -4807,6 +5752,19 @@ export type OptionsDataSource = {
   optionsLookupDependsOn?: Maybe<Array<Scalars['String']['output']>>;
 };
 
+/** An organization-scoped connection visible to all members across all workspaces. */
+export type OrganizationConnection = {
+  __typename?: 'OrganizationConnection';
+  componentName: Scalars['String']['output'];
+  createdBy?: Maybe<Scalars['String']['output']>;
+  createdDate?: Maybe<Scalars['String']['output']>;
+  environmentId: Scalars['Int']['output'];
+  id: Scalars['ID']['output'];
+  lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  visibility: ResourceVisibility;
+};
+
 export type ParameterDefinitionInput = {
   description?: InputMaybe<Scalars['String']['input']>;
   example?: InputMaybe<Scalars['String']['input']>;
@@ -4840,10 +5798,46 @@ export type PendingApproval = {
   workflowLabel: Scalars['String']['output'];
 };
 
+/**
+ * The permission scopes one module contributed, so a role editor groups them under the module's heading
+ * instead of presenting one undifferentiated list.
+ */
+export type PermissionScopeGroup = {
+  __typename?: 'PermissionScopeGroup';
+  /** The owning module, as a scope-style name (e.g. WORKSPACE, API_KEY) */
+  name: Scalars['String']['output'];
+  /** The module's scope names, in the order the module declares them */
+  scopes: Array<Scalars['String']['output']>;
+};
+
 export enum PlatformType {
   Automation = 'AUTOMATION',
   Embedded = 'EMBEDDED'
 }
+
+export type PortalApp = {
+  __typename?: 'PortalApp';
+  categoryId?: Maybe<Scalars['ID']['output']>;
+  categoryName?: Maybe<Scalars['String']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  favorite: Scalars['Boolean']['output'];
+  hasIcon: Scalars['Boolean']['output'];
+  id: Scalars['ID']['output'];
+  instances: Array<PortalAppInstance>;
+  lastUsedDate?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+};
+
+export type PortalAppInstance = {
+  __typename?: 'PortalAppInstance';
+  id: Scalars['ID']['output'];
+  lastUsedDate?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  url: Scalars['String']['output'];
+  useCount: Scalars['Int']['output'];
+  workspaceId: Scalars['ID']['output'];
+  workspaceName: Scalars['String']['output'];
+};
 
 export type Project = {
   __typename?: 'Project';
@@ -4851,6 +5845,7 @@ export type Project = {
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
   tags?: Maybe<Array<Maybe<Tag>>>;
+  visibility: ResourceVisibility;
 };
 
 export type ProjectDeployment = {
@@ -5155,6 +6150,8 @@ export type Query = {
   actionDefinition: ActionDefinition;
   actionDefinitions: Array<ActionDefinition>;
   adminApiKeys?: Maybe<Array<Maybe<ApiKey>>>;
+  /** Get workflows that would be affected by reassigning a user's connections. (admin only) */
+  affectedWorkflows: Array<AffectedWorkflow>;
   aiAgent?: Maybe<AiAgent>;
   aiAgentChannelDefinitions: Array<AiAgentChannelDefinition>;
   aiAgentDeployments: Array<AiAgentDeployment>;
@@ -5236,9 +6233,29 @@ export type Query = {
   apiConnectors: Array<ApiConnector>;
   apiKey?: Maybe<ApiKey>;
   apiKeys?: Maybe<Array<Maybe<ApiKey>>>;
+  app: App;
+  appApiCollections: Array<AppApiCollectionBinding>;
+  appBindableApiCollections: Array<AppBindableApiCollection>;
+  appBindableConnections: Array<AppBindableConnection>;
+  appBindableWorkflows: Array<AppBindableWorkflow>;
+  appBindings: Array<AppBinding>;
+  appCategories: Array<Category>;
+  appComponentOperations: AppComponentOperations;
+  appDeployment: AppDeployment;
+  appDeployments: Array<AppDeployment>;
+  appGrants: Array<Scalars['Long']['output']>;
+  appInstance: AppInstance;
+  appInstanceGrants: Array<Scalars['Long']['output']>;
+  appInstanceVersions: Array<AppVersion>;
+  appInstances: Array<AppInstance>;
+  appTags: Array<Tag>;
+  appUserAuthAvailable: Scalars['Boolean']['output'];
+  appVersions: Array<AppVersion>;
+  appWorkflows: Array<AppWorkflowBinding>;
   approvalTask?: Maybe<ApprovalTask>;
   approvalTasks?: Maybe<Array<Maybe<ApprovalTask>>>;
   approvalTasksByIds?: Maybe<Array<Maybe<ApprovalTask>>>;
+  apps: Array<App>;
   assetFile?: Maybe<AssetFile>;
   assetFileTags: Array<Tag>;
   assetFileTextContent?: Maybe<Scalars['String']['output']>;
@@ -5268,6 +6285,12 @@ export type Query = {
   automationProjectWorkflowProvidableValues: AutomationProjectConfigurationWorkflowProvidableValues;
   automationProjects: Array<AutomationProject>;
   automationSearch: Array<SearchResult>;
+  /**
+   * The built-in workspace roles and every scope each grants, least privileged first. Requires
+   * authentication: like the scope catalogue, this is static metadata about what the server was built
+   * with, identical for every tenant.
+   */
+  builtInRoles: Array<BuiltInRole>;
   clusterElementComponentConnections: Array<ComponentConnection>;
   clusterElementDefinition: ClusterElementDefinition;
   clusterElementDefinitions: Array<ClusterElementDefinition>;
@@ -5311,12 +6334,21 @@ export type Query = {
   connectionComponentDefinition: ComponentDefinition;
   connectionDefinition: ConnectionDefinition;
   connectionDefinitions: Array<ConnectionDefinition>;
+  /** The users a private connection has been granted to. Owner or admin only — an ordinary viewer of a shared connection must not learn who else it was handed to. (EE only) */
+  connectionGrants: Array<Scalars['Long']['output']>;
   /** The workflows that use a connection, through a deployment or through the workflow editor. */
   connectionWorkflows: Array<ConnectionWorkflow>;
   customComponent?: Maybe<CustomComponent>;
   customComponentDefinition?: Maybe<CustomComponentDefinition>;
   customComponentSource: Scalars['String']['output'];
   customComponents: Array<CustomComponent>;
+  /**
+   * List every custom role in the tenant. Roles are tenant-global: defined once, assignable in any
+   * workspace. Pass a workspaceId to read as that workspace's member manager (requires the
+   * WORKSPACE_MEMBER_MANAGE scope there — the id is authorization context, not a filter), or omit it
+   * for the tenant-admin management view.
+   */
+  customRoles: Array<CustomRole>;
   dataSync?: Maybe<DataSync>;
   dataSyncDeployments: Array<DataSyncDeployment>;
   dataSyncVersions: Array<DataSyncVersion>;
@@ -5339,6 +6371,8 @@ export type Query = {
   embeddedAiAutoMemories: Array<EmbeddedAiAutoMemory>;
   /** The connected users holding at least one memory in the environment. Admin only. */
   embeddedAiAutoMemoryConnectedUsers: Array<EmbeddedAiAutoMemoryConnectedUser>;
+  embeddedApiKey?: Maybe<ApiKey>;
+  embeddedApiKeys?: Maybe<Array<Maybe<ApiKey>>>;
   embeddedGettingStarted: EmbeddedGettingStarted;
   embeddedGettingStartedCompleted: Scalars['Boolean']['output'];
   embeddedMcpComponentsByServerId?: Maybe<Array<Maybe<McpComponent>>>;
@@ -5346,6 +6380,8 @@ export type Query = {
   embeddedMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   embeddedMcpToolsByComponentId?: Maybe<Array<Maybe<McpTool>>>;
   embeddedSearch: Array<EmbeddedSearchResult>;
+  /** List the embedded members of the tenant. Requires the embedded member view scope. */
+  embeddedUsers: Array<EmbeddedUser>;
   endpointDiscoveryStatus?: Maybe<EndpointDiscoveryResult>;
   /**
    * Preview what promoting a resource into another environment will do (create vs. update, the changes to its assets,
@@ -5359,6 +6395,7 @@ export type Query = {
   exportDataTableCsv: Scalars['String']['output'];
   externalInvocationLogs: ExternalInvocationLogPageType;
   generationJobStatus?: Maybe<GenerationJobStatus>;
+  hostedAppInstances: Array<AppInstance>;
   identityProvider?: Maybe<IdentityProviderType>;
   identityProviders: Array<Maybe<IdentityProviderType>>;
   integrationCodeWorkflowSource: Scalars['String']['output'];
@@ -5408,14 +6445,36 @@ export type Query = {
   mcpTool?: Maybe<McpTool>;
   mcpTools?: Maybe<Array<Maybe<McpTool>>>;
   mcpToolsByComponentId?: Maybe<Array<Maybe<McpTool>>>;
+  /**
+   * Returns the embedded scope names the current user holds. With `environment`, only the scopes held in that
+   * environment. Without it, the scopes held in at least one environment.
+   */
+  myEmbeddedScopes: Array<Scalars['String']['output']>;
+  /** Returns the workspace role name for the current user in the given workspace */
   myWorkspaceRole?: Maybe<Scalars['String']['output']>;
+  /**
+   * Returns the permission scope names the current user has in the given workspace. With `environment`, only the
+   * scopes the user holds in that environment, and none when they hold no role there. Without it, the scopes held
+   * in any environment.
+   */
   myWorkspaceScopes: Array<Scalars['String']['output']>;
   oauth2ConsentClient?: Maybe<OAuth2ConsentClient>;
+  /** Get all organization-level connections, optionally filtered by environment. (admin only, EE only) */
+  organizationConnections: Array<OrganizationConnection>;
   pendingApprovals?: Maybe<Array<Maybe<PendingApproval>>>;
+  /**
+   * Every permission scope the server recognises, grouped by the module that owns it, for composing a
+   * role. Requires authentication: this is static metadata about what the server was built with,
+   * identical for every tenant.
+   */
+  permissionScopeGroups: Array<PermissionScopeGroup>;
+  portalApps: Array<PortalApp>;
   preBuiltProjectTemplates: Array<ProjectTemplate>;
   preBuiltWorkflowTemplates: Array<WorkflowTemplate>;
   project?: Maybe<Project>;
   projectDeploymentWorkflow?: Maybe<ProjectDeploymentWorkflow>;
+  /** The users a private project has been granted to. Owner or admin only; an ordinary viewer of a shared project must not learn who else it was handed to. (EE only) */
+  projectGrants: Array<Scalars['Long']['output']>;
   projectTemplate?: Maybe<ProjectTemplate>;
   projectVersionWorkflowChange: VersionWorkflowChange;
   projectVersionWorkflowChanges: VersionWorkflowChanges;
@@ -5445,6 +6504,8 @@ export type Query = {
   triggerSubscriptionWebhookSettings: TriggerSubscriptionWebhookSettings;
   triggerSubscriptions: ConnectedUserTriggerSubscriptionPage;
   unifiedApiComponentDefinitions: Array<ComponentDefinition>;
+  /** Get all connections owned by a user within a workspace, with metadata about how many workflows depend on each. (admin only) */
+  unresolvedConnections: Array<ConnectionReassignmentItem>;
   user?: Maybe<AdminUser>;
   users?: Maybe<AdminUserPage>;
   validateWorkflow: WorkflowValidationResult;
@@ -5461,6 +6522,8 @@ export type Query = {
   workspaceMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   workspaceMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   workspaceProjectDeployments: Array<ProjectDeployment>;
+  /** List all users of a workspace. Requires the WORKSPACE_VIEW scope. */
+  workspaceUsers: Array<WorkspaceUser>;
 };
 
 
@@ -5505,6 +6568,12 @@ export type QueryActionDefinitionArgs = {
 export type QueryActionDefinitionsArgs = {
   componentName: Scalars['String']['input'];
   componentVersion: Scalars['Int']['input'];
+};
+
+
+export type QueryAffectedWorkflowsArgs = {
+  userLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -5679,6 +6748,108 @@ export type QueryApiKeysArgs = {
 };
 
 
+export type QueryAppArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryAppApiCollectionsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppBindableApiCollectionsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppBindableConnectionsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppBindableWorkflowsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppBindingsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppCategoriesArgs = {
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppComponentOperationsArgs = {
+  componentName: Scalars['String']['input'];
+  componentVersion: Scalars['Int']['input'];
+};
+
+
+export type QueryAppDeploymentArgs = {
+  appDeploymentId: Scalars['ID']['input'];
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppDeploymentsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  limit?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryAppGrantsArgs = {
+  appId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppInstanceArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryAppInstanceGrantsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppInstanceVersionsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  limit?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryAppInstancesArgs = {
+  appId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppTagsArgs = {
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppUserAuthAvailableArgs = {
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAppVersionsArgs = {
+  appId: Scalars['ID']['input'];
+  limit?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryAppWorkflowsArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
 export type QueryApprovalTaskArgs = {
   id: Scalars['ID']['input'];
 };
@@ -5691,6 +6862,11 @@ export type QueryApprovalTasksArgs = {
 
 export type QueryApprovalTasksByIdsArgs = {
   ids: Array<Scalars['ID']['input']>;
+};
+
+
+export type QueryAppsArgs = {
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -6057,6 +7233,12 @@ export type QueryConnectionDefinitionsArgs = {
 };
 
 
+export type QueryConnectionGrantsArgs = {
+  connectionId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type QueryConnectionWorkflowsArgs = {
   connectionId: Scalars['ID']['input'];
 };
@@ -6074,6 +7256,11 @@ export type QueryCustomComponentDefinitionArgs = {
 
 export type QueryCustomComponentSourceArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type QueryCustomRolesArgs = {
+  workspaceId?: InputMaybe<Scalars['ID']['input']>;
 };
 
 
@@ -6175,6 +7362,16 @@ export type QueryEmbeddedAiAutoMemoryConnectedUsersArgs = {
 };
 
 
+export type QueryEmbeddedApiKeyArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryEmbeddedApiKeysArgs = {
+  environmentId: Scalars['ID']['input'];
+};
+
+
 export type QueryEmbeddedMcpComponentsByServerIdArgs = {
   mcpServerId: Scalars['ID']['input'];
 };
@@ -6229,6 +7426,7 @@ export type QueryExportDataTableCsvArgs = {
 
 export type QueryExternalInvocationLogsArgs = {
   a2aServerId?: InputMaybe<Scalars['Long']['input']>;
+  appId?: InputMaybe<Scalars['Long']['input']>;
   connectedUserId?: InputMaybe<Scalars['Long']['input']>;
   environmentId?: InputMaybe<Scalars['ID']['input']>;
   fromDate?: InputMaybe<Scalars['Long']['input']>;
@@ -6244,6 +7442,12 @@ export type QueryExternalInvocationLogsArgs = {
 
 export type QueryGenerationJobStatusArgs = {
   jobId: Scalars['String']['input'];
+};
+
+
+export type QueryHostedAppInstancesArgs = {
+  environmentId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -6439,6 +7643,11 @@ export type QueryMcpToolsByComponentIdArgs = {
 };
 
 
+export type QueryMyEmbeddedScopesArgs = {
+  environment?: InputMaybe<EnvironmentEnum>;
+};
+
+
 export type QueryMyWorkspaceRoleArgs = {
   workspaceId: Scalars['ID']['input'];
 };
@@ -6455,8 +7664,18 @@ export type QueryOauth2ConsentClientArgs = {
 };
 
 
+export type QueryOrganizationConnectionsArgs = {
+  environmentId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
 export type QueryPendingApprovalsArgs = {
   environmentId?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryPortalAppsArgs = {
+  environmentId: Scalars['ID']['input'];
 };
 
 
@@ -6479,6 +7698,12 @@ export type QueryProjectArgs = {
 
 export type QueryProjectDeploymentWorkflowArgs = {
   id: Scalars['String']['input'];
+};
+
+
+export type QueryProjectGrantsArgs = {
+  projectId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -6635,6 +7860,12 @@ export type QueryUnifiedApiComponentDefinitionsArgs = {
 };
 
 
+export type QueryUnresolvedConnectionsArgs = {
+  userLogin: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type QueryUserArgs = {
   login: Scalars['String']['input'];
 };
@@ -6709,6 +7940,8 @@ export type QueryWorkspaceChatWorkflowsArgs = {
 
 export type QueryWorkspaceExternalInvocationLogsArgs = {
   a2aServerId?: InputMaybe<Scalars['Long']['input']>;
+  appId?: InputMaybe<Scalars['Long']['input']>;
+  appInstanceId?: InputMaybe<Scalars['Long']['input']>;
   connectedUserId?: InputMaybe<Scalars['Long']['input']>;
   environmentId: Scalars['ID']['input'];
   fromDate?: InputMaybe<Scalars['Long']['input']>;
@@ -6737,6 +7970,11 @@ export type QueryWorkspaceProjectDeploymentsArgs = {
   environmentId: Scalars['ID']['input'];
   projectId?: InputMaybe<Scalars['ID']['input']>;
   tagId?: InputMaybe<Scalars['ID']['input']>;
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryWorkspaceUsersArgs = {
   workspaceId: Scalars['ID']['input'];
 };
 
@@ -6807,6 +8045,13 @@ export type RequestBodyDefinitionInput = {
   required?: InputMaybe<Scalars['Boolean']['input']>;
   schema: Scalars['String']['input'];
 };
+
+/** Visibility scope controlling which users can see and use a connection. */
+export enum ResourceVisibility {
+  Organization = 'ORGANIZATION',
+  Private = 'PRIVATE',
+  Workspace = 'WORKSPACE'
+}
 
 export type Resources = {
   __typename?: 'Resources';
@@ -7111,6 +8356,13 @@ export type UpdateConnectionCredentialsInput = {
   version: Scalars['Int']['input'];
 };
 
+export type UpdateCustomRoleInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+  /** Permission scope names to grant (must be names registered by the server's PermissionScopeProvider SPI) */
+  scopes: Array<Scalars['String']['input']>;
+};
+
 export type UpdateDataSyncElementInput = {
   connectionId?: InputMaybe<Scalars['ID']['input']>;
   id: Scalars['ID']['input'];
@@ -7150,6 +8402,11 @@ export type UpdateEmbeddedAiAutoMemoryInput = {
   /** The memory's principalType. */
   principalType: AiAutoMemoryPrincipalType;
   title?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UpdateEmbeddedApiKeyInput = {
+  id: Scalars['ID']['input'];
+  name: Scalars['String']['input'];
 };
 
 export type UpdateKnowledgeBaseDocumentTagsInput = {
@@ -7389,4 +8646,46 @@ export type WorkflowValidationResult = {
   errors: Array<Scalars['String']['output']>;
   nodeIssues: Array<NodeValidationIssue>;
   warnings: Array<Scalars['String']['output']>;
+};
+
+export type WorkspaceAssignmentInput = {
+  /** WorkspaceRole name, e.g. ADMIN, EDITOR or VIEWER */
+  roleName: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+export enum WorkspaceRole {
+  Admin = 'ADMIN',
+  Editor = 'EDITOR',
+  Viewer = 'VIEWER'
+}
+
+export type WorkspaceUser = {
+  __typename?: 'WorkspaceUser';
+  createdDate?: Maybe<Scalars['String']['output']>;
+  /** Custom role ID (EE only), null if using a built-in role */
+  customRoleId?: Maybe<Scalars['ID']['output']>;
+  /** The environment this role applies to, or null when it applies to every environment */
+  environment?: Maybe<EnvironmentEnum>;
+  /** Membership row id, or null for an inherited entry which has no row */
+  id?: Maybe<Scalars['ID']['output']>;
+  /**
+   * True when the entry is not a stored membership but a tenant admin, who administers every workspace.
+   * Such entries are locked: their role cannot be changed and they cannot be removed, because there is
+   * no row to change. Revoke tenant admin instead.
+   */
+  inherited: Scalars['Boolean']['output'];
+  /** The person behind the membership, or null when no account answers to `userId` */
+  user?: Maybe<WorkspaceUserInfo>;
+  userId: Scalars['ID']['output'];
+  workspaceId: Scalars['ID']['output'];
+  /** Built-in workspace role, null if using a custom role */
+  workspaceRole?: Maybe<WorkspaceRole>;
+};
+
+export type WorkspaceUserInfo = {
+  __typename?: 'WorkspaceUserInfo';
+  email: Scalars['String']['output'];
+  firstName?: Maybe<Scalars['String']['output']>;
+  lastName?: Maybe<Scalars['String']['output']>;
 };
