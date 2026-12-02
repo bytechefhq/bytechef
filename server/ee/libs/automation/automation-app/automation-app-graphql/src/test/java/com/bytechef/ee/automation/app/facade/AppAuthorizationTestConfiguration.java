@@ -41,6 +41,8 @@ import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppFavoriteService;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -180,6 +182,16 @@ public class AppAuthorizationTestConfiguration {
     @Bean
     AppFileStorage appFileStorage() {
         return resettingMock(AppFileStorage.class);
+    }
+
+    @Bean
+    AppInstancePromotionHook appInstancePromotionHook() {
+        return resettingMock(AppInstancePromotionHook.class);
+    }
+
+    @Bean
+    AppInstancePromotionService appInstancePromotionService() {
+        return resettingMock(AppInstancePromotionService.class);
     }
 
     @Bean

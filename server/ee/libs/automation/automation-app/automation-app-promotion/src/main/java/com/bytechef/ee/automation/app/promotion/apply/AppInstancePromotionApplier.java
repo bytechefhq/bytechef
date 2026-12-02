@@ -68,6 +68,7 @@ public class AppInstancePromotionApplier {
 
     public static final String APPLIED_CHANGES = "appliedChanges";
     public static final String DIFFERENT_VERSION_DEPLOYED = "a different version was deployed";
+    public static final String DROPPED = "Dropped";
     public static final String DROPPED_CHANGES = "droppedChanges";
     public static final String INSTANCE_TERMINATED = "instance terminated";
     public static final String PENDING_CHANGES = "pendingChanges";

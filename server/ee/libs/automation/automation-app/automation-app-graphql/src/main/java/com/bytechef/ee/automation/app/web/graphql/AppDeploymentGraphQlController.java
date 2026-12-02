@@ -146,13 +146,13 @@ class AppDeploymentGraphQlController {
             .toList();
     }
 
-    private static AppVersionResponse toResponse(AppVersionDTO appVersion) {
+    static AppVersionResponse toResponse(AppVersionDTO appVersion) {
         return new AppVersionResponse(
             appVersion.id(), appVersion.appId(), appVersion.name(), appVersion.gitRef(), appVersion.gitCommitSha(),
             appVersion.description(), appVersion.createdBy(), AppGraphQlMapper.toDateString(appVersion.createdDate()));
     }
 
-    private static AppDeploymentResponse toResponse(AppDeploymentDTO appDeployment) {
+    static AppDeploymentResponse toResponse(AppDeploymentDTO appDeployment) {
         return new AppDeploymentResponse(
             appDeployment.id(), appDeployment.appInstanceId(), toResponse(appDeployment.appVersion()),
             appDeployment.provider(), appDeployment.providerDeploymentId(), appDeployment.url(), appDeployment.status(),
