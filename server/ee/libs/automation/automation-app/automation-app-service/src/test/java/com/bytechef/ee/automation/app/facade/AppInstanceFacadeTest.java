@@ -844,6 +844,34 @@ class AppInstanceFacadeTest {
     }
 
     @Test
+    void testBindConnectionLocksTheInstanceBeforeWriting() {
+        stubBind(Optional.empty(), 5L);
+
+        appInstanceFacade.bindConnection(APP_INSTANCE_ID, "crm", 5L, List.of(), List.of(), false, List.of());
+
+        InOrder lockOrder = inOrder(appInstanceService, appConnectionService);
+
+        lockOrder.verify(appInstanceService)
+            .lockAppInstance(APP_INSTANCE_ID);
+        lockOrder.verify(appConnectionService)
+            .bind(any(), any(), anyLong(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    void testUnbindConnectionLocksTheInstanceBeforeWriting() {
+        when(appConnectionService.unbind(APP_INSTANCE_ID, "crm")).thenReturn(true);
+
+        appInstanceFacade.unbindConnection(APP_INSTANCE_ID, "crm");
+
+        InOrder lockOrder = inOrder(appInstanceService, appConnectionService);
+
+        lockOrder.verify(appInstanceService)
+            .lockAppInstance(APP_INSTANCE_ID);
+        lockOrder.verify(appConnectionService)
+            .unbind(APP_INSTANCE_ID, "crm");
+    }
+
+    @Test
     void testUpdateDeploymentSettingsStoresTheConnectionAndTheSettings() {
         AppInstance updatedAppInstance = persistedInstance(APP_INSTANCE_ID);
 
