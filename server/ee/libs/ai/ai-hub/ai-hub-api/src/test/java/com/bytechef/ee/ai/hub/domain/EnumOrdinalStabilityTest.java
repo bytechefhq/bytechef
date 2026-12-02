@@ -46,6 +46,12 @@ class EnumOrdinalStabilityTest {
         Map<String, Integer> expected = new LinkedHashMap<>();
 
         expected.put("WORKFLOW", 0);
+        expected.put("AI_AGENT", 1);
+        expected.put("FILE", 2);
+        expected.put("BINARY_FILE", 3);
+        expected.put("DATA_TABLE", 4);
+        expected.put("CODE_WORKFLOW", 5);
+        expected.put("CUSTOM_COMPONENT", 6);
 
         assertOrdinalsMatch(AiHubChatArtifactType.values(), expected);
     }

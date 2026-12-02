@@ -44,6 +44,11 @@ public class RemoteAiSkillFacadeClient implements AiSkillFacade {
     }
 
     @Override
+    public AiSkill createAiSkillWithAi(String brief, long environmentId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void deleteAiSkill(long id) {
         throw new UnsupportedOperationException();
     }
@@ -75,6 +80,11 @@ public class RemoteAiSkillFacadeClient implements AiSkillFacade {
 
     @Override
     public List<AiSkill> getAiSkills() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<Tag> getAiSkillTags() {
         throw new UnsupportedOperationException();
     }
 

@@ -22,11 +22,14 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.skill.config.AiSkillIntTestConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorage;
+import com.bytechef.platform.ai.skill.generator.AiSkillGenerator;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
 import com.bytechef.platform.ai.skill.service.AiSkillService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -49,6 +52,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.UncategorizedSQLException;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -65,6 +69,9 @@ class AiSkillFacadeIntTest {
 
     @Autowired
     private AiSkillFileStorage aiSkillFileStorage;
+
+    @MockitoBean
+    private AiSkillGenerator aiSkillGenerator;
 
     @Autowired
     private AiSkillRepository aiSkillRepository;
@@ -109,6 +116,56 @@ class AiSkillFacadeIntTest {
 
         assertThat(persistedAiSkill.getName()).isEqualTo("frontmatter-name");
         assertThat(persistedAiSkill.getDescription()).isEqualTo("Frontmatter Description");
+    }
+
+    @Test
+    void testCreateAiSkillWithAiSavesTheSkillTheGeneratorWrote() {
+        when(aiSkillGenerator.generateAiSkillInstructions("meeting notes", 1L)).thenReturn("""
+            ---
+            name: meeting-notes
+            description: Summarizes meeting notes
+            ---
+
+            # Meeting Notes
+            """);
+
+        AiSkill result = aiSkillFacade.createAiSkillWithAi("  meeting notes  ", 1L);
+
+        AiSkill persistedAiSkill = findPersisted(result);
+
+        assertThat(persistedAiSkill.getName()).isEqualTo("meeting-notes");
+        assertThat(persistedAiSkill.getDescription()).isEqualTo("Summarizes meeting notes");
+        assertThat(aiSkillFacade.getAiSkillFileContent(result.getId(), "SKILL.md")).contains("# Meeting Notes");
+    }
+
+    @Test
+    void testCreateAiSkillWithAiSavesNothingWhenGenerationFails() {
+        when(aiSkillGenerator.generateAiSkillInstructions("meeting notes", 1L))
+            .thenThrow(new IllegalStateException("Skill generation failed"));
+
+        assertThatThrownBy(() -> aiSkillFacade.createAiSkillWithAi("meeting notes", 1L))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Skill generation failed");
+
+        assertThat(aiSkillRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void testCreateAiSkillWithAiRejectsABlankBrief() {
+        assertThatThrownBy(() -> aiSkillFacade.createAiSkillWithAi("   ", 1L))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(aiSkillGenerator);
+        assertThat(aiSkillRepository.findAll()).isEmpty();
+    }
+
+    @Test
+    void testFallbackNameIsAValidSkillNameDerivedFromTheBrief() {
+        assertThat(AiSkillFacadeImpl.createFallbackName("Pero Perić!")).isEqualTo("pero-peri");
+        assertThat(AiSkillFacadeImpl.createFallbackName("!!! ???")).isEqualTo("new-skill");
+        assertThat(AiSkillFacadeImpl.createFallbackName(
+            "summarize every support ticket thread into a short status update"))
+                .isEqualTo("summarize-every-support-ticket-thread-in");
     }
 
     @Test

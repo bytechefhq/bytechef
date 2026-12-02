@@ -17,8 +17,10 @@
 package com.bytechef.automation.ai.tool;
 
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.platform.configuration.domain.Environment;
 import java.io.Serializable;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -87,6 +89,105 @@ public final class GrantingPermissionService implements PermissionService {
 
     @Override
     public boolean isTenantAdmin() {
+        return true;
+    }
+
+    @Override
+    public boolean isAuthorizationSkipped() {
+        return false;
+    }
+
+    @Override
+    public Set<String> getMyEmbeddedScopes(@Nullable Environment environment) {
+        return Set.of();
+    }
+
+    @Override
+    public boolean hasWorkspaceScope(long workspaceId, String scope, Environment environment) {
+        return true;
+    }
+
+    @Override
+    public boolean hasWorkspaceScopeInEveryEnvironment(long workspaceId, String scope) {
+        return true;
+    }
+
+    @Override
+    public boolean hasWorkspaceScopeForProject(long projectId, String scope, Environment environment) {
+        return true;
+    }
+
+    @Override
+    public boolean hasResourceScopeInEnvironment(
+        Serializable id, String resourceType, String scope, Environment environment) {
+
+        return true;
+    }
+
+    @Override
+    public boolean hasWorkflowScope(String workflowId, String scope, Environment environment) {
+        return true;
+    }
+
+    @Override
+    public boolean hasWorkflowScopeIfProjectWorkflow(String workflowId, String scope, Environment environment) {
+        return true;
+    }
+
+    @Override
+    public boolean canUseConnectionInWorkflow(long connectionId, String workflowId, Environment environment) {
+        return true;
+    }
+
+    @Override
+    public boolean canUseConnectionInWorkspace(long connectionId, long workspaceId, Environment environment) {
+        return true;
+    }
+
+    @Override
+    public boolean canUseEmbeddedConnection(long connectionId, Environment environment) {
+        return true;
+    }
+
+    @Override
+    public boolean hasResourceScopeIfProjectWorkflow(
+        String workflowId, Serializable id, String resourceType, String scope) {
+
+        return true;
+    }
+
+    @Override
+    public Set<String> getMyWorkspaceScopes(long workspaceId, Environment environment) {
+        return Set.of();
+    }
+
+    @Override
+    public void evictEmbeddedScopeCache(long userId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void evictAllEmbeddedScopeCache() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public boolean hasEmbeddedScope(String scope) {
+        return true;
+    }
+
+    @Override
+    public boolean hasEmbeddedScope(String scope, Environment environment) {
+        return true;
+    }
+
+    @Override
+    public boolean hasEmbeddedScopeInEveryEnvironment(String scope) {
+        return true;
+    }
+
+    @Override
+    public boolean isEmbeddedMember() {
         return true;
     }
 }

@@ -51,6 +51,7 @@ import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -75,6 +76,7 @@ import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -145,7 +147,7 @@ public class AiHubChatFacadeIntTest {
         aiHubChatService = new AiHubChatServiceImpl(
             aiHubChatRepository, aiHubToolApprovalService, aiHubSessionMemory, inFlightAiHubRunRegistry,
             transactionManager,
-            mock(WebhookResumeRegistry.class));
+            mock(WebhookResumeRegistry.class), mock(ApplicationEventPublisher.class));
 
         aiHubChatFacade = chatFacade(aiHubChatService, aiHubToolApprovalService, List.of(askAgent, buildAgent));
     }
@@ -662,7 +664,7 @@ public class AiHubChatFacadeIntTest {
         List<AiHubSpringAIAgent> agents) {
 
         AiHubChatArtifactServiceImpl aiHubChatArtifactService = new AiHubChatArtifactServiceImpl(
-            aiHubChatArtifactRepository, aiHubChatService, JsonMapper.builder()
+            aiHubChatArtifactRepository, aiHubChatService, mock(DataTableService.class), JsonMapper.builder()
                 .build(),
             mock(ProjectWorkflowService.class));
 

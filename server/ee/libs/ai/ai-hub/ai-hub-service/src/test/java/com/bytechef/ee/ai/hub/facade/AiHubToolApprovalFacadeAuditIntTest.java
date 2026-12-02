@@ -25,6 +25,8 @@ import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
+import com.bytechef.ee.ai.hub.tool.AiHubClusterElementToolCallbacks;
+import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
@@ -227,12 +229,14 @@ public class AiHubToolApprovalFacadeAuditIntTest {
         AiHubToolApprovalFacade aiHubToolApprovalFacade(
             AiHubToolApprovalService aiHubToolApprovalService, AiHubChatService aiHubChatService,
             UserService userService,
+            ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
+            ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
             ObjectProvider<SecurityContextRehydrator> securityContextRehydratorProvider,
             PlatformTransactionManager transactionManager) {
 
             return new AiHubToolApprovalFacadeImpl(
                 aiHubToolApprovalService, aiHubChatService, userService, new AiHubAgents(List.of(buildAgent())),
-                continuationStarter(),
+                globalToolCatalogProvider, clusterElementToolCallbacksProvider, continuationStarter(),
                 securityContextRehydratorProvider.getIfAvailable(), transactionManager);
         }
 

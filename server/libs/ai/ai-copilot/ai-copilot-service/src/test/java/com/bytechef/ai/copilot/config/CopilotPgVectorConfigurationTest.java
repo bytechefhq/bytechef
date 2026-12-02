@@ -23,6 +23,10 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.config.ApplicationProperties.Ai.Copilot.Embedding.Provider;
+import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
+import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -33,7 +37,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreProperties;
 
 /**
  * @author Ivica Cardic
@@ -105,6 +111,78 @@ class CopilotPgVectorConfigurationTest {
         embeddingModel.embed("ByteChef");
 
         assertThat(authorizations).containsExactly("Bearer secret-token");
+    }
+
+    @Test
+    void testOllamaQueryEmbeddingModelUsesTheCredentialsOfTheAiProviders() {
+        ApplicationProperties applicationProperties = mockOllamaApplicationProperties();
+
+        ApplicationProperties.Ai.Provider.Ollama ollama = applicationProperties.getAi()
+            .getProvider()
+            .getOllama();
+
+        String url = ollama.getUrl();
+
+        AiProviderFacade aiProviderFacade = mock(AiProviderFacade.class);
+
+        when(aiProviderFacade.getApiKey("ai.provider.ollama", Environment.DEVELOPMENT.ordinal()))
+            .thenReturn("server-token", "user-token");
+        when(aiProviderFacade.getUrl("ai.provider.ollama", Environment.DEVELOPMENT.ordinal())).thenReturn(url);
+
+        EmbeddingModel embeddingModel = new CopilotPgVectorConfiguration().copilotQueryEmbeddingModel(
+            applicationProperties, aiProviderFacade, new PgVectorStoreProperties());
+
+        EnvironmentContext.set(Environment.DEVELOPMENT);
+
+        try {
+            embeddingModel.embed(new Document("ByteChef"));
+            embeddingModel.embed(new Document("ByteChef"));
+        } finally {
+            EnvironmentContext.clear();
+        }
+
+        assertThat(requestPaths).containsExactly("/api/embed", "/api/embed");
+        assertThat(authorizations).containsExactly("Bearer server-token", "Bearer user-token");
+    }
+
+    @Test
+    void testOpenAiQueryEmbeddingModelTakesTheKeyFromTheAiProviders() {
+        ApplicationProperties applicationProperties = mock(ApplicationProperties.class, RETURNS_DEEP_STUBS);
+
+        when(applicationProperties.getAi()
+            .getCopilot()
+            .getEmbedding()
+            .getProvider()).thenReturn(Provider.OPENAI);
+
+        EmbeddingModel embeddingModel = new CopilotPgVectorConfiguration().copilotQueryEmbeddingModel(
+            applicationProperties, mock(AiProviderFacade.class), new PgVectorStoreProperties());
+
+        assertThat(embeddingModel).isInstanceOf(CopilotQueryEmbeddingModel.class);
+    }
+
+    @Test
+    void testSearchIsActiveWhenTheIndexingProviderHasItsCredentials() {
+        AiProviderFacade aiProviderFacade = mock(AiProviderFacade.class);
+
+        when(aiProviderFacade.getApiKey("ai.provider.openAi", 0)).thenReturn("server-or-user-key");
+
+        EmbeddingProviderStatusProvider ollamaStatusProvider = new CopilotPgVectorConfiguration()
+            .copilotEmbeddingProviderStatusProvider(mockOllamaApplicationProperties(), aiProviderFacade);
+
+        ApplicationProperties openAiApplicationProperties = mock(ApplicationProperties.class, RETURNS_DEEP_STUBS);
+
+        when(openAiApplicationProperties.getAi()
+            .getCopilot()
+            .getEmbedding()
+            .getProvider()).thenReturn(Provider.OPENAI);
+
+        EmbeddingProviderStatusProvider openAiStatusProvider = new CopilotPgVectorConfiguration()
+            .copilotEmbeddingProviderStatusProvider(openAiApplicationProperties, aiProviderFacade);
+
+        assertThat(ollamaStatusProvider.isEmbeddingActive(0)).isTrue();
+        assertThat(ollamaStatusProvider.isEmbeddingActive(1)).isTrue();
+        assertThat(openAiStatusProvider.isEmbeddingActive(0)).isTrue();
+        assertThat(openAiStatusProvider.isEmbeddingActive(1)).isFalse();
     }
 
     private ApplicationProperties mockOllamaApplicationProperties() {

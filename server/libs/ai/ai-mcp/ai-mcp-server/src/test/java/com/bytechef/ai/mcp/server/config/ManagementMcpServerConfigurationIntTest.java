@@ -17,7 +17,11 @@
 package com.bytechef.ai.mcp.server.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
@@ -25,21 +29,35 @@ import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
+import com.bytechef.automation.assetfile.service.AssetFileFacade;
+import com.bytechef.automation.assetfile.tool.AssetFileViewerMcpContributorConfiguration;
+import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.WorkspaceTools;
 import com.bytechef.automation.configuration.tool.config.ProjectMcpContributorConfiguration;
+import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
+import com.bytechef.automation.data.table.tool.DataTableViewerMcpContributorConfiguration;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.modelcontextprotocol.server.McpAsyncServer;
+import io.modelcontextprotocol.server.McpAsyncServerExchange;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -49,6 +67,9 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import reactor.core.publisher.Hooks;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.dataformat.xml.XmlMapper;
@@ -63,6 +84,7 @@ class ManagementMcpServerConfigurationIntTest {
         "listProjects", "createProject", "searchWorkflows");
 
     private final ApplicationContextRunner noContributorApplicationContextRunner = new ApplicationContextRunner()
+        .withBean(ApplicationProperties.class, ApplicationProperties::new)
         .withUserConfiguration(ManagementMcpServerConfiguration.class, JacksonConfiguration.class)
         .withBean(PropertyService.class, () -> mock(PropertyService.class))
         .withBean(ObjectMapper.class, () -> JsonMapper.builder()
@@ -373,6 +395,118 @@ class ManagementMcpServerConfigurationIntTest {
                 assertThat(toolDefinitions)
                     .allSatisfy(toolDefinition -> assertThat(toolDefinition.inputSchema()).contains("workspaceId"));
             });
+        }
+    }
+
+    @Nested
+    class McpAppViewerToolsTest {
+
+        private final WorkspaceDataTableFacade workspaceDataTableFacade = mock(WorkspaceDataTableFacade.class);
+        private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
+
+        private final ApplicationContextRunner viewerApplicationContextRunner = applicationContextRunner
+            .withUserConfiguration(AssetFileViewerMcpContributorConfiguration.class,
+                DataTableViewerMcpContributorConfiguration.class)
+            .withBean(AssetFileFacade.class, () -> mock(AssetFileFacade.class))
+            .withBean(WorkspaceDataTableFacade.class, () -> workspaceDataTableFacade)
+            .withBean(WorkspaceFacade.class, () -> workspaceFacade);
+
+        @Test
+        void testServesQueryDataTableAndGetAssetFileContentReadOnlyWithTheirViewers() {
+            viewerApplicationContextRunner.run(context -> {
+                assertThat(context).hasNotFailed();
+
+                Map<String, McpSchema.Tool> tools = getTools(context.getBean(ManagementMcpServerConfiguration.class));
+
+                assertThat(tools.get("queryDataTable")
+                    .meta()).containsEntry("ui", Map.of("resourceUri", "ui://bytechef/data-table-viewer"));
+                assertThat(tools.get("getAssetFileContent")
+                    .meta()).containsEntry("ui", Map.of("resourceUri", "ui://bytechef/file-viewer"));
+
+                assertThat(List.of(tools.get("queryDataTable"), tools.get("getAssetFileContent")))
+                    .allSatisfy(tool -> {
+                        assertThat(tool.annotations()
+                            .readOnlyHint()).isTrue();
+                        assertThat(JsonUtils.write(tool.inputSchema())).contains("\"workspaceId\"");
+                    });
+
+                assertThat(context.getBean(ManagementMcpServerConfiguration.class)
+                    .instructions())
+                        .contains("queryDataTable shows the rows", "getAssetFileContent shows the content");
+            });
+        }
+
+        @Test
+        void testQueryDataTableResultCarriesTheRowsForTheViewer() {
+            when(workspaceFacade.getMyWorkspaces()).thenReturn(List.of(new Workspace(42L, "Workspace 42")));
+            when(workspaceDataTableFacade.listTables(42L, 0L)).thenReturn(
+                List.of(new DataTableInfo(7L, "leads", null, null, List.of(), Instant.EPOCH)));
+            when(workspaceDataTableFacade.listRows(7L, 50, 0, 0L)).thenReturn(
+                List.of(new DataTableRow(1L, Map.of("name", "Ada"))));
+
+            TestingAuthenticationToken authentication = new TestingAuthenticationToken("admin@localhost.com", null);
+
+            authentication.setAuthenticated(true);
+
+            SecurityContextHolder.getContext()
+                .setAuthentication(authentication);
+
+            viewerApplicationContextRunner.run(context -> {
+                assertThat(context).hasNotFailed();
+
+                McpSchema.CallToolResult callToolResult = callQueryDataTable(
+                    context.getBean(ManagementMcpServerConfiguration.class));
+
+                assertThat(callToolResult.isError()).isNotEqualTo(Boolean.TRUE);
+                assertThat(callToolResult.structuredContent())
+                    .isEqualTo(Map.of("rows", List.of(Map.of("name", "Ada"))));
+            });
+        }
+
+        @Test
+        void testEmbeddedApiKeyIsRefusedAnAutomationToolAcrossTheReactiveDispatch() {
+            SecurityContextHolder.getContext()
+                .setAuthentication(
+                    TestMcpApiKeyAuthentications.getEmbeddedApiKeyAuthentication(Environment.DEVELOPMENT));
+
+            viewerApplicationContextRunner.run(context -> {
+                assertThat(context).hasNotFailed();
+
+                McpSchema.CallToolResult callToolResult = callQueryDataTable(
+                    context.getBean(ManagementMcpServerConfiguration.class));
+
+                assertThat(callToolResult.isError()).isTrue();
+                assertThat(JsonUtils.write(callToolResult.content()))
+                    .contains("queryDataTable is not available with an Embedded API key");
+                verify(workspaceDataTableFacade, never()).listRows(anyLong(), anyInt(), anyInt(), anyLong());
+            });
+        }
+
+        private McpSchema.CallToolResult callQueryDataTable(ManagementMcpServerConfiguration configuration) {
+            Hooks.enableAutomaticContextPropagation();
+
+            McpServerFeatures.AsyncToolSpecification toolSpecification = configuration.toolSpecifications()
+                .stream()
+                .filter(specification -> "queryDataTable".equals(specification.tool()
+                    .name()))
+                .findFirst()
+                .orElseThrow();
+
+            return toolSpecification.callHandler()
+                .apply(
+                    mock(McpAsyncServerExchange.class),
+                    McpSchema.CallToolRequest.builder()
+                        .name("queryDataTable")
+                        .arguments(Map.of("workspaceId", 42, "environment", "DEVELOPMENT", "dataTableId", "7"))
+                        .build())
+                .block();
+        }
+
+        private static Map<String, McpSchema.Tool> getTools(ManagementMcpServerConfiguration configuration) {
+            return configuration.toolSpecifications()
+                .stream()
+                .map(McpServerFeatures.AsyncToolSpecification::tool)
+                .collect(Collectors.toMap(McpSchema.Tool::name, Function.identity()));
         }
     }
 }

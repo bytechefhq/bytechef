@@ -20,8 +20,10 @@ import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.platform.ai.tool.SearchDocsTools;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
+import com.bytechef.platform.constant.PlatformType;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -38,24 +40,34 @@ public class SearchDocsMcpContributorConfiguration {
 
     @Bean
     McpServerToolCallbackContributor searchDocsMcpContributor(
+        @Qualifier("copilotEmbeddingProviderStatusProvider") //
         ObjectProvider<EmbeddingProviderStatusProvider> embeddingProviderStatusProviderProvider,
         @Qualifier("copilotPgVectorStore") ObjectProvider<VectorStore> copilotPgVectorStoreProvider) {
 
-        return () -> {
-            EmbeddingProviderStatusProvider embeddingProviderStatusProvider =
-                embeddingProviderStatusProviderProvider.getIfAvailable();
-            VectorStore copilotPgVectorStore = copilotPgVectorStoreProvider.getIfAvailable();
+        return new McpServerToolCallbackContributor() {
 
-            if (embeddingProviderStatusProvider == null || copilotPgVectorStore == null) {
-                return List.of();
+            @Override
+            public Set<PlatformType> getPlatformTypes(String toolName) {
+                return Set.of(PlatformType.AUTOMATION, PlatformType.EMBEDDED);
             }
 
-            ToolCallback[] toolCallbacks = ToolCallbacks.from(
-                new SearchDocsTools(embeddingProviderStatusProvider, copilotPgVectorStore));
+            @Override
+            public List<ToolCallback> getToolCallbacks() {
+                EmbeddingProviderStatusProvider embeddingProviderStatusProvider =
+                    embeddingProviderStatusProviderProvider.getIfAvailable();
+                VectorStore copilotPgVectorStore = copilotPgVectorStoreProvider.getIfAvailable();
 
-            return Arrays.stream(toolCallbacks)
-                .<ToolCallback>map(EnvironmentScopedToolCallback::new)
-                .toList();
+                if (embeddingProviderStatusProvider == null || copilotPgVectorStore == null) {
+                    return List.of();
+                }
+
+                ToolCallback[] toolCallbacks = ToolCallbacks.from(
+                    new SearchDocsTools(embeddingProviderStatusProvider, copilotPgVectorStore));
+
+                return Arrays.stream(toolCallbacks)
+                    .<ToolCallback>map(EnvironmentScopedToolCallback::new)
+                    .toList();
+            }
         };
     }
 }

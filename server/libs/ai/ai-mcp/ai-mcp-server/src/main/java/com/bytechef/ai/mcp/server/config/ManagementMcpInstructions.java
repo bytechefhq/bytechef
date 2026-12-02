@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.mcp.server.config;
 
+import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -26,100 +27,55 @@ import java.util.Set;
  */
 final class ManagementMcpInstructions {
 
-    private static final List<String> AGENT_TOOL_NAMES = List.of(
-        "buildWorkflow", "importWorkflow", "authorSkill", "debugWorkflowExecution", "configureMcpServer");
+    static final List<String> CODE_PROJECT_TOOL_NAMES = List.of("getCodeWorkflowSource", "updateCodeWorkflowSource");
 
-    private static final List<String> AUTHORING_TOOL_NAMES = List.of(
-        "updateWorkflow", "createProjectWorkflow", "getWorkflowBuildInstructions");
+    static final List<String> WORKFLOW_SAVE_TOOL_NAMES = List.of("getWorkflow", "updateWorkflow");
+
+    static final String WORKFLOW_EDITOR_VIEWER_INSTRUCTION =
+        ToolInstructionsUtils.read("instructions_management_mcp_workflow_editor_viewer.txt");
+
+    private static final String CODE_PROJECT =
+        ToolInstructionsUtils.read("instructions_management_mcp_code_project.txt");
+
+    private static final String OVERVIEW = ToolInstructionsUtils.read("instructions_management_mcp_overview.txt");
+
+    private static final String SEARCH = ToolInstructionsUtils.read("instructions_management_mcp_search.txt");
+
+    private static final String VIEWERS = ToolInstructionsUtils.read("instructions_management_mcp_viewers.txt");
+
+    private static final String WORKFLOW_SAVE =
+        ToolInstructionsUtils.read("instructions_management_mcp_workflow_save.txt");
 
     private ManagementMcpInstructions() {
     }
 
-    static String build(Collection<String> toolNames, List<String> contributedInstructions) {
-        Set<String> names = Set.copyOf(toolNames);
+    static String build(
+        Collection<String> toolNames, List<String> contributedInstructions, List<String> viewerInstructions) {
 
+        Set<String> names = Set.copyOf(toolNames);
         List<String> paragraphs = new ArrayList<>();
 
-        paragraphs.add(overview());
+        paragraphs.add(OVERVIEW);
+
+        if (names.containsAll(WORKFLOW_SAVE_TOOL_NAMES)) {
+            paragraphs.add(WORKFLOW_SAVE);
+        }
+
+        if (names.containsAll(CODE_PROJECT_TOOL_NAMES)) {
+            paragraphs.add(CODE_PROJECT);
+        }
+
         paragraphs.addAll(contributedInstructions);
+        paragraphs.add(SEARCH);
 
-        List<String> intelligentNames = new ArrayList<>();
-
-        for (String agentToolName : AGENT_TOOL_NAMES) {
-            if (names.contains(agentToolName)) {
-                intelligentNames.add(agentToolName);
-            }
+        if (!viewerInstructions.isEmpty()) {
+            paragraphs.add(VIEWERS.formatted(String.join("; ", viewerInstructions)));
         }
 
-        if (!intelligentNames.isEmpty()) {
-            paragraphs.add(intelligent(intelligentNames));
-        }
+        String instructions = String.join("\n", paragraphs);
 
-        if (names.contains("buildWorkflow")) {
-            paragraphs.add(buildWorkflow(names.containsAll(AUTHORING_TOOL_NAMES)));
-        }
+        String fragments = McpInstructionFragments.build(names);
 
-        if (names.contains("importWorkflow")) {
-            paragraphs.add(importWorkflow());
-        }
-
-        if (names.contains("authorSkill")) {
-            paragraphs.add(authorSkill());
-        }
-
-        paragraphs.add(search());
-
-        return String.join("\n", paragraphs);
-    }
-
-    private static String overview() {
-        return """
-            ByteChef management server. Ordinary tools are deterministic CRUD; call them directly. \
-            Tools that work within a workspace (listProjects, createProject, searchWorkflows without a \
-            projectId, and the MCP server, deployment and knowledge-base tools) take a workspaceId, and several \
-            also take an environment (DEVELOPMENT, STAGING or PRODUCTION). A workspace API key fixes the \
-            environment; otherwise ask the user which one to use and pass it on every such call. Call \
-            listWorkspaces first to find the workspace id. Tools that take a project or workflow id act on \
-            that object directly.""";
-    }
-
-    private static String intelligent(List<String> intelligentNames) {
-        return "Agent tools (" + String.join(", ", intelligentNames) + ") run an inner AI agent and may take "
-            + "minutes; call them for judgment work, not for CRUD. Each call is independent and re-reads current "
-            + "state (e.g. the workflow) rather than remembering earlier calls, so iterate by calling the tool "
-            + "again with the next instruction and restate any context it still needs.";
-    }
-
-    private static String buildWorkflow(boolean authoringServed) {
-        String text =
-            """
-                To have the server build a workflow: createProject (if needed) → buildWorkflow with a \
-                plain-language instruction and the projectId for a new workflow or the workflowId for an \
-                existing one. buildWorkflow runs a server-side AI model and needs an AI provider enabled""";
-
-        if (authoringServed) {
-            return text + "; if it reports none, author the workflow yourself.";
-        }
-
-        return text + ".";
-    }
-
-    private static String importWorkflow() {
-        return """
-            To import an external workflow (n8n, Make, Zapier, Workato): createProject (if needed) → \
-            importWorkflow with the source definition and the projectId for a new workflow or the workflowId for \
-            an existing one.""";
-    }
-
-    private static String authorSkill() {
-        return """
-            Skills are read-only through the ordinary tools; author or change a skill with authorSkill.""";
-    }
-
-    private static String search() {
-        return """
-            To find something, listProjects and listWorkflows take an optional query that matches names and \
-            descriptions; searchWorkflows without a projectId searches the workflows of every project in a \
-            workspace. getProject also reports publication state, the last version and deployments.""";
+        return fragments.isEmpty() ? instructions : instructions + "\n\n" + fragments;
     }
 }

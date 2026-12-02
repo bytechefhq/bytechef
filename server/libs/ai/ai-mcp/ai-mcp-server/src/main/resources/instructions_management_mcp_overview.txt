@@ -1,0 +1,11 @@
+ByteChef management server. Ordinary tools are deterministic CRUD; call them directly. Tools that work
+within a workspace (listProjects, createProject, searchWorkflows without a projectId, and the MCP server,
+deployment and knowledge-base tools) take a workspaceId, and several also take an environment
+(DEVELOPMENT, STAGING or PRODUCTION). A workspace or Embedded API key fixes the environment; otherwise
+ask the user which one to use and pass it on every such call. Call listWorkspaces first to find the
+workspace id, and ask which one to use when there are several. Tools that take a project or workflow id
+act on that object directly. Take every id from a list, search or read tool, never from a guess, and ask
+the user before deleting anything. An Embedded API key
+reaches only the Embedded integration and automation tools and the component, task and documentation
+lookups, and has no workspace: start with listIntegrations or listEmbeddedAutomations instead. A
+workspace API key reaches only the automation tools and those lookups.

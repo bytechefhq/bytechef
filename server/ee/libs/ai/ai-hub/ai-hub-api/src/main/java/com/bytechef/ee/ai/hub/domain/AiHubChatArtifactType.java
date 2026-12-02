@@ -14,5 +14,11 @@ package com.bytechef.ee.ai.hub.domain;
  */
 public enum AiHubChatArtifactType {
 
-    WORKFLOW
+    WORKFLOW,
+    AI_AGENT,
+    FILE,
+    BINARY_FILE,
+    DATA_TABLE,
+    CODE_WORKFLOW,
+    CUSTOM_COMPONENT
 }

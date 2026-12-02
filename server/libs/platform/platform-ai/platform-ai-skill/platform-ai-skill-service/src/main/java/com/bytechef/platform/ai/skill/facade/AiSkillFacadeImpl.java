@@ -20,9 +20,14 @@ import static com.bytechef.platform.ai.skill.SkillArchiveConstants.MAX_ZIP_ENTRI
 import static com.bytechef.platform.ai.skill.SkillArchiveConstants.MAX_ZIP_ENTRY_SIZE;
 
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.platform.ai.skill.audit.AiSkillAuditEvents;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorage;
+import com.bytechef.platform.ai.skill.generator.AiSkillGenerator;
 import com.bytechef.platform.ai.skill.service.AiSkillService;
+import com.bytechef.platform.audit.AuditData;
+import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -36,16 +41,22 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,6 +74,23 @@ import org.springframework.util.Assert;
     justification = "SKILL_NAME_PATTERN uses fixed separators between character classes — runs in linear time")
 class AiSkillFacadeImpl implements AiSkillFacade {
 
+    private static void checkPlatformUser() {
+        if (NonPlatformUserAuthentication.isCurrent()) {
+            throw new AccessDeniedException("A connected user has no AI skills");
+        }
+    }
+
+    static String createFallbackName(String brief) {
+        String lowerCaseBrief = brief.toLowerCase(Locale.ROOT);
+
+        String slug = StringUtils.strip(lowerCaseBrief.replaceAll("[^a-z0-9]+", "-"), "-");
+
+        slug = StringUtils.stripEnd(StringUtils.truncate(slug, MAX_FALLBACK_NAME_LENGTH), "-");
+
+        return slug.isEmpty() ? "new-skill" : slug;
+    }
+
+    private static final int MAX_FALLBACK_NAME_LENGTH = 40;
     private static final int MAX_SKILL_FILE_SIZE = 10 * 1024 * 1024;
     private static final int MAX_SKILL_NAME_LENGTH = 64;
     private static final int MAX_SKILL_DESCRIPTION_LENGTH = 1024;
@@ -72,20 +100,33 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
     private static final Logger log = LoggerFactory.getLogger(AiSkillFacadeImpl.class);
 
+    private final AiSkillFacade aiSkillFacade;
     private final AiSkillFileStorage aiSkillFileStorage;
+    private final ObjectProvider<AiSkillGenerator> aiSkillGeneratorProvider;
     private final AiSkillService aiSkillService;
     private final TagService tagService;
 
     AiSkillFacadeImpl(
-        AiSkillFileStorage aiSkillFileStorage, AiSkillService aiSkillService, TagService tagService) {
+        @Lazy AiSkillFacade aiSkillFacade, AiSkillFileStorage aiSkillFileStorage,
+        ObjectProvider<AiSkillGenerator> aiSkillGeneratorProvider, AiSkillService aiSkillService,
+        TagService tagService) {
 
+        this.aiSkillFacade = aiSkillFacade;
         this.aiSkillFileStorage = aiSkillFileStorage;
+        this.aiSkillGeneratorProvider = aiSkillGeneratorProvider;
         this.aiSkillService = aiSkillService;
         this.tagService = tagService;
     }
 
     @Override
+    @Audited(event = AiSkillAuditEvents.AI_SKILL_CREATED, data = {
+        @AuditData(key = "aiSkillId", value = "#result?.id"),
+        @AuditData(key = "name", value = "#result?.name")
+    })
+    @PreAuthorize("isAuthenticated()")
     public AiSkill createAiSkill(String name, @Nullable String description, String filename, byte[] bytes) {
+        checkPlatformUser();
+
         Assert.hasText(name, "Skill name must not be blank");
         Assert.hasText(filename, "Filename must not be blank");
 
@@ -163,9 +204,16 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @Audited(event = AiSkillAuditEvents.AI_SKILL_CREATED, data = {
+        @AuditData(key = "aiSkillId", value = "#result?.id"),
+        @AuditData(key = "name", value = "#result?.name")
+    })
+    @PreAuthorize("isAuthenticated()")
     public AiSkill createAiSkillFromInstructions(
         String name, @Nullable String description, String instructions,
         @Nullable Map<String, String> additionalFiles) {
+
+        checkPlatformUser();
 
         Assert.hasText(name, "Skill name must not be blank");
         Assert.hasText(instructions, "Instructions must not be blank");
@@ -202,12 +250,50 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @Audited(event = AiSkillAuditEvents.AI_SKILL_CREATED, data = {
+        @AuditData(key = "aiSkillId", value = "#result?.id"),
+        @AuditData(key = "name", value = "#result?.name")
+    })
+    @PreAuthorize("isAuthenticated()")
     public AiSkill createAiSkillFromInstructions(String name, @Nullable String description, String instructions) {
+        checkPlatformUser();
+
         return createAiSkillFromInstructions(name, description, instructions, null);
     }
 
     @Override
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AiSkill createAiSkillWithAi(String brief, long environmentId) {
+        checkPlatformUser();
+
+        AiSkillGenerator aiSkillGenerator = aiSkillGeneratorProvider.getIfAvailable();
+
+        if (aiSkillGenerator == null) {
+            throw new IllegalStateException("Creating a skill with AI requires AI Copilot to be enabled");
+        }
+
+        String trimmedBrief = brief.strip();
+
+        if (trimmedBrief.isEmpty()) {
+            throw new IllegalArgumentException("The skill brief must not be blank");
+        }
+
+        String instructions = aiSkillGenerator.generateAiSkillInstructions(trimmedBrief, environmentId);
+
+        return aiSkillFacade.createAiSkillFromInstructions(
+            createFallbackName(trimmedBrief), StringUtils.truncate(trimmedBrief, MAX_SKILL_DESCRIPTION_LENGTH),
+            instructions, null);
+    }
+
+    @Override
+    @Audited(event = AiSkillAuditEvents.AI_SKILL_DELETED, data = {
+        @AuditData(key = "aiSkillId", value = "#id")
+    })
+    @PreAuthorize("isResourceOwner(#id, 'AiSkill')")
     public void deleteAiSkill(long id) {
+        checkPlatformUser();
+
         AiSkill aiSkill = aiSkillService.getAiSkill(id);
 
         FileEntry fileEntry = aiSkill.getSkillFile();
@@ -230,20 +316,29 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @PreAuthorize("isAuthenticated()")
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public byte[] getAiSkillDownload(long id) {
+        checkPlatformUser();
+
         return getSkillZipBytes(id);
     }
 
     @Override
+    @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
     public AiSkill getAiSkill(long id) {
+        checkPlatformUser();
+
         return aiSkillService.getAiSkill(id);
     }
 
     @Override
+    @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
     public AiSkillDownload getAiSkillWithDownload(long id) {
+        checkPlatformUser();
+
         AiSkill aiSkill = aiSkillService.getAiSkill(id);
 
         byte[] bytes = aiSkillFileStorage.readAiSkillFileBytes(aiSkill.getSkillFile());
@@ -252,8 +347,11 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
     public String getAiSkillFileContent(long id, String path) {
+        checkPlatformUser();
+
         Assert.hasText(path, "File path must not be blank");
 
         if (path.contains("..") || path.startsWith("/")) {
@@ -293,8 +391,11 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
     public List<String> getAiSkillFilePaths(long id) {
+        checkPlatformUser();
+
         byte[] zipBytes = getSkillZipBytes(id);
 
         List<String> paths = new ArrayList<>();
@@ -323,14 +424,35 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
     public List<AiSkill> getAiSkills() {
-        return aiSkillService.getAiSkills();
+        checkPlatformUser();
+
+        return new ArrayList<>(aiSkillService.getAiSkills());
     }
 
     @Override
+    @PreAuthorize("isAuthenticated()")
+    @Transactional(readOnly = true)
+    public List<Tag> getAiSkillTags() {
+        checkPlatformUser();
+
+        return getTags(
+            aiSkillFacade.getAiSkills()
+                .stream()
+                .flatMap(aiSkill -> aiSkill.getTagIds()
+                    .stream())
+                .distinct()
+                .toList());
+    }
+
+    @Override
+    @PreAuthorize("isAuthenticated()")
     @Transactional(readOnly = true)
     public List<Tag> getTags(List<Long> tagIds) {
+        checkPlatformUser();
+
         if (tagIds.isEmpty()) {
             return List.of();
         }
@@ -339,7 +461,10 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @PreAuthorize("isResourceOwner(#id, 'AiSkill')")
     public AiSkill updateAiSkillTags(long id, List<Tag> tags) {
+        checkPlatformUser();
+
         List<Tag> tagsToCreate = tags.stream()
             .filter(tag -> tag.getId() == null)
             .toList();
@@ -369,7 +494,14 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @Audited(event = AiSkillAuditEvents.AI_SKILL_CONTENT_UPDATED, data = {
+        @AuditData(key = "aiSkillId", value = "#id"),
+        @AuditData(key = "path", value = "#path")
+    })
+    @PreAuthorize("isResourceOwner(#id, 'AiSkill')")
     public AiSkill updateAiSkillContent(long id, @Nullable String path, String content) {
+        checkPlatformUser();
+
         Assert.hasText(content, "Content must not be blank");
 
         byte[] contentBytes = content.getBytes(StandardCharsets.UTF_8);
@@ -435,7 +567,13 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @Audited(event = AiSkillAuditEvents.AI_SKILL_FILES_ADDED, data = {
+        @AuditData(key = "aiSkillId", value = "#id")
+    })
+    @PreAuthorize("isResourceOwner(#id, 'AiSkill')")
     public AiSkill createAdditionalFilesInSkill(long id, Map<String, String> additionalFiles) {
+        checkPlatformUser();
+
         Assert.notEmpty(additionalFiles, "additionalFiles must not be null or empty");
 
         validateAdditionalFilePaths(additionalFiles);
@@ -496,7 +634,14 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @Audited(event = AiSkillAuditEvents.AI_SKILL_FILE_REMOVED, data = {
+        @AuditData(key = "aiSkillId", value = "#id"),
+        @AuditData(key = "path", value = "#path")
+    })
+    @PreAuthorize("isResourceOwner(#id, 'AiSkill')")
     public AiSkill removeFileInSkill(long id, String path) {
+        checkPlatformUser();
+
         Assert.hasText(path, "File path must not be blank");
 
         if (path.contains("..") || path.startsWith("/")) {
@@ -549,7 +694,14 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     }
 
     @Override
+    @Audited(event = AiSkillAuditEvents.AI_SKILL_UPDATED, data = {
+        @AuditData(key = "aiSkillId", value = "#id"),
+        @AuditData(key = "name", value = "#result?.name")
+    })
+    @PreAuthorize("isResourceOwner(#id, 'AiSkill')")
     public AiSkill updateAiSkill(long id, String name, @Nullable String description) {
+        checkPlatformUser();
+
         Assert.hasText(name, "Skill name must not be blank");
 
         validateSkillName(name);

@@ -18,11 +18,7 @@ package com.bytechef.ai.mcp.server.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -30,20 +26,17 @@ import org.junit.jupiter.api.Test;
  */
 class ManagementMcpInstructionsTest {
 
-    private static final Set<String> OVERVIEW_AND_SEARCH_TOOL_NAMES = Set.of(
-        "listWorkspaces", "listProjects", "getProject", "createProject", "listWorkflows", "searchWorkflows",
-        "getWorkflow");
+    private static final List<String> ALL_RULE_TOOL_NAMES = List.of(
+        "getWorkflow", "updateWorkflow", "getCodeWorkflowSource", "updateCodeWorkflowSource");
 
-    private static final Set<String> AGENT_TOOL_NAMES = Set.of(
-        "buildWorkflow", "importWorkflow", "authorSkill", "debugWorkflowExecution", "configureMcpServer");
+    private static final String CODE_PROJECT_RULE = "A code project changes only through";
 
-    private static final Set<String> AUTHORING_TOOL_NAMES = Set.of(
-        "updateWorkflow", "createProjectWorkflow", "getWorkflowBuildInstructions");
+    private static final String WORKFLOW_SAVE_RULE = "is the authoritative save of a workflow";
 
     @Test
     void testContributedInstructionsFollowTheOverviewAndPrecedeSearch() {
         String instructions = ManagementMcpInstructions.build(
-            OVERVIEW_AND_SEARCH_TOOL_NAMES, List.of("First contributed paragraph.", "Second contributed paragraph."));
+            List.of(), List.of("First contributed paragraph.", "Second contributed paragraph."), List.of());
 
         int first = instructions.indexOf("First contributed paragraph.");
         int second = instructions.indexOf("Second contributed paragraph.");
@@ -54,105 +47,56 @@ class ManagementMcpInstructionsTest {
     }
 
     @Test
-    void testOmitsAgentToolsWhenNotRegistered() {
-        String instructions = ManagementMcpInstructions.build(deterministicToolNames(), List.of());
-
-        assertThat(instructions).doesNotContain(AGENT_TOOL_NAMES);
-    }
-
-    @Test
-    void testDescribesBuildWorkflowAndItsProviderRequirementWhenRegistered() {
-        String instructions = ManagementMcpInstructions.build(allToolNames(), List.of());
+    void testDescribesEachViewerInTheGivenOrder() {
+        String instructions = ManagementMcpInstructions.build(
+            List.of(), List.of(),
+            List.of(
+                ManagementMcpInstructions.WORKFLOW_EDITOR_VIEWER_INSTRUCTION,
+                "queryDataTable shows the rows of a data table"));
 
         assertThat(instructions)
-            .contains("needs an AI provider", "author the workflow yourself");
+            .contains(
+                "render as a viewer: getWorkflow shows a workflow's canvas (find its id by name with listWorkflows "
+                    + "or searchWorkflows); queryDataTable shows the rows of a data table. When the user asks to see",
+                "instead of repeating the content (without MCP Apps, quote only what the user asked about).");
+        assertThat(instructions.indexOf("render as a viewer")).isGreaterThan(instructions.indexOf("To find something"));
     }
 
     @Test
-    void testBuildWorkflowDoesNotPointToAuthoringWhenAuthoringIsNotServed() {
-        String instructions = ManagementMcpInstructions.build(buildWorkflowWithoutAuthoringToolNames(), List.of());
-
-        assertThat(instructions)
-            .contains("needs an AI provider enabled")
-            .doesNotContain("author the workflow yourself");
+    void testOmitsTheViewerParagraphWithoutViewers() {
+        assertThat(ManagementMcpInstructions.build(List.of(), List.of(), List.of()))
+            .doesNotContain("render as a viewer");
     }
 
     @Test
-    void testNeverNamesAnUnregisteredAgentTool() {
-        assertNoAbsentAgentToolNamed(deterministicToolNames());
-        assertNoAbsentAgentToolNamed(allToolNames());
-        assertNoAbsentAgentToolNamed(OVERVIEW_AND_SEARCH_TOOL_NAMES);
-        assertNoAbsentAgentToolNamed(buildWorkflowWithoutAuthoringToolNames());
+    void testTheRulesFollowTheOverviewAndPrecedeTheContributedInstructions() {
+        String instructions = ManagementMcpInstructions.build(
+            ALL_RULE_TOOL_NAMES, List.of("First contributed paragraph."), List.of());
+
+        int workflowSaveRule = instructions.indexOf(WORKFLOW_SAVE_RULE);
+        int codeProjectRule = instructions.indexOf(CODE_PROJECT_RULE);
+
+        assertThat(workflowSaveRule).isGreaterThan(instructions.indexOf("ByteChef management server."));
+        assertThat(codeProjectRule).isGreaterThan(workflowSaveRule);
+        assertThat(instructions.indexOf("First contributed paragraph.")).isGreaterThan(codeProjectRule);
+    }
+
+    @Test
+    void testARuleIsOmittedWithoutItsTools() {
+        assertThat(ManagementMcpInstructions.build(List.of("getWorkflow"), List.of(), List.of()))
+            .doesNotContain(WORKFLOW_SAVE_RULE, CODE_PROJECT_RULE);
+        assertThat(
+            ManagementMcpInstructions.build(List.of("getWorkflow", "updateWorkflow"), List.of(), List.of()))
+                .contains(WORKFLOW_SAVE_RULE)
+                .doesNotContain(CODE_PROJECT_RULE);
     }
 
     @Test
     void testContainsNoEmDash() {
-        assertThat(ManagementMcpInstructions.build(deterministicToolNames(), List.of())).doesNotContain("—");
-        assertThat(ManagementMcpInstructions.build(allToolNames(), List.of())).doesNotContain("—");
-        assertThat(ManagementMcpInstructions.build(OVERVIEW_AND_SEARCH_TOOL_NAMES, List.of()))
-            .doesNotContain("—");
-    }
-
-    @Test
-    void testInstructionsDescribeImportWorkflowWithAProjectIdOrAWorkflowId() {
-        Set<String> toolNames = new HashSet<>(OVERVIEW_AND_SEARCH_TOOL_NAMES);
-
-        toolNames.add("importWorkflow");
-        toolNames.add("buildWorkflow");
-
-        assertThat(ManagementMcpInstructions.build(toolNames, List.of()))
-            .contains("createProject (if needed) → importWorkflow with the source")
-            .contains("the projectId for a new workflow or the workflowId for an existing one")
-            .doesNotContain(
-                "createProjectWorkflow", "searchProjects", "getProjectStatus", "cloneMcpProject",
-                "listMcpProjectWorkflows", "—");
-    }
-
-    private static void assertNoAbsentAgentToolNamed(Set<String> toolNames) {
-        String instructions = ManagementMcpInstructions.build(toolNames, List.of());
-
-        List<String> mentionedAbsentNames = new ArrayList<>();
-
-        for (String name : AGENT_TOOL_NAMES) {
-            Pattern pattern = Pattern.compile("\\b" + Pattern.quote(name) + "\\b");
-
-            boolean mentioned = pattern.matcher(instructions)
-                .find();
-
-            if (mentioned && !toolNames.contains(name)) {
-                mentionedAbsentNames.add(name);
-            }
-        }
-
-        assertThat(mentionedAbsentNames).isEmpty();
-    }
-
-    private static Set<String> deterministicToolNames() {
-        Set<String> toolNames = new HashSet<>(OVERVIEW_AND_SEARCH_TOOL_NAMES);
-
-        toolNames.addAll(AUTHORING_TOOL_NAMES);
-        toolNames.addAll(
-            List.of(
-                "listConnections", "saveWorkflowTestConnection", "searchComponents", "getActionDefinition",
-                "searchTriggers", "getTriggerDefinition", "publishProject", "createMcpServer", "createMcpProject",
-                "updateMcpServer", "listMcpServers"));
-
-        return toolNames;
-    }
-
-    private static Set<String> buildWorkflowWithoutAuthoringToolNames() {
-        Set<String> toolNames = new HashSet<>(OVERVIEW_AND_SEARCH_TOOL_NAMES);
-
-        toolNames.add("buildWorkflow");
-
-        return toolNames;
-    }
-
-    private static Set<String> allToolNames() {
-        Set<String> toolNames = deterministicToolNames();
-
-        toolNames.addAll(AGENT_TOOL_NAMES);
-
-        return toolNames;
+        assertThat(
+            ManagementMcpInstructions.build(
+                ALL_RULE_TOOL_NAMES, List.of(),
+                List.of(ManagementMcpInstructions.WORKFLOW_EDITOR_VIEWER_INSTRUCTION)))
+                    .doesNotContain("—");
     }
 }
