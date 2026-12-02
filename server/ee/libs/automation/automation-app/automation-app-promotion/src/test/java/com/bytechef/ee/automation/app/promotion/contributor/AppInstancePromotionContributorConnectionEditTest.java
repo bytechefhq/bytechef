@@ -19,8 +19,11 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppVersion;
+import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
+import com.bytechef.ee.automation.app.promotion.apply.AppInstancePromotionApplier;
 import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPlan;
 import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPlanner;
+import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPreconditions;
 import com.bytechef.ee.automation.app.promotion.plan.ChangeClass;
 import com.bytechef.ee.automation.app.promotion.plan.PlannedChange;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
@@ -102,9 +105,14 @@ class AppInstancePromotionContributorConnectionEditTest {
 
         when(appConnectionService.getBindings(TARGET_ID)).thenReturn(List.of(targetBinding));
 
+        AppInstancePromotionPreconditions appInstancePromotionPreconditions = new AppInstancePromotionPreconditions(
+            appConnectionService, mock(AppDeploymentService.class), appInstanceService, appVersionService,
+            permissionService);
+
         appInstancePromotionContributor = new AppInstancePromotionContributor(
-            appConnectionService, mock(AppDeploymentService.class), appInstancePromotionPlanner,
-            mock(AppInstancePromotionService.class), appInstanceService, appVersionService, permissionService);
+            appConnectionService, mock(AppDeploymentFacade.class), mock(AppInstancePromotionApplier.class),
+            appInstancePromotionPlanner, appInstancePromotionPreconditions, mock(AppInstancePromotionService.class),
+            appInstanceService);
     }
 
     @Test
