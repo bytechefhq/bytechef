@@ -8,6 +8,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
 
+    testImplementation("io.micrometer:micrometer-core")
     testImplementation("org.springframework.data:spring-data-jdbc")
     testImplementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-converter"))
     testImplementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-impl"))

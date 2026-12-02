@@ -30,6 +30,7 @@ import com.bytechef.platform.component.definition.SuspendUtils;
 import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
+import com.bytechef.platform.workflow.execution.SubflowBatch;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
@@ -141,12 +142,8 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
             JobResumeId jobResumeId = JobResumeId.parse((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID));
             boolean approval = JobSuspends.isSuspendedForApproval(job);
-            Long subflowJobId = null;
-
-            if (JobSuspends.isSuspendedForSubflow(job)) {
-                subflowJobId = JobSuspends.fetchSubflowJobId(job)
-                    .orElse(null);
-            }
+            List<Long> subflowJobIds = JobSuspends.isSuspendedForSubflow(job)
+                ? fetchRunningSubflowJobIds(job) : List.of();
 
             JobSuspends.closeCancelledSuspend(job);
 
@@ -163,28 +160,49 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 applicationEventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
 
                 log.info("Cancelled job {} while it waited on an approval", jobId);
-            } else if (subflowJobId != null) {
-                log.info("Cancelled job {} while it waited on sub-workflow job {}", jobId, subflowJobId);
+            } else if (!subflowJobIds.isEmpty()) {
+                log.info("Cancelled job {} while it waited on sub-workflow jobs {}", jobId, subflowJobIds);
             } else {
                 log.info("Cancelled job {} while it was suspended", jobId);
             }
 
-            return new CancelledSuspend(subflowJobId);
+            return new CancelledSuspend(subflowJobIds);
         });
 
         if (cancelledSuspend == null) {
             return false;
         }
 
-        Long subflowJobId = cancelledSuspend.subflowJobId();
-
-        if (subflowJobId != null) {
+        for (long subflowJobId : cancelledSuspend.subflowJobIds()) {
             stopSubflowJob(jobId, subflowJobId);
         }
 
         return true;
     }
 
+    /**
+     * The sub-workflow jobs the job's current suspend still waits on: the running children of its batch, or the one
+     * child of a single request.
+     */
+    private static List<Long> fetchRunningSubflowJobIds(Job job) {
+        return SubflowBatch.fetch(job)
+            .map(SubflowBatch::runningChildJobIds)
+            .orElseGet(() -> JobSuspends.fetchSubflowJobId(job)
+                .map(List::of)
+                .orElse(List.of()));
+    }
+
+    /**
+     * Stops one sub-workflow job of a cancelled job by the path its state needs: a suspended child, whatever it waits
+     * on, is cancelled (which cascades to its own children), a running one is stopped and an ended one is left. A
+     * sub-workflow that suspends before that stop lands is cancelled by {@code AgentSubflowLauncher} when its suspend
+     * reaches the coordinator, because its agent is already cancelled by then. It never throws, so one child that
+     * cannot be stopped does not keep its siblings running.
+     * <p>
+     * A resume of the sub-workflow can race its cancel: the cancel then loses the versioned update. The sub-workflow is
+     * read again and the cancel or stop is retried: a suspended sub-workflow is cancelled, a running one is stopped and
+     * a finished one is left as it is.
+     */
     private void stopSubflowJob(long jobId, long subflowJobId) {
         for (int attempt = 1;; attempt++) {
             try {
@@ -951,6 +969,6 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         }
     }
 
-    private record CancelledSuspend(@Nullable Long subflowJobId) {
+    private record CancelledSuspend(List<Long> subflowJobIds) {
     }
 }

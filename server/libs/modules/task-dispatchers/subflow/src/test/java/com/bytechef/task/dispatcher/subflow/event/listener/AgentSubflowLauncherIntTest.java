@@ -120,6 +120,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -130,6 +131,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -866,6 +868,111 @@ class AgentSubflowLauncherIntTest {
             .getStatus());
     }
 
+    @Test
+    void testStoppingTheAgentThroughTheStopPathEndsEveryChildAndNeverResumes() throws InterruptedException {
+        Rig rig = new Rig();
+
+        // The slow children stay on their first step until the test releases them, so the stop finds them running.
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(FAST_SUBFLOW, SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            SubflowBatch subflowBatch = rig.awaitBatchWithChildJobIds(agentJobId, 2);
+
+            String agentJobResumeId = subflowBatch.jobResumeId();
+
+            rig.stopJob(agentJobId);
+
+            for (long childJobId : subflowBatch.runningChildJobIds()) {
+                Job childJob = rig.awaitJobEnded(childJobId);
+
+                assertNotNull(childJob.getEndDate(), "Every running sub-workflow of the batch must be stopped");
+            }
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            assertEquals(Job.Status.CANCELLED, agentJob.getStatus());
+            assertEquals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+
+            rig.slowStepLatch.countDown();
+
+            AgentJobResumer agentJobResumer = rig.createAgentJobResumer();
+
+            List<Long> childJobIds = subflowBatch.runningChildJobIds();
+
+            for (int index = 0; index < childJobIds.size(); index++) {
+                assertFalse(
+                    agentJobResumer.record(
+                        agentJobId, agentJobResumeId, requestId(index + 1), childJobIds.get(index), Job.Status.STOPPED,
+                        null),
+                    "A cancelled agent must never be resumed by its batch");
+            }
+
+            agentJob = rig.jobService.getJob(agentJobId);
+
+            assertEquals(Job.Status.CANCELLED, agentJob.getStatus());
+            assertEquals(null, agentJob.getOutputs());
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testFailedAgentStopsItsRunningChildren() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            SubflowBatch subflowBatch = rig.awaitBatchWithChildJobIds(agentJobId, 2);
+
+            String agentJobResumeId = subflowBatch.jobResumeId();
+
+            // A parallel branch of the agent's workflow fails while the agent waits: the coordinator fails the job and
+            // publishes its FAILED status.
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            agentJob.setEndDate(Instant.now());
+            agentJob.setStatus(Job.Status.FAILED);
+
+            rig.jobService.update(agentJob);
+
+            rig.eventPublisher.publishEvent(new JobStatusApplicationEvent(agentJobId, Job.Status.FAILED));
+
+            for (long childJobId : subflowBatch.runningChildJobIds()) {
+                rig.awaitJobEnded(childJobId);
+            }
+
+            agentJob = rig.jobService.getJob(agentJobId);
+
+            assertEquals(Job.Status.FAILED, agentJob.getStatus());
+            assertEquals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+
+            // The consumed resume id makes any later record of the batch a no-op, even one that would close it.
+
+            AgentJobResumer agentJobResumer = rig.createAgentJobResumer();
+
+            List<Long> childJobIds = subflowBatch.runningChildJobIds();
+
+            for (int index = 0; index < childJobIds.size(); index++) {
+                assertFalse(
+                    agentJobResumer.record(
+                        agentJobId, agentJobResumeId, requestId(index), childJobIds.get(index), Job.Status.COMPLETED,
+                        null));
+            }
+
+            agentJob = rig.jobService.getJob(agentJobId);
+
+            assertEquals(Job.Status.FAILED, agentJob.getStatus());
+            assertEquals(null, agentJob.getMetadata(MetadataConstants.CLAIMED_JOB_RESUME_ID));
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
     private static void assertSubflowStopped(Rig rig, long agentJobId, long subflowJobId) {
         Job subflowJob = rig.jobService.getJob(subflowJobId);
 
@@ -1069,6 +1176,7 @@ class AgentSubflowLauncherIntTest {
             new AtomicReference<>();
         private final AtomicReference<LongConsumer> beforeStopReference = new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> beforeTaskHandlerReference = new AtomicReference<>();
+        private final ApplicationEventPublisher eventPublisher;
         private final AtomicReference<String> firstErrorReference = new AtomicReference<>();
         private final AtomicReference<Long> grandchildJobIdReference = new AtomicReference<>();
         private final JobFacade jobFacade;
@@ -1096,10 +1204,12 @@ class AgentSubflowLauncherIntTest {
 
             messageBroker = new AsyncMessageBroker(environment);
 
-            ApplicationEventPublisher eventPublisher = createEventPublisher(messageBroker, publishedTaskErrorEvents);
+            eventPublisher = createEventPublisher(messageBroker, publishedTaskErrorEvents);
 
             jobFacade = new JobFacadeImpl(
                 eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService);
+
+            // The real stop path, wired to the rig's services: the transactions are the rig's plain in-memory writes.
 
             StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
 
@@ -1107,6 +1217,13 @@ class AgentSubflowLauncherIntTest {
                 eventPublisher, beanFactory.getBeanProvider(ApprovalTokens.class), jobFacade, jobService,
                 beanFactory.getBeanProvider(MeterRegistry.class), TransactionOperations.withoutTransaction(),
                 taskExecutionService, taskStateFacade);
+
+            StaticListableBeanFactory jobResumeFacadeBeanFactory = new StaticListableBeanFactory();
+
+            jobResumeFacadeBeanFactory.addBean("jobResumeFacade", jobResumeFacade);
+
+            ObjectProvider<JobResumeFacade> jobResumeFacadeProvider = jobResumeFacadeBeanFactory.getBeanProvider(
+                JobResumeFacade.class);
 
             ChildJobPrincipalFactory childJobPrincipalFactory = new RecordingChildJobPrincipalFactory(
                 jobFacade, afterLaunchReference, grandchildJobIdReference, launchedSubflowJobIds);
@@ -1156,8 +1273,9 @@ class AgentSubflowLauncherIntTest {
 
             List<ApplicationEventListener> applicationEventListeners = List.of(
                 new AgentSubflowLauncher(
-                    childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, MAX_DEPTH, taskExecutionService,
-                    taskFileStorage, taskStateFacade),
+                    childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService, MAX_DEPTH,
+                    taskExecutionService, taskFileStorage, taskStateFacade),
+                new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
                 new AgentSubflowResumeListener(jobFacade, jobService, taskExecutionService, taskFileStorage),
                 new SubflowJobStatusEventListener(
                     SpelEvaluator.create(), eventPublisher, jobService, taskExecutionService, taskFileStorage),
@@ -1414,6 +1532,20 @@ class AgentSubflowLauncherIntTest {
                 }
 
                 Thread.sleep(10);
+            }
+        }
+
+        AgentJobResumer createAgentJobResumer() {
+            return new AgentJobResumer(
+                jobFacade, jobService, new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
+        }
+
+        /**
+         * Stops a job as {@code JobApiController.stopJob} does.
+         */
+        void stopJob(long jobId) {
+            if (!jobResumeFacade.cancelApproval(jobId) && !jobResumeFacade.cancelSubflowWait(jobId)) {
+                jobFacade.stopJob(jobId);
             }
         }
 

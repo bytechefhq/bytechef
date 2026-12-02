@@ -52,11 +52,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
@@ -74,31 +74,27 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
 
     private static final int MAX_RECORD_ATTEMPTS = 3;
 
-    private static final int MAX_STOP_SUBFLOW_ATTEMPTS = 5;
-
     private final AgentJobResumer agentJobResumer;
     private final ChildJobPrincipalFactory childJobPrincipalFactory;
-    private final JobFacade jobFacade;
-    private final JobResumeFacade jobResumeFacade;
     private final JobService jobService;
     private final int maxDepth;
+    private final SubflowJobStopper subflowJobStopper;
     private final TaskStateFacade taskStateFacade;
 
     @SuppressFBWarnings("EI2")
     public AgentSubflowLauncher(
-        ChildJobPrincipalFactory childJobPrincipalFactory, JobFacade jobFacade, JobResumeFacade jobResumeFacade,
-        JobService jobService, int maxDepth, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
-        TaskStateFacade taskStateFacade) {
+        ChildJobPrincipalFactory childJobPrincipalFactory, JobFacade jobFacade,
+        ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService, int maxDepth,
+        TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage, TaskStateFacade taskStateFacade) {
 
         Validate.isTrue(maxDepth >= 1, "maxDepth must be at least 1, was %d", maxDepth);
 
         this.agentJobResumer = new AgentJobResumer(
             jobFacade, jobService, new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
         this.childJobPrincipalFactory = childJobPrincipalFactory;
-        this.jobFacade = jobFacade;
-        this.jobResumeFacade = jobResumeFacade;
         this.jobService = jobService;
         this.maxDepth = maxDepth;
+        this.subflowJobStopper = new SubflowJobStopper(jobFacade, jobResumeFacadeProvider, jobService);
         this.taskStateFacade = taskStateFacade;
     }
 
@@ -145,12 +141,13 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             return false;
         }
 
+        AgentSubflowLink agentSubflowLink = agentSubflowLinkOptional.get();
+
         log.info(
             "Sub-workflow job {} suspended after its agent job {} was cancelled; cancelling it", jobId,
-            agentSubflowLinkOptional.get()
-                .agentJobId());
+            agentSubflowLink.agentJobId());
 
-        cancelOrStopSubflowJob(jobId);
+        subflowJobStopper.stop(agentSubflowLink.agentJobId(), jobId);
 
         return true;
     }
@@ -167,66 +164,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         return agentJob.getStatus() == Job.Status.CANCELLED &&
             Objects.equals(
                 agentSubflowLink.agentJobResumeId(), agentJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
-    }
-
-    private void cancelOrStopSubflowJob(long subflowJobId) {
-        for (int attempt = 1;; attempt++) {
-            try {
-                cancelOrStopSubflowJobOnce(subflowJobId);
-
-                return;
-            } catch (OptimisticLockingFailureException exception) {
-                if (attempt == MAX_STOP_SUBFLOW_ATTEMPTS) {
-                    log.warn(
-                        "Sub-workflow job {} kept changing while it was cancelled; gave up after {} attempts",
-                        subflowJobId, attempt, exception);
-
-                    return;
-                }
-
-                log.debug(
-                    "Sub-workflow job {} changed while it was cancelled, attempt {}; retrying", subflowJobId, attempt);
-
-                if (!backOff()) {
-                    return;
-                }
-            }
-        }
-    }
-
-    private void cancelOrStopSubflowJobOnce(long subflowJobId) {
-        try {
-            if (jobResumeFacade.cancelSuspendedJob(subflowJobId)) {
-                return;
-            }
-        } catch (UnsupportedOperationException exception) {
-            log.warn(
-                "This node cannot cancel suspended sub-workflow job {}; sending it a stop instead", subflowJobId);
-        }
-
-        Job.Status subflowJobStatus = jobService.getJob(subflowJobId)
-            .getStatus();
-
-        if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED) {
-            jobFacade.stopJob(subflowJobId);
-        }
-    }
-
-    @SuppressFBWarnings(value = "PREDICTABLE_RANDOM", justification = "Jitter for a retry backoff")
-    private static boolean backOff() {
-        ThreadLocalRandom threadLocalRandom = ThreadLocalRandom.current();
-
-        try {
-            Thread.sleep(threadLocalRandom.nextLong(20, 101));
-
-            return true;
-        } catch (InterruptedException exception) {
-            Thread currentThread = Thread.currentThread();
-
-            currentThread.interrupt();
-
-            return false;
-        }
     }
 
     private void launchSubflow(long agentJobId) {
@@ -537,26 +474,13 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
                 continue;
             }
 
-            try {
-                stopChildJob(agentJob, agentJobResumeId, childJobId.getValue());
-            } catch (RuntimeException exception) {
-                log.error(
-                    "Failed to stop sub-workflow job {} of agent job {}", childJobId.getValue(), agentJob.getId(),
-                    exception);
-            }
+            log.info(
+                "Agent job {} ({}) no longer waits on suspend {} while its sub-workflow job {} was launched; " +
+                    "stopping it",
+                agentJob.getId(), agentJob.getStatus(), agentJobResumeId, childJobId.getValue());
+
+            subflowJobStopper.stop(Objects.requireNonNull(agentJob.getId()), childJobId.getValue());
         }
-    }
-
-    /**
-     * Cancels the child when it is suspended and stops it when it still runs, as the agent's cancel does; an ended child
-     * is left as it is.
-     */
-    private void stopChildJob(Job agentJob, String agentJobResumeId, long childJobId) {
-        log.info(
-            "Agent job {} ({}) no longer waits on suspend {} while its sub-workflow job {} was launched; stopping it",
-            agentJob.getId(), agentJob.getStatus(), agentJobResumeId, childJobId);
-
-        cancelOrStopSubflowJob(childJobId);
     }
 
     private void recordSubflowJob(long agentJobId, String agentJobResumeId, long subflowJobId) {
@@ -572,7 +496,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
                         "Agent job {} was cancelled while its sub-workflow job {} was launched; stopping it",
                         agentJobId, subflowJobId);
 
-                    cancelOrStopSubflowJob(subflowJobId);
+                    subflowJobStopper.stop(agentJobId, subflowJobId);
                 }
 
                 return;
