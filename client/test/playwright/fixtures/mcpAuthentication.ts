@@ -438,11 +438,7 @@ async function createMcpAuthenticationEnvironment(
     };
 
     const apiKeys = {
-        admin: await createPlatformApiKey(
-            `${namePrefix}-admin`,
-            null,
-            `query { adminApiKeys(environmentId: ${ENVIRONMENT_IDS.DEVELOPMENT}) { id name } }`
-        ),
+        admin: await createPlatformApiKey(`${namePrefix}-admin`, null, 'query { adminApiKeys { id name } }'),
         embedded: await createPlatformApiKey(
             `${namePrefix}-embedded`,
             'EMBEDDED',
