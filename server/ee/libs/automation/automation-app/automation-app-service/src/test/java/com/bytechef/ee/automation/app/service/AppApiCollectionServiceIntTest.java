@@ -145,6 +145,7 @@ class AppApiCollectionServiceIntTest {
             .replace("-", "")
             .repeat(2);
 
+        appInstance.setLineageUuid(UUID.randomUUID());
         appInstance.setUuid(UUID.randomUUID()
             .toString());
         appInstance.setAppId(savedApp.getId());
