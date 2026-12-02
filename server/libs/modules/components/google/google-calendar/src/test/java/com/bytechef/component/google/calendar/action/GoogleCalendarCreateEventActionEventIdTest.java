@@ -22,6 +22,7 @@ import static com.bytechef.component.google.calendar.constant.GoogleCalendarCons
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.SUMMARY;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.USE_DEFAULT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils;
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils.CustomEvent;
 import com.bytechef.component.test.definition.MockParametersFactory;
@@ -50,6 +52,7 @@ import com.google.api.services.calendar.model.EventDateTime;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -60,6 +63,11 @@ import org.mockito.MockedStatic;
 class GoogleCalendarCreateEventActionEventIdTest {
 
     private static final String EVENT_ID_VALUE = "lomvo0abc12";
+
+    static {
+        // Load the definition before GoogleCalendarUtils is mocked: its calendar options are built at class load.
+        Objects.requireNonNull(GoogleCalendarCreateEventAction.ACTION_DEFINITION);
+    }
 
     private final ArgumentCaptor<Event> eventArgumentCaptor = forClass(Event.class);
     private final Calendar mockedCalendar = mock(Calendar.class);
@@ -94,6 +102,18 @@ class GoogleCalendarCreateEventActionEventIdTest {
 
         assertEquals("Marko K.", result.summary());
         verify(mockedInsert, times(1)).execute();
+    }
+
+    @Test
+    void testPerformFailsWhenTheEventWithTheIdWasDeleted() throws IOException {
+        when(mockedInsert.execute()).thenThrow(
+            new GoogleJsonResponseException(
+                new HttpResponseException.Builder(409, "Conflict", new HttpHeaders()), null));
+        when(mockedEvents.get("calendarId", EVENT_ID_VALUE)).thenReturn(mockedGet);
+        when(mockedGet.execute()).thenReturn(new Event().setId(EVENT_ID_VALUE)
+            .setStatus("cancelled"));
+
+        assertThrows(ProviderException.class, this::perform);
     }
 
     private CustomEvent perform() throws IOException {

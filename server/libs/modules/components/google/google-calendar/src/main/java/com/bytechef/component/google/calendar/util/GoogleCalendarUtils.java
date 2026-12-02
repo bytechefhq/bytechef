@@ -261,9 +261,21 @@ public class GoogleCalendarUtils {
             .filter(event -> !"cancelled".equals(event.getStatus()))
             .filter(event -> !"transparent".equals(event.getTransparency()))
             .filter(event -> !excludeEventIds.contains(event.getId()))
+            .filter(event -> overlaps(event, from, to, timezone))
             .toList();
 
-        return convertToCustomEvents(filterEvents(from, to, busyItems, timezone), timezone);
+        return convertToCustomEvents(busyItems, timezone);
+    }
+
+    private static boolean overlaps(Event event, LocalDateTime from, LocalDateTime to, String timezone) {
+        LocalDateTime start = toLocalDateTime(convertToTemporalFromEventDateTime(event.getStart(), timezone));
+        LocalDateTime end = toLocalDateTime(convertToTemporalFromEventDateTime(event.getEnd(), timezone));
+
+        return start.isBefore(to) && end.isAfter(from);
+    }
+
+    private static LocalDateTime toLocalDateTime(Temporal temporal) {
+        return temporal instanceof LocalDate localDate ? localDate.atStartOfDay() : (LocalDateTime) temporal;
     }
 
     private static List<Event> filterEvents(LocalDateTime from, LocalDateTime to, List<Event> items, String timezone) {

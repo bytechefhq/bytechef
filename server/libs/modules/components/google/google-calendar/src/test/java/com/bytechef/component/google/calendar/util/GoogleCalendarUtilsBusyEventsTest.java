@@ -117,6 +117,22 @@ class GoogleCalendarUtilsBusyEventsTest {
             .startTime());
     }
 
+    @Test
+    void testGetBusyEventsKeepsEventsThatTouchOrFillTheWindow() throws IOException {
+        when(mockedEventsList.execute()).thenReturn(
+            new Events().setItems(List.of(
+                timed("exact", "09:00", "10:00", null, null),
+                timed("longer", "09:00", "13:00", null, null),
+                timed("before", "08:00", "10:00", null, null))));
+
+        List<CustomEvent> busyEvents = GoogleCalendarUtils.getBusyEvents(
+            mockedCalendar, CALENDAR_ID, at(9), at(10), TIMEZONE, List.of());
+
+        assertEquals(List.of("exact", "longer", "before"), busyEvents.stream()
+            .map(CustomEvent::id)
+            .toList());
+    }
+
     private static LocalDateTime at(int hour) {
         return LocalDateTime.of(2026, 12, 7, hour, 0);
     }
