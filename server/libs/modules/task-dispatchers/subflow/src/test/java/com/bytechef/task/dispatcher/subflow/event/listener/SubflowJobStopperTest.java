@@ -109,7 +109,8 @@ class SubflowJobStopperTest {
             .orElseThrow(() -> new AssertionError("No log message contains 'gave up'"));
 
         assertThat(gaveUpLoggingEvent.getLevel()).isEqualTo(Level.WARN);
-        assertThat(gaveUpLoggingEvent.getFormattedMessage()).contains("after 5 attempts");
+        assertThat(gaveUpLoggingEvent.getFormattedMessage())
+            .contains("after " + VersionedWriteRetries.MAX_ATTEMPTS + " attempts");
 
         IThrowableProxy throwableProxy = gaveUpLoggingEvent.getThrowableProxy();
 
