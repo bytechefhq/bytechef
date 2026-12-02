@@ -8,11 +8,14 @@
 package com.bytechef.ee.automation.app.promotion.apply;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -50,8 +53,10 @@ import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
+import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMocks;
 import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionService;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -80,6 +85,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @version ee
@@ -125,7 +133,7 @@ class AppInstancePromotionStagesIntTest {
     @Autowired
     private AppInstanceFacade appInstanceFacade;
 
-    @Autowired
+    @MockitoSpyBean
     private AppInstancePromotionApplier appInstancePromotionApplier;
 
     @MockitoSpyBean
@@ -160,6 +168,9 @@ class AppInstancePromotionStagesIntTest {
 
     @Autowired
     private StubAppDeploymentProvider stubAppDeploymentProvider;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private UserService userService;
@@ -363,7 +374,7 @@ class AppInstancePromotionStagesIntTest {
 
         List<String> widenedLines = changeLines(deployingPromotion, APPLIED_CHANGES);
 
-        assertThat(widenedLines).isNotEmpty();
+        assertThat(widenedLines).hasSize(1);
         assertThat(getBinding(target, BINDING_KEY).getOperationNames(AppOperationType.ACTION))
             .containsExactly(ACTION_NAME);
 
@@ -379,10 +390,11 @@ class AppInstancePromotionStagesIntTest {
         AppInstancePromotion promotion = getPromotion(deployingPromotion);
 
         assertThat(promotion.getStatus()).isEqualTo(AppInstancePromotionStatus.FAILED);
+        assertThat(changeLines(promotion, APPLIED_CHANGES)).containsExactlyInAnyOrderElementsOf(widenedLines);
         assertThat(changeLines(promotion, SKIPPED_CHANGES)).containsExactlyInAnyOrderElementsOf(widenedLines);
         assertThat(changeLines(promotion, REVERTED_CHANGES)).isEmpty();
-        assertThat(changeLines(promotion, APPLIED_CHANGES)).isEmpty();
-        assertThat(auditData(AppAuditEvent.APP_PROMOTION_FAILED)).containsEntry("skippedCount", widenedLines.size())
+        assertThat(auditData(AppAuditEvent.APP_PROMOTION_FAILED)).containsEntry("appliedCount", 1)
+            .containsEntry("skippedCount", 1)
             .containsEntry("revertedCount", 0);
     }
 
@@ -497,6 +509,117 @@ class AppInstancePromotionStagesIntTest {
 
         verify(appInstancePromotionBindingWriter, times(0)).revertWidenings(any(), any());
         verify(appAuditPublisher, times(1)).publish(eq(AppAuditEvent.APP_PROMOTION_FAILED), eq(appId), anyMap());
+    }
+
+    @Test
+    @Timeout(value = 2, unit = TimeUnit.MINUTES)
+    void testARolledBackTerminationLeavesThePromotionOpen() {
+        AppInstance target = createTargetWithLegacyBinding(true);
+
+        AppInstancePromotion deployingPromotion = promoteSingle(target);
+
+        long appDeploymentId = Objects.requireNonNull(deployingPromotion.getAppDeploymentId());
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            appInstanceFacade.updateAppInstanceStatus(target.getId(), AppInstanceStatus.TERMINATED);
+
+            transactionStatus.setRollbackOnly();
+        });
+
+        AppInstance rolledBackTarget = appInstanceService.getAppInstance(target.getId());
+
+        assertThat(rolledBackTarget.getStatus()).isNotEqualTo(AppInstanceStatus.TERMINATED);
+        assertThat(bindingKeys(target)).containsExactlyInAnyOrder(BINDING_KEY, LEGACY_BINDING_KEY);
+
+        AppDeployment appDeployment = appDeploymentService.getAppDeployment(appDeploymentId);
+
+        assertThat(appDeployment.getStatus()).isEqualTo(AppDeploymentStatus.QUEUED);
+
+        AppInstancePromotion promotion = getPromotion(deployingPromotion);
+
+        assertThat(promotion.getStatus()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
+        assertThat(promotion.getReason()).isNull();
+        assertThat(changeLines(promotion, PENDING_CHANGES)).containsExactly(LEGACY_DELETE_LINE);
+
+        verify(appAuditPublisher, times(0)).publish(eq(AppAuditEvent.APP_PROMOTION_FAILED), eq(appId), anyMap());
+    }
+
+    @Test
+    @Timeout(value = 2, unit = TimeUnit.MINUTES)
+    void testAPromotionErrorDoesNotBlockTermination() {
+        AppInstance target = createTargetWithLegacyBinding(true);
+
+        AppInstancePromotion deployingPromotion = promoteSingle(target);
+
+        AppInstancePromotionApplier applierSpy = AopTestUtils.getUltimateTargetObject(appInstancePromotionApplier);
+
+        doThrow(new IllegalStateException("promotion bookkeeping failed")).when(applierSpy)
+            .runFailurePath(anyLong(), anyString(), anyBoolean());
+        doThrow(new IllegalStateException("promotion bookkeeping failed")).when(applierSpy)
+            .runFailurePath(anyLong(), anyLong(), anyString(), anyBoolean());
+
+        appInstanceFacade.updateAppInstanceStatus(target.getId(), AppInstanceStatus.TERMINATED);
+
+        AppInstance terminatedTarget = appInstanceService.getAppInstance(target.getId());
+
+        assertThat(terminatedTarget.getStatus()).isEqualTo(AppInstanceStatus.TERMINATED);
+        assertThat(bindingKeys(target)).isEmpty();
+
+        AppInstancePromotion promotion = getPromotion(deployingPromotion);
+
+        assertThat(promotion.getStatus()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
+
+        verify(applierSpy).runFailurePath(deployingPromotion.getId(), AppInstancePromotionApplier.INSTANCE_TERMINATED,
+            false);
+    }
+
+    @Test
+    void testPromoteCompletedInStepAIsAudited() {
+        AppInstance target = createLinkedTarget(false);
+
+        AppInstancePromotion completedPromotion = promoteSingle(target);
+
+        assertThat(completedPromotion.getStatus()).isEqualTo(AppInstancePromotionStatus.COMPLETED);
+        assertThat(bindingKeys(target)).containsExactly(BINDING_KEY);
+
+        List<String> appliedLines = changeLines(completedPromotion, APPLIED_CHANGES);
+
+        assertThat(appliedLines).isNotEmpty();
+
+        Map<String, Object> auditData = auditData(AppAuditEvent.APP_PROMOTION_COMPLETED);
+
+        assertThat(auditData).containsEntry("appInstancePromotionId", completedPromotion.getId())
+            .containsEntry("appInstanceId", target.getId())
+            .containsEntry("appliedCount", appliedLines.size())
+            .containsEntry("skippedCount", 0)
+            .containsEntry("revertedCount", 0)
+            .doesNotContainKey("appDeploymentId");
+    }
+
+    @Test
+    void testARefusedPromoteAfterASupersedeAuditsNothing() {
+        AppInstance target = createTargetWithLegacyBinding(false);
+
+        AppInstancePromotion bindingsOnlyPromotion = promoteSingle(target);
+
+        assertThat(bindingsOnlyPromotion.getStatus()).isEqualTo(AppInstancePromotionStatus.BINDINGS_ONLY);
+
+        assertThatThrownBy(
+            () -> appInstancePromotionContributor.promote(
+                source.getId(), Environment.STAGING, Environment.PRODUCTION, Map.of(), "stale-hash"))
+                    .isInstanceOf(ConfigurationException.class)
+                    .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+                    .isEqualTo(EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE.getErrorKey());
+
+        AppInstancePromotion promotion = getPromotion(bindingsOnlyPromotion);
+
+        assertThat(promotion.getStatus()).isEqualTo(AppInstancePromotionStatus.BINDINGS_ONLY);
+        assertThat(promotion.getReason()).isNull();
+
+        verify(appAuditPublisher, times(0)).publish(eq(AppAuditEvent.APP_PROMOTION_FAILED), eq(appId), anyMap());
+        verify(appAuditPublisher, times(0)).publish(eq(AppAuditEvent.APP_PROMOTION_COMPLETED), eq(appId), anyMap());
     }
 
     private void assertRevertedAndDropped(
