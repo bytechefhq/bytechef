@@ -60,10 +60,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @version ee
@@ -74,6 +78,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 @ConditionalOnEEVersion
 public class AppInstanceFacadeImpl implements AppInstanceFacade {
+
+    private static final Logger log = LoggerFactory.getLogger(AppInstanceFacadeImpl.class);
 
     private static final String APP_INSTANCE = "AppInstance";
     private static final String APP_INSTANCE_ID = "appInstanceId";
@@ -433,8 +439,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     public AppInstanceDTO updateAppInstanceStatus(long id, AppInstanceStatus status) {
         if (status == AppInstanceStatus.TERMINATED) {
             appInstancePromotionTerminationHookProvider.ifAvailable(
-                appInstancePromotionTerminationHook -> appInstancePromotionTerminationHook
-                    .onAppInstanceTerminating(id));
+                appInstancePromotionTerminationHook -> runAfterCommit(
+                    () -> notifyTerminated(appInstancePromotionTerminationHook, id)));
 
             cancelDeploymentsInProgress(id);
         }
@@ -879,6 +885,41 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private Optional<Integer> fetchLatestVersion(String componentName) {
         return componentDefinitionService.fetchComponentDefinition(componentName, null)
             .map(ComponentDefinition::getVersion);
+    }
+
+    private static void notifyTerminated(
+        AppInstancePromotionTerminationHook appInstancePromotionTerminationHook, long appInstanceId) {
+
+        try {
+            appInstancePromotionTerminationHook.onAppInstanceTerminating(appInstanceId);
+        } catch (RuntimeException exception) {
+            Class<? extends RuntimeException> exceptionClass = exception.getClass();
+
+            log.warn(
+                "Could not end the open promotion of the terminated app instance {} ({})", appInstanceId,
+                exceptionClass.getName());
+        }
+    }
+
+    private static void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+
+            @Override
+            public int getOrder() {
+                return HIGHEST_PRECEDENCE;
+            }
+        });
     }
 
     private AppInstanceDTO toAppInstanceDTO(AppInstance appInstance) {
