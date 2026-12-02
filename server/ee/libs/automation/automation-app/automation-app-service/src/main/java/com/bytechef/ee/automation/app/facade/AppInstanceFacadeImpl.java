@@ -33,6 +33,7 @@ import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionTerminationHook;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
@@ -59,6 +60,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -87,6 +89,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstanceClients appInstanceClients;
+    private final ObjectProvider<AppInstancePromotionTerminationHook> appInstancePromotionTerminationHookProvider;
     private final AppInstanceService appInstanceService;
     private final AppInstanceViewability appInstanceViewability;
     private final AppService appService;
@@ -110,7 +113,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         ComponentDefinitionService componentDefinitionService,
         ConnectionService connectionService, PermissionService permissionService,
         ResourceGrantService resourceGrantService, ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
-        ResourceVisibilityResolver resourceVisibilityResolver, UserService userService) {
+        ResourceVisibilityResolver resourceVisibilityResolver, UserService userService,
+        ObjectProvider<AppInstancePromotionTerminationHook> appInstancePromotionTerminationHookProvider) {
 
         this.appApiCollectionService = appApiCollectionService;
         this.appAuditPublisher = appAuditPublisher;
@@ -119,6 +123,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         this.appDeploymentService = appDeploymentService;
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstanceClients = appInstanceClients;
+        this.appInstancePromotionTerminationHookProvider = appInstancePromotionTerminationHookProvider;
         this.appInstanceService = appInstanceService;
         this.appInstanceViewability = appInstanceViewability;
         this.appService = appService;
@@ -427,6 +432,10 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
     public AppInstanceDTO updateAppInstanceStatus(long id, AppInstanceStatus status) {
         if (status == AppInstanceStatus.TERMINATED) {
+            appInstancePromotionTerminationHookProvider.ifAvailable(
+                appInstancePromotionTerminationHook -> appInstancePromotionTerminationHook
+                    .onAppInstanceTerminating(id));
+
             cancelDeploymentsInProgress(id);
         }
 

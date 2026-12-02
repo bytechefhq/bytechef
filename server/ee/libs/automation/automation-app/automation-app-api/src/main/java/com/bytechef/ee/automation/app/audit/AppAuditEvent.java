@@ -141,6 +141,21 @@ public enum AppAuditEvent {
     APP_DEPLOYMENT_CANCELED,
 
     /**
+     * A promotion of an app instance finished: its pending changes were applied, or skipped when their binding was
+     * edited since. Payload: {@code appInstancePromotionId}, {@code appInstanceId} (the target), {@code appliedCount},
+     * {@code skippedCount}, {@code revertedCount}; {@code appDeploymentId} when a deployment is recorded on it.
+     */
+    APP_PROMOTION_COMPLETED,
+
+    /**
+     * A promotion of an app instance failed: its pending changes were dropped and, when its deployment failed, its
+     * applied widenings were reverted unless their binding was edited since. Payload: {@code appInstancePromotionId},
+     * {@code appInstanceId} (the target), {@code appliedCount}, {@code skippedCount}, {@code revertedCount};
+     * {@code appDeploymentId} when a deployment is recorded on it.
+     */
+    APP_PROMOTION_FAILED,
+
+    /**
      * An app connection was bound or rebound to another connection. Payload: {@code appInstanceId}, {@code bindingKey},
      * {@code connectionId}; {@code previousConnectionId} on a rebind.
      */

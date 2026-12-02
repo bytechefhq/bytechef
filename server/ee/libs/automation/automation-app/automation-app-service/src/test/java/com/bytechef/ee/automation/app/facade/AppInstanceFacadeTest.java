@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -57,6 +58,7 @@ import com.bytechef.ee.automation.app.security.AppInstanceVisibilityPolicy;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionTerminationHook;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
@@ -88,6 +90,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -139,6 +142,12 @@ class AppInstanceFacadeTest {
     private AppDeploymentSynchronizer appDeploymentSynchronizer;
 
     @Mock
+    private AppInstancePromotionTerminationHook appInstancePromotionTerminationHook;
+
+    @Mock
+    private ObjectProvider<AppInstancePromotionTerminationHook> appInstancePromotionTerminationHookProvider;
+
+    @Mock
     private AppInstanceService appInstanceService;
 
     @Mock
@@ -183,7 +192,7 @@ class AppInstanceFacadeTest {
             new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService,
             appWorkflowService, componentDefinitionService, connectionService, permissionService,
             resourceGrantService, new ResourceVisibilityPolicyRegistry(List.of(new AppInstanceVisibilityPolicy())),
-            resourceVisibilityResolver, userService);
+            resourceVisibilityResolver, userService, appInstancePromotionTerminationHookProvider);
 
         lenient().when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
             .thenReturn(persistedInstance(APP_INSTANCE_ID));
@@ -468,6 +477,45 @@ class AppInstanceFacadeTest {
         verify(resourceGrantService, never()).deleteGrants(any(), anyLong());
         verify(appAuditPublisher).publish(
             AppAuditEvent.APP_INSTANCE_TERMINATED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
+    }
+
+    @Test
+    void testTerminateFailsTheOpenPromotionBeforeCancelingDeployments() {
+        AppInstance terminated = persistedInstance(APP_INSTANCE_ID);
+
+        terminated.setStatus(AppInstanceStatus.TERMINATED);
+
+        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED)).thenReturn(terminated);
+
+        doAnswer(invocation -> {
+            Consumer<AppInstancePromotionTerminationHook> hookConsumer = invocation.getArgument(0);
+
+            hookConsumer.accept(appInstancePromotionTerminationHook);
+
+            return null;
+        }).when(appInstancePromotionTerminationHookProvider)
+            .ifAvailable(any());
+
+        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
+
+        InOrder terminateOrder = inOrder(appInstancePromotionTerminationHook, appDeploymentService, appInstanceService);
+
+        terminateOrder.verify(appInstancePromotionTerminationHook)
+            .onAppInstanceTerminating(APP_INSTANCE_ID);
+        terminateOrder.verify(appDeploymentService)
+            .getAppDeployments(eq(APP_INSTANCE_ID), anyInt());
+        terminateOrder.verify(appInstanceService)
+            .updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
+    }
+
+    @Test
+    void testSuspendLeavesTheOpenPromotionAlone() {
+        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED))
+            .thenReturn(persistedInstance(APP_INSTANCE_ID));
+
+        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
+
+        verify(appInstancePromotionTerminationHookProvider, never()).ifAvailable(any());
     }
 
     @Test
