@@ -26,6 +26,8 @@ export interface WorkflowEditorI {
     clusterElementsCanvasOpen: boolean;
     setClusterElementsCanvasOpen: (clusterElementsCanvasOpen: boolean) => void;
 
+    closeWorkflowSheets: () => void;
+
     clusterFrameLockedByRootId: Record<string, boolean>;
     setClusterFrameLocked: (clusterRootId: string, locked: boolean) => void;
 
@@ -117,6 +119,15 @@ const useWorkflowEditorStore = create<WorkflowEditorI>()(
             setClusterElementsCanvasOpen: (clusterElementsCanvasOpen) =>
                 set(() => ({
                     clusterElementsCanvasOpen,
+                })),
+
+            closeWorkflowSheets: () =>
+                set(() => ({
+                    showPropertyCodeEditorSheet: false,
+                    showWorkflowCodeEditorSheet: false,
+                    showWorkflowConnectionsSheet: false,
+                    showWorkflowInputsSheet: false,
+                    showWorkflowOutputsSheet: false,
                 })),
 
             clusterFrameLockedByRootId: {},
