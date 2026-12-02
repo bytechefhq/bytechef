@@ -329,7 +329,7 @@ class AppDeploymentSynchronizerTest {
     private AppDeploymentSynchronizer createSynchronizer(@Nullable MeterRegistry registry) {
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
 
-        return new AppDeploymentSynchronizer(
+        return new AppDeploymentSynchronizerImpl(
             appAuditPublisher, beanFactory.getBeanProvider(AppDeploymentProvider.class), appDeploymentService,
             appConnectionService, appInstanceService, appVersionService, provider(registry));
     }

@@ -83,7 +83,7 @@ class AppDeploymentStatusJobTest {
 
         beanFactory.addBean("fakeAppDeploymentProvider", fakeAppDeploymentProvider);
 
-        appDeploymentSynchronizer = new AppDeploymentSynchronizer(
+        appDeploymentSynchronizer = new AppDeploymentSynchronizerImpl(
             appAuditPublisher, beanFactory.getBeanProvider(AppDeploymentProvider.class), appDeploymentService,
             appConnectionService, appInstanceService, appVersionService, meterRegistryProvider(meterRegistry));
 

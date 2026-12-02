@@ -35,7 +35,7 @@ class AppAuditPublisherTest {
 
     @Test
     void publishesAuditApplicationEventWithAppIdAndSystemPrincipalWhenNoUser() {
-        AppAuditPublisher publisher = new AppAuditPublisher(applicationEventPublisher);
+        AppAuditPublisher publisher = new AppAuditPublisherImpl(applicationEventPublisher);
 
         publisher.publish(AppAuditEvent.APP_CREATED, 5L, Map.of("name", "crm"));
 

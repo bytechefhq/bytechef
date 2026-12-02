@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnEEVersion
-public class AppBindableApiCollections {
+public class AppBindableApiCollectionsImpl implements AppBindableApiCollections {
 
     private final AppApiCollectionResolver appApiCollectionResolver;
     private final AppProjectVisibility appProjectVisibility;
@@ -40,7 +40,7 @@ public class AppBindableApiCollections {
     private final ProjectService projectService;
 
     @SuppressFBWarnings("EI")
-    public AppBindableApiCollections(
+    public AppBindableApiCollectionsImpl(
         AppApiCollectionResolver appApiCollectionResolver, AppProjectVisibility appProjectVisibility,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService) {
 
@@ -50,6 +50,7 @@ public class AppBindableApiCollections {
         this.projectService = projectService;
     }
 
+    @Override
     public List<BindableApiCollection> getVisibleBindableApiCollections(long workspaceId, Environment environment) {
         List<BindableApiCollection> bindableApiCollections = new ArrayList<>();
 
@@ -93,10 +94,5 @@ public class AppBindableApiCollections {
         }
 
         return projectDeploymentService.fetchProjectDeployment(projectDeploymentId);
-    }
-
-    @SuppressFBWarnings("EI")
-    public record BindableApiCollection(
-        ApiCollection apiCollection, ProjectDeployment projectDeployment, Project project) {
     }
 }

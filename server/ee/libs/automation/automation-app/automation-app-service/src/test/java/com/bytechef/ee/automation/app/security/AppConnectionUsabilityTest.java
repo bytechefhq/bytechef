@@ -40,7 +40,7 @@ class AppConnectionUsabilityTest {
 
     @BeforeEach
     void beforeEach() {
-        appConnectionUsability = new AppConnectionUsability(appConnectionService, permissionService);
+        appConnectionUsability = new AppConnectionUsabilityImpl(appConnectionService, permissionService);
     }
 
     @Test
