@@ -7,30 +7,25 @@
 
 package com.bytechef.ee.automation.app.promotion.contributor;
 
-import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.app.domain.AppConnection;
-import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppInstancePromotion;
 import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
 import com.bytechef.ee.automation.app.domain.AppVersion;
-import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
+import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
+import com.bytechef.ee.automation.app.promotion.apply.AppInstancePromotionApplier;
+import com.bytechef.ee.automation.app.promotion.apply.AppInstancePromotionApplier.StepAResult;
 import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPlan;
 import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPlanner;
-import com.bytechef.ee.automation.app.promotion.plan.ChangeClass;
-import com.bytechef.ee.automation.app.promotion.plan.PlannedChange;
+import com.bytechef.ee.automation.app.promotion.plan.AppInstancePromotionPreconditions;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
-import com.bytechef.ee.automation.app.service.AppDeploymentService;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
-import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.configuration.promotion.connection.PromotionConnectionScope;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
-import com.bytechef.ee.automation.promotion.dto.PromotionChange;
-import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
-import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -39,12 +34,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
-import org.springframework.security.access.AccessDeniedException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,36 +52,38 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class AppInstancePromotionContributor implements EnvironmentPromotionContributor {
 
-    public static final String APP_VERSION_ID_PARAMETER = "appVersionId";
+    public static final String APP_VERSION_ID_PARAMETER = AppInstancePromotionPreconditions.APP_VERSION_ID_PARAMETER;
+    public static final String DEPLOYMENT_NOT_STARTED = "The deployment could not be started";
     public static final String RESOURCE_TYPE = "APP_INSTANCE";
 
-    private static final String CONNECTION = "Connection";
-    private static final String CONNECTION_EDIT = "CONNECTION_EDIT";
+    private static final String APP_INSTANCE_PAGE_PATH = "/automation/apps/instances/";
     private static final String PROMOTION_IN_PROGRESS_WARNING = "A promotion of this instance is in progress";
-    private static final String TARGET_CONNECTION_ID = "targetConnectionId";
+
+    private static final Logger log = LoggerFactory.getLogger(AppInstancePromotionContributor.class);
 
     private final AppConnectionService appConnectionService;
-    private final AppDeploymentService appDeploymentService;
+    private final AppDeploymentFacade appDeploymentFacade;
+    private final AppInstancePromotionApplier appInstancePromotionApplier;
     private final AppInstancePromotionPlanner appInstancePromotionPlanner;
+    private final AppInstancePromotionPreconditions appInstancePromotionPreconditions;
     private final AppInstancePromotionService appInstancePromotionService;
     private final AppInstanceService appInstanceService;
-    private final AppVersionService appVersionService;
-    private final PermissionService permissionService;
 
     @SuppressFBWarnings("EI")
     public AppInstancePromotionContributor(
-        AppConnectionService appConnectionService, AppDeploymentService appDeploymentService,
+        AppConnectionService appConnectionService, AppDeploymentFacade appDeploymentFacade,
+        AppInstancePromotionApplier appInstancePromotionApplier,
         AppInstancePromotionPlanner appInstancePromotionPlanner,
-        AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService,
-        AppVersionService appVersionService, PermissionService permissionService) {
+        AppInstancePromotionPreconditions appInstancePromotionPreconditions,
+        AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService) {
 
         this.appConnectionService = appConnectionService;
-        this.appDeploymentService = appDeploymentService;
+        this.appDeploymentFacade = appDeploymentFacade;
+        this.appInstancePromotionApplier = appInstancePromotionApplier;
         this.appInstancePromotionPlanner = appInstancePromotionPlanner;
+        this.appInstancePromotionPreconditions = appInstancePromotionPreconditions;
         this.appInstancePromotionService = appInstancePromotionService;
         this.appInstanceService = appInstanceService;
-        this.appVersionService = appVersionService;
-        this.permissionService = permissionService;
     }
 
     @Override
@@ -120,7 +116,6 @@ public class AppInstancePromotionContributor implements EnvironmentPromotionCont
 
     @Override
     @PreAuthorize("@appInstancePromotionAuthorizer.canPromote(#sourceId, #targetEnvironment)")
-    @Transactional
     public EnvironmentPromotionResult promote(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash) {
@@ -128,12 +123,13 @@ public class AppInstancePromotionContributor implements EnvironmentPromotionCont
         PromotionConnectionScope.checkMappedConnectionsBelongToSource(
             getSourceConnectionIds(sourceId), connectionMappings);
 
-        throw newPromoteUnsupportedException();
+        return promoteSource(
+            sourceId, sourceEnvironment, targetEnvironment, connectionMappings, expectedDestructiveChangesHash,
+            Map.of());
     }
 
     @Override
     @PreAuthorize("@appInstancePromotionAuthorizer.canPromote(#sourceId, #targetEnvironment)")
-    @Transactional
     public EnvironmentPromotionResult promote(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
@@ -142,15 +138,56 @@ public class AppInstancePromotionContributor implements EnvironmentPromotionCont
         PromotionConnectionScope.checkMappedConnectionsBelongToSource(
             getSourceConnectionIds(sourceId), connectionMappings);
 
-        throw newPromoteUnsupportedException();
+        return promoteSource(
+            sourceId, sourceEnvironment, targetEnvironment, connectionMappings, expectedDestructiveChangesHash,
+            parameters);
+    }
+
+    private void deployTarget(StepAResult stepAResult) {
+        long promotionId = stepAResult.promotionId();
+
+        AppDeploymentDTO appDeployment;
+
+        try {
+            appDeployment = appDeploymentFacade.deploy(stepAResult.targetAppInstanceId(), stepAResult.appVersionId());
+        } catch (RuntimeException exception) {
+            log.warn(
+                "App instance promotion {} could not start its deployment ({})", promotionId, exception.getClass()
+                    .getName());
+
+            appInstancePromotionApplier.runFailurePath(promotionId, DEPLOYMENT_NOT_STARTED, true);
+
+            return;
+        }
+
+        appInstancePromotionApplier.recordDeployment(promotionId, appDeployment);
+    }
+
+    private Set<Long> getSourceConnectionIds(long sourceId) {
+        Set<Long> sourceConnectionIds = new LinkedHashSet<>();
+
+        for (AppConnection sourceBinding : appConnectionService.getBindings(sourceId)) {
+            sourceConnectionIds.add(sourceBinding.getConnectionId());
+        }
+
+        return sourceConnectionIds;
+    }
+
+    private boolean isDeploying(AppInstance target) {
+        Optional<AppInstancePromotion> openPromotion = appInstancePromotionService.fetchOpenPromotion(target.getId());
+
+        return openPromotion
+            .map(appInstancePromotion -> appInstancePromotion.getStatus() == AppInstancePromotionStatus.DEPLOYING)
+            .orElse(false);
     }
 
     private EnvironmentPromotionPreview previewSource(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment, Map<String, String> parameters) {
 
-        AppInstance source = loadSource(sourceId, sourceEnvironment, targetEnvironment);
+        AppInstance source = appInstancePromotionPreconditions.loadSource(
+            sourceId, sourceEnvironment, targetEnvironment);
 
-        AppVersion appVersion = resolveAppVersion(source, parameters);
+        AppVersion appVersion = appInstancePromotionPreconditions.resolveAppVersion(source, parameters);
 
         Optional<AppInstance> targetOptional =
             appInstanceService.fetchAppInstanceByLineage(source.getLineageUuid(), targetEnvironment);
@@ -160,7 +197,7 @@ public class AppInstancePromotionContributor implements EnvironmentPromotionCont
         AppInstancePromotionPlan appInstancePromotionPlan =
             appInstancePromotionPlanner.plan(source, target, targetEnvironment, appVersion, Map.of());
 
-        checkConnectionEdit(appInstancePromotionPlan, target);
+        appInstancePromotionPreconditions.checkConnectionEdit(appInstancePromotionPlan, target);
 
         List<String> warnings = new ArrayList<>(appInstancePromotionPlan.warnings());
 
@@ -175,136 +212,24 @@ public class AppInstancePromotionContributor implements EnvironmentPromotionCont
             appInstancePromotionPlan.destructiveChangesHash());
     }
 
-    private void checkConnectionEdit(AppInstancePromotionPlan appInstancePromotionPlan, @Nullable AppInstance target) {
-        Set<Long> connectionIds = new TreeSet<>();
-        Set<Long> widenedTargetBindingIds = new LinkedHashSet<>();
+    private EnvironmentPromotionResult promoteSource(
+        long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
+        Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+        Map<String, String> parameters) {
 
-        for (PlannedChange plannedChange : appInstancePromotionPlan.changes()) {
-            ChangeClass changeClass = plannedChange.changeClass();
+        appInstancePromotionPreconditions.loadSource(sourceId, sourceEnvironment, targetEnvironment);
 
-            if (changeClass != ChangeClass.WIDENING && changeClass != ChangeClass.RETARGET) {
-                continue;
-            }
+        StepAResult stepAResult = appInstancePromotionApplier.applyStepA(
+            sourceId, targetEnvironment, connectionMappings, expectedDestructiveChangesHash, parameters);
 
-            Map<String, ?> applyData = plannedChange.applyData();
-
-            if (applyData.get(TARGET_CONNECTION_ID) instanceof Number targetConnectionId) {
-                connectionIds.add(targetConnectionId.longValue());
-            }
-
-            Long bindingId = plannedChange.bindingId();
-
-            if (changeClass == ChangeClass.WIDENING && bindingId != null && isConnectionBindingPart(plannedChange)) {
-                widenedTargetBindingIds.add(bindingId);
-            }
+        if (stepAResult.deployNeeded()) {
+            deployTarget(stepAResult);
         }
 
-        if (target != null && !widenedTargetBindingIds.isEmpty()) {
-            for (AppConnection targetBinding : appConnectionService.getBindings(target.getId())) {
-                if (widenedTargetBindingIds.contains(targetBinding.getId())) {
-                    connectionIds.add(targetBinding.getConnectionId());
-                }
-            }
-        }
+        long targetId = stepAResult.targetAppInstanceId();
 
-        for (long connectionId : connectionIds) {
-            if (!permissionService.hasResourceScope(connectionId, CONNECTION, CONNECTION_EDIT)) {
-                throw new AccessDeniedException("Access Denied");
-            }
-        }
-    }
-
-    private Set<Long> getSourceConnectionIds(long sourceId) {
-        Set<Long> sourceConnectionIds = new LinkedHashSet<>();
-
-        for (AppConnection sourceBinding : appConnectionService.getBindings(sourceId)) {
-            sourceConnectionIds.add(sourceBinding.getConnectionId());
-        }
-
-        return sourceConnectionIds;
-    }
-
-    private static boolean isConnectionBindingPart(PlannedChange plannedChange) {
-        PromotionChange promotionChange = plannedChange.change();
-
-        String assetType = promotionChange.assetType();
-
-        return assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION_OPERATION) ||
-            assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION_PROXY);
-    }
-
-    private boolean isDeploying(AppInstance target) {
-        Optional<AppInstancePromotion> openPromotion = appInstancePromotionService.fetchOpenPromotion(target.getId());
-
-        return openPromotion
-            .map(appInstancePromotion -> appInstancePromotion.getStatus() == AppInstancePromotionStatus.DEPLOYING)
-            .orElse(false);
-    }
-
-    private AppInstance loadSource(long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
-        AppInstance source = appInstanceService.getAppInstance(sourceId);
-
-        Environment environment = source.getEnvironment();
-
-        if (environment != sourceEnvironment) {
-            throw new ConfigurationException(
-                "App instance id=%s is in %s, not in %s".formatted(sourceId, environment, sourceEnvironment),
-                EnvironmentPromotionErrorType.SOURCE_ENVIRONMENT_MISMATCH);
-        }
-
-        if (environment == targetEnvironment) {
-            throw new ConfigurationException(
-                "App instance id=%s is already in %s".formatted(sourceId, targetEnvironment),
-                EnvironmentPromotionErrorType.SAME_ENVIRONMENT);
-        }
-
-        return source;
-    }
-
-    private AppVersion resolveAppVersion(AppInstance source, Map<String, String> parameters) {
-        String appVersionIdParameter = parameters.get(APP_VERSION_ID_PARAMETER);
-
-        if (appVersionIdParameter != null) {
-            return getAppVersionOfApp(source, parseAppVersionId(appVersionIdParameter));
-        }
-
-        Long currentAppDeploymentId = source.getCurrentAppDeploymentId();
-
-        if (currentAppDeploymentId == null) {
-            throw new ConfigurationException(
-                "App instance %s has no current deployment; pick the version to promote".formatted(source.getId()),
-                AppErrorType.APP_PROMOTION_VERSION_REQUIRED);
-        }
-
-        AppDeployment currentAppDeployment = appDeploymentService.getAppDeployment(currentAppDeploymentId);
-
-        return appVersionService.getAppVersion(currentAppDeployment.getAppVersionId());
-    }
-
-    private AppVersion getAppVersionOfApp(AppInstance source, long appVersionId) {
-        AppVersion appVersion = appVersionService.getAppVersion(appVersionId);
-
-        if (!Objects.equals(appVersion.getAppId(), source.getAppId())) {
-            throw newAppVersionNotFoundException(appVersionId);
-        }
-
-        return appVersion;
-    }
-
-    private static ConfigurationException newAppVersionNotFoundException(Object appVersionId) {
-        return new ConfigurationException(
-            "App version %s not found".formatted(appVersionId), AppErrorType.APP_VERSION_NOT_FOUND);
-    }
-
-    private static UnsupportedOperationException newPromoteUnsupportedException() {
-        return new UnsupportedOperationException("Promoting an app instance is not supported yet");
-    }
-
-    private static long parseAppVersionId(String appVersionIdParameter) {
-        try {
-            return Long.parseLong(appVersionIdParameter);
-        } catch (NumberFormatException numberFormatException) {
-            throw newAppVersionNotFoundException(appVersionIdParameter);
-        }
+        return new EnvironmentPromotionResult(
+            targetId, stepAResult.created(), APP_INSTANCE_PAGE_PATH + targetId,
+            stepAResult.unresolvedConnectionIds());
     }
 }
