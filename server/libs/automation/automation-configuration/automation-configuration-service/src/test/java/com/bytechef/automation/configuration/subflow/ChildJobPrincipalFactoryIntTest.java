@@ -19,6 +19,7 @@ package com.bytechef.automation.configuration.subflow;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -47,6 +48,7 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -250,6 +252,71 @@ class ChildJobPrincipalFactoryIntTest {
                 .hasMessageContaining(String.valueOf(PARENT_JOB_ID));
     }
 
+    @Test
+    void testAgentLaunchedChildOfTheSameProjectRunsTheCallerDeploymentsOwnVersion() {
+        Project project = saveProject("template", workspace);
+        UUID childUuid = UUID.randomUUID();
+
+        saveProjectWorkflow(project, 1, "child-v1", childUuid);
+        saveProjectWorkflow(project, 2, "child-v2", childUuid);
+
+        long behindProjectDeploymentId = saveDeployment(project, Environment.PRODUCTION, true, 1, "child-v1");
+
+        saveDeployment(project, Environment.PRODUCTION, true, 2, "child-v2");
+
+        givenParentPrincipal(behindProjectDeploymentId);
+
+        childJobPrincipalFactory.createPrincipalLinkedJob(PARENT_JOB_ID, jobParameters("child-v2"));
+
+        verify(principalJobFacade).createPrincipalLinkedJob(
+            argThat((JobParametersDTO jobParametersDTO) -> "child-v1".equals(jobParametersDTO.getWorkflowId())),
+            eq(behindProjectDeploymentId), eq(PlatformType.AUTOMATION));
+    }
+
+    @Test
+    void testSubflowChildOfTheSameProjectRunsTheCallerDeploymentsOwnVersion() {
+        Project project = saveProject("template", workspace);
+        UUID childUuid = UUID.randomUUID();
+
+        saveProjectWorkflow(project, 1, "child-v1", childUuid);
+        saveProjectWorkflow(project, 2, "child-v2", childUuid);
+
+        long behindProjectDeploymentId = saveDeployment(project, Environment.PRODUCTION, true, 1, "child-v1");
+
+        saveDeployment(project, Environment.PRODUCTION, true, 2, "child-v2");
+
+        givenParentPrincipal(behindProjectDeploymentId);
+
+        childJobPrincipalFactory.createChildJob(PARENT_JOB_ID, new JobParametersDTO("child-v2", 5L, Map.of()));
+
+        verify(principalJobFacade).createJob(
+            argThat((JobParametersDTO jobParametersDTO) -> "child-v1".equals(jobParametersDTO.getWorkflowId()) &&
+                Long.valueOf(5L)
+                    .equals(jobParametersDTO.getParentTaskExecutionId())),
+            eq(behindProjectDeploymentId), eq(PlatformType.AUTOMATION));
+    }
+
+    @Test
+    void testChildMissingFromTheCallerDeploymentsVersionFailsBeforeAnyJobIsCreated() {
+        Project project = saveProject("template", workspace);
+
+        saveProjectWorkflow(project, 1, "parent-v1", UUID.randomUUID());
+        saveProjectWorkflow(project, 2, "child-v2", UUID.randomUUID());
+
+        long behindProjectDeploymentId = saveDeployment(project, Environment.PRODUCTION, true, 1, "parent-v1");
+
+        saveDeployment(project, Environment.PRODUCTION, true, 2, "child-v2");
+
+        givenParentPrincipal(behindProjectDeploymentId);
+
+        assertThatThrownBy(
+            () -> childJobPrincipalFactory.createPrincipalLinkedJob(PARENT_JOB_ID, jobParameters("child-v2")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("has no version of workflow");
+
+        verify(principalJobFacade, never()).createPrincipalLinkedJob(any(JobParametersDTO.class), anyLong(), any());
+    }
+
     private void givenParentPrincipal(long projectDeploymentId) {
         when(principalJobService.fetchJobPrincipalId(PARENT_JOB_ID, PlatformType.AUTOMATION))
             .thenReturn(Optional.of(projectDeploymentId));
@@ -260,13 +327,19 @@ class ChildJobPrincipalFactoryIntTest {
     }
 
     private long saveDeployment(Project project, Environment environment, boolean enabled, String... workflowIds) {
+        return saveDeployment(project, environment, enabled, 1, workflowIds);
+    }
+
+    private long saveDeployment(
+        Project project, Environment environment, boolean enabled, int projectVersion, String... workflowIds) {
+
         ProjectDeployment projectDeployment = new ProjectDeployment();
 
         projectDeployment.setEnabled(enabled);
         projectDeployment.setEnvironment(environment);
         projectDeployment.setName(project.getName() + "-" + environment);
         projectDeployment.setProjectId(project.getId());
-        projectDeployment.setProjectVersion(1);
+        projectDeployment.setProjectVersion(projectVersion);
 
         projectDeployment = projectDeploymentRepository.save(projectDeployment);
 
@@ -276,7 +349,7 @@ class ChildJobPrincipalFactoryIntTest {
             if (projectWorkflowRepository.findByWorkflowId(workflowId)
                 .isEmpty()) {
 
-                saveProjectWorkflow(project, workflowId);
+                saveProjectWorkflow(project, projectVersion, workflowId, UUID.randomUUID());
             }
 
             ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
@@ -301,6 +374,11 @@ class ChildJobPrincipalFactoryIntTest {
     }
 
     private void saveProjectWorkflow(Project project, String workflowId) {
-        projectWorkflowRepository.save(new ProjectWorkflow(Objects.requireNonNull(project.getId()), 1, workflowId));
+        saveProjectWorkflow(project, 1, workflowId, UUID.randomUUID());
+    }
+
+    private void saveProjectWorkflow(Project project, int projectVersion, String workflowId, UUID uuid) {
+        projectWorkflowRepository.save(
+            new ProjectWorkflow(Objects.requireNonNull(project.getId()), projectVersion, workflowId, uuid));
     }
 }
