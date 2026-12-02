@@ -17,14 +17,22 @@
 package com.bytechef.task.dispatcher.on.error;
 
 import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.array;
+import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.object;
+import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.string;
 import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.task;
 import static com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDsl.taskDispatcher;
+import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.ERROR;
 import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.MAIN_BRANCH;
+import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.MESSAGE;
 import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.ON_ERROR;
 import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.ON_ERROR_BRANCH;
+import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.STACK_TRACE;
 
+import com.bytechef.definition.BaseOutputDefinition.OutputResponse;
 import com.bytechef.platform.workflow.task.dispatcher.TaskDispatcherDefinitionFactory;
 import com.bytechef.platform.workflow.task.dispatcher.definition.TaskDispatcherDefinition;
+import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 
 /**
@@ -45,11 +53,22 @@ public class OnErrorTaskDispatcherDefinitionFactory implements TaskDispatcherDef
                     .items(task()),
                 array(ON_ERROR_BRANCH)
                     .description(
-                        "The list of tasks to execute when exception occurs in the main branch.")
-                    .items(task()));
+                        "The list of tasks to execute when exception occurs in the main branch. The error is " +
+                            "available as ${<taskName>.error.message} and ${<taskName>.error.stackTrace}.")
+                    .items(task()))
+            .variableProperties(OnErrorTaskDispatcherDefinitionFactory::variableProperties);
 
     @Override
     public TaskDispatcherDefinition getDefinition() {
         return ON_ERROR_TASK_DISPATCHER_DEFINITION;
+    }
+
+    protected static OutputResponse variableProperties(Map<String, ?> inputParameters) {
+        return OutputResponse.of(
+            object().properties(
+                object(ERROR).properties(
+                    string(MESSAGE),
+                    array(STACK_TRACE).items(string()))),
+            Map.of(ERROR, Map.of(MESSAGE, "", STACK_TRACE, List.of())));
     }
 }

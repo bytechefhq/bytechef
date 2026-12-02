@@ -1,0 +1,24 @@
+---
+label: "On Error Task Dispatcher"
+tasks:
+- name: "on_error_1"
+  type: "on-error/v1"
+  parameters:
+    main-branch:
+    - name: "httpClient_error"
+      type: "httpClient/v1/get"
+      parameters:
+        uri: "https://localhost:8080"
+    on-error-branch:
+    - name: "errorMessageVar"
+      type: "var/v1/set"
+      parameters:
+        value: "${on_error_1.error.message}"
+    - name: "errorStackTraceVar"
+      type: "var/v1/set"
+      parameters:
+        value: "${on_error_1.error.stackTrace}"
+- name: "endVar"
+  type: "var/v1/set"
+  parameters:
+    value: "end"

@@ -16,9 +16,12 @@
 
 package com.bytechef.task.dispatcher.on.error;
 
+import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.ERROR;
 import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.MAIN_BRANCH;
+import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.MESSAGE;
 import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.ON_ERROR;
 import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.ON_ERROR_BRANCH;
+import static com.bytechef.task.dispatcher.on.error.constants.OnErrorTaskDispatcherConstants.STACK_TRACE;
 
 import com.bytechef.atlas.configuration.domain.Task;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
@@ -31,9 +34,11 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,8 +98,27 @@ public class OnErrorTaskDispatcher implements TaskDispatcher<TaskExecution>, Tas
                 .workflowTask(subWorkflowTask)
                 .build();
 
-            Map<String, ?> context = taskFileStorage.readContextValue(
-                contextService.peek(Validate.notNull(taskExecution.getId(), "id"), Context.Classname.TASK_EXECUTION));
+            long id = Validate.notNull(taskExecution.getId(), "id");
+
+            Map<String, Object> context = new HashMap<>(
+                taskFileStorage.readContextValue(contextService.peek(id, Context.Classname.TASK_EXECUTION)));
+
+            ExecutionError error = taskExecution.getError();
+
+            if (error != null) {
+                Map<String, Object> errorMap = new HashMap<>();
+
+                errorMap.put(MESSAGE, error.getMessage());
+                errorMap.put(STACK_TRACE, error.getStackTrace());
+
+                WorkflowTask onErrorWorkflowTask = taskExecution.getWorkflowTask();
+
+                context.put(onErrorWorkflowTask.getName(), Map.of(ERROR, errorMap));
+
+                contextService.push(
+                    id, Context.Classname.TASK_EXECUTION,
+                    taskFileStorage.storeContextValue(id, Context.Classname.TASK_EXECUTION, context));
+            }
 
             subTaskExecution.evaluate(context, evaluator);
 

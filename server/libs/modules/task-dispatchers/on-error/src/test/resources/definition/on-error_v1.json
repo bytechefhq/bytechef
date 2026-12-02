@@ -46,7 +46,7 @@
     "advancedOption": false,
     "controlType": "ARRAY_BUILDER",
     "defaultValue": null,
-    "description": "The list of tasks to execute when exception occurs in the main branch.",
+    "description": "The list of tasks to execute when exception occurs in the main branch. The error is available as ${<taskName>.error.message} and ${<taskName>.error.stackTrace}.",
     "displayCondition": null,
     "exampleValue": null,
     "expressionEnabled": true,
@@ -79,6 +79,6 @@
     "type": "ARRAY"
   } ],
   "title": "Error Handler",
-  "variableProperties": null,
+  "variableProperties": { },
   "version": 1
 }
