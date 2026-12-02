@@ -8,19 +8,27 @@ import McpAutomationProjectConfigurationListItem from './McpAutomationProjectCon
 import useMcpAutomationProjectConfigurationList from './hooks/useMcpAutomationProjectConfigurationList';
 
 interface McpAutomationProjectConfigurationListProps {
+    canAddAutomations?: boolean;
     mcpServer: McpServer;
 }
 
-const McpAutomationProjectConfigurationList = ({mcpServer}: McpAutomationProjectConfigurationListProps) => {
+const McpAutomationProjectConfigurationList = ({
+    canAddAutomations = true,
+    mcpServer,
+}: McpAutomationProjectConfigurationListProps) => {
     const {isLoading, mcpAutomationProjectConfigurations} = useMcpAutomationProjectConfigurationList(mcpServer.id);
 
     return (
         <McpWorkflowToolsSection
             action={
-                <McpAutomationProjectConfigurationDialog
-                    mcpServer={mcpServer}
-                    triggerNode={<Button icon={<PlusIcon />} label="Add Automations" size="sm" variant="secondary" />}
-                />
+                canAddAutomations && (
+                    <McpAutomationProjectConfigurationDialog
+                        mcpServer={mcpServer}
+                        triggerNode={
+                            <Button icon={<PlusIcon />} label="Add Automations" size="sm" variant="secondary" />
+                        }
+                    />
+                )
             }
             className="mt-6"
             emptyMessage="No automations added to this server."

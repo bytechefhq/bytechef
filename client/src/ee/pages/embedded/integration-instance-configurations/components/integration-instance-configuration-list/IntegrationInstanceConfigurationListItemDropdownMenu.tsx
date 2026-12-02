@@ -17,6 +17,9 @@ import {EditIcon, EllipsisVerticalIcon, RefreshCcwIcon, Trash2Icon, UsersIcon} f
 import {useState} from 'react';
 
 interface IntegrationInstanceConfigurationListItemDropdownMenuProps {
+    canDelete: boolean;
+    canEdit: boolean;
+    canMoveUsers: boolean;
     integrationInstanceConfigurationId: number;
     integrationInstanceConfigurationName: string;
     onDeleteClick: () => void;
@@ -28,6 +31,9 @@ interface IntegrationInstanceConfigurationListItemDropdownMenuProps {
 }
 
 const IntegrationInstanceConfigurationListItemDropdownMenu = ({
+    canDelete,
+    canEdit,
+    canMoveUsers,
     integrationInstanceConfigurationId,
     integrationInstanceConfigurationName,
     moveUsersDisabled,
@@ -43,6 +49,10 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
 
     const queryClient = useQueryClient();
 
+    if (!canEdit && !canDelete && !canMoveUsers) {
+        return null;
+    }
+
     return (
         <>
             <DropdownMenu>
@@ -51,42 +61,50 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />
+                    {canEdit && (
+                        <>
+                            <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />
 
-                    <DropdownMenuItem
-                        icon={<RefreshCcwIcon />}
-                        label="Change Integration Version"
-                        onClick={onUpdateIntegrationVersionClick}
-                    />
+                            <DropdownMenuItem
+                                icon={<RefreshCcwIcon />}
+                                label="Change Integration Version"
+                                onClick={onUpdateIntegrationVersionClick}
+                            />
+                        </>
+                    )}
 
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <span className="block">
-                                <DropdownMenuItem
-                                    aria-label="Move Users"
-                                    disabled={moveUsersDisabled || !!moveUsersDisabledReason}
-                                    icon={<UsersIcon />}
-                                    label="Move Users…"
-                                    onClick={onMoveUsersClick}
-                                />
-                            </span>
-                        </TooltipTrigger>
+                    {canMoveUsers && (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span className="block">
+                                    <DropdownMenuItem
+                                        aria-label="Move Users"
+                                        disabled={moveUsersDisabled || !!moveUsersDisabledReason}
+                                        icon={<UsersIcon />}
+                                        label="Move Users…"
+                                        onClick={onMoveUsersClick}
+                                    />
+                                </span>
+                            </TooltipTrigger>
 
-                        {moveUsersDisabledReason && (
-                            <TooltipContent side="left">{moveUsersDisabledReason}</TooltipContent>
-                        )}
-                    </Tooltip>
+                            {moveUsersDisabledReason && (
+                                <TooltipContent side="left">{moveUsersDisabledReason}</TooltipContent>
+                            )}
+                        </Tooltip>
+                    )}
 
-                    <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />
+                    {canEdit && <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />}
 
-                    <DropdownMenuSeparator />
+                    {(canEdit || canMoveUsers) && canDelete && <DropdownMenuSeparator />}
 
-                    <DropdownMenuItem
-                        icon={<Trash2Icon />}
-                        label="Delete"
-                        onClick={onDeleteClick}
-                        variant="destructive"
-                    />
+                    {canDelete && (
+                        <DropdownMenuItem
+                            icon={<Trash2Icon />}
+                            label="Delete"
+                            onClick={onDeleteClick}
+                            variant="destructive"
+                        />
+                    )}
                 </DropdownMenuContent>
             </DropdownMenu>
 

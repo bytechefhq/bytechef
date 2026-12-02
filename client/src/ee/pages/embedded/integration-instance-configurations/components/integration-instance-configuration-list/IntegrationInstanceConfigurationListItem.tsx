@@ -24,8 +24,14 @@ const IntegrationInstanceConfigurationListItem = ({
 }: IntegrationInstanceConfigurationListItemProps) => {
     const workflowsCollapsibleTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-    const {dialogs, enabledSwitch, menu, newerVersionAvailable, updateIntegrationInstanceConfigurationTagsMutation} =
-        useIntegrationInstanceConfigurationListItemActions(integrationInstanceConfiguration);
+    const {
+        canEditConfiguration,
+        dialogs,
+        enabledSwitch,
+        menu,
+        newerVersionAvailable,
+        updateIntegrationInstanceConfigurationTagsMutation,
+    } = useIntegrationInstanceConfigurationListItemActions(integrationInstanceConfiguration);
 
     const workflowCount = integrationInstanceConfiguration.integrationInstanceConfigurationWorkflows?.length ?? 0;
 
@@ -125,6 +131,7 @@ const IntegrationInstanceConfigurationListItem = ({
                                                 },
                                             })}
                                             id={integrationInstanceConfiguration.id!}
+                                            readOnly={!canEditConfiguration}
                                             remainingTags={remainingTags}
                                             tags={integrationInstanceConfiguration.tags}
                                             updateTagsMutation={updateIntegrationInstanceConfigurationTagsMutation}
