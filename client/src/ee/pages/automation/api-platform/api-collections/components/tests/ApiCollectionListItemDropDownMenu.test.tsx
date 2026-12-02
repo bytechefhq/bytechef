@@ -17,7 +17,9 @@ const defaultProps = {
     onDeleteClick: vi.fn(),
     onEditClick: vi.fn(),
     onNewEndpoint: vi.fn(),
+    onPromoteClick: vi.fn(),
     onUpdateProjectVersionClick: vi.fn(),
+    showPromoteToEnvironment: false,
 };
 
 const openMenu = async () => {

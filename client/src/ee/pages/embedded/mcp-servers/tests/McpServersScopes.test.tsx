@@ -279,7 +279,7 @@ describe('embedded MCP scopes', () => {
 
         expect(screen.getByRole('button', {name: 'Add Component'})).toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Workflow Tools'}));
+        await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
 
         expect(screen.queryByRole('button', {name: 'Add Workflows'})).not.toBeInTheDocument();
 
@@ -289,7 +289,7 @@ describe('embedded MCP scopes', () => {
 
         renderServerList();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Workflow Tools'}));
+        await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
 
         expect(screen.getByRole('button', {name: 'Add Workflows'})).toBeInTheDocument();
     });
@@ -396,7 +396,7 @@ describe('embedded MCP scopes', () => {
 
         expect(screen.getByRole('button', {name: 'Add Component'})).toBeInTheDocument();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'Workflow Tools'}));
+        await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
 
         expect(screen.getByRole('button', {name: 'Add Workflows'})).toBeInTheDocument();
 

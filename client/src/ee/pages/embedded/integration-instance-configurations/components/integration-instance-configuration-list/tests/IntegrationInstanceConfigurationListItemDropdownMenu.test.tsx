@@ -126,6 +126,7 @@ describe('IntegrationInstanceConfigurationListItemDropdownMenu', () => {
         expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
             'Edit',
             'Change Integration Version',
+            'Promote to environment…Beta',
             'Delete',
         ]);
     });
