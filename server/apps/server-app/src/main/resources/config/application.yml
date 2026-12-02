@@ -176,6 +176,7 @@ management:
 openapi:
   openAPIDefinition:
     base-path:
+      app: /api/app
       automation: /api/automation
       embedded: /api/embedded
       platform: /api/platform
@@ -308,8 +309,8 @@ spring:
     username: ${bytechef.rabbitmq.username}
   servlet:
     multipart:
-      max-file-size: 50MB
-      max-request-size: 50MB
+      max-file-size: 64MB
+      max-request-size: 80MB
   shell:
     interactive:
       enabled: false

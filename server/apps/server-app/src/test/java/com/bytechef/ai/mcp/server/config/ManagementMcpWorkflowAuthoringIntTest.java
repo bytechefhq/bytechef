@@ -31,6 +31,7 @@ import static org.mockito.Mockito.verify;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.util.JsonUtils;
@@ -48,7 +49,9 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.server.ServerApplication;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
+import io.modelcontextprotocol.spec.McpSchema;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -56,6 +59,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -86,7 +91,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class ManagementMcpWorkflowAuthoringIntTest {
 
     private static final List<String> AGENT_TOOL_NAMES = List.of(
-        "buildWorkflow", "importWorkflow", "authorSkill", "debugWorkflowExecution", "configureMcpServer");
+        "buildWorkflow", "importWorkflow", "authorSkill", "debugWorkflowExecution", "configureMcpServer",
+        "buildAiAgent");
 
     private static final String SETUP_LOGIN = "admin";
     private static final String SLACK_CHANNEL_ID = "C0123456789";
@@ -106,6 +112,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
 
     @Autowired
     private ProjectFacade projectFacade;
+
+    @Autowired
+    private ProjectWorkflowFacade projectWorkflowFacade;
 
     @Autowired
     private UserService userService;
@@ -179,6 +188,23 @@ class ManagementMcpWorkflowAuthoringIntTest {
         for (String agentToolName : AGENT_TOOL_NAMES) {
             assertThat(instructions).doesNotContain(agentToolName);
         }
+    }
+
+    @Test
+    void testCopilotDisabledServerServesTheViewerReadToolsReadOnlyWithTheirViewers() {
+        Map<String, McpSchema.Tool> tools = managementMcpServerConfiguration.toolSpecifications()
+            .stream()
+            .map(McpServerFeatures.AsyncToolSpecification::tool)
+            .filter(tool -> List.of("queryDataTable", "getAssetFileContent")
+                .contains(tool.name()))
+            .collect(Collectors.toMap(McpSchema.Tool::name, Function.identity()));
+
+        assertThat(tools).containsOnlyKeys("queryDataTable", "getAssetFileContent");
+        assertThat(tools.values()).allSatisfy(tool -> {
+            assertThat(tool.meta()).containsKey("ui");
+            assertThat(tool.annotations()
+                .readOnlyHint()).isTrue();
+        });
     }
 
     @Test
@@ -266,6 +292,145 @@ class ManagementMcpWorkflowAuthoringIntTest {
             .isFalse();
         assertThat(((Number) JsonUtils.readMap(publishResult.text())
             .get("published_version")).intValue()).isPositive();
+    }
+
+    @Test
+    void testApplyPathFirstAndLaterApply() {
+        ToolResult projectResult = callTool(
+            "createProject", Map.of("name", "Apply Path " + UUID.randomUUID(), "workspaceId", workspaceId));
+
+        assertThat(projectResult.error()).as(projectResult.text())
+            .isFalse();
+
+        Map<String, ?> projectMap = JsonUtils.readMap(projectResult.text());
+
+        long appliedProjectId = ((Number) projectMap.get("id")).longValue();
+
+        String workflowId = createWorkflow(appliedProjectId, "Apply Path");
+
+        int createdVersion = getWorkflowVersion(workflowId);
+
+        ToolResult firstApplyResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "definition", definitionWithoutTasks("Apply Path", "first"),
+                "version", createdVersion));
+
+        assertThat(firstApplyResult.error()).as(firstApplyResult.text())
+            .isFalse();
+
+        int firstAppliedVersion = getSavedVersion(firstApplyResult);
+
+        assertThat(firstAppliedVersion).isEqualTo(createdVersion + 1);
+
+        ToolResult publishResult = callTool("publishProject", Map.of("projectId", appliedProjectId));
+
+        assertThat(publishResult.error()).as(publishResult.text())
+            .isFalse();
+
+        Map<String, ?> publishedWorkflow = getWorkflow(workflowId);
+
+        String workflowUuid = (String) publishedWorkflow.get("workflow_uuid");
+
+        ToolResult listResult = callTool("listWorkflows", Map.of("projectId", appliedProjectId));
+
+        assertThat(listResult.error()).as(listResult.text())
+            .isFalse();
+
+        List<?> workflows = JsonUtils.readList(listResult.text());
+
+        Map<?, ?> draftWorkflow = workflows.stream()
+            .map(workflow -> (Map<?, ?>) workflow)
+            .filter(workflow -> workflowUuid.equals(workflow.get("workflow_uuid")))
+            .findFirst()
+            .orElseThrow();
+
+        String draftWorkflowId = (String) draftWorkflow.get("id");
+        int draftVersion = ((Number) draftWorkflow.get("version")).intValue();
+
+        assertThat(draftWorkflowId).isNotEqualTo(workflowId);
+
+        ToolResult publishedApplyResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "definition", definitionWithoutTasks("Apply Path", "stale id"),
+                "version", firstAppliedVersion));
+
+        assertThat(publishedApplyResult.error()).as(publishedApplyResult.text())
+            .isTrue();
+        assertThat(publishedApplyResult.text()).contains("edit the DRAFT workflow " + draftWorkflowId);
+
+        ToolResult laterApplyResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", draftWorkflowId, "definition", definitionWithoutTasks("Apply Path", "second"),
+                "version", draftVersion));
+
+        assertThat(laterApplyResult.error()).as(laterApplyResult.text())
+            .isFalse();
+        assertThat(getSavedVersion(laterApplyResult)).isEqualTo(draftVersion + 1);
+
+        Map<String, ?> savedWorkflow = getWorkflow(draftWorkflowId);
+
+        assertThat(savedWorkflow.get("description")).isEqualTo("second");
+    }
+
+    @Test
+    void testRevertedFileAppliesWithoutRefusal() {
+        String workflowId = createWorkflow(projectId, "Reverted File");
+
+        String definitionA = definitionWithoutTasks("Reverted File", "A");
+        String definitionB = definitionWithoutTasks("Reverted File", "B");
+
+        ToolResult applyAResult = callTool(
+            "updateWorkflow",
+            Map.of("workflowId", workflowId, "definition", definitionA, "version", getWorkflowVersion(workflowId)));
+
+        assertThat(applyAResult.error()).as(applyAResult.text())
+            .isFalse();
+
+        ToolResult applyBResult = callTool(
+            "updateWorkflow",
+            Map.of("workflowId", workflowId, "definition", definitionB, "version", getSavedVersion(applyAResult)));
+
+        assertThat(applyBResult.error()).as(applyBResult.text())
+            .isFalse();
+
+        int versionAfterB = getSavedVersion(applyBResult);
+
+        ToolResult revertResult = callTool(
+            "updateWorkflow", Map.of("workflowId", workflowId, "definition", definitionA, "version", versionAfterB));
+
+        assertThat(revertResult.error()).as(revertResult.text())
+            .isFalse();
+        assertThat(getSavedVersion(revertResult)).isEqualTo(versionAfterB + 1);
+
+        Map<String, ?> savedWorkflow = getWorkflow(workflowId);
+
+        assertThat(savedWorkflow.get("description")).isEqualTo("A");
+    }
+
+    @Test
+    void testEditorEditBetweenReadAndApplyIsRefused() {
+        String workflowId = createWorkflow(projectId, "Editor Edit");
+
+        int readVersion = getWorkflowVersion(workflowId);
+
+        projectWorkflowFacade.updateWorkflow(workflowId, definitionWithoutTasks("Editor Edit", "editor"), readVersion);
+
+        ToolResult applyResult = callTool(
+            "updateWorkflow",
+            Map.of(
+                "workflowId", workflowId, "definition", definitionWithoutTasks("Editor Edit", "agent"),
+                "version", readVersion));
+
+        assertThat(applyResult.error()).as(applyResult.text())
+            .isTrue();
+        assertThat(applyResult.text()).contains("was modified after version " + readVersion);
+
+        Map<String, ?> savedWorkflow = getWorkflow(workflowId);
+
+        assertThat(savedWorkflow.get("description")).isEqualTo("editor");
     }
 
     @Test
@@ -431,6 +596,18 @@ class ManagementMcpWorkflowAuthoringIntTest {
         return user.getLogin();
     }
 
+    private String createWorkflow(long workflowProjectId, String name) {
+        ToolResult createResult = callTool(
+            "createProjectWorkflow", Map.of("projectId", workflowProjectId, "name", name));
+
+        assertThat(createResult.error()).as(createResult.text())
+            .isFalse();
+
+        Map<String, ?> createResultMap = JsonUtils.readMap(createResult.text());
+
+        return (String) createResultMap.get("workflow_id");
+    }
+
     private long createWorkspace() {
         Workspace workspace = workspaceService.create(new Workspace("MCP Workspace " + UUID.randomUUID()));
 
@@ -501,6 +678,25 @@ class ManagementMcpWorkflowAuthoringIntTest {
         definition.put("tasks", new ArrayList<>(List.of(task)));
 
         return JsonUtils.write(definition);
+    }
+
+    private static String definitionWithoutTasks(String label, String description) {
+        Map<String, Object> definition = new LinkedHashMap<>();
+
+        definition.put("label", label);
+        definition.put("description", description);
+        definition.put("inputs", List.of());
+        definition.put(
+            "triggers", List.of(Map.of("label", "Manual", "name", "trigger_1", "type", "manual/v1/manual")));
+        definition.put("tasks", List.of());
+
+        return JsonUtils.write(definition);
+    }
+
+    private static int getSavedVersion(ToolResult saveResult) {
+        Map<String, ?> saveResultMap = JsonUtils.readMap(saveResult.text());
+
+        return ((Number) saveResultMap.get("version")).intValue();
     }
 
     private static boolean isErrorEnvelope(String text) {

@@ -79,31 +79,60 @@ class AuditDataContractTest {
     private static final String RESULT_VARIABLE = "result";
     private static final List<String> READ_METHOD_PREFIXES = List.of(
         "count", "exists", "fetch", "find", "get", "has", "is", "list", "load", "read", "search");
+    private static final String APP_AUDIT_PUBLISHER = "recorded by AppAuditPublisher once the change is made";
     private static final String CHAT_ARTIFACT = "chat artifact references are chat content and are not recorded";
     private static final String CHAT_METADATA = "chat title, pin and archive changes are not recorded";
     private static final String CHAT_TURN = "chat messages, turns and runs are not recorded";
     private static final String CHUNK_DATA = "knowledge base chunks are document data and are not recorded";
+    private static final String CONTENT_READ = "reads a file's content without changing it";
     private static final String DEFINITION_EDIT = "workflow definition edit";
     private static final String DELEGATES = "delegates to an audited method";
+    private static final String DRAFT_CHECK = "read-only check that a workflow belongs to the DRAFT project version";
     private static final String SUGGESTION = "generates a suggestion without saving it";
     private static final String OUTPUT_PREVIEW = "computes a task output without saving it";
     private static final String CONNECTIVITY_CHECK = "connectivity check that saves nothing";
+    private static final String EXPORT_READ = "reads data for an export";
+    private static final String NO_AUDIT_EVENT = "no audit event is defined for this change yet";
+    private static final String EDITOR_TEST = "editor-time test run";
+    private static final String EDITOR_TEST_DATA = "editor-time test output or configuration";
+    private static final String EXECUTION_LOGS = "execution log data";
+    private static final String EXISTENCE_CHECK = "read-only existence check";
+    private static final String RUNTIME_APPROVAL = "approval task opened by a workflow run";
     private static final String TAGS = "tag assignment";
+    private static final String JOB_STATUS = "job status change recorded by the job status listener";
+    private static final String PORTAL_BOOKKEEPING =
+        "per-user App Portal bookkeeping, not a change to a governed resource";
+    private static final String PREVIEW = "returns a generated preview without saving it";
     private static final String PROMOTION_PREVIEW = "read-only promotion preview";
     private static final String RECORDED_BY_CALLER = "called only from audited methods";
     private static final String ROW_DATA = "data table rows are data and are not recorded";
     private static final String TOOL_SETTING = "parameter or skill edit of a tool of an audited MCP or A2A server";
     private static final String TRIGGER_INTERNAL = "trigger bookkeeping of an audited enable";
     private static final String VALIDATION = "read-only validation";
+    private static final String VERSION_LABEL = "version label; the deployment that names it is recorded";
+    private static final String WEBHOOK_TRIGGER_TEST = "editor-time webhook trigger test";
     private static final String WORKFLOW_INPUTS = "workflow input or connection values";
     private static final Map<String, String> UNAUDITED_GUARDED_CLASSES = Map.of(
-        "com.bytechef.ee.embedded.configuration.facade.WebhookTriggerTestFacadeImpl",
-        "editor-time webhook trigger test");
+        "ProjectWebhookTriggerTestFacadeImpl", WEBHOOK_TRIGGER_TEST,
+        "TestWorkflowExecutorImpl", EDITOR_TEST,
+        "WorkflowNodeParameterFacadeImpl", DEFINITION_EDIT,
+        "WorkflowNodeScriptFacadeImpl", EDITOR_TEST,
+        "WorkflowNodeTestOutputFacadeImpl", EDITOR_TEST_DATA,
+        "WorkflowTestConfigurationFacadeImpl", EDITOR_TEST_DATA,
+        "com.bytechef.ee.embedded.configuration.facade.WebhookTriggerTestFacadeImpl", WEBHOOK_TRIGGER_TEST);
     private static final Map<String, String> UNAUDITED_GUARDED_METHODS = Map.ofEntries(
         Map.entry("A2aProjectWorkflowFacadeImpl.updateA2aProjectWorkflowSkill", TOOL_SETTING),
         Map.entry("A2aServerFacadeImpl.updateA2aServerTags", TAGS),
         Map.entry("A2aServerPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("A2aServerPromotionContributor.promote", RECORDED_BY_CALLER),
+        Map.entry("AiAgentFacadeImpl.copyProjectAgents", RECORDED_BY_CALLER),
+        Map.entry("AiAgentFacadeImpl.deleteProjectAgents", RECORDED_BY_CALLER),
+        Map.entry("AiAgentFacadeImpl.exportAgent", EXPORT_READ),
+        Map.entry("AiAgentFacadeImpl.exportProjectAgentVersions", EXPORT_READ),
+        Map.entry("AiAgentFacadeImpl.prepareProjectPublish", RECORDED_BY_CALLER),
+        Map.entry("AiAgentFacadeImpl.restoreProjectAgent", RECORDED_BY_CALLER),
+        Map.entry("AiAgentFacadeImpl.restoreProjectAgents", RECORDED_BY_CALLER),
+        Map.entry("AiAgentTestFacadeImpl.executeAiAgentAction", EDITOR_TEST),
         Map.entry("AiHubChatArtifactFacadeImpl.deleteArtifact", CHAT_ARTIFACT),
         Map.entry("AiHubChatArtifactFacadeImpl.recordReferencedArtifact", CHAT_ARTIFACT),
         Map.entry("AiHubChatFacadeImpl.attachTurn", CHAT_TURN),
@@ -117,8 +146,63 @@ class AuditDataContractTest {
         Map.entry("AiHubChatFacadeImpl.startTurn", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.truncateChatMessages", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.updateChat", CHAT_METADATA),
+        Map.entry("AiSkillFacadeImpl.createAiSkillWithAi", DELEGATES),
+        Map.entry("AiSkillFacadeImpl.updateAiSkillTags", TAGS),
+        Map.entry("ApiCollectionFacadeImpl.enableApiCollection", DELEGATES),
+        Map.entry("ApiCollectionFacadeImpl.enableApiCollectionEndpoint", DELEGATES),
+        Map.entry("ApiCollectionFacadeImpl.updateApiCollectionEndpointWorkflow", WORKFLOW_INPUTS),
+        Map.entry("ApiCollectionFacadeImpl.updateApiCollectionTags", TAGS),
         Map.entry("ApiCollectionPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ApiCollectionPromotionContributor.promote", RECORDED_BY_CALLER),
+        Map.entry("ApiConnectorFacadeImpl.generateSpecification", PREVIEW),
+        Map.entry("AppApiCollectionFacadeImpl.bindApiCollection", APP_AUDIT_PUBLISHER),
+        Map.entry("AppApiCollectionFacadeImpl.unbindApiCollection", APP_AUDIT_PUBLISHER),
+        Map.entry("AppDeploymentFacadeImpl.cancel", APP_AUDIT_PUBLISHER),
+        Map.entry("AppDeploymentFacadeImpl.createVersion", VERSION_LABEL),
+        Map.entry("AppDeploymentFacadeImpl.deploy", APP_AUDIT_PUBLISHER),
+        Map.entry("AppDeploymentFacadeImpl.recordDeployment", APP_AUDIT_PUBLISHER),
+        Map.entry("AppDeploymentFacadeImpl.rollback", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.createApp", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.deleteApp", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.deleteAppIcon", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.updateApp", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.updateAppIcon", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.updateAppStatus", APP_AUDIT_PUBLISHER),
+        Map.entry("AppFacadeImpl.updateAppTags", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.bindConnection", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.createAppInstance", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.deleteAppInstance", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.rotateSecretKey", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.unbindConnection", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstance", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstanceConfiguration", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstanceDeploymentSettings", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstanceStatus", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.updateAppInstanceUserAuth", APP_AUDIT_PUBLISHER),
+        Map.entry("AppPortalFacadeImpl.recordAppLaunch", PORTAL_BOOKKEEPING),
+        Map.entry("AppPortalFacadeImpl.setAppFavorite", PORTAL_BOOKKEEPING),
+        Map.entry("AppSharingFacadeImpl.grantAppAccess", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.grantAppInstanceAccess", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.revokeAppAccess", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.revokeAppInstanceAccess", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.setAppInstanceVisibility", APP_AUDIT_PUBLISHER),
+        Map.entry("AppSharingFacadeImpl.setAppVisibility", APP_AUDIT_PUBLISHER),
+        Map.entry("AppWorkflowFacadeImpl.bindWorkflow", APP_AUDIT_PUBLISHER),
+        Map.entry("AppWorkflowFacadeImpl.unbindWorkflow", APP_AUDIT_PUBLISHER),
+        Map.entry("ApprovalTaskFacadeImpl.createApprovalTask", RUNTIME_APPROVAL),
+        Map.entry("AssetFileFacadeImpl.cloneToEnvironment", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.createBinaryFromAi", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.createFromAi", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.createFromUpload", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.delete", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.disablePublicLink", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.downloadContent", CONTENT_READ),
+        Map.entry("AssetFileFacadeImpl.enablePublicLink", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.rename", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.restoreVersion", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.updateAssetFileTags", TAGS),
+        Map.entry("AssetFileFacadeImpl.updateContent", NO_AUDIT_EVENT),
+        Map.entry("AssetFileFacadeImpl.updateDescription", NO_AUDIT_EVENT),
         Map.entry("AutomationConfigurationPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("AutomationConfigurationPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("AutomationProjectFacadeImpl.updateProjectWorkflow", DEFINITION_EDIT),
@@ -131,10 +215,19 @@ class AuditDataContractTest {
         Map.entry("ConnectedUserConnectionFacadeImpl.updateIntegrationInstanceConnectionCredentials",
             RECORDED_BY_CALLER),
         Map.entry("com.bytechef.ee.embedded.configuration.facade.ConnectionFacadeImpl.updateConnectionTags", TAGS),
+        Map.entry("ConnectionReassignmentFacadeImpl.markConnectionsPendingReassignment", DELEGATES),
         Map.entry("CustomComponentFacadeImpl.updateCustomComponentSource", DEFINITION_EDIT),
         Map.entry("CustomComponentServiceImpl.publishCustomComponent", RECORDED_BY_CALLER),
+        Map.entry("CustomRoleFacadeImpl.createCustomRole", DELEGATES),
+        Map.entry("CustomRoleFacadeImpl.deleteCustomRole", DELEGATES),
+        Map.entry("CustomRoleFacadeImpl.updateCustomRole", DELEGATES),
         Map.entry("DataTablePromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("DataTablePromotionContributor.promote", RECORDED_BY_CALLER),
+        Map.entry("EditorLogFileStorageImpl.deleteLogEntries", EDITOR_TEST_DATA),
+        Map.entry("EditorLogFileStorageImpl.logsExist", EXISTENCE_CHECK),
+        Map.entry("EmbeddedApiKeyFacadeImpl.createApiKey", DELEGATES),
+        Map.entry("EmbeddedApiKeyFacadeImpl.deleteApiKey", DELEGATES),
+        Map.entry("EmbeddedApiKeyFacadeImpl.updateApiKey", DELEGATES),
         Map.entry("EmbeddedMcpServerFacadeImpl.createEmbeddedMcpComponent", DELEGATES),
         Map.entry("EmbeddedMcpServerFacadeImpl.createEmbeddedMcpServer", DELEGATES),
         Map.entry("EmbeddedMcpServerFacadeImpl.deleteEmbeddedMcpComponent", DELEGATES),
@@ -162,6 +255,12 @@ class AuditDataContractTest {
         Map.entry("IntegrationInstanceFacadeImpl.updateIntegrationInstanceWorkflow", WORKFLOW_INPUTS),
         Map.entry("IntegrationTagFacadeImpl.updateIntegrationTags", TAGS),
         Map.entry("IntegrationWorkflowFacadeImpl.updateWorkflow", DEFINITION_EDIT),
+        Map.entry("JobFacadeImpl.resumeJob", JOB_STATUS),
+        Map.entry("JobFacadeImpl.stopJob", JOB_STATUS),
+        Map.entry("JobResumeFacadeImpl.cancelSubflowWait", JOB_STATUS),
+        Map.entry("JobResumeFacadeImpl.cancelSuspendedJob", JOB_STATUS),
+        Map.entry("LogFileStorageImpl.deleteLogEntries", EXECUTION_LOGS),
+        Map.entry("LogFileStorageImpl.logsExist", EXISTENCE_CHECK),
         Map.entry(
             "McpIntegrationInstanceConfigurationWorkflowFacadeImpl.updateMcpIntegrationInstanceConfigurationWorkflow",
             TOOL_SETTING),
@@ -194,34 +293,35 @@ class AuditDataContractTest {
         Map.entry("ProjectCodeWorkflowFacadeImpl.restoreCodeWorkflowSource", RECORDED_BY_CALLER),
         Map.entry("ProjectCodeWorkflowFacadeImpl.save", DEFINITION_EDIT),
         Map.entry("ProjectCodeWorkflowFacadeImpl.updateCodeWorkflowSource", DEFINITION_EDIT),
+        Map.entry("ProjectDeploymentFacadeImpl.updateProjectDeploymentTags", TAGS),
+        Map.entry("ProjectDeploymentFacadeImpl.updateProjectDeploymentWorkflow", WORKFLOW_INPUTS),
         Map.entry("ProjectDeploymentPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("ProjectDeploymentPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("ProjectTagFacadeImpl.updateProjectTags", TAGS),
+        Map.entry("ProjectWorkflowFacadeImpl.applyWorkflow", DEFINITION_EDIT),
+        Map.entry("ProjectWorkflowFacadeImpl.checkDraft", DRAFT_CHECK),
         Map.entry("ProjectWorkflowFacadeImpl.saveWorkflowTestConnection", WORKFLOW_INPUTS),
         Map.entry("PropertyCopilotFacadeImpl.explainPropertyValue", SUGGESTION),
+        Map.entry("ProjectWorkflowFacadeImpl.updateWorkflow", DEFINITION_EDIT),
         Map.entry("PropertyCopilotFacadeImpl.generatePropertyValue", SUGGESTION),
         Map.entry("TaskDispatcherDefinitionFacadeImpl.executeOutput", OUTPUT_PREVIEW),
+        Map.entry("TriggerLogFileStorageImpl.deleteLogEntries", EXECUTION_LOGS),
+        Map.entry("TriggerLogFileStorageImpl.logsExist", EXISTENCE_CHECK),
         Map.entry("TriggerSubscriptionFacadeImpl.deleteConnectedUserTriggerSubscriptions", RECORDED_BY_CALLER),
         Map.entry("TriggerSubscriptionFacadeImpl.disableConnectedUserTriggerSubscriptions", RECORDED_BY_CALLER),
         Map.entry("WebSearchProviderFacadeImpl.testWebSearchProvider", CONNECTIVITY_CHECK),
         Map.entry("WorkflowDescriptionCopilotFacadeImpl.generateWorkflowDescription", SUGGESTION),
+        Map.entry("WorkflowNodeOutputFacadeImpl.checkWorkflowCache", EDITOR_TEST_DATA),
         Map.entry("WorkspaceApiKeyFacadeImpl.create", DELEGATES),
         Map.entry("WorkspaceApiKeyFacadeImpl.delete", DELEGATES),
-        Map.entry("WorkspaceDataTableFacadeImpl.addColumn", DELEGATES),
-        Map.entry("WorkspaceDataTableFacadeImpl.changeColumnType", DELEGATES),
-        Map.entry("WorkspaceDataTableFacadeImpl.changeLinkColumn", DELEGATES),
+        Map.entry("WorkspaceConnectionFacadeImpl.updateConnectionTags", TAGS),
         Map.entry("WorkspaceDataTableFacadeImpl.clearRows", ROW_DATA),
         Map.entry("WorkspaceDataTableFacadeImpl.deleteRow", ROW_DATA),
         Map.entry("WorkspaceDataTableFacadeImpl.deleteRowByExternalId", ROW_DATA),
         Map.entry("WorkspaceDataTableFacadeImpl.deleteRows", ROW_DATA),
-        Map.entry("WorkspaceDataTableFacadeImpl.dropTable", DELEGATES),
-        Map.entry("WorkspaceDataTableFacadeImpl.exportCsv", "read-only CSV export of table rows"),
         Map.entry("WorkspaceDataTableFacadeImpl.importCsv", ROW_DATA),
         Map.entry("WorkspaceDataTableFacadeImpl.insertRow", ROW_DATA),
         Map.entry("WorkspaceDataTableFacadeImpl.insertRows", ROW_DATA),
-        Map.entry("WorkspaceDataTableFacadeImpl.removeColumn", DELEGATES),
-        Map.entry("WorkspaceDataTableFacadeImpl.renameColumn", DELEGATES),
-        Map.entry("WorkspaceDataTableFacadeImpl.renameTable", DELEGATES),
         Map.entry("WorkspaceDataTableFacadeImpl.updateDescription", "table description edit"),
         Map.entry("WorkspaceDataTableFacadeImpl.updateRow", ROW_DATA),
         Map.entry("WorkspaceDataTableFacadeImpl.updateTags", TAGS),
@@ -243,11 +343,13 @@ class AuditDataContractTest {
     private static final SpelExpressionParser SPEL_EXPRESSION_PARSER = new SpelExpressionParser();
 
     private static List<Method> auditedMethods;
+    private static Map<String, List<String>> componentNamesBySupertypeName;
     private static List<Method> guardedMethods;
 
     @BeforeAll
     static void beforeAll() throws IOException, ClassNotFoundException {
         auditedMethods = findAuditedMethods();
+        componentNamesBySupertypeName = findComponentNamesBySupertypeName();
         guardedMethods = findGuardedMethods();
     }
 
@@ -538,9 +640,17 @@ class AuditDataContractTest {
                 continue;
             }
 
-            if (mapperClass.isInterface() || Modifier.isAbstract(mapperClass.getModifiers()) ||
-                !AnnotatedElementUtils.hasAnnotation(mapperClass, Component.class)) {
+            if (mapperClass.isInterface() || Modifier.isAbstract(mapperClass.getModifiers())) {
+                List<String> componentNames =
+                    componentNamesBySupertypeName.getOrDefault(mapperClass.getName(), List.of());
 
+                if (componentNames.size() != 1) {
+                    violations.add(
+                        method.getDeclaringClass()
+                            .getName() + "#" + method.getName() + " names mapper " + mapperClass.getName() +
+                            " implemented by the components " + componentNames);
+                }
+            } else if (!AnnotatedElementUtils.hasAnnotation(mapperClass, Component.class)) {
                 violations.add(
                     method.getDeclaringClass()
                         .getName() + "#" + method.getName() + " names mapper " + mapperClass.getName());
@@ -838,6 +948,49 @@ class AuditDataContractTest {
         }
 
         return methods;
+    }
+
+    private static Map<String, List<String>> findComponentNamesBySupertypeName() throws IOException {
+        PathMatchingResourcePatternResolver pathMatchingResourcePatternResolver =
+            new PathMatchingResourcePatternResolver();
+        SimpleMetadataReaderFactory simpleMetadataReaderFactory = new SimpleMetadataReaderFactory();
+
+        String componentName = Component.class.getName();
+
+        Map<String, List<String>> componentNamesBySupertypeName = new HashMap<>();
+
+        for (Resource resource : pathMatchingResourcePatternResolver.getResources(CLASS_PATTERN)) {
+            URL url = resource.getURL();
+
+            String externalForm = url.toExternalForm();
+
+            if (externalForm.contains(COMPONENT_PACKAGE_PATH)) {
+                continue;
+            }
+
+            MetadataReader metadataReader = simpleMetadataReaderFactory.getMetadataReader(resource);
+
+            AnnotationMetadata annotationMetadata = metadataReader.getAnnotationMetadata();
+
+            if (!annotationMetadata.isConcrete() || !annotationMetadata.isAnnotated(componentName)) {
+                continue;
+            }
+
+            List<String> supertypeNames = new ArrayList<>(List.of(annotationMetadata.getInterfaceNames()));
+
+            if (annotationMetadata.hasSuperClass()) {
+                supertypeNames.add(annotationMetadata.getSuperClassName());
+            }
+
+            for (String supertypeName : supertypeNames) {
+                List<String> componentNames =
+                    componentNamesBySupertypeName.computeIfAbsent(supertypeName, name -> new ArrayList<>());
+
+                componentNames.add(annotationMetadata.getClassName());
+            }
+        }
+
+        return componentNamesBySupertypeName;
     }
 
     private static List<Method> findGuardedMethods() throws IOException, ClassNotFoundException {
