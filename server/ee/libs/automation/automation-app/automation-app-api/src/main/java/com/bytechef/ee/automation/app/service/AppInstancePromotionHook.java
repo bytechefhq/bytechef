@@ -24,8 +24,9 @@ public interface AppInstancePromotionHook {
 
     /**
      * Fails the instance's open promotion, reverting the widenings it applied, in a transaction of its own. Does
-     * nothing when the instance has no open promotion. The caller must hold no lock on the instance row, because the
-     * failure path takes it.
+     * nothing when the instance has no open promotion, and refuses with {@code APP_PROMOTION_IN_PROGRESS} while the
+     * promotion is deploying, because the deploying version needs those widenings. The caller must hold no lock on the
+     * instance row, because the failure path takes it.
      */
     void dropPendingPromotion(long appInstanceId);
 }
