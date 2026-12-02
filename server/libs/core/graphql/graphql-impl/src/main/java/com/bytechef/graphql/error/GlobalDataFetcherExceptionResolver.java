@@ -20,8 +20,11 @@ import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
+import graphql.execution.ResultPath;
 import graphql.schema.DataFetchingEnvironment;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -47,15 +50,16 @@ import org.springframework.stereotype.Component;
  * <li>{@link GraphQlBadRequestException} \u2192 {@code BAD_REQUEST} \u2014 controller-thrown input-shape
  * validation.</li>
  * <li>{@link IllegalArgumentException} \u2192 {@code BAD_REQUEST}, matching the REST handler.</li>
- * <li>{@link AccessDeniedException} \u2192 {@code FORBIDDEN}. Returns a generic message (never the detail) so error
- * shape cannot be used to enumerate resources the caller does not own.</li>
+ * <li>{@link AccessDeniedException}, directly or anywhere in the cause chain \u2192 {@code FORBIDDEN}. Returns a
+ * generic message (never the detail) so error shape cannot be used to enumerate resources the caller does not own.</li>
  * <li>{@link AuthenticationCredentialsNotFoundException} \u2192 {@code UNAUTHORIZED} \u2014 protected mutation invoked
  * without a SecurityContext; distinct from {@code FORBIDDEN} so clients can prompt for re-authentication.</li>
  * </ul>
  *
  * <p>
- * For {@code AbstractException} subclasses, {@code entityClass}/{@code errorKey}/{@code errorCode} are forwarded to the
- * GraphQL error {@code extensions} map so clients can discriminate variants without string-matching message text.
+ * For {@code AbstractException} subclasses, the structured {@code entityClass}, {@code errorKey}, and {@code errorCode}
+ * fields are forwarded to the GraphQL error {@code extensions} map so clients can discriminate between error variants
+ * (e.g., {@code ALREADY_MEMBER} vs {@code LAST_ADMIN_PROTECTED}) without string-matching on message text.
  *
  * @author Ivica Cardic
  */
@@ -64,6 +68,10 @@ class GlobalDataFetcherExceptionResolver extends DataFetcherExceptionResolverAda
 
     private static final Logger log = LoggerFactory.getLogger(GlobalDataFetcherExceptionResolver.class);
 
+    // Allowlist of exception types whose getMessage() is safe to forward to clients. Driver and infrastructure
+    // exception messages often contain SQL state, bind parameters, schema/table names, JDBC URLs, or fully
+    // qualified class paths that leak implementation detail. Anything not on this list is surfaced as the
+    // outer AbstractException message only — callers who need driver detail can grep server logs by request id.
     private static final Set<String> SAFE_MESSAGE_FQCNS = Set.of(
         "com.bytechef.exception.AbstractException",
         "com.bytechef.exception.ConfigurationException",
@@ -94,6 +102,11 @@ class GlobalDataFetcherExceptionResolver extends DataFetcherExceptionResolverAda
                 .build();
         }
 
+        // Client-side input problems should surface as BAD_REQUEST. Scoped to GraphQlBadRequestException
+        // (lives in graphql-api) so we don't accidentally translate server-side programmer errors
+        // (aspect IAE, SpEL evaluation IAE, etc.) into 4xx responses. Propagate the structured code
+        // and extensions into the GraphQL error payload so clients can branch on code rather than
+        // scraping message text.
         if (throwable instanceof GraphQlBadRequestException badRequest) {
             Map<String, Object> extensions = new LinkedHashMap<>(badRequest.getExtensions());
 
@@ -126,7 +139,14 @@ class GlobalDataFetcherExceptionResolver extends DataFetcherExceptionResolverAda
                 .build();
         }
 
-        if (throwable instanceof AccessDeniedException) {
+        AccessDeniedException accessDeniedException = findAccessDeniedException(throwable);
+
+        if (accessDeniedException != null) {
+            ResultPath resultPath = environment.getExecutionStepInfo()
+                .getPath();
+
+            log.warn("Access denied at {}: {}", resultPath, accessDeniedException.getMessage());
+
             return GraphqlErrorBuilder
                 .newError(environment)
                 .message("Access denied")
@@ -135,12 +155,37 @@ class GlobalDataFetcherExceptionResolver extends DataFetcherExceptionResolverAda
                 .build();
         }
 
+        // Unmapped throwable: let Spring GraphQL apply the default INTERNAL_ERROR response, but leave a
+        // server-side breadcrumb so operators can correlate a generic client error with the real cause.
+        // Without this log, NullPointerException or uncaught RuntimeException inside a data fetcher would
+        // surface to the client as an opaque "INTERNAL_ERROR" with no pointer to the failing exception type.
         log.warn(
             "Unmapped throwable from data fetcher ({}): {}",
             throwable.getClass()
                 .getName(),
             throwable.getMessage(),
             throwable);
+
+        return null;
+    }
+
+    /**
+     * Returns the {@link AccessDeniedException} in the cause chain, or {@code null} when there is none. A denial can
+     * reach this resolver wrapped, for example by an asynchronous data fetcher, and must still map to FORBIDDEN rather
+     * than fall through as an unmapped error.
+     */
+    private static @Nullable AccessDeniedException findAccessDeniedException(Throwable throwable) {
+        Set<Throwable> visitedThrowables = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        Throwable currentThrowable = throwable;
+
+        while (currentThrowable != null && visitedThrowables.add(currentThrowable)) {
+            if (currentThrowable instanceof AccessDeniedException accessDeniedException) {
+                return accessDeniedException;
+            }
+
+            currentThrowable = currentThrowable.getCause();
+        }
 
         return null;
     }

@@ -9,6 +9,7 @@ extend type Query {
         connectionId: Long
         inputParameters: Map
         lookupDependsOnPaths: [String!]
+        mcpComponentId: ID!
     ): [Property!]!
     clusterElementOptions(
         componentName: String!
@@ -18,6 +19,7 @@ extend type Query {
         connectionId: Long
         inputParameters: Map
         lookupDependsOnPaths: [String!]
+        mcpComponentId: ID!
     ): [Option!]!
 }
 
@@ -32,8 +34,16 @@ type ClusterElementDefinition {
     outputFunctionDefined: Boolean!
     outputSchemaDefined: Boolean
     properties: [Property!]!
+    riskLevel: RiskLevel
     title: String
     type: ClusterElementType
+}
+
+enum RiskLevel {
+    LOW
+    MEDIUM
+    HIGH
+    CRITICAL
 }
 
 type ClusterElementType {
