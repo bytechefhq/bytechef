@@ -162,17 +162,19 @@ const AiProviderList = ({aiProviders, environment}: {aiProviders: AiProvider[]; 
 
                             <AccordionContent className="pb-3 pl-9">
                                 {showForm[aiProvider.id!] ? (
-                                    <AiProviderForm
-                                        aiProvider={aiProvider}
-                                        environment={environment}
-                                        onClose={() =>
-                                            setShowForm((prev) => ({
-                                                ...prev,
-                                                [aiProvider.id!]: false,
-                                            }))
-                                        }
-                                        showCancel={isConfigured(aiProvider)}
-                                    />
+                                    <div className="pt-1.5">
+                                        <AiProviderForm
+                                            aiProvider={aiProvider}
+                                            environment={environment}
+                                            onClose={() =>
+                                                setShowForm((prev) => ({
+                                                    ...prev,
+                                                    [aiProvider.id!]: false,
+                                                }))
+                                            }
+                                            showCancel={isConfigured(aiProvider)}
+                                        />
+                                    </div>
                                 ) : (
                                     <div className="flex items-center gap-2">
                                         <span className="text-sm text-muted-foreground">
