@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.facade;
 
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.OUTSIDER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRODUCTION_VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.TWO_WORKSPACE_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
@@ -29,11 +30,18 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotion;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
+import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
 import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
@@ -42,6 +50,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.user.service.UserService;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -83,15 +92,25 @@ class AppInstanceFacadeIntTest {
     private static final UUID THIRD_LINEAGE = UUID.fromString("00000000-0000-0000-0000-000000000003");
 
     private final List<AppInstance> appInstances = new ArrayList<>();
+    private final List<AppInstancePromotion> appInstancePromotions = new ArrayList<>();
 
     @Autowired
     private AppInstanceFacade appInstanceFacade;
+
+    @Autowired
+    private AppInstancePromotionHook appInstancePromotionHook;
+
+    @Autowired
+    private AppInstancePromotionService appInstancePromotionService;
 
     @Autowired
     private AppInstanceService appInstanceService;
 
     @Autowired
     private AppService appService;
+
+    @Autowired
+    private AppVersionService appVersionService;
 
     @Autowired
     private ConnectionService connectionService;
@@ -114,6 +133,7 @@ class AppInstanceFacadeIntTest {
     @BeforeEach
     void beforeEach() {
         appInstances.clear();
+        appInstancePromotions.clear();
 
         AppAuthorizationFixture.stubTenant(
             appInstanceService, appService, connectionService, userService, workspaceConnectionRepository,
@@ -356,6 +376,130 @@ class AppInstanceFacadeIntTest {
             .containsExactly(TARGET_ID);
     }
 
+    @Test
+    void testGetPendingPromotionReturnsTheOpenOne() {
+        register(TARGET_ID, APP, WORKSPACE_A, Environment.PRODUCTION, LARGER_LINEAGE);
+
+        addPromotion(1L, TARGET_ID, AppInstancePromotionStatus.FAILED, false);
+        addPromotion(2L, TARGET_ID, AppInstancePromotionStatus.BINDINGS_ONLY, false);
+        addPromotion(3L, TARGET_ID, AppInstancePromotionStatus.COMPLETED, false);
+
+        stubInstanceService();
+        stubPromotionService();
+        authenticate(VIEWER);
+
+        AppInstancePromotionDTO appInstancePromotionDTO = appInstanceFacade.getPendingPromotion(TARGET_ID)
+            .orElseThrow();
+
+        assertThat(appInstancePromotionDTO.id()).isEqualTo(2L);
+        assertThat(appInstancePromotionDTO.status()).isEqualTo(AppInstancePromotionStatus.BINDINGS_ONLY);
+        assertThat(appInstancePromotionDTO.ciDeployRequired()).isTrue();
+        assertThat(appInstancePromotionDTO.version()
+            .name()).isEqualTo("1.0");
+    }
+
+    @Test
+    void testGetPendingPromotionReturnsAnUndismissedFailedOne() {
+        register(TARGET_ID, APP, WORKSPACE_A, Environment.PRODUCTION, LARGER_LINEAGE);
+
+        addPromotion(1L, TARGET_ID, AppInstancePromotionStatus.FAILED, true);
+        addPromotion(2L, TARGET_ID, AppInstancePromotionStatus.FAILED, false);
+
+        stubInstanceService();
+        stubPromotionService();
+        authenticate(VIEWER);
+
+        assertThat(appInstanceFacade.getPendingPromotion(TARGET_ID)).map(AppInstancePromotionDTO::id)
+            .contains(2L);
+    }
+
+    @Test
+    void testGetPendingPromotionNeedsAppView() {
+        register(TARGET_ID, APP, WORKSPACE_A, Environment.PRODUCTION, LARGER_LINEAGE);
+
+        addPromotion(1L, TARGET_ID, AppInstancePromotionStatus.DEPLOYING, false);
+
+        stubInstanceService();
+        stubPromotionService();
+        authenticate(OUTSIDER);
+
+        assertThatThrownBy(() -> appInstanceFacade.getPendingPromotion(TARGET_ID))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void testDismissHidesAFailedPromotion() {
+        register(TARGET_ID, APP, WORKSPACE_A, Environment.PRODUCTION, LARGER_LINEAGE);
+
+        addPromotion(1L, TARGET_ID, AppInstancePromotionStatus.FAILED, false);
+
+        stubInstanceService();
+        stubPromotionService();
+        authenticate(WORKSPACE_ADMIN);
+
+        assertThat(appInstanceFacade.getPendingPromotion(TARGET_ID)).isPresent();
+
+        appInstanceFacade.dismissPromotion(TARGET_ID, 1L);
+
+        assertThat(appInstanceFacade.getPendingPromotion(TARGET_ID)).isEmpty();
+
+        InOrder inOrder = inOrder(appInstanceService, appInstancePromotionService);
+
+        inOrder.verify(appInstanceService)
+            .lockAppInstance(TARGET_ID);
+        inOrder.verify(appInstancePromotionService)
+            .update(appInstancePromotions.getFirst());
+    }
+
+    @Test
+    void testDismissNeedsAppManage() {
+        register(TARGET_ID, APP, WORKSPACE_A, Environment.PRODUCTION, LARGER_LINEAGE);
+
+        addPromotion(1L, TARGET_ID, AppInstancePromotionStatus.FAILED, false);
+
+        stubInstanceService();
+        stubPromotionService();
+        authenticate(VIEWER);
+
+        assertThatThrownBy(() -> appInstanceFacade.dismissPromotion(TARGET_ID, 1L))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(appInstancePromotionService, never()).update(any());
+    }
+
+    @Test
+    void testDropNeedsAppManage() {
+        register(TARGET_ID, APP, WORKSPACE_A, Environment.PRODUCTION, LARGER_LINEAGE);
+
+        stubInstanceService();
+        authenticate(VIEWER);
+
+        assertThatThrownBy(() -> appInstanceFacade.dropPendingPromotion(TARGET_ID))
+            .isInstanceOf(AccessDeniedException.class);
+
+        verify(appInstancePromotionHook, never()).dropPendingPromotion(anyLong());
+
+        authenticate(WORKSPACE_ADMIN);
+
+        appInstanceFacade.dropPendingPromotion(TARGET_ID);
+
+        verify(appInstancePromotionHook).dropPendingPromotion(TARGET_ID);
+        verify(appInstanceService, never()).lockAppInstance(anyLong());
+    }
+
+    private void addPromotion(long id, long targetId, AppInstancePromotionStatus status, boolean dismissed) {
+        AppInstancePromotion appInstancePromotion = new AppInstancePromotion();
+
+        appInstancePromotion.setAppVersionId(7L);
+        appInstancePromotion.setCreatedDate(Instant.parse("2026-12-02T10:00:00Z"));
+        appInstancePromotion.setDismissed(dismissed);
+        appInstancePromotion.setId(id);
+        appInstancePromotion.setStatus(status);
+        appInstancePromotion.setTargetAppInstanceId(targetId);
+
+        appInstancePromotions.add(appInstancePromotion);
+    }
+
     private void assertTargetInvalid(long sourceId, long targetId, String messagePart) {
         assertThatThrownBy(() -> appInstanceFacade.linkPromotionTarget(sourceId, targetId))
             .isInstanceOfSatisfying(
@@ -379,6 +523,37 @@ class AppInstanceFacadeIntTest {
         appInstances.add(appInstance);
 
         return appInstance;
+    }
+
+    private void stubPromotionService() {
+        AppVersion appVersion = new AppVersion();
+
+        appVersion.setId(7L);
+        appVersion.setAppId(APP);
+        appVersion.setName("1.0");
+
+        when(appVersionService.getAppVersion(7L)).thenReturn(appVersion);
+
+        when(appInstancePromotionService.fetchLatestVisiblePromotion(anyLong())).thenAnswer(invocation -> {
+            long targetId = invocation.getArgument(0);
+
+            return appInstancePromotions.stream()
+                .filter(promotion -> promotion.getTargetAppInstanceId() == targetId)
+                .filter(promotion -> promotion.getStatus()
+                    .isOpen()
+                    || (promotion.getStatus() == AppInstancePromotionStatus.FAILED && !promotion.isDismissed()))
+                .reduce((first, second) -> second);
+        });
+        when(appInstancePromotionService.getPromotion(anyLong())).thenAnswer(invocation -> {
+            long id = invocation.getArgument(0);
+
+            return appInstancePromotions.stream()
+                .filter(promotion -> promotion.getId() == id)
+                .findFirst()
+                .orElseThrow();
+        });
+        when(appInstancePromotionService.update(any(AppInstancePromotion.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     private void stubInstanceService() {

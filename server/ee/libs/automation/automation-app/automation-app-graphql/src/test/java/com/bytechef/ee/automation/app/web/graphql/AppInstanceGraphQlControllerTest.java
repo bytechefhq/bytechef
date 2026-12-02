@@ -20,6 +20,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
@@ -27,7 +28,9 @@ import com.bytechef.ee.automation.app.dto.AppBindableConnectionDTO;
 import com.bytechef.ee.automation.app.dto.AppBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
+import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
+import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
@@ -38,6 +41,7 @@ import com.bytechef.ee.automation.app.web.graphql.AppInstanceGraphQlController.A
 import com.bytechef.ee.automation.app.web.graphql.AppInstanceGraphQlController.AppBindingResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppInstanceGraphQlController.AppInstanceDeploymentSettingsInput;
 import com.bytechef.ee.automation.app.web.graphql.AppInstanceGraphQlController.AppInstanceInput;
+import com.bytechef.ee.automation.app.web.graphql.AppInstanceGraphQlController.AppInstancePromotionResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppInstanceGraphQlController.AppInstanceUpdateInput;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -47,6 +51,7 @@ import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -213,6 +218,62 @@ class AppInstanceGraphQlControllerTest {
         assertThat(controller.appInstancePromotionTargets(APP_INSTANCE_ID, 2L))
             .extracting(AppInstanceResponse::id)
             .containsExactly(51L, 52L);
+    }
+
+    @Test
+    void testPendingPromotionField() {
+        AppVersionDTO appVersion = new AppVersionDTO(
+            7L, APP_ID, "1.0", "main", "abc123", null, "admin", CREATED_DATE);
+
+        when(appInstanceFacade.getPendingPromotion(APP_INSTANCE_ID)).thenReturn(
+            Optional.of(
+                new AppInstancePromotionDTO(
+                    3L, AppInstancePromotionStatus.BINDINGS_ONLY, appVersion, null, 2, 1, 4, 5, 6,
+                    List.of("a warning"), "a reason", true, CREATED_DATE)));
+
+        AppInstanceResponse appInstance = AppGraphQlMapper.toResponse(appInstanceDto(APP_INSTANCE_ID));
+
+        AppInstancePromotionResponse response = controller.pendingPromotion(appInstance);
+
+        assertThat(response).isNotNull();
+        assertThat(response.id()).isEqualTo(3L);
+        assertThat(response.status()).isEqualTo(AppInstancePromotionStatus.BINDINGS_ONLY);
+        assertThat(response.version()
+            .name()).isEqualTo("1.0");
+        assertThat(response.deployment()).isNull();
+        assertThat(response.widenings()).isEqualTo(2);
+        assertThat(response.narrowings()).isEqualTo(1);
+        assertThat(response.retargets()).isEqualTo(4);
+        assertThat(response.skipped()).isEqualTo(5);
+        assertThat(response.reverted()).isEqualTo(6);
+        assertThat(response.warnings()).containsExactly("a warning");
+        assertThat(response.reason()).isEqualTo("a reason");
+        assertThat(response.ciDeployRequired()).isTrue();
+        assertThat(response.createdDate()).isEqualTo(CREATED_DATE.toString());
+    }
+
+    @Test
+    void testPendingPromotionFieldIsNullWithoutAVisiblePromotion() {
+        when(appInstanceFacade.getPendingPromotion(APP_INSTANCE_ID)).thenReturn(Optional.empty());
+
+        assertThat(controller.pendingPromotion(AppGraphQlMapper.toResponse(appInstanceDto(APP_INSTANCE_ID))))
+            .isNull();
+    }
+
+    @Test
+    void testDropAppInstancePendingPromotionIsOneFacadeCall() {
+        assertThat(controller.dropAppInstancePendingPromotion(APP_INSTANCE_ID)).isTrue();
+
+        verify(appInstanceFacade).dropPendingPromotion(APP_INSTANCE_ID);
+        verifyNoMoreInteractions(appInstanceFacade);
+    }
+
+    @Test
+    void testDismissAppInstancePromotionIsOneFacadeCall() {
+        assertThat(controller.dismissAppInstancePromotion(APP_INSTANCE_ID, 3L)).isTrue();
+
+        verify(appInstanceFacade).dismissPromotion(APP_INSTANCE_ID, 3L);
+        verifyNoMoreInteractions(appInstanceFacade);
     }
 
     @Test

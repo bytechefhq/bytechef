@@ -9,13 +9,18 @@ package com.bytechef.ee.automation.app.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppBindableConnectionDTO;
 import com.bytechef.ee.automation.app.dto.AppBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppDTO;
+import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
+import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
 import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
+import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppDeploymentResponse;
+import com.bytechef.ee.automation.app.web.graphql.AppDeploymentGraphQlController.AppVersionResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceResponse;
 import com.bytechef.ee.automation.app.web.graphql.AppGraphQlMapper.AppInstanceSecretKeyResponse;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -92,6 +97,13 @@ class AppInstanceGraphQlController {
             .stream()
             .map(AppGraphQlMapper::toResponse)
             .toList();
+    }
+
+    @SchemaMapping(typeName = "AppInstance", field = "pendingPromotion")
+    public @Nullable AppInstancePromotionResponse pendingPromotion(AppInstanceResponse appInstance) {
+        return appInstanceFacade.getPendingPromotion(appInstance.id())
+            .map(AppInstanceGraphQlController::toResponse)
+            .orElse(null);
     }
 
     @QueryMapping
@@ -186,6 +198,20 @@ class AppInstanceGraphQlController {
     }
 
     @MutationMapping
+    public boolean dismissAppInstancePromotion(@Argument long appInstanceId, @Argument long promotionId) {
+        appInstanceFacade.dismissPromotion(appInstanceId, promotionId);
+
+        return true;
+    }
+
+    @MutationMapping
+    public boolean dropAppInstancePendingPromotion(@Argument long appInstanceId) {
+        appInstanceFacade.dropPendingPromotion(appInstanceId);
+
+        return true;
+    }
+
+    @MutationMapping
     public AppInstanceSecretKeyResponse rotateAppInstanceSecretKey(@Argument long id) {
         return AppGraphQlMapper.toResponse(appInstanceFacade.rotateSecretKey(id));
     }
@@ -203,6 +229,21 @@ class AppInstanceGraphQlController {
         appInstanceFacade.unbindConnection(appInstanceId, bindingKey);
 
         return true;
+    }
+
+    private static AppInstancePromotionResponse toResponse(AppInstancePromotionDTO appInstancePromotion) {
+        AppDeploymentDTO appDeployment = appInstancePromotion.deployment();
+
+        AppDeploymentResponse deployment = appDeployment == null
+            ? null : AppDeploymentGraphQlController.toResponse(appDeployment);
+
+        return new AppInstancePromotionResponse(
+            appInstancePromotion.id(), appInstancePromotion.status(),
+            AppDeploymentGraphQlController.toResponse(appInstancePromotion.version()), deployment,
+            appInstancePromotion.widenings(), appInstancePromotion.narrowings(), appInstancePromotion.retargets(),
+            appInstancePromotion.skipped(), appInstancePromotion.reverted(), appInstancePromotion.warnings(),
+            appInstancePromotion.reason(), appInstancePromotion.ciDeployRequired(),
+            AppGraphQlMapper.toDateString(appInstancePromotion.createdDate()));
     }
 
     private static AppBindingResponse toResponse(AppBindingDTO binding) {
@@ -247,5 +288,13 @@ class AppInstanceGraphQlController {
 
     public record AppBindableConnectionResponse(
         long id, String name, String componentName, int connectionVersion, int componentVersion) {
+    }
+
+    @SuppressFBWarnings("EI")
+    public record AppInstancePromotionResponse(
+        long id, AppInstancePromotionStatus status, AppVersionResponse version,
+        @Nullable AppDeploymentResponse deployment, int widenings, int narrowings, int retargets, int skipped,
+        int reverted, List<String> warnings, @Nullable String reason, boolean ciDeployRequired,
+        @Nullable String createdDate) {
     }
 }
