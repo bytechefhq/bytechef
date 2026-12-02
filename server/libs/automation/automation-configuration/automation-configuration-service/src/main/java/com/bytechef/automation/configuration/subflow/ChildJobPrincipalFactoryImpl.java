@@ -72,10 +72,11 @@ class ChildJobPrincipalFactoryImpl implements ChildJobPrincipalFactory {
             return principalJobFacade.createChildJob(parentJobId, jobParametersDTO, PlatformType.AUTOMATION);
         }
 
-        long projectDeploymentId = resolveProjectDeploymentId(
+        ChildTarget childTarget = resolveChildTarget(
             parentProjectDeploymentIdOptional.get(), jobParametersDTO.getWorkflowId());
 
-        return principalJobFacade.createJob(jobParametersDTO, projectDeploymentId, PlatformType.AUTOMATION);
+        return principalJobFacade.createJob(
+            childTarget.applyTo(jobParametersDTO), childTarget.projectDeploymentId(), PlatformType.AUTOMATION);
     }
 
     @Override
@@ -86,23 +87,38 @@ class ChildJobPrincipalFactoryImpl implements ChildJobPrincipalFactory {
                 "Cannot create principal-linked job: no principal found for reference job %d".formatted(
                     referenceJobId)));
 
-        long projectDeploymentId = resolveProjectDeploymentId(
-            referenceProjectDeploymentId, jobParametersDTO.getWorkflowId());
+        ChildTarget childTarget = resolveChildTarget(referenceProjectDeploymentId, jobParametersDTO.getWorkflowId());
 
         return principalJobFacade.createPrincipalLinkedJob(
-            jobParametersDTO, projectDeploymentId, PlatformType.AUTOMATION);
+            childTarget.applyTo(jobParametersDTO), childTarget.projectDeploymentId(), PlatformType.AUTOMATION);
     }
 
-    private long resolveProjectDeploymentId(long callerProjectDeploymentId, String workflowId) {
+    /**
+     * Picks the deployment a child job runs under, and the workflow id it runs. A workflow of the caller's own project
+     * always runs under the caller's deployment, in the version that deployment holds: the requested id is the latest
+     * published version, and other deployments of the same project (one per connected user for embedded references)
+     * must never stand in for the caller's.
+     */
+    private ChildTarget resolveChildTarget(long callerProjectDeploymentId, String workflowId) {
         if (projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(callerProjectDeploymentId, workflowId)
             .isPresent()) {
 
-            return callerProjectDeploymentId;
+            return new ChildTarget(callerProjectDeploymentId, workflowId);
         }
 
         ProjectDeployment callerProjectDeployment = projectDeploymentService.getProjectDeployment(
             callerProjectDeploymentId);
         ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
+
+        if (Objects.equals(callerProjectDeployment.getProjectId(), projectWorkflow.getProjectId())) {
+            String callerWorkflowId = projectWorkflowService
+                .fetchProjectWorkflowWorkflowId(callerProjectDeploymentId, projectWorkflow.getUuidAsString())
+                .orElseThrow(() -> new IllegalStateException(
+                    "Workflow '%s' cannot be called: deployment %d has no version of workflow %s".formatted(
+                        workflowId, callerProjectDeploymentId, projectWorkflow.getUuidAsString())));
+
+            return new ChildTarget(callerProjectDeploymentId, callerWorkflowId);
+        }
 
         Project callerProject = projectService.getProject(
             Objects.requireNonNull(callerProjectDeployment.getProjectId()));
@@ -116,7 +132,8 @@ class ChildJobPrincipalFactoryImpl implements ChildJobPrincipalFactory {
 
         Environment environment = callerProjectDeployment.getEnvironment();
 
-        return projectDeploymentService.fetchProjectDeployment(projectWorkflow.getProjectId(), environment)
+        long projectDeploymentId = projectDeploymentService
+            .fetchProjectDeployment(projectWorkflow.getProjectId(), environment)
             .filter(ProjectDeployment::isEnabled)
             .filter(projectDeployment -> projectDeploymentWorkflowService
                 .fetchProjectDeploymentWorkflow(Objects.requireNonNull(projectDeployment.getId()), workflowId)
@@ -125,5 +142,21 @@ class ChildJobPrincipalFactoryImpl implements ChildJobPrincipalFactory {
             .orElseThrow(() -> new IllegalStateException(
                 ("Workflow '%s' of project '%s' cannot be called: the project has no enabled deployment of this " +
                     "workflow in the %s environment").formatted(workflowId, project.getName(), environment)));
+
+        return new ChildTarget(projectDeploymentId, workflowId);
+    }
+
+    private record ChildTarget(long projectDeploymentId, String workflowId) {
+
+        JobParametersDTO applyTo(JobParametersDTO jobParametersDTO) {
+            if (Objects.equals(workflowId, jobParametersDTO.getWorkflowId())) {
+                return jobParametersDTO;
+            }
+
+            return new JobParametersDTO(
+                workflowId, jobParametersDTO.getParentTaskExecutionId(), jobParametersDTO.getInputs(),
+                jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(),
+                jobParametersDTO.getMetadata());
+        }
     }
 }
