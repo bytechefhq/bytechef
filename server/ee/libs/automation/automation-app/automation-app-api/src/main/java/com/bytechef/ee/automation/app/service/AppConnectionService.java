@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +49,11 @@ public interface AppConnectionService {
      * Whether {@link #bind} accepts the connection for the instance.
      */
     boolean isBindable(AppInstance appInstance, long connectionId);
+
+    /**
+     * Whether {@link #bind} accepts the connection for an instance of the workspace and environment.
+     */
+    boolean isBindable(long workspaceId, Environment environment, long connectionId);
 
     boolean isConnectionOfComponent(long connectionId, String componentName);
 
