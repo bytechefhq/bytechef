@@ -25,6 +25,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -85,6 +86,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -175,7 +177,8 @@ class AppInstanceFacadeTest {
         appInstanceFacade = new AppInstanceFacadeImpl(
             appApiCollectionService, appAuditPublisher, appConnectionService,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
-            appDeploymentService, appDeploymentSynchronizer, appInstanceService, appService,
+            appDeploymentService, appDeploymentSynchronizer, appInstanceService,
+            new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService,
             appWorkflowService, componentDefinitionService, connectionService, permissionService,
             resourceGrantService, new ResourceVisibilityPolicyRegistry(List.of(new AppInstanceVisibilityPolicy())),
             resourceVisibilityResolver, userService);
@@ -775,6 +778,91 @@ class AppInstanceFacadeTest {
 
         verify(appAuditPublisher).publish(
             AppAuditEvent.APP_SECRET_KEY_ROTATED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
+    }
+
+    @Test
+    void testLinkPromotionTargetPublishesOneEventWithTheLineages() {
+        UUID sourceLineageUuid = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID targetLineageUuid = UUID.fromString("00000000-0000-0000-0000-000000000002");
+
+        AppInstance source = persistedInstance(APP_INSTANCE_ID);
+        AppInstance target = persistedInstance(APP_INSTANCE_ID + 1);
+
+        source.setEnvironment(Environment.DEVELOPMENT);
+        source.setLineageUuid(sourceLineageUuid);
+        target.setEnvironment(Environment.PRODUCTION);
+        target.setLineageUuid(targetLineageUuid);
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(source);
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID + 1)).thenReturn(target);
+        when(appInstanceService.getAppInstances(APP_ID)).thenReturn(List.of(source, target));
+        when(appInstanceService.fetchAppInstanceByLineage(sourceLineageUuid, Environment.PRODUCTION))
+            .thenReturn(Optional.empty());
+        when(appInstanceService.updateLineage(APP_INSTANCE_ID + 1, sourceLineageUuid)).thenReturn(target);
+
+        appInstanceFacade.linkPromotionTarget(APP_INSTANCE_ID, APP_INSTANCE_ID + 1);
+
+        verify(appAuditPublisher).publish(
+            AppAuditEvent.APP_INSTANCE_LINKED, APP_ID,
+            Map.of(
+                "appInstanceId", APP_INSTANCE_ID + 1, "sourceAppInstanceId", APP_INSTANCE_ID, "lineageUuid",
+                sourceLineageUuid.toString(), "previousLineageUuid", targetLineageUuid.toString()));
+        verifyNoMoreInteractions(appAuditPublisher);
+    }
+
+    @Test
+    void testRefusedLinkPublishesNothingAndDoesNotNameTheCounterpart() {
+        UUID sourceLineageUuid = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+        AppInstance source = persistedInstance(APP_INSTANCE_ID);
+        AppInstance target = persistedInstance(APP_INSTANCE_ID + 1);
+        AppInstance counterpart = persistedInstance(APP_INSTANCE_ID + 2);
+
+        source.setEnvironment(Environment.DEVELOPMENT);
+        source.setLineageUuid(sourceLineageUuid);
+        target.setEnvironment(Environment.PRODUCTION);
+        target.setLineageUuid(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+        counterpart.setEnvironment(Environment.PRODUCTION);
+        counterpart.setLineageUuid(sourceLineageUuid);
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(source);
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID + 1)).thenReturn(target);
+        when(appInstanceService.getAppInstances(APP_ID)).thenReturn(List.of(source, target, counterpart));
+        when(appInstanceService.fetchAppInstanceByLineage(sourceLineageUuid, Environment.PRODUCTION))
+            .thenReturn(Optional.of(counterpart));
+
+        assertThatThrownBy(() -> appInstanceFacade.linkPromotionTarget(APP_INSTANCE_ID, APP_INSTANCE_ID + 1))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("counterpart")
+            .hasMessageNotContaining(String.valueOf(APP_INSTANCE_ID + 2));
+
+        verifyNoInteractions(appAuditPublisher);
+    }
+
+    @Test
+    void testUnlinkPromotionTargetPublishesOneEventWithTheOldAndNewLineage() {
+        UUID previousLineageUuid = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+        AppInstance target = persistedInstance(APP_INSTANCE_ID);
+
+        target.setLineageUuid(previousLineageUuid);
+
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(target);
+        when(appInstanceService.updateLineage(eq(APP_INSTANCE_ID), any(UUID.class))).thenAnswer(invocation -> {
+            target.setLineageUuid(invocation.getArgument(1));
+
+            return target;
+        });
+
+        appInstanceFacade.unlinkPromotionTarget(APP_INSTANCE_ID);
+
+        verify(appAuditPublisher).publish(
+            AppAuditEvent.APP_INSTANCE_UNLINKED, APP_ID,
+            Map.of(
+                "appInstanceId", APP_INSTANCE_ID, "previousLineageUuid", previousLineageUuid.toString(),
+                "lineageUuid", target.getLineageUuid()
+                    .toString()));
+        verifyNoMoreInteractions(appAuditPublisher);
     }
 
     @Test

@@ -58,7 +58,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -107,6 +106,7 @@ public class AppFacadeImpl implements AppFacade {
     private final AppFileStorage appFileStorage;
     private final AppInstanceClients appInstanceClients;
     private final AppInstanceService appInstanceService;
+    private final AppInstanceViewability appInstanceViewability;
     private final AppService appService;
     private final CategoryService categoryService;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
@@ -122,7 +122,7 @@ public class AppFacadeImpl implements AppFacade {
     public AppFacadeImpl(
         ActionDefinitionService actionDefinitionService, AppAuditPublisher appAuditPublisher,
         AppFileStorage appFileStorage, AppInstanceClients appInstanceClients, AppInstanceService appInstanceService,
-        AppService appService, CategoryService categoryService,
+        AppInstanceViewability appInstanceViewability, AppService appService, CategoryService categoryService,
         ClusterElementDefinitionService clusterElementDefinitionService, PermissionService permissionService,
         ResourceGrantService resourceGrantService, ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
         ResourceVisibilityResolver resourceVisibilityResolver, TagService tagService, UserService userService,
@@ -133,6 +133,7 @@ public class AppFacadeImpl implements AppFacade {
         this.appFileStorage = appFileStorage;
         this.appInstanceClients = appInstanceClients;
         this.appInstanceService = appInstanceService;
+        this.appInstanceViewability = appInstanceViewability;
         this.appService = appService;
         this.categoryService = categoryService;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
@@ -533,30 +534,7 @@ public class AppFacadeImpl implements AppFacade {
     }
 
     private Set<Long> getViewableAppInstanceIds(long workspaceId, List<AppInstance> appInstances) {
-        List<AppInstance> workspaceAppInstances = appInstances.stream()
-            .filter(appInstance -> Objects.equals(appInstance.getWorkspaceId(), workspaceId))
-            .toList();
-
-        if (workspaceAppInstances.isEmpty()) {
-            return Set.of();
-        }
-
-        Set<Long> visibleAppInstanceIds = resourceVisibilityResolver.filterVisibleIds(
-            APP_INSTANCE, workspaceId,
-            workspaceAppInstances.stream()
-                .map(appInstance -> new VisibilityRecord(
-                    appInstance.getId(), appInstance.getVisibility(), appInstance.getCreatedBy()))
-                .toList());
-
-        Map<Environment, Boolean> viewableEnvironments = new EnumMap<>(Environment.class);
-
-        return workspaceAppInstances.stream()
-            .filter(appInstance -> visibleAppInstanceIds.contains(appInstance.getId()))
-            .filter(appInstance -> viewableEnvironments.computeIfAbsent(
-                appInstance.getEnvironment(),
-                environment -> permissionService.hasWorkspaceScope(workspaceId, APP_VIEW, environment)))
-            .map(AppInstance::getId)
-            .collect(Collectors.toSet());
+        return appInstanceViewability.getViewableIds(workspaceId, appInstances);
     }
 
     private AppDTO toAppDTO(App app, List<AppInstance> appInstances) {

@@ -184,7 +184,8 @@ class AppFacadeTest {
         appFacade = new AppFacadeImpl(
             actionDefinitionService, appAuditPublisher, appFileStorage,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
-            appInstanceService, appService, categoryService,
+            appInstanceService, new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService,
+            categoryService,
             clusterElementDefinitionService, permissionService, resourceGrantService,
             new ResourceVisibilityPolicyRegistry(List.of(new AppVisibilityPolicy())), resourceVisibilityResolver,
             tagService, userService, workspaceConnectionFacade);
