@@ -1200,7 +1200,7 @@ class AgentSubflowLauncherIntTest {
 
         assertNotNull(executionError, "The failed agent must carry an error");
 
-        String message = executionError.getMessage();
+        String message = Objects.requireNonNull(executionError.getMessage(), "The agent's error has no message");
 
         assertTrue(
             message.contains("Agent job " + agentJob.getId()) && message.contains(reason),

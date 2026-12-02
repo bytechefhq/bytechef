@@ -68,7 +68,7 @@ public class JobSuspender {
     }
 
     public void suspend(long jobId, long taskExecutionId, String jobResumeIdString, Suspend suspend) {
-        Outcome outcome = writeWithRetries(
+        Outcome outcome = Objects.requireNonNull(writeWithRetries(
             jobId, job -> {
                 if (isWaitingOnAnotherTask(job, taskExecutionId)) {
                     queue(job, taskExecutionId, jobResumeIdString);
@@ -79,7 +79,7 @@ public class JobSuspender {
                 stop(job, taskExecutionId, jobResumeIdString, suspend, jobMetadata -> {});
 
                 return new Outcome(true, null);
-            });
+            }));
 
         if (outcome.stopped()) {
             eventPublisher.publishEvent(JobStatusApplicationEvent.suspended(jobId));

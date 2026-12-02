@@ -78,7 +78,7 @@ class JobSuspenderIntTest {
     private final TriggerScheduler triggerScheduler = mock(TriggerScheduler.class);
 
     private JobSuspender jobSuspender;
-    private long jobId;
+    private volatile long jobId;
 
     @BeforeEach
     void beforeEach() {
