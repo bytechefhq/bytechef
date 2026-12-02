@@ -21,7 +21,10 @@ package com.bytechef.task.dispatcher.on.error.constants;
  */
 public class OnErrorTaskDispatcherConstants {
 
+    public static final String ERROR = "error";
     public static final String MAIN_BRANCH = "main-branch";
     public static final String ON_ERROR = "on-error";
     public static final String ON_ERROR_BRANCH = "on-error-branch";
+    public static final String MESSAGE = "message";
+    public static final String STACK_TRACE = "stackTrace";
 }
