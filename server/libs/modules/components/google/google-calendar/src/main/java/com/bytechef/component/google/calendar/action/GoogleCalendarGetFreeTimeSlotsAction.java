@@ -24,16 +24,19 @@ import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.CALENDAR_ID;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.DATE_RANGE;
+import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.EXCLUDE_EVENT_IDS;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.FROM;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.LOCAL_TIME_MIN;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.TO;
-import static com.bytechef.component.google.calendar.util.GoogleCalendarUtils.getCustomEvents;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils;
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils.CustomEvent;
+import com.bytechef.google.commons.GoogleServices;
+import com.bytechef.google.commons.GoogleUtils;
+import com.google.api.services.calendar.Calendar;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.Temporal;
@@ -70,7 +73,12 @@ public class GoogleCalendarGetFreeTimeSlotsAction {
                         .label("To")
                         .description("End of the time range.")
                         .required(true))
-                .required(true))
+                .required(true),
+            array(EXCLUDE_EVENT_IDS)
+                .label("Exclude Event IDs")
+                .description("Events to treat as free, e.g. the event being moved.")
+                .items(string())
+                .required(false))
         .output(
             outputSchema(
                 array()
@@ -88,7 +96,14 @@ public class GoogleCalendarGetFreeTimeSlotsAction {
     }
 
     public static List<Interval> perform(Parameters inputParameters, Parameters connectionParameters, Context context) {
-        List<CustomEvent> customEvents = new ArrayList<>(getCustomEvents(inputParameters, connectionParameters));
+        Calendar calendar = GoogleServices.getCalendar(connectionParameters);
+        String timezone = GoogleUtils.getCalendarTimezone(calendar);
+        Map<String, LocalDateTime> timePeriod = inputParameters.getMap(DATE_RANGE, LocalDateTime.class, Map.of());
+
+        List<CustomEvent> customEvents = new ArrayList<>(
+            GoogleCalendarUtils.getBusyEvents(
+                calendar, inputParameters.getRequiredString(CALENDAR_ID), timePeriod.get(FROM), timePeriod.get(TO),
+                timezone, inputParameters.getList(EXCLUDE_EVENT_IDS, String.class, List.of())));
 
         customEvents.sort(Comparator.comparing(CustomEvent::startTime, (s1, s2) -> {
             if (s1 instanceof LocalDateTime l1 && s2 instanceof LocalDateTime l2) {
