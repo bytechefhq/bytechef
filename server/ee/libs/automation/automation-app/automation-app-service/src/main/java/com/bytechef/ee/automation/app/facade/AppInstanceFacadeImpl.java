@@ -305,24 +305,15 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     @Override
     @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
     @Transactional(readOnly = true)
+    public Optional<AppInstancePromotionDTO> getLatestCompletedPromotion(long appInstanceId) {
+        return toPromotionDTO(appInstancePromotionService.fetchLatestCompletedPromotion(appInstanceId), appInstanceId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
+    @Transactional(readOnly = true)
     public Optional<AppInstancePromotionDTO> getPendingPromotion(long appInstanceId) {
-        Optional<AppInstancePromotion> appInstancePromotionOptional =
-            appInstancePromotionService.fetchPendingPromotion(appInstanceId);
-
-        if (appInstancePromotionOptional.isEmpty()) {
-            return Optional.empty();
-        }
-
-        AppInstancePromotion appInstancePromotion = appInstancePromotionOptional.get();
-
-        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
-
-        AppVersionDTO appVersionDTO = AppVersionDTO.of(
-            appVersionService.getAppVersion(appInstancePromotion.getAppVersionId()));
-
-        return Optional.of(
-            AppInstancePromotionDTO.of(
-                appInstancePromotion, appVersionDTO, toPromotionDeploymentDTO(appInstancePromotion, appInstance)));
+        return toPromotionDTO(appInstancePromotionService.fetchPendingPromotion(appInstanceId), appInstanceId);
     }
 
     @Override
@@ -970,6 +961,25 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
                 "Could not end the open promotion of the terminated app instance {} ({})", appInstanceId,
                 exceptionClass.getName());
         }
+    }
+
+    private Optional<AppInstancePromotionDTO> toPromotionDTO(
+        Optional<AppInstancePromotion> appInstancePromotionOptional, long appInstanceId) {
+
+        if (appInstancePromotionOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        AppInstancePromotion appInstancePromotion = appInstancePromotionOptional.get();
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppVersionDTO appVersionDTO = AppVersionDTO.of(
+            appVersionService.getAppVersion(appInstancePromotion.getAppVersionId()));
+
+        return Optional.of(
+            AppInstancePromotionDTO.of(
+                appInstancePromotion, appVersionDTO, toPromotionDeploymentDTO(appInstancePromotion, appInstance)));
     }
 
     private @Nullable AppDeploymentDTO toPromotionDeploymentDTO(
