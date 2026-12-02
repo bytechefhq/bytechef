@@ -454,6 +454,71 @@ class AgentSubflowLauncherIntTest {
         assertSubflowCancelled(rig, agentJobId, subflowJobId, getJobResumeId(rig, subflowJobId));
     }
 
+    @Test
+    void testBatchChildOfAFailedAgentThatSuspendsBeforeItsStopLandsIsCancelled() throws InterruptedException {
+        Rig rig = new Rig();
+
+        CountDownLatch suspendTaskRunningLatch = new CountDownLatch(1);
+        CountDownLatch agentFailedLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendedLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendHandledLatch = new CountDownLatch(1);
+        CountDownLatch subflowStopHandledLatch = new CountDownLatch(1);
+        CountDownLatch subflowStopReceivedLatch = new CountDownLatch(1);
+
+        rig.beforeTaskHandlerReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                suspendTaskRunningLatch.countDown();
+
+                await(agentFailedLatch);
+            }
+        });
+        rig.afterCompletionReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                subflowSuspendedLatch.countDown();
+            }
+        });
+        rig.beforeStopReference.set(jobId -> {
+            subflowStopReceivedLatch.countDown();
+
+            await(subflowSuspendedLatch);
+        });
+        rig.afterStopReference.set(jobId -> subflowStopHandledLatch.countDown());
+        rig.afterApplicationEventReference.set(applicationEvent -> {
+            if (applicationEvent instanceof JobStatusApplicationEvent jobStatusApplicationEvent &&
+                jobStatusApplicationEvent.isSuspended() &&
+                rig.launchedSubflowJobIds.contains(jobStatusApplicationEvent.getJobId())) {
+
+                subflowSuspendHandledLatch.countDown();
+            }
+        });
+
+        long agentJobId = rig.startParallelAgent(List.of(SUSPENDING_SUBFLOW), 10, Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        await(suspendTaskRunningLatch);
+
+        rig.awaitBatchWithChildJobIds(agentJobId, 1);
+
+        Job agentJob = rig.jobService.getJob(agentJobId);
+
+        agentJob.setEndDate(Instant.now());
+        agentJob.setStatus(Job.Status.FAILED);
+
+        rig.jobService.update(agentJob);
+
+        rig.eventPublisher.publishEvent(new JobStatusApplicationEvent(agentJobId, Job.Status.FAILED));
+
+        await(subflowStopReceivedLatch);
+
+        agentFailedLatch.countDown();
+
+        await(subflowSuspendHandledLatch);
+        await(subflowStopHandledLatch);
+
+        assertSubflowCancelled(rig, agentJobId, Job.Status.FAILED, subflowJobId, getJobResumeId(rig, subflowJobId));
+    }
+
     /**
      * The sub-workflow's suspend task completes and its completion is recorded; the stop of the cancelled agent's
      * sub-workflow then lands before the coordinator hands that completion to the suspend handler. The coordinator must
@@ -1288,11 +1353,17 @@ class AgentSubflowLauncherIntTest {
     }
 
     private static void assertSubflowCancelled(Rig rig, long agentJobId, long subflowJobId, String subflowJobResumeId) {
+        assertSubflowCancelled(rig, agentJobId, Job.Status.CANCELLED, subflowJobId, subflowJobResumeId);
+    }
+
+    private static void assertSubflowCancelled(
+        Rig rig, long agentJobId, Job.Status agentJobStatus, long subflowJobId, String subflowJobResumeId) {
+
         Job subflowJob = rig.jobService.getJob(subflowJobId);
 
         assertEquals(
             Job.Status.CANCELLED, subflowJob.getStatus(),
-            "The suspended sub-workflow of a cancelled agent must be cancelled");
+            "The suspended sub-workflow of a " + agentJobStatus + " agent must be cancelled");
         assertNotNull(subflowJob.getEndDate());
         assertEquals(subflowJobResumeId, subflowJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
         assertEquals(subflowJobResumeId, subflowJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
@@ -1303,7 +1374,7 @@ class AgentSubflowLauncherIntTest {
         assertEquals(JobResumeOutcome.GONE, rig.jobResumeFacade.resumeExpiredJob(subflowJobResumeId));
         assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(subflowJobId)
             .getStatus());
-        assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(agentJobId)
+        assertEquals(agentJobStatus, rig.jobService.getJob(agentJobId)
             .getStatus());
     }
 

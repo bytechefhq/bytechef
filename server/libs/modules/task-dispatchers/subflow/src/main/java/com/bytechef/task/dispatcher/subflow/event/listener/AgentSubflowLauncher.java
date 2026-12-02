@@ -126,7 +126,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         long jobId = jobStatusApplicationEvent.getJobId();
 
         try {
-            if (cancelSuspendOfCancelledAgentSubflow(jobId)) {
+            if (cancelSuspendOfEndedAgentSubflow(jobId)) {
                 return;
             }
 
@@ -140,19 +140,19 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
      * The agent's cancel is written before it reads the child and the child's suspend before this event, so one of the
      * two always sees the other.
      */
-    private boolean cancelSuspendOfCancelledAgentSubflow(long jobId) {
+    private boolean cancelSuspendOfEndedAgentSubflow(long jobId) {
         Job job = jobService.getJob(jobId);
 
         Optional<AgentSubflowLink> agentSubflowLinkOptional = AgentSubflowLink.fromMetadata(job.getMetadata());
 
-        if (agentSubflowLinkOptional.isEmpty() || !isAgentCancelled(agentSubflowLinkOptional.get())) {
+        if (agentSubflowLinkOptional.isEmpty() || !isAgentCancelledOrFailed(agentSubflowLinkOptional.get())) {
             return false;
         }
 
         AgentSubflowLink agentSubflowLink = agentSubflowLinkOptional.get();
 
         log.info(
-            "Sub-workflow job {} suspended after its agent job {} was cancelled; cancelling it", jobId,
+            "Sub-workflow job {} suspended after its agent job {} was cancelled or failed; cancelling it", jobId,
             agentSubflowLink.agentJobId());
 
         subflowJobStopper.stop(agentSubflowLink.agentJobId(), jobId);
@@ -160,7 +160,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         return true;
     }
 
-    private boolean isAgentCancelled(AgentSubflowLink agentSubflowLink) {
+    private boolean isAgentCancelledOrFailed(AgentSubflowLink agentSubflowLink) {
         Optional<Job> agentJobOptional = jobService.fetchJob(agentSubflowLink.agentJobId());
 
         if (agentJobOptional.isEmpty()) {
@@ -168,6 +168,10 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         }
 
         Job agentJob = agentJobOptional.get();
+
+        if (agentJob.getStatus() == Job.Status.FAILED) {
+            return true;
+        }
 
         return agentJob.getStatus() == Job.Status.CANCELLED &&
             Objects.equals(
