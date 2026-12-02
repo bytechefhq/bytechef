@@ -1,0 +1,5 @@
+updateWorkflow, with the version getWorkflow returns, is the authoritative save of a workflow: errors
+block the save, so fix every one and save again with the same version. It also refuses, each with a
+reason and the problems, a workflow that changed since that version (read it again with getWorkflow and
+redo the edit), a workflow that is not the project's DRAFT, a kind problem and a disallowed component.
+Warnings, such as a missing connection, come back after a save.

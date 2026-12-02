@@ -40,13 +40,17 @@ import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpServer;
+import com.bytechef.platform.mcp.domain.McpTool;
 import com.bytechef.platform.mcp.repository.McpComponentRepository;
 import com.bytechef.platform.mcp.repository.McpServerRepository;
+import com.bytechef.platform.mcp.repository.McpToolRepository;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,6 +100,9 @@ class McpComponentConnectionSecurityIntTest {
 
     @Autowired
     private McpServerRepository mcpServerRepository;
+
+    @Autowired
+    private McpToolRepository mcpToolRepository;
 
     @Autowired
     private WorkspaceConnectionRepository workspaceConnectionRepository;
@@ -153,6 +160,8 @@ class McpComponentConnectionSecurityIntTest {
 
         when(connectionService.getConnection(SAME_ENVIRONMENT_CONNECTION_ID))
             .thenReturn(createConnection(Environment.DEVELOPMENT));
+        when(connectionService.fetchConnection(SAME_ENVIRONMENT_CONNECTION_ID))
+            .thenReturn(Optional.of(createWorkspaceConnection(SAME_ENVIRONMENT_CONNECTION_ID)));
         when(connectionService.getConnection(OTHER_ENVIRONMENT_CONNECTION_ID))
             .thenReturn(createConnection(Environment.PRODUCTION));
         when(connectionService.getConnection(FOREIGN_WORKSPACE_CONNECTION_ID))
@@ -250,17 +259,20 @@ class McpComponentConnectionSecurityIntTest {
     }
 
     @Test
-    void testUpdateMcpComponentKeepsAnUnchangedConnectionATenantAdminBound() {
+    void testUpdateMcpComponentRejectsAnUnchangedConnectionTheUserCannotUse() {
         authenticate(AuthorityConstants.ADMIN);
 
         mcpComponentService.update(createMcpComponentUpdate(FOREIGN_WORKSPACE_CONNECTION_ID), null, List.of());
 
         authenticate(AuthorityConstants.USER);
 
-        McpComponent mcpComponent = mcpComponentService.update(
-            createMcpComponentUpdate(FOREIGN_WORKSPACE_CONNECTION_ID), null, List.of());
+        McpComponent mcpComponentUpdate = createMcpComponentUpdate(FOREIGN_WORKSPACE_CONNECTION_ID);
+        List<McpTool> mcpTools = List.of(new McpTool("deleteMessage", Map.of(), mcpComponentId));
 
-        assertThat(mcpComponent.getConnectionId()).isEqualTo(FOREIGN_WORKSPACE_CONNECTION_ID);
+        assertThatThrownBy(() -> mcpComponentService.update(mcpComponentUpdate, null, mcpTools))
+            .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(mcpToolRepository.findAllByMcpComponentId(mcpComponentId)).isEmpty();
     }
 
     @Test
@@ -445,6 +457,16 @@ class McpComponentConnectionSecurityIntTest {
         currentMcpComponent.setConnectionId(connectionId);
 
         return currentMcpComponent;
+    }
+
+    private static Connection createWorkspaceConnection(long connectionId) {
+        Connection connection = createConnection(Environment.DEVELOPMENT);
+
+        connection.setId(connectionId);
+        connection.setType(PlatformType.AUTOMATION);
+        connection.setVisibility(ResourceVisibility.WORKSPACE);
+
+        return connection;
     }
 
     private static Connection createConnection(Environment environment) {
