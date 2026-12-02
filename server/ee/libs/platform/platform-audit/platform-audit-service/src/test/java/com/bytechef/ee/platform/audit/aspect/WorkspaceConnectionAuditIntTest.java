@@ -17,12 +17,15 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.audit.WorkspaceConnectionAuditEvents;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacadeImpl;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
+import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.ee.platform.audit.config.AuditIntTestConfiguration;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
@@ -36,6 +39,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
 import com.bytechef.platform.tag.service.TagService;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -150,6 +154,7 @@ class WorkspaceConnectionAuditIntTest {
     void testUpdateConnectionCredentialsRecordsTheConnectionWithoutTheCredentials() {
         authenticate(AuthorityConstants.ADMIN);
 
+        when(permissionService.hasResourceScope(CONNECTION_ID, "Connection", "CONNECTION_EDIT")).thenReturn(true);
         when(permissionService.isTenantAdmin()).thenReturn(true);
 
         workspaceConnectionFacade.updateConnectionCredentials(CONNECTION_ID, Map.of("token", "secret-token"), 0);
@@ -209,8 +214,12 @@ class WorkspaceConnectionAuditIntTest {
             PermissionService permissionService,
             ObjectProvider<MethodSecurityExpressionContributor> methodSecurityExpressionContributorProvider) {
 
-            return new AutomationMethodSecurityExpressionHandler(
+            AutomationMethodSecurityExpressionHandler expressionHandler = new AutomationMethodSecurityExpressionHandler(
                 permissionService, methodSecurityExpressionContributorProvider);
+
+            expressionHandler.setPermissionEvaluator(new AutomationPermissionEvaluator(permissionService));
+
+            return expressionHandler;
         }
 
         @Bean
@@ -219,9 +228,11 @@ class WorkspaceConnectionAuditIntTest {
 
             return new WorkspaceConnectionFacadeImpl(
                 mock(ConnectionFacade.class), mock(ConnectionLifecycleFacade.class), connectionService,
+                mock(ResourceVisibilityResolver.class), mock(ObjectProvider.class), mock(PermissionService.class),
                 mock(ProjectDeploymentService.class), projectDeploymentWorkflowService, mock(ProjectService.class),
-                mock(ProjectWorkflowService.class), mock(TagService.class), mock(WorkflowService.class),
-                mock(WorkflowTestConfigurationService.class), mock(WorkspaceConnectionService.class));
+                mock(ProjectWorkflowService.class), mock(TagService.class), mock(UserService.class),
+                mock(WorkflowService.class), mock(WorkflowTestConfigurationService.class), mock(ObjectProvider.class),
+                mock(WorkspaceConnectionService.class), mock(WorkspaceFacade.class));
         }
     }
 }

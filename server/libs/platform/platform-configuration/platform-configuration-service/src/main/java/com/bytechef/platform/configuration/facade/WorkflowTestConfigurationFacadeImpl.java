@@ -27,12 +27,14 @@ import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConne
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver;
 import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver.ConnectionAccess;
+import com.bytechef.platform.configuration.service.WorkflowConnectionUsageChecker;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.security.web.authentication.PrincipalEnvironment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -46,6 +48,7 @@ import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,6 +59,7 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
     private final ConnectionService connectionService;
     private final ComponentConnectionFacade componentConnectionFacade;
     private final ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers;
+    private final List<WorkflowConnectionUsageChecker> workflowConnectionUsageCheckers;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
 
@@ -63,22 +67,27 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
     public WorkflowTestConfigurationFacadeImpl(
         ConnectionService connectionService, ComponentConnectionFacade componentConnectionFacade,
         ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers,
-        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
+        List<WorkflowConnectionUsageChecker> workflowConnectionUsageCheckers, WorkflowService workflowService,
+        WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         this.connectionService = connectionService;
         this.componentConnectionFacade = componentConnectionFacade;
         this.workflowConnectionAccessResolvers = workflowConnectionAccessResolvers;
+        this.workflowConnectionUsageCheckers = workflowConnectionUsageCheckers;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId)")
     public void deleteWorkflowTestConfigurationConnection(
         String workflowId, String workflowNodeName, String workflowConnectionKey, long connectionId,
         long environmentId) {
 
+        long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId);
+
         workflowTestConfigurationService.deleteWorkflowTestConfigurationConnection(
-            workflowId, workflowNodeName, workflowConnectionKey, environmentId);
+            workflowId, workflowNodeName, workflowConnectionKey, effectiveEnvironmentId);
     }
 
     @Override
@@ -103,8 +112,38 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_VIEW', #environmentId)")
+    public Optional<WorkflowTestConfiguration> fetchWorkflowTestConfiguration(String workflowId, long environmentId) {
+        long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId);
+
+        return workflowTestConfigurationService.fetchWorkflowTestConfiguration(workflowId, effectiveEnvironmentId);
+    }
+
+    @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_VIEW', #environmentId)")
+    public List<WorkflowTestConfigurationConnection> getWorkflowTestConfigurationConnections(
+        String workflowId, String workflowNodeName, long environmentId) {
+
+        long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId);
+
+        return workflowTestConfigurationService.getWorkflowTestConfigurationConnections(
+            workflowId, workflowNodeName, effectiveEnvironmentId);
+    }
+
+    @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowTestConfiguration.workflowId, "
+        + "'WORKFLOW_EDIT', #workflowTestConfiguration.environmentId)")
     public WorkflowTestConfiguration saveWorkflowTestConfiguration(
         WorkflowTestConfiguration workflowTestConfiguration) {
+
+        Long environmentId = workflowTestConfiguration.getEnvironmentId();
+
+        if (environmentId == null) {
+            throw new IllegalArgumentException("environmentId is required");
+        }
+
+        workflowTestConfiguration.setEnvironmentId(
+            PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId.longValue()));
 
         Workflow workflow = workflowService.getWorkflow(workflowTestConfiguration.getWorkflowId());
 
@@ -115,12 +154,17 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId) && " +
+        "hasResourceScopeIfProjectWorkflow(#workflowId, #connectionId, 'Connection', 'CONNECTION_VIEW')")
     public void saveClusterElementTestConfigurationConnection(
         String workflowId, String workflowNodeName, String clusterElementType,
         String clusterElementWorkflowNodeName, String workflowConnectionKey, long connectionId,
         long environmentId) {
 
-        checkConnectionAccess(workflowId, connectionId, environmentId);
+        long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId);
+
+        checkConnectionAccess(workflowId, connectionId, effectiveEnvironmentId);
+        checkConnectionUsage(workflowId, connectionId, effectiveEnvironmentId);
 
         Connection connection = connectionService.getConnection(connectionId);
 
@@ -134,13 +178,17 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
         }
 
         workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
-            workflowId, workflowNodeName, workflowConnectionKey, connectionId, false, environmentId);
+            workflowId, workflowNodeName, workflowConnectionKey, connectionId, false, effectiveEnvironmentId);
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId) && " +
+        "hasResourceScopeIfProjectWorkflow(#workflowId, #connectionId, 'Connection', 'CONNECTION_VIEW')")
     public void saveWorkflowTestConfigurationConnection(
         String workflowId, String workflowNodeName, String workflowConnectionKey, long connectionId,
         long environmentId) {
+
+        long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId);
 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
@@ -152,14 +200,15 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
         String rootWorkflowConnectionKey = clusterElementComponentConnection == null
             ? workflowConnectionKey : clusterElementComponentConnection.key();
 
-        validateConnection(rootWorkflowNodeName, rootWorkflowConnectionKey, connectionId, environmentId, workflow);
+        validateConnection(
+            rootWorkflowNodeName, rootWorkflowConnectionKey, connectionId, effectiveEnvironmentId, workflow);
 
         boolean workflowNodeTrigger = WorkflowTrigger.fetch(workflow, rootWorkflowNodeName)
             .isPresent();
 
         workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
             workflowId, rootWorkflowNodeName, rootWorkflowConnectionKey, connectionId, workflowNodeTrigger,
-            environmentId);
+            effectiveEnvironmentId);
     }
 
     private @Nullable ComponentConnection fetchClusterElementComponentConnection(
@@ -187,10 +236,14 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_EDIT', #environmentId)")
     public void saveWorkflowTestConfigurationInputs(String workflowId, String key, Object value, long environmentId) {
         Validate.notEmpty(key, "Missing required param: " + key);
 
-        workflowTestConfigurationService.saveWorkflowTestConfigurationInputs(workflowId, key, value, environmentId);
+        long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId);
+
+        workflowTestConfigurationService.saveWorkflowTestConfigurationInputs(
+            workflowId, key, value, effectiveEnvironmentId);
     }
 
     private static Map<String, Object> getInputs(
@@ -233,6 +286,12 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
             && Objects.equals(workflowConnection.key(), connection.getWorkflowConnectionKey());
     }
 
+    private void checkConnectionUsage(String workflowId, long connectionId, long environmentId) {
+        for (WorkflowConnectionUsageChecker workflowConnectionUsageChecker : workflowConnectionUsageCheckers) {
+            workflowConnectionUsageChecker.checkConnectionUsage(workflowId, connectionId, environmentId);
+        }
+    }
+
     private void validateConnections(WorkflowTestConfiguration workflowTestConfiguration, Workflow workflow) {
         List<WorkflowTestConfigurationConnection> storedWorkflowTestConfigurationConnections =
             getStoredWorkflowTestConfigurationConnections(workflowTestConfiguration);
@@ -248,6 +307,10 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
                     Validate.notNull(workflow.getId(), "id"), workflowTestConfigurationConnection.getConnectionId(),
                     Validate.notNull(workflowTestConfiguration.getEnvironmentId(), "environmentId"));
             }
+
+            checkConnectionUsage(
+                workflow.getId(), workflowTestConfigurationConnection.getConnectionId(),
+                Objects.requireNonNullElse(workflowTestConfiguration.getEnvironmentId(), 0L));
 
             validateConnectionComponent(
                 workflowTestConfigurationConnection.getWorkflowNodeName(),
@@ -297,6 +360,7 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
         Workflow workflow) {
 
         checkConnectionAccess(Validate.notNull(workflow.getId(), "id"), connectionId, environmentId);
+        checkConnectionUsage(workflow.getId(), connectionId, environmentId);
 
         validateConnectionComponent(workflowNodeName, workflowConnectionKey, connectionId, workflow);
     }

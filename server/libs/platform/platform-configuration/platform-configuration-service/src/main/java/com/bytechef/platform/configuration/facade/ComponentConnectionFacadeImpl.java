@@ -19,6 +19,7 @@ package com.bytechef.platform.configuration.facade;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -35,6 +36,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 /**
@@ -63,6 +65,8 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
         this.workflowService = workflowService;
     }
 
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_VIEW', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Override
     public ComponentConnection getClusterElementComponentConnection(
         String workflowId, String workflowNodeName, String clusterElementType,
@@ -76,6 +80,8 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
                 .orElseThrow();
     }
 
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_VIEW', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Override
     public List<ComponentConnection> getClusterElementComponentConnections(
         String workflowId, String workflowNodeName, String clusterElementTypeName,
@@ -124,6 +130,8 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
         return componentConnections;
     }
 
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_VIEW', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Override
     public ComponentConnection getComponentConnection(String workflowId, String workflowNodeName, String key) {
         Workflow workflow = workflowService.getWorkflow(workflowId);
@@ -154,6 +162,27 @@ public class ComponentConnectionFacadeImpl implements ComponentConnectionFacade 
             workflowTrigger.getExtensions());
     }
 
+    /**
+     * Callers authorize: deliberately unguarded, unlike {@link #getWorkflowNodeComponentConnections(String, String)},
+     * because every caller already sits behind its own gate on the project, deployment or API collection.
+     */
+    @Override
+    public List<ComponentConnection> getWorkflowComponentConnections(String workflowId) {
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        return CollectionUtils.concat(
+            WorkflowTrigger.of(workflow)
+                .stream()
+                .flatMap(workflowTrigger -> CollectionUtils.stream(getComponentConnections(workflowTrigger)))
+                .toList(),
+            workflow.getTasks(true)
+                .stream()
+                .flatMap(workflowTask -> CollectionUtils.stream(getComponentConnections(workflowTask)))
+                .toList());
+    }
+
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_VIEW', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Override
     public List<ComponentConnection> getWorkflowNodeComponentConnections(String workflowId, String workflowNodeName) {
         Workflow workflow = workflowService.getWorkflow(workflowId);

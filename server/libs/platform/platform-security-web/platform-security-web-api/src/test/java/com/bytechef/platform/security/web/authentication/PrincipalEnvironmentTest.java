@@ -61,14 +61,15 @@ class PrincipalEnvironmentTest {
         assertThat(PrincipalEnvironment.resolveEffectiveEnvironmentId(DEVELOPMENT_ORDINAL))
             .isEqualTo(PRODUCTION_ORDINAL);
         assertThat(PrincipalEnvironment.resolveEffectiveEnvironmentId(STAGING_ORDINAL)).isEqualTo(PRODUCTION_ORDINAL);
+        assertThat(PrincipalEnvironment.resolveEffectiveEnvironmentId(null)).isEqualTo(PRODUCTION_ORDINAL);
     }
 
     @Test
-    void testApiKeyTokenBuiltWithoutAnEnvironmentCarriesNone() {
+    void testApiKeyTokenBuiltWithoutAnEnvironmentIsConfinedToProduction() {
         authenticate(new TestApiKeyAuthenticationToken(user()));
 
-        assertThat(PrincipalEnvironment.fetchCurrentPrincipalEnvironmentId()).isEmpty();
-        assertThat(PrincipalEnvironment.resolveEffectiveEnvironmentId(STAGING_ORDINAL)).isEqualTo(STAGING_ORDINAL);
+        assertThat(PrincipalEnvironment.fetchCurrentPrincipalEnvironmentId()).contains(PRODUCTION_ORDINAL);
+        assertThat(PrincipalEnvironment.resolveEffectiveEnvironmentId(STAGING_ORDINAL)).isEqualTo(PRODUCTION_ORDINAL);
     }
 
     private static void authenticate(org.springframework.security.core.Authentication authentication) {
