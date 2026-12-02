@@ -42,6 +42,7 @@ const AppInstancePendingPromotionBanner = ({appInstanceId, canManage}: AppInstan
 
     const isFailed = pendingPromotion.status === AppInstancePromotionStatus.Failed;
     const isBindingsOnly = pendingPromotion.status === AppInstancePromotionStatus.BindingsOnly;
+    const isDeploying = pendingPromotion.status === AppInstancePromotionStatus.Deploying;
 
     let message: string;
 
@@ -83,7 +84,11 @@ const AppInstancePendingPromotionBanner = ({appInstanceId, canManage}: AppInstan
                         )}
                     </div>
 
-                    {canManage && !isFailed && (
+                    {canManage && isDeploying && (
+                        <p className="text-sm text-muted-foreground">A deployment is in progress.</p>
+                    )}
+
+                    {canManage && !isFailed && !isDeploying && (
                         <Button
                             disabled={dropMutation.isPending}
                             label="Drop pending changes"
