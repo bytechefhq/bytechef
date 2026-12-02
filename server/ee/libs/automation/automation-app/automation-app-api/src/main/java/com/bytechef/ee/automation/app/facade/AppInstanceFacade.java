@@ -13,11 +13,13 @@ import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
 import com.bytechef.ee.automation.app.dto.AppBindableConnectionDTO;
 import com.bytechef.ee.automation.app.dto.AppBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
+import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -41,6 +43,23 @@ public interface AppInstanceFacade {
         ResourceVisibility visibility, @Nullable AppUserAuthMode userAuthMode);
 
     void deleteAppInstance(long id);
+
+    /**
+     * Fails the instance's open promotion and reverts the widenings it applied; a widening that was edited since stays
+     * and is listed as skipped. Does nothing when the instance has no open promotion or the promotion module is not
+     * installed. Needs {@code APP_MANAGE}.
+     */
+    void dropPendingPromotion(long appInstanceId);
+
+    /**
+     * Hides a failed promotion from {@link #getPendingPromotion}. Needs {@code APP_MANAGE}.
+     *
+     * @throws com.bytechef.exception.ConfigurationException with {@code APP_PROMOTION_TARGET_INVALID} when the
+     *                                                       promotion does not exist or belongs to another instance,
+     *                                                       and with {@code APP_OPERATION_NOT_ALLOWED} when it is not
+     *                                                       failed
+     */
+    void dismissPromotion(long appInstanceId, long promotionId);
 
     AppInstanceDTO getAppInstance(long id);
 
@@ -74,6 +93,11 @@ public interface AppInstanceFacade {
      *                                                       target's environment
      */
     AppInstanceDTO linkPromotionTarget(long sourceAppInstanceId, long targetAppInstanceId);
+
+    /**
+     * The instance's latest promotion that is open, or failed and not dismissed. Needs {@code APP_VIEW}.
+     */
+    Optional<AppInstancePromotionDTO> getPendingPromotion(long appInstanceId);
 
     /**
      * Throws {@code APP_INSTANCE_NOT_FOUND} when the instance does not exist, lives in another environment or is one

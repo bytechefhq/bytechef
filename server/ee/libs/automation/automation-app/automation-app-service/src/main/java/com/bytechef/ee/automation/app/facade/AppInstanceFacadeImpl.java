@@ -21,21 +21,29 @@ import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotion;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppBindableConnectionDTO;
 import com.bytechef.ee.automation.app.dto.AppBindingDTO;
+import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
+import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
+import com.bytechef.ee.automation.app.dto.AppVersionDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
-import com.bytechef.ee.automation.app.service.AppInstancePromotionTerminationHook;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.exception.ConfigurationException;
@@ -65,6 +73,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -95,10 +104,12 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstanceClients appInstanceClients;
-    private final ObjectProvider<AppInstancePromotionTerminationHook> appInstancePromotionTerminationHookProvider;
+    private final ObjectProvider<AppInstancePromotionHook> appInstancePromotionHookProvider;
+    private final AppInstancePromotionService appInstancePromotionService;
     private final AppInstanceService appInstanceService;
     private final AppInstanceViewability appInstanceViewability;
     private final AppService appService;
+    private final AppVersionService appVersionService;
     private final AppWorkflowService appWorkflowService;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
@@ -114,13 +125,14 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         AppConnectionService appConnectionService, AppConnectionUsability appConnectionUsability,
         AppInstanceClients appInstanceClients,
         AppDeploymentService appDeploymentService, AppDeploymentSynchronizer appDeploymentSynchronizer,
-        AppInstanceService appInstanceService, AppInstanceViewability appInstanceViewability, AppService appService,
+        AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService,
+        AppInstanceViewability appInstanceViewability, AppService appService, AppVersionService appVersionService,
         AppWorkflowService appWorkflowService,
         ComponentDefinitionService componentDefinitionService,
         ConnectionService connectionService, PermissionService permissionService,
         ResourceGrantService resourceGrantService, ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
         ResourceVisibilityResolver resourceVisibilityResolver, UserService userService,
-        ObjectProvider<AppInstancePromotionTerminationHook> appInstancePromotionTerminationHookProvider) {
+        ObjectProvider<AppInstancePromotionHook> appInstancePromotionHookProvider) {
 
         this.appApiCollectionService = appApiCollectionService;
         this.appAuditPublisher = appAuditPublisher;
@@ -129,10 +141,12 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         this.appDeploymentService = appDeploymentService;
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstanceClients = appInstanceClients;
-        this.appInstancePromotionTerminationHookProvider = appInstancePromotionTerminationHookProvider;
+        this.appInstancePromotionHookProvider = appInstancePromotionHookProvider;
+        this.appInstancePromotionService = appInstancePromotionService;
         this.appInstanceService = appInstanceService;
         this.appInstanceViewability = appInstanceViewability;
         this.appService = appService;
+        this.appVersionService = appVersionService;
         this.appWorkflowService = appWorkflowService;
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
@@ -203,6 +217,40 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void dropPendingPromotion(long appInstanceId) {
+        appInstancePromotionHookProvider.ifAvailable(
+            appInstancePromotionHook -> appInstancePromotionHook.dropPendingPromotion(appInstanceId));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
+    public void dismissPromotion(long appInstanceId, long promotionId) {
+        appInstanceService.lockAppInstance(appInstanceId);
+
+        AppInstancePromotion appInstancePromotion = appInstancePromotionService.getPromotion(promotionId);
+
+        if (appInstancePromotion.getTargetAppInstanceId() != appInstanceId) {
+            throw newPromotionTargetInvalidException("App instance promotion %s not found".formatted(promotionId));
+        }
+
+        if (appInstancePromotion.getStatus() != AppInstancePromotionStatus.FAILED) {
+            throw new ConfigurationException(
+                "App instance promotion %s is not failed, so it cannot be dismissed".formatted(promotionId),
+                AppErrorType.APP_OPERATION_NOT_ALLOWED);
+        }
+
+        if (appInstancePromotion.isDismissed()) {
+            return;
+        }
+
+        appInstancePromotion.setDismissed(true);
+
+        appInstancePromotionService.update(appInstancePromotion);
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public AppInstanceDTO getAppInstance(long id) {
@@ -252,6 +300,29 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             .toList();
 
         return toAppInstanceDTOs(appInstanceViewability.filterViewable(linkedAppInstances));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
+    @Transactional(readOnly = true)
+    public Optional<AppInstancePromotionDTO> getPendingPromotion(long appInstanceId) {
+        Optional<AppInstancePromotion> appInstancePromotionOptional =
+            appInstancePromotionService.fetchLatestVisiblePromotion(appInstanceId);
+
+        if (appInstancePromotionOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        AppInstancePromotion appInstancePromotion = appInstancePromotionOptional.get();
+
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        AppVersionDTO appVersionDTO = AppVersionDTO.of(
+            appVersionService.getAppVersion(appInstancePromotion.getAppVersionId()));
+
+        return Optional.of(
+            AppInstancePromotionDTO.of(
+                appInstancePromotion, appVersionDTO, toPromotionDeploymentDTO(appInstancePromotion, appInstance)));
     }
 
     @Override
@@ -438,9 +509,9 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
     public AppInstanceDTO updateAppInstanceStatus(long id, AppInstanceStatus status) {
         if (status == AppInstanceStatus.TERMINATED) {
-            appInstancePromotionTerminationHookProvider.ifAvailable(
-                appInstancePromotionTerminationHook -> runAfterCommit(
-                    () -> notifyTerminated(appInstancePromotionTerminationHook, id)));
+            appInstancePromotionHookProvider.ifAvailable(
+                appInstancePromotionHook -> runAfterCommit(
+                    () -> notifyTerminated(appInstancePromotionHook, id)));
 
             cancelDeploymentsInProgress(id);
         }
@@ -888,10 +959,10 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     }
 
     private static void notifyTerminated(
-        AppInstancePromotionTerminationHook appInstancePromotionTerminationHook, long appInstanceId) {
+        AppInstancePromotionHook appInstancePromotionHook, long appInstanceId) {
 
         try {
-            appInstancePromotionTerminationHook.onAppInstanceTerminating(appInstanceId);
+            appInstancePromotionHook.onAppInstanceTerminating(appInstanceId);
         } catch (RuntimeException exception) {
             Class<? extends RuntimeException> exceptionClass = exception.getClass();
 
@@ -899,6 +970,24 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
                 "Could not end the open promotion of the terminated app instance {} ({})", appInstanceId,
                 exceptionClass.getName());
         }
+    }
+
+    private @Nullable AppDeploymentDTO toPromotionDeploymentDTO(
+        AppInstancePromotion appInstancePromotion, AppInstance appInstance) {
+
+        Long appDeploymentId = appInstancePromotion.getAppDeploymentId();
+
+        if (appDeploymentId == null) {
+            return null;
+        }
+
+        AppDeployment appDeployment = appDeploymentService.getAppDeployment(appDeploymentId);
+
+        AppVersion appVersion = appVersionService.getAppVersion(appDeployment.getAppVersionId());
+
+        return AppDeploymentDTO.of(
+            appDeployment, AppVersionDTO.of(appVersion),
+            Objects.equals(appDeployment.getId(), appInstance.getCurrentAppDeploymentId()));
     }
 
     private static void runAfterCommit(Runnable action) {

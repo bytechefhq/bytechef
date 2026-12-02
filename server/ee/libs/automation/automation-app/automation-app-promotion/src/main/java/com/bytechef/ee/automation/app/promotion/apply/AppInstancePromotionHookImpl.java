@@ -8,8 +8,8 @@
 package com.bytechef.ee.automation.app.promotion.apply;
 
 import com.bytechef.ee.automation.app.domain.AppInstancePromotion;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
 import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
-import com.bytechef.ee.automation.app.service.AppInstancePromotionTerminationHook;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
@@ -22,18 +22,31 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnEEVersion
-public class AppInstancePromotionTerminationHookImpl implements AppInstancePromotionTerminationHook {
+public class AppInstancePromotionHookImpl implements AppInstancePromotionHook {
 
     private final AppInstancePromotionApplier appInstancePromotionApplier;
     private final AppInstancePromotionService appInstancePromotionService;
 
     @SuppressFBWarnings("EI")
-    public AppInstancePromotionTerminationHookImpl(
+    public AppInstancePromotionHookImpl(
         AppInstancePromotionApplier appInstancePromotionApplier,
         AppInstancePromotionService appInstancePromotionService) {
 
         this.appInstancePromotionApplier = appInstancePromotionApplier;
         this.appInstancePromotionService = appInstancePromotionService;
+    }
+
+    @Override
+    public void dropPendingPromotion(long appInstanceId) {
+        Optional<AppInstancePromotion> openPromotionOptional =
+            appInstancePromotionService.fetchOpenPromotion(appInstanceId);
+
+        if (openPromotionOptional.isPresent()) {
+            AppInstancePromotion openPromotion = openPromotionOptional.get();
+
+            appInstancePromotionApplier.runFailurePath(
+                openPromotion.getId(), AppInstancePromotionApplier.DROPPED, true);
+        }
     }
 
     @Override
