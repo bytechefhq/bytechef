@@ -17,6 +17,8 @@ interface McpServerToolsPanelProps extends Omit<McpServerToolsContentProps, 'mcp
 
 const McpServerToolsPanel = ({
     activeToolsTab,
+    canAddWorkflows,
+    canEdit = true,
     componentList,
     isComponentListEmpty,
     isServerListEmpty = true,
@@ -47,7 +49,7 @@ const McpServerToolsPanel = ({
         return isComponentListEmpty ? (
             <div className="flex justify-center py-8">
                 <EmptyList
-                    button={<Button label="Add Component" onClick={onAddComponentClick} />}
+                    button={canEdit && <Button label="Add Component" onClick={onAddComponentClick} />}
                     icon={<ComponentIcon className="size-24 text-stroke-neutral-tertiary" />}
                     message="No components added to this server."
                     title="No Components"
@@ -62,7 +64,8 @@ const McpServerToolsPanel = ({
         <div className="flex justify-center py-8">
             <EmptyList
                 button={
-                    workflowEmptyStateAction ? (
+                    (canAddWorkflows ?? canEdit) &&
+                    (workflowEmptyStateAction ? (
                         <div className="flex items-center gap-2">
                             <Button label="Add Workflows" onClick={onAddWorkflowsClick} />
 
@@ -70,7 +73,7 @@ const McpServerToolsPanel = ({
                         </div>
                     ) : (
                         <Button label="Add Workflows" onClick={onAddWorkflowsClick} />
-                    )
+                    ))
                 }
                 icon={<WorkflowIcon className="size-24 text-stroke-neutral-tertiary" />}
                 message="No workflows added to this server."

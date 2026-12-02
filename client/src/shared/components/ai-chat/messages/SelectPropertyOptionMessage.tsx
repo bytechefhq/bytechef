@@ -5,23 +5,18 @@ import {useEffect, useState} from 'react';
 
 export interface SelectPropertyOptionItemI {
     label: string;
-    value: string;
+    value: number | string;
 }
 
 export interface SelectPropertyOptionDataI {
     componentName: string;
     kind: 'select-property-option';
     options: SelectPropertyOptionItemI[];
+    pickedLabel?: string;
     propertyName: string;
     truncated?: boolean;
 }
 
-/**
- * Renders the selectPropertyOption / selectTriggerPropertyOption tool result as a searchable picker of all
- * options the tool fetched from the connection (taken straight from the tool result, not re-emitted by the
- * LLM). On pick, the option's real value is submitted as a system message "User picked: <label> (value:
- * <value>)" so the agent writes the value (e.g. a channel id) into the workflow.
- */
 const SelectPropertyOptionMessage = ({data}: DataMessagePartProps<SelectPropertyOptionDataI>) => {
     const [picked, setPicked] = useState<SelectPropertyOptionItemI | undefined>();
     const [superseded, setSuperseded] = useState(false);
@@ -38,13 +33,15 @@ const SelectPropertyOptionMessage = ({data}: DataMessagePartProps<SelectProperty
         });
     }, [aui]);
 
-    if (picked) {
+    const pickedLabel = picked?.label ?? data.pickedLabel;
+
+    if (pickedLabel) {
         return (
             <div className="mt-2 flex items-center gap-2 text-sm">
                 <CheckIcon className="size-4 text-content-success-primary" />
 
                 <span>
-                    Picked: <span className="font-medium">{picked.label}</span>
+                    Picked: <span className="font-medium">{pickedLabel}</span>
                 </span>
             </div>
         );

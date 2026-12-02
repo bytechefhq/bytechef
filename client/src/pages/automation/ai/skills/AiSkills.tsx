@@ -20,7 +20,7 @@ import FilterBadges from '@/shared/components/filters/FilterBadges';
 import FilterMenu, {hasActiveFilters} from '@/shared/components/filters/FilterMenu';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {
     ArrowLeftIcon,
     CodeIcon,
@@ -38,8 +38,9 @@ const AiSkills = () => {
     const searchQuery = useAiSkillsStore((state) => state.searchQuery);
     const setSearchQuery = useAiSkillsStore((state) => state.setSearchQuery);
 
-    const {canSave, canToggleView, handlers, isSaving, viewMode} = useAiSkillDetailToolbarStore(
+    const {canManage, canSave, canToggleView, handlers, isSaving, viewMode} = useAiSkillDetailToolbarStore(
         useShallow((state) => ({
+            canManage: state.canManage,
             canSave: state.canSave,
             canToggleView: state.canToggleView,
             handlers: state.handlers,
@@ -50,11 +51,11 @@ const AiSkills = () => {
 
     const setViewMode = useAiSkillDetailToolbarStore((state) => state.setViewMode);
 
+    const copilotEnabled = useApplicationInfoStore((state) => state.ai.copilot.enabled);
+
     const {handleBack, headerTitle, isDetailView, showSearchAndCreate, showToolbar} = useAiSkills();
 
     const tagFilterGroups = useAiSkillsTagFilterGroups();
-
-    const ff_4554 = useFeatureFlagsStore()('ff-4554');
 
     let toolbarRight: React.ReactNode = undefined;
 
@@ -102,21 +103,23 @@ const AiSkills = () => {
                     </Tooltip>
                 )}
 
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button
-                            disabled={!canSave || isSaving}
-                            icon={<SaveIcon className="size-4" />}
-                            onClick={handlers.onSave}
-                            size="icon"
-                            variant="ghost"
-                        />
-                    </TooltipTrigger>
+                {canManage && (
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button
+                                disabled={!canSave || isSaving}
+                                icon={<SaveIcon className="size-4" />}
+                                onClick={handlers.onSave}
+                                size="icon"
+                                variant="ghost"
+                            />
+                        </TooltipTrigger>
 
-                    <TooltipContent>Save changes</TooltipContent>
-                </Tooltip>
+                        <TooltipContent>Save changes</TooltipContent>
+                    </Tooltip>
+                )}
 
-                {ff_4554 && (
+                {copilotEnabled && (
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <Button
@@ -149,14 +152,18 @@ const AiSkills = () => {
                             onClick={handlers.onDownload}
                         />
 
-                        <DropdownMenuSeparator />
+                        {canManage && (
+                            <>
+                                <DropdownMenuSeparator />
 
-                        <DropdownMenuItem
-                            icon={<Trash2Icon />}
-                            label="Delete Skill"
-                            onClick={handlers.onDelete}
-                            variant="destructive"
-                        />
+                                <DropdownMenuItem
+                                    icon={<Trash2Icon />}
+                                    label="Delete Skill"
+                                    onClick={handlers.onDelete}
+                                    variant="destructive"
+                                />
+                            </>
+                        )}
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>

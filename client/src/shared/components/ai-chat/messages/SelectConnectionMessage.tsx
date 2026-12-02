@@ -3,6 +3,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import EnvironmentBadge from '@/shared/components/EnvironmentBadge';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetConnectionDefinitionQuery} from '@/shared/queries/platform/connectionDefinitions.queries';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {DataMessagePartProps, useAui} from '@assistant-ui/react';
 import {CheckIcon} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
@@ -11,6 +12,7 @@ export interface SelectConnectionDataI {
     componentLabel: string;
     componentName: string;
     kind: 'select-connection';
+    pickedLabel?: string;
 }
 
 /**
@@ -23,6 +25,7 @@ const SelectConnectionMessage = ({data}: DataMessagePartProps<SelectConnectionDa
     const [pickedConnection, setPickedConnection] = useState<{id: number; name: string} | undefined>();
     const [supersededByLaterMessage, setSupersededByLaterMessage] = useState(false);
 
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const aui = useAui();
@@ -36,12 +39,16 @@ const SelectConnectionMessage = ({data}: DataMessagePartProps<SelectConnectionDa
         {
             componentName: data.componentName,
             connectionVersion: connectionDefinition?.version,
+            environmentId: currentEnvironmentId,
             id: currentWorkspaceId!,
         },
         Boolean(connectionDefinition?.version) && currentWorkspaceId != null
     );
 
-    const connections = useMemo(() => existingConnections ?? [], [existingConnections]);
+    const selectableConnections = useMemo(
+        () => (existingConnections ?? []).filter((connection) => connection.id != null && connection.id > 0),
+        [existingConnections]
+    );
 
     useEffect(() => {
         const initialMessageCount = aui.thread.getState().messages.length;
@@ -57,7 +64,7 @@ const SelectConnectionMessage = ({data}: DataMessagePartProps<SelectConnectionDa
 
     const handleSelectChange = (value: string) => {
         const connectionId = Number(value);
-        const connection = (existingConnections ?? []).find((candidate) => candidate.id === connectionId);
+        const connection = selectableConnections.find((candidate) => candidate.id === connectionId);
 
         if (!connection || connection.id == null) {
             return;
@@ -71,19 +78,25 @@ const SelectConnectionMessage = ({data}: DataMessagePartProps<SelectConnectionDa
         });
     };
 
-    if (pickedConnection) {
+    const pickedName = pickedConnection?.name ?? data.pickedLabel;
+
+    if (pickedName) {
         return (
             <div className="mt-2 flex items-center gap-2 text-sm">
                 <CheckIcon className="size-4 text-content-success-primary" />
 
                 <span>
-                    Picked: <span className="font-medium">{pickedConnection.name}</span>
+                    Picked: <span className="font-medium">{pickedName}</span>
                 </span>
             </div>
         );
     }
 
-    const isEmpty = (existingConnections?.length ?? 0) === 0;
+    if (existingConnections === undefined) {
+        return <div className="mt-2 text-sm text-muted-foreground">Loading {data.componentLabel} connections...</div>;
+    }
+
+    const isEmpty = selectableConnections.length === 0;
 
     if (isEmpty) {
         return (
@@ -103,7 +116,7 @@ const SelectConnectionMessage = ({data}: DataMessagePartProps<SelectConnectionDa
                 </div>
 
                 <SelectContent>
-                    {connections.map((connection) => (
+                    {selectableConnections.map((connection) => (
                         <SelectItem key={connection.id} value={connection.id!.toString()}>
                             <div className="flex items-center space-x-1">
                                 <span>{connection.name}</span>

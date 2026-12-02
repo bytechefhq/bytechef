@@ -6,6 +6,7 @@ import useAiAgentEvals from '@/pages/platform/cluster-element-editor/ai-agent-ev
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
 import {DataPillPanelSkeleton} from '@/pages/platform/workflow-editor/components/WorkflowEditorSkeletons';
 import WorkflowNodeDetailsPanel from '@/pages/platform/workflow-editor/components/WorkflowNodeDetailsPanel';
+import {useWorkflowEditorReadOnly} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import useDataPillPanelStore from '@/pages/platform/workflow-editor/stores/useDataPillPanelStore';
 import {ComponentDefinitionBasic, WorkflowNodeOutput} from '@/shared/middleware/platform/configuration';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
@@ -41,19 +42,19 @@ export default function AiAgentEditor({
     const dataPillPanelOpen = useDataPillPanelStore((state) => state.dataPillPanelOpen);
 
     const ff_4553 = useFeatureFlagsStore()('ff-4553');
-    const ff_4572 = useFeatureFlagsStore()('ff-4572');
 
     const {handleNodeDetailsPanelClose, showNodeDetailsPanel, updateWorkflowMutation} = useAiAgentEditor({
         previousComponentDefinitions,
         workflowNodeOutputs,
     });
     const {handleClose: handleEvalsClose} = useAiAgentEvals();
+    const readOnly = useWorkflowEditorReadOnly();
 
     if (evalsPanelOpen) {
         return (
             <div className={twMerge('flex h-full flex-1 flex-col rounded-lg bg-surface-neutral-primary', className)}>
                 <AiAgentHeader
-                    copilotEnabled={ff_4572 && copilotEnabled}
+                    copilotEnabled={copilotEnabled}
                     onClose={handleEvalsClose}
                     onCopilotClick={onCopilotClick}
                     title="Evals"
@@ -83,11 +84,13 @@ export default function AiAgentEditor({
                 </div>
 
                 <div className="relative mb-4 min-h-0">
-                    <div className="size-full overflow-hidden">
-                        <Suspense fallback={null}>
-                            <AiAgentTestingPanel />
-                        </Suspense>
-                    </div>
+                    {!readOnly && (
+                        <div className="size-full overflow-hidden">
+                            <Suspense fallback={null}>
+                                <AiAgentTestingPanel />
+                            </Suspense>
+                        </div>
+                    )}
 
                     {showNodeDetailsPanel && previousComponentDefinitions && workflowNodeOutputs && (
                         <>

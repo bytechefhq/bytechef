@@ -12,6 +12,8 @@ import {McpServer} from '@/shared/middleware/graphql';
 import {EditIcon, EllipsisVerticalIcon, RocketIcon, Trash2Icon} from 'lucide-react';
 
 interface McpServerListItemDropdownMenuProps {
+    canDelete?: boolean;
+    canEdit?: boolean;
     mcpServer: McpServer;
     onDeleteClick: () => void;
     onEditClick: () => void;
@@ -20,19 +22,25 @@ interface McpServerListItemDropdownMenuProps {
 }
 
 const McpServerListItemDropdownMenu = ({
+    canDelete = true,
+    canEdit = true,
     onDeleteClick,
     onEditClick,
     onPromoteClick,
     showPromoteToEnvironment,
 }: McpServerListItemDropdownMenuProps) => {
+    if (!canEdit && !canDelete && !showPromoteToEnvironment) {
+        return null;
+    }
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
+                <Button aria-label="MCP Server Actions" icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="end">
-                <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />
+                {canEdit && <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />}
 
                 {showPromoteToEnvironment && (
                     <EEVersion hidden={true}>
@@ -46,9 +54,16 @@ const McpServerListItemDropdownMenu = ({
                     </EEVersion>
                 )}
 
-                <DropdownMenuSeparator />
+                {(canEdit || showPromoteToEnvironment) && canDelete && <DropdownMenuSeparator />}
 
-                <DropdownMenuItem icon={<Trash2Icon />} label="Delete" onClick={onDeleteClick} variant="destructive" />
+                {canDelete && (
+                    <DropdownMenuItem
+                        icon={<Trash2Icon />}
+                        label="Delete"
+                        onClick={onDeleteClick}
+                        variant="destructive"
+                    />
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
