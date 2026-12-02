@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
+import com.bytechef.ee.automation.app.event.AppDeploymentFinishedEvent;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.repository.AppDeploymentRepository;
 import com.bytechef.ee.automation.app.repository.AppInstanceRepository;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,13 +46,16 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
 
     private final AppDeploymentRepository appDeploymentRepository;
     private final AppInstanceRepository appInstanceRepository;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @SuppressFBWarnings("EI")
     public AppDeploymentServiceImpl(
-        AppDeploymentRepository appDeploymentRepository, AppInstanceRepository appInstanceRepository) {
+        AppDeploymentRepository appDeploymentRepository, AppInstanceRepository appInstanceRepository,
+        ApplicationEventPublisher applicationEventPublisher) {
 
         this.appDeploymentRepository = appDeploymentRepository;
         this.appInstanceRepository = appInstanceRepository;
+        this.applicationEventPublisher = applicationEventPublisher;
     }
 
     @Override
@@ -66,7 +71,7 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
         appDeployment.setStatus(AppDeploymentStatus.CANCELED);
         appDeployment.setFinishedDate(Instant.now());
 
-        return Optional.of(appDeploymentRepository.save(appDeployment));
+        return Optional.of(saveFinished(appDeployment));
     }
 
     @Override
@@ -100,7 +105,11 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
             checkNoDeploymentInProgress(appDeployment.getAppInstanceId());
         }
 
-        return appDeploymentRepository.save(appDeployment);
+        AppDeployment savedAppDeployment = appDeploymentRepository.save(appDeployment);
+
+        publishFinishedEvent(savedAppDeployment);
+
+        return savedAppDeployment;
     }
 
     @Override
@@ -165,7 +174,7 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
             appDeployment.setFinishedDate(Instant.now());
         }
 
-        return appDeploymentRepository.save(appDeployment);
+        return saveFinished(appDeployment);
     }
 
     private AppDeployment getNonTerminalAppDeployment(long id) {
@@ -180,6 +189,25 @@ public class AppDeploymentServiceImpl implements AppDeploymentService {
         }
 
         return appDeployment;
+    }
+
+    private void publishFinishedEvent(AppDeployment appDeployment) {
+        AppDeploymentStatus status = appDeployment.getStatus();
+
+        if (status.isTerminal()) {
+            applicationEventPublisher.publishEvent(
+                new AppDeploymentFinishedEvent(
+                    appDeployment.getAppInstanceId(), appDeployment.getId(), appDeployment.getAppVersionId(),
+                    status));
+        }
+    }
+
+    private AppDeployment saveFinished(AppDeployment appDeployment) {
+        AppDeployment savedAppDeployment = appDeploymentRepository.save(appDeployment);
+
+        publishFinishedEvent(savedAppDeployment);
+
+        return savedAppDeployment;
     }
 
     private static void checkLength(String fieldName, @Nullable String value, int maxLength) {
