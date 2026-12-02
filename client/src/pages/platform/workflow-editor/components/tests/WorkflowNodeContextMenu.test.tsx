@@ -1,4 +1,5 @@
 import WorkflowNodeContextMenu from '@/pages/platform/workflow-editor/components/WorkflowNodeContextMenu';
+import {WorkflowEditorReadOnlyContext} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
@@ -44,23 +45,25 @@ const selectedTransitionEdge: Edge = {
 const openNodePanel = (currentNode: NodeDataType) =>
     useWorkflowNodeDetailsPanelStore.setState({currentNode, workflowNodeDetailsPanelOpen: true});
 
-const renderContextMenu = (props: Partial<Parameters<typeof WorkflowNodeContextMenu>[0]> = {}) =>
+const renderContextMenu = (props: Partial<Parameters<typeof WorkflowNodeContextMenu>[0]> = {}, readOnly = false) =>
     render(
-        <WorkflowNodeContextMenu
-            data={triggerNodeData}
-            hasSavedPosition
-            onDelete={vi.fn()}
-            onInfo={vi.fn()}
-            onRename={vi.fn()}
-            onResetPosition={vi.fn()}
-            onSwitch={vi.fn()}
-            showDeleteAction
-            showInfoAction
-            showRenameAction
-            {...props}
-        >
-            <div>trigger_2 node</div>
-        </WorkflowNodeContextMenu>
+        <WorkflowEditorReadOnlyContext.Provider value={readOnly}>
+            <WorkflowNodeContextMenu
+                data={triggerNodeData}
+                hasSavedPosition
+                onDelete={vi.fn()}
+                onInfo={vi.fn()}
+                onRename={vi.fn()}
+                onResetPosition={vi.fn()}
+                onSwitch={vi.fn()}
+                showDeleteAction
+                showInfoAction
+                showRenameAction
+                {...props}
+            >
+                <div>trigger_2 node</div>
+            </WorkflowNodeContextMenu>
+        </WorkflowEditorReadOnlyContext.Provider>
     );
 
 describe('WorkflowNodeContextMenu', () => {
@@ -189,6 +192,16 @@ describe('WorkflowNodeContextMenu', () => {
             'Info',
             'DeleteDelete',
         ]);
+    });
+
+    it('offers only Info on a trigger in read-only mode', async () => {
+        renderContextMenu({}, true);
+
+        fireEvent.contextMenu(screen.getByText('trigger_2 node'));
+
+        await screen.findByRole('menuitem', {name: 'Info'});
+
+        expect(screen.queryByRole('menuitem', {name: 'Delete'})).not.toBeInTheDocument();
     });
 
     it('clears the menu-ready timer on unmount', () => {
