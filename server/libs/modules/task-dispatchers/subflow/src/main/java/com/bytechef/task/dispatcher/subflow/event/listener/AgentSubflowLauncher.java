@@ -130,10 +130,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         }
     }
 
-    /**
-     * The agent's cancel is written before it reads the child and the child's suspend before this event, so one of the
-     * two always sees the other.
-     */
     private boolean cancelSuspendOfEndedAgentSubflow(long jobId) {
         Job job = jobService.getJob(jobId);
 
