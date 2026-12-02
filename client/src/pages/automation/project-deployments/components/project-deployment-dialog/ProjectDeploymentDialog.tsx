@@ -26,6 +26,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import WorkflowsStepFilterInput from '@/shared/components/workflow-configuration/WorkflowsStepFilterInput';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import useNavigateInEnvironment from '@/shared/hooks/useNavigateInEnvironment';
 import useWorkflowTestConfigurationConnections from '@/shared/hooks/useWorkflowTestConfigurationConnections';
 import {
@@ -215,6 +216,8 @@ const ProjectDeploymentDialog = ({
 
     const {captureProjectDeploymentCreated} = useAnalytics();
 
+    const canViewConnections = useHasWorkspaceScope(currentWorkspaceId, 'CONNECTION_VIEW');
+
     const form = useForm<ProjectDeployment>({
         defaultValues: {
             description: projectDeployment?.description || undefined,
@@ -248,7 +251,7 @@ const ProjectDeploymentDialog = ({
             environmentId: deploymentEnvironmentId,
             id: currentWorkspaceId!,
         },
-        !!currentWorkspaceId
+        !!currentWorkspaceId && canViewConnections
     );
 
     const watchedProjectDeploymentWorkflows = watch('projectDeploymentWorkflows');

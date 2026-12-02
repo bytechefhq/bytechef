@@ -14,6 +14,12 @@ const hoisted = vi.hoisted(() => {
     };
 });
 
+const hoistedScope = vi.hoisted(() => ({canCreateKnowledgeBase: true}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => hoistedScope.canCreateKnowledgeBase,
+}));
+
 vi.mock('../components/hooks/useKnowledgeBases', () => ({
     default: hoisted.mockUseKnowledgeBases,
 }));
@@ -197,6 +203,8 @@ const defaultMockReturn = {
 };
 
 beforeEach(() => {
+    hoistedScope.canCreateKnowledgeBase = true;
+
     windowResizeObserver();
     hoisted.mockUseKnowledgeBases.mockReturnValue({...defaultMockReturn});
     hoisted.mockUseKnowledgeBaseEmbeddingActiveQuery.mockReturnValue({
@@ -286,6 +294,29 @@ describe('KnowledgeBases', () => {
         render(<KnowledgeBases />);
 
         expect(screen.getByTestId('create-dialog-1049')).toHaveAttribute('data-claims-create-intent', 'true');
+    });
+
+    it('hides create dialog in header without KNOWLEDGE_BASE_CREATE', () => {
+        hoistedScope.canCreateKnowledgeBase = false;
+
+        render(<KnowledgeBases />);
+
+        expect(screen.queryByTestId('create-dialog-1049')).not.toBeInTheDocument();
+    });
+
+    it('hides create dialog in the getting-started guide without KNOWLEDGE_BASE_CREATE', () => {
+        hoistedScope.canCreateKnowledgeBase = false;
+
+        hoisted.mockUseKnowledgeBases.mockReturnValue({
+            ...defaultMockReturn,
+            filteredKnowledgeBases: [],
+            knowledgeBases: [],
+        });
+
+        render(<KnowledgeBases />);
+
+        expect(screen.getByText('Create your first knowledge base')).toBeInTheDocument();
+        expect(screen.queryByTestId('create-dialog-1049')).not.toBeInTheDocument();
     });
 
     it('shows the getting-started guide without the sidebar when there are no knowledge bases', () => {
