@@ -164,6 +164,7 @@ type AppInstance {
     deploymentProviderAvailable: Boolean!
     deploymentSettings: Map!
     deployments(limit: Int = 50): [AppDeployment!]!
+    latestCompletedPromotion: AppInstancePromotion
     linkedInstances: [AppInstance!]!
     pendingPromotion: AppInstancePromotion
     createdBy: String

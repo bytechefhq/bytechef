@@ -261,6 +261,37 @@ class AppInstanceGraphQlControllerTest {
     }
 
     @Test
+    void testLatestCompletedPromotionField() {
+        AppVersionDTO appVersion = new AppVersionDTO(
+            7L, APP_ID, "1.0", "main", "abc123", null, "admin", CREATED_DATE);
+
+        when(appInstanceFacade.getLatestCompletedPromotion(APP_INSTANCE_ID)).thenReturn(
+            Optional.of(
+                new AppInstancePromotionDTO(
+                    3L, AppInstancePromotionStatus.COMPLETED, appVersion, null, 2, 1, 4, 0, 0,
+                    List.of(), null, false, CREATED_DATE)));
+
+        AppInstancePromotionResponse response = controller.latestCompletedPromotion(
+            AppGraphQlMapper.toResponse(appInstanceDto(APP_INSTANCE_ID)));
+
+        assertThat(response).isNotNull();
+        assertThat(response.id()).isEqualTo(3L);
+        assertThat(response.status()).isEqualTo(AppInstancePromotionStatus.COMPLETED);
+        assertThat(response.narrowings()).isEqualTo(1);
+        assertThat(response.retargets()).isEqualTo(4);
+        assertThat(response.version()
+            .name()).isEqualTo("1.0");
+    }
+
+    @Test
+    void testLatestCompletedPromotionFieldIsNullWithoutACompletedPromotion() {
+        when(appInstanceFacade.getLatestCompletedPromotion(APP_INSTANCE_ID)).thenReturn(Optional.empty());
+
+        assertThat(controller.latestCompletedPromotion(AppGraphQlMapper.toResponse(appInstanceDto(APP_INSTANCE_ID))))
+            .isNull();
+    }
+
+    @Test
     void testDropAppInstancePendingPromotionIsOneFacadeCall() {
         assertThat(controller.dropAppInstancePendingPromotion(APP_INSTANCE_ID)).isTrue();
 

@@ -42,6 +42,15 @@ public interface AppInstancePromotionRepository extends ListCrudRepository<AppIn
     Optional<AppInstancePromotion> findLatestByTargetAppInstanceId(
         @Param("targetAppInstanceId") long targetAppInstanceId);
 
+    @Query("""
+        SELECT * FROM app_instance_promotion
+        WHERE target_app_instance_id = :targetAppInstanceId AND status = 2
+        ORDER BY id DESC
+        LIMIT 1
+        """)
+    Optional<AppInstancePromotion> findLatestCompletedByTargetAppInstanceId(
+        @Param("targetAppInstanceId") long targetAppInstanceId);
+
     @Query("SELECT * FROM app_instance_promotion WHERE id = :id FOR UPDATE")
     Optional<AppInstancePromotion> lockById(@Param("id") long id);
 }
