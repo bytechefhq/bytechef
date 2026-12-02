@@ -14,6 +14,10 @@ vi.mock('@/shared/queries/automation/workspaces.queries', () => ({
     })),
 }));
 
+vi.mock('@/pages/automation/apps/components/AppInstancePromotionDialog', () => ({
+    default: ({appInstance}: {appInstance: {id: string}}) => <div>{`Promotion dialog for ${appInstance.id}`}</div>,
+}));
+
 vi.mock('@/pages/automation/apps/hooks/useAppManageScopes', () => ({
     default: vi.fn(() => () => true),
 }));
@@ -97,6 +101,34 @@ const openInstanceMenu = async (instanceName: string) => {
 describe('AppInstancesTab', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+    });
+
+    it('opens the promote dialog from the instance actions of an APP_DEPLOY holder', async () => {
+        render(
+            <MemoryRouter>
+                <TooltipProvider>
+                    <AppInstancesTab
+                        app={app}
+                        canDeployInstance={() => true}
+                        canManageApp={true}
+                        canManageInstance={() => true}
+                    />
+                </TooltipProvider>
+            </MemoryRouter>
+        );
+
+        await openInstanceMenu('crm-dev');
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Promote'}));
+
+        expect(await screen.findByText('Promotion dialog for 11')).toBeInTheDocument();
+    });
+
+    it('offers no Promote action without APP_DEPLOY', async () => {
+        renderTab();
+
+        await openInstanceMenu('crm-dev');
+
+        expect(screen.queryByRole('menuitem', {name: 'Promote'})).not.toBeInTheDocument();
     });
 
     it('lists the instances it is given without environment headings', () => {

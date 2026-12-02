@@ -94,4 +94,20 @@ describe('EnvironmentPromotionConfirmStep', () => {
 
         expect(onDestructiveAcknowledgedChange).toHaveBeenCalledWith(true);
     });
+
+    it('shows the app acknowledgement text for APP_INSTANCE', () => {
+        render(
+            <EnvironmentPromotionConfirmStep
+                destructiveChangeCount={1}
+                isDestructiveAcknowledged={false}
+                onDestructiveAcknowledgedChange={vi.fn()}
+                preview={makePreview({resourceType: PromotionResourceType.AppInstance})}
+                targetLabel="PRODUCTION"
+            />
+        );
+
+        expect(
+            screen.getByRole('checkbox', {name: 'These changes widen, narrow or redirect what the app may call'})
+        ).toBeInTheDocument();
+    });
 });
