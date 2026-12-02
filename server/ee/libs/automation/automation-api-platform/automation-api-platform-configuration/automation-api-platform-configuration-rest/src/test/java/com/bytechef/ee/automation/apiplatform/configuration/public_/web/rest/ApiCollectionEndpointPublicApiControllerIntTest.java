@@ -382,7 +382,7 @@ class ApiCollectionEndpointPublicApiControllerIntTest {
     private static ApiCollectionDTO apiCollection(Environment environment) {
         return new ApiCollectionDTO(
             1, "orders", "admin", CREATED_DATE, "the orders", true, List.of(), environment, 100L, "admin",
-            CREATED_DATE, "orders", null, 11L, null, 21L, 3, List.of(), 0);
+            CREATED_DATE, "orders", null, 11L, null, 21L, 3, List.of(), 0, null);
     }
 
     private static ApiCollectionEndpointDTO endpoint(

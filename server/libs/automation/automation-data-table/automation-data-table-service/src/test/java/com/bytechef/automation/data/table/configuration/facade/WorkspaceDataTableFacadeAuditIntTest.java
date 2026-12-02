@@ -36,6 +36,8 @@ import com.bytechef.platform.data.table.configuration.exception.DataTableExcepti
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.LinkDeleteRule;
+import com.bytechef.platform.data.table.domain.LinkSpec;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -221,6 +223,54 @@ class WorkspaceDataTableFacadeAuditIntTest {
             .containsEntry("columnName", "amount")
             .containsEntry("columnType", ColumnType.NUMBER.name())
             .containsEntry("environmentId", String.valueOf(ENVIRONMENT_ID));
+    }
+
+    @Test
+    void testChangeColumnTypeRecordsTheNewType() {
+        long dataTableId = createAuditedTable();
+
+        workspaceDataTableFacade.changeColumnType(dataTableId, "title", ColumnType.INTEGER, ENVIRONMENT_ID);
+
+        PersistentAuditEvent persistentAuditEvent =
+            findSingleEvent(DataTableAuditEvents.DATA_TABLE_COLUMN_TYPE_CHANGED);
+
+        assertThat(persistentAuditEvent.getPlatform()).isEqualTo(PlatformType.AUTOMATION);
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("dataTableId", String.valueOf(dataTableId))
+            .containsEntry("columnName", "title")
+            .containsEntry("columnType", "INTEGER")
+            .containsEntry("environmentId", String.valueOf(ENVIRONMENT_ID))
+            .doesNotContainKeys("dataError", "errorClass");
+    }
+
+    @Test
+    void testChangeLinkColumnRecordsTheNewLink() {
+        long targetDataTableId = workspaceDataTableFacade.createTable(
+            "audited_target", null, List.of(new ColumnSpec("name", ColumnType.STRING)), WORKSPACE_ID,
+            ENVIRONMENT_ID);
+        long dataTableId = createAuditedTable();
+
+        workspaceDataTableFacade.addColumn(
+            dataTableId,
+            new ColumnSpec("target", ColumnType.LINK, new LinkSpec(targetDataTableId, LinkDeleteRule.BLOCK, null)),
+            ENVIRONMENT_ID);
+
+        workspaceDataTableFacade.changeLinkColumn(
+            dataTableId, "target", new LinkSpec(targetDataTableId, LinkDeleteRule.CLEAR, null), ENVIRONMENT_ID);
+
+        PersistentAuditEvent persistentAuditEvent =
+            findSingleEvent(DataTableAuditEvents.DATA_TABLE_COLUMN_LINK_CHANGED);
+
+        assertThat(persistentAuditEvent.getPlatform()).isEqualTo(PlatformType.AUTOMATION);
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("dataTableId", String.valueOf(dataTableId))
+            .containsEntry("columnName", "target")
+            .containsEntry("targetDataTableId", String.valueOf(targetDataTableId))
+            .containsEntry("onDelete", "CLEAR")
+            .containsEntry("environmentId", String.valueOf(ENVIRONMENT_ID))
+            .doesNotContainKeys("dataError", "errorClass");
     }
 
     @Test

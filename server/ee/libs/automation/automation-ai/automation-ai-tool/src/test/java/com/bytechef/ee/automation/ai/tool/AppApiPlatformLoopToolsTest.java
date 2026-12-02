@@ -539,7 +539,7 @@ class AppApiPlatformLoopToolsTest {
 
         return new ApiCollectionDTO(
             1, "orders", null, null, null, true, apiCollectionEndpointDTOs, environment, API_COLLECTION_ID, null, null,
-            "Orders API", project, PROJECT_ID, null, PROJECT_DEPLOYMENT_ID, PROJECT_VERSION, List.of(), 0);
+            "Orders API", project, PROJECT_ID, null, PROJECT_DEPLOYMENT_ID, PROJECT_VERSION, List.of(), 0, null);
     }
 
     @SuppressWarnings("unchecked")

@@ -116,12 +116,25 @@ public class WorkspaceDataTableFacadeImpl implements WorkspaceDataTableFacade {
     }
 
     @Override
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_COLUMN_TYPE_CHANGED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "columnName", value = "#columnName"),
+        @AuditData(key = "columnType", value = "#columnType"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
     @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
     public void changeColumnType(long dataTableId, String columnName, ColumnType columnType, long environmentId) {
         dataTableService.changeColumnType(dataTableId, columnName, columnType, environmentId);
     }
 
     @Override
+    @Audited(event = DataTableAuditEvents.DATA_TABLE_COLUMN_LINK_CHANGED, data = {
+        @AuditData(key = "dataTableId", value = "#dataTableId"),
+        @AuditData(key = "columnName", value = "#columnName"),
+        @AuditData(key = "targetDataTableId", value = "#linkSpec.targetDataTableId"),
+        @AuditData(key = "onDelete", value = "#linkSpec.onDelete"),
+        @AuditData(key = "environmentId", value = "#environmentId")
+    })
     @PreAuthorize("hasPermission(#dataTableId, 'DataTable', 'DATA_TABLE_EDIT')")
     public void changeLinkColumn(long dataTableId, String columnName, LinkSpec linkSpec, long environmentId) {
         dataTableService.changeLinkColumn(dataTableId, columnName, linkSpec, environmentId);

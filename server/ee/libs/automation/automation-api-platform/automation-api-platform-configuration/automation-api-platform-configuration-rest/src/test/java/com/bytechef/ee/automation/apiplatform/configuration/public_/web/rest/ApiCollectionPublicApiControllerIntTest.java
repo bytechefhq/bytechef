@@ -291,6 +291,6 @@ class ApiCollectionPublicApiControllerIntTest {
     private static ApiCollectionDTO apiCollection(long id, Environment environment) {
         return new ApiCollectionDTO(
             1, "orders", "admin", CREATED_DATE, "the orders", true, List.of(), environment, id, "admin", CREATED_DATE,
-            "orders", null, 11L, null, 21L, 3, List.of(), 0);
+            "orders", null, 11L, null, 21L, 3, List.of(), 0, null);
     }
 }

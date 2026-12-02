@@ -169,7 +169,7 @@ public class AppApiPlatformLoopTools {
                 new ApiCollectionDTO(
                     collectionVersion == null ? 1 : collectionVersion, contextPath, null, null, description, false,
                     List.of(), Environment.DEVELOPMENT, null, null, null, name, null, projectId, null, 0,
-                    projectVersion, List.of(), 0));
+                    projectVersion, List.of(), 0, null));
         } catch (AccessDeniedException accessDeniedException) {
             return ApiCollectionResult.refused(
                 getAccessDeniedMessage(accessDeniedException, CREATE_API_COLLECTION_PERMISSIONS));

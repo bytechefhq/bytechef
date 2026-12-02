@@ -479,7 +479,7 @@ class AutomationProjectFacadeIntTest {
         String oneCopyWorkflowUuid = automationProjectFacade.createProjectWorkflow(projectId, null, null);
 
         automationProjectFacade.updateProjectWorkflowMultipleCopiesAllowed(manyCopiesWorkflowUuid, true);
-        automationProjectFacade.publishProject(projectId);
+        automationProjectFacade.publishProject(projectId, null);
 
         createEnabledConfiguration(projectId, 1);
 
@@ -926,7 +926,7 @@ class AutomationProjectFacadeIntTest {
         String workflowUuid = automationProjectFacade.createProjectWorkflow(
             projectId, TOOL_ONLY_WORKFLOW_DEFINITION, null);
 
-        automationProjectFacade.publishProject(projectId);
+        automationProjectFacade.publishProject(projectId, null);
 
         Workflow draftWorkflow = workflowService.getWorkflow(getDraftTemplate(projectId, workflowUuid).workflowId());
 

@@ -228,8 +228,8 @@ class AutomationApiKeyAuthenticationProviderTest {
             apiKeyService = mock(ApiKeyService.class);
             userService = mock(UserService.class);
 
-            automationApiKeyAuthenticationProvider =
-                new AutomationApiKeyAuthenticationProvider(apiKeyService, mock(AuthorityService.class), userService);
+            automationApiKeyAuthenticationProvider = new AutomationApiKeyAuthenticationProvider(
+                apiKeyService, mock(AuthorityService.class), permissionService, userService, workspaceApiKeyService);
         }
 
         @Test
@@ -267,6 +267,8 @@ class AutomationApiKeyAuthenticationProviderTest {
             when(apiKeyService.fetchApiKey(TYPED_SECRET_KEY, ENVIRONMENT_ID))
                 .thenReturn(Optional.of(createApiKey(PlatformType.AUTOMATION)));
             when(userService.fetchUser(USER_ID)).thenReturn(Optional.of(user));
+            when(workspaceApiKeyService.fetchApiKeyWorkspaceId(API_KEY_ID)).thenReturn(Optional.of(WORKSPACE_ID));
+            when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
 
             Authentication authentication = automationApiKeyAuthenticationProvider.authenticate(
                 new AutomationApiKeyAuthenticationToken(ENVIRONMENT_ID, TYPED_SECRET_KEY, "tenant"));
@@ -277,6 +279,7 @@ class AutomationApiKeyAuthenticationProviderTest {
         private static ApiKey createApiKey(PlatformType type) {
             ApiKey apiKey = new ApiKey();
 
+            apiKey.setEnvironment(Environment.DEVELOPMENT);
             apiKey.setId(API_KEY_ID);
             apiKey.setName("key");
             apiKey.setSecretKey(TYPED_SECRET_KEY);

@@ -818,7 +818,7 @@ class ApiCollectionPromotionContributorIntTest {
         apiCollectionPromotionContributor.preview(apiCollectionId, Environment.DEVELOPMENT, Environment.STAGING);
 
         assertThat(permissionService.getResourceScopeChecks())
-            .contains(new ResourceScopeCheck(projectId, "Project", "DEPLOYMENT_PUSH"));
+            .contains(new ResourceScopeCheck(projectId, "Project", "API_PLATFORM_CREATE"));
 
         permissionService.setGranted(false);
 

@@ -298,8 +298,6 @@ class AuditDataContractTest {
         Map.entry("WorkspaceApiKeyFacadeImpl.create", DELEGATES),
         Map.entry("WorkspaceApiKeyFacadeImpl.delete", DELEGATES),
         Map.entry("WorkspaceConnectionFacadeImpl.updateConnectionTags", TAGS),
-        Map.entry("WorkspaceDataTableFacadeImpl.changeColumnType", DELEGATES),
-        Map.entry("WorkspaceDataTableFacadeImpl.changeLinkColumn", DELEGATES),
         Map.entry("WorkspaceDataTableFacadeImpl.clearRows", ROW_DATA),
         Map.entry("WorkspaceDataTableFacadeImpl.deleteRow", ROW_DATA),
         Map.entry("WorkspaceDataTableFacadeImpl.deleteRowByExternalId", ROW_DATA),

@@ -88,7 +88,7 @@ class ConnectedUserProjectFacadeConnectionOwnershipTest {
     @BeforeEach
     void setUp() {
         connectedUserProjectFacade = new ConnectedUserProjectFacadeImpl(
-            null, null, null, null, null, null, null, connectedUserProjectWorkflowManager, null,
+            null, null, null, null, null, null, null, null, connectedUserProjectWorkflowManager, null,
             connectedUserProjectWorkflowService, null, null, null, null, null, null, null, null, null, null, null,
             null, projectDeploymentFacade, null, null, projectFacade, null, null, projectWorkflowService, null, null,
             null, workflowTestConfigurationFacade, workflowTestConfigurationService);

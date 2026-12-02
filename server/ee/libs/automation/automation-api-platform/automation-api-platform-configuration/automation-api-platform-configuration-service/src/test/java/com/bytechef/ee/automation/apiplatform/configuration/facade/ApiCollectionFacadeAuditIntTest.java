@@ -190,7 +190,7 @@ class ApiCollectionFacadeAuditIntTest {
                 apiCollectionDTO.description(), apiCollectionDTO.enabled(), List.of(), Environment.DEVELOPMENT,
                 apiCollectionDTO.id(), null, null, "renamed-collection", null, project.getId(), null,
                 apiCollectionDTO.projectDeploymentId(), apiCollectionDTO.projectVersion(), List.of(),
-                apiCollectionDTO.version()));
+                apiCollectionDTO.version(), apiCollectionDTO.uuid()));
 
         PersistentAuditEvent persistentAuditEvent = findSingleEvent(ApiCollectionAuditEvents.API_COLLECTION_UPDATED);
 

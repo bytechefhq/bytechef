@@ -35,6 +35,8 @@ import com.bytechef.automation.configuration.dto.WorkflowApplyResultDTO;
 import com.bytechef.automation.configuration.exception.WorkflowApplyException;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.automation.configuration.workflow.WorkflowKind;
 import com.bytechef.ee.automation.security.web.configurer.AutomationApiKeySecurityConfigurer;
 import com.bytechef.jackson.config.JacksonConfiguration;
@@ -98,6 +100,7 @@ class ProjectWorkflowPublicApiControllerIntTest {
     private static final long USER_ID = 5L;
     private static final String WORKFLOW_ID = "workflow-3";
     private static final String WORKFLOW_UUID = "1b4e28ba-2fa1-11d2-883f-0016d3cca427";
+    private static final long WORKSPACE_ID = 7L;
 
     @MockitoBean
     private ApiKeyService apiKeyService;
@@ -109,6 +112,9 @@ class ProjectWorkflowPublicApiControllerIntTest {
     private MockMvc mockMvc;
 
     @MockitoBean
+    private PermissionService permissionService;
+
+    @MockitoBean
     private ProjectFacade projectFacade;
 
     @MockitoBean
@@ -116,6 +122,9 @@ class ProjectWorkflowPublicApiControllerIntTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private WorkspaceApiKeyService workspaceApiKeyService;
 
     @BeforeEach
     void beforeEach() {
@@ -127,6 +136,8 @@ class ProjectWorkflowPublicApiControllerIntTest {
         apiKey.setUserId(USER_ID);
 
         when(apiKeyService.fetchApiKey(DEVELOPMENT_KEY, DEVELOPMENT_ENVIRONMENT_ID)).thenReturn(Optional.of(apiKey));
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(9L)).thenReturn(Optional.of(WORKSPACE_ID));
+        when(permissionService.getMyWorkspaceRole(WORKSPACE_ID)).thenReturn("EDITOR");
 
         User user = new User();
 
@@ -541,7 +552,8 @@ class ProjectWorkflowPublicApiControllerIntTest {
         @Bean
         SecurityFilterChain securityFilterChain(
             HttpSecurity http, ApiKeyService apiKeyService, AuthorityService authorityService,
-            EnvironmentService environmentService, UserService userService) throws Exception {
+            EnvironmentService environmentService, PermissionService permissionService, UserService userService,
+            WorkspaceApiKeyService workspaceApiKeyService) throws Exception {
 
             http
                 .authorizeHttpRequests(authorize -> authorize
@@ -551,8 +563,9 @@ class ProjectWorkflowPublicApiControllerIntTest {
                     .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)));
 
             http.with(
-                new AutomationApiKeySecurityConfigurer(apiKeyService, environmentService, authorityService,
-                    userService),
+                new AutomationApiKeySecurityConfigurer(
+                    apiKeyService, environmentService, authorityService, permissionService, userService,
+                    workspaceApiKeyService),
                 withDefaults());
 
             return http.build();

@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
@@ -110,6 +111,7 @@ class AppApiKeyFilterChainTest {
     private static final String USER_TOKEN_HEADER = "X-ByteChef-User-Token";
     private static final String OTHER_PATH = "/api/other/v1/ping";
     private static final String AUTOMATION_PATH = "/api/automation/v1/ping";
+    private static final long USER_KEY_WORKSPACE_ID = 3L;
 
     private final String appKey = TenantKey.of()
         .toString();
@@ -142,13 +144,16 @@ class AppApiKeyFilterChainTest {
     @Autowired
     private WebApplicationContext webApplicationContext;
 
+    @Autowired
+    private WorkspaceApiKeyService workspaceApiKeyService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void beforeEach() {
         reset(
             apiKeyService, appInstanceService, appService, authorityService, permissionService,
-            selfIssuedTokenRevocationChecker, userService);
+            selfIssuedTokenRevocationChecker, userService, workspaceApiKeyService);
 
         when(appInstanceService.fetchAppInstanceBySecretKey(anyString())).thenReturn(Optional.empty());
         when(appInstanceService.fetchAppInstanceBySecretKey(appKey)).thenReturn(Optional.of(appInstance(11L, 1L)));
@@ -164,6 +169,7 @@ class AppApiKeyFilterChainTest {
 
             ApiKey apiKey = new ApiKey();
 
+            apiKey.setEnvironment(Environment.DEVELOPMENT);
             apiKey.setId(9L);
             apiKey.setSecretKey(userKey);
             apiKey.setType(PlatformType.AUTOMATION);
@@ -186,6 +192,8 @@ class AppApiKeyFilterChainTest {
         authority.setName("ROLE_USER");
 
         when(userService.fetchUser(5L)).thenReturn(Optional.of(user));
+        when(workspaceApiKeyService.fetchApiKeyWorkspaceId(9L)).thenReturn(Optional.of(USER_KEY_WORKSPACE_ID));
+        when(permissionService.getMyWorkspaceRole(USER_KEY_WORKSPACE_ID)).thenReturn("EDITOR");
         when(authorityService.fetchAuthority(1L)).thenReturn(Optional.of(authority));
 
         User member = new User();
@@ -630,6 +638,11 @@ class AppApiKeyFilterChainTest {
         }
 
         @Bean
+        WorkspaceApiKeyService workspaceApiKeyService() {
+            return mock(WorkspaceApiKeyService.class);
+        }
+
+        @Bean
         PingController pingController() {
             return new PingController();
         }
@@ -638,7 +651,8 @@ class AppApiKeyFilterChainTest {
         SecurityFilterChain securityFilterChain(
             HttpSecurity http, ApiKeyService apiKeyService, AppInstanceService appInstanceService,
             AppService appService, AppUserTokenVerifier appUserTokenVerifier, AuthorityService authorityService,
-            UserService userService) throws Exception {
+            PermissionService permissionService, UserService userService,
+            WorkspaceApiKeyService workspaceApiKeyService) throws Exception {
 
             http
                 .securityMatcher("/api/**")
@@ -651,7 +665,8 @@ class AppApiKeyFilterChainTest {
 
             http.with(
                 new AutomationApiKeySecurityConfigurer(
-                    apiKeyService, () -> List.of(Environment.values()), authorityService, userService),
+                    apiKeyService, () -> List.of(Environment.values()), authorityService, permissionService,
+                    userService, workspaceApiKeyService),
                 withDefaults());
             http.with(
                 new AppApiKeySecurityConfigurer(

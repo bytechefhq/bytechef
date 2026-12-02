@@ -1190,6 +1190,8 @@ public class AutomationProjectConfigurationFacadeImpl
 
     @Override
     @Transactional(readOnly = true)
+    @PreAuthorize("hasPermission(#id, 'AutomationProjectConfiguration', " +
+        "'INTEGRATION_INSTANCE_CONFIGURATION_VIEW')")
     public void validateVersionChange(long id, int projectVersion) {
         validateVersionDowngrade(automationProjectConfigurationService.getConfiguration(id), projectVersion);
     }

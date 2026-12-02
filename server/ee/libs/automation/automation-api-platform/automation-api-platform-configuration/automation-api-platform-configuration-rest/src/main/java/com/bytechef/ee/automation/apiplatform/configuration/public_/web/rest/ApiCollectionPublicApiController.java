@@ -100,7 +100,7 @@ public class ApiCollectionPublicApiController extends AbstractApiCollectionPubli
             apiCollectionInputModel.getCollectionVersion(), apiCollectionInputModel.getContextPath(), null, null,
             apiCollectionInputModel.getDescription(), false, List.of(), environment, null, null, null,
             apiCollectionInputModel.getName(), null, apiCollectionInputModel.getProjectId(), null, 0,
-            apiCollectionInputModel.getProjectVersion(), List.of(), 0);
+            apiCollectionInputModel.getProjectVersion(), List.of(), 0, null);
 
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(toModel(apiCollectionFacade.createApiCollection(apiCollectionDTO)));
@@ -139,7 +139,7 @@ public class ApiCollectionPublicApiController extends AbstractApiCollectionPubli
                     List.of(), apiCollectionDTO.environment(), id, null, null,
                     name == null ? apiCollectionDTO.name() : name, null, apiCollectionDTO.projectId(), null,
                     apiCollectionDTO.projectDeploymentId(), apiCollectionDTO.projectVersion(),
-                    apiCollectionDTO.tags(), apiCollectionDTO.version()));
+                    apiCollectionDTO.tags(), apiCollectionDTO.version(), apiCollectionDTO.uuid()));
         }
 
         return ResponseEntity.ok(toModel(apiCollectionDTO));

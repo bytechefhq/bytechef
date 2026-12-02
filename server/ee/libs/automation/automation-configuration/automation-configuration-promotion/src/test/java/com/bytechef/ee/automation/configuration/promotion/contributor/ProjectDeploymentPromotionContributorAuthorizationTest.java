@@ -32,19 +32,19 @@ class ProjectDeploymentPromotionContributorAuthorizationTest {
     };
 
     @Test
-    void testProjectDeploymentPromotionContributorPreviewRequiresProjectDeploymentPush() {
+    void testProjectDeploymentPromotionContributorPreviewRequiresProjectDeploymentCreate() {
         assertPreAuthorize(
             ProjectDeploymentPromotionContributor.class, "preview", PREVIEW_PARAMETER_TYPES,
             "hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), " +
-                "'Project', 'DEPLOYMENT_PUSH')");
+                "'Project', 'DEPLOYMENT_CREATE')");
     }
 
     @Test
-    void testProjectDeploymentPromotionContributorPromoteRequiresProjectDeploymentPush() {
+    void testProjectDeploymentPromotionContributorPromoteRequiresProjectDeploymentCreate() {
         assertPreAuthorize(
             ProjectDeploymentPromotionContributor.class, "promote", PROMOTE_PARAMETER_TYPES,
             "hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), " +
-                "'Project', 'DEPLOYMENT_PUSH')");
+                "'Project', 'DEPLOYMENT_CREATE')");
     }
 
     @Test
