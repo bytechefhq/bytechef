@@ -61,12 +61,13 @@ const ProjectRow = ({
     remainingTags,
     workflowsContent,
 }: ProjectRowProps) => {
-    const {deploymentDialogOpen, dialogs, menu, tabActions, updateProjectTagsMutation} = useProjectListItemActions({
-        activeTab,
-        onTabChange,
-        project,
-        projectGitConfiguration,
-    });
+    const {canEditProject, deploymentDialogOpen, dialogs, menu, tabActions, updateProjectTagsMutation} =
+        useProjectListItemActions({
+            activeTab,
+            onTabChange,
+            project,
+            projectGitConfiguration,
+        });
 
     const open = !!activeTab;
     const publishState = getProjectPublishState(project);
@@ -176,6 +177,7 @@ const ProjectRow = ({
                         >
                             {project.id !== undefined && (
                                 <RowTagList
+                                    editable={canEditProject}
                                     itemId={project.id}
                                     itemName={project.name}
                                     remainingTags={remainingTags}

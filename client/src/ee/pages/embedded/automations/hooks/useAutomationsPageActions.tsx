@@ -1,5 +1,6 @@
 import {DropdownMenuItem, DropdownMenuSeparator} from '@/components/ui/dropdown-menu';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
+import {UNION_ENVIRONMENT_ID, useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {
     AutomationProjectCategoriesQuery,
     AutomationProjectTagsQuery,
@@ -48,6 +49,9 @@ export const useAutomationsPageActions = ({categories, projects, tags}: UseAutom
     const importProjectIdRef = useRef<string | null>(null);
 
     const navigate = useNavigate();
+
+    const canCreateProject = useHasEmbeddedScope('INTEGRATION_CREATE', UNION_ENVIRONMENT_ID);
+    const canManageSettings = useHasEmbeddedScope('INTEGRATION_SETTINGS', UNION_ENVIRONMENT_ID);
 
     const queryClient = useQueryClient();
 
@@ -116,7 +120,7 @@ export const useAutomationsPageActions = ({categories, projects, tags}: UseAutom
                     category: values.category || undefined,
                     description: values.description || undefined,
                     name: values.name,
-                    permissionExpression: values.permissionExpression,
+                    permissionExpression: canManageSettings ? values.permissionExpression : undefined,
                     tags: values.tags,
                 },
                 {
@@ -157,7 +161,11 @@ export const useAutomationsPageActions = ({categories, projects, tags}: UseAutom
         });
 
         createWorkflowMutation.mutate(
-            {definition, permissionExpression: values.permissionExpression, projectId: pendingWorkflowProjectId},
+            {
+                definition,
+                permissionExpression: canManageSettings ? values.permissionExpression : undefined,
+                projectId: pendingWorkflowProjectId,
+            },
             {
                 onSuccess: (data) => {
                     invalidateProjects();
@@ -187,6 +195,14 @@ export const useAutomationsPageActions = ({categories, projects, tags}: UseAutom
             {description: values.description, label: values.label, workflowUuid},
             {
                 onSuccess: () => {
+                    if (!canManageSettings) {
+                        invalidateProjects();
+
+                        handleWorkflowDialogClose();
+
+                        return;
+                    }
+
                     updateWorkflowPermissionExpressionMutation.mutate(
                         {permissionExpression: values.permissionExpression, workflowUuid},
                         {
@@ -397,6 +413,7 @@ export const useAutomationsPageActions = ({categories, projects, tags}: UseAutom
     );
 
     return {
+        canCreateProject,
         createMenuItems,
         dialogs,
         handleCreateWorkflow,

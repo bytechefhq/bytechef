@@ -2,14 +2,18 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import DeploymentRow from '../DeploymentRow';
+
+const hoisted = vi.hoisted(() => ({canUpdateDeployment: true}));
 
 vi.mock(
     '@/pages/automation/project-deployments/components/project-deployment-list/useProjectDeploymentListItemActions',
     () => ({
         useProjectDeploymentListItemActions: () => ({
+            canEditDeployment: true,
+            canUpdateDeployment: hoisted.canUpdateDeployment,
             dialogs: null,
             enabledSwitch: null,
             menu: null,
@@ -58,6 +62,10 @@ const renderRow = (embedded: boolean, open = true, deployment: ProjectDeployment
     );
 
 describe('DeploymentRow', () => {
+    beforeEach(() => {
+        hoisted.canUpdateDeployment = true;
+    });
+
     it.each([false, true])('frames the open workflow list (embedded: %s)', (embedded) => {
         renderRow(embedded);
 
@@ -116,5 +124,14 @@ describe('DeploymentRow', () => {
             'bg-surface-warning-secondary',
             'text-content-warning-primary'
         );
+    });
+
+    it('offers no newer version to a member who may not update the deployment', () => {
+        hoisted.canUpdateDeployment = false;
+
+        renderRow(false);
+
+        expect(screen.getByText('TextHelper 2')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Update TextHelper 2 to V12'})).not.toBeInTheDocument();
     });
 });

@@ -18,6 +18,7 @@ import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {LIST_VIEW_TRANSITION_CSS} from '@/shared/components/list2/listViewTransition';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {UNION_ENVIRONMENT_ID, useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -69,7 +70,8 @@ const AppEvents2 = () => {
 
     const isFirstRun = !appEventsIsLoading && !appEventsError && appEvents?.length === 0;
     const showList = !appEventsIsLoading && appEventEntries.length > 0;
-    const canCreate = currentEnvironmentId === DEVELOPMENT_ENVIRONMENT;
+    const canCreateAppEventScope = useHasEmbeddedScope('APP_EVENT_CREATE', UNION_ENVIRONMENT_ID);
+    const canCreate = canCreateAppEventScope && currentEnvironmentId === DEVELOPMENT_ENVIRONMENT;
 
     return (
         <LayoutContainer

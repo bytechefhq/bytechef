@@ -16,6 +16,7 @@ import McpServersPageHeader from '@/pages/automation/mcp-servers2/components/Mcp
 import {useMcpServerListPage} from '@/pages/automation/mcp-servers2/hooks/useMcpServerListPage';
 import {needsAttention} from '@/pages/automation/servers2/utils/serverStatus';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -42,6 +43,8 @@ const McpServers2 = () => {
         uniqueIntegrations,
         validMcpServerIds,
     } = useMcpServers();
+
+    const canCreateMcpServer = useHasEmbeddedScope('MCP_CREATE');
 
     const environmentScopeNote = useEnvironmentScopeNote();
 
@@ -85,7 +88,9 @@ const McpServers2 = () => {
                     isFirstRun={isFirstRun}
                     listIsLoading={listIsLoading}
                     newServerButton={
-                        <McpServerDialog mcpServer={undefined} triggerNode={<Button label="New MCP Server" />} />
+                        canCreateMcpServer && (
+                            <McpServerDialog mcpServer={undefined} triggerNode={<Button label="New MCP Server" />} />
+                        )
                     }
                     pageTitle={pageTitle}
                     serverCount={mcpServers.length}
@@ -116,10 +121,12 @@ const McpServers2 = () => {
                     firstRunEmptyState={
                         <EmptyState
                             actions={
-                                <McpServerDialog
-                                    mcpServer={undefined}
-                                    triggerNode={<Button label="Create MCP Server" />}
-                                />
+                                canCreateMcpServer && (
+                                    <McpServerDialog
+                                        mcpServer={undefined}
+                                        triggerNode={<Button label="Create MCP Server" />}
+                                    />
+                                )
                             }
                             description="An MCP server lets the AI agents you build call tools for your connected users. You choose which component actions and integration workflows it exposes as tools."
                             docsLink={{href: EMBEDDED_MCP_SERVERS_DOCUMENTATION_URL, label: 'How MCP servers work'}}

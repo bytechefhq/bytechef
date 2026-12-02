@@ -49,9 +49,14 @@ const API_COLLECTIONS = [
 
 const hoisted = vi.hoisted(() => ({
     apiCollectionsState: {} as Record<string, unknown>,
+    hasScope: true,
     projectsState: {} as Record<string, unknown>,
     sidebarListPath: undefined as string | undefined,
     tagsState: {} as Record<string, unknown>,
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => hoisted.hasScope,
 }));
 
 vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', async (importOriginal) => ({
@@ -147,6 +152,8 @@ const getRowIds = () =>
 
 describe('ApiCollections2', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         hoisted.sidebarListPath = undefined;
 
         hoisted.apiCollectionsState = {data: API_COLLECTIONS, error: null, isLoading: false};
@@ -159,6 +166,14 @@ describe('ApiCollections2', () => {
             isLoading: false,
         };
         hoisted.tagsState = {data: [{id: 7, name: 'public'}], error: null, isLoading: false};
+    });
+
+    it('hides the create button from a member who may not create an API collection', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New API Collection'})).not.toBeInTheDocument();
     });
 
     it('lists the collections by name with their endpoints counted and their project version', () => {

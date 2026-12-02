@@ -47,7 +47,7 @@ const ApiClients2 = () => {
         projectDeployments: true,
     });
 
-    const {data: tags, isLoading: tagsIsLoading} = useGetApiCollectionTagsQuery();
+    const {data: tags, isLoading: tagsIsLoading} = useGetApiCollectionTagsQuery(currentWorkspaceId!);
 
     const apiClientItems = useMemo(
         () =>
