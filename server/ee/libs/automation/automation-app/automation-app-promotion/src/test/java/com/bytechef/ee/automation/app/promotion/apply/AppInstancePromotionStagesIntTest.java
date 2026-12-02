@@ -513,6 +513,28 @@ class AppInstancePromotionStagesIntTest {
 
     @Test
     @Timeout(value = 2, unit = TimeUnit.MINUTES)
+    void testDropRevertsAndFails() {
+        AppInstance target = createTargetWithLegacyBinding(true);
+
+        AppInstancePromotion deployingPromotion = promoteSingle(target);
+
+        List<String> widenedLines = changeLines(deployingPromotion, APPLIED_CHANGES);
+
+        assertThat(widenedLines).isNotEmpty();
+
+        appInstanceFacade.dropPendingPromotion(target.getId());
+
+        assertRevertedAndDropped(target, deployingPromotion, widenedLines, "Dropped");
+
+        assertThat(appInstancePromotionService.fetchOpenPromotion(target.getId())).isEmpty();
+
+        appInstanceFacade.dropPendingPromotion(target.getId());
+
+        verify(appAuditPublisher, times(1)).publish(eq(AppAuditEvent.APP_PROMOTION_FAILED), eq(appId), anyMap());
+    }
+
+    @Test
+    @Timeout(value = 2, unit = TimeUnit.MINUTES)
     void testARolledBackTerminationLeavesThePromotionOpen() {
         AppInstance target = createTargetWithLegacyBinding(true);
 

@@ -44,12 +44,16 @@ import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotion;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
+import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppBindableConnectionDTO;
 import com.bytechef.ee.automation.app.dto.AppBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
+import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.security.AppConnectionUsability;
@@ -58,9 +62,11 @@ import com.bytechef.ee.automation.app.security.AppInstanceVisibilityPolicy;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppDeploymentService;
-import com.bytechef.ee.automation.app.service.AppInstancePromotionTerminationHook;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionHook;
+import com.bytechef.ee.automation.app.service.AppInstancePromotionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.app.util.AppSecretKeys;
 import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
@@ -101,6 +107,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -144,16 +152,22 @@ class AppInstanceFacadeTest {
     private AppDeploymentSynchronizer appDeploymentSynchronizer;
 
     @Mock
-    private AppInstancePromotionTerminationHook appInstancePromotionTerminationHook;
+    private AppInstancePromotionHook appInstancePromotionHook;
 
     @Mock
-    private ObjectProvider<AppInstancePromotionTerminationHook> appInstancePromotionTerminationHookProvider;
+    private ObjectProvider<AppInstancePromotionHook> appInstancePromotionHookProvider;
+
+    @Mock
+    private AppInstancePromotionService appInstancePromotionService;
 
     @Mock
     private AppInstanceService appInstanceService;
 
     @Mock
     private AppService appService;
+
+    @Mock
+    private AppVersionService appVersionService;
 
     @Mock
     private AppWorkflowService appWorkflowService;
@@ -190,11 +204,11 @@ class AppInstanceFacadeTest {
             appApiCollectionService, appAuditPublisher, appConnectionService,
             new AppConnectionUsability(appConnectionService, permissionService),
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
-            appDeploymentService, appDeploymentSynchronizer, appInstanceService,
-            new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService,
+            appDeploymentService, appDeploymentSynchronizer, appInstancePromotionService, appInstanceService,
+            new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService, appVersionService,
             appWorkflowService, componentDefinitionService, connectionService, permissionService,
             resourceGrantService, new ResourceVisibilityPolicyRegistry(List.of(new AppInstanceVisibilityPolicy())),
-            resourceVisibilityResolver, userService, appInstancePromotionTerminationHookProvider);
+            resourceVisibilityResolver, userService, appInstancePromotionHookProvider);
 
         lenient().when(appInstanceService.getAppInstance(APP_INSTANCE_ID))
             .thenReturn(persistedInstance(APP_INSTANCE_ID));
@@ -496,7 +510,7 @@ class AppInstanceFacadeTest {
         try {
             appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
 
-            verify(appInstancePromotionTerminationHook, never()).onAppInstanceTerminating(anyLong());
+            verify(appInstancePromotionHook, never()).onAppInstanceTerminating(anyLong());
 
             for (TransactionSynchronization transactionSynchronization : TransactionSynchronizationManager
                 .getSynchronizations()) {
@@ -507,7 +521,7 @@ class AppInstanceFacadeTest {
             TransactionSynchronizationManager.clearSynchronization();
         }
 
-        verify(appInstancePromotionTerminationHook).onAppInstanceTerminating(APP_INSTANCE_ID);
+        verify(appInstancePromotionHook).onAppInstanceTerminating(APP_INSTANCE_ID);
     }
 
     @Test
@@ -520,7 +534,7 @@ class AppInstanceFacadeTest {
 
         stubTerminationHook();
 
-        doThrow(new IllegalStateException("promotion bookkeeping failed")).when(appInstancePromotionTerminationHook)
+        doThrow(new IllegalStateException("promotion bookkeeping failed")).when(appInstancePromotionHook)
             .onAppInstanceTerminating(APP_INSTANCE_ID);
 
         AppInstanceDTO result = appInstanceFacade.updateAppInstanceStatus(
@@ -540,17 +554,178 @@ class AppInstanceFacadeTest {
 
         appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
 
-        verify(appInstancePromotionTerminationHookProvider, never()).ifAvailable(any());
+        verify(appInstancePromotionHookProvider, never()).ifAvailable(any());
+    }
+
+    @Test
+    void testDropPendingPromotionCallsTheHookWithoutATransactionOrALock() throws NoSuchMethodException {
+        stubTerminationHook();
+
+        appInstanceFacade.dropPendingPromotion(APP_INSTANCE_ID);
+
+        verify(appInstancePromotionHook).dropPendingPromotion(APP_INSTANCE_ID);
+        verify(appInstanceService, never()).lockAppInstance(anyLong());
+
+        Method method = AppInstanceFacadeImpl.class.getMethod("dropPendingPromotion", long.class);
+
+        Transactional transactional = Objects.requireNonNull(method.getAnnotation(Transactional.class));
+
+        assertThat(transactional.propagation()).isEqualTo(Propagation.NOT_SUPPORTED);
+        assertThat(preAuthorize("dropPendingPromotion", long.class))
+            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')");
+    }
+
+    @Test
+    void testDropPendingPromotionDoesNothingWithoutThePromotionModule() {
+        appInstanceFacade.dropPendingPromotion(APP_INSTANCE_ID);
+
+        verifyNoInteractions(appInstancePromotionHook);
+        verify(appInstanceService, never()).lockAppInstance(anyLong());
+    }
+
+    @Test
+    void testGetPendingPromotionIsEmptyWithoutAVisiblePromotion() throws NoSuchMethodException {
+        when(appInstancePromotionService.fetchLatestVisiblePromotion(APP_INSTANCE_ID)).thenReturn(Optional.empty());
+
+        assertThat(appInstanceFacade.getPendingPromotion(APP_INSTANCE_ID)).isEmpty();
+        assertThat(preAuthorize("getPendingPromotion", long.class))
+            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
+    }
+
+    @Test
+    void testGetPendingPromotionMapsTheRowItsVersionAndItsDeployment() {
+        AppInstancePromotion appInstancePromotion = promotion(
+            3L, APP_INSTANCE_ID, AppInstancePromotionStatus.DEPLOYING);
+
+        appInstancePromotion.setAppDeploymentId(31L);
+
+        AppInstance appInstance = persistedInstance(APP_INSTANCE_ID);
+
+        appInstance.setCurrentAppDeploymentId(31L);
+
+        AppDeployment appDeployment = new AppDeployment();
+
+        appDeployment.setId(31L);
+        appDeployment.setAppInstanceId(APP_INSTANCE_ID);
+        appDeployment.setAppVersionId(7L);
+        appDeployment.setStatus(AppDeploymentStatus.BUILDING);
+
+        AppVersion appVersion = new AppVersion();
+
+        appVersion.setId(7L);
+        appVersion.setAppId(APP_ID);
+        appVersion.setName("1.0");
+
+        when(appInstancePromotionService.fetchLatestVisiblePromotion(APP_INSTANCE_ID))
+            .thenReturn(Optional.of(appInstancePromotion));
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
+        when(appDeploymentService.getAppDeployment(31L)).thenReturn(appDeployment);
+        when(appVersionService.getAppVersion(7L)).thenReturn(appVersion);
+
+        AppInstancePromotionDTO appInstancePromotionDTO = appInstanceFacade.getPendingPromotion(APP_INSTANCE_ID)
+            .orElseThrow();
+
+        assertThat(appInstancePromotionDTO.id()).isEqualTo(3L);
+        assertThat(appInstancePromotionDTO.version()
+            .name()).isEqualTo("1.0");
+        assertThat(appInstancePromotionDTO.deployment()).isNotNull();
+        assertThat(appInstancePromotionDTO.deployment()
+            .id()).isEqualTo(31L);
+        assertThat(appInstancePromotionDTO.deployment()
+            .current()).isTrue();
+        assertThat(appInstancePromotionDTO.status()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
+    }
+
+    @Test
+    void testDismissMarksAFailedPromotionAfterLockingTheInstance() throws NoSuchMethodException {
+        AppInstancePromotion appInstancePromotion = promotion(
+            3L, APP_INSTANCE_ID, AppInstancePromotionStatus.FAILED);
+
+        when(appInstancePromotionService.getPromotion(3L)).thenReturn(appInstancePromotion);
+
+        appInstanceFacade.dismissPromotion(APP_INSTANCE_ID, 3L);
+
+        assertThat(appInstancePromotion.isDismissed()).isTrue();
+
+        InOrder inOrder = inOrder(appInstanceService, appInstancePromotionService);
+
+        inOrder.verify(appInstanceService)
+            .lockAppInstance(APP_INSTANCE_ID);
+        inOrder.verify(appInstancePromotionService)
+            .update(appInstancePromotion);
+
+        assertThat(preAuthorize("dismissPromotion", long.class, long.class))
+            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')");
+    }
+
+    @Test
+    void testDismissRefusesAPromotionOfAnotherInstanceLikeAMissingOne() {
+        when(appInstancePromotionService.getPromotion(3L))
+            .thenReturn(promotion(3L, APP_INSTANCE_ID + 1, AppInstancePromotionStatus.FAILED));
+
+        assertThatThrownBy(() -> appInstanceFacade.dismissPromotion(APP_INSTANCE_ID, 3L))
+            .isInstanceOfSatisfying(
+                ConfigurationException.class,
+                configurationException -> assertThat(configurationException.getErrorKey())
+                    .isEqualTo(AppErrorType.APP_PROMOTION_TARGET_INVALID.getErrorKey()));
+
+        verify(appInstancePromotionService, never()).update(any());
+    }
+
+    @Test
+    void testDismissRefusesAPromotionThatIsNotFailed() {
+        for (AppInstancePromotionStatus status : List.of(
+            AppInstancePromotionStatus.DEPLOYING, AppInstancePromotionStatus.BINDINGS_ONLY,
+            AppInstancePromotionStatus.COMPLETED)) {
+
+            when(appInstancePromotionService.getPromotion(3L)).thenReturn(promotion(3L, APP_INSTANCE_ID, status));
+
+            assertThatThrownBy(() -> appInstanceFacade.dismissPromotion(APP_INSTANCE_ID, 3L))
+                .as(status.name())
+                .isInstanceOfSatisfying(
+                    ConfigurationException.class,
+                    configurationException -> assertThat(configurationException.getErrorKey())
+                        .isEqualTo(AppErrorType.APP_OPERATION_NOT_ALLOWED.getErrorKey()));
+        }
+
+        verify(appInstancePromotionService, never()).update(any());
+    }
+
+    @Test
+    void testDismissingADismissedPromotionChangesNothing() {
+        AppInstancePromotion appInstancePromotion = promotion(
+            3L, APP_INSTANCE_ID, AppInstancePromotionStatus.FAILED);
+
+        appInstancePromotion.setDismissed(true);
+
+        when(appInstancePromotionService.getPromotion(3L)).thenReturn(appInstancePromotion);
+
+        appInstanceFacade.dismissPromotion(APP_INSTANCE_ID, 3L);
+
+        verify(appInstancePromotionService, never()).update(any());
+    }
+
+    private static AppInstancePromotion
+        promotion(long id, long targetAppInstanceId, AppInstancePromotionStatus status) {
+        AppInstancePromotion appInstancePromotion = new AppInstancePromotion();
+
+        appInstancePromotion.setAppVersionId(7L);
+        appInstancePromotion.setCreatedDate(Instant.parse("2026-12-02T10:00:00Z"));
+        appInstancePromotion.setId(id);
+        appInstancePromotion.setStatus(status);
+        appInstancePromotion.setTargetAppInstanceId(targetAppInstanceId);
+
+        return appInstancePromotion;
     }
 
     private void stubTerminationHook() {
         doAnswer(invocation -> {
-            Consumer<AppInstancePromotionTerminationHook> hookConsumer = invocation.getArgument(0);
+            Consumer<AppInstancePromotionHook> hookConsumer = invocation.getArgument(0);
 
-            hookConsumer.accept(appInstancePromotionTerminationHook);
+            hookConsumer.accept(appInstancePromotionHook);
 
             return null;
-        }).when(appInstancePromotionTerminationHookProvider)
+        }).when(appInstancePromotionHookProvider)
             .ifAvailable(any());
     }
 
