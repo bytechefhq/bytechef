@@ -1,0 +1,258 @@
+name: CLI Release
+
+on:
+  push:
+    tags:
+      - 'cli-v*'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Build and sign the archives without creating the release or updating the tap'
+        type: boolean
+        default: true
+      version:
+        description: 'Version to build, defaults to the Gradle project version'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v3
+      - name: Resolve the version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            VERSION="${REF_NAME#cli-v}"
+          elif [ -n "$INPUT_VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="$(sed -n 's/^bytechefVersion=//p' gradle.properties)"
+          fi
+
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid version: $VERSION" >&2
+            exit 1
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=cli-v$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: macos-14
+            os: darwin
+            arch: arm64
+          - runner: macos-15-intel
+            os: darwin
+            arch: x64
+          - runner: ubuntu-latest
+            os: linux
+            arch: x64
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      ARCHIVE: bytechef-${{ needs.prepare.outputs.version }}-${{ matrix.os }}-${{ matrix.arch }}.tar.gz
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up GraalVM for JDK 25
+        uses: graalvm/setup-graalvm@v1
+        with:
+          distribution: 'graalvm-community'
+          java-version: '25'
+          version: '25.2.4'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches
+          key: ${{ runner.os }}-${{ matrix.arch }}-gradle-${{ hashFiles('**/*.gradle', '**/*.gradle.kts') }}
+          restore-keys: ${{ runner.os }}-${{ matrix.arch }}-gradle
+      - name: Build the native CLI
+        run: ./gradlew -p cli/cli-app nativeCompile "-PbytechefVersion=$VERSION" --stacktrace
+      - name: Check the native CLI reports the version
+        run: |
+          REPORTED="$(cli/cli-app/build/native/nativeCompile/bytechef --version)"
+
+          if [ "$REPORTED" != "Version: $VERSION" ]; then
+            echo "The binary reports '$REPORTED', expected 'Version: $VERSION'" >&2
+            exit 1
+          fi
+      - name: Import the signing certificate
+        if: ${{ matrix.os == 'darwin' }}
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/bytechef-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          CERT_PATH="$RUNNER_TEMP/bytechef-signing.p12"
+
+          printf '%s' "$APPLE_CERT_P12_BASE64" | base64 --decode > "$CERT_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+
+          rm -f "$CERT_PATH"
+
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -n 1)"
+
+          if [ -z "$IDENTITY" ]; then
+            echo "No Developer ID Application identity found in the imported certificate" >&2
+            exit 1
+          fi
+
+          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          echo "SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+      - name: Sign the binary
+        if: ${{ matrix.os == 'darwin' }}
+        run: |
+          codesign --force --options runtime --timestamp --keychain "$KEYCHAIN_PATH" --sign "$SIGNING_IDENTITY" cli/cli-app/build/native/nativeCompile/bytechef
+          codesign --verify --strict --verbose=2 cli/cli-app/build/native/nativeCompile/bytechef
+      - name: Notarize the binary
+        if: ${{ matrix.os == 'darwin' }}
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          NOTARIZE_ZIP="$RUNNER_TEMP/bytechef-notarize.zip"
+
+          ditto -c -k --keepParent cli/cli-app/build/native/nativeCompile/bytechef "$NOTARIZE_ZIP"
+
+          RESULT="$(xcrun notarytool submit "$NOTARIZE_ZIP" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait --output-format json)"
+
+          SUBMISSION_ID="$(printf '%s' "$RESULT" | jq -r '.id')"
+          STATUS="$(printf '%s' "$RESULT" | jq -r '.status')"
+
+          echo "Notarization submission $SUBMISSION_ID finished with status $STATUS"
+
+          if [ "$STATUS" != "Accepted" ]; then
+            xcrun notarytool log "$SUBMISSION_ID" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" || true
+            exit 1
+          fi
+      - name: Check the signed binary reports the version
+        if: ${{ matrix.os == 'darwin' }}
+        run: |
+          REPORTED="$(cli/cli-app/build/native/nativeCompile/bytechef --version)"
+
+          if [ "$REPORTED" != "Version: $VERSION" ]; then
+            echo "The binary reports '$REPORTED', expected 'Version: $VERSION'" >&2
+            exit 1
+          fi
+      - name: Pack the archive
+        run: |
+          mkdir -p dist
+
+          tar -C cli/cli-app/build/native/nativeCompile -czf "dist/$ARCHIVE" bytechef
+
+          (cd dist && shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256")
+      - name: Upload the archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: bytechef-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+      - name: Delete the temporary keychain
+        if: ${{ always() && matrix.os == 'darwin' }}
+        run: |
+          if [ -n "$KEYCHAIN_PATH" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" || true
+          fi
+
+  release:
+    needs: [prepare, build]
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      TAP_REPOSITORY: bytechefhq/homebrew-tap
+    steps:
+      - uses: actions/checkout@v3
+      - name: Download the archives
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the GitHub release
+        run: |
+          gh release create "$TAG" dist/*.tar.gz dist/*.sha256 --repo "$GITHUB_REPOSITORY" --title "CLI $VERSION" --generate-notes --latest=false --target "$GITHUB_SHA"
+      - name: Render the formula
+        run: |
+          BASE_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+
+          checksum() {
+            cut -d ' ' -f 1 "dist/bytechef-$VERSION-$1.tar.gz.sha256"
+          }
+
+          mkdir -p formula
+
+          sed \
+            -e "s|@VERSION@|$VERSION|g" \
+            -e "s|@DARWIN_ARM64_URL@|$BASE_URL/bytechef-$VERSION-darwin-arm64.tar.gz|g" \
+            -e "s|@DARWIN_ARM64_SHA256@|$(checksum darwin-arm64)|g" \
+            -e "s|@DARWIN_X64_URL@|$BASE_URL/bytechef-$VERSION-darwin-x64.tar.gz|g" \
+            -e "s|@DARWIN_X64_SHA256@|$(checksum darwin-x64)|g" \
+            -e "s|@LINUX_X64_URL@|$BASE_URL/bytechef-$VERSION-linux-x64.tar.gz|g" \
+            -e "s|@LINUX_X64_SHA256@|$(checksum linux-x64)|g" \
+            cli/packaging/homebrew/bytechef.rb.template > formula/bytechef.rb
+
+          if grep -q '@[A-Z0-9_]*@' formula/bytechef.rb; then
+            echo "Unrendered placeholder left in the formula" >&2
+            exit 1
+          fi
+      - name: Check out the tap
+        uses: actions/checkout@v3
+        with:
+          repository: bytechefhq/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - name: Push the formula to the tap
+        run: |
+          mkdir -p tap/Formula
+
+          cp formula/bytechef.rb tap/Formula/bytechef.rb
+
+          cd tap
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/bytechef.rb
+
+          if git diff --cached --quiet; then
+            echo "Formula already up to date"
+            exit 0
+          fi
+
+          git commit -m "bytechef $VERSION"
+          git push origin HEAD
