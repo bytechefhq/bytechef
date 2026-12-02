@@ -189,8 +189,8 @@ async function createAdminApiKey(page: Page, name: string): Promise<string> {
 async function deleteAdminApiKey(page: Page, name: string): Promise<void> {
     const data = await postGraphQl<{adminApiKeys: Array<{id: string; name: string}>}>(
         page,
-        'query adminApiKeys($environmentId: ID!) { adminApiKeys(environmentId: $environmentId) { id name } }',
-        {environmentId: DEVELOPMENT_ENVIRONMENT_ID}
+        'query adminApiKeys { adminApiKeys { id name } }',
+        {}
     );
 
     for (const apiKey of data.adminApiKeys.filter((candidate) => candidate.name === name)) {
