@@ -65,7 +65,7 @@ class SubflowOutcomeReader {
             log.error("Failed to read sub-workflow job {}", childJobId, exception);
 
             return new SubflowOutcome.Failed(
-                "Sub-workflow job %d could not be read: %s".formatted(childJobId, exception.getMessage()));
+                "Sub-workflow job %d could not be read: %s".formatted(childJobId, describe(exception)));
         }
 
         return read(childJob, recordedStatus);
@@ -97,7 +97,7 @@ class SubflowOutcomeReader {
 
             return new SubflowOutcome.Failed(
                 "Sub-workflow '%s' completed but its result could not be read: %s".formatted(
-                    describeSubflow(childJob), exception.getMessage()));
+                    describeSubflow(childJob), describe(exception)));
         }
     }
 
@@ -127,6 +127,21 @@ class SubflowOutcomeReader {
         ExecutionError jobError = childJob.getError();
 
         return jobError != null && jobError.getMessage() != null ? jobError.getMessage() : "unknown error";
+    }
+
+    /**
+     * The exception's message, or its simple class name when it has none, so an error text never reads "null".
+     */
+    static String describe(RuntimeException exception) {
+        String message = exception.getMessage();
+
+        if (message != null) {
+            return message;
+        }
+
+        Class<?> exceptionClass = exception.getClass();
+
+        return exceptionClass.getSimpleName();
     }
 
     private static String describeSubflow(Job childJob) {

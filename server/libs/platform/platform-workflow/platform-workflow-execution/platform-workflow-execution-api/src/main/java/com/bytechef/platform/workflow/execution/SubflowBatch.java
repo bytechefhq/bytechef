@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.execution;
 
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -110,6 +111,35 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
         }
 
         return Optional.of(new SubflowBatch(jobResumeId.toString(), entries));
+    }
+
+    /**
+     * The child job ids stored in the job's batch for its current suspend, read leniently: the numeric child job id of
+     * every entry, whatever its state, even when {@link #fetch} rejects the batch as malformed. Empty when no batch of
+     * the current suspend is stored. Use it only to stop the children of an agent that is failing.
+     */
+    public static List<Long> fetchRecordedChildJobIds(Job job) {
+        if (!(job.getMetadata(MetadataConstants.SUBFLOW_BATCH) instanceof Map<?, ?> stored)) {
+            return List.of();
+        }
+
+        Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+        if (jobResumeId == null || !Objects.equals(jobResumeId, stored.get(JOB_RESUME_ID)) ||
+            !(stored.get(ENTRIES) instanceof Map<?, ?> storedEntries)) {
+
+            return List.of();
+        }
+
+        List<Long> childJobIds = new ArrayList<>();
+
+        for (Object storedEntry : storedEntries.values()) {
+            if (storedEntry instanceof Map<?, ?> entry && entry.get(CHILD_JOB_ID) instanceof Number number) {
+                childJobIds.add(number.longValue());
+            }
+        }
+
+        return childJobIds;
     }
 
     public void writeTo(Job job) {

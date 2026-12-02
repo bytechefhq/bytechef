@@ -50,6 +50,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * @author Ivica Cardic
@@ -63,6 +64,9 @@ class AgentSubflowResumeListenerTest {
     private static final String AGENT_JOB_RESUME_ID = "agent-resume-id";
     private static final long SUBFLOW_JOB_ID = 200L;
     private static final long TASK_EXECUTION_RESUME_ID = 7L;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private JobFacade jobFacade;
@@ -81,7 +85,7 @@ class AgentSubflowResumeListenerTest {
     @BeforeEach
     void beforeEach() {
         agentSubflowResumeListener = new AgentSubflowResumeListener(
-            jobFacade, jobService, taskExecutionService, taskFileStorage);
+            eventPublisher, jobFacade, jobService, taskExecutionService, taskFileStorage);
 
         Job agentJob = new Job();
 

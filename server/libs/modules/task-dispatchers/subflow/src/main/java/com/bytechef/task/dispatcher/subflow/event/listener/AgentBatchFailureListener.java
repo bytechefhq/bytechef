@@ -83,13 +83,17 @@ public class AgentBatchFailureListener implements ApplicationEventListener {
     }
 
     /**
-     * Consumes the resume id of the failed agent's live batch with one versioned write.
+     * Consumes the resume id of the failed agent's batch with one versioned write. A batch that cannot be read (a
+     * corrupt entry) is consumed too, and every child job id stored in it is returned, so its children are stopped all
+     * the same. When the write keeps losing, the children last seen are still returned: the agent is FAILED, so
+     * stopping them cannot cut short a resume.
      *
-     * @return the children of the batch that are still running; empty when the job has no live batch or another writer
-     *         consumed it first
+     * @return the children to stop; empty when the job has no batch of its current suspend or another writer consumed
+     *         it first
      */
     private List<Long> consumeBatch(long agentJobId) {
         AtomicReference<List<Long>> childJobIds = new AtomicReference<>(List.of());
+        AtomicReference<List<Long>> lastSeenChildJobIds = new AtomicReference<>(List.of());
 
         boolean consumed = VersionedWriteRetries.retry(
             () -> "consuming the sub-workflow batch of failed agent job " + agentJobId, attempt -> {
@@ -99,15 +103,25 @@ public class AgentBatchFailureListener implements ApplicationEventListener {
                     return true;
                 }
 
-                SubflowBatch subflowBatch = fetchLiveBatch(agentJob);
+                Object agentJobResumeId = agentJob.getMetadata(MetadataConstants.JOB_RESUME_ID);
 
-                if (subflowBatch == null) {
+                if (agentJobResumeId == null || Objects.equals(
+                    agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID))) {
+
                     return true;
                 }
 
+                List<Long> unfinishedChildJobIds = findUnfinishedChildJobIds(agentJob);
+
+                if (unfinishedChildJobIds == null) {
+                    return true;
+                }
+
+                lastSeenChildJobIds.set(unfinishedChildJobIds);
+
                 Map<String, Object> agentJobMetadata = new HashMap<>(agentJob.getMetadata());
 
-                agentJobMetadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, subflowBatch.jobResumeId());
+                agentJobMetadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, agentJobResumeId);
 
                 agentJob.setMetadata(agentJobMetadata);
 
@@ -120,37 +134,49 @@ public class AgentBatchFailureListener implements ApplicationEventListener {
                 log.info(
                     "Agent job {} failed while it waited on its sub-workflow batch for suspend {}; stopping its " +
                         "sub-workflow jobs {}",
-                    agentJobId, subflowBatch.jobResumeId(), subflowBatch.runningChildJobIds());
+                    agentJobId, agentJobResumeId, unfinishedChildJobIds);
 
-                childJobIds.set(subflowBatch.runningChildJobIds());
+                childJobIds.set(unfinishedChildJobIds);
 
                 return true;
             });
 
         if (!consumed) {
             log.error(
-                "Could not consume the sub-workflow batch of failed agent job {}; its sub-workflows are not stopped",
-                agentJobId);
+                "Could not consume the sub-workflow batch of failed agent job {}; stopping its sub-workflow jobs {} " +
+                    "anyway",
+                agentJobId, lastSeenChildJobIds.get());
+
+            return lastSeenChildJobIds.get();
         }
 
         return childJobIds.get();
     }
 
-    private static @Nullable SubflowBatch fetchLiveBatch(Job agentJob) {
+    /**
+     * The running children of the agent's batch, or every child stored in a batch that cannot be read; null when the
+     * agent has no batch of its current suspend.
+     */
+    private static @Nullable List<Long> findUnfinishedChildJobIds(Job agentJob) {
         Optional<SubflowBatch> subflowBatchOptional = SubflowBatch.fetch(agentJob);
 
-        if (subflowBatchOptional.isEmpty()) {
+        if (subflowBatchOptional.isPresent()) {
+            SubflowBatch subflowBatch = subflowBatchOptional.get();
+
+            return subflowBatch.runningChildJobIds();
+        }
+
+        List<Long> recordedChildJobIds = SubflowBatch.fetchRecordedChildJobIds(agentJob);
+
+        if (recordedChildJobIds.isEmpty()) {
             return null;
         }
 
-        SubflowBatch subflowBatch = subflowBatchOptional.get();
+        log.warn(
+            "Failed agent job {} has a sub-workflow batch that cannot be read; stopping every sub-workflow job it " +
+                "records: {}",
+            agentJob.getId(), recordedChildJobIds);
 
-        if (Objects.equals(
-            subflowBatch.jobResumeId(), agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID))) {
-
-            return null;
-        }
-
-        return subflowBatch;
+        return recordedChildJobIds;
     }
 }

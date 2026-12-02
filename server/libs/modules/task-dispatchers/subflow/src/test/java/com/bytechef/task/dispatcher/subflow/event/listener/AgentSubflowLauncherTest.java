@@ -44,6 +44,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
@@ -60,6 +61,9 @@ class AgentSubflowLauncherTest {
 
     @Mock
     private ChildJobPrincipalFactory childJobPrincipalFactory;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private JobFacade jobFacade;
@@ -88,8 +92,8 @@ class AgentSubflowLauncherTest {
         beanFactory.addBean("jobResumeFacade", jobResumeFacade);
 
         agentSubflowLauncher = new AgentSubflowLauncher(
-            childJobPrincipalFactory, jobFacade, beanFactory.getBeanProvider(JobResumeFacade.class), jobService, 3,
-            taskExecutionService, taskFileStorage, taskStateFacade);
+            eventPublisher, childJobPrincipalFactory, jobFacade, beanFactory.getBeanProvider(JobResumeFacade.class),
+            jobService, 3, taskExecutionService, taskFileStorage, taskStateFacade);
     }
 
     @Test

@@ -296,10 +296,11 @@ class AiAgentChatActionIntTest {
 
         List<ApplicationEventListener> agentSubflowListeners = List.of(
             new AgentSubflowLauncher(
-                childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService, MAX_SUBFLOW_DEPTH,
-                taskExecutionService, taskFileStorage, taskStateFacade),
+                eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
+                MAX_SUBFLOW_DEPTH, taskExecutionService, taskFileStorage, taskStateFacade),
             new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
-            new AgentSubflowResumeListener(jobFacade, jobService, taskExecutionService, taskFileStorage));
+            new AgentSubflowResumeListener(eventPublisher, jobFacade, jobService, taskExecutionService,
+                taskFileStorage));
 
         jobSyncExecutor = new JobSyncExecutor(
             contextService, evaluator, event -> {}, jobService, -1, asyncMessageBroker, agentSubflowListeners,

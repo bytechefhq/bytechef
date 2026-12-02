@@ -83,8 +83,9 @@ public class SubflowTaskDispatcherConfiguration {
 
         @Bean
         AgentSubflowLauncher agentSubflowLauncher(
-            ApplicationProperties applicationProperties, ChildJobPrincipalFactory childJobPrincipalFactory,
-            JobFacade jobFacade, ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService,
+            ApplicationEventPublisher eventPublisher, ApplicationProperties applicationProperties,
+            ChildJobPrincipalFactory childJobPrincipalFactory, JobFacade jobFacade,
+            ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService,
             TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
             TaskStateFacade taskStateFacade) {
 
@@ -93,16 +94,17 @@ public class SubflowTaskDispatcherConfiguration {
             ApplicationProperties.Workflow.Execution.Agent agent = execution.getAgent();
 
             return new AgentSubflowLauncher(
-                childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService, agent.getMaxSubflowDepth(),
-                taskExecutionService, taskFileStorage, taskStateFacade);
+                eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
+                agent.getMaxSubflowDepth(), taskExecutionService, taskFileStorage, taskStateFacade);
         }
 
         @Bean
         AgentSubflowResumeListener agentSubflowResumeListener(
-            JobFacade jobFacade, JobService jobService, TaskExecutionService taskExecutionService,
-            TaskFileStorage taskFileStorage) {
+            ApplicationEventPublisher eventPublisher, JobFacade jobFacade, JobService jobService,
+            TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
 
-            return new AgentSubflowResumeListener(jobFacade, jobService, taskExecutionService, taskFileStorage);
+            return new AgentSubflowResumeListener(
+                eventPublisher, jobFacade, jobService, taskExecutionService, taskFileStorage);
         }
     }
 }

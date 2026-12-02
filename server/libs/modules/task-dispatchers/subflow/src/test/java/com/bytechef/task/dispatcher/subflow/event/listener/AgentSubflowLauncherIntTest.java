@@ -71,6 +71,7 @@ import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.message.broker.memory.AsyncMessageBroker;
@@ -989,6 +990,224 @@ class AgentSubflowLauncherIntTest {
         }
     }
 
+    @Test
+    void testLaunchWriteThatFindsNoBatchStopsTheChildrenAndFailsTheAgent() throws InterruptedException {
+        Rig rig = new Rig();
+
+        AtomicBoolean removed = new AtomicBoolean();
+
+        rig.afterLaunchReference.set(agentJobId -> {
+            if (removed.getAndSet(true)) {
+                return;
+            }
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            Map<String, Object> metadata = new HashMap<>(agentJob.getMetadata());
+
+            metadata.remove(MetadataConstants.SUBFLOW_BATCH);
+
+            agentJob.setMetadata(metadata);
+
+            rig.jobService.update(agentJob);
+        });
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            rig.awaitLaunchedSubflowJob(1);
+
+            assertAgentFailedAndChildrenStopped(rig, agentJobId, "lost its sub-workflow batch");
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testLaunchWriteThatExhaustsItsRetriesStopsTheChildrenAndFailsTheAgent() throws InterruptedException {
+        Rig rig = new Rig();
+
+        // Every write of a waiting agent that would record a child id in its ledger loses to a concurrent writer.
+
+        rig.beforeSaveReference.set(job -> {
+            if (job.getStatus() == Job.Status.STOPPED && SubflowBatch.fetch(job)
+                .map(subflowBatch -> !subflowBatch.runningChildJobIds()
+                    .isEmpty())
+                .orElse(false)) {
+
+                throw new OptimisticLockingFailureException("Job %d lost the write".formatted(job.getId()));
+            }
+        });
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            rig.awaitLaunchedSubflowJob(1);
+
+            assertAgentFailedAndChildrenStopped(rig, agentJobId, "could not be recorded after");
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testBatchCompletionWithoutATaskExecutionToResumeFailsTheAgentAndStopsItsSiblings()
+        throws InterruptedException {
+
+        Rig rig = new Rig();
+
+        AtomicBoolean removed = new AtomicBoolean();
+
+        // The id is removed after the slow child is created and before the fast one is, so the fast child's
+        // completion always finds it missing.
+
+        rig.afterLaunchReference.set(agentJobId -> {
+            if (removed.getAndSet(true)) {
+                return;
+            }
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            Map<String, Object> metadata = new HashMap<>(agentJob.getMetadata());
+
+            metadata.remove(MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+            agentJob.setMetadata(metadata);
+
+            rig.jobService.update(agentJob);
+        });
+
+        long agentJobId = rig.startParallelAgent(List.of(SLOW_SUSPENDING_SUBFLOW, FAST_SUBFLOW), 10, Map.of());
+
+        try {
+            rig.awaitLaunchedSubflowJob(1);
+
+            Job agentJob = rig.awaitJobStatus(agentJobId, Job.Status.FAILED);
+
+            assertFailedWith(agentJob, MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+            rig.awaitJobEnded(rig.launchedSubflowJobIds.get(0));
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testChildEventOnACorruptBatchFailsTheAgentAndStopsItsSiblings() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            SubflowBatch subflowBatch = rig.awaitBatchWithChildJobIds(agentJobId, 2);
+
+            List<Long> childJobIds = subflowBatch.runningChildJobIds();
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            Map<String, Object> metadata = new HashMap<>(agentJob.getMetadata());
+            Map<String, Object> storedBatch = new HashMap<>(
+                MapUtils.getRequiredMap(metadata, MetadataConstants.SUBFLOW_BATCH, Object.class));
+            Map<String, Object> entries = new HashMap<>(
+                MapUtils.getRequiredMap(storedBatch, "entries", Object.class));
+            String corruptRequestId = entries.keySet()
+                .iterator()
+                .next();
+            Map<String, Object> corruptEntry = new HashMap<>(
+                MapUtils.getRequiredMap(entries, corruptRequestId, Object.class));
+
+            corruptEntry.put("state", "BOGUS");
+            entries.put(corruptRequestId, corruptEntry);
+            storedBatch.put("entries", entries);
+            metadata.put(MetadataConstants.SUBFLOW_BATCH, storedBatch);
+
+            agentJob.setMetadata(metadata);
+
+            rig.jobService.update(agentJob);
+
+            // A child event now finds a ledger it cannot read.
+
+            rig.stopJob(childJobIds.get(0));
+
+            agentJob = rig.awaitJobStatus(agentJobId, Job.Status.FAILED);
+
+            assertFailedWith(agentJob, "missing or unreadable");
+
+            for (long childJobId : childJobIds) {
+                rig.awaitJobEnded(childJobId);
+            }
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testLaunchClaimThatLosesToAnUnrelatedWriteIsRetriedAndLaunches() throws InterruptedException {
+        Rig rig = new Rig();
+
+        AtomicBoolean interfered = new AtomicBoolean();
+
+        // Just before the launch claim lands, an unrelated writer (a label change) bumps the agent's version.
+
+        rig.beforeSaveReference.set(job -> {
+            Object resumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+            if (resumeId == null ||
+                !resumeId.equals(job.getMetadata(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID)) ||
+                SubflowBatch.fetch(job)
+                    .isEmpty()
+                ||
+                interfered.getAndSet(true)) {
+
+                return;
+            }
+
+            Job concurrentCopy = rig.jobService.getJob(Objects.requireNonNull(job.getId()));
+
+            concurrentCopy.setLabel("concurrently updated");
+
+            rig.jobService.update(concurrentCopy);
+        });
+
+        long agentJobId = rig.startParallelAgent(List.of(FAST_SUBFLOW, FAST_SUBFLOW), 10, Map.of());
+
+        Map<String, ?> subflowOutcomes = rig.awaitSubflowOutcomes(agentJobId);
+
+        assertTrue(interfered.get(), "The claim must have met the concurrent write");
+        assertEquals(2, subflowOutcomes.size());
+        assertEquals(2, rig.launchedSubflowJobIds.size());
+        assertEquals(Job.Status.COMPLETED, rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED)
+            .getStatus());
+    }
+
+    private static void assertAgentFailedAndChildrenStopped(Rig rig, long agentJobId, String reason)
+        throws InterruptedException {
+
+        Job agentJob = rig.awaitJobStatus(agentJobId, Job.Status.FAILED);
+
+        assertFailedWith(agentJob, reason);
+
+        for (long childJobId : rig.launchedSubflowJobIds) {
+            rig.awaitJobEnded(childJobId);
+        }
+    }
+
+    private static void assertFailedWith(Job agentJob, String reason) {
+        ExecutionError executionError = agentJob.getError();
+
+        assertNotNull(executionError, "The failed agent must carry an error");
+
+        String message = executionError.getMessage();
+
+        assertTrue(
+            message.contains("Agent job " + agentJob.getId()) && message.contains(reason),
+            "Unexpected error of the failed agent: " + message);
+        assertNotNull(agentJob.getEndDate());
+    }
+
     private static void assertSubflowStopped(Rig rig, long agentJobId, long subflowJobId) {
         Job subflowJob = rig.jobService.getJob(subflowJobId);
 
@@ -1223,6 +1442,7 @@ class AgentSubflowLauncherIntTest {
             new AtomicReference<>();
         private final AtomicReference<LongConsumer> beforeStopReference = new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> beforeTaskHandlerReference = new AtomicReference<>();
+        private final AtomicReference<Consumer<Job>> beforeSaveReference = new AtomicReference<>();
         private final ApplicationEventPublisher eventPublisher;
         private final AtomicReference<String> firstErrorReference = new AtomicReference<>();
         private final AtomicReference<Long> grandchildJobIdReference = new AtomicReference<>();
@@ -1243,7 +1463,8 @@ class AgentSubflowLauncherIntTest {
                 new NonPersistentHandledFlagTaskExecutionRepository();
 
             jobService = new JobServiceImpl(
-                new VersionedInMemoryJobRepository(taskExecutionRepository, new JsonMapper(), writtenSubflowBatches));
+                new VersionedInMemoryJobRepository(
+                    taskExecutionRepository, new JsonMapper(), beforeSaveReference, writtenSubflowBatches));
 
             taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
 
@@ -1320,10 +1541,11 @@ class AgentSubflowLauncherIntTest {
 
             List<ApplicationEventListener> applicationEventListeners = List.of(
                 new AgentSubflowLauncher(
-                    childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService, MAX_DEPTH,
-                    taskExecutionService, taskFileStorage, taskStateFacade),
+                    eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
+                    MAX_DEPTH, taskExecutionService, taskFileStorage, taskStateFacade),
                 new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
-                new AgentSubflowResumeListener(jobFacade, jobService, taskExecutionService, taskFileStorage),
+                new AgentSubflowResumeListener(
+                    eventPublisher, jobFacade, jobService, taskExecutionService, taskFileStorage),
                 new SubflowJobStatusEventListener(
                     SpelEvaluator.create(), eventPublisher, jobService, taskExecutionService, taskFileStorage),
                 new TaskStartedApplicationEventListener(taskExecutionService, taskDispatcherChain, jobService));
@@ -1584,7 +1806,8 @@ class AgentSubflowLauncherIntTest {
 
         AgentJobResumer createAgentJobResumer() {
             return new AgentJobResumer(
-                jobFacade, jobService, new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
+                new AgentJobFailer(eventPublisher, jobService), jobFacade, jobService,
+                new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
         }
 
         /**
@@ -1726,19 +1949,30 @@ class AgentSubflowLauncherIntTest {
 
         private static final String VERSION = "version";
 
+        private final AtomicReference<Consumer<Job>> beforeSaveReference;
         private final List<SubflowBatch> writtenSubflowBatches;
 
         private VersionedInMemoryJobRepository(
             InMemoryTaskExecutionRepository inMemoryTaskExecutionRepository, JsonMapper jsonMapper,
-            List<SubflowBatch> writtenSubflowBatches) {
+            AtomicReference<Consumer<Job>> beforeSaveReference, List<SubflowBatch> writtenSubflowBatches) {
 
             super(inMemoryTaskExecutionRepository, jsonMapper);
 
+            this.beforeSaveReference = beforeSaveReference;
             this.writtenSubflowBatches = writtenSubflowBatches;
         }
 
+        /**
+         * Runs the rig's save hook, which may write the job concurrently or throw, then saves with a version check.
+         */
         @Override
         public synchronized Job save(Job job) {
+            Consumer<Job> beforeSave = beforeSaveReference.get();
+
+            if (beforeSave != null && !job.isNew()) {
+                beforeSave.accept(job);
+            }
+
             if (!job.isNew()) {
                 Optional<Job> storedJob = findById(job.getId());
 

@@ -29,6 +29,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * Hands the end of a sub-workflow job that an agent launched back to that agent: a child of a batch is recorded in the
@@ -46,12 +47,13 @@ public class AgentSubflowResumeListener implements ApplicationEventListener {
 
     @SuppressFBWarnings("EI2")
     public AgentSubflowResumeListener(
-        JobFacade jobFacade, JobService jobService, TaskExecutionService taskExecutionService,
-        TaskFileStorage taskFileStorage) {
+        ApplicationEventPublisher eventPublisher, JobFacade jobFacade, JobService jobService,
+        TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
 
         this(
             new AgentJobResumer(
-                jobFacade, jobService, new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage)),
+                new AgentJobFailer(eventPublisher, jobService), jobFacade, jobService,
+                new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage)),
             jobService);
     }
 
@@ -91,9 +93,19 @@ public class AgentSubflowResumeListener implements ApplicationEventListener {
 
         long agentJobId = agentSubflowLink.agentJobId();
 
-        boolean recorded = agentJobResumer.record(
-            agentJobId, agentSubflowLink.agentJobResumeId(), agentSubflowLink.requestId(), subflowJob.getId(), status,
-            null);
+        boolean recorded;
+
+        try {
+            recorded = agentJobResumer.record(
+                agentJobId, agentSubflowLink.agentJobResumeId(), agentSubflowLink.requestId(), subflowJob.getId(),
+                status, null);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to hand sub-workflow job {} {} (request {}) back to agent job {}", subflowJob.getId(), status,
+                agentSubflowLink.requestId(), agentJobId, exception);
+
+            return;
+        }
 
         if (recorded && log.isDebugEnabled()) {
             log.debug(

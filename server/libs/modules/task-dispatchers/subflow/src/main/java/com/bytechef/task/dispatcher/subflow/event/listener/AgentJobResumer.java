@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
@@ -52,6 +53,7 @@ class AgentJobResumer {
 
     private static final int MAX_CLAIM_ATTEMPTS = 3;
 
+    private final AgentJobFailer agentJobFailer;
     private final JobFacade jobFacade;
     private final JobService jobService;
     private final SubflowOutcomeReader subflowOutcomeReader;
@@ -67,12 +69,18 @@ class AgentJobResumer {
         FAILED,
         /** Lost a versioned write before anything of this call landed; retry. */
         CONFLICT,
+        /** A write failed with a data access error other than a lock conflict before anything landed; retry. */
+        WRITE_FAILED,
         /** This call's outcome landed and closed the batch, but its claim lost; retry to see who has the agent. */
         RECORDED_THEN_CONFLICT
     }
 
     @SuppressFBWarnings("EI2")
-    AgentJobResumer(JobFacade jobFacade, JobService jobService, SubflowOutcomeReader subflowOutcomeReader) {
+    AgentJobResumer(
+        AgentJobFailer agentJobFailer, JobFacade jobFacade, JobService jobService,
+        SubflowOutcomeReader subflowOutcomeReader) {
+
+        this.agentJobFailer = agentJobFailer;
         this.jobFacade = jobFacade;
         this.jobService = jobService;
         this.subflowOutcomeReader = subflowOutcomeReader;
@@ -99,6 +107,7 @@ class AgentJobResumer {
 
         AtomicBoolean recorded = new AtomicBoolean();
         AtomicBoolean reachedAgent = new AtomicBoolean();
+        AtomicBoolean writeFailed = new AtomicBoolean();
 
         boolean finished = VersionedWriteRetries.retry(
             () -> "recording request %s of agent job %d and suspend %s".formatted(
@@ -117,14 +126,32 @@ class AgentJobResumer {
                 case FAILED -> true;
                 case RECORDED_THEN_CONFLICT -> {
                     recorded.set(true);
+                    writeFailed.set(false);
 
                     yield false;
                 }
-                case CONFLICT -> false;
+                case CONFLICT -> {
+                    writeFailed.set(false);
+
+                    yield false;
+                }
+                case WRITE_FAILED -> {
+                    writeFailed.set(true);
+
+                    yield false;
+                }
             });
 
         if (finished) {
             return reachedAgent.get();
+        }
+
+        if (writeFailed.get()) {
+            agentJobFailer.fail(
+                agentJobId, agentJobResumeId,
+                "the outcome of request %s could not be written to its sub-workflow batch".formatted(requestId));
+
+            return false;
         }
 
         if (recorded.get()) {
@@ -158,22 +185,24 @@ class AgentJobResumer {
         Optional<SubflowBatch> subflowBatchOptional = SubflowBatch.fetch(agentJob);
 
         if (subflowBatchOptional.isEmpty()) {
-            log.warn(
-                "Agent job {} has no sub-workflow batch for suspend {}; not recording request {}", agentJobId,
-                agentJobResumeId, requestId);
+            // The agent waits on a batch suspend (the event has a request id) but its ledger is missing or unreadable,
+            // so no event can ever close it.
 
-            return Attempt.IGNORED;
+            agentJobFailer.fail(
+                agentJobId, agentJobResumeId,
+                "its sub-workflow batch is missing or unreadable, so request %s cannot be recorded".formatted(
+                    requestId));
+
+            return Attempt.FAILED;
         }
 
         Long taskExecutionResumeId = MapUtils.getLong(
             agentJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
 
         if (taskExecutionResumeId == null) {
-            log.error(
-                "Agent job {} has no {}; it cannot be resumed after suspend {}", agentJobId,
-                MetadataConstants.TASK_EXECUTION_RESUME_ID, agentJobResumeId);
+            agentJobFailer.fail(agentJobId, agentJobResumeId, missingTaskExecutionResumeIdReason());
 
-            return Attempt.IGNORED;
+            return Attempt.FAILED;
         }
 
         SubflowBatch subflowBatch = subflowBatchOptional.get();
@@ -245,6 +274,12 @@ class AgentJobResumer {
                 exception);
 
             return Attempt.CONFLICT;
+        } catch (DataAccessException exception) {
+            log.warn(
+                "Failed to record request {} of agent job {} and suspend {}; retrying", requestId, agentJobId,
+                agentJobResumeId, exception);
+
+            return Attempt.WRITE_FAILED;
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to record request {} of agent job {} and suspend {}", requestId, agentJobId,
@@ -308,9 +343,7 @@ class AgentJobResumer {
         Long taskExecutionResumeId = MapUtils.getLong(agentJobMetadata, MetadataConstants.TASK_EXECUTION_RESUME_ID);
 
         if (taskExecutionResumeId == null) {
-            log.error(
-                "Agent job {} has no {}; it cannot be resumed after suspend {}", agentJobId,
-                MetadataConstants.TASK_EXECUTION_RESUME_ID, agentJobResumeId);
+            agentJobFailer.fail(agentJobId, agentJobResumeId, missingTaskExecutionResumeIdReason());
 
             return false;
         }
@@ -477,6 +510,10 @@ class AgentJobResumer {
                     "shows as running until a user stops it",
                 claimedAgentJob.getId(), agentJobResumeId, exception);
         }
+    }
+
+    private static String missingTaskExecutionResumeIdReason() {
+        return "it has no " + MetadataConstants.TASK_EXECUTION_RESUME_ID + ", so it cannot be resumed";
     }
 
     private SubflowBatch healEndedEntries(SubflowBatch subflowBatch) {

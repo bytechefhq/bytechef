@@ -49,6 +49,7 @@ import com.bytechef.commons.data.jdbc.converter.StringToExecutionErrorConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.commons.util.OptionalUtils;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
@@ -92,6 +93,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -119,10 +121,12 @@ class AgentJobResumerIntTest {
     private static final String LAUNCH_ERROR = "Could not start sub-workflow 'missing:1'";
     private static final String NEXT_AGENT_JOB_RESUME_ID = "next-agent-resume-id";
     private static final AtomicBoolean THROW_ON_NEXT_CLAIM = new AtomicBoolean();
+    private static final List<Object> PUBLISHED_EVENTS = new CopyOnWriteArrayList<>();
     private static final SubflowOutcome SUBFLOW_OUTCOME = new SubflowOutcome.Completed("done");
     private static final long TASK_EXECUTION_RESUME_ID = 7L;
     private static final AtomicLong TRACKED_JOB_ID = new AtomicLong();
     private static final List<TrackedUpdate> TRACKED_UPDATES = new CopyOnWriteArrayList<>();
+    private static final AtomicInteger TRANSIENT_FAILURES_OF_STOPPED_WRITES = new AtomicInteger();
     private static final AtomicInteger TRY_CLAIM_RESUME_CALLS = new AtomicInteger();
 
     @MockitoBean
@@ -144,6 +148,8 @@ class AgentJobResumerIntTest {
 
     @BeforeEach
     void beforeEach() {
+        PUBLISHED_EVENTS.clear();
+
         doAnswer(invocation -> Map.of("url", invocation.<FileEntry>getArgument(0)
             .getUrl())).when(taskFileStorage)
                 .readJobOutputs(any());
@@ -168,6 +174,7 @@ class AgentJobResumerIntTest {
         AFTER_NEXT_CONSUMING_UPDATE.set(null);
         TRACKED_JOB_ID.set(0);
         TRACKED_UPDATES.clear();
+        TRANSIENT_FAILURES_OF_STOPPED_WRITES.set(0);
         TRY_CLAIM_RESUME_CALLS.set(0);
 
         for (Job job : jobRepository.findAll()) {
@@ -237,14 +244,49 @@ class AgentJobResumerIntTest {
     }
 
     @Test
-    void testDoesNotResumeWithoutATaskExecutionToResume() {
+    void testFailsTheAgentWhenItHasNoTaskExecutionToResume() {
         Map<String, Object> metadata = waitingMetadata();
 
         metadata.remove(MetadataConstants.TASK_EXECUTION_RESUME_ID);
 
         Job agentJob = saveAgentJob(Job.Status.STOPPED, metadata);
 
-        assertNotResumedAndUnchanged(agentJob);
+        assertThat(resume(agentJob)).isFalse();
+
+        assertFailedWith(agentJob, MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+    }
+
+    @Test
+    void testRetriesALedgerWriteThatFailsWithATransientDataAccessError() {
+        Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        TRANSIENT_FAILURES_OF_STOPPED_WRITES.set(2);
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
+
+        assertResumedAndConsumed(agentJob);
+        assertThat(PUBLISHED_EVENTS).isEmpty();
+    }
+
+    @Test
+    void testFailsTheAgentWhenItsLedgerWriteKeepsFailing() {
+        Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        TRANSIENT_FAILURES_OF_STOPPED_WRITES.set(Integer.MAX_VALUE);
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isFalse();
+
+        assertFailedWith(agentJob, "could not be written to its sub-workflow batch");
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
     }
 
     @Test
@@ -901,6 +943,24 @@ class AgentJobResumerIntTest {
         assertThat(getStoredJob(agentJob).getMetadata()).doesNotContainKey(MetadataConstants.SUBFLOW_BATCH);
     }
 
+    private void assertFailedWith(Job agentJob, String reason) {
+        Job storedAgentJob = getStoredJob(agentJob);
+
+        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.FAILED);
+        assertThat(storedAgentJob.getEndDate()).isNotNull();
+
+        ExecutionError executionError = storedAgentJob.getError();
+
+        assertThat(executionError).isNotNull();
+        assertThat(executionError.getMessage()).contains("Agent job " + getAgentJobId(agentJob))
+            .contains(reason);
+        assertThat(PUBLISHED_EVENTS).singleElement()
+            .isInstanceOfSatisfying(JobStatusApplicationEvent.class, event -> {
+                assertThat(event.getJobId()).isEqualTo(getAgentJobId(agentJob));
+                assertThat(event.getStatus()).isEqualTo(Job.Status.FAILED);
+            });
+    }
+
     private void assertNotResumedAndUnchanged(Job agentJob) {
         boolean resumed = resume(agentJob);
 
@@ -955,7 +1015,8 @@ class AgentJobResumerIntTest {
 
     private AgentJobResumer createAgentJobResumer() {
         return new AgentJobResumer(
-            jobFacade, jobService, new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
+            new AgentJobFailer(PUBLISHED_EVENTS::add, jobService), jobFacade, jobService,
+            new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
     }
 
     private static <T> List<T> runTogether(List<Callable<T>> callables) throws Exception {
@@ -1135,6 +1196,12 @@ class AgentJobResumerIntTest {
                 public Job update(Job job) {
                     if (job.getStatus() == Job.Status.STARTED && THROW_ON_NEXT_CLAIM.getAndSet(false)) {
                         throw new IllegalStateException("crashed before the claim");
+                    }
+
+                    if (job.getStatus() == Job.Status.STOPPED &&
+                        TRANSIENT_FAILURES_OF_STOPPED_WRITES.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+
+                        throw new TransientDataAccessResourceException("connection reset");
                     }
 
                     Job updatedJob = super.update(job);
