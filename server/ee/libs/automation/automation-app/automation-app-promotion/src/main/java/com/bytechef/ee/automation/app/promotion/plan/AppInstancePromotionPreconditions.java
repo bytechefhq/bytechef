@@ -11,6 +11,7 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.automation.app.domain.AppConnection;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
@@ -120,6 +121,12 @@ public class AppInstancePromotionPreconditions {
             throw new ConfigurationException(
                 "App instance id=%s is already in %s".formatted(sourceId, targetEnvironment),
                 EnvironmentPromotionErrorType.SAME_ENVIRONMENT);
+        }
+
+        if (source.getStatus() == AppInstanceStatus.TERMINATED) {
+            throw new ConfigurationException(
+                "App instance id=%s is terminated and cannot be promoted".formatted(sourceId),
+                AppErrorType.APP_PROMOTION_TARGET_INVALID);
         }
 
         return source;
