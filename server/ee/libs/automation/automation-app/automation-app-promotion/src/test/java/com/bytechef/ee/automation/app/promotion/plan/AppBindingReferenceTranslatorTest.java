@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.app.promotion.plan;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
@@ -38,8 +39,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 
 /**
  * @version ee
@@ -47,7 +46,6 @@ import org.mockito.quality.Strictness;
  * @author Ivica Cardic
  */
 @ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
 class AppBindingReferenceTranslatorTest {
 
     private static final UUID COLLECTION_LINEAGE_UUID = UUID.fromString("0b5e2e6a-3c1d-4f7a-9b2e-6d8c4a1f3e5b");
@@ -106,15 +104,19 @@ class AppBindingReferenceTranslatorTest {
 
         targetProjectDeployment = projectDeployment(TARGET_DEPLOYMENT_ID, TARGET_ENVIRONMENT, 5);
 
-        when(projectDeploymentService.fetchProjectDeployment(SOURCE_DEPLOYMENT_ID))
+        lenient().when(projectDeploymentService.fetchProjectDeployment(SOURCE_DEPLOYMENT_ID))
             .thenReturn(Optional.of(sourceProjectDeployment));
-        when(projectDeploymentService.fetchProjectDeployment(DEPLOYMENT_UUID, TARGET_ENVIRONMENT))
+        lenient().when(projectDeploymentService.fetchProjectDeployment(DEPLOYMENT_UUID, TARGET_ENVIRONMENT))
             .thenReturn(Optional.of(targetProjectDeployment));
-        when(projectService.fetchProject(30L)).thenReturn(Optional.of(project));
-        when(appProjectVisibility.isVisible(WORKSPACE_ID, project)).thenReturn(true);
-        when(projectWorkflowService.fetchProjectWorkflowWorkflowId(TARGET_DEPLOYMENT_ID, WORKFLOW_UUID))
+        lenient().when(projectService.fetchProject(30L))
+            .thenReturn(Optional.of(project));
+        lenient().when(appProjectVisibility.isVisible(WORKSPACE_ID, project))
+            .thenReturn(true);
+        lenient().when(projectWorkflowService.fetchProjectWorkflowWorkflowId(TARGET_DEPLOYMENT_ID, WORKFLOW_UUID))
             .thenReturn(Optional.of("workflow-id"));
-        when(appCallableWorkflowResolver.resolve(WORKSPACE_ID, TARGET_ENVIRONMENT, TARGET_DEPLOYMENT_ID, WORKFLOW_UUID))
+        lenient()
+            .when(appCallableWorkflowResolver.resolve(WORKSPACE_ID, TARGET_ENVIRONMENT, TARGET_DEPLOYMENT_ID,
+                WORKFLOW_UUID))
             .thenReturn(Optional.of(callableWorkflow()));
     }
 
@@ -125,6 +127,7 @@ class AppBindingReferenceTranslatorTest {
 
         assertThat(translatedWorkflow.isSkipped()).isFalse();
         assertThat(translatedWorkflow.projectDeploymentId()).isEqualTo(TARGET_DEPLOYMENT_ID);
+        assertThat(translatedWorkflow.deploymentUuid()).isEqualTo(DEPLOYMENT_UUID);
         assertThat(translatedWorkflow.workflowUuid()).isEqualTo(WORKFLOW_UUID);
         assertThat(translatedWorkflow.versionMismatch()).isNull();
     }
