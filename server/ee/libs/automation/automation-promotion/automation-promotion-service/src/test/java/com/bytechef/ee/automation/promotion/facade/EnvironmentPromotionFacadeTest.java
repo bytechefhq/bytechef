@@ -94,6 +94,77 @@ class EnvironmentPromotionFacadeTest {
     }
 
     @Test
+    void testPreviewPassesParametersToTheContributor() {
+        ParameterAwareContributor contributor = new ParameterAwareContributor();
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(contributor));
+
+        environmentPromotionFacade.preview("PARAMETERS", 7L, 0L, 1L, Map.of("appVersionId", "7"));
+
+        assertThat(contributor.previewParameters).isEqualTo(Map.of("appVersionId", "7"));
+        assertThat(contributor.sourceId).isEqualTo(7L);
+        assertThat(contributor.sourceEnvironment).isEqualTo(Environment.DEVELOPMENT);
+        assertThat(contributor.targetEnvironment).isEqualTo(Environment.STAGING);
+    }
+
+    @Test
+    void testPromotePassesParametersToTheContributor() {
+        ParameterAwareContributor contributor = new ParameterAwareContributor();
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(contributor));
+
+        environmentPromotionFacade.promote(
+            "PARAMETERS", 7L, 1L, 2L, Map.of(10L, 20L), "expected-hash", Map.of("appVersionId", "7"));
+
+        assertThat(contributor.promoteParameters).isEqualTo(Map.of("appVersionId", "7"));
+        assertThat(contributor.connectionMappings).isEqualTo(Map.of(10L, 20L));
+        assertThat(contributor.expectedDestructiveChangesHash).isEqualTo("expected-hash");
+    }
+
+    @Test
+    void testOldSignaturesReachTheContributorWithoutParameters() {
+        ParameterAwareContributor contributor = new ParameterAwareContributor();
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(contributor));
+
+        environmentPromotionFacade.preview("PARAMETERS", 7L, 0L, 1L);
+        environmentPromotionFacade.promote("PARAMETERS", 7L, 1L, 2L, Map.of(), null);
+
+        assertThat(contributor.legacyPreviewCalls).isEqualTo(1);
+        assertThat(contributor.legacyPromoteCalls).isEqualTo(1);
+        assertThat(contributor.previewParameters).isNull();
+        assertThat(contributor.promoteParameters).isNull();
+    }
+
+    @Test
+    void testEmptyParametersReachTheContributorThroughItsGuardedForms() {
+        ParameterAwareContributor contributor = new ParameterAwareContributor();
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(contributor));
+
+        environmentPromotionFacade.preview("PARAMETERS", 7L, 0L, 1L, Map.of());
+        environmentPromotionFacade.promote("PARAMETERS", 7L, 1L, 2L, Map.of(), null, Map.of());
+
+        assertThat(contributor.legacyPreviewCalls).isEqualTo(1);
+        assertThat(contributor.legacyPromoteCalls).isEqualTo(1);
+    }
+
+    @Test
+    void testContributorWithoutParameterSupportRejectsParameters() {
+        RecordingContributor recordingContributor = new RecordingContributor();
+
+        EnvironmentPromotionFacadeImpl environmentPromotionFacade = newFacade(List.of(recordingContributor));
+
+        assertThatThrownBy(() -> environmentPromotionFacade.preview("X", 7L, 0L, 1L, Map.of("appVersionId", "7")))
+            .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(
+            () -> environmentPromotionFacade.promote("X", 7L, 1L, 2L, Map.of(), null, Map.of("appVersionId", "7")))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThat(recordingContributor.sourceEnvironment).isNull();
+    }
+
+    @Test
     void testSameSourceAndTargetEnvironmentFails() {
         RecordingContributor recordingContributor = new RecordingContributor();
 
@@ -194,6 +265,81 @@ class EnvironmentPromotionFacadeTest {
 
             this.connectionMappings = Map.copyOf(connectionMappings);
             this.expectedDestructiveChangesHash = expectedDestructiveChangesHash;
+            this.sourceId = sourceId;
+            this.sourceEnvironment = sourceEnvironment;
+            this.targetEnvironment = targetEnvironment;
+
+            return new EnvironmentPromotionResult(70L, true, null, List.of());
+        }
+    }
+
+    private static class ParameterAwareContributor implements EnvironmentPromotionContributor {
+
+        private Map<Long, Long> connectionMappings;
+        private String expectedDestructiveChangesHash;
+        private int legacyPreviewCalls;
+        private int legacyPromoteCalls;
+        private Map<String, String> previewParameters;
+        private Map<String, String> promoteParameters;
+        private long sourceId;
+        private Environment sourceEnvironment;
+        private Environment targetEnvironment;
+
+        @Override
+        public String getResourceType() {
+            return "PARAMETERS";
+        }
+
+        @Override
+        public PlatformType getPlatformType() {
+            return PlatformType.AUTOMATION;
+        }
+
+        @Override
+        public EnvironmentPromotionPreview preview(
+            long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
+
+            legacyPreviewCalls++;
+
+            return new EnvironmentPromotionPreview(
+                "PARAMETERS", sourceId, sourceEnvironment, targetEnvironment, null, null, List.of(), List.of(),
+                List.of(), "");
+        }
+
+        @Override
+        public EnvironmentPromotionPreview preview(
+            long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
+            Map<String, String> parameters) {
+
+            this.previewParameters = Map.copyOf(parameters);
+            this.sourceId = sourceId;
+            this.sourceEnvironment = sourceEnvironment;
+            this.targetEnvironment = targetEnvironment;
+
+            return new EnvironmentPromotionPreview(
+                "PARAMETERS", sourceId, sourceEnvironment, targetEnvironment, null, null, List.of(), List.of(),
+                List.of(), "");
+        }
+
+        @Override
+        public EnvironmentPromotionResult promote(
+            long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
+            Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash) {
+
+            legacyPromoteCalls++;
+
+            return new EnvironmentPromotionResult(70L, true, null, List.of());
+        }
+
+        @Override
+        public EnvironmentPromotionResult promote(
+            long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
+            Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+            Map<String, String> parameters) {
+
+            this.connectionMappings = Map.copyOf(connectionMappings);
+            this.expectedDestructiveChangesHash = expectedDestructiveChangesHash;
+            this.promoteParameters = Map.copyOf(parameters);
             this.sourceId = sourceId;
             this.sourceEnvironment = sourceEnvironment;
             this.targetEnvironment = targetEnvironment;
