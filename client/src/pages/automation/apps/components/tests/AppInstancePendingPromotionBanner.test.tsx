@@ -75,7 +75,8 @@ describe('AppInstancePendingPromotionBanner', () => {
         render(<AppInstancePendingPromotionBanner appInstanceId="21" canManage={true} />);
 
         expect(screen.getByText('Promoting version v3: Building. 3 changes wait for the deployment.')).toBeVisible();
-        expect(screen.getByRole('button', {name: 'Drop pending changes'})).toBeVisible();
+        expect(screen.getByText('A deployment is in progress.')).toBeVisible();
+        expect(screen.queryByRole('button', {name: 'Drop pending changes'})).not.toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Dismiss'})).not.toBeInTheDocument();
     });
 
@@ -86,6 +87,7 @@ describe('AppInstancePendingPromotionBanner', () => {
 
         expect(screen.getByText('Deploy version v3 through CI to finish this promotion.')).toBeVisible();
         expect(screen.getByRole('button', {name: 'Drop pending changes'})).toBeVisible();
+        expect(screen.queryByText('A deployment is in progress.')).not.toBeInTheDocument();
     });
 
     it('shows a failed promotion with its reason and the skipped changes', () => {
@@ -96,6 +98,7 @@ describe('AppInstancePendingPromotionBanner', () => {
         expect(screen.getByText('Promotion of version v3 failed: Build failed. 2 changes were skipped.')).toBeVisible();
         expect(screen.getByRole('button', {name: 'Dismiss'})).toBeVisible();
         expect(screen.queryByRole('button', {name: 'Drop pending changes'})).not.toBeInTheDocument();
+        expect(screen.queryByText('A deployment is in progress.')).not.toBeInTheDocument();
     });
 
     it('does not add skipped to widenings on a failed row', () => {
@@ -120,7 +123,7 @@ describe('AppInstancePendingPromotionBanner', () => {
     it('drop calls the mutation and refreshes the instance and its promotion', async () => {
         const invalidateQueriesSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
 
-        mockPendingPromotion({});
+        mockPendingPromotion({ciDeployRequired: true, deployment: null, status: 'BINDINGS_ONLY'});
 
         render(<AppInstancePendingPromotionBanner appInstanceId="21" canManage={true} />);
 
@@ -156,11 +159,11 @@ describe('AppInstancePendingPromotionBanner', () => {
     });
 
     it('hides actions without APP_MANAGE', () => {
-        mockPendingPromotion({});
+        mockPendingPromotion({ciDeployRequired: true, deployment: null, status: 'BINDINGS_ONLY'});
 
         const {unmount} = render(<AppInstancePendingPromotionBanner appInstanceId="21" canManage={false} />);
 
-        expect(screen.getByText(/Promoting version v3/)).toBeVisible();
+        expect(screen.getByText(/Deploy version v3 through CI/)).toBeVisible();
         expect(screen.queryByRole('button', {name: 'Drop pending changes'})).not.toBeInTheDocument();
 
         unmount();
