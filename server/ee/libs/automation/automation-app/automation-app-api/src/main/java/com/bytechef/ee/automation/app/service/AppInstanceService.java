@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -63,6 +64,11 @@ public interface AppInstanceService {
     Optional<AppInstance> fetchAppInstance(long id);
 
     /**
+     * Returns the instance of the lineage that lives in the environment, when there is one.
+     */
+    Optional<AppInstance> fetchAppInstanceByLineage(UUID lineageUuid, Environment environment);
+
+    /**
      * Hashes the key and looks the instance up by it, whatever the instance's status.
      */
     Optional<AppInstance> fetchAppInstanceBySecretKey(String secretKey);
@@ -93,6 +99,16 @@ public interface AppInstanceService {
      */
     List<AppInstance> getWorkspaceAppInstances(long workspaceId, Environment environment);
 
+    /**
+     * Locks every instance of the lineage, in id order, until the transaction ends.
+     */
+    void lockLineage(UUID lineageUuid);
+
+    /**
+     * Locks the instance row until the transaction ends.
+     */
+    void lockAppInstance(long id);
+
     RotatedKey rotateSecretKey(long id);
 
     /**
@@ -105,6 +121,11 @@ public interface AppInstanceService {
      * given name must not be blank and must be unused by the app's other instances in the instance's environment.
      */
     AppInstance update(long id, @Nullable String name, @Nullable AppHostingTarget hostingTarget, @Nullable String url);
+
+    /**
+     * Moves the instance into the lineage. An environment holds at most one instance of a lineage.
+     */
+    AppInstance updateLineage(long id, UUID lineageUuid);
 
     /**
      * Changes the status. {@link AppInstanceStatus#TERMINATED} is final.

@@ -115,11 +115,11 @@ class AppInstanceRepositoryIntTest {
 
         jdbcTemplate.update(
             """
-                INSERT INTO app_instance (uuid, app_id, workspace_id, owner_user_id, environment, name, hosting_target,
+                INSERT INTO app_instance (uuid, lineage_uuid, app_id, workspace_id, owner_user_id, environment, name, hosting_target,
                     secret_key_hash, secret_key_hint, created_by, created_date, last_modified_by, last_modified_date)
-                VALUES (?, ?, 1, 5, 0, 'Raw', 0, ?, 'hint', 'admin', CURRENT_TIMESTAMP, 'admin', CURRENT_TIMESTAMP)
+                VALUES (?, ?, ?, 1, 5, 0, 'Raw', 0, ?, 'hint', 'admin', CURRENT_TIMESTAMP, 'admin', CURRENT_TIMESTAMP)
                 """,
-            uuid, app.getId(), "c".repeat(64));
+            uuid, UUID.randomUUID(), app.getId(), "c".repeat(64));
 
         AppInstance found = appInstanceRepository.findByUuid(uuid)
             .orElseThrow();
@@ -207,6 +207,7 @@ class AppInstanceRepositoryIntTest {
     static AppInstance newAppInstance(long appId, String name, String hash) {
         AppInstance appInstance = new AppInstance();
 
+        appInstance.setLineageUuid(UUID.randomUUID());
         appInstance.setUuid(UUID.randomUUID()
             .toString());
         appInstance.setAppId(appId);
