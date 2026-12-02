@@ -909,6 +909,7 @@ export type AppInstance = {
   id: Scalars['ID']['output'];
   lastModifiedBy?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  latestCompletedPromotion?: Maybe<AppInstancePromotion>;
   linkedInstances: Array<AppInstance>;
   name: Scalars['String']['output'];
   ownerUserId: Scalars['ID']['output'];
@@ -6362,6 +6363,7 @@ export type PromotionParameterInput = {
 export enum PromotionResourceType {
   A2AServer = 'A2A_SERVER',
   ApiCollection = 'API_COLLECTION',
+  AppInstance = 'APP_INSTANCE',
   AutomationConfiguration = 'AUTOMATION_CONFIGURATION',
   DataTable = 'DATA_TABLE',
   IntegrationInstanceConfiguration = 'INTEGRATION_INSTANCE_CONFIGURATION',
