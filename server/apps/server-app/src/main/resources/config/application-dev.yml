@@ -26,6 +26,8 @@ spring:
 
 bytechef:
   ai:
+    hub:
+      enabled: true
     vectorstore:
       pgvector:
         url: jdbc:postgresql://localhost:5433/bytechef_vectorstore
@@ -47,6 +49,8 @@ bytechef:
     host: localhost
     port: 1025
   oauth2:
+    authorization-server:
+      enabled: true
     discovery:
       allowed-hosts: localhost,127.0.0.1
   public-url: http://127.0.0.1:5173
