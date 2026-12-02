@@ -178,7 +178,7 @@ fragment while this heading was hidden - give it back.
 | `BYTECHEF_AI_PROVIDER_CHAT_OPEN_AI_OPTIONS_VERBOSITY` | OpenAI response verbosity (NONE, LOW, MEDIUM, HIGH) | `LOW` |
 | `BYTECHEF_AI_PROVIDER_CHAT_PERPLEXITY_OPTIONS_MODEL` | Perplexity chat model name | `sonar` |
 | `BYTECHEF_AI_PROVIDER_CHAT_PERPLEXITY_OPTIONS_REASONING_EFFORT` | Perplexity reasoning effort for the AI Hub and Copilot chats (`LOW`, `MEDIUM`, `HIGH`); unset uses the model's own default | - |
-| `BYTECHEF_AI_PROVIDER_CHAT_VERTEX_GEMINI_OPTIONS_MODEL` | Vertex Gemini chat model name | `gemini-2.5-pro` |
+| `BYTECHEF_AI_PROVIDER_CHAT_VERTEX_GEMINI_OPTIONS_MODEL` | Vertex Gemini chat model name | `gemini-3.8-flash` |
 | `BYTECHEF_AI_PROVIDER_CHAT_VERTEX_GEMINI_OPTIONS_REASONING_EFFORT` | Vertex Gemini reasoning effort for the AI Hub and Copilot chats (`LOW`, `MEDIUM`, `HIGH`); unset uses the model's own default | - |
 
 Effort is sent only to models the model catalog marks as reasoning models, to models it doesn't list, and to every model
