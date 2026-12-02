@@ -78,6 +78,11 @@ public class AppInstancePromotionEventListener {
         boolean promotedVersion = Objects.equals(
             openPromotion.getAppVersionId(), appDeploymentFinishedEvent.appVersionId());
 
+        Long recordedAppDeploymentId = openPromotion.getAppDeploymentId();
+
+        boolean promotedDeployment = recordedAppDeploymentId == null
+            ? promotedVersion : recordedAppDeploymentId == appDeploymentId;
+
         if (status == AppDeploymentStatus.READY) {
             if (promotedVersion) {
                 appInstancePromotionApplier.runStage3(promotionId, appDeploymentId);
@@ -85,7 +90,7 @@ public class AppInstancePromotionEventListener {
                 appInstancePromotionApplier.runFailurePath(
                     promotionId, AppInstancePromotionApplier.DIFFERENT_VERSION_DEPLOYED, false);
             }
-        } else if (promotedVersion &&
+        } else if (promotedDeployment &&
             (status == AppDeploymentStatus.FAILED || status == AppDeploymentStatus.CANCELED)) {
 
             AppDeployment appDeployment = appDeploymentService.getAppDeployment(appDeploymentId);
