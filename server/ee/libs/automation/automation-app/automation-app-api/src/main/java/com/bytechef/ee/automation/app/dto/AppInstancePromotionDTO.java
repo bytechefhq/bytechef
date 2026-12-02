@@ -53,14 +53,16 @@ public record AppInstancePromotionDTO(
         Map<String, ?> changes = appInstancePromotion.getChanges();
         AppInstancePromotionStatus status = appInstancePromotion.getStatus();
 
+        List<?> appliedChanges = getList(changes, APPLIED_CHANGES);
         List<?> deferredChanges = status == AppInstancePromotionStatus.COMPLETED
-            ? getList(changes, APPLIED_CHANGES) : getList(changes, PENDING_CHANGES);
+            ? appliedChanges : getList(changes, PENDING_CHANGES);
+        List<?> revertedChanges = getList(changes, REVERTED_CHANGES);
+        List<?> skippedChanges = getList(changes, SKIPPED_CHANGES);
 
         return new AppInstancePromotionDTO(
-            appInstancePromotion.getId(), status, appVersion, appDeployment,
-            count(getList(changes, APPLIED_CHANGES), WIDENING), count(deferredChanges, NARROWING),
-            count(deferredChanges, RETARGET), getList(changes, SKIPPED_CHANGES).size(),
-            getList(changes, REVERTED_CHANGES).size(), getWarnings(changes), appInstancePromotion.getReason(),
+            appInstancePromotion.getId(), status, appVersion, appDeployment, count(appliedChanges, WIDENING),
+            count(deferredChanges, NARROWING), count(deferredChanges, RETARGET), skippedChanges.size(),
+            revertedChanges.size(), getWarnings(changes), appInstancePromotion.getReason(),
             status == AppInstancePromotionStatus.BINDINGS_ONLY, appInstancePromotion.getCreatedDate());
     }
 
@@ -83,7 +85,9 @@ public record AppInstancePromotionDTO(
     }
 
     private static List<String> getWarnings(Map<String, ?> changes) {
-        return getList(changes, WARNINGS).stream()
+        List<?> warnings = getList(changes, WARNINGS);
+
+        return warnings.stream()
             .map(String::valueOf)
             .toList();
     }
