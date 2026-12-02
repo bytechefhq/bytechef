@@ -36,6 +36,8 @@ extend type Mutation {
     createAppVersion(appId: ID!, input: AppVersionInput!): AppVersion!
     deleteApp(id: ID!): Boolean!
     deleteAppInstance(id: ID!): Boolean!
+    dismissAppInstancePromotion(appInstanceId: ID!, promotionId: ID!): Boolean!
+    dropAppInstancePendingPromotion(appInstanceId: ID!): Boolean!
     linkAppInstancePromotionTarget(sourceInstanceId: ID!, targetInstanceId: ID!): AppInstance!
     deployAppInstance(appInstanceId: ID!, appVersionId: ID!): AppDeployment!
     grantAppAccess(workspaceId: ID!, appId: ID!, userId: ID!): Boolean!
@@ -91,6 +93,13 @@ enum AppDeploymentProviderType {
     VERCEL
     EXTERNAL
     DEPLOY_HOOK
+}
+
+enum AppInstancePromotionStatus {
+    DEPLOYING
+    BINDINGS_ONLY
+    COMPLETED
+    FAILED
 }
 
 enum AppDeploymentStatus {
@@ -156,6 +165,7 @@ type AppInstance {
     deploymentSettings: Map!
     deployments(limit: Int = 50): [AppDeployment!]!
     linkedInstances: [AppInstance!]!
+    pendingPromotion: AppInstancePromotion
     createdBy: String
     createdDate: String
     lastModifiedBy: String
@@ -187,6 +197,22 @@ type AppDeployment {
     createdBy: String
     createdDate: String
     finishedDate: String
+}
+
+type AppInstancePromotion {
+    id: ID!
+    status: AppInstancePromotionStatus!
+    version: AppVersion!
+    deployment: AppDeployment
+    widenings: Int!
+    narrowings: Int!
+    retargets: Int!
+    skipped: Int!
+    reverted: Int!
+    warnings: [String!]!
+    reason: String
+    ciDeployRequired: Boolean!
+    createdDate: String
 }
 
 type ForeignAppInstance {
