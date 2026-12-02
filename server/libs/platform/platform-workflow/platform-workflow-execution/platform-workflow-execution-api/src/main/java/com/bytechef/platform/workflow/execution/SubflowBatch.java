@@ -172,13 +172,13 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
 
         for (Map.Entry<String, Entry> batchEntry : entries.entrySet()) {
             Entry entry = batchEntry.getValue();
+            Job.Status childStatus = entry.childStatus();
             Map<String, Object> storedEntry = new HashMap<>();
 
             storedEntry.put(STATE, entry.state()
                 .name());
             storedEntry.put(CHILD_JOB_ID, entry.childJobId());
-            storedEntry.put(CHILD_STATUS, entry.childStatus() == null ? null : entry.childStatus()
-                .name());
+            storedEntry.put(CHILD_STATUS, childStatus == null ? null : childStatus.name());
             storedEntry.put(ERROR, entry.error());
 
             storedEntries.put(batchEntry.getKey(), storedEntry);
