@@ -307,7 +307,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     @Transactional(readOnly = true)
     public Optional<AppInstancePromotionDTO> getPendingPromotion(long appInstanceId) {
         Optional<AppInstancePromotion> appInstancePromotionOptional =
-            appInstancePromotionService.fetchLatestVisiblePromotion(appInstanceId);
+            appInstancePromotionService.fetchPendingPromotion(appInstanceId);
 
         if (appInstancePromotionOptional.isEmpty()) {
             return Optional.empty();
