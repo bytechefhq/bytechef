@@ -1040,7 +1040,7 @@ is the backstop: it finishes the row when the promoted version is the target's c
   `AppInstancePromotionHook.onAppInstanceTerminating` after the termination commits (reason "instance terminated", no
   revert).
 - **The recovery job** `AppInstancePromotionRecoveryJob`: `bytechef.app.promotion.recovery-cron`, default
-  `0 */5 * * * *`, described once in **Provider-driven deployments**; it does not use `appExecutor` and sweeps each
+  `0 */5 * * * *`. It does not use `appExecutor` and sweeps each
   tenant under its own context. For each open promotion:
   - a `TERMINATED` target: fail it (no revert);
   - `DEPLOYING`, the target's deployment of that version created at or after the row is `READY`: stage 3;
