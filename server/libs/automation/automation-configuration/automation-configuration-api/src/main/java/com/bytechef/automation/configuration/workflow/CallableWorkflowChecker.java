@@ -14,23 +14,17 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.configuration.security;
-
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
+package com.bytechef.automation.configuration.workflow;
 
 /**
- * Marks a type or method whose entire (synchronous) execution is an embedded → automation delegation, during which
- * automation RBAC checks must be bypassed. Handled by an AOP aspect that toggles
- * {@link AutomationAuthorizationContext}.
+ * Answers whether a workflow can be called by an app: triggered by {@code workflow/v1/newWorkflowCall} with an
+ * {@code inputSchema} that is absent or readable JSON Schema. The implementation is EE
+ * ({@code AppCallableWorkflowResolver}), so binding, listing, execution and this check share one definition; CE code
+ * receives it through an {@code ObjectProvider} and treats its absence as "no app-callable checks on this edition".
  *
  * @author Ivica Cardic
  */
-@Retention(RetentionPolicy.RUNTIME)
-@Target({
-    ElementType.TYPE, ElementType.METHOD
-})
-public @interface SkipAutomationAuthorization {
+public interface CallableWorkflowChecker {
+
+    CallableWorkflowCheck check(String workflowId);
 }

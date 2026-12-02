@@ -59,6 +59,12 @@ public class AssetFileServiceImpl implements AssetFileService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<AssetFile> fetchById(Long id) {
+        return assetFileRepository.findById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<AssetFile> fetchByPublicLinkToken(String publicLinkToken) {
         if (StringUtils.isBlank(publicLinkToken)) {
             return Optional.empty();

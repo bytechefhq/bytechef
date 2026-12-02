@@ -21,6 +21,7 @@ import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowCheck;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowSaveInfo;
+import com.bytechef.automation.configuration.workflow.WorkflowKind;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
@@ -110,7 +111,7 @@ public class ProjectWorkflowLifecycleTools {
     }
 
     @Tool(
-        description = "Replace the whole workflow definition. Base it on the version returned by getWorkflow or the previous updateWorkflow call; if the workflow changed since then the update is rejected and it must be re-read with getWorkflow. The definition is validated first: if it has errors, nothing is saved and the errors are listed, so fix them and call this again with the same version. Warnings, such as a missing connection, are returned after a successful save along with the workflow id, name and new version.")
+        description = "Replace the whole workflow definition. Base it on the version returned by getWorkflow or the previous updateWorkflow call; if the workflow changed since then the update is rejected and it must be re-read with getWorkflow. Only the DRAFT workflow of a project can be updated: a workflow of a published version is refused and the refusal names the DRAFT workflow to update instead. The definition is validated first: if it has errors, nothing is saved and the errors are listed, so fix them and call this again with the same version. Warnings, such as a missing connection, are returned after a successful save along with the workflow id, name and new version.")
     public WorkflowSaveInfo updateWorkflow(
         @ToolParam(description = "The ID of the workflow to update") String workflowId,
         @ToolParam(
@@ -119,9 +120,11 @@ public class ProjectWorkflowLifecycleTools {
         @ToolParam(
             description = "The version of the workflow, as returned by the getWorkflow call this definition is " +
                 "based on") int version,
+        @ToolParam(
+            required = false, description = ProjectWorkflowTools.KIND_DESCRIPTION) @Nullable WorkflowKind kind,
         ToolContext toolContext) {
 
-        return delegate.updateWorkflow(workflowId, definition, version, toolContext);
+        return delegate.updateWorkflow(workflowId, definition, version, kind, toolContext);
     }
 
     @Tool(description = "Delete a workflow. Returns a confirmation message.")

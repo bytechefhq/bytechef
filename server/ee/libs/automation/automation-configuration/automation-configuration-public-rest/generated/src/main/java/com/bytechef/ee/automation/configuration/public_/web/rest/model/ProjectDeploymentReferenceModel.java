@@ -22,7 +22,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "ProjectDeploymentReference", description = "The project deployment a workflow execution ran under.")
 @JsonTypeName("ProjectDeploymentReference")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-13T15:38:56.240215+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-14T19:07:56.006852+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class ProjectDeploymentReferenceModel {
 
   private @Nullable Long id;

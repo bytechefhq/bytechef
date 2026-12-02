@@ -86,12 +86,8 @@ public class ProjectDeploymentWorkflowGraphQlController {
     public ProjectDeploymentWorkflow projectDeploymentWorkflow(@Argument String id) {
         WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.parse(id);
 
-        long projectDeploymentId = workflowExecutionId.getJobPrincipalId();
-        String workflowUuid = workflowExecutionId.getWorkflowUuid();
-
-        String workflowId = projectWorkflowService.getProjectWorkflowWorkflowId(projectDeploymentId, workflowUuid);
-
-        return projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeploymentId, workflowId);
+        return projectDeploymentFacade.getProjectDeploymentWorkflow(
+            workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid());
     }
 
     @BatchMapping(typeName = "ProjectDeployment", field = "projectDeploymentWorkflows")

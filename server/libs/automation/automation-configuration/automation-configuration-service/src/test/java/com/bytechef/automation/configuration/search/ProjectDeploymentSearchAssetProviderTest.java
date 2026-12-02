@@ -22,29 +22,41 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
  */
 class ProjectDeploymentSearchAssetProviderTest {
 
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<ResourceVisibilityResolver> resourceVisibilityResolverProvider =
+        mock(ObjectProvider.class);
     private final ProjectDeploymentService projectDeploymentService = mock(ProjectDeploymentService.class);
     private final ProjectService projectService = mock(ProjectService.class);
     private final ProjectDeploymentSearchAssetProvider projectDeploymentSearchAssetProvider =
-        new ProjectDeploymentSearchAssetProvider(projectDeploymentService, projectService);
+        new ProjectDeploymentSearchAssetProvider(
+            projectDeploymentService, projectService, new ProjectVisibilityFilter(resourceVisibilityResolverProvider));
 
     @BeforeEach
     void beforeEach() {
+        when(resourceVisibilityResolverProvider.getIfAvailable())
+            .thenReturn((resourceType, workspaceId, candidates) -> Set.of(5L));
+
         Project project = mock(Project.class);
 
         when(project.getId()).thenReturn(5L);
         when(project.getName()).thenReturn("Text helper");
+        when(project.getVisibility()).thenReturn(ResourceVisibility.WORKSPACE);
         when(project.getWorkspaceId()).thenReturn(10L);
 
         List<ProjectDeployment> deployments = List.of(
@@ -70,6 +82,17 @@ class ProjectDeploymentSearchAssetProviderTest {
 
         assertThat(results).extracting(ProjectDeploymentSearchResult::id)
             .containsExactly(3L);
+    }
+
+    @Test
+    void testDropsDeploymentsOfAProjectTheVisibilityFilterHides() {
+        when(resourceVisibilityResolverProvider.getIfAvailable())
+            .thenReturn((resourceType, workspaceId, candidates) -> Set.of());
+
+        List<ProjectDeploymentSearchResult> results = projectDeploymentSearchAssetProvider.search(
+            "text", 10, Set.of(10L));
+
+        assertThat(results).isEmpty();
     }
 
     private static ProjectDeployment createProjectDeployment(long id, long environmentId) {
