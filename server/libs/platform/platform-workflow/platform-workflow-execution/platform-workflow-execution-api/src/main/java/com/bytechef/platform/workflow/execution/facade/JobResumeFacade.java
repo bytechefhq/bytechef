@@ -50,6 +50,15 @@ public interface JobResumeFacade {
     boolean cancelSubflowWait(long jobId);
 
     /**
+     * Cancels a job stopped on any suspend whose resume id was not spent yet: an approval, a sub-workflow wait (whose
+     * sub-workflow is stopped too) or a plain suspend such as a wait or a sleep. The resume id is spent, so neither a
+     * resume nor the suspend's timer can run the job again.
+     *
+     * @return {@code false} when the job is not stopped on such a suspend, leaving it unchanged
+     */
+    boolean cancelSuspendedJob(long jobId);
+
+    /**
      * Tells whether a resume id belongs to a run whose suspend waits for an approval decision, which only an explicit
      * submission may resolve.
      *

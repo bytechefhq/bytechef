@@ -46,6 +46,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongConsumer;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -113,47 +114,41 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
     @Override
     public boolean cancelApproval(long jobId) {
-        return Objects.requireNonNull(transactionOperations.execute(transactionStatus -> {
-            Job job = jobService.getJob(jobId);
-
-            if (!JobSuspends.isAwaitingApproval(job)) {
-                return false;
-            }
-
-            JobResumeId jobResumeId = JobResumeId.parse((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID));
-
-            JobSuspends.closeCancelledApproval(job);
-
-            job.setEndDate(Instant.now());
-            job.setStatus(Job.Status.CANCELLED);
-
-            jobService.update(job);
-
-            taskStateFacade.delete(jobResumeId);
-
-            applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.CANCELLED));
-            applicationEventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
-
-            log.info("Cancelled job {} while it waited on an approval", jobId);
-
-            return true;
-        }));
+        return cancelSuspendedJob(jobId, JobSuspends::isAwaitingApproval);
     }
 
     @Override
     public boolean cancelSubflowWait(long jobId) {
-        CancelledSubflowWait cancelledSubflowWait = transactionOperations.execute(transactionStatus -> {
+        return cancelSuspendedJob(jobId, JobSuspends::isAwaitingSubflow);
+    }
+
+    @Override
+    public boolean cancelSuspendedJob(long jobId) {
+        return cancelSuspendedJob(jobId, JobSuspends::isAwaitingResume);
+    }
+
+    /**
+     * Cancels the job in one versioned write when it is stopped on a suspend the predicate accepts: spends its resume
+     * id and drops the suspend's state. A job waiting on a sub-workflow then stops that sub-workflow.
+     */
+    private boolean cancelSuspendedJob(long jobId, Predicate<Job> cancellable) {
+        CancelledSuspend cancelledSuspend = transactionOperations.execute(transactionStatus -> {
             Job job = jobService.getJob(jobId);
 
-            if (!JobSuspends.isAwaitingSubflow(job)) {
+            if (!cancellable.test(job)) {
                 return null;
             }
 
             JobResumeId jobResumeId = JobResumeId.parse((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID));
-            Long subflowJobId = JobSuspends.fetchSubflowJobId(job)
-                .orElse(null);
+            boolean approval = JobSuspends.isSuspendedForApproval(job);
+            Long subflowJobId = null;
 
-            JobSuspends.closeCancelledSubflowWait(job);
+            if (JobSuspends.isSuspendedForSubflow(job)) {
+                subflowJobId = JobSuspends.fetchSubflowJobId(job)
+                    .orElse(null);
+            }
+
+            JobSuspends.closeCancelledSuspend(job);
 
             job.setEndDate(Instant.now());
             job.setStatus(Job.Status.CANCELLED);
@@ -164,25 +159,40 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
             applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.CANCELLED));
 
-            log.info("Cancelled job {} while it waited on sub-workflow job {}", jobId, subflowJobId);
+            if (approval) {
+                applicationEventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
 
-            return new CancelledSubflowWait(subflowJobId);
+                log.info("Cancelled job {} while it waited on an approval", jobId);
+            } else if (subflowJobId != null) {
+                log.info("Cancelled job {} while it waited on sub-workflow job {}", jobId, subflowJobId);
+            } else {
+                log.info("Cancelled job {} while it was suspended", jobId);
+            }
+
+            return new CancelledSuspend(subflowJobId);
         });
 
-        if (cancelledSubflowWait == null) {
+        if (cancelledSuspend == null) {
             return false;
         }
 
-        if (cancelledSubflowWait.subflowJobId() != null) {
-            stopSubflowJob(jobId, cancelledSubflowWait.subflowJobId());
+        Long subflowJobId = cancelledSuspend.subflowJobId();
+
+        if (subflowJobId != null) {
+            stopSubflowJob(jobId, subflowJobId);
         }
 
         return true;
     }
 
+    /**
+     * Cancels the sub-workflow when it is suspended, whatever it waits on, and stops it when it still runs. A
+     * sub-workflow that suspends before that stop lands is cancelled by {@code AgentSubflowLauncher} when its suspend
+     * reaches the coordinator, because its agent is already cancelled by then.
+     */
     private void stopSubflowJob(long jobId, long subflowJobId) {
         try {
-            if (cancelApproval(subflowJobId) || cancelSubflowWait(subflowJobId)) {
+            if (cancelSuspendedJob(subflowJobId)) {
                 return;
             }
 
@@ -897,6 +907,6 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         }
     }
 
-    private record CancelledSubflowWait(@Nullable Long subflowJobId) {
+    private record CancelledSuspend(@Nullable Long subflowJobId) {
     }
 }

@@ -959,6 +959,44 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testCancelSubflowWaitCancelsASubflowOnAPlainSuspend() {
+        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        String subflowJobResumeId = getStoredJobResumeId(subflowJobId);
+
+        taskStateFacade.save(JobResumeId.parse(subflowJobResumeId), new Suspend(Map.of(), null));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        Job subflowJob = jobService.getJob(subflowJobId);
+
+        assertThat(subflowJob.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(subflowJob.getEndDate()).isNotNull();
+        assertThat(subflowJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)).isEqualTo(subflowJobResumeId);
+        assertThat(subflowJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(subflowJobResumeId);
+        assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(subflowJobResumeId))).isEmpty();
+        assertThat(getStopJobEventJobIds()).isEmpty();
+        assertThat(getJobApprovalClosedEvents()).isEmpty();
+        assertThat(jobResumeFacade.resumeExpiredJob(subflowJobResumeId)).isEqualTo(JobResumeOutcome.GONE);
+        assertThat(jobResumeFacade.resumeJob(subflowJobResumeId, Map.of())).isEqualTo(JobResumeOutcome.GONE);
+
+        assertNothingResumed();
+    }
+
+    @Test
+    void testCancelSuspendedJobLeavesAJobThatIsNotSuspended() {
+        long runningJobId = saveJob(Job.Status.STARTED, true, null);
+        long stoppedJobId = saveJob(Job.Status.STOPPED, false, null);
+
+        assertThat(jobResumeFacade.cancelSuspendedJob(runningJobId)).isFalse();
+        assertThat(jobResumeFacade.cancelSuspendedJob(stoppedJobId)).isFalse();
+        assertThat(getJobStatus(runningJobId)).isEqualTo(Job.Status.STARTED);
+        assertThat(getJobStatus(stoppedJobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatusApplicationEventStatuses()).isEmpty();
+    }
+
+    @Test
     void testCancelSubflowWaitLeavesASubflowThatAlreadyEnded() {
         long subflowJobId = saveJob(Job.Status.COMPLETED, false, null);
         long jobId = saveSubflowWaitJob(subflowJobId);
