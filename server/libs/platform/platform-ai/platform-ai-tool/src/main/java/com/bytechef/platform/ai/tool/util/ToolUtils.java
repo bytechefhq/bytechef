@@ -16,6 +16,10 @@
 
 package com.bytechef.platform.ai.tool.util;
 
+import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.exception.AbstractException;
+import com.bytechef.exception.ErrorType;
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.component.domain.OptionsDataSource;
 import com.bytechef.platform.component.domain.OptionsDataSourceAware;
 import com.bytechef.platform.domain.BaseOption;
@@ -36,6 +40,17 @@ import org.jspecify.annotations.Nullable;
 public final class ToolUtils {
 
     private ToolUtils() {
+    }
+
+    public static AbstractException toToolExecutionException(
+        String operation, Exception exception, ErrorType errorType) {
+
+        if (exception instanceof AbstractException abstractException) {
+            return abstractException;
+        }
+
+        return new ExecutionException(
+            "Failed to " + operation + ": " + ToolErrors.toUserFacingDetail(exception), exception, errorType);
     }
 
     /**
@@ -129,6 +144,8 @@ public final class ToolUtils {
         }
 
         List<String> options = null;
+        List<Object> optionValues = null;
+
         if (type == PropertyDecorator.Type.ARRAY || type == PropertyDecorator.Type.BOOLEAN ||
             type == PropertyDecorator.Type.DATE || type == PropertyDecorator.Type.DATE_TIME ||
             type == PropertyDecorator.Type.INTEGER || type == PropertyDecorator.Type.NUMBER ||
@@ -138,9 +155,22 @@ public final class ToolUtils {
             options = convertToOptionList(decorator);
         }
 
+        if (type == PropertyDecorator.Type.ARRAY || type == PropertyDecorator.Type.BOOLEAN ||
+            type == PropertyDecorator.Type.INTEGER || type == PropertyDecorator.Type.NUMBER ||
+            type == PropertyDecorator.Type.STRING) {
+
+            optionValues = PropertyInfo.toFixedOptionValues(decorator.getOptions(), hasOptionsDataSource(property));
+        }
+
         return new PropertyInfo(
             property.getName(), type.name(), property.getDescription(), property.getRequired(),
-            property.getExpressionEnabled(), property.getDisplayCondition(), options, nestedPropertyInfos);
+            property.getExpressionEnabled(), property.getDisplayCondition(), options, nestedPropertyInfos, null,
+            optionValues);
+    }
+
+    private static boolean hasOptionsDataSource(BaseProperty property) {
+        return property instanceof OptionsDataSourceAware optionsDataSourceAware &&
+            optionsDataSourceAware.getOptionsDataSource() != null;
     }
 
     /**

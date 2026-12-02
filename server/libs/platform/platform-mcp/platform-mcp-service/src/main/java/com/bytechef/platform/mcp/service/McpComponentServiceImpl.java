@@ -25,6 +25,11 @@ import com.bytechef.platform.mcp.domain.McpComponent;
 import com.bytechef.platform.mcp.domain.McpTool;
 import com.bytechef.platform.mcp.repository.McpComponentRepository;
 import com.bytechef.platform.mcp.repository.McpToolRepository;
+import com.bytechef.platform.mcp.security.McpServerConnectionAccessResolver;
+import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +37,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,12 +54,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class McpComponentServiceImpl implements McpComponentService {
 
     private final McpComponentRepository mcpComponentRepository;
+    private final ObjectProvider<McpServerConnectionAccessResolver> mcpServerConnectionAccessResolvers;
+    private final List<McpComponentConnectionUsageChecker> mcpComponentConnectionUsageCheckers;
     private final McpToolRepository mcpToolRepository;
 
+    @SuppressFBWarnings("EI")
     public McpComponentServiceImpl(
-        McpComponentRepository mcpComponentRepository, McpToolRepository mcpToolRepository) {
+        McpComponentRepository mcpComponentRepository,
+        ObjectProvider<McpServerConnectionAccessResolver> mcpServerConnectionAccessResolvers,
+        List<McpComponentConnectionUsageChecker> mcpComponentConnectionUsageCheckers,
+        McpToolRepository mcpToolRepository) {
 
         this.mcpComponentRepository = mcpComponentRepository;
+        this.mcpServerConnectionAccessResolvers = mcpServerConnectionAccessResolvers;
+        this.mcpComponentConnectionUsageCheckers = mcpComponentConnectionUsageCheckers;
         this.mcpToolRepository = mcpToolRepository;
     }
 
@@ -65,7 +80,10 @@ public class McpComponentServiceImpl implements McpComponentService {
     })
     @PreAuthorize("hasPermission(#mcpComponent.mcpServerId, 'McpServer', 'MCP_EDIT')")
     public McpComponent create(McpComponent mcpComponent) {
+        checkConnectionAccess(mcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
+
         validateNotOnServer(mcpComponent);
+        checkConnectionUsage(mcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
 
         return saveNew(mcpComponent);
     }
@@ -79,7 +97,10 @@ public class McpComponentServiceImpl implements McpComponentService {
     })
     @PreAuthorize("hasPermission(#mcpComponent.mcpServerId, 'McpServer', 'MCP_EDIT')")
     public McpComponent create(McpComponent mcpComponent, List<McpTool> mcpTools) {
+        checkConnectionAccess(mcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
+
         validateNotOnServer(mcpComponent);
+        checkConnectionUsage(mcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
 
         McpComponent savedMcpComponent = saveNew(mcpComponent);
 
@@ -103,7 +124,14 @@ public class McpComponentServiceImpl implements McpComponentService {
 
         McpComponent currentMcpComponent = OptionalUtils.get(mcpComponentRepository.findById(mcpComponent.getId()));
 
-        validateConnectionNotUsedBySibling(currentMcpComponent, mcpComponent.getConnectionId());
+        Long connectionId = mcpComponent.getConnectionId();
+
+        if (!Objects.equals(connectionId, currentMcpComponent.getConnectionId())) {
+            checkConnectionAccess(currentMcpComponent.getMcpServerId(), connectionId);
+        }
+
+        validateConnectionNotUsedBySibling(currentMcpComponent, connectionId);
+        checkConnectionUsage(currentMcpComponent.getMcpServerId(), mcpComponent.getConnectionId());
 
         currentMcpComponent.setConnectionId(mcpComponent.getConnectionId());
         currentMcpComponent.setVersion(mcpComponent.getVersion());
@@ -147,6 +175,12 @@ public class McpComponentServiceImpl implements McpComponentService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<McpComponent> fetchMcpComponent(long mcpComponentId) {
+        return mcpComponentRepository.findById(mcpComponentId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Long> fetchMcpComponentMcpServerId(long mcpComponentId) {
         return mcpComponentRepository.findById(mcpComponentId)
             .map(McpComponent::getMcpServerId);
@@ -166,12 +200,42 @@ public class McpComponentServiceImpl implements McpComponentService {
     @Override
     @PreAuthorize("isTenantAdmin()")
     public List<McpComponent> getMcpComponents() {
+        if (NonPlatformUserAuthentication.isCurrent()) {
+            throw new AccessDeniedException("A connected user may not list every MCP component");
+        }
+
         return mcpComponentRepository.findAll();
     }
 
     @Override
     public List<McpComponent> getMcpServerMcpComponents(long mcpServerId) {
         return mcpComponentRepository.findAllByMcpServerId(mcpServerId);
+    }
+
+    private void checkConnectionAccess(long mcpServerId, @Nullable Long connectionId) {
+        if (connectionId == null || SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN)) {
+            return;
+        }
+
+        boolean granted = mcpServerConnectionAccessResolvers.orderedStream()
+            .anyMatch(resolver -> resolver.isMcpServerConnection(mcpServerId, connectionId));
+
+        if (!granted) {
+            throw new AccessDeniedException(
+                "Connection %d cannot be used by MCP server %d".formatted(connectionId, mcpServerId));
+        }
+    }
+
+    private void checkConnectionUsage(Long mcpServerId, Long connectionId) {
+        if (connectionId == null) {
+            return;
+        }
+
+        for (McpComponentConnectionUsageChecker mcpComponentConnectionUsageChecker : mcpComponentConnectionUsageCheckers) {
+
+            mcpComponentConnectionUsageChecker.checkConnectionUsage(
+                Objects.requireNonNull(mcpServerId, "mcpServerId"), connectionId);
+        }
     }
 
     private static String getAlreadyOnServerMessage(McpComponent mcpComponent) {

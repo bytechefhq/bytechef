@@ -85,6 +85,11 @@ public class ManagementMcpOAuth2ResourceServerIntTestConfiguration {
     private static final String MCP_ENDPOINT = "/api/management/{secretKey}/mcp";
 
     @Bean
+    ApplicationProperties applicationProperties() {
+        return new ApplicationProperties();
+    }
+
+    @Bean
     AuthorityService authorityService() {
         return mock(AuthorityService.class);
     }

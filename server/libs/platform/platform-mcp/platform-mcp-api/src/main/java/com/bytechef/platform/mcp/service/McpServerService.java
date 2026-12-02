@@ -76,7 +76,20 @@ public interface McpServerService {
 
     String getMcpServerSecretKey(long mcpServerId);
 
+    String getEditableMcpServerSecretKey(long mcpServerId);
+
+    /**
+     * Fetches an MCP server by its id without a permission check, for the ownership and environment resolvers that the
+     * gated {@link #getMcpServer(long)} consults.
+     *
+     * @param mcpServerId the unique identifier of the MCP server
+     * @return the MCP server, or empty when none exists
+     */
+    Optional<McpServer> fetchMcpServer(long mcpServerId);
+
     Optional<McpServer> fetchMcpServer(String secretKey);
+
+    Optional<Long> fetchMcpServerEnvironmentId(long mcpServerId);
 
     /**
      * Retrieves an MCP server by its secret key.
@@ -94,6 +107,15 @@ public interface McpServerService {
      * @return the MCP server, if one exists
      */
     Optional<McpServer> fetchMcpServer(UUID uuid, Environment environment);
+
+    /**
+     * Gets the enabled MCP servers of the given platform type; ungated, meant for internal callers that already
+     * authenticated the caller.
+     *
+     * @param type the type to filter by
+     * @return a list of the enabled MCP servers with the given type
+     */
+    List<McpServer> getEnabledMcpServers(PlatformType type);
 
     /**
      * Gets MCP servers filtered by type.

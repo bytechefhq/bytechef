@@ -23,23 +23,25 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.copilot.agent.ChatModelUnavailableException;
 import com.bytechef.ai.copilot.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.ai.mcp.tool.CreateMcpServerToolCallback;
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
-import com.bytechef.platform.user.domain.User;
-import com.bytechef.platform.user.service.UserService;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,8 +49,6 @@ import tools.jackson.databind.json.JsonMapper;
  * @author Ivica Cardic
  */
 class WorkspaceScopedFlatToolCallbackTest {
-
-    private static final long USER_ID = 1L;
 
     private static final String CREATE_MCP_SERVER_SCHEMA =
         "{\"type\": \"object\", \"properties\": {\"name\": {\"type\": \"string\"}, "
@@ -61,28 +61,18 @@ class WorkspaceScopedFlatToolCallbackTest {
     private static final String ENVIRONMENT_FIELD = "environment";
 
     private final JsonMapper jsonMapper = new JsonMapper();
+    private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
     private ContextCapturingDelegate delegate;
-    private WorkspaceFacade workspaceFacade;
-    private WorkspaceScopeResolver workspaceScopeResolver;
     private WorkspaceScopedFlatToolCallback toolCallback;
 
     @BeforeEach
     void beforeEach() {
+        when(workspaceFacade.getMyWorkspaces()).thenReturn(
+            List.of(new Workspace(42L, "Workspace 42"), new Workspace(43L, "Workspace 43")));
+
         delegate = new ContextCapturingDelegate(CREATE_MCP_SERVER_SCHEMA);
-        workspaceFacade = mock(WorkspaceFacade.class);
 
-        UserService userService = mock(UserService.class);
-        User user = new User();
-
-        user.setId(USER_ID);
-
-        when(userService.fetchCurrentUser()).thenReturn(Optional.of(user));
-        when(workspaceFacade.getUserWorkspaces(USER_ID)).thenReturn(
-            List.of(workspace(42L, "Primary"), workspace(43L, "Secondary")));
-
-        workspaceScopeResolver = new WorkspaceScopeResolver(userService, workspaceFacade);
-
-        toolCallback = new WorkspaceScopedFlatToolCallback(delegate, workspaceScopeResolver);
+        toolCallback = new WorkspaceScopedFlatToolCallback(delegate, workspaceFacade);
     }
 
     @Test
@@ -115,8 +105,8 @@ class WorkspaceScopedFlatToolCallbackTest {
 
     @Test
     void testToolDefinitionAddsEnvironmentWhenDelegateDoesNotDeclareIt() {
-        WorkspaceScopedFlatToolCallback nameOnlyToolCallback = new WorkspaceScopedFlatToolCallback(
-            new ContextCapturingDelegate(NAME_ONLY_SCHEMA), workspaceScopeResolver);
+        WorkspaceScopedFlatToolCallback nameOnlyToolCallback =
+            new WorkspaceScopedFlatToolCallback(new ContextCapturingDelegate(NAME_ONLY_SCHEMA), workspaceFacade);
 
         JsonNode schemaNode = jsonMapper.readTree(nameOnlyToolCallback.getToolDefinition()
             .inputSchema());
@@ -126,7 +116,7 @@ class WorkspaceScopedFlatToolCallbackTest {
         assertThat(propertiesNode.has("workspaceId")).isTrue();
         assertThat(propertiesNode.path(ENVIRONMENT_FIELD)
             .path("description")
-            .asString()).contains("defaults to DEVELOPMENT");
+            .asString()).contains("or DEVELOPMENT");
     }
 
     @Test
@@ -149,7 +139,7 @@ class WorkspaceScopedFlatToolCallbackTest {
         ContextCapturingDelegate nameOnlyDelegate = new ContextCapturingDelegate(NAME_ONLY_SCHEMA);
 
         WorkspaceScopedFlatToolCallback nameOnlyToolCallback =
-            new WorkspaceScopedFlatToolCallback(nameOnlyDelegate, workspaceScopeResolver);
+            new WorkspaceScopedFlatToolCallback(nameOnlyDelegate, workspaceFacade);
 
         String result =
             nameOnlyToolCallback.call("{\"name\": \"x\", \"environment\": \"STAGING\", \"workspaceId\": 42}");
@@ -175,8 +165,9 @@ class WorkspaceScopedFlatToolCallbackTest {
             eq("my server"), eq(PlatformType.AUTOMATION), eq(Environment.STAGING), eq(false), isNull(), eq(42L)))
                 .thenReturn(mcpServer);
 
-        WorkspaceScopedFlatToolCallback createMcpServerToolCallback = new WorkspaceScopedFlatToolCallback(
-            new CreateMcpServerToolCallback(workspaceMcpServerFacade), workspaceScopeResolver);
+        WorkspaceScopedFlatToolCallback createMcpServerToolCallback =
+            new WorkspaceScopedFlatToolCallback(new CreateMcpServerToolCallback(workspaceMcpServerFacade),
+                workspaceFacade);
 
         String result = createMcpServerToolCallback.call(
             "{\"name\": \"my server\", \"environment\": \"STAGING\", \"workspaceId\": 42}");
@@ -198,12 +189,20 @@ class WorkspaceScopedFlatToolCallbackTest {
     }
 
     @Test
+    void testMalformedInputReturnsErrorWithoutEchoingTheParserText() {
+        String result = toolCallback.call("{\"name\": secret-token}");
+
+        assertThat(result).contains("Invalid input: not valid JSON")
+            .doesNotContain("secret-token");
+        assertThat(delegate.capturedContext).isNull();
+    }
+
+    @Test
     void testNonNumericWorkspaceIdReturnsError() {
         String result = toolCallback.call("{\"name\": \"my server\", \"workspaceId\": \"abc\"}");
 
         assertThat(result).contains("error")
-            .contains("workspaceId must be")
-            .doesNotContain("workspace_required");
+            .contains("workspaceId must be");
         assertThat(delegate.capturedContext).isNull();
     }
 
@@ -226,49 +225,46 @@ class WorkspaceScopedFlatToolCallbackTest {
     }
 
     @Test
-    void testExplicitForeignWorkspaceIdIsRejectedBeforeReachingDelegate() {
-        String result = toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 99}");
+    void testChatWorkspaceAndEnvironmentAreUsedWhenNotGiven() {
+        String result = toolCallback.call(
+            "{\"name\": \"my server\"}",
+            new ToolContext(
+                Map.of(
+                    AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 7L,
+                    AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L)));
+
+        assertThat(result).isEqualTo("done");
+        assertThat(delegate.capturedContext)
+            .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 7L)
+            .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L);
+    }
+
+    @Test
+    void testExplicitWorkspaceIdOtherThanTheChatWorkspaceIsRejected() {
+        String result = toolCallback.call(
+            "{\"name\": \"my server\", \"workspaceId\": 42}",
+            new ToolContext(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 7L)));
 
         assertThat(result).contains("error")
-            .contains("not accessible");
+            .contains("Workspace 42 is not the workspace 7 this conversation is scoped to.");
         assertThat(delegate.capturedContext).isNull();
     }
 
     @Test
-    void testSingleWorkspaceIsAutoSelected() {
-        Workspace workspace = new Workspace();
+    void testExplicitWorkspaceIdTheCallerIsNotAMemberOfIsRejected() {
+        String result = toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 99}");
 
-        workspace.setId(7L);
-        workspace.setName("Main");
-
-        when(workspaceFacade.getUserWorkspaces(USER_ID)).thenReturn(List.of(workspace));
-
-        String result = toolCallback.call("{\"name\": \"my server\"}");
-
-        assertThat(result).isEqualTo("done");
-        assertThat(delegate.capturedContext)
-            .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 7L);
+        assertThat(result).contains("error")
+            .contains("Workspace 99 is not accessible to the caller.");
+        assertThat(delegate.capturedContext).isNull();
     }
 
     @Test
-    void testMultipleWorkspacesReturnCandidateList() {
-        Workspace firstWorkspace = new Workspace();
-
-        firstWorkspace.setId(1L);
-        firstWorkspace.setName("Alpha");
-
-        Workspace secondWorkspace = new Workspace();
-
-        secondWorkspace.setId(2L);
-        secondWorkspace.setName("Beta");
-
-        when(workspaceFacade.getUserWorkspaces(USER_ID)).thenReturn(List.of(firstWorkspace, secondWorkspace));
-
+    void testMissingWorkspacePointsToListWorkspaces() {
         String result = toolCallback.call("{\"name\": \"my server\"}");
 
-        assertThat(result).contains("workspace_required")
-            .contains("Alpha")
-            .contains("Beta");
+        assertThat(result).contains("error")
+            .contains("listWorkspaces");
         assertThat(delegate.capturedContext).isNull();
     }
 
@@ -283,27 +279,50 @@ class WorkspaceScopedFlatToolCallbackTest {
 
     @Test
     void testEmptyInputToolIsHandledWithoutError() {
-        Workspace workspace = new Workspace();
-
-        workspace.setId(9L);
-        workspace.setName("Main");
-
-        when(workspaceFacade.getUserWorkspaces(USER_ID)).thenReturn(List.of(workspace));
-
-        String result = toolCallback.call("{}");
+        String result = toolCallback.call(
+            "{}", new ToolContext(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 9L)));
 
         assertThat(result).isEqualTo("done");
         assertThat(delegate.capturedContext)
             .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 9L);
     }
 
-    private static Workspace workspace(long id, String name) {
-        Workspace workspace = new Workspace();
+    @Test
+    void testExecutionExceptionMessagePassesThrough() {
+        delegate.failure = new ToolExecutionException(
+            delegate.getToolDefinition(),
+            new ExecutionException("Workflow w was not found", ProjectWorkflowErrorType.UPDATE_WORKFLOW));
 
-        workspace.setId(id);
-        workspace.setName(name);
+        String result = toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42}");
 
-        return workspace;
+        assertThat(jsonMapper.readTree(result)
+            .path("error")
+            .asString()).isEqualTo("Workflow w was not found");
+    }
+
+    @Test
+    void testNoAiProviderMessagePassesThrough() {
+        ChatModelUnavailableException exception = ChatModelUnavailableException.noProviderEnabled(0);
+
+        delegate.failure = exception;
+
+        String result = toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42}");
+
+        assertThat(jsonMapper.readTree(result)
+            .path("error")
+            .asString()).isEqualTo(exception.getMessage());
+    }
+
+    @Test
+    void testUnexpectedDelegateFailureIsReducedToItsClassName() {
+        delegate.failure = new ToolExecutionException(
+            delegate.getToolDefinition(), new IllegalStateException("secret"));
+
+        String result = toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42}");
+
+        assertThat(result)
+            .contains("IllegalStateException")
+            .doesNotContain("secret");
     }
 
     private static final class ContextCapturingDelegate implements ToolCallback {
@@ -311,6 +330,7 @@ class WorkspaceScopedFlatToolCallbackTest {
         private final String inputSchema;
         private Map<String, Object> capturedContext;
         private String capturedInput;
+        private RuntimeException failure;
 
         private ContextCapturingDelegate(String inputSchema) {
             this.inputSchema = inputSchema;
@@ -334,6 +354,10 @@ class WorkspaceScopedFlatToolCallbackTest {
         public String call(String toolInput, ToolContext toolContext) {
             capturedInput = toolInput;
             capturedContext = toolContext == null ? null : toolContext.getContext();
+
+            if (failure != null) {
+                throw failure;
+            }
 
             return "done";
         }

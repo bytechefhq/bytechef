@@ -127,9 +127,25 @@ public class McpServerServiceImpl implements McpServerService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_EDIT')")
+    public String getEditableMcpServerSecretKey(long mcpServerId) {
+        McpServer mcpServer = mcpServerRepository.findById(mcpServerId)
+            .orElseThrow(() -> new IllegalArgumentException("MCP server with id " + mcpServerId + " not found"));
+
+        return mcpServer.getSecretKey();
+    }
+
+    @Override
     public McpServer getMcpServer(String secretKey) {
         return mcpServerRepository.findBySecretKey(secretKey)
             .orElseThrow(() -> new IllegalArgumentException("MCP server for the given secret key not found"));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<McpServer> fetchMcpServer(long mcpServerId) {
+        return mcpServerRepository.findById(mcpServerId);
     }
 
     @Override
@@ -142,6 +158,13 @@ public class McpServerServiceImpl implements McpServerService {
     @Transactional(readOnly = true)
     public Optional<McpServer> fetchMcpServer(UUID uuid, Environment environment) {
         return mcpServerRepository.findByUuidAndEnvironment(uuid, environment.ordinal());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Long> fetchMcpServerEnvironmentId(long mcpServerId) {
+        return mcpServerRepository.findById(mcpServerId)
+            .map(McpServer::getEnvironmentId);
     }
 
     @Override
@@ -161,6 +184,15 @@ public class McpServerServiceImpl implements McpServerService {
         }
 
         return create(mcpServer);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<McpServer> getEnabledMcpServers(PlatformType type) {
+        return mcpServerRepository.findAll()
+            .stream()
+            .filter(server -> server.getType() == type && server.isEnabled())
+            .toList();
     }
 
     @Override

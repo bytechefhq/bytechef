@@ -20,45 +20,65 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.mcp.server.spi.McpAppResources;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
-import com.bytechef.automation.ai.tool.ClusterElementTools;
-import com.bytechef.automation.ai.tool.ProjectTools;
-import com.bytechef.automation.ai.tool.ProjectWorkflowTools;
-import com.bytechef.automation.ai.tool.ScriptTools;
-import com.bytechef.platform.ai.tool.ComponentTools;
-import com.bytechef.platform.ai.tool.TaskDispatcherTools;
-import com.bytechef.platform.ai.tool.TaskTools;
+import com.bytechef.automation.ai.tool.EnvironmentScopedToolCallback;
+import com.bytechef.automation.assetfile.service.AssetFileFacade;
+import com.bytechef.automation.assetfile.tool.AssetFileViewerMcpContributorConfiguration;
+import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.tool.ProjectTools;
+import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
+import com.bytechef.automation.configuration.tool.WorkspaceTools;
+import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
+import com.bytechef.automation.data.table.tool.DataTableViewerMcpContributorConfiguration;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
+import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.modelcontextprotocol.server.McpAsyncServer;
+import io.modelcontextprotocol.server.McpAsyncServerExchange;
+import io.modelcontextprotocol.server.McpServerFeatures;
+import io.modelcontextprotocol.spec.McpSchema;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.dataformat.xml.XmlMapper;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class ManagementMcpServerConfigurationIntTest {
 
     private static final List<String> WORKSPACE_SCOPED_TOOL_NAMES = List.of(
-        "listProjects", "getProject", "searchProjects", "getProjectStatus", "createProject", "updateProject",
-        "deleteProject", "publishProject", "getWorkflow", "listWorkflows", "searchWorkflows",
-        "createProjectWorkflow", "deleteWorkflow", "updateWorkflow", "saveWorkflowTestConnection",
-        "updateScriptComponentCode", "updateWorkflowRootProperties", "updateClusterElementTask");
+        "listProjects", "createProject", "searchWorkflows");
 
     private final ApplicationContextRunner applicationContextRunner = new ApplicationContextRunner()
-        .withBean(ComponentTools.class, () -> mock(ComponentTools.class))
+        .withBean(ApplicationProperties.class, ApplicationProperties::new)
         .withBean(ProjectTools.class, () -> mock(ProjectTools.class))
-        .withBean(ProjectWorkflowTools.class, () -> mock(ProjectWorkflowTools.class))
-        .withBean(TaskTools.class, () -> mock(TaskTools.class))
-        .withBean(TaskDispatcherTools.class, () -> mock(TaskDispatcherTools.class))
-        .withBean(ScriptTools.class, () -> mock(ScriptTools.class))
-        .withBean(ClusterElementTools.class, () -> mock(ClusterElementTools.class))
-        .withUserConfiguration(ManagementMcpServerConfiguration.class);
+        .withBean(ProjectWorkflowLifecycleTools.class, () -> mock(ProjectWorkflowLifecycleTools.class))
+        .withBean(WorkspaceTools.class, () -> mock(WorkspaceTools.class))
+        .withUserConfiguration(ManagementMcpServerConfiguration.class, JacksonConfiguration.class)
+        .withBean(ObjectMapper.class, () -> JsonMapper.builder()
+            .build())
+        .withBean(XmlMapper.class, () -> XmlMapper.builder()
+            .build());
 
     @Test
     void testToolCallbackProviderIsNotRegisteredAsBean() {
@@ -114,6 +134,133 @@ class ManagementMcpServerConfigurationIntTest {
     }
 
     @Test
+    void testToolCallbackProviderExposesTheValidatingUpdateWorkflowButNoPartialWrites() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            assertThat(getToolNames(context.getBean(ManagementMcpServerConfiguration.class)))
+                .contains("deleteWorkflow", "saveWorkflowTestConnection", "updateWorkflow", "createProjectWorkflow")
+                .doesNotContain(
+                    "getActionDefinition", "listComponents", "getTaskProperties",
+                    "listTaskDispatchers", "updateScriptComponentCode", "updateClusterElementTask",
+                    "updateWorkflowRootProperties");
+        });
+    }
+
+    @Test
+    void testToolCallbackProviderExposesOneToolPerProjectAndWorkflowRead() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            assertThat(getToolNames(context.getBean(ManagementMcpServerConfiguration.class)))
+                .containsExactlyInAnyOrder(
+                    "listWorkspaces", "listProjects", "getProject", "createProject", "updateProject",
+                    "deleteProject", "publishProject", "getWorkflow", "listWorkflows", "searchWorkflows",
+                    "deleteWorkflow", "saveWorkflowTestConnection", "updateWorkflow", "createProjectWorkflow");
+        });
+    }
+
+    @Test
+    void testToolCallbackProviderDropsTheNearDuplicateAndWorkflowCreationTools() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            assertThat(getToolNames(context.getBean(ManagementMcpServerConfiguration.class)))
+                .doesNotContain("searchProjects", "getProjectStatus");
+        });
+    }
+
+    @Test
+    void testWorkflowScopedWritesAcceptAnEnvironment() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            ManagementMcpServerConfiguration configuration = context.getBean(ManagementMcpServerConfiguration.class);
+
+            assertThat(Arrays.stream(configuration.toolCallbackProvider()
+                .getToolCallbacks())
+                .map(ToolCallback::getToolDefinition)
+                .filter(definition -> List.of("updateWorkflow", "saveWorkflowTestConnection")
+                    .contains(definition.name())))
+                        .hasSize(2)
+                        .allSatisfy(definition -> assertThat(definition.inputSchema()).contains("\"environment\""));
+        });
+    }
+
+    @Test
+    void testServesTheAuthoringLoopOnceTheBuildInstructionsAreContributed() {
+        ToolCallback contributedToolCallback = mock(ToolCallback.class);
+
+        when(contributedToolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("getWorkflowBuildInstructions")
+                .description("d")
+                .inputSchema("{\"type\":\"object\"}")
+                .build());
+
+        McpServerToolCallbackContributor contributor = () -> List.of(contributedToolCallback);
+
+        applicationContextRunner
+            .withBean(McpServerToolCallbackContributor.class, () -> contributor)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+
+                List<String> toolNames = getToolNames(context.getBean(ManagementMcpServerConfiguration.class));
+
+                assertThat(ManagementMcpInstructions.build(toolNames)).contains("To author a workflow yourself");
+            });
+    }
+
+    @Test
+    void testListToolsTakeAnOptionalQuery() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            ManagementMcpServerConfiguration configuration = context.getBean(ManagementMcpServerConfiguration.class);
+
+            assertThat(Arrays.stream(configuration.toolCallbackProvider()
+                .getToolCallbacks())
+                .map(ToolCallback::getToolDefinition)
+                .filter(definition -> List.of("listProjects", "listWorkflows")
+                    .contains(definition.name())))
+                        .hasSize(2)
+                        .allSatisfy(definition -> assertThat(definition.inputSchema()).contains("\"query\""));
+        });
+    }
+
+    @Test
+    void testBuildsTheContributedCallbacksOnlyAfterJsonUtilsIsInitialized() {
+        ToolCallback probeToolCallback = mock(ToolCallback.class);
+
+        when(probeToolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("probe")
+                .description("d")
+                .inputSchema("{\"type\":\"object\",\"properties\":{}}")
+                .build());
+
+        McpServerToolCallbackContributor contributor = () -> List.of(
+            new EnvironmentScopedToolCallback(probeToolCallback));
+
+        JsonUtils.setObjectMapper(null);
+
+        try {
+            applicationContextRunner
+                .withBean(McpServerToolCallbackContributor.class, () -> contributor)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+
+                    assertThat(getToolNames(context.getBean(ManagementMcpServerConfiguration.class)))
+                        .contains("probe");
+                });
+        } finally {
+            JsonUtils.setObjectMapper(
+                JsonMapper.builder()
+                    .build());
+        }
+    }
+
+    @Test
     void testWorksWithNoContributors() {
         applicationContextRunner.run(context -> {
             assertThat(context).hasNotFailed();
@@ -127,11 +274,36 @@ class ManagementMcpServerConfigurationIntTest {
         });
     }
 
+    private static List<String> getToolNames(ManagementMcpServerConfiguration configuration) {
+        return Arrays.stream(configuration.toolCallbackProvider()
+            .getToolCallbacks())
+            .map(toolCallback -> toolCallback.getToolDefinition()
+                .name())
+            .toList();
+    }
+
     @Nested
     class WorkspaceScopedToolsTest {
 
         @Test
-        void testProjectWorkflowAndScriptToolsAcceptWorkspaceId() {
+        void testListWorkspacesIsExposed() {
+            applicationContextRunner.run(context -> {
+                assertThat(context).hasNotFailed();
+
+                ManagementMcpServerConfiguration configuration =
+                    context.getBean(ManagementMcpServerConfiguration.class);
+
+                ToolCallbackProvider toolCallbackProvider = configuration.toolCallbackProvider();
+
+                assertThat(toolCallbackProvider.getToolCallbacks())
+                    .extracting(toolCallback -> toolCallback.getToolDefinition()
+                        .name())
+                    .contains("listWorkspaces");
+            });
+        }
+
+        @Test
+        void testToolsThatWorkWithinAWorkspaceAcceptWorkspaceId() {
             applicationContextRunner.run(context -> {
                 assertThat(context).hasNotFailed();
 
@@ -151,6 +323,86 @@ class ManagementMcpServerConfigurationIntTest {
                 assertThat(toolDefinitions)
                     .allSatisfy(toolDefinition -> assertThat(toolDefinition.inputSchema()).contains("workspaceId"));
             });
+        }
+    }
+
+    @Nested
+    class McpAppViewerToolsTest {
+
+        private final WorkspaceDataTableFacade workspaceDataTableFacade = mock(WorkspaceDataTableFacade.class);
+        private final WorkspaceFacade workspaceFacade = mock(WorkspaceFacade.class);
+
+        private final ApplicationContextRunner viewerApplicationContextRunner = applicationContextRunner
+            .withUserConfiguration(AssetFileViewerMcpContributorConfiguration.class,
+                DataTableViewerMcpContributorConfiguration.class)
+            .withBean(AssetFileFacade.class, () -> mock(AssetFileFacade.class))
+            .withBean(WorkspaceDataTableFacade.class, () -> workspaceDataTableFacade)
+            .withBean(WorkspaceFacade.class, () -> workspaceFacade);
+
+        @Test
+        void testServesQueryDataTableAndGetAssetFileContentReadOnlyWithTheirViewers() {
+            viewerApplicationContextRunner.run(context -> {
+                assertThat(context).hasNotFailed();
+
+                Map<String, McpSchema.Tool> tools = getTools(context.getBean(ManagementMcpServerConfiguration.class));
+
+                assertThat(tools.get("queryDataTable")
+                    .meta()).containsEntry("ui", Map.of("resourceUri", McpAppResources.DATA_TABLE_VIEWER_URI));
+                assertThat(tools.get("getAssetFileContent")
+                    .meta()).containsEntry("ui", Map.of("resourceUri", McpAppResources.FILE_VIEWER_URI));
+
+                assertThat(List.of(tools.get("queryDataTable"), tools.get("getAssetFileContent")))
+                    .allSatisfy(tool -> {
+                        assertThat(tool.annotations()
+                            .readOnlyHint()).isTrue();
+                        assertThat(JsonUtils.write(tool.inputSchema())).contains("\"workspaceId\"");
+                    });
+
+                assertThat(ManagementMcpInstructions.build(tools.keySet()))
+                    .contains("queryDataTable shows the rows", "getAssetFileContent shows the content");
+            });
+        }
+
+        @Test
+        void testQueryDataTableResultCarriesTheRowsForTheViewer() {
+            when(workspaceFacade.getMyWorkspaces()).thenReturn(List.of(new Workspace(42L, "Workspace 42")));
+            when(workspaceDataTableFacade.listTables(42L, 0L)).thenReturn(
+                List.of(new DataTableInfo(7L, "leads", null, null, List.of(), Instant.EPOCH)));
+            when(workspaceDataTableFacade.listRows(7L, 50, 0, 0L)).thenReturn(
+                List.of(new DataTableRow(1L, Map.of("name", "Ada"))));
+
+            viewerApplicationContextRunner.run(context -> {
+                assertThat(context).hasNotFailed();
+
+                McpServerFeatures.AsyncToolSpecification toolSpecification = context
+                    .getBean(ManagementMcpServerConfiguration.class)
+                    .toolSpecifications()
+                    .stream()
+                    .filter(specification -> "queryDataTable".equals(specification.tool()
+                        .name()))
+                    .findFirst()
+                    .orElseThrow();
+
+                McpSchema.CallToolResult callToolResult = toolSpecification.callHandler()
+                    .apply(
+                        mock(McpAsyncServerExchange.class),
+                        McpSchema.CallToolRequest.builder()
+                            .name("queryDataTable")
+                            .arguments(Map.of("workspaceId", 42, "dataTableId", "7"))
+                            .build())
+                    .block();
+
+                assertThat(callToolResult.isError()).isNotEqualTo(Boolean.TRUE);
+                assertThat(callToolResult.structuredContent())
+                    .isEqualTo(Map.of("rows", List.of(Map.of("name", "Ada"))));
+            });
+        }
+
+        private static Map<String, McpSchema.Tool> getTools(ManagementMcpServerConfiguration configuration) {
+            return configuration.toolSpecifications()
+                .stream()
+                .map(McpServerFeatures.AsyncToolSpecification::tool)
+                .collect(Collectors.toMap(McpSchema.Tool::name, Function.identity()));
         }
     }
 }

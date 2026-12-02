@@ -135,10 +135,19 @@ class McpServerFacadeIntTest {
 
     @AfterEach
     void afterEach() {
+        SecurityContextHolder.clearContext();
+
         mcpToolRepository.deleteAll();
         mcpComponentRepository.deleteAll();
         mcpServerRepository.deleteAll();
         connectionRepository.deleteAll();
+    }
+
+    private static void authenticateAsAdmin() {
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                    "admin", "n/a", List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
     }
 
     @Test
@@ -303,6 +312,8 @@ class McpServerFacadeIntTest {
 
     @Test
     void testCreateRejectsToolNameUsedByAnotherEntry() {
+        authenticateAsAdmin();
+
         Connection personalConnection = saveConnection("gmail", "personal");
         Connection workConnection = saveConnection("gmail", "work");
 
@@ -366,6 +377,8 @@ class McpServerFacadeIntTest {
 
     @Test
     void testCreateRejectsRemoteToolNameClashWithExcludeAdvice() {
+        authenticateAsAdmin();
+
         Connection notionConnection = saveConnection("mcpClient", "Notion");
         Connection linearConnection = saveConnection("mcpClient", "Linear");
 
@@ -387,6 +400,8 @@ class McpServerFacadeIntTest {
 
     @Test
     void testUpdateDoesNotClashWithItself() {
+        authenticateAsAdmin();
+
         Connection connection = saveConnection("gmail", "personal");
 
         McpComponent mcpComponent = mcpServerFacade.create(
@@ -423,6 +438,8 @@ class McpServerFacadeIntTest {
 
     @Test
     void testCreateSkipsCheckWhenNoResolver() {
+        authenticateAsAdmin();
+
         McpServerFacade mcpServerFacadeWithoutResolver = newMcpServerFacade(mcpToolNameResolvers());
 
         Connection personalConnection = saveConnection("gmail", "personal");
@@ -733,11 +750,11 @@ class McpServerFacadeIntTest {
         }
 
         @Test
-        void testDeleteMcpServerRequiresEditor() {
+        void testDeleteMcpServerRequiresMcpDelete() {
             assertThatThrownBy(() -> securedMcpServerFacade.deleteMcpServer(3L))
                 .isInstanceOf(AccessDeniedException.class);
 
-            verify(permissionEvaluator).hasPermission(any(), eq(3L), eq("McpServer"), eq("MCP_EDIT"));
+            verify(permissionEvaluator).hasPermission(any(), eq(3L), eq("McpServer"), eq("MCP_DELETE"));
         }
 
         @Test
