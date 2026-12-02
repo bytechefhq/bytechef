@@ -51,12 +51,17 @@ import java.util.Objects;
 import java.util.Optional;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @version ee
@@ -83,6 +88,8 @@ public class AppInstancePromotionApplier {
     private static final String DEPLOYMENT_CANCELED = "The deployment was canceled";
     private static final String DEPLOYMENT_FAILED = "The deployment failed";
 
+    private static final Logger log = LoggerFactory.getLogger(AppInstancePromotionApplier.class);
+
     private final AppAuditPublisher appAuditPublisher;
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
@@ -91,6 +98,7 @@ public class AppInstancePromotionApplier {
     private final AppInstancePromotionPreconditions appInstancePromotionPreconditions;
     private final AppInstancePromotionService appInstancePromotionService;
     private final AppInstanceService appInstanceService;
+    private final TransactionTemplate auditTransactionTemplate;
     private final PermissionService permissionService;
     private final UserService userService;
 
@@ -102,7 +110,7 @@ public class AppInstancePromotionApplier {
         AppInstancePromotionPlanner appInstancePromotionPlanner,
         AppInstancePromotionPreconditions appInstancePromotionPreconditions,
         AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService,
-        PermissionService permissionService, UserService userService) {
+        PermissionService permissionService, PlatformTransactionManager transactionManager, UserService userService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appDeploymentService = appDeploymentService;
@@ -114,6 +122,12 @@ public class AppInstancePromotionApplier {
         this.appInstanceService = appInstanceService;
         this.permissionService = permissionService;
         this.userService = userService;
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        this.auditTransactionTemplate = transactionTemplate;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -160,6 +174,10 @@ public class AppInstancePromotionApplier {
             source, target, appVersion, deployMode, appliedWidenings, pendingChanges,
             appInstancePromotionPlan.warnings());
 
+        if (created) {
+            publishTargetCreatedAuditEvent(appInstancePromotion, target);
+        }
+
         if (deployMode == DeployMode.ALREADY_LIVE) {
             appInstancePromotion = completeStage3(appInstancePromotion, target);
         } else if (appInstancePromotion.getStatus() == AppInstancePromotionStatus.COMPLETED) {
@@ -196,6 +214,28 @@ public class AppInstancePromotionApplier {
         } else {
             appInstancePromotionService.update(appInstancePromotion);
         }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void dropPromotion(long promotionId) {
+        Optional<LockedPromotion> lockedPromotionOptional = lockOpenPromotion(promotionId);
+
+        if (lockedPromotionOptional.isEmpty()) {
+            return;
+        }
+
+        LockedPromotion lockedPromotion = lockedPromotionOptional.get();
+
+        AppInstancePromotion appInstancePromotion = lockedPromotion.appInstancePromotion();
+
+        if (appInstancePromotion.getStatus() == AppInstancePromotionStatus.DEPLOYING) {
+            throw new ConfigurationException(
+                "A deployment of app instance %s is in progress; its promotion cannot be dropped".formatted(
+                    appInstancePromotion.getTargetAppInstanceId()),
+                AppErrorType.APP_PROMOTION_IN_PROGRESS);
+        }
+
+        fail(appInstancePromotion, lockedPromotion.target(), DROPPED, true);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -573,10 +613,14 @@ public class AppInstancePromotionApplier {
             auditData.put("appDeploymentId", appDeploymentId);
         }
 
-        long appId = target.getAppId();
+        publishAfterCommit(appAuditEvent, target.getAppId(), auditData, appInstancePromotion.getId());
+    }
+
+    private void publishAfterCommit(
+        AppAuditEvent appAuditEvent, long appId, Map<String, Object> auditData, long promotionId) {
 
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            appAuditPublisher.publish(appAuditEvent, appId, auditData);
+            publishInOwnTransaction(appAuditEvent, appId, auditData, promotionId);
 
             return;
         }
@@ -585,9 +629,33 @@ public class AppInstancePromotionApplier {
 
             @Override
             public void afterCommit() {
-                appAuditPublisher.publish(appAuditEvent, appId, auditData);
+                publishInOwnTransaction(appAuditEvent, appId, auditData, promotionId);
             }
         });
+    }
+
+    private void publishInOwnTransaction(
+        AppAuditEvent appAuditEvent, long appId, Map<String, Object> auditData, long promotionId) {
+
+        try {
+            auditTransactionTemplate.executeWithoutResult(
+                transactionStatus -> appAuditPublisher.publish(appAuditEvent, appId, auditData));
+        } catch (RuntimeException exception) {
+            log.warn(
+                "The {} audit event of app instance promotion {} could not be recorded", appAuditEvent, promotionId,
+                exception);
+        }
+    }
+
+    private void publishTargetCreatedAuditEvent(AppInstancePromotion appInstancePromotion, AppInstance target) {
+        Environment environment = target.getEnvironment();
+
+        Map<String, Object> auditData = Map.of(
+            "appInstanceId", target.getId(), "name", target.getName(), "workspaceId", target.getWorkspaceId(),
+            "environment", environment.name());
+
+        publishAfterCommit(
+            AppAuditEvent.APP_INSTANCE_CREATED, target.getAppId(), auditData, appInstancePromotion.getId());
     }
 
     private static void recordDeploymentId(

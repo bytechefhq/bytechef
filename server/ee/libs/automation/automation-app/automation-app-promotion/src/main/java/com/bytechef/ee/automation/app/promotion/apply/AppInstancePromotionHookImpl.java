@@ -44,8 +44,7 @@ public class AppInstancePromotionHookImpl implements AppInstancePromotionHook {
         if (openPromotionOptional.isPresent()) {
             AppInstancePromotion openPromotion = openPromotionOptional.get();
 
-            appInstancePromotionApplier.runFailurePath(
-                openPromotion.getId(), AppInstancePromotionApplier.DROPPED, true);
+            appInstancePromotionApplier.dropPromotion(openPromotion.getId());
         }
     }
 
