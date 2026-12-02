@@ -57,6 +57,21 @@ class AgentJobResumer {
     private final JobService jobService;
     private final SubflowOutcomeReader subflowOutcomeReader;
 
+    private enum Attempt {
+        /** This call wrote its outcome to the ledger; the batch is still open. */
+        RECORDED,
+        /** This call claimed and dispatched the resume. */
+        RESUMED,
+        /** Nothing to do: a duplicate, another child job's event, or an agent that no longer waits. */
+        IGNORED,
+        /** A write other than a lock conflict failed, or the resume this call claimed could not be dispatched. */
+        FAILED,
+        /** Lost a versioned write before anything of this call landed; retry. */
+        CONFLICT,
+        /** This call's outcome landed and closed the batch, but its claim lost; retry to see who has the agent. */
+        RECORDED_THEN_CONFLICT
+    }
+
     @SuppressFBWarnings("EI2")
     AgentJobResumer(JobFacade jobFacade, JobService jobService, SubflowOutcomeReader subflowOutcomeReader) {
         this.jobFacade = jobFacade;
@@ -69,9 +84,11 @@ class AgentJobResumer {
      * reached {@code childStatus}, or it could not be launched ({@code error}). Resumes the agent when this ends the
      * whole batch, or at once for a legacy child without a request id.
      *
-     * @return whether this call's outcome reached the agent: it was written to the ledger, or it resumed the agent;
-     *         false for a duplicate, for an agent that no longer waits on this suspend, and when the resume this call
-     *         owed could not be dispatched
+     * @return true when this call's outcome reached the agent: this call wrote it to the ledger (whoever then resumes
+     *         the agent, this call or a concurrent re-drive), or this call resumed the agent. False when nothing was
+     *         recorded or resumed (a duplicate, an event for another child job, an agent that no longer waits on this
+     *         suspend), when the ledger could not be written, and when this call claimed the resume but could not claim
+     *         or dispatch it
      */
     boolean record(
         long agentJobId, String agentJobResumeId, @Nullable String requestId, @Nullable Long childJobId,
@@ -81,12 +98,25 @@ class AgentJobResumer {
             return resume(agentJobId, agentJobResumeId, readOutcome(childJobId, childStatus, error));
         }
 
-        for (int attempt = 1; attempt <= MAX_RECORD_ATTEMPTS; attempt++) {
-            Optional<Boolean> recorded = recordOnce(
-                agentJobId, agentJobResumeId, requestId, childJobId, childStatus, error);
+        boolean recorded = false;
 
-            if (recorded.isPresent()) {
-                return recorded.get();
+        for (int attempt = 1; attempt <= MAX_RECORD_ATTEMPTS; attempt++) {
+            Attempt result = recordOnce(agentJobId, agentJobResumeId, requestId, childJobId, childStatus, error);
+
+            switch (result) {
+                case RECORDED, RESUMED -> {
+                    return true;
+                }
+                case IGNORED -> {
+                    return recorded;
+                }
+                case FAILED -> {
+                    return false;
+                }
+                case RECORDED_THEN_CONFLICT -> recorded = true;
+                default -> {
+                    // CONFLICT: nothing of this call landed; re-read and try again
+                }
             }
 
             if (attempt < MAX_RECORD_ATTEMPTS && !sleepBeforeRetry()) {
@@ -95,23 +125,24 @@ class AgentJobResumer {
         }
 
         log.error(
-            "Gave up recording request {} of agent job {} and suspend {} after {} conflicting updates",
-            requestId, agentJobId, agentJobResumeId, MAX_RECORD_ATTEMPTS);
+            "Gave up recording request {} of agent job {} and suspend {} after {} conflicting updates", requestId,
+            agentJobId, agentJobResumeId, MAX_RECORD_ATTEMPTS);
 
         return false;
     }
 
     /**
-     * One versioned attempt of {@link #record}; empty when it lost to a concurrent update of the agent job.
+     * One attempt of {@link #record} against a freshly loaded agent job. Every write is versioned, so a write made from
+     * a copy that someone else has changed since fails, and the next attempt re-reads.
      */
-    private Optional<Boolean> recordOnce(
+    private Attempt recordOnce(
         long agentJobId, String agentJobResumeId, String requestId, @Nullable Long childJobId,
         Job.@Nullable Status childStatus, @Nullable String error) {
 
         Job agentJob = jobService.getJob(agentJobId);
 
         if (!isWaitingOn(agentJob, agentJobResumeId)) {
-            return Optional.of(false);
+            return Attempt.IGNORED;
         }
 
         Optional<SubflowBatch> subflowBatchOptional = SubflowBatch.fetch(agentJob);
@@ -121,7 +152,7 @@ class AgentJobResumer {
                 "Agent job {} has no sub-workflow batch for suspend {}; not recording request {}", agentJobId,
                 agentJobResumeId, requestId);
 
-            return Optional.of(false);
+            return Attempt.IGNORED;
         }
 
         Long taskExecutionResumeId = MapUtils.getLong(
@@ -132,84 +163,94 @@ class AgentJobResumer {
                 "Agent job {} has no {}; it cannot be resumed after suspend {}", agentJobId,
                 MetadataConstants.TASK_EXECUTION_RESUME_ID, agentJobResumeId);
 
-            return Optional.of(false);
+            return Attempt.IGNORED;
         }
 
         SubflowBatch subflowBatch = subflowBatchOptional.get();
 
-        Map<String, Map<String, Object>> subflowOutcomes = null;
+        SubflowBatch.Entry entry = subflowBatch.entries()
+            .get(requestId);
+
+        if (entry == null) {
+            log.warn(
+                "The sub-workflow batch of agent job {} for suspend {} has no request {}", agentJobId,
+                agentJobResumeId, requestId);
+        } else if (childJobId != null && entry.childJobId() != null && !childJobId.equals(entry.childJobId())) {
+            log.warn(
+                "Request {} of agent job {} and suspend {} runs as sub-workflow job {}, not {}; ignoring the event",
+                requestId, agentJobId, agentJobResumeId, entry.childJobId(), childJobId);
+
+            return Attempt.IGNORED;
+        }
 
         if (isConsumed(agentJob, agentJobResumeId)) {
             if (!subflowBatch.isComplete() || isClaimed(agentJob, agentJobResumeId)) {
-                log.warn(
+                log.debug(
                     "Agent job {} no longer waits on suspend {}; not recording request {}", agentJobId,
                     agentJobResumeId, requestId);
 
-                return Optional.of(false);
+                return Attempt.IGNORED;
             }
 
-            // Re-drive: the batch was closed but the agent was never claimed (a crash or a failed claim). The
-            // versioned write below makes sure the agent is still in the state read here when it is claimed. A
-            // claimed resume is never re-driven: a STOPPED agent that carries the marker was stopped after it resumed.
+            // Re-drive: the batch was closed but its resume was never claimed (a crash, a failed claim, or a closer
+            // that has not claimed yet). The claim is a versioned write of the copy read here, so it only lands if
+            // nobody claimed, re-suspended or otherwise changed the agent since. A claimed resume is never re-driven: a
+            // STOPPED agent that carries the marker was stopped after it resumed.
 
             log.warn(
                 "Agent job {} closed its sub-workflow batch for suspend {} but was not resumed; resuming it now",
                 agentJobId, agentJobResumeId);
 
-            subflowOutcomes = readOutcomes(subflowBatch);
-        } else {
-            if (!subflowBatch.entries()
-                .containsKey(requestId)) {
-
-                log.warn(
-                    "The sub-workflow batch of agent job {} for suspend {} has no request {}", agentJobId,
-                    agentJobResumeId, requestId);
-            }
-
-            SubflowBatch recordedSubflowBatch = healEndedEntries(
-                subflowBatch.withDone(requestId, childJobId, childStatus, error));
-
-            if (recordedSubflowBatch.equals(subflowBatch) && !recordedSubflowBatch.isComplete()) {
-                log.debug(
-                    "Request {} of agent job {} and suspend {} is already recorded", requestId, agentJobId,
-                    agentJobResumeId);
-
-                return Optional.of(false);
-            }
-
-            recordedSubflowBatch.writeTo(agentJob);
-
-            if (recordedSubflowBatch.isComplete()) {
-                subflowOutcomes = readOutcomes(recordedSubflowBatch);
-
-                consume(agentJob, agentJobResumeId);
-            }
+            return claimAndResume(agentJob, agentJobResumeId, taskExecutionResumeId, readOutcomes(subflowBatch));
         }
 
+        SubflowBatch recordedSubflowBatch = healEndedEntries(
+            subflowBatch.withDone(requestId, childJobId, childStatus, error));
+
+        if (recordedSubflowBatch.equals(subflowBatch) && !recordedSubflowBatch.isComplete()) {
+            log.debug(
+                "Request {} of agent job {} and suspend {} is already recorded", requestId, agentJobId,
+                agentJobResumeId);
+
+            return Attempt.IGNORED;
+        }
+
+        recordedSubflowBatch.writeTo(agentJob);
+
+        Map<String, Map<String, Object>> subflowOutcomes = null;
+
+        if (recordedSubflowBatch.isComplete()) {
+            subflowOutcomes = readOutcomes(recordedSubflowBatch);
+
+            consume(agentJob, agentJobResumeId);
+        }
+
+        Job recordedAgentJob;
+
         try {
-            jobService.update(agentJob);
+            recordedAgentJob = jobService.update(agentJob);
         } catch (OptimisticLockingFailureException exception) {
             log.debug(
                 "Recording request {} of agent job {} lost to a concurrent update; retrying", requestId, agentJobId,
                 exception);
 
-            return Optional.empty();
+            return Attempt.CONFLICT;
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to record request {} of agent job {} and suspend {}", requestId, agentJobId,
                 agentJobResumeId, exception);
 
-            return Optional.of(false);
+            return Attempt.FAILED;
         }
 
         if (subflowOutcomes == null) {
-            return Optional.of(true);
+            return Attempt.RECORDED;
         }
 
-        return Optional.of(
-            claimAndResume(
-                agentJob, agentJobResumeId, taskExecutionResumeId,
-                Map.of(MetadataConstants.SUBFLOW_OUTCOMES, subflowOutcomes)));
+        Attempt claimAttempt = claimAndResume(
+            recordedAgentJob, agentJobResumeId, taskExecutionResumeId, subflowOutcomes);
+
+        return claimAttempt == Attempt.CONFLICT ? Attempt.RECORDED_THEN_CONFLICT : claimAttempt;
     }
 
     boolean resume(long agentJobId, String agentJobResumeId, SubflowOutcome subflowOutcome) {
@@ -301,78 +342,56 @@ class AgentJobResumer {
         return true;
     }
 
-    private boolean claimAndResume(
-        Job agentJob, String agentJobResumeId, long taskExecutionResumeId, Map<String, ?> resumeData) {
+    /**
+     * Claims the resume of a closed batch and dispatches it. The claim is one versioned write of {@code agentJob}: it
+     * sets the job {@code STARTED}, clears its end date (as {@link JobService#tryClaimResume} does) and marks the
+     * resume id claimed, so the claim never exists without its marker and never lands on a copy that is out of date.
+     *
+     * @return {@link Attempt#RESUMED}, {@link Attempt#CONFLICT} when the copy was out of date (the caller re-reads), or
+     *         {@link Attempt#FAILED}
+     */
+    private Attempt claimAndResume(
+        Job agentJob, String agentJobResumeId, long taskExecutionResumeId,
+        Map<String, Map<String, Object>> subflowOutcomes) {
 
         long agentJobId = Objects.requireNonNull(agentJob.getId());
 
-        try {
-            if (!jobService.tryClaimResume(agentJob)) {
-                log.warn("Lost the resume claim for agent job {} and suspend {}", agentJobId, agentJobResumeId);
+        Map<String, Object> agentJobMetadata = new HashMap<>(agentJob.getMetadata());
 
-                return false;
-            }
+        agentJobMetadata.put(MetadataConstants.CLAIMED_JOB_RESUME_ID, agentJobResumeId);
+
+        agentJob.setMetadata(agentJobMetadata);
+        agentJob.setEndDate(null);
+        agentJob.setStatus(Job.Status.STARTED);
+
+        try {
+            jobService.update(agentJob);
+        } catch (OptimisticLockingFailureException exception) {
+            log.debug(
+                "Lost the resume claim of agent job {} for suspend {} to a concurrent update", agentJobId,
+                agentJobResumeId, exception);
+
+            return Attempt.CONFLICT;
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to claim the resume of agent job {} for suspend {}; the next record of the batch re-drives it",
                 agentJobId, agentJobResumeId, exception);
 
-            return false;
+            return Attempt.FAILED;
         }
-
-        markClaimed(agentJobId, agentJobResumeId);
 
         try {
-            jobFacade.resumeClaimedJob(agentJobId, taskExecutionResumeId, resumeData);
+            jobFacade.resumeClaimedJob(
+                agentJobId, taskExecutionResumeId, Map.of(MetadataConstants.SUBFLOW_OUTCOMES, subflowOutcomes));
         } catch (RuntimeException exception) {
             log.error(
-                "Claimed the resume of agent job {} for suspend {} but failed to dispatch it; the job stays stopped",
+                "Claimed the resume of agent job {} for suspend {} but failed to dispatch it; the job stays started",
                 agentJobId, agentJobResumeId, exception);
 
-            return false;
+            return Attempt.FAILED;
         }
 
-        return true;
-    }
-
-    /**
-     * Records that the resume of {@code agentJobResumeId} was claimed. The claim is an atomic status update that cannot
-     * carry metadata, so the marker follows it in a versioned write, before the resume is dispatched and the agent
-     * starts writing the job itself. If the marker cannot be written the resume is still dispatched: stranding a
-     * claimed agent is worse than the narrow chance of a later re-drive.
-     */
-    private void markClaimed(long agentJobId, String agentJobResumeId) {
-        for (int attempt = 1; attempt <= MAX_RECORD_ATTEMPTS; attempt++) {
-            try {
-                Job agentJob = jobService.getJob(agentJobId);
-
-                Map<String, Object> agentJobMetadata = new HashMap<>(agentJob.getMetadata());
-
-                agentJobMetadata.put(MetadataConstants.CLAIMED_JOB_RESUME_ID, agentJobResumeId);
-
-                agentJob.setMetadata(agentJobMetadata);
-
-                jobService.update(agentJob);
-
-                return;
-            } catch (OptimisticLockingFailureException exception) {
-                log.debug(
-                    "Marking the claimed resume of agent job {} lost to a concurrent update; retrying", agentJobId,
-                    exception);
-
-                if (attempt < MAX_RECORD_ATTEMPTS && !sleepBeforeRetry()) {
-                    break;
-                }
-            } catch (RuntimeException exception) {
-                log.warn("Failed to mark the claimed resume of agent job {}", agentJobId, exception);
-
-                return;
-            }
-        }
-
-        log.warn(
-            "Could not mark the claimed resume of agent job {} for suspend {}; dispatching it anyway", agentJobId,
-            agentJobResumeId);
+        return Attempt.RESUMED;
     }
 
     private SubflowBatch healEndedEntries(SubflowBatch subflowBatch) {
@@ -473,9 +492,15 @@ class AgentJobResumer {
 
     private static boolean isWaitingOn(Job agentJob, String agentJobResumeId) {
         if (agentJob.getStatus() != Job.Status.STOPPED) {
-            log.warn(
-                "Agent job {} is {} (expected STOPPED); not recording its sub-workflow for suspend {}",
-                agentJob.getId(), agentJob.getStatus(), agentJobResumeId);
+            if (isConsumed(agentJob, agentJobResumeId)) {
+                log.debug(
+                    "Agent job {} already resumed from suspend {}; ignoring a late sub-workflow event",
+                    agentJob.getId(), agentJobResumeId);
+            } else {
+                log.warn(
+                    "Agent job {} is {} (expected STOPPED); not recording its sub-workflow for suspend {}",
+                    agentJob.getId(), agentJob.getStatus(), agentJobResumeId);
+            }
 
             return false;
         }

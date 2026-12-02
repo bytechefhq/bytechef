@@ -58,6 +58,7 @@ import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -65,6 +66,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -73,6 +75,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,6 +107,7 @@ import tools.jackson.databind.ObjectMapper;
 })
 class AgentJobResumerIntTest {
 
+    private static final AtomicReference<@Nullable Runnable> AFTER_NEXT_CONSUMING_UPDATE = new AtomicReference<>();
     private static final String AGENT_JOB_RESUME_ID = "agent-resume-id";
     private static final AtomicBoolean CONCURRENT_START_BEFORE_NEXT_CLAIM = new AtomicBoolean();
     private static final AtomicBoolean CONCURRENT_CONSUME_ON_NEXT_GET = new AtomicBoolean();
@@ -111,9 +115,13 @@ class AgentJobResumerIntTest {
     private static final AtomicInteger CONCURRENT_UPDATES_ON_GETS_OF_JOB = new AtomicInteger();
     private static final AtomicLong CONCURRENTLY_UPDATED_JOB_ID = new AtomicLong();
     private static final String LAUNCH_ERROR = "Could not start sub-workflow 'missing:1'";
+    private static final String NEXT_AGENT_JOB_RESUME_ID = "next-agent-resume-id";
     private static final AtomicBoolean THROW_ON_NEXT_CLAIM = new AtomicBoolean();
     private static final SubflowOutcome SUBFLOW_OUTCOME = new SubflowOutcome.Completed("done");
     private static final long TASK_EXECUTION_RESUME_ID = 7L;
+    private static final AtomicLong TRACKED_JOB_ID = new AtomicLong();
+    private static final List<TrackedUpdate> TRACKED_UPDATES = new CopyOnWriteArrayList<>();
+    private static final AtomicInteger TRY_CLAIM_RESUME_CALLS = new AtomicInteger();
 
     @MockitoBean
     private JobFacade jobFacade;
@@ -155,6 +163,10 @@ class AgentJobResumerIntTest {
         CONCURRENT_UPDATES_ON_GETS_OF_JOB.set(0);
         CONCURRENTLY_UPDATED_JOB_ID.set(0);
         THROW_ON_NEXT_CLAIM.set(false);
+        AFTER_NEXT_CONSUMING_UPDATE.set(null);
+        TRACKED_JOB_ID.set(0);
+        TRACKED_UPDATES.clear();
+        TRY_CLAIM_RESUME_CALLS.set(0);
 
         for (Job job : jobRepository.findAll()) {
             jobRepository.deleteById(job.getId());
@@ -520,6 +532,103 @@ class AgentJobResumerIntTest {
     }
 
     @Test
+    void testAStaleCloserDoesNotResumeAfterAReDriveAndANewSuspend() {
+        Job firstChildJob = saveChildJob(Job.Status.COMPLETED, "first");
+        Job secondChildJob = saveChildJob(Job.Status.STARTED, "second");
+
+        SubflowBatch subflowBatch = pendingBatch(List.of("first", "second"), List.of(firstChildJob, secondChildJob))
+            .withDone("first", getJobId(firstChildJob), Job.Status.COMPLETED, null);
+
+        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), subflowBatch);
+
+        AFTER_NEXT_CONSUMING_UPDATE.set(() -> {
+            // The closer stalls after its consuming write: a sibling's duplicate re-drives the resume, and the agent
+            // runs and suspends again on a new resume id before the closer wakes.
+
+            assertThat(record(agentJob, "first", getJobId(firstChildJob), Job.Status.COMPLETED, null)).isTrue();
+
+            Job resumedAgentJob = getStoredJob(agentJob);
+
+            assertThat(resumedAgentJob.getStatus()).isEqualTo(Job.Status.STARTED);
+
+            Map<String, Object> metadata = new HashMap<>(resumedAgentJob.getMetadata());
+
+            metadata.put(MetadataConstants.JOB_RESUME_ID, NEXT_AGENT_JOB_RESUME_ID);
+            metadata.put(MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_RESUME_ID + 1);
+
+            resumedAgentJob.setMetadata(metadata);
+            resumedAgentJob.setStatus(Job.Status.STOPPED);
+
+            jobRepository.save(resumedAgentJob);
+        });
+
+        boolean recorded = record(agentJob, "second", getJobId(secondChildJob), Job.Status.COMPLETED, null);
+
+        assertThat(recorded).isTrue();
+        assertThat(AFTER_NEXT_CONSUMING_UPDATE.get()).isNull();
+
+        verify(jobFacade, times(1)).resumeClaimedJob(anyLong(), any(), any());
+        verify(jobFacade).resumeClaimedJob(eq(getAgentJobId(agentJob)), eq(TASK_EXECUTION_RESUME_ID), any());
+
+        Job storedAgentJob = getStoredJob(agentJob);
+
+        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(new HashMap<String, Object>(storedAgentJob.getMetadata())).containsEntry(
+            MetadataConstants.JOB_RESUME_ID, NEXT_AGENT_JOB_RESUME_ID);
+    }
+
+    @Test
+    void testTheClaimAndItsMarkerLandInOneVersionedWrite() {
+        Job childJob = saveChildJob(Job.Status.STARTED, "only");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        agentJob.setEndDate(Instant.now());
+
+        agentJob = jobRepository.save(agentJob);
+
+        TRACKED_JOB_ID.set(getAgentJobId(agentJob));
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
+
+        assertThat(TRY_CLAIM_RESUME_CALLS.get()).isZero();
+        assertThat(TRACKED_UPDATES).noneMatch(trackedUpdate -> trackedUpdate.started() && !trackedUpdate.claimed());
+
+        List<TrackedUpdate> claimingUpdates = TRACKED_UPDATES.stream()
+            .filter(TrackedUpdate::started)
+            .toList();
+
+        assertThat(claimingUpdates).hasSize(1);
+
+        Job storedAgentJob = getStoredJob(agentJob);
+
+        assertThat(storedAgentJob.getVersion()).isEqualTo(claimingUpdates.getFirst()
+            .version());
+        assertThat(storedAgentJob.getEndDate()).isNull();
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @Test
+    void testACompletionOfAnotherChildJobIsIgnored() {
+        Job childJob = saveChildJob(Job.Status.STARTED, "recorded");
+        Job otherChildJob = saveChildJob(Job.Status.COMPLETED, "other");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        assertThat(record(agentJob, "only", getJobId(otherChildJob), Job.Status.COMPLETED, null)).isFalse();
+
+        assertThat(getStoredJob(agentJob).getVersion()).isEqualTo(agentJob.getVersion());
+        assertThat(getStoredBatch(agentJob).entries()
+            .get("only")
+            .state()).isEqualTo(SubflowBatch.State.PENDING);
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+    }
+
+    @Test
     void testUserStopAfterTheResumeIsNotUndoneByALateDuplicate() {
         Job firstChildJob = saveChildJob(Job.Status.STARTED, "first");
         Job secondChildJob = saveChildJob(Job.Status.STARTED, "second");
@@ -789,6 +898,9 @@ class AgentJobResumerIntTest {
         return metadata;
     }
 
+    private record TrackedUpdate(int version, boolean started, boolean claimed) {
+    }
+
     @EnableAutoConfiguration(
         excludeName = "com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionJdbcRepositoryConfiguration")
     @Configuration
@@ -833,7 +945,37 @@ class AgentJobResumerIntTest {
                 }
 
                 @Override
+                public Job update(Job job) {
+                    if (job.getStatus() == Job.Status.STARTED && THROW_ON_NEXT_CLAIM.getAndSet(false)) {
+                        throw new IllegalStateException("crashed before the claim");
+                    }
+
+                    Job updatedJob = super.update(job);
+
+                    if (Objects.equals(updatedJob.getId(), TRACKED_JOB_ID.get())) {
+                        TRACKED_UPDATES.add(
+                            new TrackedUpdate(
+                                updatedJob.getVersion(), updatedJob.getStatus() == Job.Status.STARTED,
+                                updatedJob.getMetadata(MetadataConstants.CLAIMED_JOB_RESUME_ID) != null));
+                    }
+
+                    if (updatedJob.getStatus() == Job.Status.STOPPED &&
+                        updatedJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID) != null) {
+
+                        Runnable afterConsumingUpdate = AFTER_NEXT_CONSUMING_UPDATE.getAndSet(null);
+
+                        if (afterConsumingUpdate != null) {
+                            afterConsumingUpdate.run();
+                        }
+                    }
+
+                    return updatedJob;
+                }
+
+                @Override
                 public boolean tryClaimResume(Job job) {
+                    TRY_CLAIM_RESUME_CALLS.incrementAndGet();
+
                     if (THROW_ON_NEXT_CLAIM.getAndSet(false)) {
                         throw new IllegalStateException("crashed before the claim");
                     }
