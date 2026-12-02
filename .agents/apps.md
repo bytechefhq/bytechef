@@ -767,7 +767,7 @@ tested on its own in the SDK's tests.
   30 minutes" without asking the provider for its status, and the provider is then asked to cancel it. A row without a
   provider id waits for that deadline. A connection of the wrong component fails the row without a provider call.
   `bytechef.app.deployment.poll-cron` defaults to `*/30 * * * * *`.
-- **The promotion recovery sweep** (`AppInstancePromotionRecoveryJob`, `bytechef.app.promotion.recovery-cron`, default `0 */5 * * * *`). It finishes or undoes open promotions whose deployment event was missed, and does not use `appExecutor`. Its cases are in **Promotion**.
+- **The promotion recovery sweep** is described in **Promotion**.
 - **Deployment connection and settings on the instance** (`app_instance.deployment_connection_id` and
   `deployment_settings`, both from the Phase 1 changelog; no foreign key on the connection).
   `AppInstanceFacade.updateAppInstanceDeploymentSettings(id, deploymentConnectionId, deploymentSettings)` needs
@@ -885,7 +885,7 @@ An App instance is promoted from one environment to another (Development to Stag
 action moves its bindings and deploys the tested version, so the target's bindings stay in step with the code. It is a
 contributor of the environment promotion framework: `AppInstancePromotionContributor`, resource type `APP_INSTANCE`,
 platform `AUTOMATION`, in `server/ee/libs/automation/automation-app/automation-app-promotion`. It is a Studio (GraphQL)
-action by a person. There is no REST, MCP or CLI surface.
+action by a person. There is no REST or MCP surface.
 
 ### Lineage and linking
 
@@ -1022,9 +1022,10 @@ The row keeps its changes as JSON under `appliedChanges`, `pendingChanges`, `dro
 
 When the target has no deployment connection or no provider, or the promote created it, step A applies stage 1 and no
 deploy runs. With nothing deferred the row is `COMPLETED`. Otherwise it is `BINDINGS_ONLY` and the banner tells the
-person to deploy the version through CI. It finishes when that version becomes the target's current deployment
-(`recordDeployment` publishes the event). A different version becoming current fails it with "a different version was
-deployed".
+person to deploy the version through CI. It finishes on the next `READY` `AppDeploymentFinishedEvent` of the promoted
+version for that instance (CI calls `AppDeploymentFacade.recordDeployment`, whose `AppDeploymentService.create` publishes
+the event), and a `READY` event of another version fails it with "a different version was deployed". The recovery job
+is the backstop: it finishes the row when the promoted version is the target's current deployment.
 
 ### Event, listener and recovery
 
