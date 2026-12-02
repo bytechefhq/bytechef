@@ -37,7 +37,7 @@ import com.bytechef.ee.automation.app.dto.AppBindableWorkflowDTO;
 import com.bytechef.ee.automation.app.dto.AppCallableWorkflowDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowBindingDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
-import com.bytechef.ee.automation.app.security.AppProjectVisibility;
+import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
@@ -109,7 +109,7 @@ class AppWorkflowFacadeTest {
 
         appWorkflowFacade = new AppWorkflowFacadeImpl(
             appAuditPublisher, appCallableWorkflowResolver, appInstanceService,
-            new AppProjectVisibility(projectDeploymentService, projectService, resourceVisibilityResolver),
+            new AppProjectVisibilityImpl(projectDeploymentService, projectService, resourceVisibilityResolver),
             appWorkflowService, projectDeploymentService);
     }
 

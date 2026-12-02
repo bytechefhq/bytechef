@@ -50,7 +50,7 @@ import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
 import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
-import com.bytechef.ee.automation.app.security.AppConnectionUsability;
+import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppVisibilityPolicy;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
@@ -188,7 +188,7 @@ class AppFacadeTest {
     void beforeEach() {
         appFacade = new AppFacadeImpl(
             actionDefinitionService, appAuditPublisher,
-            new AppConnectionUsability(appConnectionService, permissionService), appFileStorage,
+            new AppConnectionUsabilityImpl(appConnectionService, permissionService), appFileStorage,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
             appInstanceService, new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService,
             categoryService,

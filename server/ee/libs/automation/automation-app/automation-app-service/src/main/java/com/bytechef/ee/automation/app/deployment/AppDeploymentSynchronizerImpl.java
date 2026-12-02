@@ -52,17 +52,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 @Transactional
 @ConditionalOnEEVersion
-public class AppDeploymentSynchronizer {
+public class AppDeploymentSynchronizerImpl implements AppDeploymentSynchronizer {
 
-    public static final String CONNECTION_COMPONENT_MISMATCH_MESSAGE =
-        "The deployment connection does not belong to the component the hosting provider uses";
     static final String DEPLOYMENT_COUNTER_NAME = "bytechef_app_deployment";
     static final String PROVIDER_FAILED_MESSAGE = "The hosting provider reported that the deployment failed";
 
     private static final Pattern CONTROL_CHARACTERS = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
     private static final int MAX_PROVIDER_FAILURE_REASON_LENGTH = 500;
 
-    private static final Logger log = LoggerFactory.getLogger(AppDeploymentSynchronizer.class);
+    private static final Logger log = LoggerFactory.getLogger(AppDeploymentSynchronizerImpl.class);
 
     private final AppAuditPublisher appAuditPublisher;
     private final ObjectProvider<AppDeploymentProvider> appDeploymentProviders;
@@ -75,7 +73,7 @@ public class AppDeploymentSynchronizer {
     @SuppressFBWarnings({
         "CT_CONSTRUCTOR_THROW", "EI"
     })
-    public AppDeploymentSynchronizer(
+    public AppDeploymentSynchronizerImpl(
         AppAuditPublisher appAuditPublisher, ObjectProvider<AppDeploymentProvider> appDeploymentProviders,
         AppDeploymentService appDeploymentService, AppConnectionService appConnectionService,
         AppInstanceService appInstanceService, AppVersionService appVersionService,
@@ -112,6 +110,7 @@ public class AppDeploymentSynchronizer {
         };
     }
 
+    @Override
     public AppDeployment applyProviderDeployment(long appDeploymentId, ProviderDeployment providerDeployment) {
         AppDeployment appDeployment = appDeploymentService.getAppDeployment(appDeploymentId);
 
@@ -155,6 +154,7 @@ public class AppDeploymentSynchronizer {
         return updatedAppDeployment;
     }
 
+    @Override
     public Optional<AppDeployment> cancel(long appDeploymentId, @Nullable String canceledProviderDeploymentId) {
         Optional<AppDeployment> canceledAppDeployment = appDeploymentService.cancel(
             appDeploymentId, canceledProviderDeploymentId);
@@ -168,6 +168,7 @@ public class AppDeploymentSynchronizer {
         return canceledAppDeployment;
     }
 
+    @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void cancelAtProvider(AppDeployment appDeployment, String providerDeploymentId) {
         long appDeploymentId = appDeployment.getId();
@@ -209,11 +210,13 @@ public class AppDeploymentSynchronizer {
         }
     }
 
+    @Override
     public boolean isConnectionOfProviderComponent(AppDeploymentProvider provider, long connectionId) {
         return appConnectionService.isConnectionOfComponent(
             connectionId, provider.getDeploymentConnectionComponentName());
     }
 
+    @Override
     public Optional<AppDeployment> fail(long appDeploymentId, String errorMessage) {
         AppDeployment appDeployment = appDeploymentService.getAppDeployment(appDeploymentId);
 
@@ -233,6 +236,7 @@ public class AppDeploymentSynchronizer {
         return Optional.of(failedAppDeployment);
     }
 
+    @Override
     public Optional<AppDeploymentProvider> fetchProvider(AppDeploymentProviderType providerType) {
         return switch (providerType) {
             case VERCEL -> fetchProvider(AppHostingTarget.VERCEL);
@@ -241,12 +245,14 @@ public class AppDeploymentSynchronizer {
         };
     }
 
+    @Override
     public Optional<AppDeploymentProvider> fetchProvider(AppHostingTarget hostingTarget) {
         return appDeploymentProviders.orderedStream()
             .filter(appDeploymentProvider -> appDeploymentProvider.getHostingTarget() == hostingTarget)
             .findFirst();
     }
 
+    @Override
     public void markCurrent(long appId, AppDeployment appDeployment, AppVersion appVersion) {
         appInstanceService.updateCurrentAppDeployment(appDeployment.getAppInstanceId(), appDeployment.getId());
 

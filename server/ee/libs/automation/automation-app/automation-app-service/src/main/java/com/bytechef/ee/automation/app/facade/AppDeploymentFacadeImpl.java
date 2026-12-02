@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentProvider;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
+import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl;
 import com.bytechef.ee.automation.app.deployment.ProviderDeployment;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRef;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRequest;
@@ -454,7 +455,7 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
     }
 
     private AppDeploymentDTO startDeployment(AppInstance appInstance, AppVersion appVersion, boolean rollback) {
-        AppDeploymentProviderType providerType = AppDeploymentSynchronizer.toProviderType(
+        AppDeploymentProviderType providerType = AppDeploymentSynchronizerImpl.toProviderType(
             appInstance.getHostingTarget())
             .orElseThrow(() -> providerUnavailable(
                 "The %s hosting target has no deployment provider".formatted(appInstance.getHostingTarget())));
@@ -558,7 +559,7 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
 
             if (appDeploymentProvider.isEmpty() ||
                 !Optional.of(providerType)
-                    .equals(AppDeploymentSynchronizer.toProviderType(hostingTarget))) {
+                    .equals(AppDeploymentSynchronizerImpl.toProviderType(hostingTarget))) {
 
                 return ProviderStart.failed(NO_DEPLOYMENT_PROVIDER);
             }
@@ -627,7 +628,7 @@ public class AppDeploymentFacadeImpl implements AppDeploymentFacade {
             return null;
         }
 
-        if (!AppDeploymentSynchronizer.isHttpUrl(url)) {
+        if (!AppDeploymentSynchronizerImpl.isHttpUrl(url)) {
             throw invalidUrl();
         }
 

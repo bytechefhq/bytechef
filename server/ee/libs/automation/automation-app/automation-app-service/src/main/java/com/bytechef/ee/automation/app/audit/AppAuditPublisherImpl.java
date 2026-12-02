@@ -29,20 +29,22 @@ import org.springframework.stereotype.Component;
  * @author Ivica Cardic
  */
 @Component
-public class AppAuditPublisher {
+public class AppAuditPublisherImpl implements AppAuditPublisher {
 
-    private static final Logger log = LoggerFactory.getLogger(AppAuditPublisher.class);
+    private static final Logger log = LoggerFactory.getLogger(AppAuditPublisherImpl.class);
 
     private final ApplicationEventPublisher applicationEventPublisher;
 
-    public AppAuditPublisher(ApplicationEventPublisher applicationEventPublisher) {
+    public AppAuditPublisherImpl(ApplicationEventPublisher applicationEventPublisher) {
         this.applicationEventPublisher = applicationEventPublisher;
     }
 
+    @Override
     public void publish(AppAuditEvent eventType, long appId) {
         publish(eventType, appId, Map.of());
     }
 
+    @Override
     public void publish(AppAuditEvent eventType, long appId, Map<String, Object> additionalData) {
         String principal;
 

@@ -27,6 +27,7 @@ import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentProvider;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
+import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizerImpl;
 import com.bytechef.ee.automation.app.deployment.ProviderDeployment;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRef;
 import com.bytechef.ee.automation.app.deployment.ProviderDeploymentRequest;
@@ -131,7 +132,7 @@ class AppDeploymentFacadeTest {
         beanFactory.addBean("fakeAppDeploymentProvider", fakeAppDeploymentProvider);
         beanFactory.addBean("fakeSelfHostedAppDeploymentProvider", fakeSelfHostedAppDeploymentProvider);
 
-        AppDeploymentSynchronizer appDeploymentSynchronizer = new AppDeploymentSynchronizer(
+        AppDeploymentSynchronizer appDeploymentSynchronizer = new AppDeploymentSynchronizerImpl(
             appAuditPublisher, beanFactory.getBeanProvider(AppDeploymentProvider.class), appDeploymentService,
             appConnectionService, appInstanceService, appVersionService, meterRegistryProvider(meterRegistry));
 
@@ -194,7 +195,7 @@ class AppDeploymentFacadeTest {
 
     @Test
     void testProviderCancelOfTheSynchronizerRunsOutsideATransaction() throws NoSuchMethodException {
-        Method method = AppDeploymentSynchronizer.class.getMethod(
+        Method method = AppDeploymentSynchronizerImpl.class.getMethod(
             "cancelAtProvider", AppDeployment.class, String.class);
 
         Transactional transactional = Objects.requireNonNull(method.getAnnotation(Transactional.class));
@@ -271,9 +272,9 @@ class AppDeploymentFacadeTest {
 
     @Test
     void testSelfHostedHostingTargetResolvesTheDeployHookProviderType() {
-        assertThat(AppDeploymentSynchronizer.toProviderType(AppHostingTarget.SELF_HOSTED))
+        assertThat(AppDeploymentSynchronizerImpl.toProviderType(AppHostingTarget.SELF_HOSTED))
             .contains(AppDeploymentProviderType.DEPLOY_HOOK);
-        assertThat(AppDeploymentSynchronizer.toProviderType(AppHostingTarget.VERCEL))
+        assertThat(AppDeploymentSynchronizerImpl.toProviderType(AppHostingTarget.VERCEL))
             .contains(AppDeploymentProviderType.VERCEL);
     }
 
@@ -715,7 +716,7 @@ class AppDeploymentFacadeTest {
 
         appDeployments.put(APP_DEPLOYMENT_ID, buildingDeployment());
 
-        AppDeploymentSynchronizer appDeploymentSynchronizerWithoutProviders = new AppDeploymentSynchronizer(
+        AppDeploymentSynchronizer appDeploymentSynchronizerWithoutProviders = new AppDeploymentSynchronizerImpl(
             appAuditPublisher, new StaticListableBeanFactory().getBeanProvider(AppDeploymentProvider.class),
             appDeploymentService, appConnectionService, appInstanceService, appVersionService,
             meterRegistryProvider(meterRegistry));
@@ -806,7 +807,7 @@ class AppDeploymentFacadeTest {
         assertThat(appDeploymentFacade.isDeploymentProviderAvailable(AppHostingTarget.VERCEL)).isTrue();
         assertThat(appDeploymentFacade.isDeploymentProviderAvailable(AppHostingTarget.SELF_HOSTED)).isTrue();
 
-        AppDeploymentSynchronizer appDeploymentSynchronizer = new AppDeploymentSynchronizer(
+        AppDeploymentSynchronizer appDeploymentSynchronizer = new AppDeploymentSynchronizerImpl(
             appAuditPublisher, new StaticListableBeanFactory().getBeanProvider(AppDeploymentProvider.class),
             appDeploymentService, appConnectionService, appInstanceService, appVersionService,
             meterRegistryProvider(meterRegistry));

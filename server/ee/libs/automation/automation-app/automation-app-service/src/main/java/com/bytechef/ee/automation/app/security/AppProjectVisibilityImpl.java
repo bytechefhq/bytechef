@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnEEVersion
-public class AppProjectVisibility {
+public class AppProjectVisibilityImpl implements AppProjectVisibility {
 
     private static final String PROJECT = "Project";
 
@@ -42,7 +42,7 @@ public class AppProjectVisibility {
     private final ResourceVisibilityResolver resourceVisibilityResolver;
 
     @SuppressFBWarnings("EI")
-    public AppProjectVisibility(
+    public AppProjectVisibilityImpl(
         ProjectDeploymentService projectDeploymentService, ProjectService projectService,
         ResourceVisibilityResolver resourceVisibilityResolver) {
 
@@ -55,6 +55,7 @@ public class AppProjectVisibility {
      * @throws ConfigurationException with {@code APP_WORKFLOW_NOT_BINDABLE} when the deployment or its project does not
      *                                exist or the caller cannot see the project
      */
+    @Override
     public void checkProjectVisible(AppInstance appInstance, long projectDeploymentId) {
         Optional<ProjectDeployment> projectDeployment =
             projectDeploymentService.fetchProjectDeployment(projectDeploymentId);
@@ -73,6 +74,7 @@ public class AppProjectVisibility {
     /**
      * The ids of the given projects of the workspace whose visibility admits the caller.
      */
+    @Override
     public Set<Long> getVisibleProjectIds(long workspaceId, List<Project> projects) {
         if (projects.isEmpty()) {
             return Set.of();
@@ -86,6 +88,7 @@ public class AppProjectVisibility {
                 .toList());
     }
 
+    @Override
     public boolean isVisible(long workspaceId, Project project) {
         Set<Long> visibleProjectIds = getVisibleProjectIds(workspaceId, List.of(project));
 
