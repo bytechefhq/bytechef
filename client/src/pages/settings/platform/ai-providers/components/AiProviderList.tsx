@@ -49,10 +49,28 @@ const AI_PROVIDER_BADGES: AiProviderBadgeI[] = [
     },
 ];
 
-const isOllamaProvider = (aiProvider: AiProvider) => aiProvider.name?.toLowerCase() === 'ollama';
+const OLLAMA_DEFAULT_URL = 'http://localhost:11434';
 
-// Ollama runs locally and needs no API key, so it counts as configured; other providers require an API key.
-const isConfigured = (aiProvider: AiProvider) => isOllamaProvider(aiProvider) || !!aiProvider.apiKey;
+const requiresApiKey = (aiProvider: AiProvider) => aiProvider.requiresApiKey ?? true;
+
+const isConfigured = (aiProvider: AiProvider) => !requiresApiKey(aiProvider) || !!aiProvider.apiKey;
+
+const getCredentialFields = (aiProvider: AiProvider): {label: string; value: string}[] => {
+    if (!requiresApiKey(aiProvider)) {
+        return [
+            {label: 'Base URL', value: aiProvider.url || OLLAMA_DEFAULT_URL},
+            {label: 'API Key', value: aiProvider.apiKey || 'Not set'},
+        ];
+    }
+
+    const credentialFields = [{label: 'API Key', value: aiProvider.apiKey || ''}];
+
+    if (aiProvider.requiresEndpoint) {
+        credentialFields.push({label: 'Endpoint', value: aiProvider.url || ''});
+    }
+
+    return credentialFields;
+};
 
 const AiProviderList = ({aiProviders, environment}: {aiProviders: AiProvider[]; environment: number}) => {
     const [enabledItems, setEnabledItems] = useState<{[key: number]: boolean}>({});
@@ -174,19 +192,19 @@ const AiProviderList = ({aiProviders, environment}: {aiProviders: AiProvider[]; 
                                         showCancel={isConfigured(aiProvider)}
                                     />
                                 ) : (
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-base text-muted-foreground">
-                                            {isOllamaProvider(aiProvider) ? 'Base URL: ' : 'API Key: '}
-                                        </span>
+                                    <div className="flex flex-col items-start gap-3">
+                                        {getCredentialFields(aiProvider).map((credentialField) => (
+                                            <div
+                                                className="flex items-center gap-2 text-sm"
+                                                key={credentialField.label}
+                                            >
+                                                <span className="text-muted-foreground">{credentialField.label}:</span>
 
-                                        <span className="text-base">
-                                            {isOllamaProvider(aiProvider)
-                                                ? aiProvider.url || 'http://localhost:11434'
-                                                : aiProvider.apiKey}
-                                        </span>
+                                                <span>{credentialField.value}</span>
+                                            </div>
+                                        ))}
 
                                         <Button
-                                            className="ml-2"
                                             icon={<EditIcon />}
                                             label="Edit"
                                             onClick={() =>
