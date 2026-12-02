@@ -18,8 +18,8 @@ package com.bytechef.ee.automation.app.service;
 public interface AppInstancePromotionTerminationHook {
 
     /**
-     * Fails the instance's open promotion without reverting its applied changes. Called before the instance row is
-     * changed, and commits on its own.
+     * Fails the instance's open promotion without reverting its applied changes. Called after the termination commits,
+     * in a transaction of its own; an error here does not undo the termination.
      */
     void onAppInstanceTerminating(long appInstanceId);
 }
