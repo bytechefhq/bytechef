@@ -57,7 +57,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnEEVersion
-public class AppCallableWorkflowResolver implements CallableWorkflowChecker, WorkflowKindChecker {
+public class AppCallableWorkflowResolverImpl
+    implements AppCallableWorkflowResolver, CallableWorkflowChecker, WorkflowKindChecker {
 
     static final String NO_CALL_WORKFLOW_TRIGGER =
         "no Call-workflow trigger: the trigger must be workflow/v1/newWorkflowCall";
@@ -75,7 +76,7 @@ public class AppCallableWorkflowResolver implements CallableWorkflowChecker, Wor
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
-    public AppCallableWorkflowResolver(
+    public AppCallableWorkflowResolverImpl(
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ProjectOwnershipService projectOwnershipService, ProjectService projectService,
@@ -113,6 +114,7 @@ public class AppCallableWorkflowResolver implements CallableWorkflowChecker, Wor
         return new CallableWorkflowCheck(workflowSchemas.problems(), workflowSchemas.inputSchema());
     }
 
+    @Override
     public List<BindableWorkflow> getBindableWorkflows(long workspaceId, Environment environment) {
         List<BindableWorkflow> bindableWorkflows = new ArrayList<>();
 
@@ -151,6 +153,7 @@ public class AppCallableWorkflowResolver implements CallableWorkflowChecker, Wor
         return bindableWorkflows;
     }
 
+    @Override
     public Optional<CallableWorkflow> resolve(
         long workspaceId, Environment environment, long projectDeploymentId, String workflowUuid) {
 
@@ -302,26 +305,11 @@ public class AppCallableWorkflowResolver implements CallableWorkflowChecker, Wor
             Objects.equals(workflowNodeType.operation(), operation);
     }
 
-    /**
-     * A project deployment workflow resolved to the workflow it runs, its Call-workflow trigger and its schemas.
-     */
-    @SuppressFBWarnings("EI")
-    public record CallableWorkflow(
-        String workflowId, String triggerName, String label, @Nullable String description,
-        @Nullable String inputSchema, @Nullable String outputSchema, Map<String, ?> deploymentInputs) {
-    }
-
     private record WorkflowSchemas(
         List<String> problems, @Nullable String inputSchema, @Nullable String outputSchema) {
 
         boolean readable() {
             return problems.isEmpty();
         }
-    }
-
-    @SuppressFBWarnings("EI")
-    public record BindableWorkflow(
-        ProjectDeployment projectDeployment, Project project, String workflowUuid,
-        CallableWorkflow callableWorkflow) {
     }
 }

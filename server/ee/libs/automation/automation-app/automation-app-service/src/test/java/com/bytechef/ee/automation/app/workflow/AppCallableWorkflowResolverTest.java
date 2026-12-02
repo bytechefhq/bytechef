@@ -83,11 +83,11 @@ class AppCallableWorkflowResolverTest {
     @Mock
     private WorkflowService workflowService;
 
-    private AppCallableWorkflowResolver resolver;
+    private AppCallableWorkflowResolverImpl resolver;
 
     @BeforeEach
     void beforeEach() {
-        resolver = new AppCallableWorkflowResolver(
+        resolver = new AppCallableWorkflowResolverImpl(
             projectDeploymentService, projectDeploymentWorkflowService, projectOwnershipService, projectService,
             projectWorkflowService, workflowService);
     }

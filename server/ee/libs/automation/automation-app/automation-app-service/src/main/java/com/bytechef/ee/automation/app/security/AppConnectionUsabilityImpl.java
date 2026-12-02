@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnEEVersion
-public class AppConnectionUsability {
+public class AppConnectionUsabilityImpl implements AppConnectionUsability {
 
     private static final String CONNECTION = "Connection";
     private static final String CONNECTION_EDIT = "CONNECTION_EDIT";
@@ -37,7 +37,7 @@ public class AppConnectionUsability {
     private final PermissionService permissionService;
 
     @SuppressFBWarnings("EI")
-    public AppConnectionUsability(AppConnectionService appConnectionService, PermissionService permissionService) {
+    public AppConnectionUsabilityImpl(AppConnectionService appConnectionService, PermissionService permissionService) {
         this.appConnectionService = appConnectionService;
         this.permissionService = permissionService;
     }
@@ -45,6 +45,7 @@ public class AppConnectionUsability {
     /**
      * Whether the connection's credentials are valid and the caller holds {@code CONNECTION_EDIT} on it.
      */
+    @Override
     public boolean isUsable(long connectionId, @Nullable CredentialStatus credentialStatus) {
         return credentialStatus == CredentialStatus.VALID &&
             permissionService.hasResourceScope(connectionId, CONNECTION, CONNECTION_EDIT);
@@ -53,6 +54,7 @@ public class AppConnectionUsability {
     /**
      * Whether the connection is bindable to an instance of the workspace and environment and usable by the caller.
      */
+    @Override
     public boolean isBindableAndUsable(long workspaceId, Environment environment, Connection connection) {
         long connectionId = connection.getId();
 
