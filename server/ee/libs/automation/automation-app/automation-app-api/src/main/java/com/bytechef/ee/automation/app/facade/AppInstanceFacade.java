@@ -51,6 +51,31 @@ public interface AppInstanceFacade {
     List<AppInstanceDTO> getHostedAppInstances(long workspaceId, Environment environment);
 
     /**
+     * The other instances of the instance's lineage, its promotion counterparts in other environments, limited to those
+     * the caller may see.
+     */
+    List<AppInstanceDTO> getLinkedAppInstances(long appInstanceId);
+
+    /**
+     * The instances a promotion from the source could be linked to: the app's instances in the environment and in the
+     * source instance's workspace that are not terminated, whose lineage no other instance shares, limited to those the
+     * caller may see.
+     */
+    List<AppInstanceDTO> getPromotionTargets(long sourceAppInstanceId, Environment targetEnvironment);
+
+    /**
+     * Makes the target the promotion counterpart of the source by moving it into the source's lineage. Needs
+     * {@code APP_MANAGE} on both.
+     *
+     * @throws com.bytechef.exception.ConfigurationException with {@code APP_PROMOTION_TARGET_INVALID} when the target
+     *                                                       is of another app, in the source's environment, in another
+     *                                                       workspace, terminated or already linked to another
+     *                                                       instance, or the source already has a counterpart in the
+     *                                                       target's environment
+     */
+    AppInstanceDTO linkPromotionTarget(long sourceAppInstanceId, long targetAppInstanceId);
+
+    /**
      * Throws {@code APP_INSTANCE_NOT_FOUND} when the instance does not exist, lives in another environment or is one
      * the caller may not view ({@code APP_VIEW} on the instance). It carries no {@code @PreAuthorize} so that these
      * three cases answer alike instead of one of them answering access denied; callers pass the id only to guarded
@@ -100,6 +125,11 @@ public interface AppInstanceFacade {
     AppInstanceDTO updateAppInstanceUserAuth(long id, AppUserAuthMode userAuthMode);
 
     AppSecretKeyDTO rotateSecretKey(long id);
+
+    /**
+     * Gives the instance a fresh lineage of its own, ending its link to its promotion counterparts.
+     */
+    AppInstanceDTO unlinkPromotionTarget(long targetAppInstanceId);
 
     List<AppBindingDTO> getBindings(long id);
 

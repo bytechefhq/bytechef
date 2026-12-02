@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.stereotype.Controller;
 
 /**
@@ -74,6 +75,26 @@ class AppInstanceGraphQlController {
     }
 
     @QueryMapping
+    public List<AppInstanceResponse> appInstancePromotionTargets(
+        @Argument long sourceInstanceId, @Argument long targetEnvironmentId) {
+
+        Environment environment = environmentService.getEnvironment(targetEnvironmentId);
+
+        return appInstanceFacade.getPromotionTargets(sourceInstanceId, environment)
+            .stream()
+            .map(AppGraphQlMapper::toResponse)
+            .toList();
+    }
+
+    @SchemaMapping(typeName = "AppInstance", field = "linkedInstances")
+    public List<AppInstanceResponse> linkedInstances(AppInstanceResponse appInstance) {
+        return appInstanceFacade.getLinkedAppInstances(appInstance.id())
+            .stream()
+            .map(AppGraphQlMapper::toResponse)
+            .toList();
+    }
+
+    @QueryMapping
     public List<AppInstanceResponse> hostedAppInstances(@Argument long workspaceId, @Argument long environmentId) {
         Environment environment = environmentService.getEnvironment(environmentId);
 
@@ -111,6 +132,18 @@ class AppInstanceGraphQlController {
             appInstanceFacade.createAppInstance(
                 appId, workspaceId, environment, input.name(), input.hostingTarget(),
                 visibility == null ? ResourceVisibility.WORKSPACE : visibility, input.userAuthMode()));
+    }
+
+    @MutationMapping
+    public AppInstanceResponse linkAppInstancePromotionTarget(
+        @Argument long sourceInstanceId, @Argument long targetInstanceId) {
+
+        return AppGraphQlMapper.toResponse(appInstanceFacade.linkPromotionTarget(sourceInstanceId, targetInstanceId));
+    }
+
+    @MutationMapping
+    public AppInstanceResponse unlinkAppInstancePromotionTarget(@Argument long targetInstanceId) {
+        return AppGraphQlMapper.toResponse(appInstanceFacade.unlinkPromotionTarget(targetInstanceId));
     }
 
     @MutationMapping
