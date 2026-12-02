@@ -17,6 +17,7 @@ import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppInstancePromotion;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotionChanges;
 import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
 import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppUserAuthMode;
@@ -66,16 +67,16 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @ConditionalOnEEVersion
 public class AppInstancePromotionApplier {
 
-    public static final String APPLIED_CHANGES = "appliedChanges";
+    public static final String APPLIED_CHANGES = AppInstancePromotionChanges.APPLIED_CHANGES;
     public static final String DIFFERENT_VERSION_DEPLOYED = "a different version was deployed";
     public static final String DROPPED = "Dropped";
-    public static final String DROPPED_CHANGES = "droppedChanges";
+    public static final String DROPPED_CHANGES = AppInstancePromotionChanges.DROPPED_CHANGES;
     public static final String INSTANCE_TERMINATED = "instance terminated";
-    public static final String PENDING_CHANGES = "pendingChanges";
-    public static final String REVERTED_CHANGES = "revertedChanges";
-    public static final String SKIPPED_CHANGES = "skippedChanges";
+    public static final String PENDING_CHANGES = AppInstancePromotionChanges.PENDING_CHANGES;
+    public static final String REVERTED_CHANGES = AppInstancePromotionChanges.REVERTED_CHANGES;
+    public static final String SKIPPED_CHANGES = AppInstancePromotionChanges.SKIPPED_CHANGES;
     public static final String SUPERSEDED = "superseded";
-    public static final String WARNINGS = "warnings";
+    public static final String WARNINGS = AppInstancePromotionChanges.WARNINGS;
 
     private static final String APP_DEPLOY = "APP_DEPLOY";
     private static final String APP_INSTANCE = "AppInstance";

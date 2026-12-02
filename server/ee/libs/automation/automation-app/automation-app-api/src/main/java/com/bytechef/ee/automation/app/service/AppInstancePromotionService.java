@@ -26,9 +26,10 @@ public interface AppInstancePromotionService {
     Optional<AppInstancePromotion> fetchOpenPromotion(long targetAppInstanceId);
 
     /**
-     * Returns the target's newest promotion that is open, or failed and not dismissed.
+     * Returns the target's newest promotion when it is open, or failed with skipped changes and not dismissed. A newer
+     * promotion of any other kind hides an older failure.
      */
-    Optional<AppInstancePromotion> fetchLatestVisiblePromotion(long targetAppInstanceId);
+    Optional<AppInstancePromotion> fetchPendingPromotion(long targetAppInstanceId);
 
     List<AppInstancePromotion> getOpenPromotions();
 

@@ -8,12 +8,15 @@
 package com.bytechef.ee.automation.app.service;
 
 import com.bytechef.ee.automation.app.domain.AppInstancePromotion;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotionChanges;
+import com.bytechef.ee.automation.app.domain.AppInstancePromotionStatus;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.repository.AppInstancePromotionRepository;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,8 +51,9 @@ public class AppInstancePromotionServiceImpl implements AppInstancePromotionServ
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<AppInstancePromotion> fetchLatestVisiblePromotion(long targetAppInstanceId) {
-        return appInstancePromotionRepository.findLatestVisibleByTargetAppInstanceId(targetAppInstanceId);
+    public Optional<AppInstancePromotion> fetchPendingPromotion(long targetAppInstanceId) {
+        return appInstancePromotionRepository.findLatestByTargetAppInstanceId(targetAppInstanceId)
+            .filter(AppInstancePromotionServiceImpl::isPending);
     }
 
     @Override
@@ -74,6 +78,23 @@ public class AppInstancePromotionServiceImpl implements AppInstancePromotionServ
     @Override
     public AppInstancePromotion update(AppInstancePromotion appInstancePromotion) {
         return appInstancePromotionRepository.save(appInstancePromotion);
+    }
+
+    private static boolean isPending(AppInstancePromotion appInstancePromotion) {
+        AppInstancePromotionStatus status = appInstancePromotion.getStatus();
+
+        if (status.isOpen()) {
+            return true;
+        }
+
+        if (status != AppInstancePromotionStatus.FAILED || appInstancePromotion.isDismissed()) {
+            return false;
+        }
+
+        Map<String, ?> changes = appInstancePromotion.getChanges();
+
+        return changes.get(AppInstancePromotionChanges.SKIPPED_CHANGES) instanceof List<?> skippedChanges &&
+            !skippedChanges.isEmpty();
     }
 
     private static ConfigurationException promotionNotFound(long id) {
