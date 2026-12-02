@@ -18,6 +18,7 @@ package com.bytechef.component.google.calendar.action;
 
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.CALENDAR_ID;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.DATE_RANGE;
+import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.EXCLUDE_EVENT_IDS;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.FROM;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.LOCAL_TIME_MIN;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.TO;
@@ -57,7 +58,8 @@ class GoogleCalendarGetFreeTimeSlotsActionTest {
         Map.of(CALENDAR_ID, "calendarId", DATE_RANGE,
             Map.of(
                 FROM, LocalDateTime.of(2000, 1, 14, 8, 0, 0),
-                TO, LocalDateTime.of(2000, 1, 20, 8, 0, 0))));
+                TO, LocalDateTime.of(2000, 1, 20, 8, 0, 0)),
+            EXCLUDE_EVENT_IDS, List.of("moved")));
     private final ArgumentCaptor<Parameters> parametersArgumentCaptor = forClass(Parameters.class);
 
     @Test
@@ -76,7 +78,7 @@ class GoogleCalendarGetFreeTimeSlotsActionTest {
             googleCalendarUtilsMockedStatic
                 .when(() -> GoogleCalendarUtils.getBusyEvents(
                     eq(mockedCalendar), eq("calendarId"), eq(LocalDateTime.of(2000, 1, 14, 8, 0, 0)),
-                    eq(LocalDateTime.of(2000, 1, 20, 8, 0, 0)), eq("Europe/Zagreb"), eq(List.of())))
+                    eq(LocalDateTime.of(2000, 1, 20, 8, 0, 0)), eq("Europe/Zagreb"), eq(List.of("moved"))))
                 .thenReturn(customEvents);
 
             List<Interval> result = GoogleCalendarGetFreeTimeSlotsAction.perform(
@@ -133,7 +135,7 @@ class GoogleCalendarGetFreeTimeSlotsActionTest {
             googleCalendarUtilsMockedStatic
                 .when(() -> GoogleCalendarUtils.getBusyEvents(
                     eq(mockedCalendar), eq("calendarId"), eq(LocalDateTime.of(2000, 1, 14, 8, 0, 0)),
-                    eq(LocalDateTime.of(2000, 1, 20, 8, 0, 0)), eq("Europe/Zagreb"), eq(List.of())))
+                    eq(LocalDateTime.of(2000, 1, 20, 8, 0, 0)), eq("Europe/Zagreb"), eq(List.of("moved"))))
                 .thenReturn(List.of(
                     createCustomEvent(LocalDateTime.of(2000, 1, 13, 2, 2, 2), LocalDateTime.of(2000, 1, 21, 9, 0, 0))));
 

@@ -56,6 +56,7 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils.CustomEvent;
 import com.bytechef.google.commons.GoogleServices;
 import com.bytechef.google.commons.GoogleUtils;
@@ -250,11 +251,28 @@ public class GoogleCalendarCreateEventAction {
 
     private static Event getExistingEvent(Calendar calendar, String calendarId, String eventId) {
         try {
-            return calendar.events()
+            Event event = calendar.events()
                 .get(calendarId, eventId)
                 .execute();
+
+            if ("cancelled".equals(event.getStatus())) {
+                throw createDeletedEventException(eventId);
+            }
+
+            return event;
+        } catch (GoogleJsonResponseException e) {
+            if (e.getStatusCode() == 404 || e.getStatusCode() == 410) {
+                throw createDeletedEventException(eventId);
+            }
+
+            throw translateGoogleIOException(e);
         } catch (IOException e) {
             throw translateGoogleIOException(e);
         }
+    }
+
+    private static ProviderException createDeletedEventException(String eventId) {
+        return new ProviderException(
+            409, "Event '%s' was deleted; create the event with a new id.".formatted(eventId));
     }
 }
