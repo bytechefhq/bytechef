@@ -3,6 +3,7 @@ import LoadingIcon from '@/components/LoadingIcon';
 import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {AlertTriangleIcon} from 'lucide-react';
+import {ReactNode} from 'react';
 
 import {EnvironmentOptionI, EnvironmentPromotionPreviewType} from './hooks/useEnvironmentPromotionDialog';
 
@@ -14,6 +15,7 @@ export interface EnvironmentPromotionTargetStepProps {
     previewError: unknown;
     targetEnvironmentId: number | undefined;
     targetEnvironmentOptions: EnvironmentOptionI[];
+    targetStepExtension?: ReactNode;
 }
 
 const EnvironmentPromotionTargetStep = ({
@@ -24,6 +26,7 @@ const EnvironmentPromotionTargetStep = ({
     previewError,
     targetEnvironmentId,
     targetEnvironmentOptions,
+    targetStepExtension,
 }: EnvironmentPromotionTargetStepProps) => {
     const willCreateTarget = preview ? preview.existingTargetId == null : false;
 
@@ -51,6 +54,8 @@ const EnvironmentPromotionTargetStep = ({
                     </SelectContent>
                 </Select>
             </div>
+
+            {targetStepExtension}
 
             {isPreviewLoading && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">

@@ -293,6 +293,7 @@ const AppDetail = () => {
                             <TabsContent className="flex flex-1 flex-col" value="instances">
                                 <AppInstancesTab
                                     app={app}
+                                    canDeployInstance={canDeployInstance}
                                     canManageApp={canManage}
                                     canManageInstance={canManageInstance}
                                 />
