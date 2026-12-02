@@ -17,18 +17,26 @@
 package com.bytechef.component.ai.agent.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.platform.ai.tool.ToolSuspension;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -58,6 +66,71 @@ class AiAgentChatToolTest {
 
         assertThat(jobContextAware.getEnvironmentId()).isEqualTo(2L);
         assertThat(jobContextAware.toActionContext("component", 1, "action", null)).isSameAs(parentJobActionContext);
+    }
+
+    @Test
+    void testSecondAgentCallInARoundAppendsToTheBatch() throws Exception {
+        AtomicReference<ActionContext.Suspend> suspendRef = new AtomicReference<>();
+        ActionContext parentJobActionContext = mock(ActionContext.class, withSettings().extraInterfaces(
+            ActionContextAware.class));
+
+        when(((ActionContextAware) parentJobActionContext).getSuspend()).thenAnswer(invocation -> suspendRef.get());
+        doAnswer(invocation -> {
+            suspendRef.set(invocation.getArgument(0));
+
+            return null;
+        }).when(parentJobActionContext)
+            .suspend(any());
+
+        ClusterElementContextAware clusterElementContext = mock(ClusterElementContextAware.class);
+
+        when(clusterElementContext.toActionContext("workflow", 1, "callWorkflow", null))
+            .thenReturn(parentJobActionContext);
+
+        // the nested agent's sub-workflow tool registers into the parent job's suspend, which must stay open for
+        // the next agent call of the same round
+        MultipleConnectionsPerformFunction performFunction = (
+            inputParameters, componentConnections, extensions, actionContext) -> {
+
+            ActionContext parentContext = ((JobContextAware) actionContext)
+                .toActionContext("workflow", 1, "callWorkflow", null);
+            ActionContextAware parentAware = (ActionContextAware) parentContext;
+            Map<String, Object> continueParameters = new HashMap<>();
+            List<String> markers = new ArrayList<>();
+            String marker = ToolSuspension.newSuspendedToolResult();
+
+            if (parentAware.getSuspend() != null) {
+                continueParameters.putAll(parentAware.getSuspend()
+                    .continueParameters());
+                markers.addAll(ToolSuspension.getSuspendedToolResults(parentAware.getSuspend()));
+            }
+
+            markers.add(marker);
+
+            continueParameters.put("__BYTECHEF_SUBFLOW_RESUME__", true);
+            continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULTS, markers);
+
+            parentContext.suspend(new ActionContext.Suspend(continueParameters, null));
+
+            return marker;
+        };
+
+        ActionDefinition actionDefinition = mock(ActionDefinition.class);
+
+        doReturn(Optional.of(performFunction)).when(actionDefinition)
+            .getPerform();
+
+        MultipleConnectionsToolFunction toolFunction = AiAgentChatTool.of(actionDefinition)
+            .getElement();
+
+        Object first = toolFunction.apply(
+            mock(Parameters.class), mock(Parameters.class), mock(Parameters.class), Map.of(), clusterElementContext);
+        Object second = toolFunction.apply(
+            mock(Parameters.class), mock(Parameters.class), mock(Parameters.class), Map.of(), clusterElementContext);
+
+        assertThat(ToolSuspension.getSuspendedToolResults(suspendRef.get())).containsExactly(
+            (String) first, (String) second);
+        assertThat(ToolSuspension.isSubflowBatch(suspendRef.get())).isTrue();
     }
 
     @Test

@@ -28,7 +28,9 @@ import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -80,7 +82,9 @@ final class SubflowToolSupport {
             return new AgentContextCheck.Rejected(notAgentContextError(toolLabel));
         }
 
-        if (actionContextAware.getSuspend() != null) {
+        ActionContext.Suspend suspend = actionContextAware.getSuspend();
+
+        if (suspend != null && !ToolSuspension.isSubflowBatch(suspend)) {
             log.warn(
                 "{} tool invoked after another tool already suspended the agent (jobId={})", toolLabel,
                 actionContextAware.getJobId());
@@ -133,18 +137,70 @@ final class SubflowToolSupport {
         return exceptionClass.getSimpleName();
     }
 
-    static Object suspendForSubflow(ActionContextAware actionContextAware, Subflow subflow, Map<String, ?> inputs) {
-        PendingSubflowRequest request =
-            new PendingSubflowRequest(null, subflow.workflowId(), subflow.inputsName(), inputs);
+    static String tooManyParallelSubflowsError(int maxParallelAgentSubflows) {
+        return "Error: at most %d sub-workflow calls can run in parallel in one turn; call the rest after these finish."
+            .formatted(maxParallelAgentSubflows);
+    }
 
+    /**
+     * Registers the sub-workflow call in the batch of the current model round, which the first call of the round opens.
+     *
+     * @return the marker of the registered call, or an error message for the model when it was not registered
+     */
+    static Object suspendForSubflow(
+        ActionContextAware actionContextAware, Subflow subflow, Map<String, ?> inputs, int maxParallelAgentSubflows,
+        String toolLabel) {
+
+        int cap = Math.max(1, maxParallelAgentSubflows);
+
+        ActionContext.Suspend suspend = actionContextAware.getSuspend();
+
+        List<Object> pendingSubflows = new ArrayList<>();
+        List<String> suspendedToolResults = new ArrayList<>();
         Map<String, Object> continueParameters = new HashMap<>();
 
-        continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOW, request);
+        if (suspend != null) {
+            if (cap == 1) {
+                return alreadySuspendedError(toolLabel);
+            }
+
+            continueParameters.putAll(suspend.continueParameters());
+
+            if (continueParameters.get(SubflowRequestConstants.PENDING_SUBFLOWS) instanceof List<?> existing) {
+                pendingSubflows.addAll(existing);
+            }
+
+            suspendedToolResults.addAll(ToolSuspension.getSuspendedToolResults(suspend));
+
+            if (pendingSubflows.size() >= cap) {
+                return tooManyParallelSubflowsError(cap);
+            }
+        }
+
+        String suspendedToolResult = ToolSuspension.newSuspendedToolResult();
+
+        pendingSubflows.add(
+            new PendingSubflowRequest(suspendedToolResult, subflow.workflowId(), subflow.inputsName(), inputs));
+        suspendedToolResults.add(suspendedToolResult);
+
         continueParameters.put(MetadataConstants.SUBFLOW_RESUME, true);
+        continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOWS, pendingSubflows);
+        continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULTS, suspendedToolResults);
 
-        actionContextAware.suspend(new ActionContext.Suspend(continueParameters, null));
+        if (pendingSubflows.size() == 1) {
+            // TODO remove one release after parallel agent sub-workflows
+            continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOW, pendingSubflows.getFirst());
+            // TODO remove one release after parallel agent sub-workflows
+            continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULT, suspendedToolResult);
+        } else {
+            continueParameters.remove(SubflowRequestConstants.PENDING_SUBFLOW);
+            continueParameters.remove(ToolSuspension.SUSPENDED_TOOL_RESULT);
+        }
 
-        return ToolSuspension.suspendedToolResult(actionContextAware);
+        actionContextAware.suspend(
+            new ActionContext.Suspend(continueParameters, suspend == null ? null : suspend.expiresAt()));
+
+        return suspendedToolResult;
     }
 
     private static @Nullable ActionContext resolveAgentActionContext(

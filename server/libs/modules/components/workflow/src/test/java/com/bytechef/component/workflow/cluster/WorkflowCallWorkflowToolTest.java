@@ -17,8 +17,11 @@
 package com.bytechef.component.workflow.cluster;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -45,6 +48,7 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -290,6 +294,170 @@ class WorkflowCallWorkflowToolTest {
             "Expected underlying exception message in the tool-result error, got: " + result);
 
         verify(agentContext, never()).suspend(any());
+    }
+
+    @Test
+    void testSecondCallInARoundAppendsToTheBatch() throws Exception {
+        Fixture fixture = new Fixture(10);
+
+        Object first = fixture.call("a");
+        Object second = fixture.call("b");
+
+        List<?> pending = fixture.pendingSubflows();
+
+        assertEquals(2, pending.size());
+        assertNotEquals(first, second);
+
+        PendingSubflowRequest firstRequest = (PendingSubflowRequest) pending.get(0);
+        PendingSubflowRequest secondRequest = (PendingSubflowRequest) pending.get(1);
+
+        assertEquals(first, firstRequest.requestId());
+        assertEquals(second, secondRequest.requestId());
+        assertEquals(List.of(first, second), fixture.markers());
+        assertTrue(ToolSuspension.isSubflowBatch(fixture.suspendRef.get()));
+    }
+
+    @Test
+    void testSameToolTwiceWithIdenticalInputsRegistersTwoRequests() throws Exception {
+        Fixture fixture = new Fixture(10);
+
+        fixture.call("a");
+        fixture.call("a");
+
+        assertEquals(2, fixture.pendingSubflows()
+            .size());
+        assertEquals(2, fixture.markers()
+            .size());
+    }
+
+    @Test
+    void testCallOverTheCapReturnsAnErrorAndRegistersNothing() throws Exception {
+        Fixture fixture = new Fixture(10);
+
+        for (int i = 0; i < 10; i++) {
+            fixture.call("w" + i);
+        }
+
+        Object result = fixture.call("w10");
+
+        assertEquals(
+            "Error: at most 10 sub-workflow calls can run in parallel in one turn; call the rest after these " +
+                "finish.",
+            result);
+        assertEquals(10, fixture.pendingSubflows()
+            .size());
+        assertEquals(10, fixture.markers()
+            .size());
+    }
+
+    @Test
+    void testCapOfOneRejectsTheSecondCallAsToday() throws Exception {
+        Fixture fixture = new Fixture(1);
+
+        fixture.call("a");
+
+        Object result = fixture.call("b");
+
+        assertEquals(WorkflowCallWorkflowTool.ERROR_ALREADY_SUSPENDED, result);
+        assertEquals(1, fixture.markers()
+            .size());
+    }
+
+    @Test
+    void testBatchOfOneAlsoWritesTheLegacyKeys() throws Exception {
+        Fixture fixture = new Fixture(10);
+
+        Object marker = fixture.call("a");
+
+        Map<String, ?> continueParameters = fixture.suspendRef.get()
+            .continueParameters();
+
+        assertEquals(marker, continueParameters.get(ToolSuspension.SUSPENDED_TOOL_RESULT));
+        assertInstanceOf(PendingSubflowRequest.class, continueParameters.get(SubflowRequestConstants.PENDING_SUBFLOW));
+    }
+
+    @Test
+    void testSecondEntryRemovesTheLegacyKeys() throws Exception {
+        Fixture fixture = new Fixture(10);
+
+        fixture.call("a");
+        fixture.call("b");
+
+        Map<String, ?> continueParameters = fixture.suspendRef.get()
+            .continueParameters();
+
+        assertFalse(continueParameters.containsKey(ToolSuspension.SUSPENDED_TOOL_RESULT));
+        assertFalse(continueParameters.containsKey(SubflowRequestConstants.PENDING_SUBFLOW));
+    }
+
+    @Test
+    void testCallIsRejectedWhenAHumanSuspensionIsPending() throws Exception {
+        Fixture fixture = new Fixture(10);
+
+        fixture.suspendRef.set(new ActionContext.Suspend(Map.of(ToolSuspension.SUSPENDED_TOOL_RESULT, "human"), null));
+
+        Object result = fixture.call("a");
+
+        assertEquals(WorkflowCallWorkflowTool.ERROR_ALREADY_SUSPENDED, result);
+        assertNull(fixture.suspendRef.get()
+            .continueParameters()
+            .get(SubflowRequestConstants.PENDING_SUBFLOWS));
+    }
+
+    private static final class Fixture {
+
+        private final AtomicReference<ActionContext.Suspend> suspendRef = new AtomicReference<>();
+        private final ToolFunction toolFunction;
+        private final ClusterElementContext context;
+
+        private Fixture(int cap) throws Exception {
+            SubflowResolver subflowResolver = mock(SubflowResolver.class);
+
+            when(subflowResolver.resolveSubflow(any(), any(), anyBoolean()))
+                .thenAnswer(invocation -> new Subflow("wf-" + invocation.getArgument(0), "newWorkflowCall"));
+
+            SubflowSyncExecutor subflowSyncExecutor = mock(SubflowSyncExecutor.class);
+
+            when(subflowSyncExecutor.getMaxParallelAgentSubflows()).thenReturn(cap);
+
+            TestAgentContext agentContext = mock(TestAgentContext.class);
+
+            when(agentContext.getSuspend()).thenAnswer(invocation -> suspendRef.get());
+
+            doAnswer(invocation -> {
+                suspendRef.set(invocation.getArgument(0));
+
+                return null;
+            }).when(agentContext)
+                .suspend(any());
+
+            ClusterElementContextAware clusterElementContextAware = mock(
+                ClusterElementContextAware.class, withSettings().extraInterfaces(ClusterElementContext.class));
+
+            when(clusterElementContextAware.toActionContext("workflow", 1, "callWorkflow", null))
+                .thenReturn(agentContext);
+
+            context = (ClusterElementContext) clusterElementContextAware;
+            toolFunction = getToolFunction(mock(SubflowDataSource.class), subflowResolver, subflowSyncExecutor);
+        }
+
+        private Object call(String workflowUuid) throws Exception {
+            return toolFunction.apply(
+                MockParametersFactory.create(Map.of("workflowUuid", workflowUuid, "inputs", Map.of("amount", 5))),
+                MockParametersFactory.create(Map.of()), context);
+        }
+
+        private List<?> pendingSubflows() {
+            return (List<?>) suspendRef.get()
+                .continueParameters()
+                .get(SubflowRequestConstants.PENDING_SUBFLOWS);
+        }
+
+        private List<?> markers() {
+            return (List<?>) suspendRef.get()
+                .continueParameters()
+                .get(ToolSuspension.SUSPENDED_TOOL_RESULTS);
+        }
     }
 
     private static ToolFunction getToolFunction(
