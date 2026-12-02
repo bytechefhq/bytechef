@@ -152,7 +152,7 @@ final class AutomationClientFactory {
             new com.bytechef.cli.client.automationdatatable.ApiClient();
 
         apiClient.updateBaseUri(AuthInterceptor.baseUri(config, AUTOMATION_API_PATH));
-        apiClient.setRequestInterceptor(new AuthInterceptor(config));
+        apiClient.setRequestInterceptor(new AuthInterceptor(config, CliVersion.current()));
 
         return apiClient;
     }
