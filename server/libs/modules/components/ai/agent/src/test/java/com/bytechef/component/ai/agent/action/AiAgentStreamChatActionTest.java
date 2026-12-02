@@ -36,6 +36,7 @@ import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.to
 import static com.bytechef.component.definition.ActionDefinition.SseEmitterHandler.SseEmitter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
@@ -47,9 +48,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
+import com.bytechef.component.ai.agent.tool.ConversationState;
+import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
@@ -60,6 +64,7 @@ import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.ToolSuspension;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.platform.component.definition.SuspendAwareSseEmitterHandler;
@@ -588,6 +593,7 @@ class AiAgentStreamChatActionTest {
         private static final String FINAL_ANSWER = "streaming final answer";
         private static final String FIRST_TOOL_CALL_ID = "call_stream_1";
         private static final String SECOND_TOOL_CALL_ID = "call_stream_2";
+        private static final String SUBFLOW_TOOL_NAME = "callWorkflow";
 
         @Test
         void testPerformStreamSuspendsAndResumeContinuesFromPersistedState() throws Exception {
@@ -641,6 +647,89 @@ class AiAgentStreamChatActionTest {
             assertThat(resumedToolResponseMessage).isNotNull();
             assertThat(resumedToolResponseMessage.getResponses()).containsExactly(
                 new ToolResponseMessage.ToolResponse(FIRST_TOOL_CALL_ID, SUSPENDING_TOOL_NAME, "{\"approved\":true}"));
+        }
+
+        @Test
+        void testStreamingBatchResumeEmitsEveryToolResult() throws Exception {
+            List<Prompt> prompts = new CopyOnWriteArrayList<>();
+
+            ActionDefinition streamChatActionDefinition = createStreamChatActionDefinition(
+                prompts, callNumber -> finalAnswer());
+
+            String firstMarker = ToolSuspension.newSuspendedToolResult();
+            String secondMarker = ToolSuspension.newSuspendedToolResult();
+
+            AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+                ConversationState.from(
+                    List.of(
+                        new UserMessage(USER_PROMPT),
+                        AssistantMessage.builder()
+                            .content("")
+                            .toolCalls(
+                                List.of(
+                                    new AssistantMessage.ToolCall(
+                                        FIRST_TOOL_CALL_ID, "function", SUBFLOW_TOOL_NAME, "{}"),
+                                    new AssistantMessage.ToolCall(
+                                        SECOND_TOOL_CALL_ID, "function", SUBFLOW_TOOL_NAME, "{}")))
+                            .build(),
+                        ToolResponseMessage.builder()
+                            .responses(
+                                List.of(
+                                    new ToolResponseMessage.ToolResponse(
+                                        FIRST_TOOL_CALL_ID, SUBFLOW_TOOL_NAME, firstMarker),
+                                    new ToolResponseMessage.ToolResponse(
+                                        SECOND_TOOL_CALL_ID, SUBFLOW_TOOL_NAME, secondMarker)))
+                            .build())),
+                List.of(
+                    new PendingToolCall(FIRST_TOOL_CALL_ID, firstMarker, firstMarker, null, null),
+                    new PendingToolCall(SECOND_TOOL_CALL_ID, secondMarker, secondMarker, null, null)));
+
+            Map<String, Object> firstOutcome = new LinkedHashMap<>();
+
+            firstOutcome.put("status", "completed");
+            firstOutcome.put("result", "booked");
+
+            Map<String, Object> secondOutcome = new LinkedHashMap<>();
+
+            secondOutcome.put("status", "failed");
+            secondOutcome.put("error", "no seats");
+
+            Map<String, Object> outcomes = new LinkedHashMap<>();
+
+            outcomes.put(firstMarker, firstOutcome);
+            outcomes.put(secondMarker, secondOutcome);
+
+            MultipleConnectionsResumePerformFunction resumePerformFunction =
+                (MultipleConnectionsResumePerformFunction) streamChatActionDefinition.getResumePerform()
+                    .orElseThrow();
+
+            SseEmitterHandler resumeHandler = (SseEmitterHandler) resumePerformFunction.apply(
+                createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+                toPersistedContinueParameters(
+                    new ActionContext.Suspend(
+                        Map.of(AgentToolSuspension.CONTINUE_PARAMETER_KEY, agentToolSuspension), null)),
+                MockParametersFactory.create(
+                    new LinkedHashMap<>(
+                        JsonUtils.readMap(JsonUtils.write(Map.of(MetadataConstants.SUBFLOW_OUTCOMES, outcomes))))),
+                createActionContext(new AtomicReference<>()));
+
+            StreamResult resumeResult = driveHandlerToCompletion(resumeHandler);
+
+            assertThat(resumeResult.failed()).isFalse();
+            assertThat(resumeResult.events()).contains(FINAL_ANSWER);
+            assertThat(prompts).hasSize(1);
+
+            ToolResponseMessage resumedToolResponseMessage = findLastToolResponseMessage(prompts.getFirst()
+                .getInstructions());
+
+            assertThat(resumedToolResponseMessage).isNotNull();
+            assertThat(resumedToolResponseMessage.getResponses())
+                .extracting(
+                    ToolResponseMessage.ToolResponse::id, ToolResponseMessage.ToolResponse::name,
+                    toolResponse -> JsonUtils.readMap(toolResponse.responseData()))
+                .containsExactly(
+                    tuple(FIRST_TOOL_CALL_ID, SUBFLOW_TOOL_NAME, firstOutcome),
+                    tuple(SECOND_TOOL_CALL_ID, SUBFLOW_TOOL_NAME, secondOutcome));
         }
 
         @Test

@@ -220,7 +220,7 @@ class ClusterElementCallObservingToolCallbackTest {
 
         assertThat(getTypes()).containsExactly(Type.STARTED);
 
-        ClusterElementCallRef suspendedRef = recorder.findSuspendedCall(10)
+        ClusterElementCallRef suspendedRef = recorder.findSuspendedCall(10, "suspended-result")
             .orElseThrow();
 
         List<ClusterElementCallRecord> records = recorder.drain(10)

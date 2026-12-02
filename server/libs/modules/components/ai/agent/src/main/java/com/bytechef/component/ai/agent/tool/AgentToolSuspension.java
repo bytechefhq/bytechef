@@ -74,18 +74,6 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         }
     }
 
-    public AgentToolSuspension(
-        ConversationState conversation, String pendingToolCallId, String suspendedToolResult,
-        @Nullable String suspendedClusterElementCallId, @Nullable String suspendedClusterElementWorkflowNodeName) {
-
-        this(
-            conversation,
-            List.of(
-                new PendingToolCall(
-                    pendingToolCallId, suspendedToolResult, null, suspendedClusterElementCallId,
-                    suspendedClusterElementWorkflowNodeName)));
-    }
-
     @JsonCreator
     static AgentToolSuspension fromJson(
         @JsonProperty("conversation") ConversationState conversation,
@@ -100,8 +88,11 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         }
 
         return new AgentToolSuspension(
-            conversation, pendingToolCallId, suspendedToolResult, suspendedClusterElementCallId,
-            suspendedClusterElementWorkflowNodeName);
+            conversation,
+            List.of(
+                new PendingToolCall(
+                    pendingToolCallId, suspendedToolResult, null, suspendedClusterElementCallId,
+                    suspendedClusterElementWorkflowNodeName)));
     }
 
     /**

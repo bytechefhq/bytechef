@@ -221,6 +221,6 @@ class AgentToolSuspensionStorageTest {
 
         return new AgentToolSuspension(
             ConversationState.from(List.of(new UserMessage("Refund order 42"), assistantMessage, toolResponseMessage)),
-            "call_1", SUSPENDED_TOOL_RESULT, null, null);
+            List.of(new PendingToolCall("call_1", SUSPENDED_TOOL_RESULT, null, null, null)));
     }
 }

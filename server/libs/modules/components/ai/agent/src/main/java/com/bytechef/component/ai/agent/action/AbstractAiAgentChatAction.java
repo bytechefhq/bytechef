@@ -38,6 +38,7 @@ import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListen
 import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspensionStorage;
 import com.bytechef.component.ai.agent.tool.DeferredToolCallReplay;
+import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.llm.ChatModel.ResponseFormat;
 import com.bytechef.component.ai.llm.advisor.CodeFenceStrippingAdvisor;
@@ -61,8 +62,10 @@ import com.bytechef.platform.ai.tool.GatedToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
@@ -431,7 +434,7 @@ public abstract class AbstractAiAgentChatAction {
 
         Map<String, ?> resumeData = data.toMap();
 
-        String toolResult;
+        Map<String, String> toolResults;
 
         Optional<GatedToolSuspension> gatedToolSuspensionOptional = GatedToolSuspension.from(
             continueParameters.toMap());
@@ -441,24 +444,32 @@ public abstract class AbstractAiAgentChatAction {
         if (gatedToolSuspensionOptional.isPresent()) {
             gateDecision = GateDecision.from(data.toMap());
 
-            toolResult = resolveGatedToolResumeData(
+            PendingToolCall pendingToolCall = agentToolSuspension.single();
+
+            String toolResult = resolveGatedToolResumeData(
                 inputParameters, gatedToolSuspensionOptional.get(), gateDecision, connectionParameters, extensions,
-                context, getSuspendedCallRef(agentToolSuspension));
+                context, getSuspendedCallRef(pendingToolCall));
 
             if (context instanceof ActionContextAware actionContextAware &&
                 ToolSuspension.isSuspendedToolResult(toolResult, actionContextAware.getSuspend())) {
 
-                suspendUntilTheApprovedToolResumes(actionContextAware, agentToolSuspension, gateDecision);
+                suspendUntilTheApprovedToolResumes(actionContextAware, agentToolSuspension, toolResult, gateDecision);
 
                 return null;
             }
+
+            toolResults = Map.of(pendingToolCall.toolCallId(), toolResult);
         } else {
-            toolResult = resumeData.isEmpty() ? NO_HUMAN_RESPONSE_TOOL_RESULT : JsonUtils.write(resumeData);
+            toolResults = getToolResults(agentToolSuspension, resumeData);
         }
 
-        endSuspendedCall(agentToolSuspension, toolResult, gateDecision, context);
+        for (PendingToolCall pendingToolCall : agentToolSuspension.pending()) {
+            endSuspendedCall(
+                agentToolSuspension, pendingToolCall, toolResults.get(pendingToolCall.toolCallId()), gateDecision,
+                context);
+        }
 
-        List<Message> resumedConversation = agentToolSuspension.resumeConversation(toolResult);
+        List<Message> resumedConversation = agentToolSuspension.resumeConversation(toolResults);
 
         if (Boolean.FALSE.equals(resumeData.get(APPROVED))) {
             return getChatClientRequestSpec(
@@ -473,11 +484,66 @@ public abstract class AbstractAiAgentChatAction {
             deferredToolCallReplay.conversation(), true, deferredToolCallReplay);
     }
 
-    private static @Nullable ClusterElementCallRef getSuspendedCallRef(AgentToolSuspension agentToolSuspension) {
-        String callId = agentToolSuspension.single()
-            .clusterElementCallId();
-        String workflowNodeName = agentToolSuspension.single()
-            .workflowNodeName();
+    /**
+     * Returns the tool result of every pending call by its tool call id: from the call's own sub-workflow outcome when
+     * a batch resumed, otherwise from the flat resume data of the single pending call.
+     */
+    private static Map<String, String> getToolResults(
+        AgentToolSuspension agentToolSuspension, Map<String, ?> resumeData) {
+
+        List<PendingToolCall> pendingToolCalls = agentToolSuspension.pending();
+        Map<String, String> toolResults = new LinkedHashMap<>();
+
+        if (resumeData.get(MetadataConstants.SUBFLOW_OUTCOMES) instanceof Map<?, ?> subflowOutcomes) {
+            for (PendingToolCall pendingToolCall : pendingToolCalls) {
+                String requestId = pendingToolCall.requestId();
+
+                Object subflowOutcome = requestId == null ? null : subflowOutcomes.get(requestId);
+
+                if (subflowOutcome == null) {
+                    throw new IllegalStateException(
+                        "sub-workflow batch resumed without an outcome for request %s".formatted(
+                            requestId == null ? pendingToolCall.suspendedToolResult() : requestId));
+                }
+
+                toolResults.put(pendingToolCall.toolCallId(), JsonUtils.write(subflowOutcome));
+            }
+
+            return toolResults;
+        }
+
+        if (pendingToolCalls.size() > 1) {
+            // A flat outcome does not say which call it belongs to, so no call is given another call's result.
+            String lostRequestResult = JsonUtils.write(createLostRequestOutcome());
+
+            for (PendingToolCall pendingToolCall : pendingToolCalls) {
+                toolResults.put(pendingToolCall.toolCallId(), lostRequestResult);
+            }
+
+            return toolResults;
+        }
+
+        PendingToolCall pendingToolCall = agentToolSuspension.single();
+
+        toolResults.put(
+            pendingToolCall.toolCallId(),
+            resumeData.isEmpty() ? NO_HUMAN_RESPONSE_TOOL_RESULT : JsonUtils.write(resumeData));
+
+        return toolResults;
+    }
+
+    private static Map<String, Object> createLostRequestOutcome() {
+        Map<String, Object> lostRequestOutcome = new LinkedHashMap<>();
+
+        lostRequestOutcome.put("status", "failed");
+        lostRequestOutcome.put("error", AgentSubflowMessages.LOST_REQUEST_ERROR);
+
+        return lostRequestOutcome;
+    }
+
+    private static @Nullable ClusterElementCallRef getSuspendedCallRef(PendingToolCall pendingToolCall) {
+        String callId = pendingToolCall.clusterElementCallId();
+        String workflowNodeName = pendingToolCall.workflowNodeName();
 
         if (callId == null || workflowNodeName == null) {
             return null;
@@ -487,10 +553,17 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     static void endSuspendedCall(
-        AgentToolSuspension agentToolSuspension, String toolResult, @Nullable GateDecision gateDecision,
-        ActionContext context) {
+        AgentToolSuspension agentToolSuspension, PendingToolCall pendingToolCall, String toolResult,
+        @Nullable GateDecision gateDecision, ActionContext context) {
 
-        ClusterElementCallRef clusterElementCallRef = getSuspendedCallRef(agentToolSuspension);
+        if (!agentToolSuspension.pending()
+            .contains(pendingToolCall)) {
+
+            throw new IllegalArgumentException(
+                "The tool call '" + pendingToolCall.toolCallId() + "' is not pending in the agent tool suspension");
+        }
+
+        ClusterElementCallRef clusterElementCallRef = getSuspendedCallRef(pendingToolCall);
 
         if (clusterElementCallRef == null || !(context instanceof ActionContextAware actionContext)) {
             return;
@@ -678,58 +751,71 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     private static void suspendUntilTheApprovedToolResumes(
-        ActionContextAware actionContextAware, AgentToolSuspension agentToolSuspension, GateDecision gateDecision) {
+        ActionContextAware actionContextAware, AgentToolSuspension agentToolSuspension, String approvedToolResult,
+        GateDecision gateDecision) {
 
         ActionContext.Suspend suspend = Objects.requireNonNull(actionContextAware.getSuspend());
 
         Map<String, Object> continueParameters = new HashMap<>(suspend.continueParameters());
 
         AgentToolSuspensionStorage.put(
-            continueParameters, recordApprovalOfSuspendedTool(actionContextAware, agentToolSuspension, gateDecision),
+            continueParameters,
+            recordApprovalOfSuspendedTool(
+                actionContextAware, agentToolSuspension, findSuspendedToolResult(approvedToolResult, suspend),
+                Boolean.TRUE.equals(continueParameters.get(MetadataConstants.SUBFLOW_RESUME)), gateDecision),
             actionContextAware);
 
         actionContextAware.suspend(new ActionContext.Suspend(continueParameters, suspend.expiresAt()));
     }
 
+    private static String findSuspendedToolResult(String approvedToolResult, ActionContext.Suspend suspend) {
+        for (String suspendedToolResult : ToolSuspension.getSuspendedToolResults(suspend)) {
+            if (ToolSuspension.isSuspendedToolResult(approvedToolResult, suspendedToolResult)) {
+                return suspendedToolResult;
+            }
+        }
+
+        throw new IllegalStateException("The approved tool's result is not a suspended tool result of its suspend");
+    }
+
+    /**
+     * Points the single pending call at the approved tool that suspended: a sub-workflow tool registers a batch of one
+     * under its own request, and the call ref becomes the approved tool's call.
+     */
     private static AgentToolSuspension recordApprovalOfSuspendedTool(
-        ActionContextAware actionContextAware, AgentToolSuspension agentToolSuspension, GateDecision gateDecision) {
+        ActionContextAware actionContextAware, AgentToolSuspension agentToolSuspension,
+        String approvedSuspendedToolResult, boolean subflowSuspend, GateDecision gateDecision) {
+
+        PendingToolCall pendingToolCall = agentToolSuspension.single();
+
+        String requestId = subflowSuspend ? approvedSuspendedToolResult : null;
+        ClusterElementCallRef callRef = getSuspendedCallRef(pendingToolCall);
 
         Long jobId = actionContextAware.getJobId();
         Long taskExecutionId = actionContextAware.getTaskExecutionId();
 
-        if (jobId == null || taskExecutionId == null) {
-            return agentToolSuspension;
-        }
+        if (jobId != null && taskExecutionId != null) {
+            ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
 
-        ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
+            if (callRef != null && gateDecision instanceof GateDecision.Approved approved) {
+                clusterElementCallRecorder.callApproved(jobId, taskExecutionId, callRef,
+                    createApprovalDetails(approved));
+            }
 
-        ClusterElementCallRef gateCallRef = getSuspendedCallRef(agentToolSuspension);
-        Optional<ClusterElementCallRef> approvedToolCallRefOptional =
-            clusterElementCallRecorder.findSuspendedCall(taskExecutionId);
+            Optional<ClusterElementCallRef> approvedToolCallRefOptional = clusterElementCallRecorder.findSuspendedCall(
+                taskExecutionId, approvedSuspendedToolResult);
 
-        if (gateCallRef != null && gateDecision instanceof GateDecision.Approved approved) {
-            clusterElementCallRecorder.callApproved(
-                jobId, taskExecutionId, gateCallRef, createApprovalDetails(approved));
-        }
-
-        if (approvedToolCallRefOptional.isEmpty()) {
-            return agentToolSuspension;
-        }
-
-        ClusterElementCallRef approvedToolCallRef = approvedToolCallRefOptional.get();
-        String gateCallId = gateCallRef == null ? null : gateCallRef.id();
-
-        if (Objects.equals(gateCallId, approvedToolCallRef.id())) {
-            return agentToolSuspension;
+            if (approvedToolCallRefOptional.isPresent()) {
+                callRef = approvedToolCallRefOptional.get();
+            }
         }
 
         return new AgentToolSuspension(
-            agentToolSuspension.conversation(), agentToolSuspension.single()
-                .toolCallId(),
-            agentToolSuspension.single()
-                .suspendedToolResult(),
-            approvedToolCallRef.id(),
-            approvedToolCallRef.workflowNodeName());
+            agentToolSuspension.conversation(),
+            List.of(
+                new PendingToolCall(
+                    pendingToolCall.toolCallId(), pendingToolCall.suspendedToolResult(), requestId,
+                    callRef == null ? null : callRef.id(), callRef == null ? null : callRef.workflowNodeName())));
     }
 
     private static ChatClient.ChatClientRequestSpec createPrompt(

@@ -77,6 +77,7 @@ import com.bytechef.message.broker.memory.MemoryMessageBroker;
 import com.bytechef.message.event.MessageEvent;
 import com.bytechef.message.route.MessageRoute;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages;
 import com.bytechef.platform.worker.task.SuspendTaskExecutionPostOutputProcessor;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
@@ -542,7 +543,7 @@ class AgentSubflowLauncherIntTest {
         Map<String, ?> toolResult = MapUtils.getMap(rig.awaitJobOutputs(agentJobId), "toolResult");
 
         assertEquals("failed", toolResult.get("status"));
-        assertEquals(AgentSubflowLauncher.LOST_REQUEST_ERROR, toolResult.get("error"));
+        assertEquals(AgentSubflowMessages.LOST_REQUEST_ERROR, toolResult.get("error"));
         assertTrue(rig.launchedSubflowJobIds.isEmpty());
     }
 

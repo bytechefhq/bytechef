@@ -189,16 +189,6 @@ public final class ClusterElementCallRecorder {
     }
 
     /**
-     * Records the call as suspended without the marker its tool returned, keyed by the call's own id. Use
-     * {@link #callSuspended(long, long, String, ClusterElementCallRef)}, which keys the call by the marker so several
-     * suspended calls of one task execution are kept apart.
-     */
-    // TODO remove one release after parallel agent sub-workflows
-    public void callSuspended(long jobId, long taskExecutionId, ClusterElementCallRef ref) {
-        callSuspended(jobId, taskExecutionId, ref.id(), ref);
-    }
-
-    /**
      * Records the call as suspended, keyed by the suspended tool result marker its tool returned.
      */
     public void callSuspended(
@@ -209,31 +199,6 @@ public final class ClusterElementCallRecorder {
 
         synchronized (taskExecutionCalls) {
             taskExecutionCalls.suspend(suspendedToolResult, ref);
-        }
-    }
-
-    /**
-     * Returns the most recently suspended call of the task execution, which is its only one on the single-call paths.
-     * Use {@link #findSuspendedCall(long, String)} to find the call of a given marker.
-     */
-    // TODO remove one release after parallel agent sub-workflows
-    public Optional<ClusterElementCallRef> findSuspendedCall(long taskExecutionId) {
-        TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.getIfPresent(
-            TenantCacheKeyUtils.getKey(taskExecutionId));
-
-        if (taskExecutionCalls == null) {
-            return Optional.empty();
-        }
-
-        synchronized (taskExecutionCalls) {
-            SequencedMap<String, ClusterElementCallRef> suspendedRefs = taskExecutionCalls.suspendedRefs;
-
-            if (suspendedRefs.isEmpty()) {
-                return Optional.empty();
-            }
-
-            return Optional.of(suspendedRefs.sequencedValues()
-                .getLast());
         }
     }
 

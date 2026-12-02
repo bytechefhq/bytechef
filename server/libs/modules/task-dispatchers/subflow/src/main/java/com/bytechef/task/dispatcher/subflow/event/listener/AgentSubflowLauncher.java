@@ -16,6 +16,8 @@
 
 package com.bytechef.task.dispatcher.subflow.event.listener;
 
+import static com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages.LOST_REQUEST_ERROR;
+
 import com.bytechef.atlas.coordinator.event.ApplicationEvent;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
@@ -52,9 +54,6 @@ import org.springframework.dao.OptimisticLockingFailureException;
  * @author Ivica Cardic
  */
 public class AgentSubflowLauncher implements ApplicationEventListener {
-
-    public static final String LOST_REQUEST_ERROR =
-        "Error: the sub-workflow request was lost before the sub-workflow could start.";
 
     private static final Logger log = LoggerFactory.getLogger(AgentSubflowLauncher.class);
 

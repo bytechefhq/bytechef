@@ -51,15 +51,18 @@ class AgentToolSuspensionTest {
     void testRequiresAConversationAndAPendingToolCallId() {
         ConversationState conversationState = ConversationState.from(List.of(new UserMessage("hi")));
 
-        assertThatThrownBy(() -> new AgentToolSuspension(null, "call_1", SUSPENDED_TOOL_RESULT, null, null))
-            .isInstanceOf(NullPointerException.class)
-            .hasMessageContaining("no conversation");
-        assertThatThrownBy(() -> new AgentToolSuspension(conversationState, null, SUSPENDED_TOOL_RESULT, null, null))
-            .isInstanceOf(NullPointerException.class)
-            .hasMessageContaining("no pending tool call id");
-        assertThatThrownBy(() -> new AgentToolSuspension(conversationState, "call_1", null, null, null))
-            .isInstanceOf(NullPointerException.class)
-            .hasMessageContaining("no suspended tool result");
+        assertThatThrownBy(() -> new AgentToolSuspension(null,
+            List.of(new PendingToolCall("call_1", SUSPENDED_TOOL_RESULT, null, null, null))))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("no conversation");
+        assertThatThrownBy(() -> new AgentToolSuspension(conversationState,
+            List.of(new PendingToolCall(null, SUSPENDED_TOOL_RESULT, null, null, null))))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("no pending tool call id");
+        assertThatThrownBy(() -> new AgentToolSuspension(conversationState,
+            List.of(new PendingToolCall("call_1", null, null, null, null))))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("no suspended tool result");
     }
 
     @Test
@@ -69,7 +72,7 @@ class AgentToolSuspensionTest {
                 List.of(
                     toolResponseMessage(
                         new ToolResponseMessage.ToolResponse("call_b", "requestApproval", SUSPENDED_TOOL_RESULT)))),
-            "call_b", SUSPENDED_TOOL_RESULT, null, null);
+            List.of(new PendingToolCall("call_b", SUSPENDED_TOOL_RESULT, null, null, null)));
 
         Map<String, Object> json = JsonUtils.readMap(JsonUtils.write(stored), Object.class);
 
@@ -96,7 +99,7 @@ class AgentToolSuspensionTest {
                     toolResponseMessage(
                         new ToolResponseMessage.ToolResponse("call_a", "otherTool", "kept"),
                         new ToolResponseMessage.ToolResponse("call_b", "requestApproval", SUSPENDED_TOOL_RESULT)))),
-            "call_b", SUSPENDED_TOOL_RESULT, null, null);
+            List.of(new PendingToolCall("call_b", SUSPENDED_TOOL_RESULT, null, null, null)));
 
         List<Message> messages = agentToolSuspension.resumeConversation(HUMAN_ANSWER);
 
@@ -120,7 +123,7 @@ class AgentToolSuspensionTest {
                     toolResponseMessage(
                         new ToolResponseMessage.ToolResponse("call_a", "otherTool", "kept"),
                         new ToolResponseMessage.ToolResponse("call_b", "requestApproval", SUSPENDED_TOOL_RESULT)))),
-            "call_b", SUSPENDED_TOOL_RESULT, null, null);
+            List.of(new PendingToolCall("call_b", SUSPENDED_TOOL_RESULT, null, null, null)));
 
         List<Message> messages = agentToolSuspension.resumeConversation(HUMAN_ANSWER);
 
@@ -136,7 +139,7 @@ class AgentToolSuspensionTest {
                     toolResponseMessage(new ToolResponseMessage.ToolResponse("call_a", "requestApproval", "earlier")),
                     toolResponseMessage(
                         new ToolResponseMessage.ToolResponse("call_a", "requestApproval", SUSPENDED_TOOL_RESULT)))),
-            "call_a", SUSPENDED_TOOL_RESULT, null, null);
+            List.of(new PendingToolCall("call_a", SUSPENDED_TOOL_RESULT, null, null, null)));
 
         List<Message> messages = agentToolSuspension.resumeConversation(HUMAN_ANSWER);
 
@@ -163,7 +166,7 @@ class AgentToolSuspensionTest {
                         new ToolResponseMessage.ToolResponse("", "lookUpCustomer", "{\"name\":\"Ann\"}"),
                         new ToolResponseMessage.ToolResponse("", "requestApproval", SUSPENDED_TOOL_RESULT),
                         new ToolResponseMessage.ToolResponse("", "sendEmail", "sent")))),
-            "", SUSPENDED_TOOL_RESULT, null, null);
+            List.of(new PendingToolCall("", SUSPENDED_TOOL_RESULT, null, null, null)));
 
         List<Message> messages = agentToolSuspension.resumeConversation(HUMAN_ANSWER);
 
@@ -184,7 +187,7 @@ class AgentToolSuspensionTest {
                     toolResponseMessage(
                         new ToolResponseMessage.ToolResponse("call_a", "otherTool", "kept"),
                         new ToolResponseMessage.ToolResponse("call_b", "requestApproval", SUSPENDED_TOOL_RESULT)))),
-            "missing_id", SUSPENDED_TOOL_RESULT, null, null))
+            List.of(new PendingToolCall("missing_id", SUSPENDED_TOOL_RESULT, null, null, null))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("No suspended tool response with id 'missing_id'");
     }
@@ -194,7 +197,7 @@ class AgentToolSuspensionTest {
         assertThatThrownBy(() -> new AgentToolSuspension(
             ConversationState.from(
                 List.of(toolResponseMessage(new ToolResponseMessage.ToolResponse("call_a", "otherTool", "kept")))),
-            "call_a", SUSPENDED_TOOL_RESULT, null, null))
+            List.of(new PendingToolCall("call_a", SUSPENDED_TOOL_RESULT, null, null, null))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("No suspended tool response with id 'call_a'");
     }
@@ -207,7 +210,7 @@ class AgentToolSuspensionTest {
                     toolResponseMessage(
                         new ToolResponseMessage.ToolResponse("", "requestApproval", SUSPENDED_TOOL_RESULT),
                         new ToolResponseMessage.ToolResponse("", "askUserQuestion", SUSPENDED_TOOL_RESULT)))),
-            "", SUSPENDED_TOOL_RESULT, null, null))
+            List.of(new PendingToolCall("", SUSPENDED_TOOL_RESULT, null, null, null))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Found 2 suspended tool responses with id ''");
     }
@@ -220,7 +223,7 @@ class AgentToolSuspensionTest {
                     toolResponseMessage(
                         new ToolResponseMessage.ToolResponse(
                             "call_a", "requestApproval", createSuspendedToolResult())))),
-            "call_a", SUSPENDED_TOOL_RESULT, null, null))
+            List.of(new PendingToolCall("call_a", SUSPENDED_TOOL_RESULT, null, null, null))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("No suspended tool response with id 'call_a'");
     }
@@ -366,7 +369,7 @@ class AgentToolSuspensionTest {
                 List.of(
                     toolResponseMessage(
                         new ToolResponseMessage.ToolResponse("call_b", "requestApproval", SUSPENDED_TOOL_RESULT)))),
-            "call_b", SUSPENDED_TOOL_RESULT, "cluster_1", "approval_1");
+            List.of(new PendingToolCall("call_b", SUSPENDED_TOOL_RESULT, null, "cluster_1", "approval_1")));
     }
 
     private static ToolResponseMessage toolResponseMessage(ToolResponseMessage.ToolResponse... toolResponses) {
