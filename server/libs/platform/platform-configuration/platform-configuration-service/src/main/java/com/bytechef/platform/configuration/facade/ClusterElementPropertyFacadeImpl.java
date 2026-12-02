@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
 public class ClusterElementPropertyFacadeImpl implements ClusterElementPropertyFacade {
 
     private static final String CONNECTION_ACCESS =
-        "#connectionId == null or isTenantAdmin() or (hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW') " +
+        "#connectionId == null or isTenantAdmin() or (hasPermission(#connectionId, 'Connection', 'CONNECTION_VIEW') " +
             "and (#mcpComponentId != null ? @mcpComponentConnectionAccess.isMcpComponentConnection(" +
             "#mcpComponentId, #componentName, #componentVersion, #connectionId) : (#mcpServerId != null " +
             "and @mcpComponentConnectionAccess.isMcpServerConnection(#mcpServerId, #connectionId))))";

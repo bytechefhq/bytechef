@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.test.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.security.web.authentication.PrincipalEnvironment;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
@@ -73,15 +74,18 @@ class AiAgentTestApiController {
         consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter testAiAgent(@RequestBody AiAgentTestRequest aiAgentTestRequest) {
+        long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(
+            aiAgentTestRequest.environmentId());
+
         SseEmitter sseEmitter = createSseEmitter();
 
         AiAgentTestStreamBridge streamBridge = new AiAgentTestStreamBridge(sseEmitter);
 
         try {
             aiAgentTestFacade.startAiAgentTest(
-                aiAgentTestRequest.workflowId(), aiAgentTestRequest.workflowNodeName(),
-                aiAgentTestRequest.environmentId(), aiAgentTestRequest.conversationId(),
-                aiAgentTestRequest.message(), aiAgentTestRequest.attachments(), key -> streamBridge,
+                aiAgentTestRequest.workflowId(), aiAgentTestRequest.workflowNodeName(), effectiveEnvironmentId,
+                aiAgentTestRequest.conversationId(), aiAgentTestRequest.message(),
+                aiAgentTestRequest.attachments(), key -> streamBridge,
                 (key, future) -> registerStream(key, streamBridge, future), key -> endStream(key, streamBridge));
         } catch (Exception exception) {
             log.warn(
@@ -133,6 +137,8 @@ class AiAgentTestApiController {
     @PostMapping(value = "/ai-agent-tests/{testId}/stop")
     public ResponseEntity<Void> stopAiAgentTest(@PathVariable String testId) {
         if (JobIds.isJobId(testId)) {
+            testWorkflowExecutor.attach(Long.parseLong(testId));
+
             AiAgentTestStreamBridge streamBridge = activeStreamBridges.getIfPresent(
                 TenantCacheKeyUtils.getKey(testId));
 
