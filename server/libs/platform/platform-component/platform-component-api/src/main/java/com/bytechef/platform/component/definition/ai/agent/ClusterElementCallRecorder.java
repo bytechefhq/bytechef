@@ -123,6 +123,24 @@ public final class ClusterElementCallRecorder {
         record(jobId, taskExecutionId, Type.FAILED, ref, null, null, null, null, null, error, false);
     }
 
+    /**
+     * Forgets a started call whose tool did not run, for example a human tool deferred while a batch of sub-workflow
+     * calls is open. Nothing is recorded for that attempt; the replay records the real call. Listeners are not
+     * notified.
+     */
+    public void callDiscarded(long taskExecutionId, ClusterElementCallRef ref) {
+        TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.getIfPresent(
+            TenantCacheKeyUtils.getKey(taskExecutionId));
+
+        if (taskExecutionCalls == null) {
+            return;
+        }
+
+        synchronized (taskExecutionCalls) {
+            taskExecutionCalls.discard(ref);
+        }
+    }
+
     public void callApproved(long jobId, long taskExecutionId, ClusterElementCallRef ref, @Nullable String details) {
         record(jobId, taskExecutionId, Type.COMPLETED, ref, null, null, null, null, details, null, true);
     }
@@ -294,6 +312,42 @@ public final class ClusterElementCallRecorder {
         private final Map<String, ClusterElementCallRecord> records = new LinkedHashMap<>();
         private final Set<Throwable> claimedFailures = Collections.newSetFromMap(new IdentityHashMap<>());
         private final SequencedMap<String, ClusterElementCallRef> suspendedRefs = new LinkedHashMap<>();
+
+        private void discard(ClusterElementCallRef ref) {
+            if (records.remove(ref.id()) == null) {
+                return;
+            }
+
+            String workflowNodeName = ref.workflowNodeName();
+
+            int inFlightCount = Math.max(inFlightCounts.getOrDefault(workflowNodeName, 0) - 1, 0);
+
+            inFlightCounts.put(workflowNodeName, inFlightCount);
+
+            Collection<ClusterElementCallRef> suspendedRefValues = suspendedRefs.values();
+
+            suspendedRefValues.removeIf(suspendedRef -> Objects.equals(suspendedRef.id(), ref.id()));
+
+            ClusterElementCall call = calls.get(workflowNodeName);
+
+            if (call == null || call.status() != Status.STARTED || inFlightCount > 0) {
+                return;
+            }
+
+            Collection<ClusterElementCallRecord> recordValues = records.values();
+
+            boolean nodeHasOtherCalls = recordValues.stream()
+                .anyMatch(callRecord -> Objects.equals(callRecord.workflowNodeName(), workflowNodeName));
+
+            if (nodeHasOtherCalls) {
+                calls.put(
+                    workflowNodeName,
+                    new ClusterElementCall(
+                        workflowNodeName, Status.COMPLETED, call.startDate(), call.endDate(), call.error()));
+            } else {
+                calls.remove(workflowNodeName);
+            }
+        }
 
         private void suspend(String suspendedToolResult, ClusterElementCallRef ref) {
             ClusterElementCallRecord existing = records.get(ref.id());

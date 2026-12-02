@@ -6395,7 +6395,11 @@ public class ApplicationProperties {
                 private int maxSubflowDepth;
 
                 /**
-                 * Maximum number of sub-workflow calls of one model round that an AI agent runs in parallel
+                 * Maximum number of sub-workflow calls of one model round that an AI agent runs in parallel. Set it to
+                 * {@code 1} during a rolling upgrade until every node runs this version, because an older node that
+                 * resumes a batch of 2 or more answers every call with a lost-request error; split (EE microservice)
+                 * deployments whose remote job service does not translate HTTP 409 into a lock conflict must also use
+                 * {@code 1}.
                  */
                 private int maxParallelAgentSubflows = 10;
 

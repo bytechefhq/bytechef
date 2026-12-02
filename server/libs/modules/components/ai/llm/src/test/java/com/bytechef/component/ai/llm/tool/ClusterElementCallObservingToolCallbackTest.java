@@ -25,6 +25,8 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCall;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallDrain;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent.Type;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -231,6 +233,42 @@ class ClusterElementCallObservingToolCallbackTest {
             .status()).isEqualTo(Status.SUSPENDED);
         assertThat(records.getFirst()
             .id()).isEqualTo(suspendedRef.id());
+    }
+
+    @Test
+    void testDeferredResultRecordsNoCall() {
+        when(delegate.call("{}")).thenReturn(ToolSuspension.deferredToolResult());
+
+        String result = createToolCallback(null).call("{}");
+
+        assertThat(ToolSuspension.isDeferredToolResult(result)).isTrue();
+        assertThat(getTypes()).doesNotContain(Type.COMPLETED);
+
+        ClusterElementCallDrain drain = recorder.drain(10);
+
+        assertThat(drain.records()).isEmpty();
+        assertThat(drain.calls()).isEmpty();
+    }
+
+    @Test
+    void testDeferredResultKeepsTheOtherCallsOfTheNode() {
+        when(delegate.call("{\"q\":1}")).thenReturn("result");
+        when(delegate.call("{\"q\":2}")).thenReturn("\"" + ToolSuspension.deferredToolResult() + "\"");
+
+        ToolCallback toolCallback = createToolCallback(null);
+
+        toolCallback.call("{\"q\":1}");
+        toolCallback.call("{\"q\":2}");
+
+        ClusterElementCallDrain drain = recorder.drain(10);
+
+        assertThat(drain.records()).hasSize(1);
+        assertThat(drain.records()
+            .getFirst()
+            .input()).isEqualTo("{\"q\":1}");
+        assertThat(drain.calls()
+            .get("httpClient_1")
+            .status()).isEqualTo(ClusterElementCall.Status.COMPLETED);
     }
 
     @Test

@@ -378,7 +378,8 @@ class AgentJobResumer {
             return Attempt.CONFLICT;
         } catch (RuntimeException exception) {
             log.error(
-                "Failed to claim the resume of agent job {} for suspend {}; the next record of the batch re-drives it",
+                "Failed to claim the resume of agent job {} for suspend {}; the batch is closed, so the agent stays " +
+                    "STOPPED until a duplicate sub-workflow event re-drives the resume or a user cancels the job",
                 agentJobId, agentJobResumeId, exception);
 
             return Attempt.FAILED;

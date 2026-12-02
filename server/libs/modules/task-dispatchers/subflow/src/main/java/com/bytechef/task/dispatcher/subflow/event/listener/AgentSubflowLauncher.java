@@ -364,6 +364,20 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
     private void recordLaunch(
         long agentJobId, String agentJobResumeId, Map<String, Long> childJobIds, Map<String, String> launchErrors) {
 
+        try {
+            writeLaunch(agentJobId, agentJobResumeId, childJobIds, launchErrors);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to record the launch of agent job {} and suspend {}: sub-workflow jobs {} and launch " +
+                    "failures {} may not be in its batch; cancelling the agent may not stop those jobs, and the " +
+                    "agent may wait until they are recorded",
+                agentJobId, agentJobResumeId, childJobIds.values(), launchErrors, exception);
+        }
+    }
+
+    private void writeLaunch(
+        long agentJobId, String agentJobResumeId, Map<String, Long> childJobIds, Map<String, String> launchErrors) {
+
         for (int attempt = 1; attempt <= VersionedWriteRetries.MAX_ATTEMPTS; attempt++) {
             Job agentJob = jobService.getJob(agentJobId);
 

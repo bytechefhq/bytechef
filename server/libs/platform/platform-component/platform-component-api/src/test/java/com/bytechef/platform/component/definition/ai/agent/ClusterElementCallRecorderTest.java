@@ -93,6 +93,45 @@ class ClusterElementCallRecorderTest {
     }
 
     @Test
+    void testDiscardedCallLeavesNoTrace() {
+        recorder.callDiscarded(10, start(recorder, null));
+
+        ClusterElementCallDrain drain = recorder.drain(10);
+
+        assertTrue(drain.calls()
+            .isEmpty());
+        assertTrue(drain.records()
+            .isEmpty());
+    }
+
+    @Test
+    void testDiscardedCallKeepsAFailedNode() {
+        recorder.callFailed(1, 10, start(recorder, null), "boom");
+        recorder.callDiscarded(10, start(recorder, null));
+
+        ClusterElementCallDrain drain = recorder.drain(10);
+
+        assertEquals(1, drain.records()
+            .size());
+        assertEquals(Status.FAILED, drain.calls()
+            .get("httpClient_1")
+            .status());
+    }
+
+    @Test
+    void testDiscardedCallKeepsAnotherInFlightCall() {
+        ClusterElementCallRef inFlight = start(recorder, null);
+
+        recorder.callDiscarded(10, start(recorder, null));
+        recorder.callCompleted(1, 10, inFlight, null);
+
+        assertEquals(Status.COMPLETED, recorder.drain(10)
+            .calls()
+            .get("httpClient_1")
+            .status());
+    }
+
+    @Test
     void testDrainRemoves() {
         start(recorder, null);
 
