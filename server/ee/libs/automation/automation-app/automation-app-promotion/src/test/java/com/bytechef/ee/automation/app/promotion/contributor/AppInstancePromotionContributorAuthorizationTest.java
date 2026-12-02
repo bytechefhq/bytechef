@@ -11,11 +11,14 @@ import static com.bytechef.ee.automation.promotion.test.assertion.PromotionContr
 import static com.bytechef.ee.automation.promotion.test.assertion.PromotionContributorAssertions.assertPreAuthorize;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ee.automation.app.promotion.apply.AppInstancePromotionApplier;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -70,18 +73,40 @@ class AppInstancePromotionContributorAuthorizationTest {
     }
 
     @Test
-    void testEveryEntryPointIsTransactional() throws NoSuchMethodException {
+    void testPreviewIsReadOnlyAndPromoteRunsWithoutATransaction() throws NoSuchMethodException {
         Transactional previewTransactional = transactional("preview", PREVIEW_PARAMETER_TYPES);
         Transactional previewWithParametersTransactional =
             transactional("preview", PREVIEW_WITH_PARAMETERS_PARAMETER_TYPES);
-        Transactional promoteTransactional = transactional("promote", PROMOTE_PARAMETER_TYPES);
-        Transactional promoteWithParametersTransactional =
-            transactional("promote", PROMOTE_WITH_PARAMETERS_PARAMETER_TYPES);
 
         assertThat(previewTransactional.readOnly()).isTrue();
         assertThat(previewWithParametersTransactional.readOnly()).isTrue();
-        assertThat(promoteTransactional.readOnly()).isFalse();
-        assertThat(promoteWithParametersTransactional.readOnly()).isFalse();
+
+        Method promoteMethod = AppInstancePromotionContributor.class.getDeclaredMethod(
+            "promote", PROMOTE_PARAMETER_TYPES);
+        Method promoteWithParametersMethod = AppInstancePromotionContributor.class.getDeclaredMethod(
+            "promote", PROMOTE_WITH_PARAMETERS_PARAMETER_TYPES);
+
+        assertThat(promoteMethod.getAnnotation(Transactional.class)).isNull();
+        assertThat(promoteWithParametersMethod.getAnnotation(Transactional.class)).isNull();
+        assertThat(AppInstancePromotionContributor.class.getAnnotation(Transactional.class)).isNull();
+    }
+
+    @Test
+    void testEveryApplierEntryPointStartsItsOwnTransaction() {
+        for (Method method : AppInstancePromotionApplier.class.getDeclaredMethods()) {
+            if (!Modifier.isPublic(method.getModifiers())) {
+                continue;
+            }
+
+            Transactional transactional = method.getAnnotation(Transactional.class);
+
+            assertThat(transactional)
+                .as("@Transactional on %s", method.getName())
+                .isNotNull();
+            assertThat(transactional.propagation())
+                .as("propagation of %s", method.getName())
+                .isEqualTo(Propagation.REQUIRES_NEW);
+        }
     }
 
     @Test
