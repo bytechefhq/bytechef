@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.search;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.search.SearchAssetProvider;
@@ -37,10 +38,14 @@ import org.springframework.stereotype.Component;
 class ProjectSearchAssetProvider implements SearchAssetProvider {
 
     private final ProjectService projectService;
+    private final ProjectVisibilityFilter projectVisibilityFilter;
     private final ProjectWorkflowService projectWorkflowService;
 
-    ProjectSearchAssetProvider(ProjectService projectService, ProjectWorkflowService projectWorkflowService) {
+    ProjectSearchAssetProvider(
+        ProjectService projectService, ProjectVisibilityFilter projectVisibilityFilter,
+        ProjectWorkflowService projectWorkflowService) {
         this.projectService = projectService;
+        this.projectVisibilityFilter = projectVisibilityFilter;
         this.projectWorkflowService = projectWorkflowService;
     }
 
@@ -48,9 +53,13 @@ class ProjectSearchAssetProvider implements SearchAssetProvider {
     public List<ProjectSearchResult> search(String query, int limit, Set<Long> workspaceIds) {
         String queryLower = query.toLowerCase(Locale.ROOT);
 
-        List<Project> projects = projectService.getProjects(null, null, null, null, null, null)
-            .stream()
-            .filter(project -> workspaceIds.contains(project.getWorkspaceId()))
+        List<Project> visibleProjects = projectVisibilityFilter.filterVisible(
+            projectService.getProjects(null, null, null, null, null, null)
+                .stream()
+                .filter(project -> workspaceIds.contains(project.getWorkspaceId()))
+                .toList());
+
+        List<Project> projects = visibleProjects.stream()
             .filter(
                 project -> containsIgnoreCase(project.getName(), queryLower) ||
                     containsIgnoreCase(project.getDescription(), queryLower))

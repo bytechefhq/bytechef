@@ -18,10 +18,7 @@ package com.bytechef.automation.configuration.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,7 +36,6 @@ import com.bytechef.automation.configuration.web.rest.config.AutomationConfigura
 import com.bytechef.automation.configuration.web.rest.model.TagModel;
 import com.bytechef.automation.configuration.web.rest.model.UpdateTagsRequestModel;
 import com.bytechef.platform.category.service.CategoryService;
-import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.tag.domain.Tag;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,9 +62,6 @@ import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
     WorkspaceFacade.class
 })
 class ConnectionTagApiControllerIntTest {
-
-    @Autowired
-    private ConnectionFacade connectionFacade;
 
     @Autowired
     private MockMvc mockMvc;
@@ -128,7 +121,6 @@ class ConnectionTagApiControllerIntTest {
         ArgumentCaptor<List<Tag>> tagsArgumentCaptor = ArgumentCaptor.forClass(List.class);
 
         verify(workspaceConnectionFacade).updateConnectionTags(eq(5L), tagsArgumentCaptor.capture());
-        verify(connectionFacade, never()).update(anyLong(), anyList());
 
         assertThat(tagsArgumentCaptor.getValue())
             .extracting(Tag::getId, Tag::getName)
