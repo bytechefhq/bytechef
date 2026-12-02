@@ -23,10 +23,13 @@ import com.bytechef.component.ai.llm.anthropic.constant.AnthropicConstants;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.core.io.FileSystemResource;
 
 /**
  * @author Ivica Cardic
@@ -418,5 +421,24 @@ class AiModelConfigurationTest {
         EmbeddingModel embeddingModel = aiModelConfiguration.resolveEmbeddingModel();
 
         assertThat(embeddingModel).isNotNull();
+    }
+
+    @Test
+    void shippedVertexGeminiDefaultModelIsNotRetired() {
+        for (String path : new String[] {
+            "../../../apps/server-app/src/main/resources/config/application-bytechef.yml",
+            "../../../ee/apps/config-server-app/src/main/resources/config/apps/application.yml"
+        }) {
+            YamlPropertiesFactoryBean yamlPropertiesFactoryBean = new YamlPropertiesFactoryBean();
+
+            yamlPropertiesFactoryBean.setResources(new FileSystemResource(path));
+
+            Properties properties = yamlPropertiesFactoryBean.getObject();
+
+            assertThat(properties).isNotNull();
+            assertThat(properties.getProperty("bytechef.ai.provider.chat.vertex-gemini.options.model"))
+                .as(path)
+                .isEqualTo("gemini-3.8-flash");
+        }
     }
 }
