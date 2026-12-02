@@ -99,6 +99,13 @@ class AppInstanceGraphQlController {
             .toList();
     }
 
+    @SchemaMapping(typeName = "AppInstance", field = "latestCompletedPromotion")
+    public @Nullable AppInstancePromotionResponse latestCompletedPromotion(AppInstanceResponse appInstance) {
+        return appInstanceFacade.getLatestCompletedPromotion(appInstance.id())
+            .map(AppInstanceGraphQlController::toResponse)
+            .orElse(null);
+    }
+
     @SchemaMapping(typeName = "AppInstance", field = "pendingPromotion")
     public @Nullable AppInstancePromotionResponse pendingPromotion(AppInstanceResponse appInstance) {
         return appInstanceFacade.getPendingPromotion(appInstance.id())
