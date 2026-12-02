@@ -31,7 +31,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
@@ -41,6 +40,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.util.Assert;
 
 /**
  * @author Ivica Cardic
@@ -101,6 +101,10 @@ public class JobSuspender {
     public void suspendOnNextQueuedSuspend(long jobId) {
         Promotion promotion = writeWithRetries(
             jobId, job -> {
+                if (job.getStatus() != Job.Status.STARTED || isHoldingAnActiveSuspend(job)) {
+                    return null;
+                }
+
                 List<Map<String, Object>> queuedSuspends = getQueuedSuspends(job);
 
                 if (queuedSuspends.isEmpty()) {
@@ -113,11 +117,6 @@ public class JobSuspender {
 
                 Optional<Suspend> suspendOptional = taskStateFacade.fetchValue(JobResumeId.parse(jobResumeIdString));
 
-                if (suspendOptional.isEmpty()) {
-                    log.warn(
-                        "No suspend state found for the queued jobResumeId={} of job id={}", jobResumeIdString, jobId);
-                }
-
                 Number taskExecutionId = (Number) queuedSuspend.get(MetadataConstants.TASK_EXECUTION_RESUME_ID);
 
                 Suspend suspend = suspendOptional.orElseGet(() -> new Suspend(Map.of(), null));
@@ -126,11 +125,21 @@ public class JobSuspender {
                     job, taskExecutionId.longValue(), jobResumeIdString, suspend,
                     jobMetadata -> removeQueuedSuspend(jobMetadata, jobResumeIdString));
 
-                return new Promotion(jobResumeIdString, suspend);
+                return new Promotion(jobResumeIdString, suspend, suspendOptional.isPresent());
             });
 
         if (promotion == null) {
+            if (log.isDebugEnabled()) {
+                log.debug("Job id={} has nothing to promote: no queued suspend, or it is not free to stop", jobId);
+            }
+
             return;
+        }
+
+        if (!promotion.suspendStateFound()) {
+            log.warn(
+                "No suspend state found for the queued jobResumeId={} of job id={}", promotion.jobResumeIdString(),
+                jobId);
         }
 
         eventPublisher.publishEvent(JobStatusApplicationEvent.suspended(jobId));
@@ -219,8 +228,20 @@ public class JobSuspender {
 
         job.setMetadata(jobMetadata);
 
+        Assert.isTrue(
+            job.getStatus() == Job.Status.STARTED || job.getStatus() == Job.Status.CREATED,
+            "Job id=" + job.getId() + " can not be stopped as it is " + job.getStatus());
+
+        job.setEndDate(Instant.now());
+        job.setStatus(job.getStatus() == Job.Status.CREATED ? Job.Status.CANCELLED : Job.Status.STOPPED);
+
         jobService.update(job);
-        jobService.setStatusToStopped(Objects.requireNonNull(job.getId()));
+    }
+
+    private static boolean isHoldingAnActiveSuspend(Job job) {
+        Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+        return jobResumeId != null && !jobResumeId.equals(job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
     }
 
     /**
@@ -325,6 +346,6 @@ public class JobSuspender {
     private record Outcome(boolean stopped, @Nullable String activeJobResumeId) {
     }
 
-    private record Promotion(String jobResumeIdString, Suspend suspend) {
+    private record Promotion(String jobResumeIdString, Suspend suspend, boolean suspendStateFound) {
     }
 }

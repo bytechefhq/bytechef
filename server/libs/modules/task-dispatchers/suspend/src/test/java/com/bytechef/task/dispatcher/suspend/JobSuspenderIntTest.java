@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -64,6 +65,7 @@ class JobSuspenderIntTest {
     private static final long FIRST_TASK_EXECUTION_ID = 1L;
     private static final Instant SECOND_EXPIRES_AT = Instant.parse("2031-01-01T00:00:00Z");
     private static final long SECOND_TASK_EXECUTION_ID = 2L;
+    private static final long THIRD_TASK_EXECUTION_ID = 3L;
 
     @Autowired
     private JobRepository jobRepository;
@@ -276,6 +278,75 @@ class JobSuspenderIntTest {
         assertThat(job.getStatus()).isEqualTo(Job.Status.STARTED);
         assertThat(job.getMetadata()).doesNotContainKey(MetadataConstants.JOB_RESUME_ID);
         assertThat(publishedEvents).isEmpty();
+    }
+
+    @Test
+    void testPromotionRetryAfterAConflictKeepsTheSameQueuedSuspend() {
+        suspend(FIRST_TASK_EXECUTION_ID, Map.of(), FIRST_EXPIRES_AT);
+
+        String secondJobResumeId = suspend(SECOND_TASK_EXECUTION_ID, Map.of(), SECOND_EXPIRES_AT);
+        String thirdJobResumeId = suspend(THIRD_TASK_EXECUTION_ID, Map.of(), SECOND_EXPIRES_AT);
+
+        resumeTheSuspendTheJobWaitsOn();
+
+        JobService racingJobService = mock(JobService.class, AdditionalAnswers.delegatesTo(jobService));
+        AtomicInteger getJobCalls = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            Job staleJob = jobService.getJob(jobId);
+
+            if (getJobCalls.incrementAndGet() == 1) {
+                writeLedger(SubflowBatch.pending(secondJobResumeId, List.of("request-1")));
+            }
+
+            return staleJob;
+        }).when(racingJobService)
+            .getJob(jobId);
+
+        doThrow(new OptimisticLockingFailureException("conflict"))
+            .doAnswer(invocation -> jobService.setStatusToStopped(jobId))
+            .when(racingJobService)
+            .setStatusToStopped(jobId);
+
+        new JobSuspender(publishedEvents::add, racingJobService, taskStateFacade, triggerScheduler)
+            .suspendOnNextQueuedSuspend(jobId);
+
+        Job job = getJob();
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(secondJobResumeId);
+        assertThat(MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID))
+            .isEqualTo(SECOND_TASK_EXECUTION_ID);
+        assertThat(job.getMetadata(MetadataConstants.QUEUED_SUSPENDS))
+            .asList()
+            .singleElement()
+            .asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsEntry(MetadataConstants.JOB_RESUME_ID, thirdJobResumeId);
+    }
+
+    @Test
+    void testPromotionDoesNothingWhenTheJobIsAlreadyStoppedOnAnotherSuspend() {
+        suspend(FIRST_TASK_EXECUTION_ID, Map.of(), FIRST_EXPIRES_AT);
+
+        String queuedJobResumeId = suspend(SECOND_TASK_EXECUTION_ID, Map.of(), SECOND_EXPIRES_AT);
+
+        resumeTheSuspendTheJobWaitsOn();
+
+        String freshJobResumeId = suspend(THIRD_TASK_EXECUTION_ID, Map.of(), SECOND_EXPIRES_AT);
+
+        jobSuspender.suspendOnNextQueuedSuspend(jobId);
+
+        Job job = getJob();
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(freshJobResumeId);
+        assertThat(MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID))
+            .isEqualTo(THIRD_TASK_EXECUTION_ID);
+        assertThat(job.getMetadata(MetadataConstants.QUEUED_SUSPENDS))
+            .asList()
+            .singleElement()
+            .asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsEntry(MetadataConstants.JOB_RESUME_ID, queuedJobResumeId);
     }
 
     private JobSuspender racingJobSuspender(Predicate<Integer> raceOnCall, Runnable concurrentWrite) {

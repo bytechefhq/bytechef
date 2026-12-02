@@ -129,6 +129,7 @@ class SuspendTaskCompletionHandlerTest {
 
         job.setId(100L);
         job.setMetadata(Map.of());
+        job.setStatus(Job.Status.STARTED);
 
         when(jobService.getTaskExecutionJob(1L))
             .thenReturn(job);
@@ -141,23 +142,15 @@ class SuspendTaskCompletionHandlerTest {
         when(contextService.peek(100L, Context.Classname.JOB))
             .thenReturn(contextFileEntry);
 
-        Job stoppedJob = new Job();
-
-        stoppedJob.setId(100L);
-        stoppedJob.setStatus(Job.Status.STOPPED);
-
         when(jobService.update(any(Job.class)))
             .thenReturn(job);
-        when(jobService.setStatusToStopped(100L))
-            .thenReturn(stoppedJob);
-
         suspendTaskCompletionHandler.handle(taskExecution);
 
         assertTrue(taskExecution.isHandled());
 
         verify(taskStateFacade).save(any(JobResumeId.class), any(Suspend.class));
         verify(jobService).update(any(Job.class));
-        verify(jobService).setStatusToStopped(100L);
+        assertEquals(Job.Status.STOPPED, job.getStatus());
 
         ArgumentCaptor<JobStatusApplicationEvent> eventCaptor = ArgumentCaptor.forClass(
             JobStatusApplicationEvent.class);
@@ -356,6 +349,7 @@ class SuspendTaskCompletionHandlerTest {
 
         job.setId(100L);
         job.setMetadata(Map.of());
+        job.setStatus(Job.Status.STARTED);
 
         when(jobService.getTaskExecutionJob(1L))
             .thenReturn(job);
@@ -364,16 +358,8 @@ class SuspendTaskCompletionHandlerTest {
         when(contextService.peek(100L, Context.Classname.JOB))
             .thenReturn(taskFileStorage.storeContextValue(100L, Context.Classname.JOB, Map.of()));
 
-        Job stoppedJob = new Job();
-
-        stoppedJob.setId(100L);
-        stoppedJob.setStatus(Job.Status.STOPPED);
-
         when(jobService.update(any(Job.class)))
             .thenReturn(job);
-        when(jobService.setStatusToStopped(100L))
-            .thenReturn(stoppedJob);
-
         suspendTaskCompletionHandler.handle(taskExecution);
 
         ArgumentCaptor<Job> jobCaptor = ArgumentCaptor.forClass(Job.class);
