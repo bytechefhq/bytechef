@@ -85,6 +85,18 @@ class GoogleCalendarUtilsBusyEventsTest {
     }
 
     @Test
+    void testGetBusyEventsAsksForSingleNotDeletedEventsInTheWindow() throws IOException {
+        when(mockedEventsList.execute()).thenReturn(new Events());
+
+        GoogleCalendarUtils.getBusyEvents(mockedCalendar, CALENDAR_ID, at(8), at(20), TIMEZONE, List.of());
+
+        verify(mockedEventsList).setSingleEvents(true);
+        verify(mockedEventsList).setShowDeleted(false);
+        verify(mockedEventsList).setTimeMin(new DateTime("2026-12-07T08:00:00+01:00"));
+        verify(mockedEventsList).setTimeMax(new DateTime("2026-12-07T20:00:00+01:00"));
+    }
+
+    @Test
     void testGetBusyEventsLeavesOutExcludedEvents() throws IOException {
         when(mockedEventsList.execute()).thenReturn(
             new Events().setItems(List.of(
@@ -93,6 +105,21 @@ class GoogleCalendarUtilsBusyEventsTest {
 
         List<CustomEvent> busyEvents = GoogleCalendarUtils.getBusyEvents(
             mockedCalendar, CALENDAR_ID, at(8), at(20), TIMEZONE, List.of("moved"));
+
+        assertEquals(List.of("a"), busyEvents.stream()
+            .map(CustomEvent::id)
+            .toList());
+    }
+
+    @Test
+    void testGetBusyEventsLeavesOutEveryOccurrenceOfAnExcludedRecurringEvent() throws IOException {
+        when(mockedEventsList.execute()).thenReturn(
+            new Events().setItems(List.of(
+                timed("a", "09:00", "10:00", null, null),
+                timed("weekly_20261207T100000Z", "11:00", "12:00", null, null).setRecurringEventId("weekly"))));
+
+        List<CustomEvent> busyEvents = GoogleCalendarUtils.getBusyEvents(
+            mockedCalendar, CALENDAR_ID, at(8), at(20), TIMEZONE, List.of("weekly"));
 
         assertEquals(List.of("a"), busyEvents.stream()
             .map(CustomEvent::id)
@@ -115,6 +142,46 @@ class GoogleCalendarUtilsBusyEventsTest {
             .toList());
         assertEquals(LocalDate.of(2026, 12, 7), busyEvents.getFirst()
             .startTime());
+    }
+
+    @Test
+    void testGetBusyEventsKeepsEventsThatTouchOrFillTheWindow() throws IOException {
+        when(mockedEventsList.execute()).thenReturn(
+            new Events().setItems(List.of(
+                timed("exact", "09:00", "10:00", null, null),
+                timed("longer", "09:00", "13:00", null, null),
+                timed("before", "08:00", "10:00", null, null))));
+
+        List<CustomEvent> busyEvents = GoogleCalendarUtils.getBusyEvents(
+            mockedCalendar, CALENDAR_ID, at(9), at(10), TIMEZONE, List.of());
+
+        assertEquals(List.of("exact", "longer", "before"), busyEvents.stream()
+            .map(CustomEvent::id)
+            .toList());
+    }
+
+    @Test
+    void testGetBusyEventsLeavesOutEventsThatOnlyTouchTheWindow() throws IOException {
+        when(mockedEventsList.execute()).thenReturn(
+            new Events().setItems(List.of(
+                timed("endsAtFrom", "08:00", "09:00", null, null),
+                timed("startsAtTo", "10:00", "11:00", null, null),
+                timed("inside", "09:15", "09:45", null, null),
+                allDay("dayBefore", "2026-12-06", "2026-12-07", "opaque"))));
+
+        List<CustomEvent> busyEvents = GoogleCalendarUtils.getBusyEvents(
+            mockedCalendar, CALENDAR_ID, at(0), at(10), TIMEZONE, List.of());
+
+        assertEquals(List.of("endsAtFrom", "inside"), busyEvents.stream()
+            .map(CustomEvent::id)
+            .toList());
+
+        busyEvents = GoogleCalendarUtils.getBusyEvents(
+            mockedCalendar, CALENDAR_ID, at(9), at(10), TIMEZONE, List.of());
+
+        assertEquals(List.of("inside"), busyEvents.stream()
+            .map(CustomEvent::id)
+            .toList());
     }
 
     private static LocalDateTime at(int hour) {
