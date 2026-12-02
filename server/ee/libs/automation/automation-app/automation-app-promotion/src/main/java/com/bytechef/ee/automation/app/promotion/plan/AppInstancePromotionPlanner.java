@@ -63,7 +63,11 @@ import org.springframework.stereotype.Component;
  * {@code APP_WORKFLOW} keyed by workflow key, {@code APP_API_COLLECTION} keyed by collection lineage uuid,
  * {@code APP_WORKFLOW_VERSION} keyed by deployment uuid, and the synthetic {@code APP_VERSION} (version id) and
  * {@code APP_INSTANCE_TARGET} (target id, or {@code new}). Every change is destructive, so every change is
- * acknowledged.
+ * acknowledged. What a key does not show is hashed as a fingerprint beside the changes: the target connection of a
+ * created or retargeted connection binding ({@code APP_CONNECTION|<bindingKey>|<connectionId>}), the target deployment
+ * and workflow of a created or updated workflow binding
+ * ({@code APP_WORKFLOW|<workflowKey>|<deploymentUuid>/<workflowUuid>}), and the project versions of a version mismatch
+ * ({@code APP_WORKFLOW_VERSION|<deploymentUuid>|<tested>/<target>}).
  *
  * <p>
  * A binding's target connection is the requested mapping, else the target binding's current connection, else the
@@ -135,14 +139,15 @@ public class AppInstancePromotionPlanner {
         long workspaceId = source.getWorkspaceId();
 
         List<PlannedChange> changes = new ArrayList<>();
+        List<String> fingerprints = new ArrayList<>();
         Set<Long> unresolvedConnectionIds = new LinkedHashSet<>();
         List<String> warnings = new ArrayList<>();
 
         List<PromotionConnectionMapping> connections = planConnections(
-            source, target, workspaceId, targetEnvironment, connectionMappings, changes, warnings,
+            source, target, workspaceId, targetEnvironment, connectionMappings, changes, fingerprints, warnings,
             unresolvedConnectionIds);
 
-        planWorkflows(source, target, workspaceId, targetEnvironment, changes, warnings);
+        planWorkflows(source, target, workspaceId, targetEnvironment, changes, fingerprints, warnings);
         planApiCollections(source, target, workspaceId, targetEnvironment, changes, warnings);
 
         changes.add(appVersionChange(appVersion));
@@ -153,14 +158,15 @@ public class AppInstancePromotionPlanner {
             .toList();
 
         return new AppInstancePromotionPlan(
-            changes, connections, warnings, PromotionChangeHashes.destructiveChangesHash(promotionChanges),
+            changes, connections, warnings,
+            PromotionChangeHashes.destructiveChangesHash(promotionChanges, fingerprints),
             List.copyOf(unresolvedConnectionIds));
     }
 
     private List<PromotionConnectionMapping> planConnections(
         AppInstance source, @Nullable AppInstance target, long workspaceId, Environment targetEnvironment,
-        Map<Long, Long> connectionMappings, List<PlannedChange> changes, List<String> warnings,
-        Set<Long> unresolvedConnectionIds) {
+        Map<Long, Long> connectionMappings, List<PlannedChange> changes, List<String> fingerprints,
+        List<String> warnings, Set<Long> unresolvedConnectionIds) {
 
         List<AppConnection> sourceBindings = sortedByBindingKey(appConnectionService.getBindings(source.getId()));
         Map<String, AppConnection> targetBindings = target == null
@@ -220,9 +226,9 @@ public class AppInstancePromotionPlanner {
             }
 
             if (targetBinding == null) {
-                planCreatedBinding(sourceBinding, targetConnectionId, changes);
+                planCreatedBinding(sourceBinding, targetConnectionId, changes, fingerprints);
             } else {
-                planUpdatedBinding(sourceBinding, targetBinding, targetConnectionId, changes);
+                planUpdatedBinding(sourceBinding, targetBinding, targetConnectionId, changes, fingerprints);
             }
         }
 
@@ -246,7 +252,9 @@ public class AppInstancePromotionPlanner {
             sourceConnections, usages, existingTargetConnectionIds, suggestedConnectionIds, targetCandidates);
     }
 
-    private void planCreatedBinding(AppConnection sourceBinding, long targetConnectionId, List<PlannedChange> changes) {
+    private void planCreatedBinding(
+        AppConnection sourceBinding, long targetConnectionId, List<PlannedChange> changes, List<String> fingerprints) {
+
         String bindingKey = sourceBinding.getBindingKey();
         List<String> proxyMethods = getProxyMethods(sourceBinding);
 
@@ -260,6 +268,7 @@ public class AppInstancePromotionPlanner {
         applyData.put("toolNames", sourceBinding.getOperationNames(AppOperationType.TOOL));
 
         changes.add(widening(APP_CONNECTION, bindingKey, null, bindingKey, null, applyData));
+        fingerprints.add(connectionFingerprint(bindingKey, targetConnectionId));
 
         for (AppOperationType operationType : AppOperationType.values()) {
             for (String operationName : sourceBinding.getOperationNames(operationType)) {
@@ -275,7 +284,7 @@ public class AppInstancePromotionPlanner {
 
     private void planUpdatedBinding(
         AppConnection sourceBinding, AppConnection targetBinding, long targetConnectionId,
-        List<PlannedChange> changes) {
+        List<PlannedChange> changes, List<String> fingerprints) {
 
         String bindingKey = sourceBinding.getBindingKey();
         long previousConnectionId = targetBinding.getConnectionId();
@@ -288,6 +297,7 @@ public class AppInstancePromotionPlanner {
                     Map.of(
                         "bindingKey", bindingKey, "previousConnectionId", previousConnectionId, "targetConnectionId",
                         targetConnectionId)));
+            fingerprints.add(connectionFingerprint(bindingKey, targetConnectionId));
         }
 
         for (AppOperationType operationType : AppOperationType.values()) {
@@ -348,7 +358,7 @@ public class AppInstancePromotionPlanner {
 
     private void planWorkflows(
         AppInstance source, @Nullable AppInstance target, long workspaceId, Environment targetEnvironment,
-        List<PlannedChange> changes, List<String> warnings) {
+        List<PlannedChange> changes, List<String> fingerprints, List<String> warnings) {
 
         List<AppWorkflow> sourceBindings = appWorkflowService.getBindings(source.getId());
         Map<String, AppWorkflow> targetBindings = new TreeMap<>();
@@ -377,6 +387,7 @@ public class AppInstancePromotionPlanner {
             }
 
             long targetProjectDeploymentId = Objects.requireNonNull(translatedWorkflow.projectDeploymentId());
+            UUID targetDeploymentUuid = Objects.requireNonNull(translatedWorkflow.deploymentUuid());
             String workflowUuid = Objects.requireNonNull(translatedWorkflow.workflowUuid());
 
             Map<String, Object> applyData = Map.of(
@@ -385,8 +396,12 @@ public class AppInstancePromotionPlanner {
 
             AppWorkflow targetBinding = targetBindings.get(workflowKey);
 
+            String workflowFingerprint =
+                APP_WORKFLOW + "|" + workflowKey + "|" + targetDeploymentUuid + "/" + workflowUuid;
+
             if (targetBinding == null) {
                 changes.add(widening(APP_WORKFLOW, workflowKey, null, workflowKey, null, applyData));
+                fingerprints.add(workflowFingerprint);
             } else if (targetBinding.getProjectDeploymentId() != targetProjectDeploymentId ||
                 !Objects.equals(targetBinding.getWorkflowUuid(), workflowUuid)) {
 
@@ -394,13 +409,17 @@ public class AppInstancePromotionPlanner {
                     deferredChange(
                         Kind.UPDATE, APP_WORKFLOW, workflowKey, null, workflowKey, POINTS_AT_ANOTHER_CONNECTION,
                         ChangeClass.RETARGET, targetBinding.getId(), targetBinding.getVersion(), applyData));
+                fingerprints.add(workflowFingerprint);
             }
 
             VersionMismatch versionMismatch = translatedWorkflow.versionMismatch();
 
-            if (versionMismatch != null) {
-                versionMismatchChanges.putIfAbsent(
+            if (versionMismatch != null && !versionMismatchChanges.containsKey(versionMismatch.deploymentUuid())) {
+                versionMismatchChanges.put(
                     versionMismatch.deploymentUuid(), versionMismatchChange(versionMismatch, targetEnvironment));
+                fingerprints.add(
+                    APP_WORKFLOW_VERSION + "|" + versionMismatch.deploymentUuid() + "|" +
+                        versionMismatch.testedProjectVersion() + "/" + versionMismatch.targetProjectVersion());
             }
         }
 
@@ -713,6 +732,10 @@ public class AppInstancePromotionPlanner {
         }
 
         return connectionMappings;
+    }
+
+    private static String connectionFingerprint(String bindingKey, long targetConnectionId) {
+        return APP_CONNECTION + "|" + bindingKey + "|" + targetConnectionId;
     }
 
     private static PlannedChange versionMismatchChange(
