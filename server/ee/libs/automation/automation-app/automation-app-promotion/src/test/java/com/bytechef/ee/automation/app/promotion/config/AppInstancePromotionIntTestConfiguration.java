@@ -14,6 +14,9 @@ import com.bytechef.automation.configuration.service.DefaultResourceVisibilityRe
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.automation.data.table.configuration.facade.WorkspaceDataTableFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
+import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
+import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
+import com.bytechef.ee.automation.app.facade.AppDeploymentFacadeImpl;
 import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppProjectVisibility;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
@@ -48,8 +51,9 @@ import org.springframework.context.annotation.Import;
         pattern = "com\\.bytechef\\.automation\\.configuration\\.facade\\.AutomationSearchFacadeImpl"))
 @EnableAutoConfiguration
 @Import({
-    AppApiCollectionResolver.class, AppBindableApiCollections.class, AppCallableWorkflowResolver.class,
-    AppConnectionUsability.class, AppProjectVisibility.class, AutomationMethodSecurityConfiguration.class,
+    AppApiCollectionResolver.class, AppAuditPublisher.class, AppBindableApiCollections.class,
+    AppCallableWorkflowResolver.class, AppConnectionUsability.class, AppDeploymentFacadeImpl.class,
+    AppDeploymentSynchronizer.class, AppProjectVisibility.class, AutomationMethodSecurityConfiguration.class,
     WorkspaceConnectionEnvironmentMapper.class
 })
 @Configuration
@@ -58,6 +62,11 @@ public class AppInstancePromotionIntTestConfiguration {
     @Bean
     ApiCollectionService apiCollectionService() {
         return mock(ApiCollectionService.class);
+    }
+
+    @Bean
+    StubAppDeploymentProvider stubAppDeploymentProvider() {
+        return new StubAppDeploymentProvider();
     }
 
     @Bean

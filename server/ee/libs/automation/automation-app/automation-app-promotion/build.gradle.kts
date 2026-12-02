@@ -1,7 +1,9 @@
 dependencies {
     api(project(":server:ee:libs:automation:automation-promotion:automation-promotion-api"))
 
+    implementation("org.apache.commons:commons-lang3")
     implementation("org.jspecify:jspecify")
+    implementation("org.slf4j:slf4j-api")
     implementation("org.springframework:spring-context")
     implementation("org.springframework:spring-tx")
     implementation("org.springframework.data:spring-data-jdbc")
@@ -11,6 +13,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
+    implementation(project(":server:libs:platform:platform-user:platform-user-api"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-api"))
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-api"))
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-service"))
