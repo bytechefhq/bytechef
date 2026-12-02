@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.ObjectMapper;
@@ -119,6 +120,48 @@ public class TaskExecutionErrorEventListenerTest {
         taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
 
         verify(taskDispatcher, times(1)).dispatch(any());
+    }
+
+    @Test
+    public void testRetryKeepsTaskNumber() {
+        TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
+            eventPublisher, contextService, jobService, taskDispatcher, taskExecutionService, taskFileStorage);
+
+        TaskExecution erroredTaskExecution = new TaskExecution();
+
+        erroredTaskExecution.setError(new ExecutionError("something bad happened", List.of()));
+        erroredTaskExecution.setId(1234L);
+        erroredTaskExecution.setJobId(4321L);
+        erroredTaskExecution.setMaxRetries(1);
+        erroredTaskExecution.setParentId(99L);
+        erroredTaskExecution.setTaskNumber(3);
+        erroredTaskExecution.setWorkflowTask(
+            new WorkflowTask(
+                Map.of(
+                    "name", "workflowTaskName",
+                    "type", "workflowTaskType")));
+
+        when(taskExecutionService.update(any(TaskExecution.class))).thenReturn(erroredTaskExecution);
+        when(taskExecutionService.create(any(TaskExecution.class)))
+            .thenAnswer(invocation -> {
+                TaskExecution created = invocation.getArgument(0);
+
+                created.setId(5678L);
+
+                return created;
+            });
+
+        taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
+
+        ArgumentCaptor<TaskExecution> retryCaptor = ArgumentCaptor.forClass(TaskExecution.class);
+
+        verify(taskExecutionService).create(retryCaptor.capture());
+
+        TaskExecution retryTaskExecution = retryCaptor.getValue();
+
+        assertThat(retryTaskExecution.getTaskNumber()).isEqualTo(3);
+        assertThat(retryTaskExecution.getParentId()).isEqualTo(99L);
+        assertThat(retryTaskExecution.getRetryAttempts()).isEqualTo(1);
     }
 
     @Test
