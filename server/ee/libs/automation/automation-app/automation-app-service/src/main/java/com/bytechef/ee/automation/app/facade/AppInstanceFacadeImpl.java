@@ -51,12 +51,15 @@ import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -225,6 +228,75 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         }
 
         return hostedAppInstances;
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')")
+    @Transactional(readOnly = true)
+    public List<AppInstanceDTO> getLinkedAppInstances(long appInstanceId) {
+        AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+        List<AppInstance> linkedAppInstances = appInstanceService.getAppInstances(appInstance.getAppId())
+            .stream()
+            .filter(candidate -> !Objects.equals(candidate.getId(), appInstanceId))
+            .filter(candidate -> Objects.equals(candidate.getLineageUuid(), appInstance.getLineageUuid()))
+            .toList();
+
+        return toAppInstanceDTOs(filterViewable(linkedAppInstances));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#sourceAppInstanceId, 'AppInstance', 'APP_VIEW')")
+    @Transactional(readOnly = true)
+    public List<AppInstanceDTO> getPromotionTargets(long sourceAppInstanceId, Environment targetEnvironment) {
+        AppInstance source = appInstanceService.getAppInstance(sourceAppInstanceId);
+
+        List<AppInstance> appInstances = appInstanceService.getAppInstances(source.getAppId());
+
+        List<AppInstance> candidates = appInstances.stream()
+            .filter(candidate -> candidate.getEnvironment() == targetEnvironment)
+            .filter(candidate -> Objects.equals(candidate.getWorkspaceId(), source.getWorkspaceId()))
+            .filter(candidate -> candidate.getStatus() != AppInstanceStatus.TERMINATED)
+            .filter(candidate -> isLineageUnshared(candidate, appInstances))
+            .toList();
+
+        return toAppInstanceDTOs(filterViewable(candidates));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#sourceAppInstanceId, 'AppInstance', 'APP_MANAGE') and " +
+        "hasPermission(#targetAppInstanceId, 'AppInstance', 'APP_MANAGE')")
+    public AppInstanceDTO linkPromotionTarget(long sourceAppInstanceId, long targetAppInstanceId) {
+        AppInstance source = appInstanceService.getAppInstance(sourceAppInstanceId);
+        AppInstance target = appInstanceService.getAppInstance(targetAppInstanceId);
+
+        UUID sourceLineageUuid = source.getLineageUuid();
+        UUID targetLineageUuid = target.getLineageUuid();
+
+        if (sourceLineageUuid.compareTo(targetLineageUuid) <= 0) {
+            appInstanceService.lockLineage(sourceLineageUuid);
+            appInstanceService.lockLineage(targetLineageUuid);
+        } else {
+            appInstanceService.lockLineage(targetLineageUuid);
+            appInstanceService.lockLineage(sourceLineageUuid);
+        }
+
+        appInstanceService.lockAppInstance(targetAppInstanceId);
+
+        source = appInstanceService.getAppInstance(sourceAppInstanceId);
+        target = appInstanceService.getAppInstance(targetAppInstanceId);
+
+        if (!Objects.equals(source.getLineageUuid(), sourceLineageUuid) ||
+            !Objects.equals(target.getLineageUuid(), targetLineageUuid)) {
+
+            throw newPromotionTargetInvalidException("The lineage of an instance changed while it was being linked");
+        }
+
+        checkPromotionTarget(source, target);
+
+        AppInstance linkedTarget = appInstanceService.updateLineage(targetAppInstanceId, sourceLineageUuid);
+
+        return toAppInstanceDTO(linkedTarget);
     }
 
     @Override
@@ -442,6 +514,20 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#targetAppInstanceId, 'AppInstance', 'APP_MANAGE')")
+    public AppInstanceDTO unlinkPromotionTarget(long targetAppInstanceId) {
+        UUID lineageUuid = appInstanceService.getAppInstance(targetAppInstanceId)
+            .getLineageUuid();
+
+        appInstanceService.lockLineage(lineageUuid);
+        appInstanceService.lockAppInstance(targetAppInstanceId);
+
+        AppInstance unlinkedTarget = appInstanceService.updateLineage(targetAppInstanceId, UUID.randomUUID());
+
+        return toAppInstanceDTO(unlinkedTarget);
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public List<AppBindingDTO> getBindings(long id) {
@@ -565,6 +651,10 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         }
     }
 
+    private static ConfigurationException newPromotionTargetInvalidException(String message) {
+        return new ConfigurationException(message, AppErrorType.APP_PROMOTION_TARGET_INVALID);
+    }
+
     private static ConfigurationException newAppInstanceNotFoundException(long id) {
         return new ConfigurationException(
             "App instance %s not found".formatted(id), AppErrorType.APP_INSTANCE_NOT_FOUND);
@@ -602,6 +692,94 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         }
 
         return toAppInstanceDTO(appInstance);
+    }
+
+    private void checkPromotionTarget(AppInstance source, AppInstance target) {
+        if (!Objects.equals(source.getAppId(), target.getAppId())) {
+            throw newPromotionTargetInvalidException(
+                "App instance %s belongs to another app than app instance %s".formatted(
+                    target.getId(), source.getId()));
+        }
+
+        if (source.getEnvironment() == target.getEnvironment()) {
+            throw newPromotionTargetInvalidException(
+                "App instance %s lives in the same environment as app instance %s".formatted(
+                    target.getId(), source.getId()));
+        }
+
+        if (!Objects.equals(source.getWorkspaceId(), target.getWorkspaceId())) {
+            throw newPromotionTargetInvalidException(
+                "App instance %s lives in another workspace than app instance %s".formatted(
+                    target.getId(), source.getId()));
+        }
+
+        if (target.getStatus() == AppInstanceStatus.TERMINATED) {
+            throw newPromotionTargetInvalidException("App instance %s is terminated".formatted(target.getId()));
+        }
+
+        List<AppInstance> appInstances = appInstanceService.getAppInstances(target.getAppId());
+
+        if (!isLineageUnshared(target, appInstances)) {
+            throw newPromotionTargetInvalidException(
+                "App instance %s shares its lineage with another instance".formatted(target.getId()));
+        }
+
+        Optional<AppInstance> counterpart = appInstanceService.fetchAppInstanceByLineage(
+            source.getLineageUuid(), target.getEnvironment());
+
+        if (counterpart.isPresent()) {
+            throw newPromotionTargetInvalidException(
+                "App instance %s already has app instance %s as its counterpart in the %s environment".formatted(
+                    source.getId(), counterpart.get()
+                        .getId(),
+                    target.getEnvironment()));
+        }
+    }
+
+    private List<AppInstance> filterViewable(List<AppInstance> appInstances) {
+        Map<Long, List<AppInstance>> appInstancesByWorkspaceId = new HashMap<>();
+
+        for (AppInstance appInstance : appInstances) {
+            appInstancesByWorkspaceId.computeIfAbsent(appInstance.getWorkspaceId(), workspaceId -> new ArrayList<>())
+                .add(appInstance);
+        }
+
+        Set<Long> viewableAppInstanceIds = new HashSet<>();
+
+        for (Map.Entry<Long, List<AppInstance>> entry : appInstancesByWorkspaceId.entrySet()) {
+            long workspaceId = entry.getKey();
+
+            Set<Long> visibleAppInstanceIds = resourceVisibilityResolver.filterVisibleIds(
+                APP_INSTANCE, workspaceId,
+                entry.getValue()
+                    .stream()
+                    .map(appInstance -> new VisibilityRecord(
+                        appInstance.getId(), appInstance.getVisibility(), appInstance.getCreatedBy()))
+                    .toList());
+
+            Map<Environment, Boolean> viewableEnvironments = new EnumMap<>(Environment.class);
+
+            for (AppInstance appInstance : entry.getValue()) {
+                if (visibleAppInstanceIds.contains(appInstance.getId()) &&
+                    viewableEnvironments.computeIfAbsent(
+                        appInstance.getEnvironment(),
+                        environment -> permissionService.hasWorkspaceScope(workspaceId, APP_VIEW, environment))) {
+
+                    viewableAppInstanceIds.add(appInstance.getId());
+                }
+            }
+        }
+
+        return appInstances.stream()
+            .filter(appInstance -> viewableAppInstanceIds.contains(appInstance.getId()))
+            .toList();
+    }
+
+    private static boolean isLineageUnshared(AppInstance appInstance, List<AppInstance> appInstances) {
+        return appInstances.stream()
+            .noneMatch(
+                other -> !Objects.equals(other.getId(), appInstance.getId()) &&
+                    Objects.equals(other.getLineageUuid(), appInstance.getLineageUuid()));
     }
 
     private void cancelDeploymentsInProgress(long appInstanceId) {
@@ -729,6 +907,15 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
     private AppInstanceDTO toAppInstanceDTO(AppInstance appInstance) {
         return AppInstanceDTO.of(appService.getApp(appInstance.getAppId()), appInstance);
+    }
+
+    private List<AppInstanceDTO> toAppInstanceDTOs(List<AppInstance> appInstances) {
+        Map<Long, App> apps = new HashMap<>();
+
+        return appInstances.stream()
+            .map(appInstance -> AppInstanceDTO.of(
+                apps.computeIfAbsent(appInstance.getAppId(), appService::getApp), appInstance))
+            .toList();
     }
 
     private AppBindingDTO toBindingDTO(AppConnection appConnection) {
