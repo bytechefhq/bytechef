@@ -131,10 +131,6 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         return cancelSuspendedJob(jobId, JobSuspends::isAwaitingResume);
     }
 
-    /**
-     * Cancels the job in one versioned write when it is stopped on a suspend the predicate accepts: spends its resume
-     * id and drops the suspend's state. A job waiting on a sub-workflow then stops that sub-workflow.
-     */
     private boolean cancelSuspendedJob(long jobId, Predicate<Job> cancellable) {
         CancelledSuspend cancelledSuspend = transactionOperations.execute(transactionStatus -> {
             Job job = jobService.getJob(jobId);
@@ -189,15 +185,6 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         return true;
     }
 
-    /**
-     * Cancels the sub-workflow when it is suspended, whatever it waits on, and stops it when it still runs. A
-     * sub-workflow that suspends before that stop lands is cancelled by {@code AgentSubflowLauncher} when its suspend
-     * reaches the coordinator, because its agent is already cancelled by then.
-     * <p>
-     * A resume of the sub-workflow can race its cancel: the cancel then loses the versioned update. The sub-workflow is
-     * read again and the cancel or stop is retried: a suspended sub-workflow is cancelled, a running one is stopped and
-     * a finished one is left as it is.
-     */
     private void stopSubflowJob(long jobId, long subflowJobId) {
         for (int attempt = 1;; attempt++) {
             try {

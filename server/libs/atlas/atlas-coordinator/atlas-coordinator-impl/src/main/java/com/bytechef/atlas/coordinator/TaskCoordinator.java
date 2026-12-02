@@ -326,10 +326,7 @@ public class TaskCoordinator {
     }
 
     /**
-     * A stop can land after a task completed but before its completion is handled. When the stop is visible here, the
-     * completion is dropped so it neither advances, suspends nor fails the stopped job. This check is best effort, not
-     * a lock: a stop that lands between this check and the completion handler's own read of the job is not seen, and on
-     * the job's last task the handler can then still complete the job, so it ends COMPLETED instead of STOPPED.
+     * Best effort, not a lock: a stop that lands after this check is not seen.
      */
     private boolean isJobStoppedByUser(TaskExecution taskExecution) {
         Long jobId = taskExecution.getJobId();
@@ -344,8 +341,7 @@ public class TaskCoordinator {
     }
 
     /**
-     * Checks for a stop after the completion handler failed. If the check itself fails, the handler's failure is
-     * published as usual, so the task error is not lost.
+     * If this check fails, the handler's failure is still published.
      */
     private boolean isJobStoppedByUserAfterFailure(TaskExecution taskExecution, Exception failure) {
         try {

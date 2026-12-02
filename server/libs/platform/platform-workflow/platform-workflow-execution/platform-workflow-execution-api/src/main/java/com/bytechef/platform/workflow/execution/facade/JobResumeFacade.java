@@ -42,19 +42,16 @@ public interface JobResumeFacade {
     boolean cancelApproval(long jobId);
 
     /**
-     * Cancels a job suspended while it waits on a sub-workflow (an AI agent's Call Workflow tool) and stops that
-     * sub-workflow, cascading to a sub-workflow that is itself suspended.
+     * Cancels a job waiting on a sub-workflow and stops that sub-workflow.
      *
-     * @return {@code false} when the job does not wait on a sub-workflow, leaving it unchanged
+     * @return {@code false} when the job does not wait on a sub-workflow
      */
     boolean cancelSubflowWait(long jobId);
 
     /**
-     * Cancels a job stopped on any suspend whose resume id was not spent yet: an approval, a sub-workflow wait (whose
-     * sub-workflow is stopped too) or a plain suspend such as a wait or a sleep. The resume id is spent, so neither a
-     * resume nor the suspend's timer can run the job again.
+     * Cancels a job stopped on any suspend whose resume id is unspent.
      *
-     * @return {@code false} when the job is not stopped on such a suspend, leaving it unchanged
+     * @return {@code false} when the job is not stopped on such a suspend
      */
     boolean cancelSuspendedJob(long jobId);
 

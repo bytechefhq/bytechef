@@ -117,10 +117,8 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
     }
 
     /**
-     * A sub-workflow whose agent was cancelled can still suspend: the agent's cancel found it running and sent it a
-     * stop, which the coordinator rejects once the sub-workflow is suspended. Its suspend is cancelled here instead.
-     * The agent's cancel is written before it looks at the sub-workflow and the suspend before this event is sent, so
-     * whichever runs last sees the other and the sub-workflow cannot stay suspended.
+     * The agent's cancel is written before it reads the child and the child's suspend before this event, so one of the
+     * two always sees the other.
      */
     private boolean cancelSuspendOfCancelledAgentSubflow(long jobId) {
         Job job = jobService.getJob(jobId);
@@ -141,9 +139,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         return true;
     }
 
-    /**
-     * An agent that is gone counts as not cancelled, so the suspend is handled as a plain nested-agent suspend.
-     */
     private boolean isAgentCancelled(AgentSubflowLink agentSubflowLink) {
         Optional<Job> agentJobOptional = jobService.fetchJob(agentSubflowLink.agentJobId());
 
@@ -158,10 +153,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
                 agentSubflowLink.agentJobResumeId(), agentJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
     }
 
-    /**
-     * A resume of the sub-workflow can race its cancel: the cancel then loses the versioned update. The sub-workflow is
-     * read again and the cancel or stop is retried, so the cancel is not lost.
-     */
     private void cancelOrStopSubflowJob(long subflowJobId) {
         for (int attempt = 1;; attempt++) {
             try {
@@ -299,10 +290,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         }
     }
 
-    /**
-     * Records the launched sub-workflow on the agent, so cancelling the agent can stop it. If the agent was cancelled
-     * while the sub-workflow was being created, the cancel could not see it, so it is stopped here.
-     */
     private void recordSubflowJob(long agentJobId, String agentJobResumeId, long subflowJobId) {
         for (int attempt = 1; attempt <= MAX_RECORD_ATTEMPTS; attempt++) {
             Job agentJob = jobService.getJob(agentJobId);
