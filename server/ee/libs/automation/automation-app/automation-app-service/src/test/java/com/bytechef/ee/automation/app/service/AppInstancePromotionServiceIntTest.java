@@ -107,8 +107,11 @@ class AppInstancePromotionServiceIntTest {
         assertThat(stored.getAppVersionId()).isEqualTo(appVersionId);
         assertThat(stored.getStatus()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
         assertThat(stored.isDismissed()).isFalse();
-        assertThat(stored.getChanges()
-            .get("configuration")).isEqualTo("kept");
+
+        Map<String, ?> storedChanges = stored.getChanges();
+
+        assertThat(storedChanges.get("configuration")).isEqualTo("kept");
+
         assertThat(stored.getCreatedBy()).isNotBlank();
         assertThat(appInstancePromotionService.getOpenPromotions()).extracting(AppInstancePromotion::getId)
             .contains(created.getId());

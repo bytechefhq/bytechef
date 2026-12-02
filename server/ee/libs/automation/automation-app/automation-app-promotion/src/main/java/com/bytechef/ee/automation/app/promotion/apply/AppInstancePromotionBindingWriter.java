@@ -71,9 +71,9 @@ public class AppInstancePromotionBindingWriter {
     public List<RecordedChange> applyWidenings(AppInstance target, List<RecordedChange> widenings) {
         List<RecordedChange> appliedWidenings = new ArrayList<>();
 
-        for (Map.Entry<String, List<RecordedChange>> connectionWidenings : groupConnectionChanges(widenings)
-            .entrySet()) {
+        Map<String, List<RecordedChange>> connectionWideningsByBindingKey = groupConnectionChanges(widenings);
 
+        for (Map.Entry<String, List<RecordedChange>> connectionWidenings : connectionWideningsByBindingKey.entrySet()) {
             AppConnection binding = widenConnectionBinding(
                 target, connectionWidenings.getKey(), connectionWidenings.getValue());
 
@@ -109,9 +109,9 @@ public class AppInstancePromotionBindingWriter {
     public void applyDeferredChanges(AppInstance target, List<RecordedChange> deferredChanges) {
         long targetId = target.getId();
 
-        for (Map.Entry<String, List<RecordedChange>> connectionChanges : groupConnectionChanges(deferredChanges)
-            .entrySet()) {
+        Map<String, List<RecordedChange>> connectionChangesByBindingKey = groupConnectionChanges(deferredChanges);
 
+        for (Map.Entry<String, List<RecordedChange>> connectionChanges : connectionChangesByBindingKey.entrySet()) {
             String bindingKey = connectionChanges.getKey();
             List<RecordedChange> changes = connectionChanges.getValue();
 
@@ -184,9 +184,9 @@ public class AppInstancePromotionBindingWriter {
     public void revertWidenings(AppInstance target, List<RecordedChange> widenings) {
         long targetId = target.getId();
 
-        for (Map.Entry<String, List<RecordedChange>> connectionWidenings : groupConnectionChanges(widenings)
-            .entrySet()) {
+        Map<String, List<RecordedChange>> connectionWideningsByBindingKey = groupConnectionChanges(widenings);
 
+        for (Map.Entry<String, List<RecordedChange>> connectionWidenings : connectionWideningsByBindingKey.entrySet()) {
             String bindingKey = connectionWidenings.getKey();
             List<RecordedChange> changes = connectionWidenings.getValue();
 
@@ -372,11 +372,12 @@ public class AppInstancePromotionBindingWriter {
 
         void add(RecordedChange change) {
             Map<String, ?> applyData = change.applyData();
+            String assetType = change.assetType();
 
-            if (change.assetType()
-                .equals(AppInstancePromotionPlanner.APP_CONNECTION_OPERATION)) {
+            if (assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION_OPERATION)) {
+                Set<String> operationNames = getOperationNames(applyData);
 
-                getOperationNames(applyData).add(getString(applyData, OPERATION_NAME));
+                operationNames.add(getString(applyData, OPERATION_NAME));
 
                 return;
             }
@@ -392,11 +393,12 @@ public class AppInstancePromotionBindingWriter {
 
         void remove(RecordedChange change) {
             Map<String, ?> applyData = change.applyData();
+            String assetType = change.assetType();
 
-            if (change.assetType()
-                .equals(AppInstancePromotionPlanner.APP_CONNECTION_OPERATION)) {
+            if (assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION_OPERATION)) {
+                Set<String> operationNames = getOperationNames(applyData);
 
-                getOperationNames(applyData).remove(getString(applyData, OPERATION_NAME));
+                operationNames.remove(getString(applyData, OPERATION_NAME));
 
                 return;
             }

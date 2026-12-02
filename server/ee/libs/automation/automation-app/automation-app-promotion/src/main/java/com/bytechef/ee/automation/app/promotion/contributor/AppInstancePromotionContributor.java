@@ -155,9 +155,11 @@ public class AppInstancePromotionContributor implements EnvironmentPromotionCont
         try {
             appDeployment = appDeploymentFacade.deploy(stepAResult.targetAppInstanceId(), stepAResult.appVersionId());
         } catch (RuntimeException exception) {
+            Class<? extends RuntimeException> exceptionClass = exception.getClass();
+
             log.warn(
-                "App instance promotion {} could not start its deployment ({})", promotionId, exception.getClass()
-                    .getName());
+                "App instance promotion {} could not start its deployment ({})", promotionId,
+                exceptionClass.getName());
 
             appInstancePromotionApplier.runFailurePath(promotionId, DEPLOYMENT_NOT_STARTED, true);
 

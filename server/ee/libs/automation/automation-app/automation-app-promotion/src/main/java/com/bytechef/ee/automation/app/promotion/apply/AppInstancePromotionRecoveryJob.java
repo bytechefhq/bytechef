@@ -94,9 +94,10 @@ public class AppInstancePromotionRecoveryJob {
             try {
                 TenantContext.runWithTenantId(tenantId, this::recoverForCurrentTenant);
             } catch (RuntimeException exception) {
+                Class<? extends RuntimeException> exceptionClass = exception.getClass();
+
                 log.warn(
-                    "App instance promotion recovery failed for tenant {} ({})", tenantId, exception.getClass()
-                        .getName());
+                    "App instance promotion recovery failed for tenant {} ({})", tenantId, exceptionClass.getName());
             }
         }
     }
@@ -139,11 +140,12 @@ public class AppInstancePromotionRecoveryJob {
 
         if (appDeployment == null) {
             Clock clock = clockProvider.getIfAvailable(Clock::systemUTC);
-            Instant deadline = appInstancePromotion.getCreatedDate()
-                .plus(DEPLOYMENT_START_DEADLINE);
+            Instant createdDate = appInstancePromotion.getCreatedDate();
 
-            if (!clock.instant()
-                .isBefore(deadline)) {
+            Instant deadline = createdDate.plus(DEPLOYMENT_START_DEADLINE);
+            Instant now = clock.instant();
+
+            if (!now.isBefore(deadline)) {
 
                 appInstancePromotionApplier.runFailurePath(promotionId, DEPLOYMENT_NEVER_STARTED, true);
             }
@@ -168,10 +170,11 @@ public class AppInstancePromotionRecoveryJob {
             try {
                 recoverPromotion(appInstancePromotion);
             } catch (RuntimeException exception) {
+                Class<? extends RuntimeException> exceptionClass = exception.getClass();
+
                 log.warn(
                     "App instance promotion {} could not be recovered ({})", appInstancePromotion.getId(),
-                    exception.getClass()
-                        .getName());
+                    exceptionClass.getName());
             }
         }
     }
