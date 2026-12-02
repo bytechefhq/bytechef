@@ -28,16 +28,21 @@ The management MCP server speaks streamable HTTP at:
 https://<host>/api/management/mcp
 ```
 
-It signs in with OAuth: the client opens a browser, the user logs in to ByteChef, and every tool call
-then runs as that user, limited to the workspaces the user belongs to.
+It signs in with OAuth2: the client opens a browser, the user logs in to ByteChef, and every tool call
+then runs as that user, with that user's permissions, limited to the workspaces the user belongs to.
+This is the default for every member, and it keeps every secret out of the MCP configuration.
 
-For a client that cannot do OAuth, send an API key instead: an admin creates one in ByteChef under
-Settings, Admin API Keys, and the client sends it on every request as
-`Authorization: Bearer <API key>`. Tool calls then run as the user who owns the key. The header works
+An admin API key is for tenant admins only. A client that cannot do OAuth2 sends one instead: a
+tenant admin creates it in ByteChef under Settings, Admin API Keys, and the client sends it on every
+request as `Authorization: Bearer <API key>`. Tool calls then run as the admin who owns the key, so
+never hand an admin's key to a member. The server refuses other API keys, such as a member's
+automation API key. The header works
 on `https://<host>/api/management/mcp` and on the secret-key URL a ByteChef admin may hand out,
 `https://<host>/api/management/<secretKey>/mcp`; the secret-key URL alone, without the header, is
-rejected. Treat both the key and the secret-key URL like passwords: keep them out of committed files
-and use the client's user-scope configuration or environment substitution.
+rejected. An Embedded API key, which an admin creates under Settings, API Keys in Embedded mode,
+works too: it reaches only the Embedded integration and automation tools and the component, task and
+documentation lookups. Treat both the key and the secret-key URL like passwords: keep them out of
+committed files and use the client's user-scope configuration or environment substitution.
 
 ## Claude Code
 
@@ -98,18 +103,21 @@ url = "https://<host>/api/management/mcp"
 ```
 
 Then run `codex mcp login bytechef` to complete the OAuth sign-in. Without OAuth, set
-`bearer_token_env_var = "BYTECHEF_API_KEY"` in the same table and export that variable with an Admin
-API key; Codex sends it as `Authorization: Bearer <API key>`. Other agents take the same URL in
-their own remote MCP configuration; if the agent has no OAuth support, configure it to send the
-`Authorization: Bearer <API key>` header described above.
+`bearer_token_env_var = "BYTECHEF_API_KEY"` in the same table and export that variable with an admin
+API key (tenant admins only); Codex sends it as `Authorization: Bearer <API key>`. Other agents
+take the same URL in their own remote MCP configuration; if the agent has no OAuth support, configure
+it to send the `Authorization: Bearer <API key>` header described above.
 <!-- /transport -->
 
 ## Verifying the connection and finding the workspace
 
-<!-- transport: mcp uses: listWorkspaces -->
 Call `listWorkspaces` as a smoke test. It returns the workspaces the signed-in user belongs to, each
 with its id. Tools that work within a workspace take that id as `workspaceId`; if the user has more
 than one workspace, ask which one to use rather than guessing.
+
+<!-- transport: mcp uses: listIntegrations, listEmbeddedAutomations -->
+With an Embedded API key there is no workspace: call `listIntegrations` or `listEmbeddedAutomations`
+as the smoke test instead.
 <!-- /transport -->
 
 A 401 response means the OAuth sign-in did not complete, the API key is missing or invalid, or the
@@ -121,8 +129,9 @@ reported by the tool itself, not as an HTTP error.
 ByteChef keeps connections, deployments and test configuration per environment: `DEVELOPMENT`,
 `STAGING` or `PRODUCTION`. Tools that care take an `environment` argument.
 
-- **API key:** the key belongs to one environment and fixes it. Leave `environment` out, or pass that
-  same one; any other environment is refused.
+- **Workspace or Embedded API key:** the key belongs to one environment and fixes it. Leave
+  `environment` out, or pass that same one; any other environment is refused.
+- **Admin API key:** nothing fixes the environment; handle it as for an OAuth sign-in below.
 - **OAuth sign-in:** nothing fixes the environment. Ask the user which one to work in before the first
   call that needs it, and pass it on every such call; a call without it is refused. What the user may
   do in that environment is still decided by their permissions on the server.
