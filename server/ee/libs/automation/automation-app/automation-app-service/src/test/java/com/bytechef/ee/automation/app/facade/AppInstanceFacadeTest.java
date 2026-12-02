@@ -101,6 +101,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @version ee
@@ -480,32 +482,55 @@ class AppInstanceFacadeTest {
     }
 
     @Test
-    void testTerminateFailsTheOpenPromotionBeforeCancelingDeployments() {
+    void testTerminateFailsTheOpenPromotionOnlyAfterCommit() {
         AppInstance terminated = persistedInstance(APP_INSTANCE_ID);
 
         terminated.setStatus(AppInstanceStatus.TERMINATED);
 
         when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED)).thenReturn(terminated);
 
-        doAnswer(invocation -> {
-            Consumer<AppInstancePromotionTerminationHook> hookConsumer = invocation.getArgument(0);
+        stubTerminationHook();
 
-            hookConsumer.accept(appInstancePromotionTerminationHook);
+        TransactionSynchronizationManager.initSynchronization();
 
-            return null;
-        }).when(appInstancePromotionTerminationHookProvider)
-            .ifAvailable(any());
+        try {
+            appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
 
-        appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
+            verify(appInstancePromotionTerminationHook, never()).onAppInstanceTerminating(anyLong());
 
-        InOrder terminateOrder = inOrder(appInstancePromotionTerminationHook, appDeploymentService, appInstanceService);
+            for (TransactionSynchronization transactionSynchronization : TransactionSynchronizationManager
+                .getSynchronizations()) {
 
-        terminateOrder.verify(appInstancePromotionTerminationHook)
+                transactionSynchronization.afterCommit();
+            }
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(appInstancePromotionTerminationHook).onAppInstanceTerminating(APP_INSTANCE_ID);
+    }
+
+    @Test
+    void testATerminationHookErrorDoesNotBlockTermination() {
+        AppInstance terminated = persistedInstance(APP_INSTANCE_ID);
+
+        terminated.setStatus(AppInstanceStatus.TERMINATED);
+
+        when(appInstanceService.updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED)).thenReturn(terminated);
+
+        stubTerminationHook();
+
+        doThrow(new IllegalStateException("promotion bookkeeping failed")).when(appInstancePromotionTerminationHook)
             .onAppInstanceTerminating(APP_INSTANCE_ID);
-        terminateOrder.verify(appDeploymentService)
-            .getAppDeployments(eq(APP_INSTANCE_ID), anyInt());
-        terminateOrder.verify(appInstanceService)
-            .updateStatus(APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
+
+        AppInstanceDTO result = appInstanceFacade.updateAppInstanceStatus(
+            APP_INSTANCE_ID, AppInstanceStatus.TERMINATED);
+
+        assertThat(result.status()).isEqualTo(AppInstanceStatus.TERMINATED);
+
+        verify(appConnectionService).deleteBindings(APP_INSTANCE_ID);
+        verify(appAuditPublisher).publish(
+            AppAuditEvent.APP_INSTANCE_TERMINATED, APP_ID, Map.of("appInstanceId", APP_INSTANCE_ID));
     }
 
     @Test
@@ -516,6 +541,17 @@ class AppInstanceFacadeTest {
         appInstanceFacade.updateAppInstanceStatus(APP_INSTANCE_ID, AppInstanceStatus.SUSPENDED);
 
         verify(appInstancePromotionTerminationHookProvider, never()).ifAvailable(any());
+    }
+
+    private void stubTerminationHook() {
+        doAnswer(invocation -> {
+            Consumer<AppInstancePromotionTerminationHook> hookConsumer = invocation.getArgument(0);
+
+            hookConsumer.accept(appInstancePromotionTerminationHook);
+
+            return null;
+        }).when(appInstancePromotionTerminationHookProvider)
+            .ifAvailable(any());
     }
 
     @Test
