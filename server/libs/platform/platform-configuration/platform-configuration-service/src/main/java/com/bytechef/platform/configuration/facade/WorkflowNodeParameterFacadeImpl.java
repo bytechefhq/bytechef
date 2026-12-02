@@ -41,8 +41,10 @@ import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.configuration.dto.DisplayConditionResultDTO;
 import com.bytechef.platform.configuration.dto.ParameterResultDTO;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.domain.BaseProperty;
+import com.bytechef.platform.security.web.authentication.PrincipalEnvironment;
 import com.bytechef.platform.workflow.task.dispatcher.domain.TaskDispatcherDefinition;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -61,6 +63,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 
 /**
@@ -87,6 +90,7 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
+    private final List<WorkflowUpdateGuard> workflowUpdateGuards;
 
     @SuppressFBWarnings("EI")
     public WorkflowNodeParameterFacadeImpl(
@@ -94,7 +98,8 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
         ClusterElementDefinitionService clusterElementDefinitionService, Evaluator evaluator,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         TriggerDefinitionService triggerDefinitionService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
-        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
+        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService,
+        List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
         this.actionDefinitionService = actionDefinitionService;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
@@ -104,12 +109,17 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+        this.workflowUpdateGuards = workflowUpdateGuards;
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_EDIT', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public ParameterResultDTO deleteClusterElementParameter(
         String workflowId, String workflowNodeName, String clusterElementTypeName,
         String clusterElementWorkflowNodeName, String parameterPath, long environmentId) {
+
+        checkUpdatable(workflowId);
 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
@@ -147,8 +157,7 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
             removeEmptyCollections(workflowNodeStructure.parameterMap);
         }
 
-        Workflow updatedWorkflow = workflowService.update(
-            workflowId, JsonUtils.writeWithDefaultPrettyPrinter(definitionMap), workflow.getVersion());
+        Workflow updatedWorkflow = updateWorkflow(workflowId, definitionMap, workflow.getVersion());
 
         return new ParameterResultDTO(
             displayConditionMap, metadataMap, workflowNodeStructure.missingRequiredProperties,
@@ -156,9 +165,13 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_EDIT', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public ParameterResultDTO deleteWorkflowNodeParameter(
         String workflowId, String workflowNodeName, String parameterPath,
         long environmentId) {
+
+        checkUpdatable(workflowId);
 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
@@ -193,8 +206,7 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
             removeEmptyCollections(workflowNodeStructure.parameterMap);
         }
 
-        Workflow updatedWorkflow = workflowService.update(
-            workflowId, JsonUtils.writeWithDefaultPrettyPrinter(definitionMap), workflow.getVersion());
+        Workflow updatedWorkflow = updateWorkflow(workflowId, definitionMap, workflow.getVersion());
 
         return new ParameterResultDTO(
             displayConditionMap, metadataMap, workflowNodeStructure.missingRequiredProperties,
@@ -234,10 +246,19 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
             case TRIGGER -> WorkflowNodeStructure.OperationType.TRIGGER;
         };
 
-        return checkDisplayConditionsAndParameters(
-            "", structureOperationType, parameters, Map.of(), Map.of(), properties, false, Map.of());
+        Map<String, Boolean> displayConditionMap = new HashMap<>();
+
+        for (String parameterName : new HashSet<>(parameters.keySet())) {
+            displayConditionMap.putAll(
+                checkDisplayConditionsAndParameters(
+                    parameterName, structureOperationType, parameters, Map.of(), Map.of(), properties, false,
+                    Map.of()));
+        }
+
+        return displayConditionMap;
     }
 
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_VIEW', #environmentId)")
     @Override
     public DisplayConditionResultDTO getClusterElementDisplayConditions(
         String workflowId, String workflowNodeName, String clusterElementTypeName,
@@ -268,6 +289,8 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
             displayConditionMap, new ArrayList<>(workflowNodeStructure.missingRequiredProperties));
     }
 
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_VIEW', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Override
     public Set<String> getClusterElementMissingRequiredProperties(
         String workflowId, String workflowNodeName, String clusterElementTypeName,
@@ -283,6 +306,7 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
         return Set.copyOf(workflowNodeStructure.missingRequiredProperties);
     }
 
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironmentId(#workflowId, 'WORKFLOW_VIEW', #environmentId)")
     @Override
     public DisplayConditionResultDTO getWorkflowNodeDisplayConditions(
         String workflowId, String workflowNodeName, long environmentId) {
@@ -316,6 +340,8 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
             displayConditionMap, new ArrayList<>(workflowNodeStructure.missingRequiredProperties));
     }
 
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_VIEW', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Override
     public Set<String> getWorkflowNodeMissingRequiredProperties(String workflowId, String workflowNodeName) {
         Workflow workflow = workflowService.getWorkflow(workflowId);
@@ -332,10 +358,14 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_EDIT', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public ParameterResultDTO updateClusterElementParameter(
         String workflowId, String workflowNodeName, String clusterElementTypeName,
         String clusterElementWorkflowNodeName, String parameterPath, Object value, String type,
         boolean fromAiInMetadata, boolean includeInMetadata, long environmentId) {
+
+        checkUpdatable(workflowId);
 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
@@ -375,8 +405,7 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
             removeEmptyCollections(workflowNodeStructure.parameterMap);
         }
 
-        Workflow updatedWorkflow = workflowService.update(
-            workflowId, JsonUtils.writeWithDefaultPrettyPrinter(definitionMap), workflow.getVersion());
+        Workflow updatedWorkflow = updateWorkflow(workflowId, definitionMap, workflow.getVersion());
 
         return new ParameterResultDTO(
             displayConditionMap, metadataMap, workflowNodeStructure.missingRequiredProperties,
@@ -384,9 +413,13 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
     }
 
     @Override
+    @PreAuthorize("hasWorkflowScopeIfProjectWorkflowInEnvironment(#workflowId, 'WORKFLOW_EDIT', "
+        + "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public ParameterResultDTO updateWorkflowNodeParameter(
         String workflowId, String workflowNodeName, String parameterPath, Object value, String type,
         boolean includeInMetadata, long environmentId) {
+
+        checkUpdatable(workflowId);
 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
@@ -423,8 +456,7 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
             removeEmptyCollections(workflowNodeStructure.parameterMap);
         }
 
-        Workflow updatedWorkflow = workflowService.update(
-            workflowId, JsonUtils.writeWithDefaultPrettyPrinter(definitionMap), workflow.getVersion());
+        Workflow updatedWorkflow = updateWorkflow(workflowId, definitionMap, workflow.getVersion());
 
         return new ParameterResultDTO(
             displayConditionMap, metadataMap, workflowNodeStructure.missingRequiredProperties,
@@ -528,6 +560,16 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
         } else {
             fromAiPaths.remove(parameterPath);
         }
+    }
+
+    private void checkUpdatable(String workflowId) {
+        for (WorkflowUpdateGuard workflowUpdateGuard : workflowUpdateGuards) {
+            workflowUpdateGuard.checkUpdatable(workflowId);
+        }
+    }
+
+    private Workflow updateWorkflow(String workflowId, Map<String, ?> definitionMap, int version) {
+        return workflowService.update(workflowId, JsonUtils.writeWithDefaultPrettyPrinter(definitionMap), version);
     }
 
     private void checkDependOn(
@@ -757,8 +799,10 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
         Workflow workflow, String workflowNodeName,
         WorkflowNodeStructure.OperationType operationType, long environmentId) {
 
+        long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId);
+
         Map<String, ?> inputMap = workflowTestConfigurationService.getWorkflowTestConfigurationInputs(
-            workflow.getId(), environmentId);
+            workflow.getId(), effectiveEnvironmentId);
 
         Map<String, ?> previousOutputs = Map.of();
 
@@ -770,7 +814,7 @@ public class WorkflowNodeParameterFacadeImpl implements WorkflowNodeParameterFac
 
             if (workflowTask != null) {
                 previousOutputs = workflowNodeOutputFacade.getPreviousWorkflowNodeSampleOutputs(
-                    workflow.getId(), workflowTask.getName(), environmentId);
+                    workflow.getId(), workflowTask.getName(), effectiveEnvironmentId);
             }
         }
 

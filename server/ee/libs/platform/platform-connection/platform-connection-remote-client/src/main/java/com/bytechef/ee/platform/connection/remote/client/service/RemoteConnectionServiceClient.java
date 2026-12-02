@@ -13,12 +13,14 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 
 /**
  * @version ee
@@ -63,7 +65,11 @@ public class RemoteConnectionServiceClient implements ConnectionService {
 
     @Override
     public Optional<Connection> fetchConnection(long id) {
-        return Optional.ofNullable(getConnection(id));
+        try {
+            return Optional.ofNullable(getConnection(id));
+        } catch (HttpClientErrorException.NotFound notFoundException) {
+            return Optional.empty();
+        }
     }
 
     @Override
@@ -71,9 +77,14 @@ public class RemoteConnectionServiceClient implements ConnectionService {
         return loadBalancedRestClient.get(
             uriBuilder -> uriBuilder
                 .host("connection-app")
-                .path("/remote/connection-service/get-connections")
-                .build(),
+                .path("/remote/connection-service/get-connections/{type}")
+                .build(type),
             new ParameterizedTypeReference<>() {});
+    }
+
+    @Override
+    public List<Connection> getConnectionsByVisibility(ResourceVisibility visibility, PlatformType type) {
+        throw new UnsupportedOperationException();
     }
 
     @Override
@@ -123,7 +134,12 @@ public class RemoteConnectionServiceClient implements ConnectionService {
     }
 
     @Override
-    public Connection updateCreatedBy(long id, String newCreatedBy) {
+    public boolean updateConnectionStatusIfOwnedBy(long connectionId, String ownerLogin, ConnectionStatus status) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Connection reassignOwner(long id, String newOwnerLogin) {
         throw new UnsupportedOperationException();
     }
 
@@ -139,6 +155,21 @@ public class RemoteConnectionServiceClient implements ConnectionService {
 
     @Override
     public Connection replaceConnectionParameters(long connectionId, Map<String, ?> parameters, int version) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Connection updateVisibility(long id, ResourceVisibility visibility) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<Connection> getInactiveConnections(List<Long> connectionIds) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void validateConnectionsActive(long jobPrincipalId, String workflowId, List<Long> connectionIds) {
         throw new UnsupportedOperationException();
     }
 }

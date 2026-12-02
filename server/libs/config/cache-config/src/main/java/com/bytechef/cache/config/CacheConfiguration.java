@@ -16,6 +16,7 @@
 
 package com.bytechef.cache.config;
 
+import com.bytechef.cache.LocalCaches;
 import com.bytechef.cache.SharedCacheSupport;
 import com.bytechef.cache.SharedCaches;
 import com.bytechef.cache.interceptor.TenantKeyGenerator;
@@ -51,14 +52,17 @@ public class CacheConfiguration implements CachingConfigurer {
             "caches; using caffeine";
 
     private final Environment environment;
+    private final ObjectProvider<LocalCaches> localCachesProvider;
     private final ObjectProvider<SharedCacheSupport> sharedCacheSupportProvider;
     private final ObjectProvider<SharedCaches> sharedCachesProvider;
 
     public CacheConfiguration(
-        Environment environment, ObjectProvider<SharedCacheSupport> sharedCacheSupportProvider,
+        Environment environment, ObjectProvider<LocalCaches> localCachesProvider,
+        ObjectProvider<SharedCacheSupport> sharedCacheSupportProvider,
         ObjectProvider<SharedCaches> sharedCachesProvider) {
 
         this.environment = environment;
+        this.localCachesProvider = localCachesProvider;
         this.sharedCacheSupportProvider = sharedCacheSupportProvider;
         this.sharedCachesProvider = sharedCachesProvider;
     }
@@ -84,6 +88,10 @@ public class CacheConfiguration implements CachingConfigurer {
                 .expireAfterWrite(10, TimeUnit.MINUTES)
                 .recordStats()
                 .build());
+
+        localCachesProvider.orderedStream()
+            .map(LocalCaches::timeToLives)
+            .forEach(timeToLives -> registerTimeToLives(caffeineCacheManager, timeToLives));
 
         sharedCachesProvider.orderedStream()
             .map(SharedCaches::timeToLives)
