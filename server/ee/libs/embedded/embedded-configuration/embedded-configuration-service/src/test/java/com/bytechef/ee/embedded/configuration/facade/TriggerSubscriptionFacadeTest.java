@@ -80,6 +80,26 @@ import org.springframework.test.util.ReflectionTestUtils;
  */
 class TriggerSubscriptionFacadeTest {
 
+    private static final Map<String, String> ADMIN_PRE_AUTHORIZE_EXPRESSIONS = Map.ofEntries(
+        Map.entry(
+            "deleteConnectedUserTriggerSubscriptions",
+            "hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_DELETE')"),
+        Map.entry("deleteTriggerSubscription", "hasPermission(#id, 'TriggerSubscription', 'CONNECTED_USER_MANAGE')"),
+        Map.entry(
+            "disableConnectedUserTriggerSubscriptions",
+            "hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_MANAGE')"),
+        Map.entry("enableTriggerSubscription", "hasPermission(#id, 'TriggerSubscription', 'CONNECTED_USER_MANAGE')"),
+        Map.entry(
+            "getConnectedUserTriggerSubscriptions",
+            "hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_VIEW')"),
+        Map.entry(
+            "getTriggerSubscriptionComponentNames",
+            "hasEmbeddedScopeInEnvironmentId('CONNECTED_USER_VIEW', #environmentId)"),
+        Map.entry("getTriggerSubscriptions", "hasEmbeddedScopeInEnvironmentId('CONNECTED_USER_VIEW', #environmentId)"),
+        Map.entry("getWebhookSettings", "hasEmbeddedScopeInEnvironmentId('EMBEDDED_SETTINGS_MANAGE', #environmentId)"),
+        Map.entry("rotateSigningSecret", "hasEmbeddedScopeInEnvironmentId('EMBEDDED_SETTINGS_MANAGE', #environmentId)"),
+        Map.entry("sendTestEvent", "hasEmbeddedScopeInEnvironmentId('EMBEDDED_SETTINGS_MANAGE', #environmentId)"),
+        Map.entry("updateWebhookUrl", "hasEmbeddedScopeInEnvironmentId('EMBEDDED_SETTINGS_MANAGE', #environmentId)"));
     private static final String COMPONENT_NAME = "github";
     private static final long CONNECTED_USER_ID = 7L;
     private static final long CONNECTION_ID = 11L;
@@ -1145,7 +1165,7 @@ class TriggerSubscriptionFacadeTest {
     }
 
     @Test
-    void testEveryMethodRequiresTheConnectedUserPrincipalOrTenantAdmin() throws NoSuchMethodException {
+    void testEveryMethodRequiresTheConnectedUserPrincipalOrAnEmbeddedScope() throws NoSuchMethodException {
         List<String> ungatedMethodNames = new ArrayList<>();
 
         for (Method facadeMethod : TriggerSubscriptionFacade.class.getMethods()) {
@@ -1155,7 +1175,8 @@ class TriggerSubscriptionFacadeTest {
             Parameter[] parameters = implementationMethod.getParameters();
 
             String expectedPreAuthorize = parameters.length > 0 && "externalUserId".equals(parameters[0].getName())
-                ? "#externalUserId == authentication.name" : "isTenantAdmin()";
+                ? "#externalUserId == authentication.name"
+                : ADMIN_PRE_AUTHORIZE_EXPRESSIONS.get(implementationMethod.getName());
 
             PreAuthorize preAuthorize = implementationMethod.getAnnotation(PreAuthorize.class);
 
