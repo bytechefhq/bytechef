@@ -79,6 +79,10 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_CATEGORY_INVALID = new AppErrorType(151);
     public static final AppErrorType APP_INSTANCE_URL_INVALID = new AppErrorType(152);
     public static final AppErrorType APP_TAG_INVALID = new AppErrorType(153);
+    public static final AppErrorType APP_PROMOTION_IN_PROGRESS = new AppErrorType(154);
+    public static final AppErrorType APP_PROMOTION_VERSION_REQUIRED = new AppErrorType(155);
+    public static final AppErrorType APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED = new AppErrorType(156);
+    public static final AppErrorType APP_PROMOTION_TARGET_INVALID = new AppErrorType(157);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -134,7 +138,11 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_DEPLOYMENT_SETTINGS_INVALID.getErrorKey(), "APP_DEPLOYMENT_SETTINGS_INVALID"),
         Map.entry(APP_CATEGORY_INVALID.getErrorKey(), "APP_CATEGORY_INVALID"),
         Map.entry(APP_INSTANCE_URL_INVALID.getErrorKey(), "APP_INSTANCE_URL_INVALID"),
-        Map.entry(APP_TAG_INVALID.getErrorKey(), "APP_TAG_INVALID"));
+        Map.entry(APP_TAG_INVALID.getErrorKey(), "APP_TAG_INVALID"),
+        Map.entry(APP_PROMOTION_IN_PROGRESS.getErrorKey(), "APP_PROMOTION_IN_PROGRESS"),
+        Map.entry(APP_PROMOTION_VERSION_REQUIRED.getErrorKey(), "APP_PROMOTION_VERSION_REQUIRED"),
+        Map.entry(APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED.getErrorKey(), "APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED"),
+        Map.entry(APP_PROMOTION_TARGET_INVALID.getErrorKey(), "APP_PROMOTION_TARGET_INVALID"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

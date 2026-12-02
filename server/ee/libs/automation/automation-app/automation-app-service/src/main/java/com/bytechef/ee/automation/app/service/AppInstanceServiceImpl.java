@@ -77,6 +77,11 @@ public class AppInstanceServiceImpl implements AppInstanceService {
         AppSecretKeys.GeneratedKey generatedKey = AppSecretKeys.generate();
 
         appInstance.setUuid(String.valueOf(UUID.randomUUID()));
+
+        if (appInstance.getLineageUuid() == null) {
+            appInstance.setLineageUuid(UUID.randomUUID());
+        }
+
         appInstance.setSecretKeyHash(generatedKey.hash());
         appInstance.setSecretKeyHint(generatedKey.hint());
         appInstance.setStatus(AppInstanceStatus.ACTIVE);
@@ -93,6 +98,12 @@ public class AppInstanceServiceImpl implements AppInstanceService {
     @Transactional(readOnly = true)
     public Optional<AppInstance> fetchAppInstance(long id) {
         return appInstanceRepository.findById(id);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AppInstance> fetchAppInstanceByLineage(UUID lineageUuid, Environment environment) {
+        return appInstanceRepository.findByLineageUuidAndEnvironment(lineageUuid, environment.ordinal());
     }
 
     @Override
@@ -141,6 +152,16 @@ public class AppInstanceServiceImpl implements AppInstanceService {
     @Transactional(readOnly = true)
     public List<AppInstance> getWorkspaceAppInstances(long workspaceId, Environment environment) {
         return appInstanceRepository.findAllByWorkspaceIdAndEnvironmentOrderById(workspaceId, environment.ordinal());
+    }
+
+    @Override
+    public void lockLineage(UUID lineageUuid) {
+        appInstanceRepository.lockLineage(lineageUuid);
+    }
+
+    @Override
+    public void lockAppInstance(long id) {
+        appInstanceRepository.lockAppInstance(id);
     }
 
     @Override
@@ -206,6 +227,15 @@ public class AppInstanceServiceImpl implements AppInstanceService {
         }
 
         return saveTranslatingNameConflict(current);
+    }
+
+    @Override
+    public AppInstance updateLineage(long id, UUID lineageUuid) {
+        AppInstance appInstance = getAppInstance(id);
+
+        appInstance.setLineageUuid(lineageUuid);
+
+        return appInstanceRepository.save(appInstance);
     }
 
     @Override
