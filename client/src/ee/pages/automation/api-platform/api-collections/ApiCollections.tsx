@@ -6,16 +6,22 @@ import ApiPlatformLeftSidebarNav from '@/ee/pages/automation/api-platform/ApiPla
 import ApiCollectionDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionDialog';
 import ApiCollectionsFilterTitle from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionsFilterTitle';
 import {useGetApiCollectionTagsQuery} from '@/ee/shared/mutations/automation/apiCollectionTags.queries';
-import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import {ApiCollectionKeys, useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import CopilotButton from '@/shared/components/copilot/CopilotButton';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {useQueryClient} from '@tanstack/react-query';
 import {Link2Icon} from 'lucide-react';
+import {useEffect} from 'react';
 import {useLocation, useSearchParams} from 'react-router-dom';
 
 import ApiCollectionList from './components/ApiCollectionList';
@@ -32,6 +38,8 @@ const ApiCollections = () => {
 
     const location = useLocation();
     const [searchParams] = useSearchParams();
+
+    const canCreateApiCollection = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_CREATE');
 
     const filterData = location.pathname.includes('api-keys')
         ? {
@@ -70,7 +78,17 @@ const ApiCollections = () => {
         tagId: searchParams.get('tagId') ? parseInt(searchParams.get('tagId')!) : undefined,
     });
 
-    const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetApiCollectionTagsQuery();
+    const {data: tags, error: tagsError, isLoading: tagsIsLoading} = useGetApiCollectionTagsQuery(currentWorkspaceId!);
+
+    const registerPostTurn = useCopilotPostTurnRegistry((state) => state.register);
+
+    const queryClient = useQueryClient();
+
+    useEffect(() => {
+        return registerPostTurn(Source.API_COLLECTION, () => {
+            queryClient.invalidateQueries({queryKey: ApiCollectionKeys.apiCollections});
+        });
+    }, [queryClient, registerPostTurn]);
 
     return (
         <LayoutContainer
@@ -79,9 +97,15 @@ const ApiCollections = () => {
                     centerTitle={true}
                     position="main"
                     right={
-                        apiCollections &&
-                        apiCollections.length > 0 && (
-                            <ApiCollectionDialog triggerNode={<Button label="New API Collection" />} />
+                        ((apiCollections && apiCollections.length > 0) ||
+                            !(apiCollectionsIsLoading || projectsIsLoading || tagsIsLoading)) && (
+                            <div className="flex items-center gap-1">
+                                <CopilotButton source={Source.API_COLLECTION} />
+
+                                {canCreateApiCollection && apiCollections && apiCollections.length > 0 && (
+                                    <ApiCollectionDialog triggerNode={<Button label="New API Collection" />} />
+                                )}
+                            </div>
                         )
                     }
                     title={
@@ -126,7 +150,11 @@ const ApiCollections = () => {
                     <EmptyFilterResult entityName="API collections" entityTitle="API Collections" />
                 ) : (
                     <EmptyList
-                        button={<ApiCollectionDialog triggerNode={<Button label="New API Collection" />} />}
+                        button={
+                            canCreateApiCollection ? (
+                                <ApiCollectionDialog triggerNode={<Button label="New API Collection" />} />
+                            ) : undefined
+                        }
                         icon={<Link2Icon className="size-12 text-content-neutral-tertiary" />}
                         message="You do not have any API Collections created yet."
                         title="No API Collections"

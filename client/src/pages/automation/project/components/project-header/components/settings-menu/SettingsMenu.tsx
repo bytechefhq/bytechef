@@ -4,6 +4,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {ProjectShareDialog} from '@/pages/automation/project/components/ProjectShareDialog';
 import ProjectVersionHistorySheet from '@/pages/automation/project/components/ProjectVersionHistorySheet';
+import ProjectVisibilityDialog from '@/pages/automation/project/components/ProjectVisibilityDialog';
 import {WorkflowShareDialog} from '@/pages/automation/project/components/WorkflowShareDialog';
 import DeleteProjectAlertDialog from '@/pages/automation/project/components/project-header/components/settings-menu/components/DeleteProjectAlertDialog';
 import ProjectTabButtons from '@/pages/automation/project/components/project-header/components/settings-menu/components/ProjectTabButtons/ProjectTabButtons';
@@ -16,22 +17,31 @@ import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useW
 import DeleteWorkflowAlertDialog from '@/shared/components/DeleteWorkflowAlertDialog';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import EEVersion from '@/shared/edition/EEVersion';
+import {useCanManageResourceSharing} from '@/shared/hooks/useCanManageResourceSharing';
 import {Project, Workflow} from '@/shared/middleware/automation/configuration';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
 import {UpdateWorkflowMutationType} from '@/shared/types';
 import {useQueryClient} from '@tanstack/react-query';
 import {LoaderCircleIcon, SettingsIcon} from 'lucide-react';
-import {RefObject, Suspense, lazy, useState} from 'react';
+import {ReactNode, RefObject, Suspense, lazy, useState} from 'react';
 import {PanelImperativeHandle} from 'react-resizable-panels';
 import {useNavigate} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
 
+export interface SettingsMenuFirstTabProps {
+    ariaLabel: string;
+    content: (onCloseDropdownMenu: () => void) => ReactNode;
+    label: string;
+    value: string;
+}
+
 interface ProjectHeaderSettingsMenuProps {
     bottomResizablePanelRef?: RefObject<PanelImperativeHandle | null>;
+    firstTab?: SettingsMenuFirstTabProps;
     project: Project;
-    updateWorkflowMutation: UpdateWorkflowMutationType;
-    workflow: Workflow;
+    updateWorkflowMutation?: UpdateWorkflowMutationType;
+    workflow?: Workflow;
 }
 
 const ProjectGitConfigurationDialog = lazy(
@@ -40,6 +50,7 @@ const ProjectGitConfigurationDialog = lazy(
 
 const SettingsMenu = ({
     bottomResizablePanelRef,
+    firstTab,
     project,
     updateWorkflowMutation,
     workflow,
@@ -52,6 +63,7 @@ const SettingsMenu = ({
     const [showProjectGitConfigurationDialog, setShowProjectGitConfigurationDialog] = useState(false);
     const [showProjectShareDialog, setShowProjectShareDialog] = useState(false);
     const [showProjectVersionHistorySheet, setShowProjectVersionHistorySheet] = useState(false);
+    const [showProjectVisibilityDialog, setShowProjectVisibilityDialog] = useState(false);
     const [showWorkflowShareDialog, setShowWorkflowShareDialog] = useState(false);
 
     const {setShowEditWorkflowDialog, showEditWorkflowDialog} = useWorkflowEditorStore(
@@ -71,6 +83,8 @@ const SettingsMenu = ({
         n8nWorkflowFileInputRef,
         workflowFileInputRef,
     } = useImportProjectWorkflow(project.id!);
+
+    const canManageProjectVisibility = useCanManageResourceSharing(project.createdBy);
 
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -92,6 +106,7 @@ const SettingsMenu = ({
 
     const projectTabButtons = (
         <ProjectTabButtons
+            canManageVisibility={canManageProjectVisibility}
             codeWorkflow={project.codeWorkflow}
             importN8nWorkflowDisabled={importN8nWorkflowDisabled}
             onDeleteProjectClick={() => setShowDeleteProjectAlertDialog(true)}
@@ -105,10 +120,30 @@ const SettingsMenu = ({
             onShowEditProjectDialogClick={() => setShowEditProjectDialog(true)}
             onShowProjectGitConfigurationDialog={() => setShowProjectGitConfigurationDialog(true)}
             onShowProjectVersionHistorySheet={() => setShowProjectVersionHistorySheet(true)}
+            onShowVisibilityDialog={() => setShowProjectVisibilityDialog(true)}
             projectGitConfigurationEnabled={projectGitConfiguration?.enabled ?? false}
             projectId={project.id!}
         />
     );
+
+    const resolvedFirstTab: SettingsMenuFirstTabProps | undefined =
+        firstTab ??
+        (workflow
+            ? {
+                  ariaLabel: 'Workflow tab',
+                  content: () => (
+                      <WorkflowTabButtons
+                          onDuplicateWorkflow={handleDuplicateWorkflowClick}
+                          onShareWorkflow={() => setShowWorkflowShareDialog(true)}
+                          onShowDeleteWorkflowAlertDialog={() => setShowDeleteWorkflowAlertDialog(true)}
+                          onShowEditWorkflowDialog={() => setShowEditWorkflowDialog(true)}
+                          workflowId={workflow.id!}
+                      />
+                  ),
+                  label: 'Workflow',
+                  value: 'workflow',
+              }
+            : undefined);
 
     return (
         <>
@@ -141,34 +176,32 @@ const SettingsMenu = ({
                     {project.codeWorkflow ? (
                         projectTabButtons
                     ) : (
-                        <Tabs aria-label="Settings menu" defaultValue="workflow">
-                            <TabsList className="rounded-none">
-                                <TabsTrigger
-                                    aria-label="Workflow tab"
-                                    className="w-1/2 px-9 py-1 data-[state=active]:shadow-none"
-                                    value="workflow"
-                                >
-                                    Workflow
-                                </TabsTrigger>
+                        <Tabs aria-label="Settings menu" defaultValue={resolvedFirstTab?.value ?? 'project'}>
+                            {resolvedFirstTab && (
+                                <TabsList className="rounded-none">
+                                    <TabsTrigger
+                                        aria-label={resolvedFirstTab.ariaLabel}
+                                        className="w-1/2 px-9 py-1 data-[state=active]:shadow-none"
+                                        value={resolvedFirstTab.value}
+                                    >
+                                        {resolvedFirstTab.label}
+                                    </TabsTrigger>
 
-                                <TabsTrigger
-                                    aria-label="Project tab"
-                                    className="w-1/2 px-9 py-1 data-[state=active]:shadow-none"
-                                    value="project"
-                                >
-                                    Project
-                                </TabsTrigger>
-                            </TabsList>
+                                    <TabsTrigger
+                                        aria-label="Project tab"
+                                        className="w-1/2 px-9 py-1 data-[state=active]:shadow-none"
+                                        value="project"
+                                    >
+                                        Project
+                                    </TabsTrigger>
+                                </TabsList>
+                            )}
 
-                            <TabsContent className="mt-0" value="workflow">
-                                <WorkflowTabButtons
-                                    onDuplicateWorkflow={handleDuplicateWorkflowClick}
-                                    onShareWorkflow={() => setShowWorkflowShareDialog(true)}
-                                    onShowDeleteWorkflowAlertDialog={() => setShowDeleteWorkflowAlertDialog(true)}
-                                    onShowEditWorkflowDialog={() => setShowEditWorkflowDialog(true)}
-                                    workflowId={workflow.id!}
-                                />
-                            </TabsContent>
+                            {resolvedFirstTab && (
+                                <TabsContent className="mt-0" value={resolvedFirstTab.value}>
+                                    {resolvedFirstTab.content(() => setOpenDropdownMenu(false))}
+                                </TabsContent>
+                            )}
 
                             <TabsContent className="mt-0" value="project">
                                 {projectTabButtons}
@@ -225,7 +258,7 @@ const SettingsMenu = ({
                 <ProjectDialog onClose={() => setShowEditProjectDialog(false)} project={project} />
             )}
 
-            {showEditWorkflowDialog && (
+            {showEditWorkflowDialog && workflow && updateWorkflowMutation && (
                 <WorkflowDialog
                     onClose={() => setShowEditWorkflowDialog(false)}
                     onSave={() =>
@@ -276,7 +309,16 @@ const SettingsMenu = ({
                 />
             )}
 
-            {showWorkflowShareDialog && (
+            {showProjectVisibilityDialog && (
+                <ProjectVisibilityDialog
+                    createdBy={project.createdBy}
+                    onClose={() => setShowProjectVisibilityDialog(false)}
+                    projectId={project.id!}
+                    visibility={project.visibility}
+                />
+            )}
+
+            {showWorkflowShareDialog && workflow && (
                 <WorkflowShareDialog
                     onOpenChange={() => setShowWorkflowShareDialog(false)}
                     open={showWorkflowShareDialog}

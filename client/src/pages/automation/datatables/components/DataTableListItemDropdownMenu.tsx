@@ -7,8 +7,10 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import useDataTableListItemDropdownMenu from '@/pages/automation/datatables/components/hooks/useDataTableListItemDropdownMenu';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import BetaBadge from '@/shared/components/BetaBadge';
 import EEVersion from '@/shared/edition/EEVersion';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
@@ -28,6 +30,11 @@ const DataTableListItemDropdownMenu = ({baseName, dataTableId}: DataTableListIte
     const [showPromotionDialog, setShowPromotionDialog] = useState(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canCreateDataTable = useHasWorkspaceScope(currentWorkspaceId, 'DATA_TABLE_CREATE');
+    const canDeleteDataTable = useHasWorkspaceScope(currentWorkspaceId, 'DATA_TABLE_DELETE');
+    const canEditDataTable = useHasWorkspaceScope(currentWorkspaceId, 'DATA_TABLE_EDIT');
 
     const {handleDeleteClick, handleDuplicateClick, handleExportCsvClick, handleRenameClick} =
         useDataTableListItemDropdownMenu({
@@ -39,7 +46,7 @@ const DataTableListItemDropdownMenu = ({baseName, dataTableId}: DataTableListIte
 
     const environmentsQuery = useEnvironmentsQuery();
 
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
+    const showPromoteToEnvironment = canEditDataTable && (environmentsQuery.data?.environments?.length ?? 0) >= 2;
 
     return (
         <>
@@ -49,9 +56,13 @@ const DataTableListItemDropdownMenu = ({baseName, dataTableId}: DataTableListIte
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem icon={<EditIcon />} label="Rename" onClick={handleRenameClick} />
+                    {canEditDataTable && (
+                        <DropdownMenuItem icon={<EditIcon />} label="Rename" onClick={handleRenameClick} />
+                    )}
 
-                    <DropdownMenuItem icon={<CopyIcon />} label="Duplicate" onClick={handleDuplicateClick} />
+                    {canCreateDataTable && (
+                        <DropdownMenuItem icon={<CopyIcon />} label="Duplicate" onClick={handleDuplicateClick} />
+                    )}
 
                     <DropdownMenuItem icon={<DownloadIcon />} label="Export CSV" onClick={handleExportCsvClick} />
 
@@ -67,14 +78,18 @@ const DataTableListItemDropdownMenu = ({baseName, dataTableId}: DataTableListIte
                         </EEVersion>
                     )}
 
-                    <DropdownMenuSeparator />
+                    {canDeleteDataTable && (
+                        <>
+                            <DropdownMenuSeparator />
 
-                    <DropdownMenuItem
-                        icon={<Trash2Icon />}
-                        label="Delete"
-                        onClick={handleDeleteClick}
-                        variant="destructive"
-                    />
+                            <DropdownMenuItem
+                                icon={<Trash2Icon />}
+                                label="Delete"
+                                onClick={handleDeleteClick}
+                                variant="destructive"
+                            />
+                        </>
+                    )}
                 </DropdownMenuContent>
             </DropdownMenu>
 

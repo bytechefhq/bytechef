@@ -14,6 +14,12 @@ const hoisted = vi.hoisted(() => {
     };
 });
 
+const hoistedScope = vi.hoisted(() => ({canCreateKnowledgeBase: true}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => hoistedScope.canCreateKnowledgeBase,
+}));
+
 vi.mock('../components/hooks/useKnowledgeBases', () => ({
     default: hoisted.mockUseKnowledgeBases,
 }));
@@ -184,6 +190,8 @@ const defaultMockReturn = {
 };
 
 beforeEach(() => {
+    hoistedScope.canCreateKnowledgeBase = true;
+
     windowResizeObserver();
     hoisted.mockUseKnowledgeBases.mockReturnValue({...defaultMockReturn});
     hoisted.mockUseKnowledgeBaseEmbeddingActiveQuery.mockReturnValue({
@@ -269,6 +277,29 @@ describe('KnowledgeBases', () => {
         expect(screen.getByTestId('create-dialog-1049')).toBeInTheDocument();
     });
 
+    it('hides create dialog in header without KNOWLEDGE_BASE_CREATE', () => {
+        hoistedScope.canCreateKnowledgeBase = false;
+
+        render(<KnowledgeBases />);
+
+        expect(screen.queryByTestId('create-dialog-1049')).not.toBeInTheDocument();
+    });
+
+    it('hides create dialog in the getting-started guide without KNOWLEDGE_BASE_CREATE', () => {
+        hoistedScope.canCreateKnowledgeBase = false;
+
+        hoisted.mockUseKnowledgeBases.mockReturnValue({
+            ...defaultMockReturn,
+            filteredKnowledgeBases: [],
+            knowledgeBases: [],
+        });
+
+        render(<KnowledgeBases />);
+
+        expect(screen.getByText('Create your first knowledge base')).toBeInTheDocument();
+        expect(screen.queryByTestId('create-dialog-1049')).not.toBeInTheDocument();
+    });
+
     it('shows the getting-started guide without the sidebar when there are no knowledge bases', () => {
         hoisted.mockUseKnowledgeBases.mockReturnValue({
             ...defaultMockReturn,
@@ -334,7 +365,7 @@ describe('KnowledgeBases embedding gate', () => {
 
         expect(screen.getByRole('heading', {name: 'Turn on an embedding model'})).toBeInTheDocument();
 
-        await userEvent.click(screen.getByText('Go to AI Providers'));
+        await userEvent.click(screen.getByText('Open AI Providers'));
 
         expect(hoisted.navigate).toHaveBeenCalledWith('/settings/ai-providers');
         expect(screen.queryByTestId('knowledge-base-list')).not.toBeInTheDocument();
@@ -387,7 +418,7 @@ describe('KnowledgeBases embedding gate', () => {
 
         expect(screen.getByText('Create your first knowledge base')).toBeInTheDocument();
         expect(screen.getByText('Turn on an embedding model').closest('li')).toHaveAttribute('aria-current', 'step');
-        expect(screen.getByText('Go to AI Providers')).toBeInTheDocument();
+        expect(screen.getByText('Open AI Providers')).toBeInTheDocument();
         expect(screen.queryByText('Create Knowledge Base')).not.toBeInTheDocument();
     });
 });

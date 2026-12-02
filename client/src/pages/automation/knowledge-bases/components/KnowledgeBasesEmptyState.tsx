@@ -3,14 +3,14 @@ import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps, {type JourneyStepI} from '@/components/JourneySteps/JourneySteps';
 import {KNOWLEDGE_BASES_DOCUMENTATION_URL} from '@/pages/automation/journey/automationJourneySteps';
 import CreateKnowledgeBaseDialog from '@/pages/automation/knowledge-bases/components/CreateKnowledgeBaseDialog';
+import {AI_PROVIDERS_LINK_LABEL} from '@/shared/constants';
 import {AI_PROVIDERS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {BookOpenTextIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import {useNavigate} from 'react-router-dom';
 
-export const AI_PROVIDERS_PATH = AI_PROVIDERS_SETTINGS_PATH;
-
 interface KnowledgeBasesEmptyStateProps {
+    canCreateKnowledgeBase: boolean;
     embeddingActive: boolean;
     workspaceId: string;
 }
@@ -19,7 +19,11 @@ interface KnowledgeBasesEmptyStateProps {
  * A knowledge base can only ingest documents once the environment has an embedding model, so a new user is shown both
  * steps: turning on an embedding provider, then creating the first knowledge base.
  */
-const KnowledgeBasesEmptyState = ({embeddingActive, workspaceId}: KnowledgeBasesEmptyStateProps) => {
+const KnowledgeBasesEmptyState = ({
+    canCreateKnowledgeBase,
+    embeddingActive,
+    workspaceId,
+}: KnowledgeBasesEmptyStateProps) => {
     const navigate = useNavigate();
 
     const steps: JourneyStepI[] = useMemo(
@@ -27,7 +31,11 @@ const KnowledgeBasesEmptyState = ({embeddingActive, workspaceId}: KnowledgeBases
             {
                 ...(!embeddingActive && {
                     action: (
-                        <Button label="Go to AI Providers" onClick={() => void navigate(AI_PROVIDERS_PATH)} size="sm" />
+                        <Button
+                            label={AI_PROVIDERS_LINK_LABEL}
+                            onClick={() => void navigate(AI_PROVIDERS_SETTINGS_PATH)}
+                            size="sm"
+                        />
                     ),
                     description: 'Enable OpenAI, Mistral or Ollama for this environment.',
                 }),
@@ -37,12 +45,12 @@ const KnowledgeBasesEmptyState = ({embeddingActive, workspaceId}: KnowledgeBases
             },
             {
                 ...(embeddingActive && {
-                    action: (
+                    action: canCreateKnowledgeBase ? (
                         <CreateKnowledgeBaseDialog
                             trigger={<Button label="Create Knowledge Base" size="sm" />}
                             workspaceId={workspaceId}
                         />
-                    ),
+                    ) : undefined,
                     description: 'Name it, then upload your documents.',
                 }),
                 id: 'createKnowledgeBase',
@@ -50,7 +58,7 @@ const KnowledgeBasesEmptyState = ({embeddingActive, workspaceId}: KnowledgeBases
                 status: embeddingActive ? 'current' : 'upcoming',
             },
         ],
-        [embeddingActive, navigate, workspaceId]
+        [canCreateKnowledgeBase, embeddingActive, navigate, workspaceId]
     );
 
     return (

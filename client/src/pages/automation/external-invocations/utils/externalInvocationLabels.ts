@@ -9,6 +9,11 @@ export const SOURCE_LABELS: Record<string, string> = {
     API_ACTION: 'API (Action)',
     API_TOOL: 'API (Tool)',
     API_TRIGGER: 'API (Trigger)',
+    APP_ACTION: 'App (Action)',
+    APP_API: 'App (API)',
+    APP_PROXY: 'App (Proxy)',
+    APP_TOOL: 'App (Tool)',
+    APP_WORKFLOW: 'App (Workflow)',
     MCP_SERVER: 'MCP',
 };
 

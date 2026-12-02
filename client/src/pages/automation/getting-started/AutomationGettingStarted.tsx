@@ -66,7 +66,7 @@ const AutomationGettingStarted = () => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const workspaceScopeStatus = usePermissionStore(
-        (state) => state.workspaceScopeStates[currentWorkspaceId]?.[currentEnvironmentId]?.status
+        (state) => state.workspaceScopeStates[currentWorkspaceId!]?.[currentEnvironmentId]?.status
     );
     const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
@@ -74,7 +74,7 @@ const AutomationGettingStarted = () => {
 
     const queryClient = useQueryClient();
 
-    const {data: projects} = useGetWorkspaceProjectsQuery({id: currentWorkspaceId});
+    const {data: projects} = useGetWorkspaceProjectsQuery({id: currentWorkspaceId!});
 
     const {data, error, isLoading} = useAutomationGettingStartedQuery(
         {workspaceId: `${currentWorkspaceId}`},

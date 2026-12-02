@@ -39,6 +39,7 @@ vi.mock('@/shared/stores/useApplicationInfoStore', async () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         useApplicationInfoStore: (selector?: (state: any) => unknown) => {
             const state = {
+                ai: {copilot: {enabled: true}},
                 analytics: {enabled: false, postHog: {apiKey: '', host: ''}},
                 application: {edition: mockProjectsState.edition},
                 featureFlags: {},
@@ -55,6 +56,13 @@ vi.mock('@/shared/hooks/useAnalytics', () => ({
         captureEmptyStateAction: mockProjectsState.captureEmptyStateAction,
         captureProjectImported: mockProjectsState.captureProjectImported,
     }),
+}));
+
+const hoistedScope = vi.hoisted(() => ({canCreateProject: true}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: (_workspaceId: number | undefined, scope: string) =>
+        scope === 'PROJECT_CREATE' && hoistedScope.canCreateProject,
 }));
 
 // Mock the API queries
@@ -137,6 +145,7 @@ beforeEach(() => {
     mockProjectsState.navigate.mockClear();
     mockProjectsState.projects = [];
     mockProjectsState.workflowTemplatesEnabled = true;
+    hoistedScope.canCreateProject = true;
 });
 
 afterEach(() => {
@@ -163,9 +172,7 @@ describe('Projects Import Functionality', () => {
         const createButton = screen.getByRole('button', {name: /create project/i});
         expect(createButton).toBeInTheDocument();
 
-        const buttons = screen.getAllByRole('button');
-        const chevronButton = buttons.find((b) => !/create project/i.test(b.textContent || ''))!;
-        await userEvent.click(chevronButton);
+        await userEvent.click(screen.getByRole('button', {name: 'More create options'}));
 
         await waitFor(() => {
             expect(screen.getByText('From Template')).toBeInTheDocument();
@@ -178,7 +185,7 @@ describe('Projects Import Functionality', () => {
 
         // Open the dropdown using the chevron button
         const buttons = screen.getAllByRole('button');
-        const chevronButton = buttons.find((b) => /chevron-down/i.test(b.innerHTML) || b.querySelector('svg'))!;
+        const chevronButton = buttons.find((button) => /chevron-down/i.test(button.innerHTML))!;
         await userEvent.click(chevronButton);
 
         await waitFor(() => {
@@ -317,6 +324,15 @@ describe('Projects empty states', () => {
 
         expect(screen.queryByText('No defined tags.')).not.toBeInTheDocument();
         expect(screen.getByText('Projects')).toBeInTheDocument();
+    });
+
+    it('offers no create or import without PROJECT_CREATE', () => {
+        hoistedScope.canCreateProject = false;
+
+        renderProjects();
+
+        expect(screen.getByRole('heading', {level: 2, name: 'Create your first project'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /create project/i})).not.toBeInTheDocument();
     });
 
     // The filtered list and the unfiltered one were the same array, so a filter that matched nothing rendered
