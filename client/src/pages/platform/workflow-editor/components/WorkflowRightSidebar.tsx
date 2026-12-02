@@ -6,6 +6,7 @@ import {AlertTriangleIcon, BlocksIcon, CableIcon, Code2Icon, PlugIcon, SlidersIc
 import {useMemo} from 'react';
 import {twMerge} from 'tailwind-merge';
 
+import {useWorkflowEditorReadOnly} from '../providers/workflowEditorReadOnlyContext';
 import {WorkflowIssueSeverityType} from '../stores/useWorkflowIssuesStore';
 
 export interface WorkflowRightSidebarProps {
@@ -44,10 +45,11 @@ const WorkflowRightSidebar = ({
 }: WorkflowRightSidebarProps) => {
     const ai = useApplicationInfoStore((state) => state.ai);
 
-    const ff_1570 = useFeatureFlagsStore()('ff-1570');
     const ff_1840 = useFeatureFlagsStore()('ff-1840');
 
-    const copilotEnabled = ai.copilot.enabled && ff_1570;
+    const readOnly = useWorkflowEditorReadOnly();
+
+    const copilotEnabled = ai.copilot.enabled;
 
     const rightSidebarNavigation = useMemo(
         () =>
@@ -133,6 +135,10 @@ const WorkflowRightSidebar = ({
                     return ff_1840;
                 }
 
+                if (item.name === 'Components & Flow Controls') {
+                    return !readOnly;
+                }
+
                 return true;
             }),
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -144,6 +150,7 @@ const WorkflowRightSidebar = ({
             issueSeverity,
             issuesSidebarOpen,
             missingConnectionCount,
+            readOnly,
             rightSidebarOpen,
             showCopilot,
         ]

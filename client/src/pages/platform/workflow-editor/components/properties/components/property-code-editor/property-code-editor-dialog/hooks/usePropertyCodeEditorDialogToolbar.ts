@@ -1,4 +1,6 @@
 import {usePropertyCodeEditorDialogStore} from '@/pages/platform/workflow-editor/components/properties/components/property-code-editor/property-code-editor-dialog/stores/usePropertyCodeEditorDialogStore';
+import {useWorkflowEditorCopilotAllowed} from '@/pages/platform/workflow-editor/providers/workflowEditorCopilotContext';
+import {useWorkflowEditorReadOnly} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {resolveMainClusterRootName} from '@/pages/platform/workflow-editor/utils/resolveClusterRootId';
@@ -10,7 +12,6 @@ import {
 } from '@/shared/middleware/graphql';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useCallback, useRef} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -61,9 +62,11 @@ export const usePropertyCodeEditorDialogToolbar = ({
     const currentNode = useWorkflowNodeDetailsPanelStore((state) => state.currentNode);
     const rootClusterElementNodeData = useWorkflowEditorStore(useShallow((state) => state.rootClusterElementNodeData));
 
-    const ff_1570 = useFeatureFlagsStore()('ff-1570');
+    const readOnly = useWorkflowEditorReadOnly();
 
-    const copilotEnabled = ai.copilot.enabled && ff_1570;
+    const copilotAllowed = useWorkflowEditorCopilotAllowed();
+
+    const copilotEnabled = ai.copilot.enabled && copilotAllowed;
 
     const stopScriptTestMutation = useStopScriptTestMutation();
     const testClusterElementScriptMutation = useTestClusterElementScriptMutation();
@@ -93,6 +96,10 @@ export const usePropertyCodeEditorDialogToolbar = ({
     }, [language, setContext, setConversationToken, setCopilotPanelOpen]);
 
     const handleRunClick = useCallback(() => {
+        if (readOnly) {
+            return;
+        }
+
         const executionId = crypto.randomUUID();
 
         scriptExecutionIdRef.current = executionId;
@@ -163,6 +170,7 @@ export const usePropertyCodeEditorDialogToolbar = ({
         currentEnvironmentId,
         currentNode,
         inputParameters,
+        readOnly,
         rootClusterElementNodeData,
         setScriptIsRunning,
         setScriptTestExecution,
@@ -173,10 +181,14 @@ export const usePropertyCodeEditorDialogToolbar = ({
     ]);
 
     const handleSaveClick = useCallback(() => {
+        if (readOnly) {
+            return;
+        }
+
         setSaving(true);
 
         onChange(editorValue);
-    }, [editorValue, onChange, setSaving]);
+    }, [editorValue, onChange, readOnly, setSaving]);
 
     const handleStopClick = useCallback(() => {
         const executionId = scriptExecutionIdRef.current;

@@ -3,10 +3,24 @@ import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import Settings, {SettingsNavItemI} from '../Settings';
+import Settings, {SettingsNavItemI, isNavItemCurrent} from '../Settings';
 
 const hoisted = vi.hoisted(() => ({
+    aiHubEnabled: false,
+    billingEnabled: false,
+    edition: 'EE' as 'CE' | 'EE',
+    embeddedScopes: [] as string[],
     enabledFeatureFlags: [] as string[],
+    isTenantAdmin: true,
+}));
+
+vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/hooks/useHasEmbeddedScope')>()),
+    useHasEmbeddedScope: (scope: string) => hoisted.isTenantAdmin || hoisted.embeddedScopes.includes(scope),
+}));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
+    useIsTenantAdmin: () => hoisted.isTenantAdmin,
 }));
 
 vi.mock('@/shared/layout/Header', () => ({
@@ -18,7 +32,13 @@ vi.mock('@/shared/layout/LayoutContainer', () => ({
 }));
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
-    useApplicationInfoStore: () => false,
+    EditionType: {CE: 'CE', EE: 'EE'},
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) =>
+        selector({
+            ai: {hub: {enabled: hoisted.aiHubEnabled}},
+            application: {edition: hoisted.edition},
+            billing: {enabled: hoisted.billingEnabled},
+        }),
 }));
 
 vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
@@ -40,9 +60,135 @@ const aiNavGroup: SettingsNavItemI = {
     title: 'AI',
 };
 
+const embeddedNavItems: SettingsNavItemI[] = [
+    {href: '/embedded/settings/members', title: 'Members'},
+    {href: '/embedded/settings/signing-keys', title: 'Signing Keys'},
+    {href: '/embedded/settings/api-keys', title: 'Embedded API Keys'},
+];
+
+const tenantAdminNavItems: SettingsNavItemI[] = [
+    {href: '/automation/settings/workspaces', title: 'Workspaces'},
+    {href: 'git-configuration', title: 'Git Configuration'},
+    {href: 'users', title: 'Organization Users'},
+    {href: 'global-custom-roles', title: 'Roles'},
+    {href: 'billing', title: 'Billing'},
+    {href: 'ai-providers', title: 'Providers'},
+    {href: 'notifications', title: 'Notifications'},
+    {href: 'identity-providers', title: 'Identity Providers'},
+    {href: 'audit-events', title: 'Audit Events'},
+];
+
 describe('Settings', () => {
     beforeEach(() => {
+        hoisted.aiHubEnabled = false;
+        hoisted.billingEnabled = false;
+        hoisted.edition = 'EE';
+        hoisted.embeddedScopes = [];
         hoisted.enabledFeatureFlags = [];
+        hoisted.isTenantAdmin = true;
+    });
+
+    it('shows every tenant-admin-only entry to a tenant admin', () => {
+        hoisted.billingEnabled = true;
+        hoisted.enabledFeatureFlags = ['ff-1025', 'ff-1039', 'ff-1040'];
+
+        renderSettings(tenantAdminNavItems);
+
+        tenantAdminNavItems.forEach((navItem) => expect(screen.getByText(navItem.title)).toBeInTheDocument());
+    });
+
+    it('hides every tenant-admin-only entry from a user who is not a tenant admin', () => {
+        hoisted.billingEnabled = true;
+        hoisted.enabledFeatureFlags = ['ff-1025', 'ff-1039', 'ff-1040'];
+        hoisted.isTenantAdmin = false;
+
+        renderSettings([{href: 'workspace-users', title: 'Workspace Users'}, ...tenantAdminNavItems]);
+
+        tenantAdminNavItems.forEach((navItem) => expect(screen.queryByText(navItem.title)).not.toBeInTheDocument());
+        expect(screen.getByText('Workspace Users')).toBeInTheDocument();
+    });
+
+    it('shows the embedded entries to a tenant admin', () => {
+        renderSettings(embeddedNavItems);
+
+        embeddedNavItems.forEach((navItem) => expect(screen.getByText(navItem.title)).toBeInTheDocument());
+    });
+
+    it('testMembersNeedEmbeddedView', () => {
+        hoisted.isTenantAdmin = false;
+        hoisted.embeddedScopes = ['API_KEY_VIEW'];
+
+        renderSettings(embeddedNavItems);
+
+        expect(screen.queryByText('Members')).not.toBeInTheDocument();
+
+        hoisted.embeddedScopes = ['EMBEDDED_VIEW'];
+
+        renderSettings(embeddedNavItems);
+
+        expect(screen.getByText('Members')).toBeInTheDocument();
+    });
+
+    it('testSigningKeysNeedEmbeddedSettingsManage', () => {
+        hoisted.isTenantAdmin = false;
+        hoisted.embeddedScopes = ['API_KEY_VIEW'];
+
+        renderSettings(embeddedNavItems);
+
+        expect(screen.queryByText('Signing Keys')).not.toBeInTheDocument();
+        expect(screen.getByText('Embedded API Keys')).toBeInTheDocument();
+    });
+
+    it('shows Signing Keys to a member holding EMBEDDED_SETTINGS_MANAGE and hides API Keys without API_KEY_VIEW', () => {
+        hoisted.isTenantAdmin = false;
+        hoisted.embeddedScopes = ['EMBEDDED_SETTINGS_MANAGE'];
+
+        renderSettings(embeddedNavItems);
+
+        expect(screen.getByText('Signing Keys')).toBeInTheDocument();
+        expect(screen.queryByText('Embedded API Keys')).not.toBeInTheDocument();
+    });
+
+    it('shows the MCP Server entry to a tenant admin', () => {
+        hoisted.enabledFeatureFlags = ['ff-2197'];
+
+        renderSettings([{href: 'mcp-server', title: 'MCP Server'}]);
+
+        expect(screen.getByText('MCP Server')).toBeInTheDocument();
+    });
+
+    it('shows the MCP Server entry to a user who is not a tenant admin, whose route admits any user', () => {
+        hoisted.enabledFeatureFlags = ['ff-2197'];
+        hoisted.isTenantAdmin = false;
+
+        renderSettings([
+            {href: 'workspace-users', title: 'Users'},
+            {href: 'mcp-server', title: 'MCP Server'},
+        ]);
+
+        expect(screen.getByText('MCP Server')).toBeInTheDocument();
+        expect(screen.getByText('Users')).toBeInTheDocument();
+    });
+
+    it('shows the API Connectors entry to a tenant admin', () => {
+        hoisted.enabledFeatureFlags = ['ff-207'];
+
+        renderSettings([{href: 'api-connectors', title: 'API Connectors'}]);
+
+        expect(screen.getByText('API Connectors')).toBeInTheDocument();
+    });
+
+    it('hides the API Connectors entry from a user who is not a tenant admin', () => {
+        hoisted.enabledFeatureFlags = ['ff-207'];
+        hoisted.isTenantAdmin = false;
+
+        renderSettings([
+            {href: 'workspace-users', title: 'Users'},
+            {href: 'api-connectors', title: 'API Connectors'},
+        ]);
+
+        expect(screen.queryByText('API Connectors')).not.toBeInTheDocument();
+        expect(screen.getByText('Users')).toBeInTheDocument();
     });
 
     it('hides a section heading when every item below it is hidden by a feature flag', () => {
@@ -57,6 +203,17 @@ describe('Settings', () => {
         expect(screen.queryByText('Current Workspace')).not.toBeInTheDocument();
         expect(screen.getByText('Organization')).toBeInTheDocument();
         expect(screen.getByText('Users')).toBeInTheDocument();
+    });
+
+    it('shows the badge of a nav item next to its title', () => {
+        renderSettings([
+            {title: 'Organization'},
+            {badge: 'Beta', href: 'notifications', title: 'Notifications'},
+            {href: 'users', title: 'Users'},
+        ]);
+
+        expect(screen.getByRole('link', {name: 'Notifications Beta'})).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Users'})).toBeInTheDocument();
     });
 
     it('shows the workspace API Keys page without any feature flag', () => {
@@ -181,6 +338,42 @@ describe('Settings', () => {
         expect(screen.getByRole('link', {name: 'Admin API Keys'})).toHaveAttribute('aria-current', 'page');
     });
 
+    describe('AI Hub settings entry', () => {
+        const workspaceAiNavGroup: SettingsNavItemI = {
+            items: [
+                {href: '/automation/settings/ai/memories', title: 'Memories'},
+                {href: '/automation/settings/ai/hub', title: 'Hub'},
+            ],
+            title: 'AI',
+        };
+
+        it('shows the entry in the AI group on the EE edition with the AI Hub enabled', () => {
+            hoisted.aiHubEnabled = true;
+
+            renderSettings([{title: 'Current Workspace'}, workspaceAiNavGroup], '/automation/settings/ai/hub');
+
+            expect(screen.getByRole('link', {name: 'Memories'})).toBeInTheDocument();
+            expect(screen.getByRole('link', {name: 'Hub'})).toBeInTheDocument();
+        });
+
+        it('hides only the entry and keeps the AI group when the AI Hub is disabled', () => {
+            renderSettings([{title: 'Current Workspace'}, workspaceAiNavGroup], '/automation/settings/ai/memories');
+
+            expect(screen.getByRole('link', {name: 'Memories'})).toBeInTheDocument();
+            expect(screen.queryByText('Hub')).not.toBeInTheDocument();
+        });
+
+        it('hides only the entry on the CE edition even when the AI Hub is enabled', () => {
+            hoisted.aiHubEnabled = true;
+            hoisted.edition = 'CE';
+
+            renderSettings([{title: 'Current Workspace'}, workspaceAiNavGroup], '/automation/settings/ai/memories');
+
+            expect(screen.getByRole('link', {name: 'Memories'})).toBeInTheDocument();
+            expect(screen.queryByText('Hub')).not.toBeInTheDocument();
+        });
+    });
+
     it('names the browser tab after the current settings page', () => {
         renderSettings([aiNavGroup], '/settings/ai/skills/1056');
 
@@ -217,6 +410,12 @@ describe('Settings', () => {
         expect(screen.getByText('Appearance')).toBeInTheDocument();
     });
 
+    it('shows the Management MCP Server page without a feature flag', () => {
+        renderSettings([{href: '/settings/mcp-server', title: 'MCP Server'}]);
+
+        expect(screen.getByRole('link', {name: 'MCP Server'})).toHaveAttribute('href', '/settings/mcp-server');
+    });
+
     it('marks only the most specific link as current when another link is its prefix', () => {
         renderSettings(
             [
@@ -228,5 +427,31 @@ describe('Settings', () => {
 
         expect(screen.getByText('Active sessions').closest('a')).toHaveAttribute('aria-current', 'page');
         expect(screen.getByText('Profile').closest('a')).not.toHaveAttribute('aria-current');
+    });
+});
+
+describe('isNavItemCurrent', () => {
+    it('matches the item whose segment the route ends with', () => {
+        expect(isNavItemCurrent('/automation/settings/users', 'users')).toBe(true);
+    });
+
+    // The regression: `pathname.includes(href)` lit up both the workspace and the organization
+    // entry at once, because `users` is a substring of `workspace-users`.
+    it('does not match a longer segment that merely contains the item', () => {
+        expect(isNavItemCurrent('/automation/settings/workspace-users', 'users')).toBe(false);
+        expect(isNavItemCurrent('/automation/settings/global-custom-roles', 'custom-roles')).toBe(false);
+    });
+
+    it('still matches the longer item on its own route', () => {
+        expect(isNavItemCurrent('/automation/settings/workspace-users', 'workspace-users')).toBe(true);
+        expect(isNavItemCurrent('/automation/settings/global-custom-roles', 'global-custom-roles')).toBe(true);
+    });
+
+    it('treats a nested route as inside its nav item', () => {
+        expect(isNavItemCurrent('/automation/settings/ai/guardrails/detail', 'ai/guardrails')).toBe(true);
+    });
+
+    it('matches an absolute href', () => {
+        expect(isNavItemCurrent('/automation/settings/workspaces', '/automation/settings/workspaces')).toBe(true);
     });
 });

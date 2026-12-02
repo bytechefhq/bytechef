@@ -26,6 +26,7 @@ export default [
         ignores: [
             'node_modules',
             'dist',
+            'dist-mcp-apps',
             'src/components/assistant-ui',
             'src/components/ui',
             'src/hooks/use-toast.ts',
@@ -190,6 +191,7 @@ export default [
                         '^radix-',
                         // Component-specific classes
                         '^ai-provider$',
+                        '^web-search-provider$',
                         '^connect-',
                         '^dropdown-menu-item',
                         '^is-(active|checked|selected|unchecked)$',

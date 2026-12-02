@@ -11,6 +11,7 @@ import {DataPillPanelSkeleton} from '@/pages/platform/workflow-editor/components
 import WorkflowNodeDetailsPanel from '@/pages/platform/workflow-editor/components/WorkflowNodeDetailsPanel';
 import useClusterElementsCanvasDialog from '@/pages/platform/workflow-editor/components/hooks/useClusterElementsCanvasDialog';
 import {useClusterElementsCanvasDialogStore} from '@/pages/platform/workflow-editor/components/stores/useClusterElementsCanvasDialogStore';
+import {useWorkflowEditorReadOnly} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import useDataPillPanelStore from '@/pages/platform/workflow-editor/stores/useDataPillPanelStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
@@ -66,7 +67,6 @@ const ClusterElementsCanvasDialog = ({
     const workflowNodeDetailsPanelOpen = useWorkflowNodeDetailsPanelStore(
         (state) => state.workflowNodeDetailsPanelOpen
     );
-    const ff_4070 = useFeatureFlagsStore()('ff-4070');
     const ff_4553 = useFeatureFlagsStore()('ff-4553');
 
     const {handleClose: handleEvalsClose} = useAiAgentEvals();
@@ -86,6 +86,8 @@ const ClusterElementsCanvasDialog = ({
     } = useClusterElementsCanvasDialog({
         onOpenChange,
     });
+
+    const readOnly = useWorkflowEditorReadOnly();
 
     const queryClient = useQueryClient();
     const {projectId, projectWorkflowId} = useParams();
@@ -151,7 +153,7 @@ const ClusterElementsCanvasDialog = ({
                                 'transition-[margin] duration-300 ease-in-out',
                                 copilotPanelOpen && 'mr-[450px]'
                             )}
-                            copilotEnabled={ff_4070 && copilotEnabled}
+                            copilotEnabled={copilotEnabled}
                             onClose={handleClose}
                             onCopilotClick={handleCopilotClick}
                             onToggleEditor={isDataStreamSimpleModeAvailable ? handleToggleEditor : undefined}
@@ -171,7 +173,7 @@ const ClusterElementsCanvasDialog = ({
                                 'transition-[margin] duration-300 ease-in-out',
                                 copilotPanelOpen && 'mr-[450px]'
                             )}
-                            copilotEnabled={ff_4070 && copilotEnabled}
+                            copilotEnabled={copilotEnabled}
                             onClose={handleClose}
                             onCopilotClick={handleCopilotClick}
                             onToggleEditor={handleToggleEditor}
@@ -201,7 +203,7 @@ const ClusterElementsCanvasDialog = ({
                             </div>
 
                             <ClusterElementsWorkflowEditorHeader
-                                copilotEnabled={ff_4070 && copilotEnabled}
+                                copilotEnabled={copilotEnabled}
                                 onCopilotClick={handleCopilotClick}
                                 onEvalsClick={
                                     ff_4553 && isAiAgentClusterRoot ? () => setEvalsPanelOpen(true) : undefined
@@ -209,7 +211,7 @@ const ClusterElementsCanvasDialog = ({
                                 onTestClick={handleTestClick}
                                 onToggleEditor={handleToggleEditor}
                                 showSkills={isAiAgentClusterRoot}
-                                showTestButton={isAiAgentClusterRoot}
+                                showTestButton={isAiAgentClusterRoot && !readOnly}
                                 showToggleEditor={
                                     isAiAgentClusterRoot || (isDataStreamClusterRoot && isDataStreamSimpleModeAvailable)
                                 }
@@ -258,7 +260,7 @@ const ClusterElementsCanvasDialog = ({
                             </Suspense>
                         )}
 
-                        {testingPanelOpen && (
+                        {testingPanelOpen && !readOnly && (
                             <div
                                 className={twMerge(
                                     'absolute inset-y-0 right-0 z-10 w-[800px] overflow-hidden border-r border-l bg-background transition-[right] duration-300 ease-in-out',

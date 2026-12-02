@@ -169,6 +169,7 @@ export const DEFAULT_CLUSTER_ELEMENT_CANVAS_ZOOM = 0.9;
 
 export const TASK_DISPATCHER_NAMES = [
     'branch',
+    'callAiAgent',
     'condition',
     'each',
     'fork-join',
@@ -182,7 +183,7 @@ export const TASK_DISPATCHER_NAMES = [
     'terminate',
 ];
 
-export const CHILDLESS_TASK_DISPATCHER_NAMES = ['loopBreak', 'subflow', 'terminate'];
+export const CHILDLESS_TASK_DISPATCHER_NAMES = ['callAiAgent', 'loopBreak', 'subflow', 'terminate'];
 
 export const SORT_OPTIONS = [
     {
@@ -248,6 +249,7 @@ export const COMPONENT_CATEGORY_ICON: Record<string, ReactNode> = {
 
 export const TASK_DISPATCHER_DATA_KEY_MAP = {
     branch: 'branchData',
+    callAiAgent: 'callAiAgentData',
     condition: 'conditionData',
     each: 'eachData',
     'fork-join': 'forkJoinData',
@@ -272,6 +274,8 @@ export const DATA_PILL_PANEL_WIDTH = 400;
 export const NODE_DETAILS_PANEL_WIDTH = 460;
 export const WORKFLOW_NODES_SIDEBAR_WIDTH = 384;
 export const ISSUES_SIDEBAR_EXIT_DURATION = 300;
+
+export const AI_PROVIDERS_LINK_LABEL = 'Open AI Providers';
 export const PROJECT_LEFT_SIDEBAR_WIDTH = 355;
 
 export const CANVAS_BACKGROUND_COLOR = 'hsl(var(--content-canvas_dot))';

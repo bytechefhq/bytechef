@@ -1,4 +1,5 @@
 import {act, renderHook, waitFor} from '@testing-library/react';
+import {type ReactNode, createElement} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => {
@@ -21,7 +22,6 @@ const hoisted = vi.hoisted(() => {
             currentNode: undefined as {clusterElementType?: string; name: string} | undefined,
             dirty: false,
             editorValue: 'const x = 1;',
-            ff_1570: true,
             rootClusterElementNodeData: undefined as {workflowNodeName: string} | undefined,
             saving: false,
             scriptIsRunning: false,
@@ -77,10 +77,6 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
         }),
 }));
 
-vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
-    useFeatureFlagsStore: () => () => hoisted.storeState.ff_1570,
-}));
-
 vi.mock('@/shared/middleware/graphql', () => ({
     useStopScriptTestMutation: () => ({
         mutate: hoisted.mockStopScriptTestMutate,
@@ -122,7 +118,6 @@ describe('usePropertyCodeEditorDialogToolbar', () => {
         hoisted.storeState.editorValue = 'const x = 1;';
         hoisted.storeState.currentEnvironmentId = 1;
         hoisted.storeState.ai = {copilot: {enabled: true}};
-        hoisted.storeState.ff_1570 = true;
         hoisted.storeState.currentNode = undefined;
         hoisted.storeState.rootClusterElementNodeData = undefined;
         hoisted.mockMutateAsyncWorkflowNode.mockResolvedValue({
@@ -169,9 +164,8 @@ describe('usePropertyCodeEditorDialogToolbar', () => {
     });
 
     describe('copilotEnabled', () => {
-        it('should be true when both ai.copilot.enabled and feature flag are true', async () => {
+        it('should be true when ai.copilot.enabled is true', async () => {
             hoisted.storeState.ai = {copilot: {enabled: true}};
-            hoisted.storeState.ff_1570 = true;
 
             const {usePropertyCodeEditorDialogToolbar} = await import('../usePropertyCodeEditorDialogToolbar');
             const {result} = renderHook(() => usePropertyCodeEditorDialogToolbar(defaultProps));
@@ -181,10 +175,24 @@ describe('usePropertyCodeEditorDialogToolbar', () => {
 
         it('should be false when ai.copilot.enabled is false', async () => {
             hoisted.storeState.ai = {copilot: {enabled: false}};
-            hoisted.storeState.ff_1570 = true;
 
             const {usePropertyCodeEditorDialogToolbar} = await import('../usePropertyCodeEditorDialogToolbar');
             const {result} = renderHook(() => usePropertyCodeEditorDialogToolbar(defaultProps));
+
+            expect(result.current.copilotEnabled).toBe(false);
+        });
+
+        it('should be false when the workflow editor runs with the copilot disabled', async () => {
+            hoisted.storeState.ai = {copilot: {enabled: true}};
+
+            const {WorkflowEditorCopilotContext} =
+                await import('@/pages/platform/workflow-editor/providers/workflowEditorCopilotContext');
+            const {usePropertyCodeEditorDialogToolbar} = await import('../usePropertyCodeEditorDialogToolbar');
+
+            const wrapper = ({children}: {children: ReactNode}) =>
+                createElement(WorkflowEditorCopilotContext.Provider, {value: false}, children);
+
+            const {result} = renderHook(() => usePropertyCodeEditorDialogToolbar(defaultProps), {wrapper});
 
             expect(result.current.copilotEnabled).toBe(false);
         });

@@ -44,6 +44,7 @@ export interface ConnectionI {
     shared?: boolean;
     tags?: Array<Tag>;
     version?: number;
+    visibility?: 'ORGANIZATION' | 'PRIVATE' | 'WORKSPACE';
     workspaceId?: number;
 }
 
@@ -96,6 +97,7 @@ export interface WorkflowEditorStateI extends WorkflowReadOnlyStateI {
     cancelWorkflowQueries: () => void;
     codeWorkflow?: boolean;
     codeWorkflowLanguage?: string;
+    connectedUserWorkflowUuid?: string;
     deleteClusterElementParameterMutation: UseMutationResult<
         DeleteClusterElementParameter200Response,
         Error,
@@ -127,7 +129,7 @@ export interface WorkflowEditorStateI extends WorkflowReadOnlyStateI {
     useCreateConnectionMutation: (
         props?: CreateConnectionMutationProps
     ) => UseMutationResult<number, Error, ConnectionI, unknown>;
-    useGetConnectionTagsQuery: () => UseQueryResult<Tag[], Error>;
+    useGetConnectionTagsQuery?: () => UseQueryResult<Tag[], Error>;
     useGetConnectionsQuery: (request: RequestI, enabled?: boolean) => UseQueryResult<ConnectionI[], Error>;
     webhookTriggerTestApi: WebhookTriggerTestApiI;
 }

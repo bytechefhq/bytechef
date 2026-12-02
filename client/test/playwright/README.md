@@ -306,3 +306,170 @@ BYTECHEF_WEBHOOKDELIVERY_ALLOWEDHOSTS=127.0.0.1
 
 or `--bytechef.webhook-delivery.allowed-hosts=127.0.0.1`. Without it the webhook cases are skipped with that message.
 The email case is skipped when Mailpit is not reachable at `MAILPIT_URL` (default `http://localhost:8025`).
+
+## Copilot Specs (#1570)
+
+The Copilot specs live in `tests/copilot/` and `tests/mcp/`. They come in two kinds.
+
+### Deterministic specs
+
+`copilotPickers.spec.ts`, `copilotDelegateQuestion.spec.ts` and `copilotRegressions.spec.ts` run against any local
+server, with no AI model configured. They never reach a model:
+
+- **`utils/agUiStreamStub.ts`** stubs the Copilot's AG-UI stream (`POST /api/platform/internal/ai/chat/<agentId>`,
+  `text/event-stream`). `stubCopilotRun(page, urlPattern, turns)` serves one scripted turn per request and records each
+  request body (`messages`, `state`, `tools`), so a spec can assert what the client sent back. Turns are built from
+  `runStarted`, `textMessage`, `toolCall`, `runFinished` and `runError` (or the `completedTurn` and `failedTurn`
+  shortcuts). The event wire format mirrors the server: a tool call emits `TOOL_CALL_START`, `TOOL_CALL_ARGS` and
+  `TOOL_CALL_END` before the tool runs and `TOOL_CALL_RESULT` after it, and `RUN_ERROR` may carry a `code`.
+- **`utils/copilotUtils.ts`** turns the Copilot on by patching `/actuator/info`, stubs the `aiDefaultModel` and
+  `aiProviderCatalog` GraphQL operations, hides the React Query devtools button (it covers the composer's send
+  button), and navigates inside the app with `navigateInApp` when a spec must not reload the page.
+- **`pages/copilotPanel.ts`** is the panel page object (composer, Build switch, messages, edit and refresh actions).
+
+### Live specs
+
+`copilotLive.spec.ts` and `tests/mcp/managementMcpLive.spec.ts` are tagged `@live` and skip unless
+`PLAYWRIGHT_LIVE=1`. They need a server started with `bytechef.ai.copilot.enabled=true` and a configured AI model.
+The MCP specs talk JSON-RPC to `/api/management/{secretKey}/mcp` through `utils/mcpClient.ts`.
+
+| Variable                      | Purpose                                                                                                                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PLAYWRIGHT_BASE_URL`         | Client URL (default `http://127.0.0.1:5173`). When set, Playwright does not start `npm run dev` and runs against the client already serving that URL                               |
+| `PLAYWRIGHT_LIVE`             | `1` runs the `@live` specs                                                                                                                                                         |
+| `PLAYWRIGHT_MCP_SECRET_KEY`   | The management MCP secret key (the `{secretKey}` path segment)                                                                                                                     |
+| `PLAYWRIGHT_MCP_BEARER_TOKEN` | Optional API key sent as `Authorization: Bearer` to the management MCP                                                                                                             |
+| `PLAYWRIGHT_MCP_ENVIRONMENT`  | `X-ENVIRONMENT` header for the management MCP (default `DEVELOPMENT`)                                                                                                              |
+| `PLAYWRIGHT_COPILOT_DISABLED` | `1` when the server runs with `bytechef.ai.copilot.enabled=false`; runs the MCP spec that checks the management tools still answer and `buildWorkflow`/`importWorkflow` are absent |
+
+Without `PLAYWRIGHT_BASE_URL`, `playwright.config.ts` starts (or reuses) the Vite dev server on port 5173. To run
+against a client and server that are already running elsewhere, set `PLAYWRIGHT_BASE_URL` to the client URL; the
+`webServer` step is then skipped.
+
+The management MCP secret key is part of the request path (`/api/management/{secretKey}/mcp`), so Playwright traces,
+HTML reports and request error messages from live runs contain it. Do not share live-run artifacts.
+
+```bash
+cd client
+
+# Against an already running client
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:5176 npx playwright test tests/copilot
+
+# Deterministic
+npx playwright test tests/copilot/copilotPickers.spec.ts tests/copilot/copilotDelegateQuestion.spec.ts \
+  tests/copilot/copilotRegressions.spec.ts
+
+# Live, once, without retries
+PLAYWRIGHT_LIVE=1 PLAYWRIGHT_MCP_SECRET_KEY=<secret> npx playwright test tests/copilot/copilotLive.spec.ts \
+  tests/mcp/managementMcpLive.spec.ts --workers=1 --retries=0
+```
+
+### Scenario coverage
+
+| #1570 scenario                                                                                                                | Spec                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 1. Interactive pickers (select connection, create connection, property option, ask question, dimming, negative ids, Ask mode) | `copilotPickers.spec.ts`; live Slack build in `copilotLive.spec.ts`                     |
+| 2. Ask mode keeps the picker tools out                                                                                        | `copilotPickers.spec.ts` (ASK mode test)                                                |
+| 3. Management MCP tool surface and buildWorkflow                                                                              | `managementMcpLive.spec.ts`                                                             |
+| 4. Delegated specialist question                                                                                              | `copilotDelegateQuestion.spec.ts`; MCP numbered question in `managementMcpLive.spec.ts` |
+| 5. importWorkflow and the Copilot-disabled MCP                                                                                | `managementMcpLive.spec.ts`                                                             |
+
+`copilotRegressions.spec.ts` pins bugs that unit tests missed: the editor's connection issue clearing after a
+Copilot binding (C-H6), the Build/Ask mode following the conversation (F6), editing and reloading messages, the
+model picker's remembered model, coded run errors (E1) and the no-AI-provider empty state.
+
+## AI Hub Specs (#6377)
+
+The AI Hub specs live in `tests/ai-hub/`. Like the Copilot specs, they come in a deterministic kind and a live kind.
+
+### Deterministic specs
+
+Every file except `aiHubLive.spec.ts` runs against any local server with the hub turned on, with no AI model
+configured. The hub's turns never reach a model:
+
+- **`utils/agUiStreamStub.ts`** serves the hub's turn endpoint (`AI_HUB_CHAT_URL`,
+  `POST /api/platform/internal/ai/chat/ai_hub`). On top of what the Copilot specs use, `stubAgUiRun` accepts the
+  browser context (every tab of a test shares the stub), `rejectedRun(status, body)` answers with a plain status, such
+  as the hub's `409 {"error":"TURN_IN_FLIGHT"}`, and a turn may hold a gate from `createAgUiGate()`. A gated turn is
+  streamed through a local server, so the events before the gate reach the page while the turn stays open until the
+  spec calls `release()`; that is how a spec sees a tool that is still running, presses Stop, or sends from a second
+  tab mid-turn. `toolCallStarted` and `toolCallResult` split a tool call around such a gate.
+- **`utils/aiHubUtils.ts`** turns the hub on by patching `/actuator/info` (`overrideAiApplicationInfo`, also used to
+  turn it off), stubs the model catalog, and answers `generateAiHubChatTitle` with a fixed title instead of a model
+  (`prepareAiHub`). It creates and deletes chats, workflows and projects through the API, builds the
+  `openWorkflowTab` and approval results the server's tools return, serves the approval continuation on the attach
+  endpoint (`stubAiHubAttach`), and records every toast (`recordToasts`).
+- **`fixtures/aiHubChats.ts`** (`aiHubChatsTest`) deletes the chats a test's page created. Its `stubWorkflowChats`
+  serves workflow chats without a deployed chat workflow: it lists the given chat workflows in the picker and turns a
+  real chat, created beforehand, into the workflow chat the picker opens.
+- **`pages/aiHubPage.ts`** is the hub page object (composer, Build switch, messages, edit and refresh, chats sidebar,
+  workflow tabs, toasts).
+
+`aiHubWorkflowChats.spec.ts` covers workflow chats: the "Workflow chats" cascade and its search, creating a workflow
+chat and the composer without the model picker, resources and `@` mentions, and Stop sending one cancel.
+
+Specs that need a workflow tab use real projects and workflows from the project fixtures; the stubbed tool results
+point at them, so the embedded editor loads real data. No spec depends on an id already in the database.
+
+### Live specs
+
+`aiHubLive.spec.ts` is tagged `@live` and skips unless `PLAYWRIGHT_LIVE=1`. It needs a server with
+`bytechef.ai.hub.enabled=true`, `bytechef.ai.copilot.enabled=true` and a configured AI model, and drives sections 2,
+3, 5, 6, 7 and 8 of #6377 end to end. The parity test (section 8) also needs `PLAYWRIGHT_MCP_SECRET_KEY` (and
+`PLAYWRIGHT_MCP_BEARER_TOKEN` when the MCP requires one). The approval tests skip when the workspace already holds a
+rule for the tool they gate.
+
+The "Workflow chats" describe also needs `PLAYWRIGHT_ANTHROPIC_API_KEY`. It creates an Anthropic connection with that
+key, imports `tests/ai-hub/fixtures/workflow-chat-memory.json` (a hosted chat trigger and an AI Agent with an
+Anthropic model, the built-in Chat Memory keyed by `${trigger_1.conversationId}` and the ask-user-question tool) into
+a new project, publishes it and deploys it enabled in the hub's environment with the connection bound to the model.
+It then picks the workflow from the cascade, checks the workflow's memory across two turns, answers its question,
+stops a long turn and sends again, and deletes the chat, deployment, project and connection afterwards. Always run the
+live suite with `--retries=0`: the config records a trace on the first retry, and a trace of this describe would
+hold the key in the connection request.
+
+Section 9 needs a server restart per setting, so the configuration test asserts the state of the run it is given.
+The live variables beyond `PLAYWRIGHT_LIVE`:
+
+| Variable                       | Purpose                                                                                                                                                                                                                                                                                                        |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PLAYWRIGHT_HUB_CONFIG`        | `on` (hub and Copilot on), `hub-off` (hub off, Copilot on) or `copilot-off` (hub on, Copilot off). Runs the `@live AI Hub configuration` test, which checks the reported flags, the navigation, the `/automation` redirect, the hub endpoint, the Copilot button and the management MCP tools for that setting |
+| `PLAYWRIGHT_ANTHROPIC_API_KEY` | An Anthropic API key. Runs the "Workflow chats" describe, which stores it only in the Anthropic connection it creates for the deployed workflow and deletes afterwards                                                                                                                                         |
+
+```bash
+cd client
+
+# Deterministic
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 npx playwright test tests/ai-hub
+
+# Live, once, without retries
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 PLAYWRIGHT_LIVE=1 PLAYWRIGHT_MCP_SECRET_KEY=<secret> \
+  PLAYWRIGHT_ANTHROPIC_API_KEY=<key> npx playwright test tests/ai-hub/aiHubLive.spec.ts --workers=1 --retries=0
+
+# Configuration, once per server setting
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:5174 PLAYWRIGHT_LIVE=1 PLAYWRIGHT_HUB_CONFIG=hub-off \
+  npx playwright test tests/ai-hub/aiHubLive.spec.ts -g configuration --workers=1 --retries=0
+```
+
+### Scenario coverage
+
+| #6377 scenario                   | Spec                                                                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Entry and navigation          | `aiHubNavigation.spec.ts`; the page shell in `aiHub.spec.ts`                                                                    |
+| 2. Chats                         | `aiHubChats.spec.ts`; a model-made title and a real reload in `aiHubLive.spec.ts`                                               |
+| 3. Building a workflow           | `aiHubBuild.spec.ts`; a real build with two Slack connections in `aiHubLive.spec.ts`                                            |
+| 4. Workflow tab                  | `aiHubWorkflowTab.spec.ts`                                                                                                      |
+| 5. Projects and deployments      | `aiHubLive.spec.ts`                                                                                                             |
+| 6. Tool approvals                | `aiHubApprovals.spec.ts` (cards, decisions, expiry, settings page); the gate itself in `aiHubLive.spec.ts`                      |
+| 7. Modes and roles               | `aiHubModesAndRoles.spec.ts`; the second tab in `aiHubRegressions.spec.ts`; ASK and Stop on a real model in `aiHubLive.spec.ts` |
+| 8. Parity across the three doors | `aiHubLive.spec.ts`                                                                                                             |
+| 9. Configuration                 | `aiHubLive.spec.ts` with `PLAYWRIGHT_HUB_CONFIG`; the hub-off navigation also in `aiHubNavigation.spec.ts`                      |
+
+Not covered: another user's chat and a workspace VIEWER need a second user in the workspace, and switching
+workspaces needs a second workspace; the specs only log in as the admin.
+
+`aiHubRegressions.spec.ts` pins hub bugs that unit tests missed: the workflow tab's connection issue clearing after a
+binding (H6), the composer placeholder after an approval (H7), the in-flight notice in a second tab (H9/H12), a
+deleted workflow's tab (H11), reloaded approvals and pickers (H13), the model picker (H14), the running
+`buildWorkflow` row (P1), coded run errors and the no-provider state (E1/H16), editing and reloading by message id, the
+retry banner for tool failures, an approval for a dropped call, and a workflow tab fetching its workflow once (F5).

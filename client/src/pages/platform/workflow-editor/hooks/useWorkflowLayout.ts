@@ -9,14 +9,22 @@ import useWorkflowTestChatStore from '@/pages/platform/workflow-editor/stores/us
 import filterWorkflowNodeOutputs from '@/pages/platform/workflow-editor/utils/filterWorkflowNodeOutputs';
 import openIssuesSidebar from '@/pages/platform/workflow-editor/utils/openIssuesSidebar';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
-import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {
+    MODE,
+    Source,
+    isWorkflowEditorSource,
+    useCopilotStore,
+} from '@/shared/components/copilot/stores/useCopilotStore';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
 import {useGetPreviousWorkflowNodeOutputsQuery} from '@/shared/queries/platform/workflowNodeOutputs.queries';
 import {useGetWorkflowTestConfigurationQuery} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useEffect, useMemo} from 'react';
+import {useMatch, useParams} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
+
+const EMBEDDED_AUTOMATION_EDITOR_PATH = '/embedded/automations/:workflowUuid/editor';
 
 export const useWorkflowLayout = (includeComponents?: string[]) => {
     const {copilotPanelOpen, setCopilotPanelOpen} = useCopilotPanelStore(
@@ -90,7 +98,11 @@ export const useWorkflowLayout = (includeComponents?: string[]) => {
         return noInputs && noConnections;
     }, [workflow]);
 
-    const {useGetComponentDefinitionsQuery} = useWorkflowEditor();
+    const {codeWorkflow, codeWorkflowLanguage, connectedUserWorkflowUuid, useGetComponentDefinitionsQuery} =
+        useWorkflowEditor();
+    const {integrationId, projectId} = useParams();
+
+    const embeddedAutomationEditorMatch = useMatch(EMBEDDED_AUTOMATION_EDITOR_PATH);
 
     const componentDefinitionsQueryParameters: object = {
         actionDefinitions: true,
@@ -168,11 +180,35 @@ export const useWorkflowLayout = (includeComponents?: string[]) => {
     const handleCopilotClick = () => {
         const {context: currentContext} = useCopilotStore.getState();
 
+        const isCodeWorkflow = codeWorkflow === true && !!codeWorkflowLanguage;
+
+        const source = connectedUserWorkflowUuid
+            ? Source.WORKFLOW_BUILDER_EMBEDDED
+            : integrationId
+              ? isCodeWorkflow
+                  ? Source.CODE_WORKFLOW_EMBEDDED
+                  : Source.WORKFLOW_EDITOR_EMBEDDED
+              : isCodeWorkflow
+                ? Source.CODE_WORKFLOW
+                : embeddedAutomationEditorMatch
+                  ? Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION
+                  : Source.WORKFLOW_EDITOR;
+
+        const keepMode = isWorkflowEditorSource(source)
+            ? isWorkflowEditorSource(currentContext.source)
+            : currentContext.source === source;
+
         setContext({
             ...currentContext,
-            mode: MODE.ASK,
-            parameters: {},
-            source: Source.WORKFLOW_EDITOR,
+            mode: keepMode ? currentContext.mode : MODE.ASK,
+            parameters: connectedUserWorkflowUuid
+                ? {workflowUuid: connectedUserWorkflowUuid}
+                : {
+                      ...(integrationId ? {integrationId} : {}),
+                      ...(isCodeWorkflow ? {language: codeWorkflowLanguage} : {}),
+                      ...(isCodeWorkflow && !integrationId && projectId ? {projectId} : {}),
+                  },
+            source,
         });
 
         if (!copilotPanelOpen) {

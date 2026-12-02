@@ -16,11 +16,29 @@ const splitAtOrganization = (navItems: SettingsNavItemI[]) => {
 };
 
 describe('getSettingsNavItems', () => {
-    it('lists Memories under an AI group of the Automation current workspace, not under the Organization AI group', () => {
+    it('marks the Organization MCP Server page as beta in both modes', () => {
+        [PlatformType.AUTOMATION, PlatformType.EMBEDDED].forEach((mode) => {
+            const mcpServerNavItem = getSettingsNavItems(mode).find(
+                (navItem) => navItem.href === '/settings/mcp-server'
+            );
+
+            expect(mcpServerNavItem).toMatchObject({badge: 'Beta', title: 'MCP Server'});
+        });
+    });
+
+    it('lists Memories, Agent Rules and Hub under an AI group of the Automation current workspace, not under the Organization AI group', () => {
         const {organization, section} = splitAtOrganization(getSettingsNavItems(PlatformType.AUTOMATION));
 
-        expect(findAiGroup(section)?.items).toEqual([{href: '/automation/settings/ai/memories', title: 'Memories'}]);
-        expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual(['Providers', 'Skills']);
+        expect(findAiGroup(section)?.items).toEqual([
+            {href: '/automation/settings/ai/memories', title: 'Memories'},
+            {href: '/automation/settings/ai/rules', title: 'Agent Rules'},
+            {href: '/automation/settings/ai/hub', title: 'Hub'},
+        ]);
+        expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
+            'Providers',
+            'Skills',
+            'Web Search',
+        ]);
     });
 
     it('lists the Embedded Memories page in Embedded, and not the Automation one', () => {
@@ -34,7 +52,17 @@ describe('getSettingsNavItems', () => {
         const {organization, section} = splitAtOrganization(getSettingsNavItems(PlatformType.EMBEDDED));
 
         expect(findAiGroup(section)?.items).toEqual([{href: '/embedded/settings/ai/memories', title: 'Memories'}]);
-        expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual(['Providers', 'Skills']);
+        expect(findAiGroup(organization)?.items?.map((item) => item.title)).toEqual([
+            'Providers',
+            'Skills',
+            'Web Search',
+        ]);
+    });
+
+    it('lists no AI Hub group in Automation', () => {
+        const navItems = getSettingsNavItems(PlatformType.AUTOMATION);
+
+        expect(navItems.find((navItem) => navItem.title === 'AI Hub')).toBeUndefined();
     });
 
     it('lists no Embedded Memories page in Automation', () => {
@@ -46,7 +74,8 @@ describe('getSettingsNavItems', () => {
     it('lists the Embedded section pages first', () => {
         const hrefs = flattenHrefs(getSettingsNavItems(PlatformType.EMBEDDED));
 
-        expect(hrefs.slice(0, 4)).toEqual([
+        expect(hrefs.slice(0, 5)).toEqual([
+            '/embedded/settings/members',
             '/embedded/settings/signing-keys',
             '/embedded/settings/api-keys',
             '/embedded/settings/trigger-events',

@@ -11,6 +11,7 @@ import {useEvaluatorFunctionDefinitions} from '@/pages/platform/workflow-editor/
 import WorkflowTestConfigurationDialog from '@/pages/platform/workflow-editor/components/workflow-test-configuration/WorkflowTestConfigurationDialog';
 import useWorkflowCodeEditorSheet from '@/pages/platform/workflow-editor/hooks/useWorkflowCodeEditorSheet';
 import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import {useWorkflowEditorReadOnly} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
@@ -22,7 +23,6 @@ import {useWorkflowNodeOutputsForCompletion} from '@/shared/components/monaco/co
 import {PlatformType} from '@/shared/middleware/graphql';
 import {Workflow, WorkflowTestConfiguration} from '@/shared/middleware/platform/configuration';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {
     AlertTriangleIcon,
     ChevronDownIcon,
@@ -96,7 +96,6 @@ const WorkflowCodeEditorSheet = ({
         workflowTestExecution,
     } = useWorkflowCodeEditorSheet({invalidateWorkflowQueries, onSheetOpenClose, workflow});
 
-    const ff_4076 = useFeatureFlagsStore()('ff-4076');
     const showBottomPanel = useWorkflowEditorStore((state) => state.showBottomPanel);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
@@ -123,6 +122,8 @@ const WorkflowCodeEditorSheet = ({
     );
 
     useCompletionContext(model, completionContext);
+
+    const readOnly = useWorkflowEditorReadOnly();
 
     return (
         <Sheet onOpenChange={handleOpenChange} open={sheetOpen}>
@@ -154,7 +155,7 @@ const WorkflowCodeEditorSheet = ({
                                 <TooltipTrigger asChild>
                                     <span tabIndex={0}>
                                         <Button
-                                            disabled={testConfigurationDisabled}
+                                            disabled={readOnly || testConfigurationDisabled}
                                             icon={<Settings2Icon />}
                                             label="Test Configuration"
                                             onClick={() => handleWorkflowTestConfigurationDialog(true)}
@@ -171,28 +172,33 @@ const WorkflowCodeEditorSheet = ({
                             </Tooltip>
 
                             <ButtonGroup>
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <div>
-                                            <Button
-                                                className="rounded-r-none"
-                                                disabled={!dirty || hasErrors}
-                                                icon={<SaveIcon />}
-                                                onClick={() => handleSaveClick(workflow, definition)}
-                                                size="icon"
-                                                type="submit"
-                                            />
-                                        </div>
-                                    </TooltipTrigger>
+                                {!readOnly && (
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <div>
+                                                <Button
+                                                    aria-label="Save current workflow"
+                                                    className="rounded-r-none"
+                                                    disabled={!dirty || hasErrors}
+                                                    icon={<SaveIcon />}
+                                                    onClick={() => handleSaveClick(workflow, definition)}
+                                                    size="icon"
+                                                    type="submit"
+                                                />
+                                            </div>
+                                        </TooltipTrigger>
 
-                                    <TooltipContent>
-                                        {hasErrors ? 'Saving is disabled due to code errors.' : 'Save current workflow'}
-                                    </TooltipContent>
-                                </Tooltip>
+                                        <TooltipContent>
+                                            {hasErrors
+                                                ? 'Saving is disabled due to code errors.'
+                                                : 'Save current workflow'}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                )}
 
-                                <ButtonGroupSeparator className="bg-stroke-brand-secondary" />
+                                {!readOnly && <ButtonGroupSeparator className="bg-stroke-brand-secondary" />}
 
-                                {!workflowIsRunning && (
+                                {!readOnly && !workflowIsRunning && (
                                     <Tooltip>
                                         <TooltipTrigger asChild>
                                             <span tabIndex={0}>
@@ -222,7 +228,7 @@ const WorkflowCodeEditorSheet = ({
                                 )}
                             </ButtonGroup>
 
-                            {ff_4076 && copilotEnabled && (
+                            {copilotEnabled && (
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
@@ -263,6 +269,7 @@ const WorkflowCodeEditorSheet = ({
                                                 quickSuggestions: {comments: 'off', other: 'on', strings: 'on'},
                                                 wordBasedSuggestions: 'off',
                                             }),
+                                            readOnly,
                                         }}
                                         value={definition}
                                     />

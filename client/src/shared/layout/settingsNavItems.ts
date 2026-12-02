@@ -7,6 +7,7 @@ import {
     EMBEDDED_MEMORIES_SETTINGS_PATH,
     MEMORIES_SETTINGS_PATH,
     ORGANIZATION_SETTINGS_PATH,
+    WEB_SEARCH_SETTINGS_PATH,
 } from '@/shared/navigation/settingsPaths';
 
 import {SettingsNavItemI} from './Settings';
@@ -18,6 +19,10 @@ const EMBEDDED_SETTINGS_PATH = '/embedded/settings';
 const automationSectionNavItems: SettingsNavItemI[] = [
     {
         title: 'Current Workspace',
+    },
+    {
+        href: `${AUTOMATION_SETTINGS_PATH}/workspace-users`,
+        title: 'Users',
     },
     {
         href: `${AUTOMATION_SETTINGS_PATH}/git-configuration`,
@@ -33,12 +38,24 @@ const automationSectionNavItems: SettingsNavItemI[] = [
                 href: MEMORIES_SETTINGS_PATH,
                 title: 'Memories',
             },
+            {
+                href: `${AUTOMATION_SETTINGS_PATH}/ai/rules`,
+                title: 'Agent Rules',
+            },
+            {
+                href: `${AUTOMATION_SETTINGS_PATH}/ai/hub`,
+                title: 'Hub',
+            },
         ],
         title: 'AI',
     },
 ];
 
 const embeddedSectionNavItems: SettingsNavItemI[] = [
+    {
+        href: `${EMBEDDED_SETTINGS_PATH}/members`,
+        title: 'Members',
+    },
     {
         href: `${EMBEDDED_SETTINGS_PATH}/signing-keys`,
         title: 'Signing Keys',
@@ -68,6 +85,14 @@ const organizationNavItems: SettingsNavItemI[] = [
         title: 'Users',
     },
     {
+        href: `${ORGANIZATION_SETTINGS_PATH}/global-custom-roles`,
+        title: 'Roles',
+    },
+    {
+        href: `${ORGANIZATION_SETTINGS_PATH}/connections`,
+        title: 'Connections',
+    },
+    {
         href: BILLING_SETTINGS_PATH,
         title: 'Billing',
     },
@@ -81,10 +106,15 @@ const organizationNavItems: SettingsNavItemI[] = [
                 href: AI_SKILLS_SETTINGS_PATH,
                 title: 'Skills',
             },
+            {
+                href: WEB_SEARCH_SETTINGS_PATH,
+                title: 'Web Search',
+            },
         ],
         title: 'AI',
     },
     {
+        badge: 'Beta',
         href: `${ORGANIZATION_SETTINGS_PATH}/mcp-server`,
         title: 'MCP Server',
     },

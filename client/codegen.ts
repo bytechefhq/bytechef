@@ -68,8 +68,10 @@ const config: CodegenConfig = {
         '../server/libs/platform/platform-configuration/platform-configuration-graphql/src/main/resources/graphql/*.graphqls',
         '../server/libs/automation/automation-data-table/**/src/main/resources/graphql/*.graphqls',
         '../server/libs/automation/automation-knowledge-base/automation-knowledge-base-graphql/src/main/resources/graphql/**/*.graphqls',
+        '../server/libs/automation/automation-asset-file/automation-asset-file-graphql/src/main/resources/graphql/*.graphqls',
         '../server/libs/platform/platform-mcp/platform-mcp-graphql/src/main/resources/graphql/*.graphqls',
         '../server/libs/automation/automation-ai/automation-ai-a2a/automation-ai-a2a-graphql/src/main/resources/graphql/*.graphqls',
+        '../server/libs/automation/automation-ai/automation-ai-agent/automation-ai-agent-graphql/src/main/resources/graphql/*.graphqls',
         '../server/libs/automation/automation-ai/automation-ai-mcp/automation-ai-mcp-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/automation/automation-promotion/automation-promotion-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/automation/automation-configuration/automation-configuration-promotion/src/main/resources/graphql/*.graphqls',
@@ -93,6 +95,9 @@ const config: CodegenConfig = {
         '../server/ee/libs/platform/platform-user/platform-user-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/platform/platform-external-invocation-log/platform-external-invocation-log-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/platform/platform-api-connector/platform-api-connector-configuration/platform-api-connector-configuration-graphql/src/main/resources/graphql/*.graphqls',
+        '../server/ee/libs/ai/ai-copilot/ai-copilot-graphql/src/main/resources/graphql/*.graphqls',
+        '../server/ee/libs/ai/ai-hub/ai-hub-graphql/src/main/resources/graphql/*.graphqls',
+        '../server/ee/libs/platform/platform-component-rule/platform-component-rule-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/platform/platform-custom-component/platform-custom-component-configuration/platform-custom-component-configuration-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/embedded/embedded-configuration/embedded-configuration-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/embedded/embedded-connected-user/embedded-connected-user-graphql/src/main/resources/graphql/*.graphqls',
@@ -103,6 +108,7 @@ const config: CodegenConfig = {
         '../server/libs/automation/automation-ai/automation-ai-auto-memory/automation-ai-auto-memory-graphql/src/main/resources/graphql/*.graphqls',
         '../server/libs/platform/platform-ai/platform-ai-skill/platform-ai-skill-graphql/src/main/resources/graphql/**/*.graphqls',
         '../server/ee/libs/platform/platform-audit/platform-audit-graphql/src/main/resources/graphql/*.graphqls',
+        '../server/ee/libs/automation/automation-app/automation-app-graphql/src/main/resources/graphql/*.graphqls',
     ],
 };
 
