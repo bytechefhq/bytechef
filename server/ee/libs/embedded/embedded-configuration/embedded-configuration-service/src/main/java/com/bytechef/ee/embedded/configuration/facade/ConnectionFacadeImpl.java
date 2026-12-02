@@ -11,6 +11,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.commons.util.CollectionUtils;
@@ -33,16 +34,20 @@ import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
+import com.bytechef.platform.connection.security.ConnectionOwnershipExemption;
+import com.bytechef.platform.connection.security.ConnectionSecrets;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -55,6 +60,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,19 +72,24 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service("com.bytechef.ee.embedded.configuration.facade.ConnectionFacade")
 @ConditionalOnEEVersion
-@PreAuthorize("isTenantAdmin()")
 public class ConnectionFacadeImpl implements ConnectionFacade {
+
+    private static final String CONNECTION_EDIT = "CONNECTION_EDIT";
+    private static final String CONNECTION_TYPE = "Connection";
+    private static final String CONNECTION_VIEW = "CONNECTION_VIEW";
 
     private final ConnectedUserConnectionMembership connectedUserConnectionMembership;
     private final ConnectedUserConnectionService connectedUserConnectionService;
     private final ConnectedUserProjectService connectedUserProjectService;
     private final ConnectedUserService connectedUserService;
     private final com.bytechef.platform.connection.facade.ConnectionFacade connectionFacade;
+    private final ConnectionOwnershipExemption connectionOwnershipExemption;
     private final ConnectionService connectionService;
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService;
     private final IntegrationService integrationService;
     private final IntegrationWorkflowService integrationWorkflowService;
+    private final PermissionService permissionService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
     private final ProjectWorkflowService projectWorkflowService;
     private final TagService tagService;
@@ -92,10 +103,11 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         ConnectedUserConnectionService connectedUserConnectionService,
         ConnectedUserProjectService connectedUserProjectService, ConnectedUserService connectedUserService,
         com.bytechef.platform.connection.facade.ConnectionFacade connectionFacade,
-        ConnectionService connectionService,
+        ConnectionOwnershipExemption connectionOwnershipExemption, ConnectionService connectionService,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
         IntegrationService integrationService, IntegrationWorkflowService integrationWorkflowService,
+        @Lazy PermissionService permissionService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ProjectWorkflowService projectWorkflowService, TagService tagService,
         TriggerSubscriptionManager triggerSubscriptionManager, WorkflowService workflowService,
@@ -106,11 +118,13 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         this.connectedUserProjectService = connectedUserProjectService;
         this.connectedUserService = connectedUserService;
         this.connectionFacade = connectionFacade;
+        this.connectionOwnershipExemption = connectionOwnershipExemption;
         this.connectionService = connectionService;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
         this.integrationInstanceConfigurationWorkflowService = integrationInstanceConfigurationWorkflowService;
         this.integrationService = integrationService;
         this.integrationWorkflowService = integrationWorkflowService;
+        this.permissionService = permissionService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
         this.projectWorkflowService = projectWorkflowService;
         this.tagService = tagService;
@@ -127,6 +141,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         @AuditData(key = "componentName", value = "#connectionDTO.componentName"),
         @AuditData(key = "shared", value = "#shared")
     })
+    @PreAuthorize("hasEmbeddedScopeInEnvironmentId('CONNECTION_CREATE', #connectionDTO.environmentId)")
     public long createConnection(ConnectionDTO connectionDTO, boolean shared) {
         long connectionId = connectionFacade.create(connectionDTO, PlatformType.EMBEDDED);
 
@@ -142,6 +157,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     @Audited(event = ConnectionAuditEvents.CONNECTION_DELETED, data = {
         @AuditData(key = "connectionId", value = "#id")
     })
+    @PreAuthorize("hasPermission(#id, 'Connection', 'CONNECTION_DELETE')")
     public void deleteConnection(long id) {
         requireAdminConnection(id);
 
@@ -149,19 +165,23 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
         triggerSubscriptionManager.deleteByConnectionId(id);
 
-        connectedUserConnectionService.deleteByConnectionId(id);
-
-        connectionFacade.delete(id);
+        connectionFacade.delete(id, () -> connectedUserConnectionService.deleteByConnectionId(id));
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'Connection', 'CONNECTION_VIEW')")
     public ConnectionDTO getConnection(long id) {
         requireAdminConnection(id);
 
-        return connectionFacade.getConnection(id);
+        ConnectionDTO connectionDTO = connectionFacade.getConnection(id);
+
+        return canSeeCredentials(connectionDTO,
+            permissionService.hasResourceScope(id, CONNECTION_TYPE, CONNECTION_EDIT))
+                ? connectionDTO : connectionDTO.withoutCredentials();
     }
 
     @Override
+    @PreAuthorize("hasEmbeddedScopeInEnvironmentId('CONNECTION_VIEW', #environmentId)")
     public List<ConnectionDTO> getConnections(
         @Nullable String componentName, @Nullable Integer connectionVersion, @Nullable Long environmentId,
         @Nullable Long tagId) {
@@ -176,14 +196,38 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         Set<Long> connectedUserOwnedConnectionIds =
             connectedUserConnectionMembership.getConnectedUserOwnedConnectionIds(connectionIds);
 
-        return connectionDTOs.stream()
-            .filter(connectionDTO -> !connectedUserOwnedConnectionIds.contains(connectionDTO.id()))
-            .toList();
+        Map<Integer, Boolean> canEditByEnvironmentId = new HashMap<>();
+        List<ConnectionDTO> redactedConnectionDTOs = new ArrayList<>();
+
+        for (ConnectionDTO connectionDTO : connectionDTOs) {
+            if (connectedUserOwnedConnectionIds.contains(connectionDTO.id())) {
+                continue;
+            }
+
+            boolean canEdit = canEditByEnvironmentId.computeIfAbsent(
+                connectionDTO.environmentId(),
+                connectionEnvironmentId -> permissionService.hasResourceScope(
+                    connectionDTO.id(), CONNECTION_TYPE, CONNECTION_EDIT));
+
+            redactedConnectionDTOs.add(
+                canSeeCredentials(connectionDTO, canEdit) ? connectionDTO : connectionDTO.withoutCredentials());
+        }
+
+        return redactedConnectionDTOs;
     }
 
     @Override
+    @PreAuthorize("hasEmbeddedScope('CONNECTION_VIEW')")
     public List<Tag> getConnectionTags() {
-        List<Connection> connections = connectionService.getConnections(PlatformType.EMBEDDED);
+        Set<Integer> viewableEnvironmentIds = Arrays.stream(Environment.values())
+            .filter(environment -> permissionService.hasEmbeddedScope(CONNECTION_VIEW, environment))
+            .map(Environment::ordinal)
+            .collect(Collectors.toSet());
+
+        List<Connection> connections = connectionService.getConnections(PlatformType.EMBEDDED)
+            .stream()
+            .filter(connection -> viewableEnvironmentIds.contains(connection.getEnvironmentId()))
+            .toList();
 
         Set<Long> connectionIds = connections.stream()
             .map(Connection::getId)
@@ -202,6 +246,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'Connection', 'CONNECTION_VIEW')")
     @Transactional(readOnly = true)
     public List<IntegrationConnectionWorkflowDTO> getConnectionWorkflows(long id) {
         requireAdminConnection(id);
@@ -303,6 +348,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     }
 
     @Override
+    @PreAuthorize("hasEmbeddedScope('CONNECTION_VIEW')")
     public Set<Long> getSharedConnectionIds() {
         return connectedUserConnectionService.getSharedConnectionIds();
     }
@@ -314,6 +360,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
         @AuditData(key = "name", value = "#name"),
         @AuditData(key = "shared", value = "#shared")
     })
+    @PreAuthorize("hasPermission(#id, 'Connection', 'CONNECTION_EDIT')")
     public void updateConnection(long id, String name, List<Tag> tags, @Nullable Boolean shared, int version) {
         requireAdminConnection(id);
 
@@ -329,6 +376,7 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
     @Audited(event = ConnectionAuditEvents.CONNECTION_CREDENTIALS_UPDATED, data = {
         @AuditData(key = "connectionId", value = "#id")
     })
+    @PreAuthorize("hasPermission(#id, 'Connection', 'CONNECTION_EDIT')")
     public void updateConnectionCredentials(long id, Map<String, ?> parameters, int version) {
         requireAdminConnection(id);
 
@@ -337,10 +385,16 @@ public class ConnectionFacadeImpl implements ConnectionFacade {
 
     @Override
     @Transactional
+    @PreAuthorize("hasPermission(#id, 'Connection', 'CONNECTION_EDIT')")
     public void updateConnectionTags(long id, List<Tag> tags) {
         requireAdminConnection(id);
 
         connectionFacade.update(id, tags);
+    }
+
+    private boolean canSeeCredentials(ConnectionDTO connectionDTO, boolean canEdit) {
+        return canEdit && ConnectionSecrets.isCurrentUserCreator(connectionDTO.createdBy()) &&
+            !connectionOwnershipExemption.isConnectedUserOwned(connectionDTO.id());
     }
 
     private Map<Long, ConnectedUserProject> getConnectedUserProjectMap(List<Long> projectIds) {

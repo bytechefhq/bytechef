@@ -20,7 +20,6 @@ import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
-import com.bytechef.automation.configuration.security.SkipAutomationAuthorization;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -93,7 +92,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnEEVersion
-@SkipAutomationAuthorization
 public class TriggerSubscriptionManager implements DisposableBean {
 
     private static final Set<Integer> CREDENTIAL_REFRESH_FAILED_ERROR_KEYS = Set.of(101, 105, 106);

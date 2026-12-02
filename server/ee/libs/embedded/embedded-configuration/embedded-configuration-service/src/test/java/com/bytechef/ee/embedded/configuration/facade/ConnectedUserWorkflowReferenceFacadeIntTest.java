@@ -42,6 +42,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowCon
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -65,6 +66,7 @@ import com.bytechef.ee.embedded.configuration.exception.MissingInputException;
 import com.bytechef.ee.embedded.configuration.listener.AutomationProjectConfigurationUpdatedEventListener;
 import com.bytechef.ee.embedded.configuration.repository.ConnectUserProjectRepository;
 import com.bytechef.ee.embedded.configuration.repository.ConnectedUserProjectWorkflowRepository;
+import com.bytechef.ee.embedded.configuration.security.ConnectedUserConnectionReader;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
@@ -129,6 +131,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -278,6 +281,9 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
     private PlatformTransactionManager platformTransactionManager;
 
     @Autowired
+    private PermissionService permissionService;
+
+    @Autowired
     private PrincipalJobService principalJobService;
 
     @Autowired
@@ -292,8 +298,14 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
     @Autowired
     private WorkflowService workflowService;
 
+    @AfterEach
+    void afterEach() {
+        when(permissionService.hasEmbeddedScope(eq("CONNECTED_USER_VIEW"), any(Environment.class))).thenReturn(false);
+    }
+
     @BeforeEach
     void setUp() {
+        when(permissionService.hasEmbeddedScope(eq("CONNECTED_USER_VIEW"), any(Environment.class))).thenReturn(true);
         when(componentDefinitionService.getComponentDefinition(anyString(), anyInt()))
             .thenReturn(new ComponentDefinition("slack"));
         when(connectionService.getConnections(PlatformType.EMBEDDED))
@@ -341,6 +353,7 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
                 Connection connection = new Connection();
 
                 connection.setComponentName("slack");
+                connection.setEnvironmentId(Environment.PRODUCTION.ordinal());
                 connection.setId(invocation.getArgument(0));
 
                 return connection;
@@ -1404,7 +1417,7 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
 
         String workflowUuid = addAutomation(automationProjectId, SLACK_WORKFLOW_DEFINITION);
 
-        automationProjectFacade.publishProject(automationProjectId);
+        automationProjectFacade.publishProject(automationProjectId, null);
 
         automationProjectConfigurationService.create(
             automationProjectId, Environment.PRODUCTION.ordinal(), "Beta", "metadata['beta'] == 'true'", 1,
@@ -1437,7 +1450,7 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
 
         String newerWorkflowUuid = addAutomation(automationProjectId, SLACK_WORKFLOW_DEFINITION);
 
-        automationProjectFacade.publishProject(automationProjectId);
+        automationProjectFacade.publishProject(automationProjectId, null);
 
         ConnectedUser connectedUser = createConnectedUser(Environment.PRODUCTION);
 
@@ -1462,7 +1475,7 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
 
         publishAndPinProject(automationProjectId);
 
-        automationProjectFacade.publishProject(automationProjectId);
+        automationProjectFacade.publishProject(automationProjectId, null);
 
         ConnectedUser connectedUser = createConnectedUser(Environment.PRODUCTION);
 
@@ -1936,6 +1949,9 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
              "triggers":[],"tasks":[{"name":"postMessage1","type":"slack/v1/postMessage","parameters":{}}]}
             """;
 
+        @MockitoBean
+        private ConnectedUserConnectionReader connectedUserConnectionReader;
+
         private String externalUserId;
 
         @BeforeEach
@@ -2061,7 +2077,7 @@ class ConnectedUserWorkflowReferenceFacadeIntTest {
 
             when(connectionDTO.id()).thenReturn(connectionId);
             when(connectionDTO.componentName()).thenReturn("slack");
-            when(connectedUserConnectionFacade.getConnections(anyLong(), eq("slack"), eq(List.of())))
+            when(connectedUserConnectionReader.getConnections(anyLong(), eq("slack"), eq(List.of())))
                 .thenReturn(List.of(connectionDTO));
             when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class))).thenReturn(List.of(slot));
             when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
