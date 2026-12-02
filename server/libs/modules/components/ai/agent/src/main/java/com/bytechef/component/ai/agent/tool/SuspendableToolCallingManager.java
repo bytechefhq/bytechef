@@ -58,8 +58,8 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 public final class SuspendableToolCallingManager implements ToolCallingManager {
 
     public static final String NOT_EXECUTED_TOOL_RESULT =
-        "Not executed: another tool call in this turn paused the conversation (for a sub-workflow or a human " +
-            "response). Call this tool again if it is still needed.";
+        "Not executed: another tool call in this turn paused the conversation for a human response. Call this " +
+            "tool again if it is still needed.";
 
     private static final Logger log = LoggerFactory.getLogger(SuspendableToolCallingManager.class);
 
