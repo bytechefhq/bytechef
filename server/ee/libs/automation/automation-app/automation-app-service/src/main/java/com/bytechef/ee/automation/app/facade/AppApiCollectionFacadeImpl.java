@@ -11,8 +11,6 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
-import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
-import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
@@ -26,15 +24,15 @@ import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService.BindResult;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
+import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections;
+import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections.BindableApiCollection;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,33 +47,30 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class AppApiCollectionFacadeImpl implements AppApiCollectionFacade {
 
-    private static final String PROJECT = "Project";
-
     private final ApiCollectionService apiCollectionService;
     private final AppApiCollectionResolver appApiCollectionResolver;
     private final AppApiCollectionService appApiCollectionService;
     private final AppAuditPublisher appAuditPublisher;
+    private final AppBindableApiCollections appBindableApiCollections;
     private final AppInstanceService appInstanceService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectService projectService;
-    private final ResourceVisibilityResolver resourceVisibilityResolver;
 
     @SuppressFBWarnings("EI")
     public AppApiCollectionFacadeImpl(
         ApiCollectionService apiCollectionService, AppApiCollectionResolver appApiCollectionResolver,
         AppApiCollectionService appApiCollectionService, AppAuditPublisher appAuditPublisher,
-        AppInstanceService appInstanceService,
-        ProjectDeploymentService projectDeploymentService, ProjectService projectService,
-        ResourceVisibilityResolver resourceVisibilityResolver) {
+        AppBindableApiCollections appBindableApiCollections, AppInstanceService appInstanceService,
+        ProjectDeploymentService projectDeploymentService, ProjectService projectService) {
 
         this.apiCollectionService = apiCollectionService;
         this.appApiCollectionResolver = appApiCollectionResolver;
         this.appApiCollectionService = appApiCollectionService;
         this.appAuditPublisher = appAuditPublisher;
+        this.appBindableApiCollections = appBindableApiCollections;
         this.appInstanceService = appInstanceService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectService = projectService;
-        this.resourceVisibilityResolver = resourceVisibilityResolver;
     }
 
     @Override
@@ -160,40 +155,8 @@ public class AppApiCollectionFacadeImpl implements AppApiCollectionFacade {
     }
 
     private List<BindableApiCollection> getVisibleBindableApiCollections(AppInstance appInstance) {
-        long workspaceId = appInstance.getWorkspaceId();
-
-        List<BindableApiCollection> bindableApiCollections = new ArrayList<>();
-
-        for (ApiCollection apiCollection : appApiCollectionResolver.getBindableApiCollections(
-            workspaceId, appInstance.getEnvironment())) {
-
-            Optional<ProjectDeployment> projectDeployment = fetchProjectDeployment(apiCollection);
-
-            Optional<Project> project = projectDeployment.flatMap(
-                curProjectDeployment -> projectService.fetchProject(curProjectDeployment.getProjectId()));
-
-            if (projectDeployment.isPresent() && project.isPresent()) {
-                bindableApiCollections.add(
-                    new BindableApiCollection(apiCollection, projectDeployment.get(), project.get()));
-            }
-        }
-
-        if (bindableApiCollections.isEmpty()) {
-            return List.of();
-        }
-
-        Set<Long> visibleProjectIds = resourceVisibilityResolver.filterVisibleIds(
-            PROJECT, workspaceId,
-            bindableApiCollections.stream()
-                .map(BindableApiCollection::project)
-                .map(project -> new VisibilityRecord(project.getId(), project.getVisibility(), project.getCreatedBy()))
-                .distinct()
-                .toList());
-
-        return bindableApiCollections.stream()
-            .filter(bindableApiCollection -> visibleProjectIds.contains(bindableApiCollection.project()
-                .getId()))
-            .toList();
+        return appBindableApiCollections.getVisibleBindableApiCollections(
+            appInstance.getWorkspaceId(), appInstance.getEnvironment());
     }
 
     private static int toCollectionVersion(ApiCollection apiCollection) {
@@ -248,9 +211,5 @@ public class AppApiCollectionFacadeImpl implements AppApiCollectionFacade {
                 .orElse(null),
             projectDeployment.map(ProjectDeployment::getProjectVersion)
                 .orElse(null));
-    }
-
-    private record BindableApiCollection(
-        ApiCollection apiCollection, ProjectDeployment projectDeployment, Project project) {
     }
 }

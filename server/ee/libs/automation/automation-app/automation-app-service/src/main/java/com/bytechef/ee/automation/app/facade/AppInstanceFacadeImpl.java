@@ -28,6 +28,7 @@ import com.bytechef.ee.automation.app.dto.AppBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppConnectionService;
@@ -42,7 +43,6 @@ import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
-import com.bytechef.platform.connection.domain.Connection.CredentialStatus;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
@@ -77,13 +77,13 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private static final String APP_INSTANCE_ID = "appInstanceId";
     private static final String APP_VIEW = "APP_VIEW";
     private static final String CONNECTION = "Connection";
-    private static final String CONNECTION_EDIT = "CONNECTION_EDIT";
     private static final int DEPLOYMENTS_CHECKED_ON_TERMINATE = 10;
     private static final int MAX_CONFIGURATION_BYTES = 64 * 1024;
 
     private final AppApiCollectionService appApiCollectionService;
     private final AppAuditPublisher appAuditPublisher;
     private final AppConnectionService appConnectionService;
+    private final AppConnectionUsability appConnectionUsability;
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstanceClients appInstanceClients;
@@ -102,7 +102,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     @SuppressFBWarnings("EI")
     public AppInstanceFacadeImpl(
         AppApiCollectionService appApiCollectionService, AppAuditPublisher appAuditPublisher,
-        AppConnectionService appConnectionService, AppInstanceClients appInstanceClients,
+        AppConnectionService appConnectionService, AppConnectionUsability appConnectionUsability,
+        AppInstanceClients appInstanceClients,
         AppDeploymentService appDeploymentService, AppDeploymentSynchronizer appDeploymentSynchronizer,
         AppInstanceService appInstanceService, AppInstanceViewability appInstanceViewability, AppService appService,
         AppWorkflowService appWorkflowService,
@@ -114,6 +115,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         this.appApiCollectionService = appApiCollectionService;
         this.appAuditPublisher = appAuditPublisher;
         this.appConnectionService = appConnectionService;
+        this.appConnectionUsability = appConnectionUsability;
         this.appDeploymentService = appDeploymentService;
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstanceClients = appInstanceClients;
@@ -575,7 +577,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
                 .map(componentVersion -> new AppBindableConnectionDTO(
                     connection.getId(), connection.getName(), connection.getComponentName(),
                     connection.getConnectionVersion(), componentVersion,
-                    isUsable(connection.getId(), connection.getCredentialStatus())))
+                    appConnectionUsability.isUsable(connection.getId(), connection.getCredentialStatus())))
                 .stream())
             .toList();
     }
@@ -868,11 +870,6 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private Optional<Integer> fetchLatestVersion(String componentName) {
         return componentDefinitionService.fetchComponentDefinition(componentName, null)
             .map(ComponentDefinition::getVersion);
-    }
-
-    private boolean isUsable(long connectionId, @Nullable CredentialStatus credentialStatus) {
-        return credentialStatus == CredentialStatus.VALID &&
-            permissionService.hasResourceScope(connectionId, CONNECTION, CONNECTION_EDIT);
     }
 
     private AppInstanceDTO toAppInstanceDTO(AppInstance appInstance) {

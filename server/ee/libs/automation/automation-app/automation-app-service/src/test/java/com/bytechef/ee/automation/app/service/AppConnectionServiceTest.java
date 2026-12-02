@@ -229,6 +229,18 @@ class AppConnectionServiceTest {
         verify(appConnectionRepository).deleteAll(bindings);
     }
 
+    @Test
+    void testIsBindableInWorkspaceAndEnvironmentWithoutAnInstance() {
+        when(workspaceConnectionService.getWorkspaceConnections(7L))
+            .thenReturn(List.of(new WorkspaceConnection(5L, 7L)));
+        when(connectionService.fetchConnection(5L))
+            .thenReturn(Optional.of(connection(5L, Environment.PRODUCTION, PlatformType.AUTOMATION)));
+
+        assertThat(appConnectionService.isBindable(7L, Environment.PRODUCTION, 5L)).isTrue();
+        assertThat(appConnectionService.isBindable(7L, Environment.STAGING, 5L)).isFalse();
+        assertThat(appConnectionService.isBindable(8L, Environment.PRODUCTION, 5L)).isFalse();
+    }
+
     private static void assertNotBindable(ThrowingCallable callable) {
         assertThatThrownBy(callable)
             .isInstanceOf(ConfigurationException.class)

@@ -10,9 +10,6 @@ package com.bytechef.ee.automation.app.facade;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
-import com.bytechef.automation.configuration.service.ProjectService;
-import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
-import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.AppInstance;
@@ -20,13 +17,12 @@ import com.bytechef.ee.automation.app.domain.AppWorkflow;
 import com.bytechef.ee.automation.app.dto.AppBindableWorkflowDTO;
 import com.bytechef.ee.automation.app.dto.AppCallableWorkflowDTO;
 import com.bytechef.ee.automation.app.dto.AppWorkflowBindingDTO;
-import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.security.AppProjectVisibility;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.BindableWorkflow;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver.CallableWorkflow;
-import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -51,30 +47,25 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
 
-    private static final String PROJECT = "Project";
-
     private final AppAuditPublisher appAuditPublisher;
     private final AppCallableWorkflowResolver appCallableWorkflowResolver;
     private final AppInstanceService appInstanceService;
+    private final AppProjectVisibility appProjectVisibility;
     private final AppWorkflowService appWorkflowService;
     private final ProjectDeploymentService projectDeploymentService;
-    private final ProjectService projectService;
-    private final ResourceVisibilityResolver resourceVisibilityResolver;
 
     @SuppressFBWarnings("EI")
     public AppWorkflowFacadeImpl(
         AppAuditPublisher appAuditPublisher, AppCallableWorkflowResolver appCallableWorkflowResolver,
-        AppInstanceService appInstanceService, AppWorkflowService appWorkflowService,
-        ProjectDeploymentService projectDeploymentService, ProjectService projectService,
-        ResourceVisibilityResolver resourceVisibilityResolver) {
+        AppInstanceService appInstanceService, AppProjectVisibility appProjectVisibility,
+        AppWorkflowService appWorkflowService, ProjectDeploymentService projectDeploymentService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appCallableWorkflowResolver = appCallableWorkflowResolver;
         this.appInstanceService = appInstanceService;
+        this.appProjectVisibility = appProjectVisibility;
         this.appWorkflowService = appWorkflowService;
         this.projectDeploymentService = projectDeploymentService;
-        this.projectService = projectService;
-        this.resourceVisibilityResolver = resourceVisibilityResolver;
     }
 
     @Override
@@ -98,7 +89,7 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
         List<BindableWorkflow> bindableWorkflows = appCallableWorkflowResolver.getBindableWorkflows(
             appInstance.getWorkspaceId(), appInstance.getEnvironment());
 
-        Set<Long> visibleProjectIds = getVisibleProjectIds(
+        Set<Long> visibleProjectIds = appProjectVisibility.getVisibleProjectIds(
             appInstance.getWorkspaceId(), bindableWorkflows.stream()
                 .map(BindableWorkflow::project)
                 .toList());
@@ -132,7 +123,7 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
             .filter(bindableWorkflow -> projectId == null || Objects.equals(getProjectId(bindableWorkflow), projectId))
             .toList();
 
-        Set<Long> visibleProjectIds = getVisibleProjectIds(
+        Set<Long> visibleProjectIds = appProjectVisibility.getVisibleProjectIds(
             workspaceId, bindableWorkflows.stream()
                 .map(BindableWorkflow::project)
                 .toList());
@@ -153,7 +144,7 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
         AppInstanceStatusChecks.checkNotTerminated(appInstance);
-        checkProjectVisible(appInstance, projectDeploymentId);
+        appProjectVisibility.checkProjectVisible(appInstance, projectDeploymentId);
 
         Optional<AppWorkflow> existingBinding = appWorkflowService.fetchBinding(appInstanceId, workflowKey);
 
@@ -191,34 +182,6 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
                 AppAuditEvent.APP_WORKFLOW_UNBOUND, appInstance.getAppId(),
                 Map.of("appInstanceId", appInstanceId, "workflowKey", workflowKey));
         }
-    }
-
-    private void checkProjectVisible(AppInstance appInstance, long projectDeploymentId) {
-        Optional<Project> project = projectDeploymentService.fetchProjectDeployment(projectDeploymentId)
-            .flatMap(projectDeployment -> projectService.fetchProject(projectDeployment.getProjectId()));
-
-        if (project.isEmpty()
-            || !getVisibleProjectIds(appInstance.getWorkspaceId(), List.of(project.get())).contains(project.get()
-                .getId())) {
-
-            throw new ConfigurationException(
-                "Project deployment %s cannot be bound to app instance %s".formatted(
-                    projectDeploymentId, appInstance.getId()),
-                AppErrorType.APP_WORKFLOW_NOT_BINDABLE);
-        }
-    }
-
-    private Set<Long> getVisibleProjectIds(long workspaceId, List<Project> projects) {
-        if (projects.isEmpty()) {
-            return Set.of();
-        }
-
-        return resourceVisibilityResolver.filterVisibleIds(
-            PROJECT, workspaceId,
-            projects.stream()
-                .map(project -> new VisibilityRecord(project.getId(), project.getVisibility(), project.getCreatedBy()))
-                .distinct()
-                .toList());
     }
 
     private static Long getProjectId(BindableWorkflow bindableWorkflow) {
