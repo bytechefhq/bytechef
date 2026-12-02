@@ -637,6 +637,42 @@ class AppInstanceFacadeTest {
     }
 
     @Test
+    void testGetLatestCompletedPromotionIsEmptyWithoutACompletedPromotion() throws NoSuchMethodException {
+        when(appInstancePromotionService.fetchLatestCompletedPromotion(APP_INSTANCE_ID))
+            .thenReturn(Optional.empty());
+
+        assertThat(appInstanceFacade.getLatestCompletedPromotion(APP_INSTANCE_ID)).isEmpty();
+        assertThat(preAuthorize("getLatestCompletedPromotion", long.class))
+            .isEqualTo("hasPermission(#appInstanceId, 'AppInstance', 'APP_VIEW')");
+    }
+
+    @Test
+    void testGetLatestCompletedPromotionMapsTheRowAndItsVersion() {
+        AppInstancePromotion appInstancePromotion = promotion(
+            3L, APP_INSTANCE_ID, AppInstancePromotionStatus.COMPLETED);
+
+        AppVersion appVersion = new AppVersion();
+
+        appVersion.setId(7L);
+        appVersion.setAppId(APP_ID);
+        appVersion.setName("1.0");
+
+        when(appInstancePromotionService.fetchLatestCompletedPromotion(APP_INSTANCE_ID))
+            .thenReturn(Optional.of(appInstancePromotion));
+        when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(persistedInstance(APP_INSTANCE_ID));
+        when(appVersionService.getAppVersion(7L)).thenReturn(appVersion);
+
+        AppInstancePromotionDTO appInstancePromotionDTO = appInstanceFacade
+            .getLatestCompletedPromotion(APP_INSTANCE_ID)
+            .orElseThrow();
+
+        assertThat(appInstancePromotionDTO.id()).isEqualTo(3L);
+        assertThat(appInstancePromotionDTO.status()).isEqualTo(AppInstancePromotionStatus.COMPLETED);
+        assertThat(appInstancePromotionDTO.version()
+            .name()).isEqualTo("1.0");
+    }
+
+    @Test
     void testDismissMarksAFailedPromotionAfterLockingTheInstance() throws NoSuchMethodException {
         AppInstancePromotion appInstancePromotion = promotion(
             3L, APP_INSTANCE_ID, AppInstancePromotionStatus.FAILED);
