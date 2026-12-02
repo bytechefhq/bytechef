@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,6 +123,44 @@ class AppInstanceServiceIntTest {
             .isEqualTo(stored.getId());
         assertThat(appInstanceService.getAppInstance(stored.getId())
             .getSecretKeyHash()).isNotEqualTo(created.secretKey());
+    }
+
+    @Test
+    void testCreateGivesEachInstanceAFreshLineage() {
+        AppInstance first = create("Croatia", Environment.PRODUCTION).appInstance();
+        AppInstance second = create("Slovenia", Environment.PRODUCTION).appInstance();
+
+        assertThat(first.getLineageUuid()).isNotNull();
+        assertThat(second.getLineageUuid()).isNotNull()
+            .isNotEqualTo(first.getLineageUuid());
+    }
+
+    @Test
+    void testFetchAppInstanceByLineageFindsTheInstanceOfThatEnvironment() {
+        AppInstance development = create("Croatia", Environment.DEVELOPMENT).appInstance();
+        AppInstance production = create("Croatia", Environment.PRODUCTION).appInstance();
+
+        appInstanceService.updateLineage(production.getId(), development.getLineageUuid());
+
+        assertThat(appInstanceService.fetchAppInstanceByLineage(development.getLineageUuid(), Environment.PRODUCTION))
+            .get()
+            .extracting(AppInstance::getId)
+            .isEqualTo(production.getId());
+        assertThat(appInstanceService.fetchAppInstanceByLineage(development.getLineageUuid(), Environment.STAGING))
+            .isEmpty();
+    }
+
+    @Test
+    void testTwoInstancesOfOneLineageInOneEnvironmentAreRejected() {
+        AppInstance first = create("Croatia", Environment.PRODUCTION).appInstance();
+        AppInstance second = create("Slovenia", Environment.PRODUCTION).appInstance();
+
+        UUID lineageUuid = first.getLineageUuid();
+        long secondId = second.getId();
+
+        assertThatThrownBy(() -> appInstanceService.updateLineage(secondId, lineageUuid))
+            .isInstanceOf(DataIntegrityViolationException.class)
+            .hasMessageContaining("uk_app_instance_lineage_uuid_environment");
     }
 
     @Test

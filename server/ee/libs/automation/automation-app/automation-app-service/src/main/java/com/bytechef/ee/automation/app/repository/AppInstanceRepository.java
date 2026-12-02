@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.ListCrudRepository;
@@ -37,9 +38,14 @@ public interface AppInstanceRepository extends ListCrudRepository<AppInstance, L
 
     Optional<AppInstance> findByAppIdAndEnvironmentAndName(long appId, int environment, String name);
 
+    Optional<AppInstance> findByLineageUuidAndEnvironment(UUID lineageUuid, int environment);
+
     Optional<AppInstance> findBySecretKeyHash(String secretKeyHash);
 
     Optional<AppInstance> findByUuid(String uuid);
+
+    @Query("SELECT id FROM app_instance WHERE lineage_uuid = :lineageUuid ORDER BY id FOR UPDATE")
+    List<Long> lockLineage(@Param("lineageUuid") UUID lineageUuid);
 
     @Query("SELECT id FROM app_instance WHERE id = :appInstanceId FOR UPDATE")
     Optional<Long> lockAppInstance(@Param("appInstanceId") long appInstanceId);

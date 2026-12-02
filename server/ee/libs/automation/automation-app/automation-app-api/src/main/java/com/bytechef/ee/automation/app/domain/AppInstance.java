@@ -13,6 +13,7 @@ import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
@@ -77,6 +78,9 @@ public class AppInstance {
 
     @Column
     private String name;
+
+    @Column("lineage_uuid")
+    private UUID lineageUuid;
 
     @Column("owner_user_id")
     private Long ownerUserId;
@@ -239,6 +243,14 @@ public class AppInstance {
 
     public void setLastModifiedDate(Instant lastModifiedDate) {
         this.lastModifiedDate = lastModifiedDate;
+    }
+
+    public UUID getLineageUuid() {
+        return lineageUuid;
+    }
+
+    public void setLineageUuid(UUID lineageUuid) {
+        this.lineageUuid = lineageUuid;
     }
 
     public String getName() {
