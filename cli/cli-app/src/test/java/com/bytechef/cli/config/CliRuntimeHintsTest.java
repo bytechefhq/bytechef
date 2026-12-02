@@ -51,6 +51,8 @@ class CliRuntimeHintsTest {
         "com.bytechef.cli.client.automationapiplatform.model.ApiCollectionEnabledInputModel",
         "com.bytechef.cli.client.automationapp.model",
         "com.bytechef.cli.client.automationapp.model.AppInstanceSecretKeyModel",
+        "com.bytechef.cli.client.automationdatatable.model",
+        "com.bytechef.cli.client.automationdatatable.model.BatchRowModel",
         "com.bytechef.cli.client.embeddedconfiguration.model",
         "com.bytechef.cli.client.embeddedconfiguration.model.AuthorizationTypeModel",
         "com.bytechef.cli.client.embeddedexecution.model",

@@ -37,6 +37,7 @@ public class CliRuntimeHints implements RuntimeHintsRegistrar {
         "com.bytechef.cli.client.automation.model",
         "com.bytechef.cli.client.automationapiplatform.model",
         "com.bytechef.cli.client.automationapp.model",
+        "com.bytechef.cli.client.automationdatatable.model",
         "com.bytechef.cli.client.embeddedconfiguration.model",
         "com.bytechef.cli.client.embeddedexecution.model",
         "com.bytechef.cli.client.platformcustomcomponent.model");
