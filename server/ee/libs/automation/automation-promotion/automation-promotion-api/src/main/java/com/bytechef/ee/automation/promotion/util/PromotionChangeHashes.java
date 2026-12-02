@@ -16,6 +16,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -29,9 +30,23 @@ public final class PromotionChangeHashes {
     }
 
     public static String destructiveChangesHash(Collection<PromotionChange> changes) {
-        List<String> lines = changes.stream()
+        return destructiveChangesHash(changes, List.of());
+    }
+
+    /**
+     * Hashes the destructive changes together with fingerprints of what applying them writes but their keys do not
+     * show, such as the connection a binding points at, so a preview acknowledges a target only as it will be applied.
+     * The lines and fingerprints are sorted together, so neither order matters; without fingerprints the hash equals
+     * {@link #destructiveChangesHash(Collection)}.
+     */
+    public static String destructiveChangesHash(
+        Collection<PromotionChange> changes, Collection<String> fingerprints) {
+
+        Stream<String> changeLines = changes.stream()
             .filter(PromotionChange::destructive)
-            .map(PromotionChangeHashes::line)
+            .map(PromotionChangeHashes::line);
+
+        List<String> lines = Stream.concat(changeLines, fingerprints.stream())
             .sorted()
             .toList();
 
