@@ -36,10 +36,13 @@ Each surface has its own pair of Ask and Build agents with surface-specific tool
 | **Workflow editor** | Understand, design, and build the current workflow |
 | **Workflow code editor** | Explain, validate, and write the workflow's JSON or YAML definition - the Copilot button sits in the [code editor](/platform/automation/build/workflows/workflows#code-editor)'s header, and Build mode applies the new definition to the editor for you to review and save |
 | **Code Editor** (Script component) | Generate and explain code blocks in JavaScript and Python |
+| **Code workflow editor** | Ask and Build assistants scoped to a code-backed project or integration (see [Code Workflows](/platform/automation/build/workflows/code-workflows#copilot)) |
+| **Custom component editor** | Ask and Build assistants scoped to the JavaScript or Python custom component open on its detail page (see [Custom Components](/platform/settings/components/custom-components#the-detail-page)) |
 | **Cluster Elements** (AI Agent component, vector database components) | Generate full element configurations from scratch |
 | **JSON Schema builder** | Describe or change the schema of a structured property, such as an AI action's Response Schema - the Copilot button sits in the builder's header, and Build mode applies the new schema to the builder |
 | **Sample output** (a node's **Upload Sample Output Data** dialog) | Describe or change a step's sample output - the Copilot button sits in the dialog header, and Build mode applies the new JSON to the editor before you click **Upload** |
 | **Workflow execution** | Analyze a finished or failed execution and debug errors |
+| **AI Agent page** | Explain an agent and suggest improvements in Ask mode; set up or change its instructions, model, tools, skills, knowledge bases, sub-agents and channels in Build mode (see [AI Agents](/platform/automation/build/ai-agents#sample-prompts)) |
 | **Evals** (AI Agent editor) | Explain and edit an agent's evaluation scenarios, judges, and tests - the Copilot button sits in the **Evals** panel header, beside the agent editor's own |
 | **Skills** | Explain, audit, and edit AI Skills - opens as a side panel for the open skill. To create a skill from a prompt, use **Create Skill → Create With AI** (see [Generating a workflow or skill from a prompt](#generating-a-workflow-or-skill-from-a-prompt)) |
 | **MCP server** | Configure the server and its tools - the Copilot button sits in the header of the panel that opens when you click a server on the MCP Servers page, and Copilot works on that server |
@@ -71,7 +74,7 @@ Use Ask mode to get explanations, debug errors, research components, or plan cha
 
 ### Build mode
 
-Build mode has full access to **create and modify** content on the current surface. In the workflow editor it follows a structured process:
+Build mode can **create and modify** content on the current surface. In the workflow editor it is unavailable to a member without the Workflow Edit permission (`WORKFLOW_EDIT`). For such a member the editor opens [read-only](/platform/settings/users#the-workflow-editor-without-workflow-edit) and Copilot stays in Ask mode. For everyone else, Build mode follows a structured process:
 
 > discover the right components → configure them → build → save → deploy
 
@@ -222,8 +225,19 @@ BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER="OPENAI"
 BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY="sk-..."
 ```
 
-This key is separate from the per-environment and per-tenant `BYTECHEF_AI_PROVIDER_*` keys. In cloud deployments, users configure their own AI provider in the UI while the operator's key embeds the Copilot documentation. With `OLLAMA`, the index uses `BYTECHEF_AI_PROVIDER_OLLAMA_URL` instead of an API key. When no embedding key is set, Copilot uses the embedding provider activated in the UI. When neither is configured, documentation indexing is skipped (the server still starts) and runs on the next restart after a key or provider is available.
+The embedding key only builds the index. Each search uses the same provider, with the credentials that chat uses: the ones saved on **Settings → AI Providers** for the current environment, or the provider's server settings when the page has none:
 
-> Anthropic does not provide an embedding model. When Anthropic is the chat provider, Copilot documentation still needs an embedding provider: `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` with its key or URL, or an OpenAI provider activated in the UI.
+| Embedding provider | Indexing uses | Searching uses |
+|---|---|---|
+| `OPENAI` | `BYTECHEF_AI_COPILOT_EMBEDDING_API_KEY` | The Open AI key on the AI Providers page, else `BYTECHEF_AI_PROVIDER_OPEN_AI_API_KEY` |
+| `OLLAMA` | The Ollama server at `BYTECHEF_AI_PROVIDER_OLLAMA_URL` | The Ollama URL and key on the AI Providers page, else `BYTECHEF_AI_PROVIDER_OLLAMA_URL` and `BYTECHEF_AI_PROVIDER_OLLAMA_API_KEY` |
+
+The embedding key is never used for a search. When OpenAI has no key in either place, Copilot answers without the documentation in that environment. Activating a different embedding provider does not help, because a search must use the provider that built the index. With `OLLAMA`, the server that searches also needs the embedding model that built the index.
+
+When `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` is not set, documentation indexing is skipped (the server still starts) and runs on the first restart after you set it.
+
+The [AI Hub](/platform/automation/build/hub) uses the same provider and keys to index and search its tool catalog, and the management MCP server uses them for its documentation search.
+
+> Anthropic does not provide an embedding model. When Anthropic is the chat provider, documentation search still needs `BYTECHEF_AI_COPILOT_EMBEDDING_PROVIDER` and credentials for that provider.
 
 For the complete list of Copilot variables and every other ByteChef setting, see the [environment variables reference](/platform/use-bytechef/self-hosted/configuration/environment-variables#ai-copilot-configuration).

@@ -70,7 +70,7 @@ For prompts to try, and what each one builds, see [AI Building Examples](/platfo
 
 {/* @coming-soon Connectors, specialist agents and asset files come with later AI Hub phases.
 - **Connectors** - the Resources menu's **Connectors** branch lists the component connectors available to you, each with a switch controlling whether it acts in *this* chat, plus a **Manage connectors** link to add more or configure their tools. Enabled connectors let the assistant act in those apps on your behalf. On the home view there is no chat yet, so the switches are absent and the list reads as availability only.
-- **Specialist agents** - alongside the general assistant, the AI Hub routes to focused Ask + Build specialists.
+- **Specialist agents** - alongside the general assistant, the AI Hub routes to focused Ask + Build specialists. In Build mode, the `buildCustomComponent` tool lists, explains, creates, and updates [custom components](/platform/settings/components/custom-components), and the `buildCodeWorkflow` tool does the same for [code workflows](/platform/automation/build/workflows/code-workflows). In Ask mode, the read-only `explainCustomComponent` and `explainCodeWorkflow` tools list and explain them without changing anything. Referenced custom components and code workflows appear in the chat sidebar, where you can remove them from the chat, and open - editable - in the right panel. The assistant opens one only when you can see it.
 - **Asset files** - the assistant lists and reads [asset files](/platform/automation/data/asset-files) directly; creating or editing a file (writing new content, replacing a file's content, downloading from a URL, storing binary content, or cloning a file into another environment) routes through the `asset_file_agent` specialist. */}
 
 {/* Voice is coming soon - not in the latest released version. Tracked in .agents/coming-soon-inventory.md.
@@ -91,12 +91,35 @@ Voice - the microphone button in the composer starts a spoken interaction instea
 ## How the assistant's tools are wired
 
 The AI Hub runs an **Ask** agent and a **Build** agent. Ask reads your workspace - projects, workflows, connections,
-executions - and never changes anything. Build can also create and change projects, deployments and connections, and
-it authors workflow content only through `buildWorkflow` and `importWorkflow`, the same workflow builder the Copilot and
-the management MCP server use. Tools that change your workspace can require your approval first (see **Tool
-approvals** in the AI Hub settings).
+executions - and never changes anything. Build can also create and change projects, deployments and connections, and it
+authors workflow content only through `buildWorkflow` and `importWorkflow`, the same workflow builder the Copilot and
+the management MCP server use. Build also creates and changes
+[AI Agents](/platform/automation/build/ai-agents#sample-prompts), and opens the agent it worked on in the resource
+panel. Tools that change your workspace can require your approval first (see **Tool approvals** in the AI Hub
+settings).
 
-{/* @coming-soon Connectors, custom MCP servers and the tiered tool catalog come with later AI Hub phases.
+Both agents always have a small set of core tools, such as finding projects and workflows, checking a workflow and asking
+you a question. The rest sit in a searchable catalog: the assistant looks up the tool it needs, then calls it. The
+catalog holds the less common workspace tools, such as deployments and workflow runs, and the **component tools**, which
+run an action of a component (for example sending a Slack message) with your own connection in the current workspace and
+environment. Ask mode only gets component tools that read. In Build mode, a component tool that changes something waits
+for your approval before it runs.
+
+### What tool search needs
+
+Tool search uses the same embedding setup as the Copilot documentation search:
+
+- the pgvector vector store,
+- the server's Copilot embedding provider (OpenAI or Ollama), which indexes the catalog, and
+- credentials for the same provider, which embed each search: the ones on the
+  [AI Providers](/platform/settings/ai/ai-providers) page for the environment you are working in, or the provider's
+  server settings, the same as chat.
+
+See [Documentation embeddings](/platform/automation/build/ai-copilot#documentation-embeddings) for the server settings.
+When any of these is missing, the assistant gets all of its workspace tools directly instead of searching for them, but
+component tools are not available.
+
+{/* @coming-soon Connectors, custom MCP servers and specialist subagents come with later AI Hub phases.
 ## Managing connectors and MCP servers
 
 The **Manage connectors** link at the bottom of the Resources menu's **Connectors** branch opens the AI Hub's connectors page, where you decide which tools the assistant can call. It has two lists.

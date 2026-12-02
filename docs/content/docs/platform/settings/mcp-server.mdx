@@ -28,7 +28,7 @@ The page also shows a second URL when your installation trusts an external token
 
 The server speaks the Streamable HTTP transport only.
 
-Every signed-in user can open the settings page and copy the server URL. In Automation mode the client steps ask for your own workspace API key, or an admin API key for administration scripts; in Embedded mode they ask for an admin API key.
+Every signed-in user can open the settings page and copy the server URL. In Automation mode the client steps ask for your own workspace API key, or an admin API key for administration scripts; in Embedded mode they ask for an Embedded API key, or an admin API key for administration scripts.
 
 The URL alone is never enough to connect: every request must also carry a credential - see [Authentication](#authentication).
 
@@ -41,6 +41,7 @@ Every request must carry a credential. Requests without one are rejected with `4
 | Who connects | Credential | Scope |
 |---|---|---|
 | A coding agent or other MCP client, yours or an admin's | [Sign in with ByteChef](#sign-in-with-bytechef-optional) (OAuth2), or your own [workspace API key](#workspace-api-key-coding-agents) in the Development environment | Your permissions. A workspace key is limited to one workspace and one environment. |
+| A coding agent that builds Embedded integrations or automations (Enterprise Edition) | An [Embedded API key](#embedded-api-key-integration-and-automation-builders) created by an admin | The admin's permissions, limited to the Embedded integration and automation tools and the component, task and documentation lookups, in the key's environment. |
 | An administration script that works across workspaces and environments | An [admin API key](#admin-api-key-administration-scripts) | Your permissions in every workspace and every environment. |
 
 A coding agent holds its credential in a configuration file or a process that runs untrusted input, so a leak is more likely there. With OAuth2 or a Development workspace key, a leaked agent credential exposes one workspace in one environment, not the whole account.
@@ -65,7 +66,15 @@ A workspace API key belongs to one workspace and one environment, and so does ev
 
 Tools that act on an object by its id, such as an MCP server or a deployment, check the object's workspace but not its environment.
 
-Embedded API keys are rejected with `401`.
+### Embedded API key (integration and automation builders)
+
+An admin can create an API key in Embedded mode under **Settings** → **API Keys** and send it as a Bearer header. The key belongs to one environment and fixes it, like a workspace key, but it has no workspace:
+
+- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest), the Embedded automation tools (`listEmbeddedAutomations`, `createEmbeddedAutomationWorkflow`, `updateEmbeddedAutomationWorkflow`, `publishEmbeddedAutomation`, `buildEmbeddedAutomationWorkflow` and the rest), the Embedded code workflow tools (`listIntegrationCodeWorkflows`, `getIntegrationCodeWorkflowSource`, `createIntegrationCodeWorkflow`, `updateIntegrationCodeWorkflowSource`) and the component, task and documentation lookups. Any other tool is refused.
+- The integration and automation tools require a tenant admin, so the key works only while its owner is one.
+- An `X-ENVIRONMENT` header must match the key's environment, or the request is rejected with `401`.
+
+A workspace API key, in turn, is refused by the integration and automation tools.
 
 ### Admin API key (administration scripts)
 
@@ -216,7 +225,7 @@ The MCP server exposes the following tools to connected AI assistants.
 
 Tools that list, search or create things inside a workspace take a `workspaceId`. The assistant finds it with `listWorkspaces`; a call that needs a workspace and names none returns an error pointing there. Tools that take a project or workflow id act on that object directly, and your permissions in its workspace decide whether the call is allowed.
 
-Projects that belong to [Embedded](/platform/embedded/get-started) are out of reach of these tools: the automation catalog and the projects of your connected users are left out of listings and searches, and a call that names one of their projects or workflows fails as if it did not exist. Manage them from the Embedded pages instead.
+Projects that belong to [Embedded](/platform/embedded/get-started) are out of reach of these tools: the automation catalog and the projects of your connected users are left out of listings and searches, and a call that names one of their projects or workflows fails as if it did not exist. Manage them from the Embedded pages instead, or, for the automation catalog, with the Embedded automation tools and an [Embedded API key](#embedded-api-key-integration-and-automation-builders).
 
 ### Workspaces
 
@@ -248,6 +257,19 @@ Projects that belong to [Embedded](/platform/embedded/get-started) are out of re
 | `searchWorkflows` | Search the workflows of one project, or of every project in a workspace, by keyword |
 | `saveWorkflowTestConnection` | Select or create the connection a workflow uses when it is tested, in the current environment |
 
+### Code workflows (Enterprise Edition)
+
+A code workflow is a project whose workflows are written as one JavaScript or Python source file. These tools need a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listCodeWorkflows` | List the code workflow projects, with their ids and languages |
+| `getCodeWorkflowSource` | Get the source of a code workflow project |
+| `createCodeWorkflow` | Create an empty code workflow project in a workspace, in `JAVASCRIPT` or `PYTHON` |
+| `updateCodeWorkflowSource` | Replace the source of a code workflow project's draft; the source is compiled first and nothing is saved if it fails |
+
+Publish a code workflow project with `publishProject`, like any other project.
+
 ### Workspace resources
 
 | Group | Tools |
@@ -256,6 +278,7 @@ Projects that belong to [Embedded](/platform/embedded/get-started) are out of re
 | MCP servers (`configureMcpServer` maps the attached workflows) | `listMcpServers`, `createMcpServer`, `updateMcpServer`, `createMcpProject` |
 | Deployments | `listProjectDeployments`, `createProjectDeployment`, `updateProjectDeployment`, `deleteProjectDeployment`, `rollbackProjectDeployment`, `toggleProjectDeployment`, `promoteWorkflow` |
 | Knowledge bases | `listKnowledgeBases`, `queryKnowledgeBase`, `createKnowledgeBase`, `addKnowledgeBaseDocument`, `deleteKnowledgeBaseDocument`, `cloneKnowledgeBase`, `deleteKnowledgeBase` |
+| Data tables | `listDataTables`, `queryDataTable`, `aggregateDataTable`, `createDataTable`, `createDataTableFromCsv`, `cloneDataTable`, `dropDataTable`, `addDataTableColumn`, `addDataTableRow`, `updateDataTableRow`, `deleteDataTableRow` |
 
 ### Delegate tools
 
@@ -263,6 +286,7 @@ Some capabilities are exposed as a single delegate tool that takes a natural-lan
 
 | Tool | Description |
 |---|---|
+| `buildCodeWorkflow` | Writes and saves the source of a code workflow project from a natural-language request (Enterprise Edition) |
 | `buildWorkflow` | Designs, edits, debugs or explains a workflow. Give it a `projectId` to create a new workflow or a `workflowId` to change one. It looks up components, actions, triggers, task dispatchers, cluster elements and script code itself, so the server has no separate tools for them |
 | `importWorkflow` | Converts a workflow definition from another tool (n8n, Make, Zapier, Workato, …) into a ByteChef workflow. Give it a `projectId` to create a new workflow or a `workflowId` to convert into an existing one, never both |
 | `authorSkill` | Lists, explains, creates or updates skills |
