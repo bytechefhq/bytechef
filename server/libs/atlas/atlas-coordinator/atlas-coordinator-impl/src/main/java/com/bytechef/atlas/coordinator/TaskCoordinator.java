@@ -282,7 +282,7 @@ public class TaskCoordinator {
         try {
             taskCompletionHandler.handle(taskExecution);
         } catch (Exception e) {
-            if (isJobStoppedByUser(taskExecution)) {
+            if (isJobStoppedByUserAfterFailure(taskExecution, e)) {
                 log.debug(
                     "Job id={} was stopped while the completion of task id={} was handled, dropping it: {}",
                     taskExecution.getJobId(), taskExecutionId, e.getMessage());
@@ -326,8 +326,10 @@ public class TaskCoordinator {
     }
 
     /**
-     * A stop can land after a task completed but before its completion is handled. The stop wins: the completion must
-     * neither advance, suspend nor fail the stopped job.
+     * A stop can land after a task completed but before its completion is handled. When the stop is visible here, the
+     * completion is dropped so it neither advances, suspends nor fails the stopped job. This check is best effort, not
+     * a lock: a stop that lands between this check and the completion handler's own read of the job is not seen, and on
+     * the job's last task the handler can then still complete the job, so it ends COMPLETED instead of STOPPED.
      */
     private boolean isJobStoppedByUser(TaskExecution taskExecution) {
         Long jobId = taskExecution.getJobId();
@@ -339,6 +341,23 @@ public class TaskCoordinator {
         Optional<Job> jobOptional = jobService.fetchJob(jobId);
 
         return jobOptional.isPresent() && SuspendedJobs.isStoppedByUser(jobOptional.get());
+    }
+
+    /**
+     * Checks for a stop after the completion handler failed. If the check itself fails, the handler's failure is
+     * published as usual, so the task error is not lost.
+     */
+    private boolean isJobStoppedByUserAfterFailure(TaskExecution taskExecution, Exception failure) {
+        try {
+            return isJobStoppedByUser(taskExecution);
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Could not check whether job id={} was stopped after task id={} failed to complete, publishing the " +
+                    "failure: {}",
+                taskExecution.getJobId(), taskExecution.getId(), failure.getMessage(), exception);
+
+            return false;
+        }
     }
 
     private void publishPaymentRequired(Job job) {
