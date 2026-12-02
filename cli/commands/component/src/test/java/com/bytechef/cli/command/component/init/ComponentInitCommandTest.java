@@ -16,17 +16,23 @@
 
 package com.bytechef.cli.command.component.init;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.cli.CliApplication;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledInNativeImage;
+import org.junit.jupiter.api.condition.EnabledInNativeImage;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -49,13 +55,14 @@ class ComponentInitCommandTest {
         }
     }
 
+    @DisabledInNativeImage
     @Test
     void testComponentInitGeneratesExpectedFiles() {
         URL url = ComponentInitCommandTest.class.getResource("/dependencies/petstore.yaml");
         String outputPath = tempDir.toAbsolutePath()
             .toString();
 
-        CliApplication.main(
+        CliApplication.execute(
             "component", "init", "--open-api-path", url.getFile(), "--output-path", outputPath, "--name", "petstore");
 
         Path componentDir = tempDir.resolve("petstore");
@@ -82,13 +89,14 @@ class ComponentInitCommandTest {
             "ListPets action should be generated");
     }
 
+    @DisabledInNativeImage
     @Test
     void testComponentInitWithDifferentOpenApiSpec() {
         URL url = ComponentInitCommandTest.class.getResource("/dependencies/petstore2.yaml");
         String outputPath = tempDir.toAbsolutePath()
             .toString();
 
-        CliApplication.main(
+        CliApplication.execute(
             "component", "init", "--open-api-path", url.getFile(), "--output-path", outputPath, "--name", "petstore");
 
         Path componentDir = tempDir.resolve("petstore");
@@ -100,5 +108,37 @@ class ComponentInitCommandTest {
         assertTrue(
             Files.exists(mainJavaDir.resolve("PetstoreComponentHandler.java")),
             "ComponentHandler should be generated");
+    }
+
+    @EnabledInNativeImage
+    @Test
+    void testComponentInitIsRefusedInTheNativeBuild() {
+        String outputPath = tempDir.toAbsolutePath()
+            .toString();
+
+        ByteArrayOutputStream errorStream = new ByteArrayOutputStream();
+        PrintStream originalErrorStream = System.err;
+
+        System.setErr(new PrintStream(errorStream, true, StandardCharsets.UTF_8));
+
+        int exitCode;
+
+        try {
+            exitCode = CliApplication.execute(
+                "component", "init", "--open-api-path", tempDir.resolve("openapi.yaml")
+                    .toString(),
+                "--output-path", outputPath, "--name", "petstore");
+        } finally {
+            System.setErr(originalErrorStream);
+        }
+
+        String errorOutput = errorStream.toString(StandardCharsets.UTF_8);
+
+        assertEquals(1, exitCode);
+        assertTrue(
+            errorOutput.contains("'component init' is not available in the native build"),
+            "The refusal should name the command: " + errorOutput);
+        assertTrue(
+            errorOutput.contains("./gradlew :cli:cli-app:installDist"), "The refusal should name the JVM build");
     }
 }

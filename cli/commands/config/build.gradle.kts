@@ -1,0 +1,36 @@
+plugins {
+    id("org.graalvm.buildtools.native")
+}
+
+evaluationDependsOn(":cli:cli-app")
+
+graalvmNative {
+    binaries {
+        named("test") {
+            val cliApp = project(":cli:cli-app")
+
+            classpath.from(cliApp.the<SourceSetContainer>()["aot"].output)
+            classpath.from(files(cliApp.layout.buildDirectory.dir("generated/aotClasses")).builtBy(cliApp.tasks.named("processAot")))
+        }
+    }
+
+    metadataRepository {
+        enabled = true
+    }
+
+    testSupport = true
+}
+
+configurations.configureEach {
+    exclude(group = "org.springframework.boot", module = "spring-boot-test")
+    exclude(group = "org.springframework.boot", module = "spring-boot-test-autoconfigure")
+    exclude(group = "org.springframework", module = "spring-test")
+}
+
+dependencies {
+    implementation(project(":cli:cli-core"))
+    implementation("org.springframework.shell:spring-shell-core:${rootProject.libs.versions.spring.shell.get()}")
+
+    testImplementation(project(":cli:cli-app"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+}
