@@ -170,12 +170,11 @@ public class AiAgentUtilsAskUserQuestionTool {
         return aiAgentToolContext != null && aiAgentToolContext.sseTransport() != null;
     }
 
-    private static @Nullable ActionContextAware getSuspendedActionContext(ToolContext toolContext) {
+    private static @Nullable ActionContextAware getActionContextAware(ToolContext toolContext) {
         AiAgentToolContext aiAgentToolContext = AiAgentToolContext.fetch(toolContext);
 
         if (aiAgentToolContext != null &&
-            aiAgentToolContext.actionContext() instanceof ActionContextAware actionContextAware &&
-            actionContextAware.getSuspend() != null) {
+            aiAgentToolContext.actionContext() instanceof ActionContextAware actionContextAware) {
 
             return actionContextAware;
         }
@@ -260,6 +259,13 @@ public class AiAgentUtilsAskUserQuestionTool {
                 return NO_EVENT_TRANSPORT_RESULT;
             }
 
+            ActionContextAware actionContextAware = getActionContextAware(toolContext);
+            Suspend suspendBefore = actionContextAware == null ? null : actionContextAware.getSuspend();
+
+            if (ToolSuspension.isSubflowBatch(suspendBefore)) {
+                return ToolSuspension.deferredToolResult();
+            }
+
             ToolInvocation toolInvocation = new ToolInvocation(toolContext);
 
             TOOL_INVOCATION_HOLDER.set(toolInvocation);
@@ -267,10 +273,8 @@ public class AiAgentUtilsAskUserQuestionTool {
             try {
                 String result = delegate.call(toolInput, toolContext);
 
-                ActionContextAware suspendedActionContext = getSuspendedActionContext(toolContext);
-
-                if (suspendedActionContext != null) {
-                    return ToolSuspension.suspendedToolResult(suspendedActionContext);
+                if (actionContextAware != null && actionContextAware.getSuspend() != suspendBefore) {
+                    return ToolSuspension.suspendedToolResult(actionContextAware);
                 }
 
                 if (toolInvocation.result != null) {

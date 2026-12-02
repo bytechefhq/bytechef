@@ -148,6 +148,31 @@ class ApprovalGateToolCallbackTest {
     }
 
     @Test
+    void testDefersWithoutSendingTheRequestWhileASubflowBatchIsOpen() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(actionContext.isEditorEnvironment()).thenReturn(false);
+
+        suspendReference.set(
+            new ActionContext.Suspend(
+                Map.of(
+                    MetadataConstants.SUBFLOW_RESUME, true,
+                    ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of("marker-1")),
+                null));
+
+        ApprovalGateToolCallback gate = new ApprovalGateToolCallback(
+            delegate, GATED_TOOL_CLUSTER_ELEMENT, null, List.of(), Map.of(), clusterElementDefinitionService,
+            actionContext, null);
+
+        String result = gate.call("{}", null);
+
+        assertThat(ToolSuspension.isDeferredToolResult(result)).isTrue();
+
+        verifyNoInteractions(clusterElementDefinitionService);
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(any(), any());
+    }
+
+    @Test
     void testMissingResumeUrlFailsTheAgent() {
         when(actionContext.getApprovalLinks(any())).thenReturn(null);
         when(actionContext.isEditorEnvironment()).thenReturn(false);
