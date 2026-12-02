@@ -51,9 +51,7 @@ import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -90,6 +88,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstanceClients appInstanceClients;
     private final AppInstanceService appInstanceService;
+    private final AppInstanceViewability appInstanceViewability;
     private final AppService appService;
     private final AppWorkflowService appWorkflowService;
     private final ComponentDefinitionService componentDefinitionService;
@@ -105,7 +104,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         AppApiCollectionService appApiCollectionService, AppAuditPublisher appAuditPublisher,
         AppConnectionService appConnectionService, AppInstanceClients appInstanceClients,
         AppDeploymentService appDeploymentService, AppDeploymentSynchronizer appDeploymentSynchronizer,
-        AppInstanceService appInstanceService, AppService appService, AppWorkflowService appWorkflowService,
+        AppInstanceService appInstanceService, AppInstanceViewability appInstanceViewability, AppService appService,
+        AppWorkflowService appWorkflowService,
         ComponentDefinitionService componentDefinitionService,
         ConnectionService connectionService, PermissionService permissionService,
         ResourceGrantService resourceGrantService, ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
@@ -118,6 +118,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstanceClients = appInstanceClients;
         this.appInstanceService = appInstanceService;
+        this.appInstanceViewability = appInstanceViewability;
         this.appService = appService;
         this.appWorkflowService = appWorkflowService;
         this.componentDefinitionService = componentDefinitionService;
@@ -205,12 +206,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             return List.of();
         }
 
-        Set<Long> visibleAppInstanceIds = resourceVisibilityResolver.filterVisibleIds(
-            APP_INSTANCE, workspaceId,
-            appInstances.stream()
-                .map(appInstance -> new VisibilityRecord(
-                    appInstance.getId(), appInstance.getVisibility(), appInstance.getCreatedBy()))
-                .toList());
+        Set<Long> visibleAppInstanceIds = appInstanceViewability.getVisibleIds(workspaceId, appInstances);
 
         Map<Long, App> apps = new HashMap<>();
         List<AppInstanceDTO> hostedAppInstances = new ArrayList<>();
@@ -242,7 +238,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             .filter(candidate -> Objects.equals(candidate.getLineageUuid(), appInstance.getLineageUuid()))
             .toList();
 
-        return toAppInstanceDTOs(filterViewable(linkedAppInstances));
+        return toAppInstanceDTOs(appInstanceViewability.filterViewable(linkedAppInstances));
     }
 
     @Override
@@ -260,7 +256,7 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
             .filter(candidate -> isLineageUnshared(candidate, appInstances))
             .toList();
 
-        return toAppInstanceDTOs(filterViewable(candidates));
+        return toAppInstanceDTOs(appInstanceViewability.filterViewable(candidates));
     }
 
     @Override
@@ -295,6 +291,12 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         checkPromotionTarget(source, target);
 
         AppInstance linkedTarget = appInstanceService.updateLineage(targetAppInstanceId, sourceLineageUuid);
+
+        appAuditPublisher.publish(
+            AppAuditEvent.APP_INSTANCE_LINKED, linkedTarget.getAppId(),
+            Map.of(
+                APP_INSTANCE_ID, targetAppInstanceId, "sourceAppInstanceId", sourceAppInstanceId, "lineageUuid",
+                sourceLineageUuid.toString(), "previousLineageUuid", targetLineageUuid.toString()));
 
         return toAppInstanceDTO(linkedTarget);
     }
@@ -516,13 +518,22 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     @Override
     @PreAuthorize("hasPermission(#targetAppInstanceId, 'AppInstance', 'APP_MANAGE')")
     public AppInstanceDTO unlinkPromotionTarget(long targetAppInstanceId) {
-        UUID lineageUuid = appInstanceService.getAppInstance(targetAppInstanceId)
-            .getLineageUuid();
+        AppInstance previousTarget = appInstanceService.getAppInstance(targetAppInstanceId);
 
-        appInstanceService.lockLineage(lineageUuid);
+        UUID previousLineageUuid = previousTarget.getLineageUuid();
+
+        appInstanceService.lockLineage(previousLineageUuid);
         appInstanceService.lockAppInstance(targetAppInstanceId);
 
-        AppInstance unlinkedTarget = appInstanceService.updateLineage(targetAppInstanceId, UUID.randomUUID());
+        UUID lineageUuid = UUID.randomUUID();
+
+        AppInstance unlinkedTarget = appInstanceService.updateLineage(targetAppInstanceId, lineageUuid);
+
+        appAuditPublisher.publish(
+            AppAuditEvent.APP_INSTANCE_UNLINKED, unlinkedTarget.getAppId(),
+            Map.of(
+                APP_INSTANCE_ID, targetAppInstanceId, "previousLineageUuid", previousLineageUuid.toString(),
+                "lineageUuid", lineageUuid.toString()));
 
         return toAppInstanceDTO(unlinkedTarget);
     }
@@ -729,50 +740,9 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
 
         if (counterpart.isPresent()) {
             throw newPromotionTargetInvalidException(
-                "App instance %s already has app instance %s as its counterpart in the %s environment".formatted(
-                    source.getId(), counterpart.get()
-                        .getId(),
-                    target.getEnvironment()));
+                "App instance %s already has a counterpart in the %s environment".formatted(
+                    source.getId(), target.getEnvironment()));
         }
-    }
-
-    private List<AppInstance> filterViewable(List<AppInstance> appInstances) {
-        Map<Long, List<AppInstance>> appInstancesByWorkspaceId = new HashMap<>();
-
-        for (AppInstance appInstance : appInstances) {
-            appInstancesByWorkspaceId.computeIfAbsent(appInstance.getWorkspaceId(), workspaceId -> new ArrayList<>())
-                .add(appInstance);
-        }
-
-        Set<Long> viewableAppInstanceIds = new HashSet<>();
-
-        for (Map.Entry<Long, List<AppInstance>> entry : appInstancesByWorkspaceId.entrySet()) {
-            long workspaceId = entry.getKey();
-
-            Set<Long> visibleAppInstanceIds = resourceVisibilityResolver.filterVisibleIds(
-                APP_INSTANCE, workspaceId,
-                entry.getValue()
-                    .stream()
-                    .map(appInstance -> new VisibilityRecord(
-                        appInstance.getId(), appInstance.getVisibility(), appInstance.getCreatedBy()))
-                    .toList());
-
-            Map<Environment, Boolean> viewableEnvironments = new EnumMap<>(Environment.class);
-
-            for (AppInstance appInstance : entry.getValue()) {
-                if (visibleAppInstanceIds.contains(appInstance.getId()) &&
-                    viewableEnvironments.computeIfAbsent(
-                        appInstance.getEnvironment(),
-                        environment -> permissionService.hasWorkspaceScope(workspaceId, APP_VIEW, environment))) {
-
-                    viewableAppInstanceIds.add(appInstance.getId());
-                }
-            }
-        }
-
-        return appInstances.stream()
-            .filter(appInstance -> viewableAppInstanceIds.contains(appInstance.getId()))
-            .toList();
     }
 
     private static boolean isLineageUnshared(AppInstance appInstance, List<AppInstance> appInstances) {
