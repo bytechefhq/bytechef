@@ -959,9 +959,12 @@ hashed.
   cannot be promoted as another.
 - **The hash** (`PromotionChangeHashes.destructiveChangesHash`) covers the change lines plus fingerprints of what a key
   does not show: the target connection of a created or retargeted binding, the target deployment and workflow of a
-  workflow binding, and the project versions of a mismatch. A different mapping therefore gives a different hash.
+  workflow binding, the project versions of a mismatch, and the id and `@Version` of the target binding that a deferred
+  change or a widening of an existing binding edits (`<assetType>|<key>|<bindingId>@<bindingVersion>`). A different
+  mapping therefore gives a different hash, and so does a binding edited between the preview and the promote.
 - **A promote with destructive changes and no hash is refused** with `APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED`, because
   the framework skips its stale check when the hash is null. A stale hash is `PROMOTION_PREVIEW_STALE`.
+- **A `TERMINATED` source** is refused in the preview and the promote with `APP_PROMOTION_TARGET_INVALID`.
 
 ### Authorization
 
@@ -998,7 +1001,8 @@ and the deploy runs between them, so no transaction is held across the provider 
    here, because the old code still calls the binding.
 6. Record the binding version (`@Version`) of every widened binding on the deferred changes that touch it.
 7. Insert the `app_instance_promotion` row. The status is `DEPLOYING` for a provider deploy, `COMPLETED` when nothing
-   is deferred, else `BINDINGS_ONLY`. `ALREADY_LIVE` runs stage 3 at once.
+   is deferred, else `BINDINGS_ONLY`. `ALREADY_LIVE` runs stage 3 at once. A target the promote created is audited
+   with `APP_INSTANCE_CREATED`, in the same form as the other create paths.
 
 **Deploy.** `AppDeploymentFacade.deploy` as the promoting user. A thrown exception runs the failure path (reason "The
 deployment could not be started").
@@ -1033,9 +1037,10 @@ is the backstop: it finishes the row when the promoted version is the target's c
   `AppDeploymentServiceImpl` once, when a deployment reaches a terminal status (including a row created terminal).
 - `AppInstancePromotionEventListener` is a `@TransactionalEventListener(fallbackExecution = true)`. It matches the
   event to the target's open promotion by instance and version, not by deployment id, so a deployment that finished
-  before step B stored its id still matches. `READY` of the promoted version runs stage 3. `FAILED` or `CANCELED` of
-  it runs the failure path with a revert. `READY` of another version fails a `BINDINGS_ONLY` row. A failure is logged
-  and not rethrown.
+  before step B stored its id still matches. `READY` of the promoted version runs stage 3. `FAILED` or `CANCELED` runs
+  the failure path with a revert; it matches the deployment id once step B recorded one, and the version before that,
+  so a failed manual redeploy of the same version leaves the promotion open. `READY` of another version fails a
+  `BINDINGS_ONLY` row. A failure is logged and not rethrown.
 - **Termination.** `AppInstanceFacadeImpl.updateAppInstanceStatus(TERMINATED)` fails the open promotion through
   `AppInstancePromotionHook.onAppInstanceTerminating` after the termination commits (reason "instance terminated", no
   revert).
@@ -1061,14 +1066,17 @@ target has at most one open row.
 - `AppInstance.latestCompletedPromotion` is the latest `COMPLETED` row. For a `COMPLETED` row the narrowing and
   retarget counts are the applied ones. The rollback dialog uses it.
 - `dropAppInstancePendingPromotion(appInstanceId)` runs the failure path with a revert (reason "Dropped") and
-  `dismissAppInstancePromotion(appInstanceId, promotionId)` hides a failed row. Both need `APP_MANAGE` on the instance.
+  `dismissAppInstancePromotion(appInstanceId, promotionId)` hides a failed row. A drop is refused with
+  `APP_PROMOTION_IN_PROGRESS` while the row is `DEPLOYING`, because the deploying version needs the widenings. Both
+  need `APP_MANAGE` on the instance.
 - Binding edits (the six bind and unbind facade methods) take the instance row lock, so they wait for a promotion step.
 
 ### Audit and errors
 
 - `APP_PROMOTION_COMPLETED` and `APP_PROMOTION_FAILED` carry `appInstancePromotionId`, `appInstanceId` (the target),
   `appliedCount`, `skippedCount`, `revertedCount` and, when recorded, `appDeploymentId`. They are published after the
-  transaction commits.
+  transaction commits, in a `REQUIRES_NEW` transaction of their own; a failure to record one is logged with the
+  promotion id and does not fail the promote.
 - `APP_INSTANCE_LINKED`: `appInstanceId` (the target), `sourceAppInstanceId`, `lineageUuid`, `previousLineageUuid`.
   `APP_INSTANCE_UNLINKED`: `appInstanceId`, `previousLineageUuid`, `lineageUuid`.
 - `AppErrorType`: `APP_PROMOTION_IN_PROGRESS` (154), `APP_PROMOTION_VERSION_REQUIRED` (155),
@@ -1088,7 +1096,8 @@ target has at most one open row.
   changes widen, narrow or redirect what the app may call".
 - **The banner.** `AppInstancePendingPromotionBanner` shows `pendingPromotion` with its warnings: the deployment status
   while `DEPLOYING`, "Deploy version <name> through CI to finish this promotion." for `BINDINGS_ONLY`, the reason for
-  `FAILED`. "Drop pending changes" is shown for an open row and "Dismiss" for a failed one, both with `APP_MANAGE`.
+  `FAILED`. "Drop pending changes" is shown for a `BINDINGS_ONLY` row, "A deployment is in progress." in its place
+  while `DEPLOYING`, and "Dismiss" for a failed row, all with `APP_MANAGE`.
 - **The rollback warning.** `AppDeploymentsTab` warns when `latestCompletedPromotion` applied narrowings or retargets:
   "Bindings were changed for version <name>; the version you roll back to may need bindings that were removed."
 
