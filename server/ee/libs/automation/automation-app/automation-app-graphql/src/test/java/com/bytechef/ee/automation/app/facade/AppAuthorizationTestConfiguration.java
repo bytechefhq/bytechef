@@ -109,6 +109,7 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
     AppFacadeImpl.class, AppInstanceClientAccessChecker.class,
     AppInstanceEnvironmentResolver.class,
     AppInstanceFacadeImpl.class, AppInstanceInvocationLogAccess.class, AppInstanceOwnershipResolver.class,
+    AppInstanceViewability.class,
     AppInstanceVisibilityPolicy.class,
     AppInstanceVisibilityProvider.class, AppOwnershipResolver.class, AppPermissionScopeProvider.class,
     AppPortalFacadeImpl.class, AppSharingFacadeImpl.class, AppVisibilityPolicy.class, AppVisibilityProvider.class,
