@@ -20,6 +20,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -65,7 +66,11 @@ class SubflowJobStopper {
                     attemptCount.set(attempt);
 
                     try {
-                        stopOnce(agentJobId, childJobId);
+                        SecurityUtils.runAsSystem(() -> {
+                            stopOnce(agentJobId, childJobId);
+
+                            return null;
+                        });
 
                         return true;
                     } catch (OptimisticLockingFailureException exception) {
