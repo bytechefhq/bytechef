@@ -24,17 +24,17 @@ const WorkflowInputsTable = ({
     <Table className="table-fixed">
         <TableHeader>
             <TableRow className="border-b-border/50">
-                <TableHead className="w-[16%] truncate">Name</TableHead>
+                <TableHead className={internalOnlyVisible ? 'w-[22%] truncate' : 'w-[25%] truncate'}>Name</TableHead>
 
-                <TableHead className="w-[16%] truncate">Label</TableHead>
+                <TableHead className={internalOnlyVisible ? 'w-[18%] truncate' : 'w-[21%] truncate'}>Label</TableHead>
 
-                <TableHead className="w-[12%] truncate">Type</TableHead>
+                <TableHead className="w-[10%] truncate">Type</TableHead>
 
-                <TableHead className="w-[12%] truncate">Required</TableHead>
+                <TableHead className="w-[11%] truncate">Required</TableHead>
 
-                {internalOnlyVisible && <TableHead className="w-[12%] truncate">Internal only</TableHead>}
+                {internalOnlyVisible && <TableHead className="w-[11%] truncate">Internal only</TableHead>}
 
-                <TableHead className={internalOnlyVisible ? 'w-[18%] truncate' : 'w-[30%] truncate'}>
+                <TableHead className={internalOnlyVisible ? 'w-[14%] truncate' : 'w-[19%] truncate'}>
                     Test Value
                 </TableHead>
 
