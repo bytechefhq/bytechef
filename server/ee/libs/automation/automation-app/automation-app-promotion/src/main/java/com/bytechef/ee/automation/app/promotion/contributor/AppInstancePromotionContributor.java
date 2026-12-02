@@ -26,11 +26,14 @@ import com.bytechef.ee.automation.configuration.promotion.connection.PromotionCo
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
+import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +56,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AppInstancePromotionContributor implements EnvironmentPromotionContributor {
 
     public static final String APP_VERSION_ID_PARAMETER = AppInstancePromotionPreconditions.APP_VERSION_ID_PARAMETER;
+    public static final String CONNECTION_MAPPING_PARAMETER_PREFIX = "connectionMapping:";
     public static final String DEPLOYMENT_NOT_STARTED = "The deployment could not be started";
     public static final String RESOURCE_TYPE = "APP_INSTANCE";
 
@@ -181,8 +185,47 @@ public class AppInstancePromotionContributor implements EnvironmentPromotionCont
             .orElse(false);
     }
 
+    private static long parseConnectionId(String connectionId, String parameterName) {
+        try {
+            return Long.parseLong(connectionId);
+        } catch (NumberFormatException numberFormatException) {
+            throw new ConfigurationException(
+                "Connection mapping %s does not map a connection id to a connection id".formatted(parameterName),
+                EnvironmentPromotionErrorType.TARGET_CONNECTION_INVALID);
+        }
+    }
+
+    private static Map<Long, Long> parseConnectionMappings(Map<String, String> parameters) {
+        Map<Long, Long> connectionMappings = new LinkedHashMap<>();
+
+        for (Map.Entry<String, String> parameter : parameters.entrySet()) {
+            String parameterName = parameter.getKey();
+
+            if (!parameterName.startsWith(CONNECTION_MAPPING_PARAMETER_PREFIX)) {
+                continue;
+            }
+
+            long sourceConnectionId = parseConnectionId(
+                parameterName.substring(CONNECTION_MAPPING_PARAMETER_PREFIX.length()), parameterName);
+            long targetConnectionId = parseConnectionId(parameter.getValue(), parameterName);
+
+            if (connectionMappings.put(sourceConnectionId, targetConnectionId) != null) {
+                throw new ConfigurationException(
+                    "Connection %s is mapped more than once".formatted(sourceConnectionId),
+                    EnvironmentPromotionErrorType.PARAMETER_DUPLICATED);
+            }
+        }
+
+        return connectionMappings;
+    }
+
     private EnvironmentPromotionPreview previewSource(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment, Map<String, String> parameters) {
+
+        Map<Long, Long> connectionMappings = parseConnectionMappings(parameters);
+
+        PromotionConnectionScope.checkMappedConnectionsBelongToSource(
+            getSourceConnectionIds(sourceId), connectionMappings);
 
         AppInstance source = appInstancePromotionPreconditions.loadSource(
             sourceId, sourceEnvironment, targetEnvironment);
@@ -195,7 +238,7 @@ public class AppInstancePromotionContributor implements EnvironmentPromotionCont
         AppInstance target = targetOptional.orElse(null);
 
         AppInstancePromotionPlan appInstancePromotionPlan =
-            appInstancePromotionPlanner.plan(source, target, targetEnvironment, appVersion, Map.of());
+            appInstancePromotionPlanner.plan(source, target, targetEnvironment, appVersion, connectionMappings);
 
         appInstancePromotionPreconditions.checkConnectionEdit(appInstancePromotionPlan, target);
 
