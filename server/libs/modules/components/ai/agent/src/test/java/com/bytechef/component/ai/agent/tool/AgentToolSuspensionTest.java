@@ -78,9 +78,12 @@ class AgentToolSuspensionTest {
 
         AgentToolSuspension read = JsonUtils.read(JsonUtils.write(json), AgentToolSuspension.class);
 
-        assertThat(read.pendingToolCallId()).isEqualTo("call_b");
-        assertThat(read.suspendedClusterElementCallId()).isNull();
-        assertThat(read.suspendedClusterElementWorkflowNodeName()).isNull();
+        assertThat(read.single()
+            .toolCallId()).isEqualTo("call_b");
+        assertThat(read.single()
+            .clusterElementCallId()).isNull();
+        assertThat(read.single()
+            .workflowNodeName()).isNull();
     }
 
     @Test
@@ -220,6 +223,150 @@ class AgentToolSuspensionTest {
             "call_a", SUSPENDED_TOOL_RESULT, null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("No suspended tool response with id 'call_a'");
+    }
+
+    @Test
+    void testResumeConversationPutsEachResultUnderItsToolCallId() {
+        String suspendedToolResultA = createSuspendedToolResult();
+        String suspendedToolResultB = createSuspendedToolResult();
+        String suspendedToolResultC = createSuspendedToolResult();
+
+        AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    new UserMessage("run three"),
+                    toolResponseMessage(
+                        new ToolResponseMessage.ToolResponse("call_a", "flowA", suspendedToolResultA),
+                        new ToolResponseMessage.ToolResponse("call_b", "flowB", suspendedToolResultB),
+                        new ToolResponseMessage.ToolResponse("call_c", "flowC", suspendedToolResultC),
+                        new ToolResponseMessage.ToolResponse("call_d", "other", "kept")))),
+            List.of(
+                new PendingToolCall("call_a", suspendedToolResultA, "marker_a", null, null),
+                new PendingToolCall("call_b", suspendedToolResultB, "marker_b", null, null),
+                new PendingToolCall("call_c", suspendedToolResultC, "marker_c", null, null)));
+
+        List<Message> messages = agentToolSuspension.resumeConversation(
+            Map.of("call_a", "result a", "call_b", "result b", "call_c", "result c"));
+
+        assertThat(((ToolResponseMessage) messages.get(1)).getResponses()).containsExactly(
+            new ToolResponseMessage.ToolResponse("call_a", "flowA", "result a"),
+            new ToolResponseMessage.ToolResponse("call_b", "flowB", "result b"),
+            new ToolResponseMessage.ToolResponse("call_c", "flowC", "result c"),
+            new ToolResponseMessage.ToolResponse("call_d", "other", "kept"));
+    }
+
+    @Test
+    void testResumeConversationFailsWhenAPendingCallHasNoResult() {
+        String suspendedToolResultA = createSuspendedToolResult();
+        String suspendedToolResultB = createSuspendedToolResult();
+
+        AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    toolResponseMessage(
+                        new ToolResponseMessage.ToolResponse("call_a", "flowA", suspendedToolResultA),
+                        new ToolResponseMessage.ToolResponse("call_b", "flowB", suspendedToolResultB)))),
+            List.of(
+                new PendingToolCall("call_a", suspendedToolResultA, "marker_a", null, null),
+                new PendingToolCall("call_b", suspendedToolResultB, "marker_b", null, null)));
+
+        assertThatThrownBy(() -> agentToolSuspension.resumeConversation(Map.of("call_a", "result a")))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("call_b");
+    }
+
+    @Test
+    void testRequiresAtLeastOnePendingCall() {
+        ConversationState conversationState = ConversationState.from(List.of(new UserMessage("hi")));
+
+        assertThatThrownBy(() -> new AgentToolSuspension(conversationState, List.of()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("no pending tool calls");
+    }
+
+    @Test
+    void testSingleThrowsForSeveralCalls() {
+        String suspendedToolResultA = createSuspendedToolResult();
+        String suspendedToolResultB = createSuspendedToolResult();
+
+        AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    toolResponseMessage(
+                        new ToolResponseMessage.ToolResponse("call_a", "flowA", suspendedToolResultA),
+                        new ToolResponseMessage.ToolResponse("call_b", "flowB", suspendedToolResultB)))),
+            List.of(
+                new PendingToolCall("call_a", suspendedToolResultA, "marker_a", null, null),
+                new PendingToolCall("call_b", suspendedToolResultB, "marker_b", null, null)));
+
+        assertThatThrownBy(agentToolSuspension::single).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void testReadsTheLegacySingleCallJson() {
+        Map<String, Object> json = JsonUtils.readMap(JsonUtils.write(createSingleCallSuspension()), Object.class);
+
+        json.remove("pending");
+
+        AgentToolSuspension read = JsonUtils.read(JsonUtils.write(json), AgentToolSuspension.class);
+
+        assertThat(read.pending()).hasSize(1);
+        assertThat(read.single()
+            .toolCallId()).isEqualTo("call_b");
+        assertThat(read.single()
+            .suspendedToolResult()).isEqualTo(SUSPENDED_TOOL_RESULT);
+        assertThat(read.single()
+            .clusterElementCallId()).isEqualTo("cluster_1");
+        assertThat(read.single()
+            .workflowNodeName()).isEqualTo("approval_1");
+        assertThat(read.single()
+            .requestId()).isNull();
+    }
+
+    @Test
+    void testWritesTheLegacyFieldsForASingleCall() {
+        Map<String, Object> json = JsonUtils.readMap(JsonUtils.write(createSingleCallSuspension()), Object.class);
+
+        assertThat(json)
+            .containsEntry("pendingToolCallId", "call_b")
+            .containsEntry("suspendedToolResult", SUSPENDED_TOOL_RESULT)
+            .containsEntry("suspendedClusterElementCallId", "cluster_1")
+            .containsEntry("suspendedClusterElementWorkflowNodeName", "approval_1")
+            .containsKey("pending");
+    }
+
+    @Test
+    void testOmitsTheLegacyFieldsForSeveralCalls() {
+        String suspendedToolResultA = createSuspendedToolResult();
+        String suspendedToolResultB = createSuspendedToolResult();
+
+        AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    toolResponseMessage(
+                        new ToolResponseMessage.ToolResponse("call_a", "flowA", suspendedToolResultA),
+                        new ToolResponseMessage.ToolResponse("call_b", "flowB", suspendedToolResultB)))),
+            List.of(
+                new PendingToolCall("call_a", suspendedToolResultA, "marker_a", null, null),
+                new PendingToolCall("call_b", suspendedToolResultB, "marker_b", null, null)));
+
+        Map<String, Object> json = JsonUtils.readMap(JsonUtils.write(agentToolSuspension), Object.class);
+
+        assertThat(json)
+            .containsKey("pending")
+            .doesNotContainKeys(
+                "pendingToolCallId", "suspendedToolResult", "suspendedClusterElementCallId",
+                "suspendedClusterElementWorkflowNodeName");
+        assertThat(JsonUtils.read(JsonUtils.write(json), AgentToolSuspension.class)).isEqualTo(agentToolSuspension);
+    }
+
+    private static AgentToolSuspension createSingleCallSuspension() {
+        return new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    toolResponseMessage(
+                        new ToolResponseMessage.ToolResponse("call_b", "requestApproval", SUSPENDED_TOOL_RESULT)))),
+            "call_b", SUSPENDED_TOOL_RESULT, "cluster_1", "approval_1");
     }
 
     private static ToolResponseMessage toolResponseMessage(ToolResponseMessage.ToolResponse... toolResponses) {

@@ -474,8 +474,10 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     private static @Nullable ClusterElementCallRef getSuspendedCallRef(AgentToolSuspension agentToolSuspension) {
-        String callId = agentToolSuspension.suspendedClusterElementCallId();
-        String workflowNodeName = agentToolSuspension.suspendedClusterElementWorkflowNodeName();
+        String callId = agentToolSuspension.single()
+            .clusterElementCallId();
+        String workflowNodeName = agentToolSuspension.single()
+            .workflowNodeName();
 
         if (callId == null || workflowNodeName == null) {
             return null;
@@ -722,8 +724,11 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         return new AgentToolSuspension(
-            agentToolSuspension.conversation(), agentToolSuspension.pendingToolCallId(),
-            agentToolSuspension.suspendedToolResult(), approvedToolCallRef.id(),
+            agentToolSuspension.conversation(), agentToolSuspension.single()
+                .toolCallId(),
+            agentToolSuspension.single()
+                .suspendedToolResult(),
+            approvedToolCallRef.id(),
             approvedToolCallRef.workflowNodeName());
     }
 

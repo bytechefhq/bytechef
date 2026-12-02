@@ -621,7 +621,8 @@ class AiAgentStreamChatActionTest {
                 .noneMatch(
                     event -> ToolSuspension.isSuspendedToolResult(
                         String.valueOf(((Map<?, ?>) event).get("output")), suspendedToolResult));
-            assertThat(getAgentToolSuspension(suspend).pendingToolCallId()).isEqualTo(FIRST_TOOL_CALL_ID);
+            assertThat(getAgentToolSuspension(suspend).single()
+                .toolCallId()).isEqualTo(FIRST_TOOL_CALL_ID);
 
             SseEmitterHandler resumeHandler = resume(streamChatActionDefinition, suspend, new AtomicReference<>());
 
@@ -693,7 +694,8 @@ class AiAgentStreamChatActionTest {
             ActionContext.Suspend secondSuspend = ((SuspendAwareSseEmitterHandler) resumeHandler).getSuspendOrThrow(1L);
 
             assertThat(secondSuspend).isNotNull();
-            assertThat(getAgentToolSuspension(secondSuspend).pendingToolCallId()).isEqualTo(SECOND_TOOL_CALL_ID);
+            assertThat(getAgentToolSuspension(secondSuspend).single()
+                .toolCallId()).isEqualTo(SECOND_TOOL_CALL_ID);
         }
 
         @Test

@@ -130,9 +130,11 @@ class SuspendableToolCallingManagerTest {
             (AgentToolSuspension) continueParameters.get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
         assertNotNull(agentToolSuspension);
-        assertEquals("call_b", agentToolSuspension.pendingToolCallId());
+        assertEquals("call_b", agentToolSuspension.single()
+            .toolCallId());
         assertEquals(ConversationState.from(conversation), agentToolSuspension.conversation());
-        assertEquals(SUSPENDED_TOOL_RESULT, agentToolSuspension.suspendedToolResult());
+        assertEquals(SUSPENDED_TOOL_RESULT, agentToolSuspension.single()
+            .suspendedToolResult());
         assertEquals("https://x", continueParameters.get("formUrl"));
         assertEquals(3, continueParameters.size());
     }
@@ -181,8 +183,10 @@ class SuspendableToolCallingManagerTest {
                 .continueParameters()
                 .get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
-            assertEquals(callRef.id(), agentToolSuspension.suspendedClusterElementCallId());
-            assertEquals("approval_1", agentToolSuspension.suspendedClusterElementWorkflowNodeName());
+            assertEquals(callRef.id(), agentToolSuspension.single()
+                .clusterElementCallId());
+            assertEquals("approval_1", agentToolSuspension.single()
+                .workflowNodeName());
         } finally {
             recorder.drain(taskExecutionId);
         }
@@ -293,7 +297,8 @@ class SuspendableToolCallingManagerTest {
             .get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
         assertNotNull(agentToolSuspension);
-        assertEquals("call_c", agentToolSuspension.pendingToolCallId());
+        assertEquals("call_c", agentToolSuspension.single()
+            .toolCallId());
     }
 
     @Test
@@ -415,7 +420,8 @@ class SuspendableToolCallingManagerTest {
             .get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
         assertNotNull(agentToolSuspension);
-        assertEquals("call_b", agentToolSuspension.pendingToolCallId());
+        assertEquals("call_b", agentToolSuspension.single()
+            .toolCallId());
 
         List<Message> conversation = agentToolSuspension.conversation()
             .toMessages();
@@ -464,7 +470,8 @@ class SuspendableToolCallingManagerTest {
             .get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
         assertNotNull(agentToolSuspension);
-        assertEquals("call_a", agentToolSuspension.pendingToolCallId());
+        assertEquals("call_a", agentToolSuspension.single()
+            .toolCallId());
     }
 
     @Test

@@ -475,7 +475,8 @@ class AiAgentChatActionTest {
 
         AgentToolSuspension agentToolSuspension = getAgentToolSuspension(suspend);
 
-        assertThat(agentToolSuspension.pendingToolCallId()).isEqualTo(FIRST_TOOL_CALL_ID);
+        assertThat(agentToolSuspension.single()
+            .toolCallId()).isEqualTo(FIRST_TOOL_CALL_ID);
 
         Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
@@ -726,7 +727,8 @@ class AiAgentChatActionTest {
 
         AgentToolSuspension agentToolSuspension = getAgentToolSuspension(suspend);
 
-        assertThat(agentToolSuspension.pendingToolCallId()).isEqualTo(SECOND_TOOL_CALL_ID);
+        assertThat(agentToolSuspension.single()
+            .toolCallId()).isEqualTo(SECOND_TOOL_CALL_ID);
 
         List<Message> resumedConversation = agentToolSuspension.resumeConversation("{\"approved\":false}");
         ToolResponseMessage firstToolResponseMessage = (ToolResponseMessage) resumedConversation.stream()
@@ -884,7 +886,8 @@ class AiAgentChatActionTest {
         ActionContext.Suspend suspend = firstTurnSuspend.get();
 
         assertThat(suspend).isNotNull();
-        assertThat(getAgentToolSuspension(suspend).pendingToolCallId()).isEqualTo(SECOND_TOOL_CALL_ID);
+        assertThat(getAgentToolSuspension(suspend).single()
+            .toolCallId()).isEqualTo(SECOND_TOOL_CALL_ID);
 
         Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
@@ -970,7 +973,8 @@ class AiAgentChatActionTest {
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
             createActionContext(firstTurnSuspend));
 
-        assertThat(getAgentToolSuspension(firstTurnSuspend.get()).pendingToolCallId()).isEqualTo(FIRST_TOOL_CALL_ID);
+        assertThat(getAgentToolSuspension(firstTurnSuspend.get()).single()
+            .toolCallId()).isEqualTo(FIRST_TOOL_CALL_ID);
 
         AtomicReference<ActionContext.Suspend> secondTurnSuspend = new AtomicReference<>();
 
@@ -982,8 +986,9 @@ class AiAgentChatActionTest {
         assertThat(firstResumeResult).isNull();
         assertThat(prompts).hasSize(1);
         assertThat(secondTurnSuspend.get()).isNotNull();
-        assertThat(getAgentToolSuspension(secondTurnSuspend.get()).pendingToolCallId())
-            .isEqualTo(SECOND_TOOL_CALL_ID + "_deferred");
+        assertThat(getAgentToolSuspension(secondTurnSuspend.get()).single()
+            .toolCallId())
+                .isEqualTo(SECOND_TOOL_CALL_ID + "_deferred");
 
         Object secondResumeResult = getResumePerformFunction(chatActionDefinition).apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),

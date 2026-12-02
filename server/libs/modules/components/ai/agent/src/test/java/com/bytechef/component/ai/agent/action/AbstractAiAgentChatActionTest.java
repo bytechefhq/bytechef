@@ -2214,7 +2214,7 @@ class AbstractAiAgentChatActionTest {
                 .containsEntry(ToolSuspension.SUSPENDED_TOOL_RESULT, childSuspendedToolResult);
             assertThat(suspendedContinueParameters.get(AgentToolSuspension.CONTINUE_PARAMETER_KEY))
                 .usingRecursiveComparison()
-                .ignoringFields("suspendedClusterElementCallId", "suspendedClusterElementWorkflowNodeName")
+                .ignoringFields("pending.clusterElementCallId", "pending.workflowNodeName")
                 .isEqualTo(agentToolSuspension);
         }
 
@@ -2318,10 +2318,14 @@ class AbstractAiAgentChatActionTest {
             assertThat(toolRecord.workflowNodeName()).isEqualTo("slack_1");
             assertThat(toolRecord.status()).isEqualTo(ClusterElementCallRecord.Status.SUSPENDED);
 
-            assertThat(resumedAgentToolSuspension.pendingToolCallId()).isEqualTo("call_1");
-            assertThat(resumedAgentToolSuspension.suspendedToolResult()).isEqualTo(gateSuspendedToolResult);
-            assertThat(resumedAgentToolSuspension.suspendedClusterElementCallId()).isEqualTo(toolRecord.id());
-            assertThat(resumedAgentToolSuspension.suspendedClusterElementWorkflowNodeName()).isEqualTo("slack_1");
+            assertThat(resumedAgentToolSuspension.single()
+                .toolCallId()).isEqualTo("call_1");
+            assertThat(resumedAgentToolSuspension.single()
+                .suspendedToolResult()).isEqualTo(gateSuspendedToolResult);
+            assertThat(resumedAgentToolSuspension.single()
+                .clusterElementCallId()).isEqualTo(toolRecord.id());
+            assertThat(resumedAgentToolSuspension.single()
+                .workflowNodeName()).isEqualTo("slack_1");
         }
 
         @Test

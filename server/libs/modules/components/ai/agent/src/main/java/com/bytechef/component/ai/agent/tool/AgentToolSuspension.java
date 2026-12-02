@@ -18,46 +18,118 @@ package com.bytechef.component.ai.agent.tool;
 
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.HumanToolResponses;
+import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 
 /**
+ * The suspended agent conversation and the tool calls of one model round that are still waiting for a result.
+ *
+ * <p>
+ * It is read from, and written in, the legacy single-call shape too, so a suspension stored before several calls could
+ * be pending still resumes, and one stored now still resumes on an older server.
+ *
  * @author Ivica Cardic
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record AgentToolSuspension(
-    ConversationState conversation, String pendingToolCallId, String suspendedToolResult,
-    @Nullable String suspendedClusterElementCallId, @Nullable String suspendedClusterElementWorkflowNodeName) {
+public record AgentToolSuspension(ConversationState conversation, List<PendingToolCall> pending) {
 
     public static final String CONTINUE_PARAMETER_KEY = "__BYTECHEF_AGENT_TOOL_SUSPENSION__";
 
     public AgentToolSuspension {
         Objects.requireNonNull(conversation, "The stored agent tool suspension has no conversation");
-        Objects.requireNonNull(pendingToolCallId, "The stored agent tool suspension has no pending tool call id");
-        Objects.requireNonNull(
-            suspendedToolResult, "The stored agent tool suspension has no suspended tool result");
+        Objects.requireNonNull(pending, "The stored agent tool suspension has no pending tool calls");
 
-        int suspendedResponseCount = countSuspendedResponses(conversation, pendingToolCallId, suspendedToolResult);
-
-        if (suspendedResponseCount == 0) {
-            throw new IllegalArgumentException(
-                "No suspended tool response with id '" + pendingToolCallId + "' found in the stored conversation. " +
-                    "Continuing would send the model the suspended tool result instead of the human's answer.");
+        if (pending.isEmpty()) {
+            throw new IllegalArgumentException("The stored agent tool suspension has no pending tool calls");
         }
 
-        if (suspendedResponseCount > 1) {
-            throw new IllegalArgumentException(
-                "Found " + suspendedResponseCount + " suspended tool responses with id '" + pendingToolCallId +
-                    "' in the stored conversation, so the human's answer cannot be matched to a single tool call.");
+        pending = List.copyOf(pending);
+
+        for (PendingToolCall pendingToolCall : pending) {
+            int suspendedResponseCount = countSuspendedResponses(
+                conversation, pendingToolCall.toolCallId(), pendingToolCall.suspendedToolResult());
+
+            if (suspendedResponseCount == 0) {
+                throw new IllegalArgumentException(
+                    "No suspended tool response with id '" + pendingToolCall.toolCallId() +
+                        "' found in the stored conversation. Continuing would send the model the suspended tool " +
+                        "result instead of the human's answer.");
+            }
+
+            if (suspendedResponseCount > 1) {
+                throw new IllegalArgumentException(
+                    "Found " + suspendedResponseCount + " suspended tool responses with id '" +
+                        pendingToolCall.toolCallId() + "' in the stored conversation, so the human's answer cannot " +
+                        "be matched to a single tool call.");
+            }
         }
     }
 
+    public AgentToolSuspension(
+        ConversationState conversation, String pendingToolCallId, String suspendedToolResult,
+        @Nullable String suspendedClusterElementCallId, @Nullable String suspendedClusterElementWorkflowNodeName) {
+
+        this(
+            conversation,
+            List.of(
+                new PendingToolCall(
+                    pendingToolCallId, suspendedToolResult, null, suspendedClusterElementCallId,
+                    suspendedClusterElementWorkflowNodeName)));
+    }
+
+    @JsonCreator
+    static AgentToolSuspension fromJson(
+        @JsonProperty("conversation") ConversationState conversation,
+        @JsonProperty("pending") @Nullable List<PendingToolCall> pending,
+        @JsonProperty("pendingToolCallId") @Nullable String pendingToolCallId,
+        @JsonProperty("suspendedToolResult") @Nullable String suspendedToolResult,
+        @JsonProperty("suspendedClusterElementCallId") @Nullable String suspendedClusterElementCallId,
+        @JsonProperty("suspendedClusterElementWorkflowNodeName") @Nullable String suspendedClusterElementWorkflowNodeName) {
+
+        if (pending != null) {
+            return new AgentToolSuspension(conversation, pending);
+        }
+
+        return new AgentToolSuspension(
+            conversation, pendingToolCallId, suspendedToolResult, suspendedClusterElementCallId,
+            suspendedClusterElementWorkflowNodeName);
+    }
+
+    /**
+     * Returns the only pending call, for the human and gated paths, which never suspend on several calls.
+     */
+    public PendingToolCall single() {
+        if (pending.size() != 1) {
+            throw new IllegalStateException(
+                "Expected a single pending tool call but found " + pending.size() + " in the agent tool suspension");
+        }
+
+        return pending.getFirst();
+    }
+
     public List<Message> resumeConversation(String toolResult) {
+        PendingToolCall pendingToolCall = single();
+
+        return resumeConversation(Map.of(pendingToolCall.toolCallId(), toolResult));
+    }
+
+    public List<Message> resumeConversation(Map<String, String> toolResultsByToolCallId) {
+        for (PendingToolCall pendingToolCall : pending) {
+            if (!toolResultsByToolCallId.containsKey(pendingToolCall.toolCallId())) {
+                throw new IllegalStateException(
+                    "No result for the pending tool call '" + pendingToolCall.toolCallId() + "'");
+            }
+        }
+
         List<Message> messages = new ArrayList<>();
 
         for (Message message : conversation.toMessages()) {
@@ -71,16 +143,20 @@ public record AgentToolSuspension(
             boolean carriesHumanResponse = false;
 
             for (ToolResponseMessage.ToolResponse toolResponse : toolResponseMessage.getResponses()) {
-                if (pendingToolCallId.equals(toolResponse.id()) &&
-                    ToolSuspension.isSuspendedToolResult(toolResponse.responseData(), suspendedToolResult)) {
+                PendingToolCall matchingPendingToolCall = findPendingToolCall(toolResponse);
 
-                    carriesHumanResponse = true;
-
-                    responses
-                        .add(new ToolResponseMessage.ToolResponse(toolResponse.id(), toolResponse.name(), toolResult));
-                } else {
+                if (matchingPendingToolCall == null) {
                     responses.add(toolResponse);
+
+                    continue;
                 }
+
+                carriesHumanResponse = true;
+
+                responses.add(
+                    new ToolResponseMessage.ToolResponse(
+                        toolResponse.id(), toolResponse.name(),
+                        toolResultsByToolCallId.get(matchingPendingToolCall.toolCallId())));
             }
 
             ToolResponseMessage patchedToolResponseMessage = ToolResponseMessage.builder()
@@ -88,15 +164,62 @@ public record AgentToolSuspension(
                 .metadata(toolResponseMessage.getMetadata())
                 .build();
 
-            if (carriesHumanResponse) {
+            // Only a single pending call is a human's answer; the results of several sub-workflows are not.
+            if (carriesHumanResponse && pending.size() == 1) {
                 patchedToolResponseMessage = HumanToolResponses.markHumanResponse(
-                    patchedToolResponseMessage, pendingToolCallId);
+                    patchedToolResponseMessage, single().toolCallId());
             }
 
             messages.add(patchedToolResponseMessage);
         }
 
         return messages;
+    }
+
+    // TODO remove one release after parallel agent sub-workflows
+    @JsonProperty("pendingToolCallId")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private @Nullable String legacyPendingToolCallId() {
+        return pending.size() == 1 ? pending.getFirst()
+            .toolCallId() : null;
+    }
+
+    // TODO remove one release after parallel agent sub-workflows
+    @JsonProperty("suspendedToolResult")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private @Nullable String legacySuspendedToolResult() {
+        return pending.size() == 1 ? pending.getFirst()
+            .suspendedToolResult() : null;
+    }
+
+    // TODO remove one release after parallel agent sub-workflows
+    @JsonProperty("suspendedClusterElementCallId")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private @Nullable String legacySuspendedClusterElementCallId() {
+        return pending.size() == 1 ? pending.getFirst()
+            .clusterElementCallId() : null;
+    }
+
+    // TODO remove one release after parallel agent sub-workflows
+    @JsonProperty("suspendedClusterElementWorkflowNodeName")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private @Nullable String legacySuspendedClusterElementWorkflowNodeName() {
+        return pending.size() == 1 ? pending.getFirst()
+            .workflowNodeName() : null;
+    }
+
+    private @Nullable PendingToolCall findPendingToolCall(ToolResponseMessage.ToolResponse toolResponse) {
+        for (PendingToolCall pendingToolCall : pending) {
+            if (pendingToolCall.toolCallId()
+                .equals(toolResponse.id()) &&
+                ToolSuspension.isSuspendedToolResult(
+                    toolResponse.responseData(), pendingToolCall.suspendedToolResult())) {
+
+                return pendingToolCall;
+            }
+        }
+
+        return null;
     }
 
     private static int countSuspendedResponses(
