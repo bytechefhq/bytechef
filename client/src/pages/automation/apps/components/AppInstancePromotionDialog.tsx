@@ -14,10 +14,16 @@ const AppInstancePromotionDialog = ({appInstance, onClose}: AppInstancePromotion
     return (
         <EnvironmentPromotionDialog
             onClose={onClose}
-            onPromoted={() => {
+            onPromoted={({targetId}) => {
                 queryClient.invalidateQueries({queryKey: ['app']});
-                queryClient.invalidateQueries({queryKey: ['appInstance']});
-                queryClient.invalidateQueries({queryKey: ['appInstancePromotionSource']});
+                queryClient.invalidateQueries({queryKey: ['appInstance', {id: targetId}]});
+                queryClient.invalidateQueries({queryKey: ['appInstance', {id: appInstance.id}]});
+                queryClient.invalidateQueries({
+                    queryKey: ['appInstancePromotionSource', {appInstanceId: targetId}],
+                });
+                queryClient.invalidateQueries({
+                    queryKey: ['appInstancePromotionSource', {appInstanceId: appInstance.id}],
+                });
                 queryClient.invalidateQueries({queryKey: ['apps']});
             }}
             resourceType={PromotionResourceType.AppInstance}
