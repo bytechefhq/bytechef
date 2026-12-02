@@ -41,6 +41,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -58,6 +59,8 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
     private static final Logger log = LoggerFactory.getLogger(AgentSubflowLauncher.class);
 
     private static final int MAX_RECORD_ATTEMPTS = 3;
+
+    private static final int MAX_STOP_SUBFLOW_ATTEMPTS = 5;
 
     private final AgentJobResumer agentJobResumer;
     private final ChildJobPrincipalFactory childJobPrincipalFactory;
@@ -138,15 +141,53 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         return true;
     }
 
+    /**
+     * An agent that is gone counts as not cancelled, so the suspend is handled as a plain nested-agent suspend.
+     */
     private boolean isAgentCancelled(AgentSubflowLink agentSubflowLink) {
-        Job agentJob = jobService.getJob(agentSubflowLink.agentJobId());
+        Optional<Job> agentJobOptional = jobService.fetchJob(agentSubflowLink.agentJobId());
+
+        if (agentJobOptional.isEmpty()) {
+            return false;
+        }
+
+        Job agentJob = agentJobOptional.get();
 
         return agentJob.getStatus() == Job.Status.CANCELLED &&
             Objects.equals(
                 agentSubflowLink.agentJobResumeId(), agentJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
     }
 
+    /**
+     * A resume of the sub-workflow can race its cancel: the cancel then loses the versioned update. The sub-workflow is
+     * read again and the cancel or stop is retried, so the cancel is not lost.
+     */
     private void cancelOrStopSubflowJob(long subflowJobId) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                cancelOrStopSubflowJobOnce(subflowJobId);
+
+                return;
+            } catch (OptimisticLockingFailureException exception) {
+                if (attempt == MAX_STOP_SUBFLOW_ATTEMPTS) {
+                    log.warn(
+                        "Sub-workflow job {} kept changing while it was cancelled; gave up after {} attempts",
+                        subflowJobId, attempt, exception);
+
+                    return;
+                }
+
+                log.debug(
+                    "Sub-workflow job {} changed while it was cancelled, attempt {}; retrying", subflowJobId, attempt);
+
+                if (!backOff()) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private void cancelOrStopSubflowJobOnce(long subflowJobId) {
         try {
             if (jobResumeFacade.cancelSuspendedJob(subflowJobId)) {
                 return;
@@ -161,6 +202,23 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
 
         if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED) {
             jobFacade.stopJob(subflowJobId);
+        }
+    }
+
+    @SuppressFBWarnings(value = "PREDICTABLE_RANDOM", justification = "Jitter for a retry backoff")
+    private static boolean backOff() {
+        ThreadLocalRandom threadLocalRandom = ThreadLocalRandom.current();
+
+        try {
+            Thread.sleep(threadLocalRandom.nextLong(20, 101));
+
+            return true;
+        } catch (InterruptedException exception) {
+            Thread currentThread = Thread.currentThread();
+
+            currentThread.interrupt();
+
+            return false;
         }
     }
 

@@ -20,6 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.TaskCoordinator;
@@ -372,6 +375,58 @@ class AgentSubflowLauncherIntTest {
         assertSubflowCancelled(rig, agentJobId, subflowJobId, getJobResumeId(rig, subflowJobId));
     }
 
+    /**
+     * The sub-workflow's suspend task completes and its completion is recorded; the stop of the cancelled agent's
+     * sub-workflow then lands before the coordinator hands that completion to the suspend handler. The coordinator must
+     * drop the completion, so the stopped sub-workflow neither suspends nor fails.
+     */
+    @Test
+    void testSuspendCompletionRecordedJustBeforeTheStopIsDropped() {
+        Rig rig = new Rig();
+
+        CountDownLatch subflowStoppedLatch = new CountDownLatch(1);
+        CountDownLatch suspendCompletionHandledLatch = new CountDownLatch(1);
+
+        rig.afterCompleteIfNotCancelledReference.set(taskExecutionId -> {
+            TaskExecution taskExecution = rig.taskExecutionService.getTaskExecution(taskExecutionId);
+
+            if (!REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                return;
+            }
+
+            long subflowJobId = Objects.requireNonNull(taskExecution.getJobId());
+
+            Job subflowJob = rig.jobService.getJob(subflowJobId);
+
+            long agentJobId = MapUtils.getRequiredLong(subflowJob.getMetadata(), SubflowRequestConstants.AGENT_JOB_ID);
+
+            try {
+                rig.awaitSubflowJobRecorded(agentJobId, subflowJobId);
+            } catch (InterruptedException interruptedException) {
+                Thread.currentThread()
+                    .interrupt();
+
+                throw new IllegalStateException(interruptedException);
+            }
+
+            assertTrue(rig.jobResumeFacade.cancelSubflowWait(agentJobId));
+
+            await(subflowStoppedLatch);
+        });
+        rig.afterStopReference.set(jobId -> subflowStoppedLatch.countDown());
+        rig.afterCompletionReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                suspendCompletionHandledLatch.countDown();
+            }
+        });
+
+        long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", SUSPENDING_SUBFLOW), Map.of());
+
+        await(suspendCompletionHandledLatch);
+
+        assertSubflowStopped(rig, agentJobId, rig.launchedSubflowJobIds.getFirst());
+    }
+
     @Test
     void testAgentBridgesTwoSequentialSubflowCalls() throws InterruptedException {
         Rig rig = new Rig();
@@ -677,6 +732,7 @@ class AgentSubflowLauncherIntTest {
 
         private final AtomicReference<Consumer<ApplicationEvent>> afterApplicationEventReference =
             new AtomicReference<>();
+        private final AtomicReference<LongConsumer> afterCompleteIfNotCancelledReference = new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> afterCompletionReference = new AtomicReference<>();
         private final AtomicReference<LongConsumer> afterLaunchReference = new AtomicReference<>();
         private final AtomicReference<LongConsumer> afterStopReference = new AtomicReference<>();
@@ -693,6 +749,7 @@ class AgentSubflowLauncherIntTest {
         private final AsyncMessageBroker messageBroker;
         private final List<TaskExecutionErrorEvent> publishedTaskErrorEvents = new CopyOnWriteArrayList<>();
         private final TaskCoordinator taskCoordinator;
+        private final TaskExecutionService taskExecutionService;
         private final TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
 
         private Rig() {
@@ -701,7 +758,7 @@ class AgentSubflowLauncherIntTest {
 
             jobService = new JobServiceImpl(new InMemoryJobRepository(taskExecutionRepository, new JsonMapper()));
 
-            TaskExecutionService taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
+            taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
 
             ContextService contextService = new ContextServiceImpl(new InMemoryContextRepository());
 
@@ -725,22 +782,7 @@ class AgentSubflowLauncherIntTest {
                 (workflowUuid, triggerName, editorEnvironment) -> new SubflowResolver.Subflow(
                     encodeWorkflowId(workflowUuid), "newWorkflowCall");
 
-            Map<String, TaskHandler<?>> taskHandlerMap = Map.of(
-                "agentTool/v1", AgentSubflowLauncherIntTest::callSubflowAsAgentTool,
-                "suspend/v1", taskExecution -> {
-                    runHook(beforeTaskHandlerReference, taskExecution);
-
-                    return suspendUntilResumed(taskExecution);
-                },
-                "var/v1/fail", taskExecution -> {
-                    throw new IllegalStateException("Sub-workflow task failed on purpose");
-                },
-                "var/v1/set", taskExecution -> {
-                    runHook(beforeTaskHandlerReference, taskExecution);
-
-                    return taskExecution.getParameters()
-                        .get("value");
-                });
+            Map<String, TaskHandler<?>> taskHandlerMap = createTaskHandlerMap();
 
             TaskHandlerResolverChain taskHandlerResolverChain = new TaskHandlerResolverChain();
 
@@ -788,9 +830,11 @@ class AgentSubflowLauncherIntTest {
                     SpelEvaluator.create(), eventPublisher, jobService, taskExecutionService, taskFileStorage),
                 new TaskStartedApplicationEventListener(taskExecutionService, taskDispatcherChain, jobService));
 
+            TaskExecutionService coordinatorTaskExecutionService = createCoordinatorTaskExecutionService();
+
             taskCoordinator = new TaskCoordinator(
                 applicationEventListeners, List.of(), eventPublisher, jobExecutor, jobService,
-                taskCompletionHandlerChain, taskDispatcherChain, taskExecutionService);
+                taskCompletionHandlerChain, taskDispatcherChain, coordinatorTaskExecutionService);
 
             TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
                 eventPublisher, contextService, jobService, taskDispatcherChain, taskExecutionService,
@@ -842,6 +886,44 @@ class AgentSubflowLauncherIntTest {
                     taskCoordinator.onTaskExecutionCompleteEvent(taskExecutionCompleteEvent);
 
                     runHook(afterCompletionReference, taskExecutionCompleteEvent.getTaskExecution());
+                });
+        }
+
+        /**
+         * The coordinator's view of the task executions runs a hook right after a completion is recorded, before the
+         * coordinator checks for a stop.
+         */
+        private TaskExecutionService createCoordinatorTaskExecutionService() {
+            TaskExecutionService coordinatorTaskExecutionService = spy(taskExecutionService);
+
+            doAnswer(invocation -> {
+                Object completed = invocation.callRealMethod();
+
+                runHook(afterCompleteIfNotCancelledReference, invocation.getArgument(0, Long.class));
+
+                return completed;
+            }).when(coordinatorTaskExecutionService)
+                .completeIfNotCancelled(anyLong());
+
+            return coordinatorTaskExecutionService;
+        }
+
+        private Map<String, TaskHandler<?>> createTaskHandlerMap() {
+            return Map.of(
+                "agentTool/v1", AgentSubflowLauncherIntTest::callSubflowAsAgentTool,
+                "suspend/v1", taskExecution -> {
+                    runHook(beforeTaskHandlerReference, taskExecution);
+
+                    return suspendUntilResumed(taskExecution);
+                },
+                "var/v1/fail", taskExecution -> {
+                    throw new IllegalStateException("Sub-workflow task failed on purpose");
+                },
+                "var/v1/set", taskExecution -> {
+                    runHook(beforeTaskHandlerReference, taskExecution);
+
+                    return taskExecution.getParameters()
+                        .get("value");
                 });
         }
 

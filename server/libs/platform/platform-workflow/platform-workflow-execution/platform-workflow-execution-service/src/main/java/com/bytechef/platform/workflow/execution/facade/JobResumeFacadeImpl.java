@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongConsumer;
 import java.util.function.Predicate;
@@ -53,6 +54,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionCallback;
@@ -66,6 +68,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class JobResumeFacadeImpl implements JobResumeFacade {
 
     private static final Logger log = LoggerFactory.getLogger(JobResumeFacadeImpl.class);
+
+    private static final int MAX_STOP_SUBFLOW_ATTEMPTS = 5;
 
     private static final String APPROVAL_RESOLUTION_METRIC_NAME = "bytechef_approval_resolution";
 
@@ -189,21 +193,69 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
      * Cancels the sub-workflow when it is suspended, whatever it waits on, and stops it when it still runs. A
      * sub-workflow that suspends before that stop lands is cancelled by {@code AgentSubflowLauncher} when its suspend
      * reaches the coordinator, because its agent is already cancelled by then.
+     * <p>
+     * A resume of the sub-workflow can race its cancel: the cancel then loses the versioned update. The sub-workflow is
+     * read again and the cancel or stop is retried: a suspended sub-workflow is cancelled, a running one is stopped and
+     * a finished one is left as it is.
      */
     private void stopSubflowJob(long jobId, long subflowJobId) {
-        try {
-            if (cancelSuspendedJob(subflowJobId)) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                cancelOrStopSubflowJob(subflowJobId);
+
+                return;
+            } catch (OptimisticLockingFailureException exception) {
+                if (attempt == MAX_STOP_SUBFLOW_ATTEMPTS) {
+                    log.warn(
+                        "Cancelled job {} but its sub-workflow job {} kept changing; gave up after {} attempts", jobId,
+                        subflowJobId, attempt, exception);
+
+                    return;
+                }
+
+                log.debug(
+                    "Sub-workflow job {} of cancelled job {} changed while it was cancelled, attempt {}; retrying",
+                    subflowJobId, jobId, attempt);
+
+                if (!backOff()) {
+                    return;
+                }
+            } catch (RuntimeException exception) {
+                log.error(
+                    "Cancelled job {} but failed to stop its sub-workflow job {}", jobId, subflowJobId, exception);
+
                 return;
             }
+        }
+    }
 
-            Job.Status subflowJobStatus = jobService.getJob(subflowJobId)
-                .getStatus();
+    private void cancelOrStopSubflowJob(long subflowJobId) {
+        if (cancelSuspendedJob(subflowJobId)) {
+            return;
+        }
 
-            if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED) {
-                jobFacade.stopJob(subflowJobId);
-            }
-        } catch (RuntimeException exception) {
-            log.error("Cancelled job {} but failed to stop its sub-workflow job {}", jobId, subflowJobId, exception);
+        Job.Status subflowJobStatus = jobService.getJob(subflowJobId)
+            .getStatus();
+
+        if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED) {
+            jobFacade.stopJob(subflowJobId);
+        }
+    }
+
+    @SuppressFBWarnings(value = "PREDICTABLE_RANDOM", justification = "Jitter for a retry backoff")
+    private static boolean backOff() {
+        ThreadLocalRandom threadLocalRandom = ThreadLocalRandom.current();
+
+        try {
+            Thread.sleep(threadLocalRandom.nextLong(20, 101));
+
+            return true;
+        } catch (InterruptedException exception) {
+            Thread currentThread = Thread.currentThread();
+
+            currentThread.interrupt();
+
+            return false;
         }
     }
 

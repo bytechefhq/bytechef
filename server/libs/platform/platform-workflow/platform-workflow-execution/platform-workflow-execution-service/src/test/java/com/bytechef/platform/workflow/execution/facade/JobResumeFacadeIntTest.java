@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -66,8 +68,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -982,6 +987,42 @@ class JobResumeFacadeIntTest {
         assertThat(jobResumeFacade.resumeJob(subflowJobResumeId, Map.of())).isEqualTo(JobResumeOutcome.GONE);
 
         assertNothingResumed();
+    }
+
+    /**
+     * The sub-workflow's own resume (its timer or a webhook) spends its resume id and claims it between the cancel's
+     * read and its save: the cancel's versioned save loses, so the now running sub-workflow must be sent a stop
+     * instead.
+     */
+    @Test
+    void testCancelSubflowWaitStopsASubflowResumedWhileItsSuspendIsCancelled() throws InterruptedException {
+        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        String subflowJobResumeId = getStoredJobResumeId(subflowJobId);
+
+        AtomicBoolean resumed = new AtomicBoolean();
+        AtomicReference<JobResumeOutcome> resumeOutcomeReference = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            if (resumed.compareAndSet(false, true)) {
+                Thread resumeThread = Thread.ofPlatform()
+                    .start(() -> resumeOutcomeReference.set(jobResumeFacade.resumeJob(subflowJobResumeId, Map.of())));
+
+                resumeThread.join();
+            }
+
+            return invocation.callRealMethod();
+        }).when(jobService)
+            .update(argThat(job -> job != null && Objects.equals(job.getId(), subflowJobId) &&
+                job.getStatus() == Job.Status.CANCELLED));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(resumeOutcomeReference.get()).isEqualTo(JobResumeOutcome.OK);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.STARTED);
+        assertThat(getStopJobEventJobIds()).containsExactly(subflowJobId);
     }
 
     @Test
