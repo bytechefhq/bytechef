@@ -18,12 +18,14 @@ import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacadeImpl;
 import com.bytechef.ee.automation.app.security.AppConnectionUsability;
+import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppProjectVisibility;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
 import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.configuration.promotion.connection.WorkspaceConnectionEnvironmentMapper;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestConfiguration;
+import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -53,8 +55,8 @@ import org.springframework.context.annotation.Import;
 @Import({
     AppApiCollectionResolver.class, AppAuditPublisher.class, AppBindableApiCollections.class,
     AppCallableWorkflowResolver.class, AppConnectionUsability.class, AppDeploymentFacadeImpl.class,
-    AppDeploymentSynchronizer.class, AppProjectVisibility.class, AutomationMethodSecurityConfiguration.class,
-    WorkspaceConnectionEnvironmentMapper.class
+    AppDeploymentSynchronizer.class, AppInstanceClients.class, AppProjectVisibility.class,
+    AutomationMethodSecurityConfiguration.class, WorkspaceConnectionEnvironmentMapper.class
 })
 @Configuration
 public class AppInstancePromotionIntTestConfiguration {
@@ -70,6 +72,11 @@ public class AppInstancePromotionIntTestConfiguration {
     }
 
     @Bean
+    ResourceGrantService resourceGrantService() {
+        return mock(ResourceGrantService.class);
+    }
+
+    @Bean
     ResourceVisibilityResolver resourceVisibilityResolver() {
         return new DefaultResourceVisibilityResolver();
     }
@@ -77,6 +84,15 @@ public class AppInstancePromotionIntTestConfiguration {
     @Bean
     WorkspaceDataTableFacade workspaceDataTableFacade() {
         return mock(WorkspaceDataTableFacade.class);
+    }
+
+    @ComponentScan(
+        basePackages = "com.bytechef.ee.automation.app.facade", useDefaultFilters = false,
+        includeFilters = @Filter(
+            type = FilterType.REGEX,
+            pattern = "com\\.bytechef\\.ee\\.automation\\.app\\.facade\\.AppInstance(FacadeImpl|Viewability)"))
+    @Configuration
+    static class AppInstanceFacadeIntTestConfiguration {
     }
 
     @Import(PromotionIntTestConfiguration.class)
