@@ -96,7 +96,6 @@ const config: CodegenConfig = {
         '../server/ee/libs/platform/platform-user/platform-user-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/platform/platform-external-invocation-log/platform-external-invocation-log-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/platform/platform-api-connector/platform-api-connector-configuration/platform-api-connector-configuration-graphql/src/main/resources/graphql/*.graphqls',
-        '../server/ee/libs/ai/ai-copilot/ai-copilot-graphql/src/main/resources/graphql/*.graphqls',
         '../server/libs/ai/ai-copilot/ai-copilot-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/ai/ai-hub/ai-hub-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/platform/platform-component-rule/platform-component-rule-graphql/src/main/resources/graphql/*.graphqls',
