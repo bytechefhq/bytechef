@@ -296,8 +296,8 @@ class ConnectedUserProjectWorkflowConnectionAccessResolverIntTest {
 
     private WorkflowTestConfigurationFacade createWorkflowTestConfigurationFacade() {
         return new WorkflowTestConfigurationFacadeImpl(
-            connectionService, componentConnectionFacade, workflowConnectionAccessResolvers, workflowService,
-            workflowTestConfigurationService);
+            connectionService, componentConnectionFacade, workflowConnectionAccessResolvers, List.of(),
+            workflowService, workflowTestConfigurationService);
     }
 
     private Project createProject(String name) {

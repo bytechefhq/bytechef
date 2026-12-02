@@ -32,6 +32,7 @@ import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.security.AutomationPermissionEvaluator;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -166,7 +167,7 @@ import org.springframework.test.context.event.RecordApplicationEvents;
     ClusterElementDefinitionService.class, TriggerDefinitionFacade.class,
     ComponentConnectionFacade.class,
     ComponentDefinitionService.class, ConnectedUserService.class, ConnectionDefinitionService.class,
-    ConnectedUserWorkflowReferenceFacade.class,
+    ConnectedUserWorkflowReferenceReader.class,
     ConnectionFacade.class, ConnectionLifecycleFacade.class, ConnectionService.class,
     EmbeddedPermissionEvaluator.class, EnvironmentService.class,
     GitHubProxyClient.class, JobFacade.class, JobService.class, McpComponentService.class,
@@ -299,7 +300,7 @@ class AutomationProjectConfigurationFacadeIntTest {
     private ComponentDefinitionFacade componentDefinitionFacade;
 
     @Autowired
-    private ConnectedUserWorkflowReferenceFacade connectedUserWorkflowReferenceFacade;
+    private ConnectedUserWorkflowReferenceReader connectedUserWorkflowReferenceReader;
 
     @Autowired
     private ConnectedUserConnectionService connectedUserConnectionService;
@@ -364,14 +365,18 @@ class AutomationProjectConfigurationFacadeIntTest {
     void testCreateConfigurationWithAnUnknownEnvironmentIdThrows() {
         long projectId = createPublishedProject("Unknown Environment", 1);
 
-        assertThatThrownBy(
-            () -> automationProjectConfigurationFacade.createConfiguration(
-                projectId, Environment.values().length, CONFIGURATION_NAME, null, 1, true, true))
-                    .isInstanceOf(ConfigurationException.class);
-        assertThatThrownBy(
-            () -> automationProjectConfigurationFacade.createConfiguration(
-                projectId, -1, CONFIGURATION_NAME, null, 1, true, true))
-                    .isInstanceOf(ConfigurationException.class);
+        for (long unknownEnvironmentId : List.of((long) Environment.values().length, -1L)) {
+            assertThatThrownBy(
+                () -> automationProjectConfigurationFacade.createConfiguration(
+                    projectId, unknownEnvironmentId, CONFIGURATION_NAME, null, 1, true, true))
+                        .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(
+                () -> AutomationAuthorizationContext.runSkippingChecks(
+                    () -> automationProjectConfigurationFacade.createConfiguration(
+                        projectId, unknownEnvironmentId, CONFIGURATION_NAME, null, 1, true, true)))
+                            .isInstanceOf(ConfigurationException.class);
+        }
+
         assertThat(automationProjectConfigurationFacade.getConfigurations(projectId)).isEmpty();
     }
 
@@ -512,7 +517,7 @@ class AutomationProjectConfigurationFacadeIntTest {
         long projectId = createPublishedProject("Pinned Version", 1);
 
         automationProjectFacade.createProjectWorkflow(projectId, null, null);
-        automationProjectFacade.publishProject(projectId);
+        automationProjectFacade.publishProject(projectId, null);
 
         long configurationId = automationProjectConfigurationFacade.createConfiguration(
             projectId, ENVIRONMENT_ID, CONFIGURATION_NAME, null, 1, true, true);
@@ -987,7 +992,7 @@ class AutomationProjectConfigurationFacadeIntTest {
             projectId, ENVIRONMENT_ID, CONFIGURATION_NAME, null, 2, true, true);
 
         automationProjectFacade.deleteProjectWorkflow(workflowUuid);
-        automationProjectFacade.publishProject(projectId);
+        automationProjectFacade.publishProject(projectId, null);
 
         givenReferences(configurationId,
             newReference(workflowUuid, Environment.values()[(int) ENVIRONMENT_ID].name(), false));
@@ -2161,7 +2166,7 @@ class AutomationProjectConfigurationFacadeIntTest {
 
         long connectedUserId = createConnectedUser(fixture.projectId(), fixture.sourceConfigurationId());
 
-        when(connectedUserWorkflowReferenceFacade.getReferences(anySet()))
+        when(connectedUserWorkflowReferenceReader.getReferences(anySet()))
             .thenReturn(List.of(
                 new ConnectedUserWorkflowReferenceDTO(
                     fixture.secondWorkflowUuid(), connectedUserId, "user-" + connectedUserId,
@@ -2340,6 +2345,50 @@ class AutomationProjectConfigurationFacadeIntTest {
         assertThat(getConfigurationIds(fixture.projectId())).isEqualTo(configurationIdsBefore);
         assertThat(getAssignedConfigurationId(connectedUserId, fixture.projectId()))
             .isEqualTo(fixture.sourceConfigurationId());
+    }
+
+    @Test
+    void testMovesWithWorkflowInputsAreDeniedToNonAdmins() {
+        VersionedProjectFixture fixture = createVersionedProjectFixture("Moves With Inputs Non Admin", 1);
+
+        long sourceConfigurationId = fixture.sourceConfigurationId();
+        long connectedUserId = createConnectedUser(fixture.projectId(), sourceConfigurationId);
+
+        long targetConfigurationId = automationProjectConfigurationFacade.createConfiguration(
+            fixture.projectId(), ENVIRONMENT_ID, "Target", null, 2, true, true);
+
+        List<Long> configurationIdsBefore = getConfigurationIds(fixture.projectId());
+        List<Long> connectedUserIds = List.of(connectedUserId);
+
+        authenticate(nonAdmin());
+
+        assertThatThrownBy(() -> automationProjectConfigurationFacade.changeConnectedUserVersion(
+            sourceConfigurationId, connectedUserId, 2, null, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> automationProjectConfigurationFacade.moveConnectedUsers(
+            sourceConfigurationId, targetConfigurationId, connectedUserIds, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> automationProjectConfigurationFacade.upgradeConnectedUsers(
+            targetConfigurationId, connectedUserIds, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(getConfigurationIds(fixture.projectId())).isEqualTo(configurationIdsBefore);
+        assertThat(getAssignedConfigurationId(connectedUserId, fixture.projectId()))
+            .isEqualTo(sourceConfigurationId);
+    }
+
+    @Test
+    void testProjectWorkflowLookupsAreDeniedToNonAdmins() {
+        long projectId = createPublishedProject("Workflow Lookups Non Admin", 1);
+
+        authenticate(nonAdmin());
+
+        assertThatThrownBy(() -> automationProjectConfigurationFacade.getProjectWorkflowProvidableValues(
+            projectId, ENVIRONMENT_ID, 1, "workflow-uuid"))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> automationProjectConfigurationFacade.getProjectWorkflowInputOptions(
+            projectId, ENVIRONMENT_ID, 1, "workflow-uuid", "input", "property", 1L, Map.of(), null))
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     private VersionedProjectFixture createVersionedProjectFixture(String name, int sourceProjectVersion) {
@@ -2559,7 +2608,7 @@ class AutomationProjectConfigurationFacadeIntTest {
     }
 
     private void publish(long projectId) {
-        automationProjectFacade.publishProject(projectId);
+        automationProjectFacade.publishProject(projectId, null);
     }
 
     private void redefineDraftWorkflow(String workflowUuid, String definition) {
@@ -2573,7 +2622,7 @@ class AutomationProjectConfigurationFacadeIntTest {
         String workflowUuid = automationProjectFacade.createProjectWorkflow(
             projectId, "{\"label\": \"" + label + "\", \"description\": \"\", \"tasks\": []}", null);
 
-        automationProjectFacade.publishProject(projectId);
+        automationProjectFacade.publishProject(projectId, null);
 
         return workflowUuid;
     }
@@ -2587,7 +2636,7 @@ class AutomationProjectConfigurationFacadeIntTest {
                 reference.connectedUserId(), configuration.getProjectId(), configurationId);
         }
 
-        when(connectedUserWorkflowReferenceFacade.getReferences(anySet()))
+        when(connectedUserWorkflowReferenceReader.getReferences(anySet()))
             .thenReturn(List.of(references));
     }
 
@@ -2630,7 +2679,7 @@ class AutomationProjectConfigurationFacadeIntTest {
         automationProjectFacade.createProjectWorkflow(projectId, null, null);
 
         for (int i = 0; i < publishedVersionCount; i++) {
-            automationProjectFacade.publishProject(projectId);
+            automationProjectFacade.publishProject(projectId, null);
         }
 
         return projectId;
