@@ -36,11 +36,10 @@ public interface AppInstancePromotionRepository extends ListCrudRepository<AppIn
     @Query("""
         SELECT * FROM app_instance_promotion
         WHERE target_app_instance_id = :targetAppInstanceId
-            AND (status IN (0, 1) OR (status = 3 AND dismissed = FALSE))
         ORDER BY id DESC
         LIMIT 1
         """)
-    Optional<AppInstancePromotion> findLatestVisibleByTargetAppInstanceId(
+    Optional<AppInstancePromotion> findLatestByTargetAppInstanceId(
         @Param("targetAppInstanceId") long targetAppInstanceId);
 
     @Query("SELECT * FROM app_instance_promotion WHERE id = :id FOR UPDATE")

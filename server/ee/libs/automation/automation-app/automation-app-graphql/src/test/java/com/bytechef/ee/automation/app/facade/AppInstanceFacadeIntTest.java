@@ -534,7 +534,7 @@ class AppInstanceFacadeIntTest {
 
         when(appVersionService.getAppVersion(7L)).thenReturn(appVersion);
 
-        when(appInstancePromotionService.fetchLatestVisiblePromotion(anyLong())).thenAnswer(invocation -> {
+        when(appInstancePromotionService.fetchPendingPromotion(anyLong())).thenAnswer(invocation -> {
             long targetId = invocation.getArgument(0);
 
             return appInstancePromotions.stream()

@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.promotion.apply;
 
+import com.bytechef.ee.automation.app.domain.AppInstancePromotionChanges;
 import com.bytechef.ee.automation.app.promotion.plan.ChangeClass;
 import com.bytechef.ee.automation.app.promotion.plan.PlannedChange;
 import com.bytechef.ee.automation.promotion.dto.PromotionChange;
@@ -31,7 +32,7 @@ public record RecordedChange(
     private static final String ASSET_TYPE = "assetType";
     private static final String BINDING_ID = "bindingId";
     private static final String BINDING_VERSION = "bindingVersion";
-    private static final String CHANGE_CLASS = "changeClass";
+    private static final String CHANGE_CLASS = AppInstancePromotionChanges.CHANGE_CLASS;
     private static final String DETAIL = "detail";
     private static final String KEY = "key";
     private static final String KIND = "kind";
