@@ -2797,6 +2797,34 @@ class WorkflowNodeParameterFacadeIntTest {
     }
 
     @Test
+    void testUpdateWorkflowNodeParameterKeepsADependentWhoseDisplayConditionStaysTrue() {
+        List<List<Map<String, Object>>> conditions = List.of(
+            List.of(Map.of("operation", "EQUALS", "type", "boolean", "value1", "${a.send}", "value2", true)));
+
+        ParameterResultDTO result = updateConditionRawExpression(conditions, false);
+
+        assertEquals(conditions, result.parameters()
+            .get("conditions"));
+        assertFalse(result.parameters()
+            .containsKey("expression"));
+        assertTrue(result.displayConditions()
+            .containsKey("rawExpression == false"));
+    }
+
+    @Test
+    void testUpdateWorkflowNodeParameterRemovesADependentWhoseDisplayConditionTurnsFalse() {
+        List<List<Map<String, Object>>> conditions = List.of(
+            List.of(Map.of("operation", "EQUALS", "type", "boolean", "value1", "${a.send}", "value2", true)));
+
+        ParameterResultDTO result = updateConditionRawExpression(conditions, true);
+
+        assertFalse(result.parameters()
+            .containsKey("conditions"));
+        assertEquals(true, result.parameters()
+            .get("rawExpression"));
+    }
+
+    @Test
     void testUpdateWorkflowNodeParameterTaskDispatcher() {
         // Given
         String workflowNodeName = "task1";
@@ -4061,6 +4089,57 @@ class WorkflowNodeParameterFacadeIntTest {
         assertThat(result.version()).isEqualTo(workflow.getVersion());
         assertThat(workflowNode.getOrDefault("parameters", Map.of())).isEqualTo(result.parameters());
         assertThat(workflowNode.getOrDefault("metadata", Map.of())).isEqualTo(result.metadata());
+    }
+
+    @SuppressWarnings({
+        "rawtypes", "unchecked"
+    })
+    private ParameterResultDTO updateConditionRawExpression(
+        List<List<Map<String, Object>>> conditions, boolean rawExpression) {
+
+        Property rawExpressionProperty = mock(Property.class);
+
+        when(rawExpressionProperty.getName()).thenReturn("rawExpression");
+        when(rawExpressionProperty.getDisplayCondition()).thenReturn(null);
+
+        Property expressionProperty = mock(Property.class);
+
+        when(expressionProperty.getName()).thenReturn("expression");
+        when(expressionProperty.getDisplayCondition()).thenReturn("rawExpression == true");
+
+        Property conditionsProperty = mock(Property.class);
+
+        when(conditionsProperty.getName()).thenReturn("conditions");
+        when(conditionsProperty.getDisplayCondition()).thenReturn("rawExpression == false");
+
+        TaskDispatcherDefinition taskDispatcherDefinition = mock(TaskDispatcherDefinition.class);
+
+        when(taskDispatcherDefinition.getProperties())
+            .thenReturn((List) List.of(rawExpressionProperty, expressionProperty, conditionsProperty));
+        when(taskDispatcherDefinition.getName()).thenReturn("condition");
+        when(taskDispatcherDefinitionService.getTaskDispatcherDefinition("condition", 1))
+            .thenReturn(taskDispatcherDefinition);
+
+        Map<String, Object> parameters = new HashMap<>();
+
+        parameters.put("caseFalse", new ArrayList<>());
+        parameters.put("caseTrue", new ArrayList<>());
+        parameters.put("conditions", conditions);
+
+        Map<String, Object> task = new HashMap<>();
+
+        task.put("name", "condition1");
+        task.put("type", "condition/v1");
+        task.put("parameters", parameters);
+
+        String workflowId = createWorkflow(Map.of("tasks", List.of(task)));
+
+        ParameterResultDTO result = workflowNodeParameterFacade.updateWorkflowNodeParameter(
+            workflowId, "condition1", "rawExpression", rawExpression, "BOOLEAN", false, 0);
+
+        assertPersisted(workflowId, "condition1", result);
+
+        return result;
     }
 
     private String createWorkflow(Map<String, ?> definitionMap) {
