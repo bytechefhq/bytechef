@@ -27,7 +27,9 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.BindHandler;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -41,6 +43,7 @@ import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.core.io.FileSystemResource;
 
 /**
  * @author Ivica Cardic
@@ -58,6 +61,25 @@ class ApplicationPropertiesTest {
         assertThat(chat.getReasoningEffort("vertexGemini")).isEqualTo("LOW");
         assertThat(chat.getReasoningEffort("groq")).isNull();
         assertThat(chat.getReasoningEffort("deepseek")).isNull();
+    }
+
+    @Test
+    void testShippedVertexGeminiDefaultModelIsNotRetired() {
+        for (String path : new String[] {
+            "../../../apps/server-app/src/main/resources/config/application-bytechef.yml",
+            "../../../ee/apps/config-server-app/src/main/resources/config/apps/application.yml"
+        }) {
+            YamlPropertiesFactoryBean yamlPropertiesFactoryBean = new YamlPropertiesFactoryBean();
+
+            yamlPropertiesFactoryBean.setResources(new FileSystemResource(path));
+
+            Properties properties = yamlPropertiesFactoryBean.getObject();
+
+            assertThat(properties).isNotNull();
+            assertThat(properties.getProperty("bytechef.ai.provider.chat.vertex-gemini.options.model"))
+                .as(path)
+                .isEqualTo("gemini-3.8-flash");
+        }
     }
 
     @Test
