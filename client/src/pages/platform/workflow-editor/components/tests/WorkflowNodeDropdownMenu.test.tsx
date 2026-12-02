@@ -1,4 +1,5 @@
 import WorkflowNodeDropdownMenu from '@/pages/platform/workflow-editor/components/WorkflowNodeDropdownMenu';
+import {WorkflowEditorReadOnlyContext} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
@@ -52,31 +53,34 @@ const openNodePanel = (currentNode: NodeDataType) =>
 
 const renderWorkflowNodeDropdownMenu = (
     props: Partial<Parameters<typeof WorkflowNodeDropdownMenu>[0]> = {},
-    data: NodeDataType = actionNode
+    data: NodeDataType = actionNode,
+    readOnly = false
 ) =>
     render(
-        <WorkflowNodeDropdownMenu
-            canPaste={false}
-            data={data}
-            hasSavedPosition={true}
-            onCopy={hoisted.onCopy}
-            onCut={hoisted.onCut}
-            onDelete={hoisted.onDelete}
-            onInfo={hoisted.onInfo}
-            onOpenChange={hoisted.onOpenChange}
-            onPaste={hoisted.onPaste}
-            onRename={hoisted.onRename}
-            onResetPosition={hoisted.onResetPosition}
-            onSwitch={hoisted.onSwitch}
-            showCopyAction={true}
-            showCutAction={true}
-            showDeleteAction={true}
-            showInfoAction={true}
-            showRenameAction={true}
-            showReplaceAction={true}
-            trigger={<button type="button">Node menu</button>}
-            {...props}
-        />
+        <WorkflowEditorReadOnlyContext.Provider value={readOnly}>
+            <WorkflowNodeDropdownMenu
+                canPaste={false}
+                data={data}
+                hasSavedPosition={true}
+                onCopy={hoisted.onCopy}
+                onCut={hoisted.onCut}
+                onDelete={hoisted.onDelete}
+                onInfo={hoisted.onInfo}
+                onOpenChange={hoisted.onOpenChange}
+                onPaste={hoisted.onPaste}
+                onRename={hoisted.onRename}
+                onResetPosition={hoisted.onResetPosition}
+                onSwitch={hoisted.onSwitch}
+                showCopyAction={true}
+                showCutAction={true}
+                showDeleteAction={true}
+                showInfoAction={true}
+                showRenameAction={true}
+                showReplaceAction={true}
+                trigger={<button type="button">Node menu</button>}
+                {...props}
+            />
+        </WorkflowEditorReadOnlyContext.Provider>
     );
 
 const openMenu = async () => {
@@ -298,5 +302,13 @@ describe('WorkflowNodeDropdownMenu', () => {
         await openMenu();
 
         expect(screen.queryByRole('menuitem', {name: 'Delete'})).not.toBeInTheDocument();
+    });
+
+    it('should offer only Info in read-only mode', async () => {
+        renderWorkflowNodeDropdownMenu({}, actionNode, true);
+
+        await openMenu();
+
+        expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual(['Info']);
     });
 });

@@ -5,6 +5,7 @@ import PropertyScriptCodeEditorDialogRightPanelConnectionsLabel from '@/pages/pl
 import PropertyScriptCodeEditorDialogRightPanelConnectionsPopover from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/property-script-code-editor-dialog/PropertyScriptCodeEditorDialogRightPanelConnectionsPopover';
 import PropertyScriptCodeEditorDialogRightPanelConnectionsSelect from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/property-script-code-editor-dialog/PropertyScriptCodeEditorDialogRightPanelConnectionsSelect';
 import {usePropertyScriptCodeEditorDialogRightPanelConnections} from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/property-script-code-editor-dialog/hooks/usePropertyScriptCodeEditorDialogRightPanelConnections';
+import {useWorkflowEditorReadOnly} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import ConnectionDialog from '@/shared/components/connection/ConnectionDialog';
 import {ComponentConnection, Workflow} from '@/shared/middleware/platform/configuration';
 import {LinkIcon, XIcon} from 'lucide-react';
@@ -37,6 +38,8 @@ const PropertyScriptCodeEditorDialogRightPanelConnections = ({
         workflow,
         workflowNodeName,
     });
+
+    const readOnly = useWorkflowEditorReadOnly();
 
     return (
         <Card className="min-h-full gap-0 border-none py-0 shadow-none">
@@ -78,9 +81,11 @@ const PropertyScriptCodeEditorDialogRightPanelConnections = ({
                             );
                         })}
 
-                        <div className="mt-3 flex justify-end">
-                            <PropertyScriptCodeEditorDialogRightPanelConnectionsPopover onSubmit={handleOnSubmit} />
-                        </div>
+                        {!readOnly && (
+                            <div className="mt-3 flex justify-end">
+                                <PropertyScriptCodeEditorDialogRightPanelConnectionsPopover onSubmit={handleOnSubmit} />
+                            </div>
+                        )}
                     </>
                 ) : (
                     <div className="flex flex-1 flex-col items-center justify-center pb-4">
@@ -96,12 +101,14 @@ const PropertyScriptCodeEditorDialogRightPanelConnections = ({
                                     You have not defined any connection to use inside this script yet.
                                 </p>
 
-                                <div className="mt-6">
-                                    <PropertyScriptCodeEditorDialogRightPanelConnectionsPopover
-                                        onSubmit={handleOnSubmit}
-                                        triggerNode={<Button label="Add Connection" />}
-                                    />
-                                </div>
+                                {!readOnly && (
+                                    <div className="mt-6">
+                                        <PropertyScriptCodeEditorDialogRightPanelConnectionsPopover
+                                            onSubmit={handleOnSubmit}
+                                            triggerNode={<Button label="Add Connection" />}
+                                        />
+                                    </div>
+                                )}
                             </div>
                         </div>
 
@@ -135,7 +142,7 @@ const PropertyScriptCodeEditorDialogRightPanelConnections = ({
                         connectionsQueryKey={ConnectionKeys!.connections}
                         onClose={() => setShowNewConnectionDialog(false)}
                         useCreateConnectionMutation={useCreateConnectionMutation}
-                        useGetConnectionTagsQuery={useGetConnectionTagsQuery!}
+                        useGetConnectionTagsQuery={useGetConnectionTagsQuery}
                     />
                 )}
             </CardContent>
