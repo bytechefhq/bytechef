@@ -146,6 +146,14 @@ The `server/ee/` directory contains microservices for distributed deployment:
 - `worker-app/` - Task execution workers
 - `runtime-job-app/` - Runtime job execution
 
+### Apps (EE)
+Governed AI-built apps: a web app built outside ByteChef that reaches third-party systems only through it. An `App` has
+one or more `AppInstance`s, each with its own environment, hosting target, key, bindings and sign-in mode (several may
+share an environment); `AppInstance` is a resource type with four scopes: `APP_VIEW`, `APP_USE`, `APP_DEPLOY`,
+`APP_MANAGE`. The app calls `/api/app/v1` with its instance key and, for a signed-in user, `X-ByteChef-User-Token`.
+Versions and deployments are recorded or run through providers (Vercel, a self-hosted deploy hook), and members open
+apps from the App Portal. See `.agents/apps.md` before working in that area.
+
 ### Available Components
 ByteChef includes 250+ built-in components in `server/libs/modules/components/` covering CRM, project management, communication, e-commerce, cloud storage, AI/ML, databases, and custom code execution.
 
@@ -401,6 +409,93 @@ A project's dates behave like a directory's: its `lastModifiedDate` follows chan
 delete, rename), not edits inside a workflow. Create, update, duplicate, delete, publish and restore follow numbered
 rules (PV-1...). Before changing any of these paths, read `.agents/project-versioning.md`: it lists each rule, the
 decisions behind it and the test that enforces it.
+### Resource Visibility & Sharing
+
+Connections carry a `visibility` column typed `ResourceVisibility` (`PRIVATE < WORKSPACE <
+ORGANIZATION`, in `platform-api`). Every resource is created **WORKSPACE-visible** — shared with its
+workspace unless its owner withholds it. The model is resource-agnostic; connections and projects are
+wired to it. Connection visibility is workspace-level (there is no project-level connection visibility).
+Projects support `PRIVATE` and `WORKSPACE` only (`ProjectVisibilityPolicy`); project workflows,
+deployments and jobs have no visibility of their own and return their owning project's record from their
+`ResourceVisibilityProvider` (`visibilityResourceType() == "Project"`), so grants resolve against the
+project. There is no `Workflow` token: `hasWorkflowScope` resolves the workflow's project and checks
+`hasResourceScope(projectId, "Project", scope)`. Project sharing lives on the EE `ProjectSharingFacade`; grants are deleted with the project by
+`ProjectBeforeDeleteEventListener`. List surfaces filter through `ProjectVisibilityFilter`.
+
+- **CE**: `ConnectionFacadeImpl.create()` force-writes `WORKSPACE`. No picker, no grants — CE has no
+  authorization boundary between workspace members, so everything is workspace-public.
+- **EE**: the picker offers Shared with workspace / Private / Specific people. No `ROLE_ADMIN` gate on
+  `WORKSPACE` — it is the default, so gating it would fail every ordinary create. `ORGANIZATION` is
+  **not** offered here: it is reached through `createOrganizationConnection`, and
+  `setConnectionVisibility` rejects it. Organization connections are listed in every workspace, and any
+  member passes `*_VIEW` scopes on them by id; everything else goes through the admin-only
+  `OrganizationConnectionFacade`.
+- **Embedded**: force-written `PRIVATE`, unchanged. An embedded connection belongs to a connected user,
+  not a workspace member, so workspace reach would be wrong in a way that crosses customers.
+
+**What sharing exposes.** `WORKSPACE` grants *use plus existence*, not *read plus write*: both REST
+controllers obfuscate `authorizationParameters` and null `parameters`. A member can run a workflow against
+a colleague's account; they cannot extract or repoint the credential. Renaming a connection needs `CONNECTION_EDIT`,
+deleting needs `CONNECTION_DELETE`, and both also need ownership: `hasPermission(#connectionId, 'Connection', <scope>)
+&& (isResourceOwner(#connectionId, 'Connection') || isTenantAdmin())`. Replacing the credentials
+(`updateConnectionCredentials`) needs `CONNECTION_EDIT` and the owner or a tenant admin, in CE and EE alike; viewing
+them stays owner-only (`ConnectionSecrets`), so a tenant admin replaces values it never sees. Attaching a connection to a project
+workflow's test configuration or to a deployment requires `CONNECTION_VIEW` on it, so a PRIVATE
+connection cannot be bound by id.
+
+**"Specific people"** is not a fourth stored value — it is `PRIVATE` plus rows in `resource_grant`
+(EE, `platform-resource-grant`). A grant conveys visibility only; what the recipient may then do is
+decided by the usual `PermissionScope`/`WorkspaceRole` machinery. Grants survive promotion so demoting
+restores the previous audience, and are deleted with the connection because `resource_id` is
+polymorphic and has no foreign key. Removing a member publishes `WorkspaceUserRemovedEvent`: their grants
+on that workspace's connections are revoked in the same transaction, and after commit the connections
+they own move to `PENDING_REASSIGNMENT` for a tenant admin to reassign. A creator who has left the
+workspace no longer counts as the owner.
+
+**Visibility is a precondition of `hasResourceScope`**, in both editions — not a filter running beside
+it. Without that, a member holding a workspace scope would pass the by-id check for a resource the
+list correctly hides. In CE this replaces owner-isolation *only* for resource types that registered a
+`ResourceVisibilityProvider`; a type with a `ResourceOwnershipResolver` but no visibility provider
+keeps it. API keys are such a type: `ApiKeyOwnershipResolver` claims the `"ApiKey"` token and fills the
+owner, and no visibility provider exists for it, so CE `hasResourceScope` answers
+`isCurrentUser(owner)`. `ApiKeyFacadeImpl` enforces the same owner-or-tenant-admin rule in plain Java,
+and `ResourceOwnershipResolverTest.OWNER_ISOLATED_BY_DESIGN` pins the exemption.
+The EE `PermissionServiceVisibilityTest` is the regression guard for the visibility
+precondition.
+
+**Auditing**: connection and project sharing events are `@Audited` on the EE facades with
+`ConnectionAuditMapper` / `ProjectAuditMapper`; `WORKFLOW_PAUSED` is `@Audited` on
+`ConnectionService.validateConnectionsActive(jobPrincipalId, workflowId, connectionIds)` with the CE
+`WorkflowPausedAuditMapper`, which records only when a connection is not `ACTIVE`.
+
+**GraphQL mutations** (owner-or-admin, annotated on the facade so they protect every caller):
+- `setConnectionVisibility(workspaceId, connectionId, visibility)` — rejects `ORGANIZATION` (set
+  through `createOrganizationConnection`) and refuses to narrow to `PRIVATE` while any deployment
+  references the connection.
+- `grantConnectionAccess` / `revokeConnectionAccess(workspaceId, connectionId, userId)` — grantee must
+  be a member of the owning workspace; a non-member and a non-existent user fail the same membership
+  check, so user ids cannot be enumerated. Grant is idempotent via `ON CONFLICT DO NOTHING` on
+  PostgreSQL, not a caught `DuplicateKeyException` — PostgreSQL aborts the transaction on a constraint
+  violation, so catching it still fails at commit. Other dialects (H2) use `INSERT ... WHERE NOT EXISTS`.
+- `connectionGrants(workspaceId, connectionId)` — owner-or-admin; a plain viewer must not learn who
+  else a connection was handed to.
+
+**Metrics**: `bytechef_connection_create` (Counter), tagged `visibility=PRIVATE|WORKSPACE` (organization
+connections are created through their own facade and not counted), wired via
+`ObjectProvider<MeterRegistry>` so lightweight app variants without actuator start cleanly.
+
+
+### Component Rules (EE)
+
+`server/ee/libs/platform/platform-component-rule/` governs **AI agent tool calls**, not workflow action
+executions. A rule is keyed on `(componentName, toolName, workspaceId)` of a TOOLS cluster element and enforced by
+`RuleEnforcingToolCallback`, which `ClusterElementToolCallbacks.build()` wraps around every tool callback an agent
+can call. That wrapper must never become a `DelegatingToolCallback`, or the gate's resume unwrap strips the rule
+check. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an unevaluable
+condition; `strict` inverts that per rule. The enforcement cache is keyed by (tenantId, componentName,
+workspaceId), since component names are global. A null `workspace_id` means every workspace in the tenant. The
+page is Settings → Current Workspace → Agent Rules. See `.agents/component-rules.md`, including the worker-app
+distributed-deployment gap.
 
 ### Spring Boot Project Conventions
 
@@ -419,23 +514,27 @@ decisions behind it and the test that enforces it.
     - Resolve collection dependencies via `context.beanProvider(Class).orderedStream().toList()` (replaces `beanFactory.getBeansOfType()`)
     - Resolve named beans via `context.bean("beanName", Class)` in supplier
     - Test `BeanRegistrar` specs by capturing `Consumer<Spec<T>>` with `ArgumentCaptor`, applying to mock `Spec`, and verifying fluent calls
-- **Five executors, no queues.** `AsyncConfiguration` defines `taskExecutor` (default `@Async`, limit
+- **Six executors, no queues.** `AsyncConfiguration` defines `taskExecutor` (default `@Async`, limit
   `bytechef.async.concurrency-limit`), `workerExecutor` (task handlers + trigger executions, limit
   `bytechef.worker.task.subscriptions.default`), `syncWorkerExecutor` (the API-Platform sync path and the editor's
-  Test button, limit `bytechef.worker.task.sync-concurrency-limit`), `messageEventExecutor` (Spring-event→broker
-  bridge, unbounded) and `webhookDeliveryExecutor` (outbound webhook POSTs: job status and task started webhooks,
-  notification webhooks, Slack; unbounded). The sync lane is a bulkhead, not extra capacity:
-  without it a burst of scheduled runs saturates the worker lane and an interactive caller blocks on a permit while
-  holding a request thread.
-  All are queue-less `SimpleAsyncTaskExecutor`s: a submitter waits for a permit. Anything that runs component code
-  or blocks on I/O goes on `workerExecutor`, never the default. Work handed off by a thread that must not wait on a
-  remote endpoint goes on an unbounded lane and bounds itself inside the task, as `WebhookDeliveryService` does with
-  `bytechef.webhook-delivery.concurrency-limit` (one global permit per POST) and `max-pending-deliveries` (per
-  endpoint); each endpoint receives one delivery at a time, so a slow endpoint cannot take every permit. On shutdown
-  the executor interrupts its tasks and waits up to 10 s. On virtual threads the interrupt closes a blocked POST's
-  socket; on platform threads `SimpleClientHttpRequestFactory` does not respond to it, so a POST blocked in its read
-  (up to 30 s) is abandoned when the JVM exits. Virtual threads change only the thread factory —
-  they do not lift a limit, which is why these are not `ThreadPoolTaskExecutor`s. The bridge stays unbounded
+  Test button, limit `bytechef.worker.task.sync-concurrency-limit`), `appExecutor` (the actions, tools and proxy calls
+  Apps request, limit `bytechef.app.execution.concurrency-limit`; registered only when that property is set, which only
+  `server-app`'s `application-bytechef.yml` does), `messageEventExecutor` (Spring-event→broker bridge, unbounded) and
+  `webhookDeliveryExecutor` (outbound webhook POSTs: job status and task started webhooks, notification webhooks,
+  Slack; unbounded).
+  The sync lane is a bulkhead, not extra capacity: without it a burst of scheduled runs saturates the worker lane and
+  an interactive caller blocks on a permit while holding a request thread. The app lane is the same bulkhead one step
+  further: apps are external, machine-driven callers, and on the sync lane a burst from them would starve the editor's
+  Test button and the API-Platform sync path. App workflow runs do not use it — they go through the job path on
+  `workerExecutor`. All are queue-less `SimpleAsyncTaskExecutor`s: a submitter waits for a permit. Anything that runs
+  component code or blocks on I/O goes on `workerExecutor`, never the default. Work handed off by a thread that must
+  not wait on a remote endpoint goes on an unbounded lane and bounds itself inside the task, as `WebhookDeliveryService`
+  does with `bytechef.webhook-delivery.concurrency-limit` (one global permit per POST) and `max-pending-deliveries`
+  (per endpoint); each endpoint receives one delivery at a time, so a slow endpoint cannot take every permit. On
+  shutdown the executor interrupts its tasks and waits up to 10 s. On virtual threads the interrupt closes a blocked
+  POST's socket; on platform threads `SimpleClientHttpRequestFactory` does not respond to it, so a POST blocked in its
+  read (up to 30 s) is abandoned when the JVM exits. Virtual threads change only the thread factory — they do not
+  lift a limit, which is why these are not `ThreadPoolTaskExecutor`s. The bridge stays unbounded
   because it only hands messages to the broker: starving it stalls every workflow, while the real work is already
   bounded at `workerExecutor` (and DB connections at Hikari's `maximum-pool-size`). Don't bound
   `AsyncMessageBroker`'s own dispatch executor either — it carries work-initiating and completion events together,
@@ -773,3 +872,7 @@ Five canonical triage roles mapped to this repo's labels — `needs triage` and 
 ### Domain docs
 
 Single-context: one `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### AI Hub
+
+The full-page agent chat at `/automation/ai-hub`: ASK/BUILD tool sets, the approval gate, Stop and in-flight semantics, and the deferred phases. See `docs/agents/ai-hub.md`.
