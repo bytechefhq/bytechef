@@ -451,9 +451,10 @@ bytechef:
         # Maximum nesting depth of sub-workflows called by AI agent tools default: 10
         max-subflow-depth: 10
         # Maximum number of sub-workflow calls of one model round that an AI agent runs in parallel default: 10
-        # Set it to 1 during a rolling upgrade to this version until every node runs it: an older node that
-        # resumes a batch of 2 or more answers every call with a lost-request error. Split (EE microservice)
-        # deployments on a version whose remote job service does not map HTTP 409 to a lock conflict must use 1.
+        # Set it to 1 until every node (including each EE microservice app) runs this version. An older node either
+        # answers every call of a batch of 2 or more with a lost-request error or fails the agent step, because an
+        # old worker cannot read a suspension with several pending calls. An older remote job client also does not
+        # retry concurrent ledger writes. Values below 1 are treated as 1.
         max-parallel-agent-subflows: 10
       approval-expiry:
         enabled: true

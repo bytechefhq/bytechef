@@ -39,8 +39,8 @@ import org.springframework.dao.OptimisticLockingFailureException;
 /**
  * Hands the end of an agent's sub-workflows back to the agent. A legacy child (no request id) resumes the agent at
  * once. A child of a batch is recorded in the agent job's {@link SubflowBatch} ledger; the versioned write that marks
- * the last entry done also consumes the agent's resume id, so of any number of concurrent records exactly one resumes
- * the agent, with the outcome of every entry.
+ * the last entry done also consumes the agent's resume id, so of any number of concurrent records at most one claims
+ * the resume, with the outcome of every entry.
  *
  * @author Ivica Cardic
  */
@@ -82,11 +82,11 @@ class AgentJobResumer {
      * reached {@code childStatus}, or it could not be launched ({@code error}). Resumes the agent when this ends the
      * whole batch, or at once for a legacy child without a request id.
      *
-     * @return true when this call's outcome reached the agent: this call wrote it to the ledger (whoever then resumes
-     *         the agent, this call or a concurrent re-drive), or this call resumed the agent. False when nothing was
-     *         recorded or resumed (a duplicate, an event for another child job, an agent that no longer waits on this
-     *         suspend), when the ledger could not be written, and when this call claimed the resume but could not claim
-     *         or dispatch it
+     * @return true when this call's outcome reached the agent: this call wrote it to the ledger and the batch is still
+     *         open, or this call resumed the agent, or this call's outcome landed but a concurrent update took the
+     *         claim. False when nothing was recorded or resumed (a duplicate, an event for another child job, an agent
+     *         that no longer waits on this suspend), when the ledger could not be written, and when this call closed
+     *         the batch but failed to claim or dispatch the resume; the outcome is then in the ledger
      */
     boolean record(
         long agentJobId, String agentJobResumeId, @Nullable String requestId, @Nullable Long childJobId,

@@ -193,9 +193,9 @@ final class SubflowToolSupport {
         }
 
         if (pendingSubflows.size() == 1) {
-            // TODO remove one release after parallel agent sub-workflows
+            // The single-call keys are read by AgentSubflowLauncher at a cap of 1 and by nodes from before #7891; they
+            // are kept while a cap of 1 is supported.
             continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOW, pendingSubflows.getFirst());
-            // TODO remove one release after parallel agent sub-workflows
             continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULT, suspendedToolResult);
         } else {
             continueParameters.remove(SubflowRequestConstants.PENDING_SUBFLOW);

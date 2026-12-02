@@ -17,7 +17,7 @@
 - Metadata keys follow the `__BYTECHEF_<NAME>__` style.
 - No new timeout or deadline anywhere (decision 2).
 - Rolling deploys: release note "run with `max-parallel-agent-subflows: 1` until every node runs this version". With the cap at 1 the behaviour must equal today's (the second suspending call of a round is rejected as now).
-- Dual writes for a batch of one: the legacy `PENDING_SUBFLOW` and `SUSPENDED_TOOL_RESULT` continue parameters, and the legacy `AgentToolSuspension` fields. Mark each with `// TODO remove one release after parallel agent sub-workflows`.
+- Dual writes for a batch of one: the legacy `PENDING_SUBFLOW` and `SUSPENDED_TOOL_RESULT` continue parameters, and the legacy `AgentToolSuspension` fields. Mark each with a plain comment that names its readers and when it can go.
 - Every commit: `./gradlew <module>:spotlessApply` on touched modules first; message `7891 - <summary>` plus the Co-Authored-By trailer; `7891` is the Feature issue.
 - Class javadoc `@author Ivica Cardic` on new classes; existing code style (blank line after declarations, chained calls broken per line, no `var`).
 
@@ -157,7 +157,7 @@
 - `record AgentToolSuspension(ConversationState conversation, List<PendingToolCall> pending)`. The compact constructor requires `pending` to be non-empty, and every `suspendedToolResult` must match exactly one tool response in the conversation.
 - `record PendingToolCall(String toolCallId, String suspendedToolResult, @Nullable String requestId, @Nullable String clusterElementCallId, @Nullable String workflowNodeName)`.
 - A `@JsonCreator` reads both the new shape and the legacy fields (`pendingToolCallId`, `suspendedToolResult`, `suspendedClusterElementCallId`, `suspendedClusterElementWorkflowNodeName`) into one entry.
-- Serialization also writes the legacy fields when `pending.size() == 1` (dual write, TODO marker).
+- Serialization also writes the legacy fields when `pending.size() == 1` (dual write, with an intent comment).
 - `List<Message> resumeConversation(Map<String, String> toolResultsByToolCallId)` throws `IllegalStateException` when a pending call has no result. The existing `resumeConversation(String)` stays and delegates for a single entry.
 - `PendingToolCall single()` throws if `pending.size() != 1`. It is used by the human and gated paths.
 

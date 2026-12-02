@@ -23,7 +23,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * One tool call of the model round that is waiting for its result.
  *
- * @param requestId the marker-based request id of a sub-workflow call, {@code null} for human and gated calls
+ * @param requestId the marker-based request id of a sub-workflow call; {@code null} for human and gated calls, and for
+ *                  a sub-workflow call read from the legacy single-call shape
  * @author Ivica Cardic
  */
 @JsonIgnoreProperties(ignoreUnknown = true)

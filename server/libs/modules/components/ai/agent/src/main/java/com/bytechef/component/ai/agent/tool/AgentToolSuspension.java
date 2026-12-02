@@ -35,7 +35,8 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
  *
  * <p>
  * It is read from, and written in, the legacy single-call shape too, so a suspension stored before several calls could
- * be pending still resumes, and one stored now still resumes on an older server.
+ * be pending still resumes. One stored now resumes on an older server only when it has a single pending call; an older
+ * server cannot read several.
  *
  * @author Ivica Cardic
  */
@@ -155,7 +156,8 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
                 .metadata(toolResponseMessage.getMetadata())
                 .build();
 
-            // Only a single pending call is a human's answer; the results of several sub-workflows are not.
+            // A single pending call is marked as the human's answer, as before batches; at a cap of 1 or in the legacy
+            // shape that call may also be a sub-workflow. The results of several sub-workflows are never marked.
             if (carriesHumanResponse && pending.size() == 1) {
                 patchedToolResponseMessage = HumanToolResponses.markHumanResponse(
                     patchedToolResponseMessage, single().toolCallId());
@@ -167,7 +169,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         return messages;
     }
 
-    // TODO remove one release after parallel agent sub-workflows
+    // Legacy single-call shape, kept so older nodes can resume a single pending call; remove one release after #7891.
     @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("pendingToolCallId")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -176,7 +178,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
             .toolCallId() : null;
     }
 
-    // TODO remove one release after parallel agent sub-workflows
+    // Legacy single-call shape, kept so older nodes can resume a single pending call; remove one release after #7891.
     @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("suspendedToolResult")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -185,7 +187,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
             .suspendedToolResult() : null;
     }
 
-    // TODO remove one release after parallel agent sub-workflows
+    // Legacy single-call shape, kept so older nodes can resume a single pending call; remove one release after #7891.
     @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("suspendedClusterElementCallId")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -194,7 +196,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
             .clusterElementCallId() : null;
     }
 
-    // TODO remove one release after parallel agent sub-workflows
+    // Legacy single-call shape, kept so older nodes can resume a single pending call; remove one release after #7891.
     @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("suspendedClusterElementWorkflowNodeName")
     @JsonInclude(JsonInclude.Include.NON_NULL)

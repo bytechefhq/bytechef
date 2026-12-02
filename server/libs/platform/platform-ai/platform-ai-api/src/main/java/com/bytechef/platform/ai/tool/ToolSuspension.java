@@ -38,7 +38,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class ToolSuspension {
 
-    // TODO remove one release after parallel agent sub-workflows
     public static final String SUSPENDED_TOOL_RESULT = "__BYTECHEF_SUSPENDED_TOOL_RESULT__";
 
     public static final String SUSPENDED_TOOL_RESULTS = "__BYTECHEF_SUSPENDED_TOOL_RESULTS__";
@@ -81,8 +80,8 @@ public final class ToolSuspension {
     }
 
     /**
-     * The result of a tool whose work was registered into a batch that is still open; the batch's tool results are
-     * rewritten on resume.
+     * What an approval or question tool returns instead of suspending while a batch of sub-workflow calls is open. The
+     * tool did not run; the call is issued again after the batch resumes.
      */
     public static String deferredToolResult() {
         return DEFERRED_TOOL_RESULT_SENTINEL;
