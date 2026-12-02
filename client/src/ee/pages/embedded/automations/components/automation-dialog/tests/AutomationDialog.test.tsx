@@ -3,6 +3,11 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AutomationDialog from '../AutomationDialog';
 
+vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/hooks/useHasEmbeddedScope')>()),
+    useHasEmbeddedScope: () => true,
+}));
+
 const onClose = vi.fn();
 const onSubmit = vi.fn();
 
