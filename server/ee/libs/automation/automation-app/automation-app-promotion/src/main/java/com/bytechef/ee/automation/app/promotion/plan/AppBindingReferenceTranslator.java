@@ -142,7 +142,8 @@ public class AppBindingReferenceTranslator {
                 testedProjectDeployment.getProjectVersion(), targetProjectDeployment.getProjectVersion());
         }
 
-        return new TranslatedWorkflow(targetProjectDeploymentId, workflowUuid, versionMismatch, null);
+        return new TranslatedWorkflow(
+            targetProjectDeploymentId, targetProjectDeployment.getUuid(), workflowUuid, versionMismatch, null);
     }
 
     public TranslatedApiCollection translateApiCollection(AppApiCollection source, AppInstance target) {
@@ -211,11 +212,11 @@ public class AppBindingReferenceTranslator {
     }
 
     public record TranslatedWorkflow(
-        @Nullable Long projectDeploymentId, @Nullable String workflowUuid, @Nullable VersionMismatch versionMismatch,
-        @Nullable String skipWarning) {
+        @Nullable Long projectDeploymentId, @Nullable UUID deploymentUuid, @Nullable String workflowUuid,
+        @Nullable VersionMismatch versionMismatch, @Nullable String skipWarning) {
 
         static TranslatedWorkflow skipped(String skipWarning) {
-            return new TranslatedWorkflow(null, null, null, skipWarning);
+            return new TranslatedWorkflow(null, null, null, null, skipWarning);
         }
 
         public boolean isSkipped() {
