@@ -19,6 +19,8 @@ interface McpServerToolsPanelProps extends Omit<McpServerToolsContentProps, 'mcp
 const McpServerToolsPanel = ({
     activeToolsTab,
     addWorkflowsLabel = 'Add Workflows',
+    canAddWorkflows,
+    canEdit = true,
     componentList,
     isComponentListEmpty,
     isServerListEmpty = true,
@@ -30,11 +32,13 @@ const McpServerToolsPanel = ({
     workflowEmptyStateAction,
     workflowList,
 }: McpServerToolsPanelProps) => {
+    const workflowsAddable = canAddWorkflows ?? canEdit;
+
     if (activeToolsTab === 'servers') {
         return isServerListEmpty ? (
             <div className="flex flex-1 items-center justify-center py-8">
                 <EmptyList
-                    button={<Button label="Add MCP Server" onClick={onAddMcpServerClick} />}
+                    button={canEdit && <Button label="Add MCP Server" onClick={onAddMcpServerClick} />}
                     icon={<ServerIcon className="size-24 text-stroke-neutral-tertiary" />}
                     message="No MCP servers added to this server."
                     title="No MCP Servers"
@@ -49,7 +53,7 @@ const McpServerToolsPanel = ({
         return isComponentListEmpty ? (
             <div className="flex flex-1 items-center justify-center py-8">
                 <EmptyList
-                    button={<Button label="Add Component" onClick={onAddComponentClick} />}
+                    button={canEdit && <Button label="Add Component" onClick={onAddComponentClick} />}
                     icon={<ComponentIcon className="size-24 text-stroke-neutral-tertiary" />}
                     message="No components added to this server."
                     title="No Components"
@@ -64,14 +68,12 @@ const McpServerToolsPanel = ({
         <div className="flex flex-1 items-center justify-center py-8">
             <EmptyList
                 button={
-                    workflowEmptyStateAction ? (
+                    (workflowsAddable || workflowEmptyStateAction) && (
                         <div className="flex items-center justify-center gap-2">
-                            <Button label={addWorkflowsLabel} onClick={onAddWorkflowsClick} />
+                            {workflowsAddable && <Button label={addWorkflowsLabel} onClick={onAddWorkflowsClick} />}
 
                             {workflowEmptyStateAction}
                         </div>
-                    ) : (
-                        <Button label={addWorkflowsLabel} onClick={onAddWorkflowsClick} />
                     )
                 }
                 icon={<WorkflowIcon className="size-24 text-stroke-neutral-tertiary" />}
