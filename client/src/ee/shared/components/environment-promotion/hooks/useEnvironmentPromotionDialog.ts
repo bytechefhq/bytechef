@@ -46,6 +46,7 @@ export const countDestructiveChanges = (preview: EnvironmentPromotionPreviewType
 };
 
 export interface UseEnvironmentPromotionDialogProps {
+    isParametersReady?: boolean;
     parameters?: Record<string, string>;
     resourceType: PromotionResourceType;
     sourceEnvironmentId: number;
@@ -111,6 +112,7 @@ const removeEnvironmentPromotionPreviewQueries = (
     });
 
 export function useEnvironmentPromotionDialog({
+    isParametersReady = true,
     parameters,
     resourceType,
     sourceEnvironmentId,
@@ -119,10 +121,8 @@ export function useEnvironmentPromotionDialog({
     const [acknowledgedResetKey, setAcknowledgedResetKey] = useState<string | undefined>(undefined);
     const [isPreviewStale, setPreviewStale] = useState(false);
     const [isReturnToReviewPending, setReturnToReviewPending] = useState(false);
-    const [appliedPreviewMappingsKey, setAppliedPreviewMappingsKey] = useState('');
     const [mappings, setMappings] = useState<Record<string, string | undefined>>({});
     const [previewMappings, setPreviewMappings] = useState<Record<string, string | undefined>>({});
-    const [settledPreviewHash, setSettledPreviewHash] = useState('');
     const [targetEnvironmentId, setTargetEnvironmentId] = useState<number | undefined>(undefined);
 
     const previousWizardResetKeyRef = useRef<string | undefined>(undefined);
@@ -172,7 +172,7 @@ export function useEnvironmentPromotionDialog({
             targetEnvironmentId: targetEnvironmentId ?? 0,
         },
         {
-            enabled: targetEnvironmentId != null,
+            enabled: targetEnvironmentId != null && isParametersReady,
             placeholderData: hasMappingsInPreview
                 ? (previousData, previousQuery) =>
                       (previousQuery?.queryKey[1] as {targetEnvironmentId?: number | string} | undefined)
@@ -192,17 +192,7 @@ export function useEnvironmentPromotionDialog({
 
     const previewHash = preview?.destructiveChangesHash || '';
 
-    const isPreviewCurrent = !previewQueryResult.isPlaceholderData && !previewQueryResult.isFetching;
-
-    if (hasMappingsInPreview && preview && isPreviewCurrent) {
-        if (appliedPreviewMappingsKey !== previewMappingsKey) {
-            setAppliedPreviewMappingsKey(previewMappingsKey);
-        } else if (settledPreviewHash !== previewHash) {
-            setSettledPreviewHash(previewHash);
-        }
-    }
-
-    const wizardResetKey = `${targetEnvironmentId}:${hasMappingsInPreview ? settledPreviewHash : previewHash}`;
+    const wizardResetKey = hasMappingsInPreview ? `${targetEnvironmentId}` : `${targetEnvironmentId}:${previewHash}`;
 
     const acknowledgementKey = `${targetEnvironmentId}:${previewHash}:${parametersKey}:${previewMappingsKey}`;
 
@@ -266,9 +256,7 @@ export function useEnvironmentPromotionDialog({
     const handleTargetEnvironmentIdChange = (nextTargetEnvironmentId: number) => {
         setPreviewStale(false);
         setReturnToReviewPending(false);
-        setAppliedPreviewMappingsKey('');
         setPreviewMappings({});
-        setSettledPreviewHash('');
         setTargetEnvironmentId(nextTargetEnvironmentId);
     };
 
@@ -285,29 +273,24 @@ export function useEnvironmentPromotionDialog({
         setPreviewStale(false);
         setReturnToReviewPending(false);
 
-        const connectionMappings = Object.entries(mappings)
-            .filter(
-                (entry): entry is [string, string] =>
-                    entry[1] != null && (targetCandidateIdsBySourceConnectionId[entry[0]] ?? []).includes(entry[1])
-            )
-            .map(([sourceConnectionId, targetConnectionId]) => ({sourceConnectionId, targetConnectionId}));
+        const connectionMappings = hasMappingsInPreview
+            ? Object.entries(previewMappings)
+                  .filter((entry): entry is [string, string] => entry[1] != null)
+                  .map(([sourceConnectionId, targetConnectionId]) => ({sourceConnectionId, targetConnectionId}))
+            : Object.entries(mappings)
+                  .filter(
+                      (entry): entry is [string, string] =>
+                          entry[1] != null &&
+                          (targetCandidateIdsBySourceConnectionId[entry[0]] ?? []).includes(entry[1])
+                  )
+                  .map(([sourceConnectionId, targetConnectionId]) => ({sourceConnectionId, targetConnectionId}));
 
         try {
             const {promoteToEnvironment} = await promoteMutation.mutateAsync({
                 input: {
                     connectionMappings,
                     expectedDestructiveChangesHash: preview?.destructiveChangesHash,
-                    parameters: toPromotionParameters(
-                        parameters ?? {},
-                        hasMappingsInPreview
-                            ? Object.fromEntries(
-                                  connectionMappings.map((connectionMapping) => [
-                                      connectionMapping.sourceConnectionId,
-                                      connectionMapping.targetConnectionId,
-                                  ])
-                              )
-                            : {}
-                    ),
+                    parameters: previewParameters,
                     resourceType,
                     sourceEnvironmentId: sourceEnvironmentId.toString(),
                     sourceId,
@@ -321,7 +304,7 @@ export function useEnvironmentPromotionDialog({
         } catch (error) {
             if (isPromotionPreviewStaleError(error)) {
                 setPreviewStale(true);
-                setReturnToReviewPending(true);
+                setReturnToReviewPending(!hasMappingsInPreview);
 
                 void previewQueryResult.refetch();
             }
