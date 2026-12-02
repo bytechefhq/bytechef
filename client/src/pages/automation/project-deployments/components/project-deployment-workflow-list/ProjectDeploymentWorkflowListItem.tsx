@@ -13,11 +13,13 @@ import {canRunWorkflowManually} from '@/pages/automation/project-deployments/com
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
 import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useWorkflowExecutionSheetStore from '@/pages/automation/workflow-executions/stores/useWorkflowExecutionSheetStore';
 import OpenInButton from '@/shared/components/OpenInButton';
 import WorkflowDescriptionTooltip from '@/shared/components/workflow/WorkflowDescriptionTooltip';
 import WorkflowTriggerAndComponentsRow from '@/shared/components/workflow/WorkflowTriggerAndComponentsRow';
 import {getChatApi} from '@/shared/edition/chat/chatApi';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {ProjectDeploymentApi, ProjectDeploymentWorkflow, Workflow} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
 import {useEnableProjectDeploymentWorkflowMutation} from '@/shared/mutations/automation/projectDeploymentWorkflows.mutations';
@@ -72,6 +74,7 @@ const ProjectDeploymentWorkflowListItem = ({
 }: ProjectDeploymentWorkflowListItemProps) => {
     const [showEditWorkflowDialog, setShowEditWorkflowDialog] = useState(false);
 
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const openProjectDeploymentWorkflowSheet = useProjectDeploymentWorkflowSheetStore(
         (state) => state.openProjectDeploymentWorkflowSheet
     );
@@ -79,7 +82,9 @@ const ProjectDeploymentWorkflowListItem = ({
         (state) => state.setWorkflowExecutionSheetOpen
     );
 
-    const {openProjectWorkflow} = useOpenInProject();
+    const {canOpenInProject, openProjectWorkflow} = useOpenInProject();
+
+    const canEditDeployment = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_EDIT');
 
     const queryClient = useQueryClient();
 
@@ -119,7 +124,7 @@ const ProjectDeploymentWorkflowListItem = ({
         }
     };
 
-    const showOpenInProject = !hideOpenInProject && projectId != null;
+    const showOpenInProject = canOpenInProject && !hideOpenInProject && projectId != null;
 
     const handleOpenInProjectClick = () => {
         if (projectId != null) {
@@ -264,7 +269,7 @@ const ProjectDeploymentWorkflowListItem = ({
                 <div className="flex items-center gap-x-4">
                     {showActionSlot && (
                         <div className="size-9 shrink-0">
-                            {canRunWorkflowManually(workflow) ? (
+                            {canEditDeployment && canRunWorkflowManually(workflow) ? (
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
@@ -371,8 +376,9 @@ const ProjectDeploymentWorkflowListItem = ({
                         )}
 
                         <Switch
+                            aria-label="Enable Deployment Workflow"
                             checked={enabled}
-                            disabled={enableProjectDeploymentWorkflowMutation.isPending}
+                            disabled={!canEditDeployment || enableProjectDeploymentWorkflowMutation.isPending}
                             onCheckedChange={(value) =>
                                 handleEnableProjectDeploymentWorkflow({
                                     projectDeploymentId,

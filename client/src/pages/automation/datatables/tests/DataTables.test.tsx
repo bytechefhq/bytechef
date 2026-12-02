@@ -17,6 +17,15 @@ const hoisted = vi.hoisted(() => {
     };
 });
 
+const hoistedScope = vi.hoisted(() => ({
+    grantedScopes: ['DATA_TABLE_CREATE', 'DATA_TABLE_DELETE', 'DATA_TABLE_EDIT'] as string[],
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: (_workspaceId: number | undefined, scope: string) =>
+        hoistedScope.grantedScopes.includes(scope),
+}));
+
 vi.mock('@/pages/automation/datatables/components/hooks/useDataTables', () => ({
     default: hoisted.mockUseDataTables,
 }));
@@ -64,6 +73,8 @@ const defaultMockReturn = {
 };
 
 beforeEach(() => {
+    hoistedScope.grantedScopes = ['DATA_TABLE_CREATE', 'DATA_TABLE_DELETE', 'DATA_TABLE_EDIT'];
+
     windowResizeObserver();
     hoisted.mockUseDataTables.mockReturnValue({...defaultMockReturn});
 });
@@ -152,6 +163,14 @@ describe('DataTables', () => {
             expect(screen.getByTestId('create-dialog-trigger')).toHaveAttribute('data-claims-create-intent', 'true');
         });
 
+        it('should hide the New Table button without DATA_TABLE_CREATE', () => {
+            hoistedScope.grantedScopes = [];
+
+            renderDataTables();
+
+            expect(screen.queryByTestId('create-dialog-trigger')).not.toBeInTheDocument();
+        });
+
         it('should render left sidebar nav', () => {
             renderDataTables();
 
@@ -177,6 +196,16 @@ describe('DataTables', () => {
             renderDataTables();
 
             expect(screen.getByTestId('create-dialog-trigger')).toHaveAttribute('data-claims-create-intent', 'true');
+        });
+
+        it('should hide the Create Table button in the empty state without DATA_TABLE_CREATE', () => {
+            hoistedScope.grantedScopes = [];
+            hoisted.mockUseDataTables.mockReturnValue({...defaultMockReturn, filteredTables: [], tables: []});
+
+            renderDataTables();
+
+            expect(screen.getByText('Create your first data table')).toBeInTheDocument();
+            expect(screen.queryByTestId('create-dialog-trigger')).not.toBeInTheDocument();
         });
 
         it('should render empty state with tag filter message', () => {

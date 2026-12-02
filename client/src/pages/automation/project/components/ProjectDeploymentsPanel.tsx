@@ -12,6 +12,7 @@ import PublishButton from '@/shared/components/PublishButton';
 import WorkflowGroupCardSkeleton from '@/shared/components/WorkflowGroupCardSkeleton';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {ENVIRONMENT_CONFIGS} from '@/shared/constants/environmentConfigs';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {Project, ProjectDeployment, Tag} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
@@ -55,6 +56,8 @@ const ProjectDeploymentsPanel = ({
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
+    const canCreateDeployment = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_CREATE');
+
     const openSavedProjectDeployment = useOpenSavedProjectDeployment({
         onDevelopmentDeploymentSaved: onProjectDeploymentSaved,
         projectId: project.id,
@@ -67,6 +70,7 @@ const ProjectDeploymentsPanel = ({
         refetch: refetchProjectDeployments,
     } = useGetWorkspaceProjectDeploymentsQuery(
         {
+            environmentId: currentEnvironmentId,
             id: currentWorkspaceId ?? 0,
             projectId: project.id ?? 0,
         },
@@ -133,17 +137,19 @@ const ProjectDeploymentsPanel = ({
                 (isPublished ? (
                     <EmptyState
                         actions={
-                            <ProjectDeploymentDialog
-                                onSuccess={openSavedProjectDeployment}
-                                projectDeployment={{
-                                    environmentId: currentEnvironmentId,
-                                    name: project.name,
-                                    projectId: project.id,
-                                }}
-                                projectDeployments={projectDeployments}
-                                redirectOnSubmit={false}
-                                triggerNode={<Button icon={<RocketIcon />} label="Deploy" />}
-                            />
+                            canCreateDeployment && (
+                                <ProjectDeploymentDialog
+                                    onSuccess={openSavedProjectDeployment}
+                                    projectDeployment={{
+                                        environmentId: currentEnvironmentId,
+                                        name: project.name,
+                                        projectId: project.id,
+                                    }}
+                                    projectDeployments={projectDeployments}
+                                    redirectOnSubmit={false}
+                                    triggerNode={<Button icon={<RocketIcon />} label="Deploy" />}
+                                />
+                            )
                         }
                         description="Deploy this project to run its workflows here."
                         icon={<Layers3Icon />}
