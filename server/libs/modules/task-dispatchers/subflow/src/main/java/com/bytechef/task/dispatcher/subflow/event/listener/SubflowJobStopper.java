@@ -23,6 +23,8 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -62,22 +64,29 @@ class SubflowJobStopper {
      * Stops the child job. It never throws, so one child that cannot be stopped does not keep its siblings running.
      */
     void stop(long agentJobId, long childJobId) {
+        AtomicInteger attemptCount = new AtomicInteger();
+        AtomicReference<OptimisticLockingFailureException> lastExceptionReference = new AtomicReference<>();
+
         try {
             boolean stopped = VersionedWriteRetries.retry(
                 () -> "stopping sub-workflow job " + childJobId + " of agent job " + agentJobId, attempt -> {
+                    attemptCount.set(attempt);
+
                     try {
                         stopOnce(agentJobId, childJobId);
 
                         return true;
                     } catch (OptimisticLockingFailureException exception) {
+                        lastExceptionReference.set(exception);
+
                         return false;
                     }
                 });
 
-            if (!stopped) {
+            if (!stopped && attemptCount.get() == VersionedWriteRetries.MAX_ATTEMPTS) {
                 log.warn(
-                    "Sub-workflow job {} of agent job {} kept changing while it was stopped; gave up", childJobId,
-                    agentJobId);
+                    "Sub-workflow job {} of agent job {} kept changing while it was stopped; gave up after {} attempts",
+                    childJobId, agentJobId, attemptCount.get(), lastExceptionReference.get());
             }
         } catch (RuntimeException exception) {
             log.error("Failed to stop sub-workflow job {} of agent job {}", childJobId, agentJobId, exception);
