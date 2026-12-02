@@ -21,6 +21,11 @@ public interface AppInstancePromotionService {
     AppInstancePromotion create(AppInstancePromotion appInstancePromotion);
 
     /**
+     * Returns the target's newest promotion that completed.
+     */
+    Optional<AppInstancePromotion> fetchLatestCompletedPromotion(long targetAppInstanceId);
+
+    /**
      * Returns the target's promotion that is still deploying or waiting for its bindings.
      */
     Optional<AppInstancePromotion> fetchOpenPromotion(long targetAppInstanceId);

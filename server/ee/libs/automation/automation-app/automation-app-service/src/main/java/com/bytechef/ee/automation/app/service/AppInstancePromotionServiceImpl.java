@@ -45,6 +45,12 @@ public class AppInstancePromotionServiceImpl implements AppInstancePromotionServ
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<AppInstancePromotion> fetchLatestCompletedPromotion(long targetAppInstanceId) {
+        return appInstancePromotionRepository.findLatestCompletedByTargetAppInstanceId(targetAppInstanceId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<AppInstancePromotion> fetchOpenPromotion(long targetAppInstanceId) {
         return appInstancePromotionRepository.findOpenByTargetAppInstanceId(targetAppInstanceId);
     }
