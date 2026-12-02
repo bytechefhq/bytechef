@@ -8,6 +8,15 @@ query appInstancePromotionSource($appInstanceId: ID!) {
             id
         }
         id
+        latestCompletedPromotion {
+            id
+            narrowings
+            retargets
+            version {
+                id
+                name
+            }
+        }
         linkedInstances {
             environmentId
             id
@@ -17,6 +26,10 @@ query appInstancePromotionSource($appInstanceId: ID!) {
         pendingPromotion {
             ciDeployRequired
             createdDate
+            deployment {
+                id
+                status
+            }
             id
             narrowings
             reason
