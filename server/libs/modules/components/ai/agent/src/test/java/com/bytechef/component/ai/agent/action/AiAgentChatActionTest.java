@@ -44,7 +44,10 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
@@ -56,6 +59,7 @@ import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -85,6 +89,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -92,6 +97,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
@@ -120,6 +126,8 @@ class AiAgentChatActionTest {
     private static final String FINAL_ANSWER = "final answer";
     private static final String FIRST_TOOL_CALL_ID = "call_1";
     private static final String SECOND_TOOL_CALL_ID = "call_2";
+    private static final Map<String, Object> BOOKED_OUTCOME = Map.of("status", "completed", "result", "booked");
+    private static final Map<String, Object> NO_SEATS_OUTCOME = Map.of("status", "failed", "error", "no seats");
     private static final String THIRD_TOOL_CALL_ID = "call_3";
     private static final String BLOCKED_MARKER = "BLOCKED-MARKER";
     private static final long JOB_ID = 6559L;
@@ -567,6 +575,77 @@ class AiAgentChatActionTest {
         AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
             prompts, callNumber -> finalAnswer());
 
+        ActionContextAware resumeActionContext = createActionContext(new AtomicReference<>());
+
+        when(resumeActionContext.isEditorEnvironment()).thenReturn(true);
+        when(resumeActionContext.getJobId()).thenReturn(null);
+
+        Object resumeResult = resumeSubflowBatch(chatActionDefinition, resumeActionContext);
+
+        Map<String, Object> resumeOutput = toMap(resumeResult);
+
+        assertThat(resumeOutput).containsEntry("response", FINAL_ANSWER);
+
+        List<?> toolExecutions = (List<?>) resumeOutput.get("toolExecutions");
+
+        assertThat(toolExecutions)
+            .extracting(
+                toolExecution -> toMap(toolExecution).get("toolName"),
+                toolExecution -> toMap(toolExecution).get("inputs"),
+                toolExecution -> JsonUtils.readMap(String.valueOf(toMap(toolExecution).get("output"))))
+            .containsExactly(
+                tuple("callWorkflow", Map.of("city", "Paris"), BOOKED_OUTCOME),
+                tuple("callWorkflow", Map.of("city", "Rome"), NO_SEATS_OUTCOME));
+    }
+
+    @Test
+    void testBatchResumeOfAJobLogsTheSubflowToolExecutionsWithoutAddingThemToTheOutput() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> finalAnswer());
+
+        ActionContextAware resumeActionContext = createActionContext(new AtomicReference<>());
+
+        when(resumeActionContext.isEditorEnvironment()).thenReturn(true);
+        when(resumeActionContext.getJobId()).thenReturn(1L);
+
+        Context.Log log = mock(Context.Log.class);
+        AtomicInteger skippedLogCount = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            Context.ContextConsumer<Context.Log> logConsumer = invocation.getArgument(0);
+
+            try {
+                logConsumer.accept(log);
+            } catch (RuntimeException exception) {
+                // The model request log serializes the mocked action context, which only a real context supports.
+                skippedLogCount.incrementAndGet();
+            }
+
+            return null;
+        }).when(resumeActionContext)
+            .log(any());
+
+        Object resumeResult = resumeSubflowBatch(chatActionDefinition, resumeActionContext);
+
+        assertThat(resumeResult).isEqualTo(FINAL_ANSWER);
+
+        ArgumentCaptor<String> messageArgumentCaptor = ArgumentCaptor.forClass(String.class);
+
+        verify(log, atLeastOnce()).info(messageArgumentCaptor.capture());
+
+        assertThat(messageArgumentCaptor.getAllValues())
+            .filteredOn(message -> message.contains("\"toolName\":\"callWorkflow\""))
+            .satisfiesExactly(
+                message -> assertThat(message).contains("\"inputs\":{\"city\":\"Paris\"}", "booked"),
+                message -> assertThat(message).contains("\"inputs\":{\"city\":\"Rome\"}", "no seats"));
+    }
+
+    private static @Nullable Object resumeSubflowBatch(
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition, ActionContextAware resumeActionContext)
+        throws Exception {
+
         String firstMarker = ToolSuspension.newSuspendedToolResult();
         String secondMarker = ToolSuspension.newSuspendedToolResult();
 
@@ -596,15 +675,10 @@ class AiAgentChatActionTest {
 
         Map<String, Object> outcomes = new LinkedHashMap<>();
 
-        outcomes.put(firstMarker, Map.of("status", "completed", "result", "booked"));
-        outcomes.put(secondMarker, Map.of("status", "failed", "error", "no seats"));
+        outcomes.put(firstMarker, BOOKED_OUTCOME);
+        outcomes.put(secondMarker, NO_SEATS_OUTCOME);
 
-        ActionContextAware resumeActionContext = createActionContext(new AtomicReference<>());
-
-        when(resumeActionContext.isEditorEnvironment()).thenReturn(true);
-        when(resumeActionContext.getJobId()).thenReturn(null);
-
-        Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
+        return getResumePerformFunction(chatActionDefinition).apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
             toPersistedContinueParameters(
                 new ActionContext.Suspend(Map.of(AgentToolSuspension.CONTINUE_PARAMETER_KEY, agentToolSuspension),
@@ -613,21 +687,6 @@ class AiAgentChatActionTest {
                 new LinkedHashMap<>(
                     JsonUtils.readMap(JsonUtils.write(Map.of(MetadataConstants.SUBFLOW_OUTCOMES, outcomes))))),
             resumeActionContext);
-
-        Map<String, Object> resumeOutput = toMap(resumeResult);
-
-        assertThat(resumeOutput).containsEntry("response", FINAL_ANSWER);
-
-        List<?> toolExecutions = (List<?>) resumeOutput.get("toolExecutions");
-
-        assertThat(toolExecutions)
-            .extracting(
-                toolExecution -> toMap(toolExecution).get("toolName"),
-                toolExecution -> toMap(toolExecution).get("inputs"),
-                toolExecution -> String.valueOf(toMap(toolExecution).get("output")))
-            .containsExactly(
-                tuple("callWorkflow", Map.of("city", "Paris"), JsonUtils.write(outcomes.get(firstMarker))),
-                tuple("callWorkflow", Map.of("city", "Rome"), JsonUtils.write(outcomes.get(secondMarker))));
     }
 
     @Test

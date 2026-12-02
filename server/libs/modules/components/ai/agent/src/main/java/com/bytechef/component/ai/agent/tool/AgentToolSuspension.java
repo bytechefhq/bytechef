@@ -23,8 +23,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -135,34 +135,26 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
     }
 
     /**
-     * Returns the model's tool call of every pending call, in the order the model called them. A pending call whose
-     * assistant message is not in the stored conversation is named after its tool response and has no arguments.
+     * Returns the model's tool call of every pending call, in the order the model called them. Each call is taken from
+     * the assistant entry of its own round: the one right before the tool entry that carries the call's suspended tool
+     * result, since a provider may reuse a tool call id in another round. A pending call without such an assistant
+     * entry is named after its suspended tool response and has no arguments.
      */
-    public List<ConversationState.ToolCallEntry> getPendingToolCallEntries() {
-        Set<String> pendingToolCallIds = new LinkedHashSet<>();
+    public List<ConversationState.ToolCallEntry> findPendingToolCallEntries() {
+        List<RoundToolCall> roundToolCalls = new ArrayList<>();
 
         for (PendingToolCall pendingToolCall : pending) {
-            pendingToolCallIds.add(pendingToolCall.toolCallId());
+            roundToolCalls.add(findRoundToolCall(pendingToolCall));
         }
+
+        roundToolCalls.sort(
+            Comparator.comparingInt(RoundToolCall::assistantEntryIndex)
+                .thenComparingInt(RoundToolCall::toolCallIndex));
 
         List<ConversationState.ToolCallEntry> toolCallEntries = new ArrayList<>();
 
-        for (ConversationState.Entry entry : conversation.messages()) {
-            if (!(entry instanceof ConversationState.AssistantEntry assistantEntry)) {
-                continue;
-            }
-
-            for (ConversationState.ToolCallEntry toolCallEntry : assistantEntry.toolCalls()) {
-                if (pendingToolCallIds.remove(toolCallEntry.id())) {
-                    toolCallEntries.add(toolCallEntry);
-                }
-            }
-        }
-
-        for (String pendingToolCallId : pendingToolCallIds) {
-            toolCallEntries.add(
-                new ConversationState.ToolCallEntry(
-                    pendingToolCallId, "function", findToolResponseName(pendingToolCallId), "{}"));
+        for (RoundToolCall roundToolCall : roundToolCalls) {
+            toolCallEntries.add(roundToolCall.toolCallEntry());
         }
 
         return toolCallEntries;
@@ -279,20 +271,66 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         return null;
     }
 
-    private String findToolResponseName(String toolCallId) {
-        for (ConversationState.Entry entry : conversation.messages()) {
-            if (!(entry instanceof ConversationState.ToolEntry toolEntry)) {
-                continue;
-            }
+    private RoundToolCall findRoundToolCall(PendingToolCall pendingToolCall) {
+        List<ConversationState.Entry> entries = conversation.messages();
 
-            for (ConversationState.ToolResponseEntry toolResponseEntry : toolEntry.toolResponses()) {
-                if (toolCallId.equals(toolResponseEntry.id())) {
-                    return toolResponseEntry.name();
+        int toolEntryIndex = 0;
+        ConversationState.ToolResponseEntry suspendedResponse = null;
+
+        while (suspendedResponse == null && toolEntryIndex < entries.size()) {
+            suspendedResponse = findSuspendedResponse(entries.get(toolEntryIndex), pendingToolCall);
+
+            if (suspendedResponse == null) {
+                toolEntryIndex++;
+            }
+        }
+
+        if (suspendedResponse == null) {
+            throw new IllegalStateException(
+                "No suspended tool response with id '" + pendingToolCall.toolCallId() +
+                    "' in the stored conversation");
+        }
+
+        if (toolEntryIndex > 0 &&
+            entries.get(toolEntryIndex - 1) instanceof ConversationState.AssistantEntry assistantEntry) {
+
+            List<ConversationState.ToolCallEntry> toolCalls = assistantEntry.toolCalls();
+
+            for (int toolCallIndex = 0; toolCallIndex < toolCalls.size(); toolCallIndex++) {
+                ConversationState.ToolCallEntry toolCallEntry = toolCalls.get(toolCallIndex);
+
+                if (pendingToolCall.toolCallId()
+                    .equals(toolCallEntry.id())) {
+
+                    return new RoundToolCall(toolEntryIndex - 1, toolCallIndex, toolCallEntry);
                 }
             }
         }
 
-        throw new IllegalStateException("No tool response with id '" + toolCallId + "' in the stored conversation");
+        return new RoundToolCall(
+            Integer.MAX_VALUE, Integer.MAX_VALUE,
+            new ConversationState.ToolCallEntry(
+                pendingToolCall.toolCallId(), "function", suspendedResponse.name(), "{}"));
+    }
+
+    private static ConversationState.@Nullable ToolResponseEntry findSuspendedResponse(
+        ConversationState.Entry entry, PendingToolCall pendingToolCall) {
+
+        if (!(entry instanceof ConversationState.ToolEntry toolEntry)) {
+            return null;
+        }
+
+        for (ConversationState.ToolResponseEntry toolResponseEntry : toolEntry.toolResponses()) {
+            if (pendingToolCall.toolCallId()
+                .equals(toolResponseEntry.id()) &&
+                ToolSuspension.isSuspendedToolResult(
+                    toolResponseEntry.responseData(), pendingToolCall.suspendedToolResult())) {
+
+                return toolResponseEntry;
+            }
+        }
+
+        return null;
     }
 
     private static int countSuspendedResponses(
@@ -315,5 +353,9 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         }
 
         return suspendedResponseCount;
+    }
+
+    private record RoundToolCall(
+        int assistantEntryIndex, int toolCallIndex, ConversationState.ToolCallEntry toolCallEntry) {
     }
 }

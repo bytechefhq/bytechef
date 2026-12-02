@@ -380,9 +380,17 @@ public abstract class AbstractAiAgentChatAction {
             (ToolSuspension.isDeferredToolResult(result) && ToolSuspension.isSubflowBatch(suspend));
     }
 
-    private static Map<String, Object> parseToolInputs(String toolName, String toolInput, ActionContext context) {
+    private static Map<String, Object> parseToolInputs(
+        String toolName, @Nullable String toolInput, ActionContext context) {
+
+        if (toolInput == null) {
+            return Map.of();
+        }
+
         try {
-            return JSON_MAPPER.readValue(toolInput, new TypeReference<>() {});
+            Map<String, Object> inputs = JSON_MAPPER.readValue(toolInput, new TypeReference<>() {});
+
+            return inputs == null ? Map.of() : inputs;
         } catch (Exception exception) {
             context.log(
                 log -> log.debug(
@@ -408,26 +416,51 @@ public abstract class AbstractAiAgentChatAction {
      * Reports every sub-workflow call whose result the resumed turn injects. The call suspended the agent instead of
      * returning, so it was not reported when the model called it; it is reported now, in the order the model called the
      * tools, with the call's inputs and the injected result: the child's outcome, or the error of a failed, stopped or
-     * lost child. The reasoning and confidence of the call are not stored with the suspension.
+     * lost child. The reasoning and confidence of the call are not stored with the suspension. Reporting never fails
+     * the resume: a call that cannot be reported is logged and skipped.
      */
     private static void notifySubflowToolExecutions(
         AgentToolSuspension agentToolSuspension, Map<String, String> toolResults,
         ToolExecutionListener toolExecutionListener, ActionContext context) {
 
-        for (ConversationState.ToolCallEntry toolCallEntry : agentToolSuspension.getPendingToolCallEntries()) {
-            notifyToolExecution(
-                toolExecutionListener,
-                new ToolExecutionEvent(
-                    toolCallEntry.name(), parseToolInputs(toolCallEntry.name(), toolCallEntry.arguments(), context),
-                    toolResults.get(toolCallEntry.id()), null, null),
-                context);
+        List<ConversationState.ToolCallEntry> toolCallEntries;
+
+        try {
+            toolCallEntries = agentToolSuspension.findPendingToolCallEntries();
+        } catch (RuntimeException exception) {
+            context.log(log -> log.warn("Failed to find the resumed sub-workflow tool calls to report", exception));
+
+            return;
+        }
+
+        for (ConversationState.ToolCallEntry toolCallEntry : toolCallEntries) {
+            try {
+                notifyToolExecution(
+                    toolExecutionListener,
+                    new ToolExecutionEvent(
+                        toolCallEntry.name(),
+                        parseToolInputs(toolCallEntry.name(), toolCallEntry.arguments(), context),
+                        toolResults.get(toolCallEntry.id()), null, null),
+                    context);
+            } catch (RuntimeException exception) {
+                context.log(
+                    log -> log.warn(
+                        "Failed to report the resumed sub-workflow tool call '{}'", toolCallEntry.id(), exception));
+            }
         }
     }
 
-    private static boolean isSubflowResume(Parameters continueParameters, Map<String, ?> resumeData) {
-        Map<String, ?> continueParameterMap = continueParameters.toMap();
+    /**
+     * Whether the resume injects sub-workflow results: a batch's outcomes, several pending calls (only a sub-workflow
+     * batch suspends on several, so flat data answers each with the lost-request error), or a single sub-workflow call.
+     */
+    private static boolean isSubflowResume(
+        AgentToolSuspension agentToolSuspension, Parameters continueParameters, Map<String, ?> resumeData) {
 
-        return resumeData.get(MetadataConstants.SUBFLOW_OUTCOMES) instanceof Map<?, ?> ||
+        Map<String, ?> continueParameterMap = continueParameters.toMap();
+        List<PendingToolCall> pendingToolCalls = agentToolSuspension.pending();
+
+        return resumeData.get(MetadataConstants.SUBFLOW_OUTCOMES) instanceof Map<?, ?> || pendingToolCalls.size() > 1 ||
             Boolean.TRUE.equals(continueParameterMap.get(MetadataConstants.SUBFLOW_RESUME));
     }
 
@@ -515,7 +548,7 @@ public abstract class AbstractAiAgentChatAction {
 
         // An approval resume runs the approved tool unobserved, so its sub-workflow is reported on the next resume.
         if (toolExecutionListener != null && gatedToolSuspensionOptional.isEmpty() &&
-            isSubflowResume(continueParameters, resumeData)) {
+            isSubflowResume(agentToolSuspension, continueParameters, resumeData)) {
 
             notifySubflowToolExecutions(agentToolSuspension, toolResults, toolExecutionListener, context);
         }

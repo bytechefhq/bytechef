@@ -157,6 +157,11 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
         };
     }
 
+    /**
+     * Returns the chat response, wrapped with its {@code toolExecutions} and guardrail metadata when there are any. The
+     * {@code toolExecutions} list is filled only in the editor without a job id; elsewhere, a resumed job included, the
+     * tool executions are only logged. A resume always runs in a job, so a resumed turn's output never lists them.
+     */
     private static @Nullable Object toOutput(
         ModelUtils.ChatActionResult chatActionResult, List<ToolExecutionEvent> toolExecutionEvents,
         ActionContext context) {

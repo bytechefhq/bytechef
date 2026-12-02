@@ -1619,6 +1619,54 @@ class AbstractAiAgentChatActionTest {
                 .containsExactly(tuple("lookUp", Map.of("customerId", "42"), "{\"approved\":true}"));
         }
 
+        @Test
+        void testABareDeferredResultOfAnOpenSubflowBatchIsNotReported() {
+            ActionContextAware context = mock(ActionContextAware.class);
+
+            Map<String, Object> batchContinueParameters = new HashMap<>();
+
+            batchContinueParameters.put(MetadataConstants.SUBFLOW_RESUME, true);
+            batchContinueParameters.put(
+                ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of(ToolSuspension.newSuspendedToolResult()));
+
+            when(context.getSuspend()).thenReturn(new ActionContext.Suspend(batchContinueParameters, null));
+
+            mockLog(context);
+
+            List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
+
+            ToolCallback observableToolCallback = AbstractAiAgentChatAction.createObservableToolCallback(
+                createReturningToolCallback(ToolSuspension.deferredToolResult()), new AtomicReference<>(),
+                toolExecutionEvents::add, context);
+
+            assertThat(observableToolCallback.call("{}")).isEqualTo(ToolSuspension.deferredToolResult());
+            assertThat(toolExecutionEvents).isEmpty();
+        }
+
+        @Test
+        void testADeferredResultOutsideASubflowBatchIsReported() {
+            ActionContextAware context = mock(ActionContextAware.class);
+
+            when(context.getSuspend()).thenReturn(
+                new ActionContext.Suspend(
+                    Map.of(
+                        MetadataConstants.SUBFLOW_RESUME, true, ToolSuspension.SUSPENDED_TOOL_RESULT,
+                        ToolSuspension.newSuspendedToolResult()),
+                    null));
+
+            String quotedDeferredToolResult = "\"" + ToolSuspension.deferredToolResult() + "\"";
+            List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
+
+            ToolCallback observableToolCallback = AbstractAiAgentChatAction.createObservableToolCallback(
+                createReturningToolCallback(quotedDeferredToolResult), new AtomicReference<>(),
+                toolExecutionEvents::add, context);
+
+            assertThat(observableToolCallback.call("{}")).isEqualTo(quotedDeferredToolResult);
+            assertThat(toolExecutionEvents)
+                .extracting(ToolExecutionEvent::output)
+                .containsExactly(quotedDeferredToolResult);
+        }
+
         private static ToolCallback createReturningToolCallback(String toolResult) {
             return createReturningToolCallback(() -> toolResult);
         }
@@ -2071,6 +2119,189 @@ class AbstractAiAgentChatActionTest {
 
         assertThat(toToolResults(messages.getLast())).containsExactly(
             tuple("call-1", "callWorkflow", lostRequestOutcome), tuple("call-2", "callWorkflow", lostRequestOutcome));
+    }
+
+    @Test
+    void testBatchResumeReportsTheCallOfTheSuspendedRoundWhenAToolCallIdIsReused() throws Exception {
+        stubModelLookup();
+
+        String marker = createSuspendedToolResult();
+
+        AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    new UserMessage("look up the customer, then book a flight"),
+                    AssistantMessage.builder()
+                        .content("")
+                        .toolCalls(
+                            List.of(new AssistantMessage.ToolCall("call_0", "function", "lookUp", "{\"id\":\"42\"}")))
+                        .build(),
+                    ToolResponseMessage.builder()
+                        .responses(List.of(new ToolResponseMessage.ToolResponse("call_0", "lookUp", "customer 42")))
+                        .build(),
+                    AssistantMessage.builder()
+                        .content("")
+                        .toolCalls(
+                            List.of(
+                                new AssistantMessage.ToolCall(
+                                    "call_0", "function", "callWorkflow", "{\"city\":\"Paris\"}")))
+                        .build(),
+                    ToolResponseMessage.builder()
+                        .responses(List.of(new ToolResponseMessage.ToolResponse("call_0", "callWorkflow", marker)))
+                        .build())),
+            List.of(new PendingToolCall("call_0", marker, marker, null, null)));
+
+        Map<String, Object> outcome = subflowOutcome("completed", "result", "booked");
+        List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
+
+        try {
+            resumeBatch(
+                agentToolSuspension, Map.of(MetadataConstants.SUBFLOW_OUTCOMES, Map.of(marker, outcome)),
+                toolExecutionEvents::add, createToolCallActionContext());
+        } finally {
+            ClusterElementCallRecorder.getInstance()
+                .drain(TOOL_CALL_TASK_EXECUTION_ID);
+        }
+
+        assertThat(toolExecutionEvents).singleElement()
+            .satisfies(toolExecutionEvent -> {
+                assertThat(toolExecutionEvent.toolName()).isEqualTo("callWorkflow");
+                assertThat(toolExecutionEvent.inputs()).isEqualTo(Map.of("city", "Paris"));
+            });
+    }
+
+    @Test
+    void testBatchResumeCompletesWhenTheToolExecutionListenerFails() throws Exception {
+        stubModelLookup();
+
+        String firstMarker = createSuspendedToolResult();
+        String secondMarker = createSuspendedToolResult();
+
+        Map<String, Object> firstOutcome = subflowOutcome("completed", "result", "booked");
+        Map<String, Object> secondOutcome = subflowOutcome("completed", "result", "paid");
+
+        List<Message> messages;
+
+        try {
+            messages = resumeBatch(
+                createBatchSuspension(firstMarker, secondMarker),
+                Map.of(
+                    MetadataConstants.SUBFLOW_OUTCOMES,
+                    Map.of(firstMarker, firstOutcome, secondMarker, secondOutcome)),
+                toolExecutionEvent -> {
+                    throw new IllegalStateException("chat client gone");
+                },
+                createToolCallActionContext());
+        } finally {
+            ClusterElementCallRecorder.getInstance()
+                .drain(TOOL_CALL_TASK_EXECUTION_ID);
+        }
+
+        assertThat(toToolResults(messages.getLast())).containsExactly(
+            tuple("call-1", "callWorkflow", firstOutcome), tuple("call-2", "callWorkflow", secondOutcome));
+    }
+
+    @Test
+    void testResumeReportsAPendingCallWithoutAnAssistantEntryByItsToolResponse() throws Exception {
+        stubModelLookup();
+
+        String marker = createSuspendedToolResult();
+
+        AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    new UserMessage("book a flight"),
+                    ToolResponseMessage.builder()
+                        .responses(List.of(new ToolResponseMessage.ToolResponse("call-1", "callWorkflow", marker)))
+                        .build())),
+            List.of(new PendingToolCall("call-1", marker, marker, null, null)));
+
+        Map<String, Object> outcome = subflowOutcome("completed", "result", "booked");
+        List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
+
+        List<Message> messages;
+
+        try {
+            messages = resumeBatch(
+                agentToolSuspension, Map.of(MetadataConstants.SUBFLOW_OUTCOMES, Map.of(marker, outcome)),
+                toolExecutionEvents::add, createToolCallActionContext());
+        } finally {
+            ClusterElementCallRecorder.getInstance()
+                .drain(TOOL_CALL_TASK_EXECUTION_ID);
+        }
+
+        assertThat(toToolResults(messages.getLast())).containsExactly(tuple("call-1", "callWorkflow", outcome));
+        assertThat(toolExecutionEvents)
+            .extracting(ToolExecutionEvent::toolName, ToolExecutionEvent::inputs)
+            .containsExactly(tuple("callWorkflow", Map.of()));
+    }
+
+    @Test
+    void testResumeReportsAPendingCallWithoutArgumentsWithEmptyInputs() throws Exception {
+        stubModelLookup();
+
+        String marker = createSuspendedToolResult();
+
+        AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    new UserMessage("book a flight"),
+                    AssistantMessage.builder()
+                        .content("")
+                        .toolCalls(List.of(new AssistantMessage.ToolCall("call-1", "function", "callWorkflow", null)))
+                        .build(),
+                    ToolResponseMessage.builder()
+                        .responses(List.of(new ToolResponseMessage.ToolResponse("call-1", "callWorkflow", marker)))
+                        .build())),
+            List.of(new PendingToolCall("call-1", marker, marker, null, null)));
+
+        Map<String, Object> outcome = subflowOutcome("completed", "result", "booked");
+        List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
+
+        List<Message> messages;
+
+        try {
+            messages = resumeBatch(
+                agentToolSuspension, Map.of(MetadataConstants.SUBFLOW_OUTCOMES, Map.of(marker, outcome)),
+                toolExecutionEvents::add, createToolCallActionContext());
+        } finally {
+            ClusterElementCallRecorder.getInstance()
+                .drain(TOOL_CALL_TASK_EXECUTION_ID);
+        }
+
+        assertThat(toToolResults(messages.getLast())).containsExactly(tuple("call-1", "callWorkflow", outcome));
+        assertThat(toolExecutionEvents)
+            .extracting(ToolExecutionEvent::toolName, ToolExecutionEvent::inputs)
+            .containsExactly(tuple("callWorkflow", Map.of()));
+    }
+
+    @Test
+    void testLostRequestResumeReportsEveryCallWithTheLostRequestError() throws Exception {
+        stubModelLookup();
+
+        String firstMarker = createSuspendedToolResult();
+        String secondMarker = createSuspendedToolResult();
+
+        List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
+
+        try {
+            resumeBatch(
+                createBatchSuspension(firstMarker, secondMarker), subflowOutcome("completed", "result", "booked"),
+                toolExecutionEvents::add, createToolCallActionContext());
+        } finally {
+            ClusterElementCallRecorder.getInstance()
+                .drain(TOOL_CALL_TASK_EXECUTION_ID);
+        }
+
+        Map<String, Object> lostRequestOutcome = subflowOutcome(
+            "failed", "error", AgentSubflowMessages.LOST_REQUEST_ERROR);
+
+        assertThat(toolExecutionEvents)
+            .extracting(
+                ToolExecutionEvent::toolName,
+                toolExecutionEvent -> JsonUtils.readMap(String.valueOf(toolExecutionEvent.output())))
+            .containsExactly(
+                tuple("callWorkflow", lostRequestOutcome), tuple("callWorkflow", lostRequestOutcome));
     }
 
     @Test
