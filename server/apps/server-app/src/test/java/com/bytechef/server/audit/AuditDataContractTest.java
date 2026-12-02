@@ -103,6 +103,8 @@ class AuditDataContractTest {
     private static final String PORTAL_BOOKKEEPING =
         "per-user App Portal bookkeeping, not a change to a governed resource";
     private static final String PREVIEW = "returns a generated preview without saving it";
+    private static final String PROMOTION_DISMISSAL =
+        "hides the notice of a failed promotion, whose failure is already recorded";
     private static final String PROMOTION_PREVIEW = "read-only promotion preview";
     private static final String RECORDED_BY_CALLER = "called only from audited methods";
     private static final String ROW_DATA = "data table rows are data and are not recorded";
@@ -172,6 +174,8 @@ class AuditDataContractTest {
         Map.entry("AppInstanceFacadeImpl.bindConnection", APP_AUDIT_PUBLISHER),
         Map.entry("AppInstanceFacadeImpl.createAppInstance", APP_AUDIT_PUBLISHER),
         Map.entry("AppInstanceFacadeImpl.deleteAppInstance", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstanceFacadeImpl.dismissPromotion", PROMOTION_DISMISSAL),
+        Map.entry("AppInstanceFacadeImpl.dropPendingPromotion", APP_AUDIT_PUBLISHER),
         Map.entry("AppInstanceFacadeImpl.linkPromotionTarget", APP_AUDIT_PUBLISHER),
         Map.entry("AppInstanceFacadeImpl.rotateSecretKey", APP_AUDIT_PUBLISHER),
         Map.entry("AppInstanceFacadeImpl.unlinkPromotionTarget", APP_AUDIT_PUBLISHER),
@@ -180,6 +184,8 @@ class AuditDataContractTest {
         Map.entry("AppInstanceFacadeImpl.updateAppInstanceConfiguration", APP_AUDIT_PUBLISHER),
         Map.entry("AppInstanceFacadeImpl.updateAppInstanceDeploymentSettings", APP_AUDIT_PUBLISHER),
         Map.entry("AppInstanceFacadeImpl.updateAppInstanceStatus", APP_AUDIT_PUBLISHER),
+        Map.entry("AppInstancePromotionContributor.preview", PROMOTION_PREVIEW),
+        Map.entry("AppInstancePromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("AppInstanceFacadeImpl.updateAppInstanceUserAuth", APP_AUDIT_PUBLISHER),
         Map.entry("AppPortalFacadeImpl.recordAppLaunch", PORTAL_BOOKKEEPING),
         Map.entry("AppPortalFacadeImpl.setAppFavorite", PORTAL_BOOKKEEPING),
