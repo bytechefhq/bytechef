@@ -1221,6 +1221,26 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testCancelSubflowWaitWithACorruptBatchEntryFallsBackToTheSingleChild() {
+        long subflowJobId = saveJob(Job.Status.STARTED, false, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        putJobMetadata(
+            jobId,
+            Map.of(
+                MetadataConstants.SUBFLOW_BATCH, Map.of(
+                    "jobResumeId", getStoredJobResumeId(jobId),
+                    "entries", Map.of("request-0", Map.of("state", "BOGUS", "childJobId", 999L)))));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getStopJobEventJobIds()).containsExactly(subflowJobId);
+
+        assertNothingResumed();
+    }
+
+    @Test
     void testOneChildFailingToStopDoesNotKeepTheOthersRunning() {
         long failingChildJobId = saveJob(Job.Status.STARTED, false, null);
         long runningChildJobId = saveJob(Job.Status.STARTED, false, null);

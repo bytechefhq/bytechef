@@ -130,6 +130,36 @@ class SubflowBatchTest {
         assertThat(subflowBatch.runningChildJobIds()).containsExactly(5L);
     }
 
+    @Test
+    void testFetchIsEmptyWhenAnEntryHasNoState() {
+        assertThat(SubflowBatch.fetch(jobWithStoredEntry(Map.of("childJobId", 5L)))).isEmpty();
+    }
+
+    @Test
+    void testFetchIsEmptyWhenAnEntryHasAnUnknownState() {
+        assertThat(SubflowBatch.fetch(jobWithStoredEntry(Map.of("state", "RUNNING")))).isEmpty();
+    }
+
+    @Test
+    void testFetchIsEmptyWhenAnEntryHasAnUnknownChildStatus() {
+        assertThat(SubflowBatch.fetch(jobWithStoredEntry(Map.of("state", "DONE", "childStatus", "VANISHED"))))
+            .isEmpty();
+    }
+
+    private static Job jobWithStoredEntry(Map<String, ?> storedEntry) {
+        Job job = new Job();
+
+        job.setId(7L);
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "resume-1",
+                MetadataConstants.SUBFLOW_BATCH, Map.of(
+                    "jobResumeId", "resume-1",
+                    "entries", Map.of("a", storedEntry))));
+
+        return job;
+    }
+
     private static Job job(String jobResumeId) {
         Job job = new Job();
 

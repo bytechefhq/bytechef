@@ -308,8 +308,12 @@ class AgentJobResumerIntTest {
     }
 
     @Test
-    void testKeepsTheClaimWhenDispatchingTheResumeFails() {
+    void testRollsTheJobBackToStoppedWhenDispatchingTheResumeFails() {
         Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+
+        agentJob.setEndDate(Instant.now());
+
+        agentJob = jobRepository.save(agentJob);
 
         doThrow(new IllegalStateException("broker down")).when(jobFacade)
             .resumeClaimedJob(anyLong(), any(), any());
@@ -322,7 +326,56 @@ class AgentJobResumerIntTest {
 
         Map<String, Object> storedMetadata = new HashMap<>(storedAgentJob.getMetadata());
 
+        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(storedAgentJob.getEndDate()).isNotNull();
         assertThat(storedMetadata).containsEntry(MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
+        assertThat(resumerLogAppender.list).noneMatch(
+            loggingEvent -> loggingEvent.getFormattedMessage()
+                .contains("stays stopped"));
+    }
+
+    @Test
+    void testADispatchFailureRollsTheClaimBackSoADuplicateReDrivesTheResume() {
+        Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        agentJob.setEndDate(Instant.now());
+
+        agentJob = jobRepository.save(agentJob);
+
+        doThrow(new IllegalStateException("broker down")).doNothing()
+            .when(jobFacade)
+            .resumeClaimedJob(anyLong(), any(), any());
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isFalse();
+
+        Job rolledBackAgentJob = getStoredJob(agentJob);
+
+        assertThat(rolledBackAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(rolledBackAgentJob.getEndDate()).isNotNull();
+        assertThat(new HashMap<String, Object>(rolledBackAgentJob.getMetadata())).containsEntry(
+            MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID)
+            .doesNotContainKey(MetadataConstants.CLAIMED_JOB_RESUME_ID);
+        assertThat(getStoredBatch(agentJob).isComplete()).isTrue();
+
+        verify(jobFacade, times(1)).resumeClaimedJob(anyLong(), any(), any());
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
+
+        Job resumedAgentJob = getStoredJob(agentJob);
+
+        assertThat(resumedAgentJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(new HashMap<String, Object>(resumedAgentJob.getMetadata())).containsEntry(
+            MetadataConstants.CLAIMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
+
+        verify(jobFacade, times(2)).resumeClaimedJob(
+            eq(getAgentJobId(agentJob)), eq(TASK_EXECUTION_RESUME_ID), any());
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isFalse();
+
+        verify(jobFacade, times(2)).resumeClaimedJob(anyLong(), any(), any());
     }
 
     @RepeatedTest(20)

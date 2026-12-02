@@ -25,6 +25,7 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.SubflowBatch;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -316,8 +317,11 @@ class AgentJobResumer {
 
         agentJob.setMetadata(updatedMetadata);
 
+        Instant endDate = agentJob.getEndDate();
+        Job consumedAgentJob;
+
         try {
-            jobService.update(agentJob);
+            consumedAgentJob = jobService.update(agentJob);
         } catch (OptimisticLockingFailureException exception) {
             throw exception;
         } catch (RuntimeException exception) {
@@ -327,7 +331,7 @@ class AgentJobResumer {
             return false;
         }
 
-        if (!jobService.tryClaimResume(agentJob)) {
+        if (!jobService.tryClaimResume(consumedAgentJob)) {
             log.warn("Lost the resume claim for agent job {} and suspend {}", agentJobId, agentJobResumeId);
 
             return false;
@@ -337,13 +341,52 @@ class AgentJobResumer {
             jobFacade.resumeClaimedJob(agentJobId, taskExecutionResumeId, subflowOutcome.toResumeData());
         } catch (RuntimeException exception) {
             log.error(
-                "Claimed the resume of agent job {} for suspend {} but failed to dispatch it; the job stays stopped",
+                "Claimed the resume of agent job {} for suspend {} but failed to dispatch it; setting it back to " +
+                    "STOPPED so a user can cancel it",
                 agentJobId, agentJobResumeId, exception);
+
+            rollBackLegacyClaim(agentJobId, agentJobResumeId, consumedAgentJob.getVersion(), endDate);
 
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * Sets a legacy agent back to {@code STOPPED} after its claimed resume could not be dispatched, keeping its
+     * consumed marker. {@link JobService#tryClaimResume} bumps the version by one without returning the job, so the
+     * rollback re-reads the job and writes only when it is exactly the claimed copy; any other change means something
+     * already runs it. A legacy child's outcome is not stored, so a later duplicate does not re-drive the resume; the
+     * stopped agent can be cancelled.
+     */
+    private void rollBackLegacyClaim(
+        long agentJobId, String agentJobResumeId, int consumedVersion, @Nullable Instant endDate) {
+
+        try {
+            Job claimedAgentJob = jobService.getJob(agentJobId);
+
+            if (claimedAgentJob.getVersion() != consumedVersion + 1 ||
+                claimedAgentJob.getStatus() != Job.Status.STARTED ||
+                !isConsumed(claimedAgentJob, agentJobResumeId)) {
+
+                log.error(
+                    "Agent job {} changed after its resume for suspend {} was claimed; not setting it back to STOPPED",
+                    agentJobId, agentJobResumeId);
+
+                return;
+            }
+
+            claimedAgentJob.setEndDate(endDate);
+            claimedAgentJob.setStatus(Job.Status.STOPPED);
+
+            jobService.update(claimedAgentJob);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to set agent job {} back to STOPPED after its resume for suspend {} could not be dispatched; " +
+                    "it shows as running until a user stops it",
+                agentJobId, agentJobResumeId, exception);
+        }
     }
 
     /**
@@ -364,12 +407,16 @@ class AgentJobResumer {
 
         agentJobMetadata.put(MetadataConstants.CLAIMED_JOB_RESUME_ID, agentJobResumeId);
 
+        Instant endDate = agentJob.getEndDate();
+
         agentJob.setMetadata(agentJobMetadata);
         agentJob.setEndDate(null);
         agentJob.setStatus(Job.Status.STARTED);
 
+        Job claimedAgentJob;
+
         try {
-            jobService.update(agentJob);
+            claimedAgentJob = jobService.update(agentJob);
         } catch (OptimisticLockingFailureException exception) {
             log.debug(
                 "Lost the resume claim of agent job {} for suspend {} to a concurrent update", agentJobId,
@@ -390,13 +437,41 @@ class AgentJobResumer {
                 agentJobId, taskExecutionResumeId, Map.of(MetadataConstants.SUBFLOW_OUTCOMES, subflowOutcomes));
         } catch (RuntimeException exception) {
             log.error(
-                "Claimed the resume of agent job {} for suspend {} but failed to dispatch it; the job stays started",
+                "Claimed the resume of agent job {} for suspend {} but failed to dispatch it; releasing the claim so " +
+                    "a duplicate sub-workflow event re-drives the resume",
                 agentJobId, agentJobResumeId, exception);
+
+            releaseClaim(claimedAgentJob, agentJobResumeId, endDate);
 
             return Attempt.FAILED;
         }
 
         return Attempt.RESUMED;
+    }
+
+    /**
+     * Undoes the claim of a resume that could not be dispatched: one versioned write of the claimed copy sets the agent
+     * back to {@code STOPPED}, restores its end date and removes the claimed marker, while the consumed marker stays.
+     * The closed, unclaimed batch is then re-driven by the next event of any of its children. When the write fails
+     * (something changed the agent since the claim, or the store is down), the agent is left as it is.
+     */
+    private void releaseClaim(Job claimedAgentJob, String agentJobResumeId, @Nullable Instant endDate) {
+        Map<String, Object> agentJobMetadata = new HashMap<>(claimedAgentJob.getMetadata());
+
+        agentJobMetadata.remove(MetadataConstants.CLAIMED_JOB_RESUME_ID);
+
+        claimedAgentJob.setMetadata(agentJobMetadata);
+        claimedAgentJob.setEndDate(endDate);
+        claimedAgentJob.setStatus(Job.Status.STOPPED);
+
+        try {
+            jobService.update(claimedAgentJob);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to release the resume claim of agent job {} for suspend {} after its dispatch failed; it " +
+                    "shows as running until a user stops it",
+                claimedAgentJob.getId(), agentJobResumeId, exception);
+        }
     }
 
     private SubflowBatch healEndedEntries(SubflowBatch subflowBatch) {

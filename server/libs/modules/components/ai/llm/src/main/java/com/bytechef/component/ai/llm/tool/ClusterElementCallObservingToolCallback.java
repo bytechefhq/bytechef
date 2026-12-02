@@ -131,16 +131,19 @@ public class ClusterElementCallObservingToolCallback implements DelegatingToolCa
             throw exception;
         }
 
-        if (ToolSuspension.isDeferredToolResult(result)) {
+        Suspend suspend = suspendSupplier.get();
+
+        if (ToolSuspension.isSubflowBatch(suspend) && ToolSuspension.isDeferredToolResult(result)) {
             // A human tool deferred while a batch of sub-workflow calls is open did not run; the agent answers it as
-            // not executed and replays it later, and the replay records the real call.
+            // not executed and replays it later, and the replay records the real call. Without an open batch the
+            // sentinel is an ordinary tool output and is recorded as such.
 
             recorder.callDiscarded(taskExecutionId, ref);
 
             return result;
         }
 
-        String suspendedToolResult = findSuspendedToolResult(result, suspendSupplier.get());
+        String suspendedToolResult = findSuspendedToolResult(result, suspend);
 
         if (suspendedToolResult == null) {
             recorder.callCompleted(jobId, taskExecutionId, ref, result);

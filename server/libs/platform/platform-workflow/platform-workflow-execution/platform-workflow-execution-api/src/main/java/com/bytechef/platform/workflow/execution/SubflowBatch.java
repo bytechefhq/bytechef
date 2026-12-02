@@ -26,6 +26,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The sub-workflows an agent job's current suspend waits on, one entry per tool call request of the model round, keyed
@@ -42,6 +44,8 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
     private static final String ERROR = "error";
     private static final String JOB_RESUME_ID = "jobResumeId";
     private static final String STATE = "state";
+
+    private static final Logger log = LoggerFactory.getLogger(SubflowBatch.class);
 
     public SubflowBatch {
         Objects.requireNonNull(jobResumeId, "jobResumeId");
@@ -68,7 +72,8 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
     }
 
     /**
-     * The batch stored for the job's current suspend; empty when none was stored or it belongs to an earlier suspend.
+     * The batch stored for the job's current suspend; empty when none was stored, it belongs to an earlier suspend, or
+     * it is malformed.
      */
     public static Optional<SubflowBatch> fetch(Job job) {
         if (!(job.getMetadata(MetadataConstants.SUBFLOW_BATCH) instanceof Map<?, ?> stored)) {
@@ -90,7 +95,18 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
                 return Optional.empty();
             }
 
-            entries.put(String.valueOf(storedEntry.getKey()), toEntry(entry));
+            Entry batchEntry = toEntry(entry);
+
+            if (batchEntry == null) {
+                log.error(
+                    "The sub-workflow batch of job {} (resume id {}) has a malformed entry for request {}: {}; it is " +
+                        "ignored",
+                    job.getId(), jobResumeId, storedEntry.getKey(), entry);
+
+                return Optional.empty();
+            }
+
+            entries.put(String.valueOf(storedEntry.getKey()), batchEntry);
         }
 
         return Optional.of(new SubflowBatch(jobResumeId.toString(), entries));
@@ -176,15 +192,41 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
         return stored;
     }
 
-    private static Entry toEntry(Map<?, ?> entry) {
-        Object childJobId = entry.get(CHILD_JOB_ID);
+    private static @Nullable Entry toEntry(Map<?, ?> entry) {
+        State state = toEnum(State.class, entry.get(STATE));
+
+        if (state == null) {
+            return null;
+        }
+
         Object childStatus = entry.get(CHILD_STATUS);
+        Job.Status jobStatus = null;
+
+        if (childStatus != null) {
+            jobStatus = toEnum(Job.Status.class, childStatus);
+
+            if (jobStatus == null) {
+                return null;
+            }
+        }
+
+        Object childJobId = entry.get(CHILD_JOB_ID);
         Object error = entry.get(ERROR);
 
         return new Entry(
-            State.valueOf(String.valueOf(entry.get(STATE))),
-            childJobId instanceof Number number ? number.longValue() : null,
-            childStatus == null ? null : Job.Status.valueOf(childStatus.toString()),
+            state, childJobId instanceof Number number ? number.longValue() : null, jobStatus,
             error == null ? null : error.toString());
+    }
+
+    private static <E extends Enum<E>> @Nullable E toEnum(Class<E> enumClass, @Nullable Object value) {
+        if (value == null) {
+            return null;
+        }
+
+        try {
+            return Enum.valueOf(enumClass, value.toString());
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
     }
 }
