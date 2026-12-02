@@ -706,6 +706,50 @@ class AgentSubflowLauncherIntTest {
     }
 
     @Test
+    void testLaunchFailureIsRecordedInTheSameWriteAsTheChildJobIds() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(List.of(SUSPENDING_SUBFLOW, MISSING_SUBFLOW), 10, Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        rig.awaitJobStatus(subflowJobId, Job.Status.STOPPED);
+        rig.awaitBatchWithChildJobIds(agentJobId, 1);
+
+        SubflowBatch childJobIdsWrite = rig.writtenSubflowBatches.stream()
+            .filter(subflowBatch -> subflowBatch.entries()
+                .get(requestId(0))
+                .childJobId() != null)
+            .findFirst()
+            .orElseThrow();
+
+        SubflowBatch.Entry failedEntry = childJobIdsWrite.entries()
+            .get(requestId(1));
+
+        assertEquals(SubflowBatch.State.DONE, failedEntry.state(), "The launch failure must land with the child ids");
+        assertTrue(
+            Objects.requireNonNull(failedEntry.error())
+                .contains("no principal found"),
+            "Expected the launch failure in the ledger, got: " + failedEntry);
+        assertEquals(1, rig.writtenSubflowBatches.stream()
+            .filter(subflowBatch -> subflowBatch.entries()
+                .get(requestId(1))
+                .state() == SubflowBatch.State.PENDING)
+            .count(), "Only the claim may hold the failed request as pending");
+
+        rig.resumeJob(subflowJobId, Map.of("decision", "approved"));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> subflowOutcomes = rig.awaitSubflowOutcomes(agentJobId);
+
+        assertEquals("completed", MapUtils.getRequiredMap(subflowOutcomes, requestId(0))
+            .get("status"));
+        assertEquals("failed", MapUtils.getRequiredMap(subflowOutcomes, requestId(1))
+            .get("status"));
+    }
+
+    @Test
     void testTotalLaunchFailureResumesTheAgentAtOnce() throws InterruptedException {
         Rig rig = new Rig();
 
@@ -1034,6 +1078,7 @@ class AgentSubflowLauncherIntTest {
         private final AsyncMessageBroker messageBroker;
         private final List<TaskExecutionErrorEvent> publishedTaskErrorEvents = new CopyOnWriteArrayList<>();
         private final CountDownLatch slowStepLatch = new CountDownLatch(1);
+        private final List<SubflowBatch> writtenSubflowBatches = new CopyOnWriteArrayList<>();
         private final TaskCoordinator taskCoordinator;
         private final TaskExecutionService taskExecutionService;
         private final TaskStateFacade taskStateFacade = new PersistingTaskStateFacade(new InMemoryTaskStateFacade());
@@ -1043,7 +1088,7 @@ class AgentSubflowLauncherIntTest {
                 new NonPersistentHandledFlagTaskExecutionRepository();
 
             jobService = new JobServiceImpl(
-                new VersionedInMemoryJobRepository(taskExecutionRepository, new JsonMapper()));
+                new VersionedInMemoryJobRepository(taskExecutionRepository, new JsonMapper(), writtenSubflowBatches));
 
             taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
 
@@ -1502,10 +1547,15 @@ class AgentSubflowLauncherIntTest {
 
         private static final String VERSION = "version";
 
+        private final List<SubflowBatch> writtenSubflowBatches;
+
         private VersionedInMemoryJobRepository(
-            InMemoryTaskExecutionRepository inMemoryTaskExecutionRepository, JsonMapper jsonMapper) {
+            InMemoryTaskExecutionRepository inMemoryTaskExecutionRepository, JsonMapper jsonMapper,
+            List<SubflowBatch> writtenSubflowBatches) {
 
             super(inMemoryTaskExecutionRepository, jsonMapper);
+
+            this.writtenSubflowBatches = writtenSubflowBatches;
         }
 
         @Override
@@ -1523,7 +1573,12 @@ class AgentSubflowLauncherIntTest {
 
             ReflectionTestUtils.setField(job, VERSION, job.getVersion() + 1);
 
-            return super.save(job);
+            Job savedJob = super.save(job);
+
+            SubflowBatch.fetch(savedJob)
+                .ifPresent(writtenSubflowBatches::add);
+
+            return savedJob;
         }
 
         @Override

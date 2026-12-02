@@ -335,10 +335,9 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
 
     /**
      * Launches every request of a batch suspend. One claim writes the launch marker and the ledger with every request
-     * pending, so a child that finishes at once finds its siblings still open; then each child is created, the ids of
-     * the created children are recorded in one write, and each request that could not be started (or every request,
-     * when the batch is too deep) is recorded as failed through the completion gate, which resumes the agent once the
-     * last entry is done.
+     * pending, so a child that finishes at once finds its siblings still open. Then each child is created, and one
+     * write records the ids of the created children together with every request that could not be started (or every
+     * request, when the batch is too deep) as failed.
      */
     private void launchSubflowBatch(Job agentJob, String agentJobResumeId, Suspend suspend) {
         long agentJobId = Objects.requireNonNull(agentJob.getId());
@@ -372,9 +371,13 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
                 "Refusing to launch {} sub-workflows for agent job {}: depth {} would exceed the maximum of {}",
                 requestIds.size(), agentJobId, depth, maxDepth);
 
+            Map<String, String> depthErrors = new LinkedHashMap<>();
+
             for (String requestId : requestIds) {
-                recordLaunchFailure(agentJobId, agentJobResumeId, requestId, tooDeepError(maxDepth));
+                depthErrors.put(requestId, tooDeepError(maxDepth));
             }
+
+            recordLaunch(agentJobId, agentJobResumeId, Map.of(), depthErrors);
 
             return;
         }
@@ -407,23 +410,24 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             }
         }
 
-        if (!childJobIds.isEmpty()) {
-            recordChildJobs(agentJobId, agentJobResumeId, childJobIds);
-        }
-
-        for (Map.Entry<String, String> launchError : launchErrors.entrySet()) {
-            recordLaunchFailure(agentJobId, agentJobResumeId, launchError.getKey(), launchError.getValue());
-        }
+        recordLaunch(agentJobId, agentJobResumeId, childJobIds, launchErrors);
     }
 
     /**
-     * Records the children of a batch in its ledger, so cancelling the agent can stop them. An entry a completion has
-     * already marked done keeps its state. If the agent no longer waits on this suspend (it was cancelled, or its
-     * resume id was consumed or replaced while the children were created), the cancel could not see these children, so
-     * every created child that is still running is stopped here.
+     * Records the outcome of the launch in the batch's ledger with one versioned write: the id of each created child,
+     * so cancelling the agent can stop it, and each request that could not be started as done with its error, which the
+     * agent gets as that call's failed outcome (the same entry the completion gate writes for an error). An entry a
+     * completion has already marked done keeps its state.
+     * <p>
+     * If the agent no longer waits on this suspend (it was cancelled, or its resume id was consumed or replaced while
+     * the children were created), the cancel could not see these children, so every created child that is still running
+     * is stopped here. If the write leaves every entry done (no child was started, or the started ones have already
+     * ended), no completion is left to close the batch, so the completion gate is asked to close it here.
      */
-    private void recordChildJobs(long agentJobId, String agentJobResumeId, Map<String, Long> childJobIds) {
-        for (int attempt = 1; attempt <= MAX_RECORD_ATTEMPTS; attempt++) {
+    private void recordLaunch(
+        long agentJobId, String agentJobResumeId, Map<String, Long> childJobIds, Map<String, String> launchErrors) {
+
+        for (int attempt = 1; attempt <= VersionedWriteRetries.MAX_ATTEMPTS; attempt++) {
             Job agentJob = jobService.getJob(agentJobId);
 
             Optional<SubflowBatch> subflowBatchOptional = SubflowBatch.fetch(agentJob);
@@ -440,8 +444,8 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             if (subflowBatchOptional.isEmpty()) {
                 log.error(
                     "Agent job {} waits on suspend {} but has lost its sub-workflow batch; sub-workflow jobs {} " +
-                        "are not recorded",
-                    agentJobId, agentJobResumeId, childJobIds.values());
+                        "and launch failures {} are not recorded",
+                    agentJobId, agentJobResumeId, childJobIds.values(), launchErrors.keySet());
 
                 return;
             }
@@ -452,22 +456,66 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
                 subflowBatch = subflowBatch.withChildJobId(childJobId.getKey(), childJobId.getValue());
             }
 
+            for (Map.Entry<String, String> launchError : launchErrors.entrySet()) {
+                subflowBatch = subflowBatch.withDone(launchError.getKey(), null, null, launchError.getValue());
+            }
+
             subflowBatch.writeTo(agentJob);
 
             try {
                 jobService.update(agentJob);
 
+                if (!launchErrors.isEmpty() && subflowBatch.isComplete()) {
+                    closeLaunchedBatch(agentJobId, agentJobResumeId, launchErrors);
+                }
+
                 return;
             } catch (OptimisticLockingFailureException exception) {
                 log.debug(
-                    "Concurrent update while recording sub-workflow jobs {} on agent job {}, attempt {}",
-                    childJobIds.values(), agentJobId, attempt);
+                    "Concurrent update while recording the launch of agent job {} and suspend {}, attempt {}",
+                    agentJobId, agentJobResumeId, attempt);
+            }
+
+            if (attempt < VersionedWriteRetries.MAX_ATTEMPTS && !VersionedWriteRetries.sleepBeforeRetry()) {
+                break;
             }
         }
 
         log.error(
-            "Could not record sub-workflow jobs {} on agent job {}; cancelling the agent will not stop them",
-            childJobIds.values(), agentJobId);
+            "Could not record the launch of agent job {} and suspend {}: sub-workflow jobs {} and launch failures {} " +
+                "are not in its batch; cancelling the agent will not stop those jobs, and the agent waits until " +
+                "they are recorded",
+            agentJobId, agentJobResumeId, childJobIds.values(), launchErrors);
+    }
+
+    /**
+     * Closes a batch the launch write completed. The gate's record of an entry that is already done changes nothing in
+     * the ledger, but on a complete ledger it consumes the resume id and resumes the agent, retrying on conflicts and
+     * re-driving a close that someone else left unclaimed, exactly as for the completion that ends a batch.
+     */
+    private void closeLaunchedBatch(long agentJobId, String agentJobResumeId, Map<String, String> launchErrors) {
+        Map.Entry<String, String> launchError = launchErrors.entrySet()
+            .iterator()
+            .next();
+
+        if (agentJobResumer.record(
+            agentJobId, agentJobResumeId, launchError.getKey(), null, null, launchError.getValue())) {
+
+            return;
+        }
+
+        // A completion that ended at the same moment may have closed the batch itself.
+
+        Job agentJob = jobService.getJob(agentJobId);
+
+        if (Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID))) {
+            log.debug("The batch of agent job {} for suspend {} was closed by a completion", agentJobId,
+                agentJobResumeId);
+        } else {
+            log.error(
+                "Agent job {} has a complete sub-workflow batch for suspend {}, but it could not be resumed",
+                agentJobId, agentJobResumeId);
+        }
     }
 
     private void stopUnfinishedChildJobs(
@@ -509,14 +557,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             agentJob.getId(), agentJob.getStatus(), agentJobResumeId, childJobId);
 
         cancelOrStopSubflowJob(childJobId);
-    }
-
-    private void recordLaunchFailure(long agentJobId, String agentJobResumeId, String requestId, String error) {
-        if (!agentJobResumer.record(agentJobId, agentJobResumeId, requestId, null, null, error)) {
-            log.warn(
-                "The failure '{}' of request {} was not recorded on agent job {} for suspend {}", error, requestId,
-                agentJobId, agentJobResumeId);
-        }
     }
 
     private void recordSubflowJob(long agentJobId, String agentJobResumeId, long subflowJobId) {

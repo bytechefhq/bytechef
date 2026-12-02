@@ -30,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,9 +48,7 @@ class AgentJobResumer {
     private static final Logger log = LoggerFactory.getLogger(AgentJobResumer.class);
 
     private static final int MAX_CLAIM_ATTEMPTS = 3;
-    private static final int MAX_RECORD_ATTEMPTS = 5;
-    private static final long MAX_RETRY_DELAY_MILLIS = 100;
-    private static final long MIN_RETRY_DELAY_MILLIS = 20;
+    private static final int MAX_RECORD_ATTEMPTS = VersionedWriteRetries.MAX_ATTEMPTS;
 
     private final JobFacade jobFacade;
     private final JobService jobService;
@@ -119,7 +116,7 @@ class AgentJobResumer {
                 }
             }
 
-            if (attempt < MAX_RECORD_ATTEMPTS && !sleepBeforeRetry()) {
+            if (attempt < MAX_RECORD_ATTEMPTS && !VersionedWriteRetries.sleepBeforeRetry()) {
                 return recorded;
             }
         }
@@ -526,23 +523,5 @@ class AgentJobResumer {
         }
 
         return true;
-    }
-
-    @SuppressFBWarnings(value = "PREDICTABLE_RANDOM", justification = "Retry jitter, not security sensitive")
-    private static boolean sleepBeforeRetry() {
-        try {
-            Thread.sleep(
-                ThreadLocalRandom.current()
-                    .nextLong(MIN_RETRY_DELAY_MILLIS, MAX_RETRY_DELAY_MILLIS + 1));
-
-            return true;
-        } catch (InterruptedException exception) {
-            Thread.currentThread()
-                .interrupt();
-
-            log.warn("Interrupted while retrying a sub-workflow record", exception);
-
-            return false;
-        }
     }
 }
