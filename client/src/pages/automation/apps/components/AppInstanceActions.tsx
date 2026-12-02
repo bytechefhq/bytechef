@@ -27,13 +27,16 @@ import {
     PauseIcon,
     PencilIcon,
     PlayIcon,
+    RocketIcon,
     Settings2Icon,
     TrashIcon,
     UsersIcon,
 } from 'lucide-react';
-import {useState} from 'react';
+import {Suspense, lazy, useState} from 'react';
 
-type AppInstanceDialogType = 'configure' | 'delete' | 'deployment' | 'edit' | 'rotate' | 'share';
+const AppInstancePromotionDialog = lazy(() => import('@/pages/automation/apps/components/AppInstancePromotionDialog'));
+
+type AppInstanceDialogType = 'configure' | 'delete' | 'deployment' | 'edit' | 'promote' | 'rotate' | 'share';
 
 interface AppInstanceActionsProps {
     appId: string;
@@ -49,9 +52,10 @@ interface AppInstanceActionsProps {
         | 'visibility'
         | 'workspaceId'
     >;
+    canPromote?: boolean;
 }
 
-const AppInstanceActions = ({appId, appInstance}: AppInstanceActionsProps) => {
+const AppInstanceActions = ({appId, appInstance, canPromote = false}: AppInstanceActionsProps) => {
     const [openDialog, setOpenDialog] = useState<AppInstanceDialogType | undefined>();
 
     const queryClient = useQueryClient();
@@ -142,6 +146,15 @@ const AppInstanceActions = ({appId, appInstance}: AppInstanceActionsProps) => {
                                 <CloudUploadIcon /> Deployment settings
                             </DropdownMenuItem>
 
+                            {canPromote && (
+                                <DropdownMenuItem
+                                    className="dropdown-menu-item"
+                                    onClick={() => setOpenDialog('promote')}
+                                >
+                                    <RocketIcon /> Promote
+                                </DropdownMenuItem>
+                            )}
+
                             <DropdownMenuItem className="dropdown-menu-item" onClick={() => setOpenDialog('share')}>
                                 <UsersIcon /> Share
                             </DropdownMenuItem>
@@ -178,6 +191,12 @@ const AppInstanceActions = ({appId, appInstance}: AppInstanceActionsProps) => {
 
             {openDialog === 'share' && (
                 <AppInstanceShareDialog appInstance={appInstance} onOpenChange={closeDialog} open={true} />
+            )}
+
+            {openDialog === 'promote' && (
+                <Suspense fallback={null}>
+                    <AppInstancePromotionDialog appInstance={appInstance} onClose={() => setOpenDialog(undefined)} />
+                </Suspense>
             )}
 
             {openDialog === 'rotate' && (

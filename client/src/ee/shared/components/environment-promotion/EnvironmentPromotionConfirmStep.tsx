@@ -1,5 +1,5 @@
 import {Checkbox} from '@/components/ui/checkbox';
-import {PromotionChangeKind} from '@/shared/middleware/graphql';
+import {PromotionChangeKind, PromotionResourceType} from '@/shared/middleware/graphql';
 import {useMemo} from 'react';
 
 import {EnvironmentPromotionPreviewType} from './hooks/useEnvironmentPromotionDialog';
@@ -11,6 +11,8 @@ export interface EnvironmentPromotionConfirmStepProps {
     preview: EnvironmentPromotionPreviewType;
     targetLabel: string;
 }
+
+const APP_INSTANCE_ACKNOWLEDGEMENT = 'These changes widen, narrow or redirect what the app may call';
 
 const EnvironmentPromotionConfirmStep = ({
     destructiveChangeCount,
@@ -58,7 +60,9 @@ const EnvironmentPromotionConfirmStep = ({
                         className="text-sm text-content-destructive-primary"
                         htmlFor="environment-promotion-destructive-acknowledgement"
                     >
-                        {`I understand ${destructiveChangeCount} change(s) delete or overwrite data in ${targetLabel}`}
+                        {preview.resourceType === PromotionResourceType.AppInstance
+                            ? APP_INSTANCE_ACKNOWLEDGEMENT
+                            : `I understand ${destructiveChangeCount} change(s) delete or overwrite data in ${targetLabel}`}
                     </label>
                 </fieldset>
             )}
