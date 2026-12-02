@@ -68,6 +68,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -448,6 +449,123 @@ class AppInstancePromotionContributorPromoteIntTest {
 
         assertThat(targetBinding.getConnectionId()).isEqualTo(productionConnectionId);
         assertThat(targetBinding.getOperationNames(AppOperationType.ACTION)).isEmpty();
+    }
+
+    @Test
+    void testPreviewWithAMappingMatchesThePromoteHash() {
+        AppInstance target = createLinkedTarget(true);
+
+        appConnectionService.bind(
+            target, BINDING_KEY, productionConnectionId, List.of(ACTION_NAME), List.of(), false, List.of());
+
+        long otherProductionConnectionId = createConnection(COMPONENT_NAME, "hubspot-other", Environment.PRODUCTION);
+
+        Map<Long, Long> connectionMappings = Map.of(stagingConnectionId, otherProductionConnectionId);
+
+        String hash = previewHash(connectionMappings);
+
+        assertThat(hash).isNotEqualTo(previewHash());
+
+        assertErrorType(
+            () -> appInstancePromotionContributor.promote(
+                source.getId(), Environment.STAGING, Environment.PRODUCTION,
+                Map.of(stagingConnectionId, productionConnectionId), hash),
+            EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE);
+
+        assertNothingWritten(target, List.of(BINDING_KEY));
+        assertThat(getBinding(target, BINDING_KEY).getConnectionId()).isEqualTo(productionConnectionId);
+
+        stubAppDeploymentProvider.answer(AppDeploymentStatus.READY);
+
+        EnvironmentPromotionResult result = appInstancePromotionContributor.promote(
+            source.getId(), Environment.STAGING, Environment.PRODUCTION, connectionMappings, hash);
+
+        assertThat(result.targetId()).isEqualTo(target.getId());
+        assertThat(singlePromotion(target).getStatus()).isEqualTo(AppInstancePromotionStatus.COMPLETED);
+        assertThat(getBinding(target, BINDING_KEY).getConnectionId()).isEqualTo(otherProductionConnectionId);
+    }
+
+    @Test
+    void testPreviewWithAMappingOfANewBindingMatchesThePromoteHash() {
+        long otherProductionConnectionId = createConnection(COMPONENT_NAME, "hubspot-other", Environment.PRODUCTION);
+
+        Map<Long, Long> connectionMappings = Map.of(stagingConnectionId, otherProductionConnectionId);
+
+        String hash = previewHash(connectionMappings);
+
+        assertThat(hash).isNotEqualTo(previewHash());
+
+        assertErrorType(
+            () -> appInstancePromotionContributor.promote(
+                source.getId(), Environment.STAGING, Environment.PRODUCTION, Map.of(), hash),
+            EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE);
+
+        assertThat(appInstanceService.fetchAppInstanceByLineage(source.getLineageUuid(), Environment.PRODUCTION))
+            .isEmpty();
+
+        EnvironmentPromotionResult result = appInstancePromotionContributor.promote(
+            source.getId(), Environment.STAGING, Environment.PRODUCTION, connectionMappings, hash);
+
+        assertThat(result.created()).isTrue();
+
+        AppInstance target = appInstanceService.getAppInstance(result.targetId());
+
+        assertThat(getBinding(target, BINDING_KEY).getConnectionId()).isEqualTo(otherProductionConnectionId);
+    }
+
+    @Test
+    void testPreviewRefusesAMappingOfAConnectionOutsideTheSource() {
+        long otherProductionConnectionId = createConnection(COMPONENT_NAME, "hubspot-other", Environment.PRODUCTION);
+
+        assertErrorType(
+            () -> previewHash(Map.of(productionConnectionId, otherProductionConnectionId)),
+            EnvironmentPromotionErrorType.TARGET_CONNECTION_INVALID);
+    }
+
+    @Test
+    void testPreviewRefusesAMalformedMapping() {
+        String stagingMappingKey = AppInstancePromotionContributor.CONNECTION_MAPPING_PARAMETER_PREFIX +
+            stagingConnectionId;
+
+        for (Map<String, String> parameters : List.of(
+            Map.of(AppInstancePromotionContributor.CONNECTION_MAPPING_PARAMETER_PREFIX + "abc",
+                String.valueOf(productionConnectionId)),
+            Map.of(AppInstancePromotionContributor.CONNECTION_MAPPING_PARAMETER_PREFIX,
+                String.valueOf(productionConnectionId)),
+            Map.of(stagingMappingKey, "abc"), Map.of(stagingMappingKey, ""))) {
+
+            assertErrorType(
+                () -> appInstancePromotionContributor.preview(
+                    source.getId(), Environment.STAGING, Environment.PRODUCTION, parameters),
+                EnvironmentPromotionErrorType.TARGET_CONNECTION_INVALID);
+        }
+
+        Map<String, String> duplicatedParameters = Map.of(
+            stagingMappingKey, String.valueOf(productionConnectionId),
+            AppInstancePromotionContributor.CONNECTION_MAPPING_PARAMETER_PREFIX + "0" + stagingConnectionId,
+            String.valueOf(productionConnectionId));
+
+        assertErrorType(
+            () -> appInstancePromotionContributor.preview(
+                source.getId(), Environment.STAGING, Environment.PRODUCTION, duplicatedParameters),
+            EnvironmentPromotionErrorType.PARAMETER_DUPLICATED);
+    }
+
+    @Test
+    void testPreviewRefusesARetargetMappingWithoutConnectionEdit() {
+        AppInstance target = createLinkedTarget(true);
+
+        appConnectionService.bind(
+            target, BINDING_KEY, productionConnectionId, List.of(ACTION_NAME), List.of(), false, List.of());
+
+        long otherProductionConnectionId = createConnection(COMPONENT_NAME, "hubspot-other", Environment.PRODUCTION);
+
+        doReturn(false).when(permissionService)
+            .hasResourceScope(otherProductionConnectionId, "Connection", CONNECTION_EDIT);
+
+        assertErrorType(
+            () -> previewHash(Map.of(stagingConnectionId, otherProductionConnectionId)),
+            EnvironmentPromotionErrorType.TARGET_CONNECTION_INVALID);
     }
 
     @Test
@@ -877,6 +995,21 @@ class AppInstancePromotionContributorPromoteIntTest {
     private String previewHash() {
         EnvironmentPromotionPreview preview = appInstancePromotionContributor.preview(
             source.getId(), Environment.STAGING, Environment.PRODUCTION);
+
+        return preview.destructiveChangesHash();
+    }
+
+    private String previewHash(Map<Long, Long> connectionMappings) {
+        Map<String, String> parameters = new LinkedHashMap<>();
+
+        for (Map.Entry<Long, Long> connectionMapping : connectionMappings.entrySet()) {
+            parameters.put(
+                AppInstancePromotionContributor.CONNECTION_MAPPING_PARAMETER_PREFIX + connectionMapping.getKey(),
+                String.valueOf(connectionMapping.getValue()));
+        }
+
+        EnvironmentPromotionPreview preview = appInstancePromotionContributor.preview(
+            source.getId(), Environment.STAGING, Environment.PRODUCTION, parameters);
 
         return preview.destructiveChangesHash();
     }
