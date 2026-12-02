@@ -31,6 +31,7 @@ public class EnvironmentPromotionErrorType extends AbstractErrorType {
         new EnvironmentPromotionErrorType(107);
     public static final EnvironmentPromotionErrorType TARGET_LINEAGE_CONFLICT =
         new EnvironmentPromotionErrorType(108);
+    public static final EnvironmentPromotionErrorType PARAMETER_DUPLICATED = new EnvironmentPromotionErrorType(109);
 
     private EnvironmentPromotionErrorType(int errorKey) {
         super(EnvironmentPromotionErrorType.class, errorKey);

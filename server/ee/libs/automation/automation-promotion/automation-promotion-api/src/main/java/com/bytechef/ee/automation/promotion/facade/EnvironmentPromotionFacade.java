@@ -27,4 +27,13 @@ public interface EnvironmentPromotionFacade {
     EnvironmentPromotionResult promote(
         String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash);
+
+    EnvironmentPromotionPreview preview(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<String, String> parameters);
+
+    EnvironmentPromotionResult promote(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+        Map<String, String> parameters);
 }
