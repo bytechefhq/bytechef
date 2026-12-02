@@ -105,6 +105,8 @@ public class AppApiCollectionFacadeImpl implements AppApiCollectionFacade {
     @Override
     @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
     public AppApiCollectionBindingDTO bindApiCollection(long appInstanceId, long apiCollectionId) {
+        appInstanceService.lockAppInstance(appInstanceId);
+
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
         AppInstanceStatusChecks.checkNotTerminated(appInstance);
@@ -136,6 +138,8 @@ public class AppApiCollectionFacadeImpl implements AppApiCollectionFacade {
     @Override
     @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
     public void unbindApiCollection(long appInstanceId, long apiCollectionId) {
+        appInstanceService.lockAppInstance(appInstanceId);
+
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
         if (appApiCollectionService.unbind(appInstanceId, apiCollectionId)) {

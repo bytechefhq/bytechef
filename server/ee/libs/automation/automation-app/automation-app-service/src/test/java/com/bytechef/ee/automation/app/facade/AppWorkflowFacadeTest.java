@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -56,6 +57,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -298,6 +300,42 @@ class AppWorkflowFacadeTest {
 
         verify(appAuditPublisher).publish(AppAuditEvent.APP_WORKFLOW_UNBOUND, 2L,
             Map.of("appInstanceId", 1L, "workflowKey", "approve_refund"));
+    }
+
+    @Test
+    void testBindWorkflowLocksTheInstanceBeforeWriting() {
+        stubVisibleProject(11L, 3L);
+
+        when(appInstanceService.getAppInstance(1L)).thenReturn(appInstance);
+        when(appWorkflowService.fetchBinding(1L, "approve_refund")).thenReturn(Optional.empty());
+        when(appWorkflowService.bind(appInstance, "approve_refund", 11L, FIRST_UUID))
+            .thenReturn(appWorkflow(5L, "approve_refund", 11L, FIRST_UUID));
+        when(appCallableWorkflowResolver.resolve(7L, Environment.PRODUCTION, 11L, FIRST_UUID))
+            .thenReturn(Optional.of(callableWorkflow("Approve refund", null)));
+
+        appWorkflowFacade.bindWorkflow(1L, "approve_refund", 11L, FIRST_UUID);
+
+        InOrder lockOrder = inOrder(appInstanceService, appWorkflowService);
+
+        lockOrder.verify(appInstanceService)
+            .lockAppInstance(1L);
+        lockOrder.verify(appWorkflowService)
+            .bind(appInstance, "approve_refund", 11L, FIRST_UUID);
+    }
+
+    @Test
+    void testUnbindWorkflowLocksTheInstanceBeforeWriting() {
+        when(appInstanceService.getAppInstance(1L)).thenReturn(appInstance);
+        when(appWorkflowService.unbind(1L, "approve_refund")).thenReturn(true);
+
+        appWorkflowFacade.unbindWorkflow(1L, "approve_refund");
+
+        InOrder lockOrder = inOrder(appInstanceService, appWorkflowService);
+
+        lockOrder.verify(appInstanceService)
+            .lockAppInstance(1L);
+        lockOrder.verify(appWorkflowService)
+            .unbind(1L, "approve_refund");
     }
 
     @Test
