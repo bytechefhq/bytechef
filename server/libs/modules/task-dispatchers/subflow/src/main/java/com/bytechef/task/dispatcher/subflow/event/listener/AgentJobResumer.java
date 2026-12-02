@@ -120,15 +120,22 @@ class AgentJobResumer {
             }
 
             if (attempt < MAX_RECORD_ATTEMPTS && !sleepBeforeRetry()) {
-                return false;
+                return recorded;
             }
         }
 
-        log.error(
-            "Gave up recording request {} of agent job {} and suspend {} after {} conflicting updates", requestId,
-            agentJobId, agentJobResumeId, MAX_RECORD_ATTEMPTS);
+        if (recorded) {
+            log.error(
+                "Recorded request {} of agent job {} and suspend {} but gave up claiming its resume after {} " +
+                    "conflicting updates; the next event of the agent re-drives it",
+                requestId, agentJobId, agentJobResumeId, MAX_RECORD_ATTEMPTS);
+        } else {
+            log.error(
+                "Gave up recording request {} of agent job {} and suspend {} after {} conflicting updates", requestId,
+                agentJobId, agentJobResumeId, MAX_RECORD_ATTEMPTS);
+        }
 
-        return false;
+        return recorded;
     }
 
     /**

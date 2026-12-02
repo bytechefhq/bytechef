@@ -719,6 +719,55 @@ class AgentJobResumerIntTest {
     }
 
     @Test
+    void testAnOutcomeThatLandedIsReportedWhenTheClaimRetriesRunOut() {
+        Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        AFTER_NEXT_CONSUMING_UPDATE.set(() -> {
+            // The consuming write landed; a concurrent update makes its claim lose, and every re-drive loses too.
+
+            updateConcurrently(agentJob);
+
+            CONCURRENTLY_UPDATED_JOB_ID.set(getAgentJobId(agentJob));
+            CONCURRENT_UPDATES_ON_GETS_OF_JOB.set(4);
+        });
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
+
+        assertThat(CONCURRENT_UPDATES_ON_GETS_OF_JOB.get()).isZero();
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+
+        assertThat(new HashMap<String, Object>(getStoredJob(agentJob).getMetadata())).containsEntry(
+            MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
+    }
+
+    @Test
+    void testAnOutcomeThatLandedIsReportedWhenTheRetryIsInterrupted() {
+        Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        AFTER_NEXT_CONSUMING_UPDATE.set(() -> {
+            updateConcurrently(agentJob);
+
+            Thread.currentThread()
+                .interrupt();
+        });
+
+        try {
+            assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+    }
+
+    @Test
     void testLegacyRecordResumesAtOnceWithTheFlatOutcome() {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "legacy");
 
@@ -866,6 +915,14 @@ class AgentJobResumerIntTest {
 
     private Job getStoredJob(Job job) {
         return OptionalUtils.get(jobRepository.findById(job.getId()));
+    }
+
+    private void updateConcurrently(Job job) {
+        Job concurrentCopy = getStoredJob(job);
+
+        concurrentCopy.setLabel("concurrently updated");
+
+        jobRepository.save(concurrentCopy);
     }
 
     private boolean resume(Job agentJob) {
