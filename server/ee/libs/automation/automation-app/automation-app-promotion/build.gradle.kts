@@ -56,4 +56,5 @@ dependencies {
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:ee:libs:automation:automation-app:automation-app-service"))
     testImplementation(project(":server:ee:libs:automation:automation-promotion:automation-promotion-test-int-support"))
+    testImplementation(project(":server:ee:libs:platform:platform-resource-grant:platform-resource-grant-api"))
 }
