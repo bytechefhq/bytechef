@@ -116,6 +116,7 @@ class AppInstancePromotionContributorPromoteIntTest {
     private static final int CONNECTION_VERSION = 1;
     private static final String DEPLOYMENT_NOT_STARTED = "The deployment could not be started";
     private static final String LEGACY_BINDING_KEY = "legacy";
+    private static final String OTHER_ACTION_NAME = "updateLead";
     private static final String PROVIDER_START_FAILED = "The hosting provider could not start the deployment";
 
     @Autowired
@@ -358,6 +359,73 @@ class AppInstancePromotionContributorPromoteIntTest {
     }
 
     @Test
+    void testPromoteAfterABindingWasEditedSinceThePreviewIsStale() {
+        AppInstance target = createLinkedTarget(true);
+
+        appConnectionService.bind(
+            target, LEGACY_BINDING_KEY, productionConnectionId, List.of(ACTION_NAME), List.of(), false, List.of());
+
+        String hash = previewHash();
+
+        appConnectionService.bind(
+            target, LEGACY_BINDING_KEY, productionConnectionId, List.of(ACTION_NAME, OTHER_ACTION_NAME), List.of(),
+            false, List.of());
+
+        assertErrorType(() -> promote(hash), EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE);
+
+        assertNothingWritten(target, List.of(LEGACY_BINDING_KEY));
+
+        AppConnection legacyBinding = getBinding(target, LEGACY_BINDING_KEY);
+
+        assertThat(legacyBinding.getOperationNames(AppOperationType.ACTION))
+            .containsExactlyInAnyOrder(ACTION_NAME, OTHER_ACTION_NAME);
+    }
+
+    @Test
+    void testPreviewAndPromoteRefuseATerminatedSource() {
+        AppInstance target = createLinkedTarget(true);
+
+        String hash = previewHash();
+
+        appInstanceService.updateStatus(source.getId(), AppInstanceStatus.TERMINATED);
+
+        assertErrorType(this::previewHash, AppErrorType.APP_PROMOTION_TARGET_INVALID);
+        assertErrorType(() -> promote(hash), AppErrorType.APP_PROMOTION_TARGET_INVALID);
+
+        assertNothingWritten(target, List.of());
+    }
+
+    @Test
+    void testPromoteIntoANewTargetRefusesASuggestedConnectionThatLostConnectionEdit() {
+        String hash = previewHash();
+
+        doReturn(false).when(permissionService)
+            .hasResourceScope(productionConnectionId, "Connection", CONNECTION_EDIT);
+
+        assertErrorType(() -> promote(hash), EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE);
+
+        Optional<AppInstance> target =
+            appInstanceService.fetchAppInstanceByLineage(source.getLineageUuid(), Environment.PRODUCTION);
+
+        assertThat(target).isEmpty();
+        assertThat(stubAppDeploymentProvider.getDeployCount()).isZero();
+    }
+
+    @Test
+    void testPromoteIntoATargetRefusesASuggestedConnectionThatLostConnectionEdit() {
+        AppInstance target = createLinkedTarget(true);
+
+        String hash = previewHash();
+
+        doReturn(false).when(permissionService)
+            .hasResourceScope(productionConnectionId, "Connection", CONNECTION_EDIT);
+
+        assertErrorType(() -> promote(hash), EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE);
+
+        assertNothingWritten(target, List.of());
+    }
+
+    @Test
     void testPromoteWithoutHashRefusesAcknowledgedChanges() {
         AppInstance target = createLinkedTarget(true);
 
@@ -414,7 +482,10 @@ class AppInstancePromotionContributorPromoteIntTest {
             EnvironmentPromotionErrorType.TARGET_CONNECTION_INVALID);
 
         assertNothingWritten(target, List.of(BINDING_KEY));
-        assertThat(getBinding(target, BINDING_KEY).getConnectionId()).isEqualTo(productionConnectionId);
+
+        AppConnection targetBinding = getBinding(target, BINDING_KEY);
+
+        assertThat(targetBinding.getConnectionId()).isEqualTo(productionConnectionId);
     }
 
     @Test
@@ -473,7 +544,10 @@ class AppInstancePromotionContributorPromoteIntTest {
             EnvironmentPromotionErrorType.PROMOTION_PREVIEW_STALE);
 
         assertNothingWritten(target, List.of(BINDING_KEY));
-        assertThat(getBinding(target, BINDING_KEY).getConnectionId()).isEqualTo(productionConnectionId);
+
+        AppConnection unchangedBinding = getBinding(target, BINDING_KEY);
+
+        assertThat(unchangedBinding.getConnectionId()).isEqualTo(productionConnectionId);
 
         stubAppDeploymentProvider.answer(AppDeploymentStatus.READY);
 
@@ -481,8 +555,13 @@ class AppInstancePromotionContributorPromoteIntTest {
             source.getId(), Environment.STAGING, Environment.PRODUCTION, connectionMappings, hash);
 
         assertThat(result.targetId()).isEqualTo(target.getId());
-        assertThat(singlePromotion(target).getStatus()).isEqualTo(AppInstancePromotionStatus.COMPLETED);
-        assertThat(getBinding(target, BINDING_KEY).getConnectionId()).isEqualTo(otherProductionConnectionId);
+        AppInstancePromotion promotion = singlePromotion(target);
+
+        assertThat(promotion.getStatus()).isEqualTo(AppInstancePromotionStatus.COMPLETED);
+
+        AppConnection retargetedBinding = getBinding(target, BINDING_KEY);
+
+        assertThat(retargetedBinding.getConnectionId()).isEqualTo(otherProductionConnectionId);
     }
 
     @Test
@@ -510,7 +589,9 @@ class AppInstancePromotionContributorPromoteIntTest {
 
         AppInstance target = appInstanceService.getAppInstance(result.targetId());
 
-        assertThat(getBinding(target, BINDING_KEY).getConnectionId()).isEqualTo(otherProductionConnectionId);
+        AppConnection createdBinding = getBinding(target, BINDING_KEY);
+
+        assertThat(createdBinding.getConnectionId()).isEqualTo(otherProductionConnectionId);
     }
 
     @Test
@@ -691,7 +772,9 @@ class AppInstancePromotionContributorPromoteIntTest {
         assertThat(target.getUrl()).isNull();
         assertThat(target.getDeploymentConnectionId()).isNull();
 
-        assertThat(getBinding(target, BINDING_KEY).getConnectionId()).isEqualTo(productionConnectionId);
+        AppConnection createdBinding = getBinding(target, BINDING_KEY);
+
+        assertThat(createdBinding.getConnectionId()).isEqualTo(productionConnectionId);
 
         AppInstancePromotion promotion = singlePromotion(target);
 
