@@ -4,7 +4,6 @@ import useDataStreamTestStep from '@/pages/platform/cluster-element-editor/data-
 import PropertyField from '@/pages/platform/workflow-editor/components/PropertyField';
 import SchemaProperties from '@/pages/platform/workflow-editor/components/SchemaProperties';
 import {PropertyAllType} from '@/shared/types';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
 import {AlertCircleIcon, PlayIcon} from 'lucide-react';
 
 export default function DataStreamTestStep() {
@@ -19,8 +18,6 @@ export default function DataStreamTestStep() {
         testError,
         testing,
     } = useDataStreamTestStep();
-
-    const [copiedValue, copyToClipboard] = useCopyToClipboard();
 
     return (
         <div className="space-y-6 py-4">
@@ -68,8 +65,6 @@ export default function DataStreamTestStep() {
                     </div>
 
                     <PropertyField
-                        copiedValue={copiedValue}
-                        copyToClipboard={copyToClipboard}
                         label={rootWorkflowNodeName}
                         property={outputSchema}
                         sampleOutput={sampleOutput}
@@ -79,8 +74,6 @@ export default function DataStreamTestStep() {
 
                     {hasProperties && sampleOutput && (
                         <SchemaProperties
-                            copiedValue={copiedValue}
-                            copyToClipboard={copyToClipboard}
                             properties={(outputSchema as PropertyAllType).properties!}
                             sampleOutput={sampleOutput}
                             workflowNodeName={rootWorkflowNodeName}
@@ -90,8 +83,6 @@ export default function DataStreamTestStep() {
                     {hasItems && sampleOutput && (
                         <div className="ml-3 flex flex-col overflow-y-auto border-l border-l-border/50 pl-1">
                             <SchemaProperties
-                                copiedValue={copiedValue}
-                                copyToClipboard={copyToClipboard}
                                 properties={(outputSchema as PropertyAllType).items!}
                                 sampleOutput={sampleOutput}
                                 workflowNodeName={rootWorkflowNodeName}

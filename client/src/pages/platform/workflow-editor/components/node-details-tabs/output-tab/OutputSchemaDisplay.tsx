@@ -20,8 +20,6 @@ import OutputTabTestButton from './OutputTabTestButton';
 
 interface OutputSchemaDisplayProps {
     connectionMissing: boolean;
-    copiedValue: string | null;
-    copyToClipboard: (value: string) => Promise<void>;
     currentNode: NodeDataType;
     currentOperationProperties?: PropertyAllType[];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -51,8 +49,6 @@ interface OutputSchemaDisplayProps {
 const OutputSchemaDisplay = ({
     clusterElementType,
     connectionMissing,
-    copiedValue = null,
-    copyToClipboard,
     currentNode,
     currentOperationProperties,
     handleClusterElementTestSubmit,
@@ -179,8 +175,6 @@ const OutputSchemaDisplay = ({
                     )}
 
                     <PropertyField
-                        copiedValue={copiedValue}
-                        copyToClipboard={copyToClipboard}
                         label={currentNode.name}
                         property={outputSchema}
                         sampleOutput={sampleOutput}
@@ -190,8 +184,6 @@ const OutputSchemaDisplay = ({
 
                     {hasProperties && sampleOutput && (
                         <SchemaProperties
-                            copiedValue={copiedValue}
-                            copyToClipboard={copyToClipboard}
                             properties={(outputSchema as PropertyAllType).properties!}
                             sampleOutput={sampleOutput}
                             workflowNodeName={currentNode.name}
@@ -201,8 +193,6 @@ const OutputSchemaDisplay = ({
                     {hasItems && sampleOutput && (
                         <div className="ml-3 flex flex-col overflow-y-auto border-l border-l-border/50 pl-1">
                             <SchemaProperties
-                                copiedValue={copiedValue}
-                                copyToClipboard={copyToClipboard}
                                 properties={(outputSchema as PropertyAllType).items!}
                                 sampleOutput={sampleOutput}
                                 workflowNodeName={currentNode.name}
@@ -219,8 +209,6 @@ const OutputSchemaDisplay = ({
                     </div>
 
                     <PropertyField
-                        copiedValue={copiedValue}
-                        copyToClipboard={copyToClipboard}
                         label={currentNode.name}
                         property={variableOutputSchema}
                         sampleOutput={variableSampleOutput}
@@ -230,8 +218,6 @@ const OutputSchemaDisplay = ({
 
                     {variableSampleOutput && (
                         <SchemaProperties
-                            copiedValue={copiedValue}
-                            copyToClipboard={copyToClipboard}
                             properties={(variableOutputSchema as PropertyAllType).properties!}
                             sampleOutput={variableSampleOutput}
                             workflowNodeName={currentNode.name}

@@ -1,12 +1,12 @@
 import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import SigningKeyDeleteDialog from '@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDeleteDialog';
 import SigningKeyDialog from '@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDialog';
 import {SigningKey} from '@/ee/shared/middleware/embedded/security';
 import {coreTableFeatures} from '@/shared/util/table-features';
 import {createColumnHelper, flexRender, useTable} from '@tanstack/react-table';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {CopyIcon, EditIcon, Trash2Icon} from 'lucide-react';
+import {EditIcon, Trash2Icon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -21,9 +21,6 @@ const SigningKeyTable = ({signingKeys}: SigningKeyTableProps) => {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
 
-    /* eslint-disable @typescript-eslint/no-unused-vars */
-    const [_, copyToClipboard] = useCopyToClipboard();
-
     const columns = useMemo(
         () =>
             columnHelper.columns([
@@ -36,11 +33,11 @@ const SigningKeyTable = ({signingKeys}: SigningKeyTableProps) => {
                         <div className="group flex items-center gap-0.5">
                             <span className="max-w-52 truncate">{info.getValue()}</span>
 
-                            <Button
+                            <CopyButton
+                                aria-label="Copy key ID"
                                 className="invisible group-hover:visible"
-                                icon={<CopyIcon aria-hidden="true" className="size-4 text-content-neutral-tertiary" />}
-                                onClick={() => copyToClipboard(info.getValue())}
-                                size="icon"
+                                iconClassName="text-content-neutral-tertiary"
+                                value={info.getValue() ?? ''}
                                 variant="ghost"
                             />
                         </div>
@@ -88,7 +85,7 @@ const SigningKeyTable = ({signingKeys}: SigningKeyTableProps) => {
                     id: 'actions',
                 }),
             ]),
-        [copyToClipboard]
+        []
     );
 
     const reactTable = useTable({

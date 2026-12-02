@@ -1,4 +1,4 @@
-import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import LoadingIcon from '@/components/LoadingIcon';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
@@ -24,7 +24,6 @@ import useWorkflowComponentDefinitions, {
 } from '@/shared/hooks/useWorkflowComponentDefinitions';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {CopyIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import {toast} from 'sonner';
 
@@ -85,14 +84,6 @@ const ConnectedUserSheetPanelIntegrationWorkflowListItem = ({
         });
     };
 
-    const handleCopyStaticWebhookUrlClick = async () => {
-        if (staticWebhookUrl) {
-            await copyToClipboard(staticWebhookUrl);
-
-            toast('Webhook URL copied to clipboard');
-        }
-    };
-
     const handleCopyWorkflowUuidClick = async () => {
         if (workflow.workflowUuid) {
             await copyToClipboard(workflow.workflowUuid);
@@ -148,20 +139,14 @@ const ConnectedUserSheetPanelIntegrationWorkflowListItem = ({
 
                     <div className="min-w-[36px]">
                         {staticWebhookUrl && (
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <Button
-                                        aria-label="Copy webhook URL"
-                                        disabled={!integrationInstanceWorkflow?.enabled}
-                                        icon={<CopyIcon />}
-                                        onClick={handleCopyStaticWebhookUrlClick}
-                                        size="icon"
-                                        variant="ghost"
-                                    />
-                                </TooltipTrigger>
-
-                                <TooltipContent>Copy static workflow webhook trigger url</TooltipContent>
-                            </Tooltip>
+                            <CopyButton
+                                aria-label="Copy webhook URL"
+                                copiedMessage="Webhook URL copied to clipboard"
+                                disabled={!integrationInstanceWorkflow?.enabled}
+                                tooltip="Copy static workflow webhook trigger url"
+                                value={staticWebhookUrl}
+                                variant="ghost"
+                            />
                         )}
                     </div>
 

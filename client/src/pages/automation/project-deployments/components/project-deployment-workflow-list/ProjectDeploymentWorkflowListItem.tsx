@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import LoadingIcon from '@/components/LoadingIcon';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
@@ -18,8 +19,7 @@ import {useEnableProjectDeploymentWorkflowMutation} from '@/shared/mutations/aut
 import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
 import {WorkflowExecutionKeys} from '@/shared/queries/automation/workflowExecutions.queries';
 import {useQueryClient} from '@tanstack/react-query';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {CopyIcon, FormIcon, MessageCircleMoreIcon, PlayIcon} from 'lucide-react';
+import {FormIcon, MessageCircleMoreIcon, PlayIcon} from 'lucide-react';
 import {MouseEvent, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {toast} from 'sonner';
@@ -78,8 +78,6 @@ const ProjectDeploymentWorkflowListItem = ({
 
     const {openProjectWorkflow} = useOpenInProject();
 
-    /* eslint-disable @typescript-eslint/no-unused-vars */
-    const [_, copyToClipboard] = useCopyToClipboard();
     const queryClient = useQueryClient();
 
     const {enabled, lastExecutionDate, lastExecutionStartDate, lastExecutionStatus, staticWebhookUrl} =
@@ -283,23 +281,13 @@ const ProjectDeploymentWorkflowListItem = ({
                         {showTriggerUrlSlot && (
                             <div className="size-9 shrink-0">
                                 {!hostedChatTrigger && !formTrigger && staticWebhookUrl && (
-                                    <Tooltip>
-                                        <TooltipTrigger asChild>
-                                            <Button
-                                                disabled={!enabled}
-                                                icon={<CopyIcon />}
-                                                onClick={() =>
-                                                    copyToClipboard(
-                                                        staticWebhookUrl! + (workflow.sseStreamResponse ? '/sse' : '')
-                                                    )
-                                                }
-                                                size="icon"
-                                                variant="ghost"
-                                            />
-                                        </TooltipTrigger>
-
-                                        <TooltipContent>Copy static workflow webhook trigger url</TooltipContent>
-                                    </Tooltip>
+                                    <CopyButton
+                                        copiedMessage="Webhook URL copied to clipboard"
+                                        disabled={!enabled}
+                                        tooltip="Copy static workflow webhook trigger url"
+                                        value={staticWebhookUrl + (workflow.sseStreamResponse ? '/sse' : '')}
+                                        variant="ghost"
+                                    />
                                 )}
 
                                 {formTrigger && staticWebhookUrl && (

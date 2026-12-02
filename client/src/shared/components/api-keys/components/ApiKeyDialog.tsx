@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {
     Dialog,
     DialogBody,
@@ -14,11 +15,8 @@ import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/
 import useApiKeys from '@/shared/components/api-keys/hooks/useApiKeys';
 import {useApiKeysStore} from '@/shared/components/api-keys/stores/useApiKeysStore';
 import {zodResolver} from '@hookform/resolvers/zod';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {CopyIcon} from 'lucide-react';
 import {ReactNode, useState} from 'react';
 import {useForm} from 'react-hook-form';
-import {toast} from 'sonner';
 import {z} from 'zod';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -46,9 +44,6 @@ const ApiKeyDialog = ({triggerNode}: ApiKeyDialogProps) => {
     );
 
     const {handleSave} = useApiKeys();
-
-    /* eslint-disable @typescript-eslint/no-unused-vars */
-    const [_, copyToClipboard] = useCopyToClipboard();
 
     const form = useForm<z.infer<typeof formSchema>>({
         defaultValues: {
@@ -108,16 +103,10 @@ const ApiKeyDialog = ({triggerNode}: ApiKeyDialogProps) => {
                                         <div className="flex space-x-1">
                                             <Input readOnly={true} value={secretKey} />
 
-                                            <Button
-                                                icon={<CopyIcon />}
+                                            <CopyButton
+                                                copiedMessage="The secret API key is copied."
                                                 label="Copy"
-                                                onClick={(event) => {
-                                                    event.preventDefault();
-
-                                                    void copyToClipboard(secretKey);
-
-                                                    toast('The secret API key is copied.');
-                                                }}
+                                                value={secretKey}
                                             />
                                         </div>
                                     </div>

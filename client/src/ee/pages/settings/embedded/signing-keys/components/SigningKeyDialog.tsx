@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {
     Dialog,
     DialogBody,
@@ -20,11 +21,8 @@ import {
 import {SigningKeyKeys} from '@/ee/shared/queries/embedded/signingKeys.queries';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {CopyIcon} from 'lucide-react';
 import {ReactNode, useState} from 'react';
 import {useForm} from 'react-hook-form';
-import {toast} from 'sonner';
 import {z} from 'zod';
 
 const formSchema = z.object({
@@ -42,9 +40,6 @@ interface SigningKeyDialogProps {
 const SigningKeyDialog = ({onClose, signingKey, triggerNode}: SigningKeyDialogProps) => {
     const [isOpen, setIsOpen] = useState(!triggerNode);
     const [privateKey, setPrivateKey] = useState<string | undefined>();
-
-    /* eslint-disable @typescript-eslint/no-unused-vars */
-    const [_, copyToClipboard] = useCopyToClipboard();
 
     const form = useForm<z.infer<typeof formSchema>>({
         defaultValues: {
@@ -145,16 +140,11 @@ const SigningKeyDialog = ({onClose, signingKey, triggerNode}: SigningKeyDialogPr
                                             />
 
                                             <div className="flex justify-end">
-                                                <Button
-                                                    onClick={() => {
-                                                        void copyToClipboard(privateKey);
-
-                                                        toast('The Signing Key is copied.');
-                                                    }}
-                                                    type="button"
-                                                >
-                                                    <CopyIcon className="h-4" /> Copy
-                                                </Button>
+                                                <CopyButton
+                                                    copiedMessage="The Signing Key is copied."
+                                                    label="Copy"
+                                                    value={privateKey}
+                                                />
                                             </div>
                                         </div>
                                     </div>

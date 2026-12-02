@@ -1,6 +1,7 @@
 /// <reference types="vite-plugin-svgr/client" />
 
 import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {Input} from '@/components/Input/Input';
 import LoadingIcon from '@/components/LoadingIcon';
 import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert';
@@ -14,7 +15,7 @@ import OutputTabTruncatedOutputNotice from '@/pages/platform/workflow-editor/com
 import DialogLoader from '@/shared/components/DialogLoader';
 import {TriggerType} from '@/shared/middleware/platform/configuration';
 import {NodeDataType, PropertyAllType} from '@/shared/types';
-import {AlertCircleIcon, CopyIcon} from 'lucide-react';
+import {AlertCircleIcon} from 'lucide-react';
 import {Suspense} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -61,8 +62,6 @@ const OutputTab = ({
 }: OutputTabProps) => {
     const {
         clearTestOutputError,
-        copiedValue,
-        copyToClipboard,
         handleClusterElementTestSubmit,
         handleNoOutputNoticeDismiss,
         handlePredefinedOutputSchemaClick,
@@ -115,8 +114,6 @@ const OutputTab = ({
                     <OutputSchemaDisplay
                         clusterElementType={clusterElementType}
                         connectionMissing={connectionMissing}
-                        copiedValue={copiedValue}
-                        copyToClipboard={copyToClipboard}
                         currentNode={currentNode}
                         currentOperationProperties={currentOperationProperties}
                         handleClusterElementTestSubmit={handleClusterElementTestSubmit}
@@ -265,10 +262,13 @@ const OutputTab = ({
                                                 <div className="relative">
                                                     <Input className="pr-8" disabled value={webhookTestUrl} />
 
-                                                    <CopyIcon
-                                                        aria-hidden="true"
-                                                        className="absolute top-2.5 right-0 mx-2 size-4 cursor-pointer text-content-neutral-tertiary group-hover:visible hover:text-content-neutral-primary"
-                                                        onClick={() => copyToClipboard(webhookTestUrl!)}
+                                                    <CopyButton
+                                                        aria-label="Copy webhook test URL"
+                                                        className="absolute top-1.5 right-1"
+                                                        iconClassName="text-content-neutral-tertiary"
+                                                        size="iconXs"
+                                                        value={webhookTestUrl ?? ''}
+                                                        variant="ghost"
                                                     />
                                                 </div>
                                                 <div>by sending sample data</div>{' '}
