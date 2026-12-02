@@ -162,6 +162,25 @@ public class AppInstancePromotionBindingWriter {
         }
     }
 
+    public boolean isBindingUnchanged(long targetId, RecordedChange change) {
+        Long bindingVersion = change.bindingVersion();
+
+        if (bindingVersion == null) {
+            return true;
+        }
+
+        Optional<CurrentBinding> currentBindingOptional = fetchCurrentBinding(targetId, change);
+
+        if (currentBindingOptional.isEmpty()) {
+            return false;
+        }
+
+        CurrentBinding currentBinding = currentBindingOptional.get();
+        Long bindingId = change.bindingId();
+
+        return (bindingId == null || bindingId == currentBinding.id()) && bindingVersion == currentBinding.version();
+    }
+
     public void revertWidenings(AppInstance target, List<RecordedChange> widenings) {
         long targetId = target.getId();
 
@@ -237,16 +256,43 @@ public class AppInstancePromotionBindingWriter {
         return connectionBindingState.bind(appConnectionService, target, bindingKey);
     }
 
+    private Optional<CurrentBinding> fetchCurrentBinding(long targetId, RecordedChange change) {
+        Map<String, ?> applyData = change.applyData();
+
+        if (isConnectionChange(change)) {
+            Optional<AppConnection> bindingOptional = appConnectionService.fetchBinding(
+                targetId, getString(applyData, BINDING_KEY));
+
+            return bindingOptional.map(binding -> new CurrentBinding(binding.getId(), binding.getVersion()));
+        }
+
+        String assetType = change.assetType();
+
+        if (assetType.equals(AppInstancePromotionPlanner.APP_WORKFLOW)) {
+            Optional<AppWorkflow> bindingOptional = appWorkflowService.fetchBinding(
+                targetId, getString(applyData, WORKFLOW_KEY));
+
+            return bindingOptional.map(binding -> new CurrentBinding(binding.getId(), binding.getVersion()));
+        }
+
+        if (assetType.equals(AppInstancePromotionPlanner.APP_API_COLLECTION)) {
+            long apiCollectionId = getLong(applyData, TARGET_API_COLLECTION_ID);
+
+            return appApiCollectionService.getBindings(targetId)
+                .stream()
+                .filter(binding -> Objects.equals(binding.getApiCollectionId(), apiCollectionId))
+                .findFirst()
+                .map(binding -> new CurrentBinding(binding.getId(), binding.getVersion()));
+        }
+
+        return Optional.empty();
+    }
+
     private static Map<String, List<RecordedChange>> groupConnectionChanges(List<RecordedChange> changes) {
         Map<String, List<RecordedChange>> connectionChanges = new LinkedHashMap<>();
 
         for (RecordedChange change : changes) {
-            String assetType = change.assetType();
-
-            if (assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION) ||
-                assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION_OPERATION) ||
-                assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION_PROXY)) {
-
+            if (isConnectionChange(change)) {
                 List<RecordedChange> bindingChanges = connectionChanges.computeIfAbsent(
                     getString(change.applyData(), BINDING_KEY), bindingKey -> new ArrayList<>());
 
@@ -255,6 +301,14 @@ public class AppInstancePromotionBindingWriter {
         }
 
         return connectionChanges;
+    }
+
+    private static boolean isConnectionChange(RecordedChange change) {
+        String assetType = change.assetType();
+
+        return assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION) ||
+            assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION_OPERATION) ||
+            assetType.equals(AppInstancePromotionPlanner.APP_CONNECTION_PROXY);
     }
 
     private static boolean isConnectionBinding(RecordedChange change) {
@@ -291,6 +345,9 @@ public class AppInstancePromotionBindingWriter {
         return values.stream()
             .map(String::valueOf)
             .toList();
+    }
+
+    private record CurrentBinding(long id, long version) {
     }
 
     private static final class ConnectionBindingState {

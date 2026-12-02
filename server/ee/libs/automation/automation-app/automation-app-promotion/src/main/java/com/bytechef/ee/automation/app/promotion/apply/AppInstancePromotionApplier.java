@@ -8,6 +8,8 @@
 package com.bytechef.ee.automation.app.promotion.apply;
 
 import com.bytechef.automation.configuration.service.PermissionService;
+import com.bytechef.ee.automation.app.audit.AppAuditEvent;
+import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentProvider;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
 import com.bytechef.ee.automation.app.domain.AppDeployment;
@@ -63,16 +65,21 @@ import org.springframework.transaction.annotation.Transactional;
 public class AppInstancePromotionApplier {
 
     public static final String APPLIED_CHANGES = "appliedChanges";
+    public static final String DIFFERENT_VERSION_DEPLOYED = "a different version was deployed";
     public static final String DROPPED_CHANGES = "droppedChanges";
+    public static final String INSTANCE_TERMINATED = "instance terminated";
     public static final String PENDING_CHANGES = "pendingChanges";
     public static final String REVERTED_CHANGES = "revertedChanges";
+    public static final String SKIPPED_CHANGES = "skippedChanges";
     public static final String SUPERSEDED = "superseded";
     public static final String WARNINGS = "warnings";
 
     private static final String APP_DEPLOY = "APP_DEPLOY";
     private static final String APP_INSTANCE = "AppInstance";
+    private static final String DEPLOYMENT_CANCELED = "The deployment was canceled";
     private static final String DEPLOYMENT_FAILED = "The deployment failed";
 
+    private final AppAuditPublisher appAuditPublisher;
     private final AppDeploymentService appDeploymentService;
     private final AppDeploymentSynchronizer appDeploymentSynchronizer;
     private final AppInstancePromotionBindingWriter appInstancePromotionBindingWriter;
@@ -85,13 +92,15 @@ public class AppInstancePromotionApplier {
 
     @SuppressFBWarnings("EI")
     public AppInstancePromotionApplier(
-        AppDeploymentService appDeploymentService, AppDeploymentSynchronizer appDeploymentSynchronizer,
+        AppAuditPublisher appAuditPublisher, AppDeploymentService appDeploymentService,
+        AppDeploymentSynchronizer appDeploymentSynchronizer,
         AppInstancePromotionBindingWriter appInstancePromotionBindingWriter,
         AppInstancePromotionPlanner appInstancePromotionPlanner,
         AppInstancePromotionPreconditions appInstancePromotionPreconditions,
         AppInstancePromotionService appInstancePromotionService, AppInstanceService appInstanceService,
         PermissionService permissionService, UserService userService) {
 
+        this.appAuditPublisher = appAuditPublisher;
         this.appDeploymentService = appDeploymentService;
         this.appDeploymentSynchronizer = appDeploymentSynchronizer;
         this.appInstancePromotionBindingWriter = appInstancePromotionBindingWriter;
@@ -173,11 +182,9 @@ public class AppInstancePromotionApplier {
         AppDeploymentStatus status = appDeployment.status();
 
         if (status == AppDeploymentStatus.FAILED || status == AppDeploymentStatus.CANCELED) {
-            String errorMessage = appDeployment.errorMessage();
-
             fail(
                 appInstancePromotion, lockedPromotion.target(),
-                StringUtils.isBlank(errorMessage) ? DEPLOYMENT_FAILED : errorMessage, true);
+                getDeploymentEndReason(status, appDeployment.errorMessage()), true);
         } else if (status == AppDeploymentStatus.READY) {
             completeStage3(appInstancePromotion, lockedPromotion.target());
         } else {
@@ -187,24 +194,30 @@ public class AppInstancePromotionApplier {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void runStage3(long promotionId) {
-        Optional<LockedPromotion> lockedPromotionOptional = lockOpenPromotion(promotionId);
+        completeOpenPromotion(promotionId, null);
+    }
 
-        if (lockedPromotionOptional.isPresent()) {
-            LockedPromotion lockedPromotion = lockedPromotionOptional.get();
-
-            completeStage3(lockedPromotion.appInstancePromotion(), lockedPromotion.target());
-        }
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void runStage3(long promotionId, long appDeploymentId) {
+        completeOpenPromotion(promotionId, appDeploymentId);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void runFailurePath(long promotionId, String reason, boolean revert) {
-        Optional<LockedPromotion> lockedPromotionOptional = lockOpenPromotion(promotionId);
+        failOpenPromotion(promotionId, null, reason, revert);
+    }
 
-        if (lockedPromotionOptional.isPresent()) {
-            LockedPromotion lockedPromotion = lockedPromotionOptional.get();
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void runFailurePath(long promotionId, long appDeploymentId, String reason, boolean revert) {
+        failOpenPromotion(promotionId, appDeploymentId, reason, revert);
+    }
 
-            fail(lockedPromotion.appInstancePromotion(), lockedPromotion.target(), reason, revert);
+    static String getDeploymentEndReason(AppDeploymentStatus status, @Nullable String errorMessage) {
+        if (StringUtils.isNotBlank(errorMessage)) {
+            return errorMessage;
         }
+
+        return status == AppDeploymentStatus.CANCELED ? DEPLOYMENT_CANCELED : DEPLOYMENT_FAILED;
     }
 
     private void checkAcknowledged(@Nullable String expectedHash, AppInstancePromotionPlan appInstancePromotionPlan) {
@@ -250,23 +263,56 @@ public class AppInstancePromotionApplier {
     private AppInstancePromotion completeStage3(AppInstancePromotion appInstancePromotion, AppInstance target) {
         Map<String, ?> changes = appInstancePromotion.getChanges();
 
-        List<RecordedChange> pendingChanges = RecordedChange.ofAll(changes.get(PENDING_CHANGES));
-
-        appInstancePromotionBindingWriter.applyDeferredChanges(target, pendingChanges);
-
         List<RecordedChange> appliedChanges = new ArrayList<>(RecordedChange.ofAll(changes.get(APPLIED_CHANGES)));
+        List<RecordedChange> applicableChanges = new ArrayList<>();
+        List<RecordedChange> skippedChanges = new ArrayList<>(RecordedChange.ofAll(changes.get(SKIPPED_CHANGES)));
 
-        appliedChanges.addAll(pendingChanges);
+        for (RecordedChange pendingChange : RecordedChange.ofAll(changes.get(PENDING_CHANGES))) {
+            if (appInstancePromotionBindingWriter.isBindingUnchanged(target.getId(), pendingChange)) {
+                applicableChanges.add(pendingChange);
+            } else {
+                skippedChanges.add(pendingChange);
+            }
+        }
+
+        appInstancePromotionBindingWriter.applyDeferredChanges(target, applicableChanges);
+
+        appliedChanges.addAll(applicableChanges);
 
         Map<String, Object> updatedChanges = new HashMap<>(changes);
 
         updatedChanges.put(APPLIED_CHANGES, RecordedChange.toMaps(appliedChanges));
         updatedChanges.put(PENDING_CHANGES, List.of());
+        updatedChanges.put(SKIPPED_CHANGES, RecordedChange.toMaps(skippedChanges));
 
         appInstancePromotion.setChanges(updatedChanges);
         appInstancePromotion.setStatus(AppInstancePromotionStatus.COMPLETED);
 
-        return appInstancePromotionService.update(appInstancePromotion);
+        AppInstancePromotion completedAppInstancePromotion = appInstancePromotionService.update(appInstancePromotion);
+
+        publishAuditEvent(AppAuditEvent.APP_PROMOTION_COMPLETED, completedAppInstancePromotion, target);
+
+        return completedAppInstancePromotion;
+    }
+
+    private void completeOpenPromotion(long promotionId, @Nullable Long appDeploymentId) {
+        Optional<LockedPromotion> lockedPromotionOptional = lockOpenPromotion(promotionId);
+
+        if (lockedPromotionOptional.isEmpty()) {
+            return;
+        }
+
+        LockedPromotion lockedPromotion = lockedPromotionOptional.get();
+
+        AppInstancePromotion appInstancePromotion = lockedPromotion.appInstancePromotion();
+
+        recordDeploymentId(appInstancePromotion, appDeploymentId);
+
+        completeStage3(appInstancePromotion, lockedPromotion.target());
+    }
+
+    private static int countChanges(Map<String, ?> changes, String changeListName) {
+        return changes.get(changeListName) instanceof List<?> changeList ? changeList.size() : 0;
     }
 
     private AppInstancePromotion createPromotion(
@@ -285,6 +331,7 @@ public class AppInstancePromotionApplier {
         changes.put(DROPPED_CHANGES, List.of());
         changes.put(PENDING_CHANGES, RecordedChange.toMaps(pendingChanges));
         changes.put(REVERTED_CHANGES, List.of());
+        changes.put(SKIPPED_CHANGES, List.of());
         changes.put(WARNINGS, warnings);
 
         appInstancePromotion.setChanges(changes);
@@ -348,16 +395,27 @@ public class AppInstancePromotionApplier {
         List<RecordedChange> appliedChanges = new ArrayList<>(RecordedChange.ofAll(changes.get(APPLIED_CHANGES)));
         List<RecordedChange> droppedChanges = new ArrayList<>(RecordedChange.ofAll(changes.get(DROPPED_CHANGES)));
         List<RecordedChange> revertedChanges = new ArrayList<>(RecordedChange.ofAll(changes.get(REVERTED_CHANGES)));
+        List<RecordedChange> skippedChanges = new ArrayList<>(RecordedChange.ofAll(changes.get(SKIPPED_CHANGES)));
 
         if (revert) {
             List<RecordedChange> appliedWidenings = appliedChanges.stream()
                 .filter(appliedChange -> appliedChange.changeClass() == ChangeClass.WIDENING)
                 .toList();
 
-            appInstancePromotionBindingWriter.revertWidenings(target, appliedWidenings);
+            List<RecordedChange> revertibleWidenings = new ArrayList<>();
+
+            for (RecordedChange appliedWidening : appliedWidenings) {
+                if (appInstancePromotionBindingWriter.isBindingUnchanged(target.getId(), appliedWidening)) {
+                    revertibleWidenings.add(appliedWidening);
+                } else {
+                    skippedChanges.add(appliedWidening);
+                }
+            }
+
+            appInstancePromotionBindingWriter.revertWidenings(target, revertibleWidenings);
 
             appliedChanges.removeAll(appliedWidenings);
-            revertedChanges.addAll(appliedWidenings);
+            revertedChanges.addAll(revertibleWidenings);
         }
 
         droppedChanges.addAll(RecordedChange.ofAll(changes.get(PENDING_CHANGES)));
@@ -368,12 +426,33 @@ public class AppInstancePromotionApplier {
         updatedChanges.put(DROPPED_CHANGES, RecordedChange.toMaps(droppedChanges));
         updatedChanges.put(PENDING_CHANGES, List.of());
         updatedChanges.put(REVERTED_CHANGES, RecordedChange.toMaps(revertedChanges));
+        updatedChanges.put(SKIPPED_CHANGES, RecordedChange.toMaps(skippedChanges));
 
         appInstancePromotion.setChanges(updatedChanges);
         appInstancePromotion.setReason(reason);
         appInstancePromotion.setStatus(AppInstancePromotionStatus.FAILED);
 
-        appInstancePromotionService.update(appInstancePromotion);
+        AppInstancePromotion failedAppInstancePromotion = appInstancePromotionService.update(appInstancePromotion);
+
+        publishAuditEvent(AppAuditEvent.APP_PROMOTION_FAILED, failedAppInstancePromotion, target);
+    }
+
+    private void failOpenPromotion(
+        long promotionId, @Nullable Long appDeploymentId, String reason, boolean revert) {
+
+        Optional<LockedPromotion> lockedPromotionOptional = lockOpenPromotion(promotionId);
+
+        if (lockedPromotionOptional.isEmpty()) {
+            return;
+        }
+
+        LockedPromotion lockedPromotion = lockedPromotionOptional.get();
+
+        AppInstancePromotion appInstancePromotion = lockedPromotion.appInstancePromotion();
+
+        recordDeploymentId(appInstancePromotion, appDeploymentId);
+
+        fail(appInstancePromotion, lockedPromotion.target(), reason, revert);
     }
 
     private static boolean hasGitReferenceFor(AppHostingTarget hostingTarget, AppVersion appVersion) {
@@ -467,6 +546,36 @@ public class AppInstancePromotionApplier {
         }
 
         return lockedSource;
+    }
+
+    private void publishAuditEvent(
+        AppAuditEvent appAuditEvent, AppInstancePromotion appInstancePromotion, AppInstance target) {
+
+        Map<String, ?> changes = appInstancePromotion.getChanges();
+
+        Map<String, Object> auditData = new HashMap<>();
+
+        auditData.put("appInstancePromotionId", appInstancePromotion.getId());
+        auditData.put("appInstanceId", target.getId());
+        auditData.put("appliedCount", countChanges(changes, APPLIED_CHANGES));
+        auditData.put("skippedCount", countChanges(changes, SKIPPED_CHANGES));
+        auditData.put("revertedCount", countChanges(changes, REVERTED_CHANGES));
+
+        Long appDeploymentId = appInstancePromotion.getAppDeploymentId();
+
+        if (appDeploymentId != null) {
+            auditData.put("appDeploymentId", appDeploymentId);
+        }
+
+        appAuditPublisher.publish(appAuditEvent, target.getAppId(), auditData);
+    }
+
+    private static void recordDeploymentId(
+        AppInstancePromotion appInstancePromotion, @Nullable Long appDeploymentId) {
+
+        if (appDeploymentId != null && appInstancePromotion.getAppDeploymentId() == null) {
+            appInstancePromotion.setAppDeploymentId(appDeploymentId);
+        }
     }
 
     private DeployMode resolveDeployMode(AppInstance target, AppVersion appVersion) {
