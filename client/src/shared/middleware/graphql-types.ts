@@ -870,8 +870,10 @@ export type AppInstance = {
   id: Scalars['ID']['output'];
   lastModifiedBy?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  linkedInstances: Array<AppInstance>;
   name: Scalars['String']['output'];
   ownerUserId: Scalars['ID']['output'];
+  pendingPromotion?: Maybe<AppInstancePromotion>;
   secretKeyHint?: Maybe<Scalars['String']['output']>;
   secretKeyLastUsedDate?: Maybe<Scalars['String']['output']>;
   status: AppInstanceStatus;
@@ -899,6 +901,30 @@ export type AppInstanceInput = {
   userAuthMode?: InputMaybe<AppUserAuthMode>;
   visibility?: InputMaybe<Scalars['String']['input']>;
 };
+
+export type AppInstancePromotion = {
+  __typename?: 'AppInstancePromotion';
+  ciDeployRequired: Scalars['Boolean']['output'];
+  createdDate?: Maybe<Scalars['String']['output']>;
+  deployment?: Maybe<AppDeployment>;
+  id: Scalars['ID']['output'];
+  narrowings: Scalars['Int']['output'];
+  reason?: Maybe<Scalars['String']['output']>;
+  retargets: Scalars['Int']['output'];
+  reverted: Scalars['Int']['output'];
+  skipped: Scalars['Int']['output'];
+  status: AppInstancePromotionStatus;
+  version: AppVersion;
+  warnings: Array<Scalars['String']['output']>;
+  widenings: Scalars['Int']['output'];
+};
+
+export enum AppInstancePromotionStatus {
+  BindingsOnly = 'BINDINGS_ONLY',
+  Completed = 'COMPLETED',
+  Deploying = 'DEPLOYING',
+  Failed = 'FAILED'
+}
 
 export type AppInstanceSecretKey = {
   __typename?: 'AppInstanceSecretKey';
@@ -3548,6 +3574,8 @@ export type Mutation = {
   disconnectConnection: Scalars['Boolean']['output'];
   /** Remove a connection from one workflow that uses it. The id is the one returned by connectionWorkflows. */
   disconnectConnectionFromWorkflow: Scalars['Boolean']['output'];
+  dismissAppInstancePromotion: Scalars['Boolean']['output'];
+  dropAppInstancePendingPromotion: Scalars['Boolean']['output'];
   dropDataTable: Scalars['Boolean']['output'];
   duplicateAutomationProject: Scalars['ID']['output'];
   duplicateAutomationProjectWorkflow: Scalars['ID']['output'];
@@ -3601,6 +3629,7 @@ export type Mutation = {
    * Requires the WORKSPACE_MEMBER_MANAGE scope in every environment of the workspace.
    */
   inviteWorkspaceUser: WorkspaceUser;
+  linkAppInstancePromotionTarget: AppInstance;
   /**
    * Link a resource in the target environment to the source, so that promoting the source updates it instead of
    * creating a new one.
@@ -3717,6 +3746,7 @@ export type Mutation = {
   unbindAppApiCollection: Scalars['Boolean']['output'];
   unbindAppConnection: Scalars['Boolean']['output'];
   unbindAppWorkflow: Scalars['Boolean']['output'];
+  unlinkAppInstancePromotionTarget: AppInstance;
   updateA2aProject?: Maybe<A2aProject>;
   updateA2aProjectWorkflowEnabled?: Maybe<A2aProjectWorkflow>;
   updateA2aProjectWorkflowParameters?: Maybe<A2aProjectWorkflow>;
@@ -4599,6 +4629,17 @@ export type MutationDisconnectConnectionFromWorkflowArgs = {
 };
 
 
+export type MutationDismissAppInstancePromotionArgs = {
+  appInstanceId: Scalars['ID']['input'];
+  promotionId: Scalars['ID']['input'];
+};
+
+
+export type MutationDropAppInstancePendingPromotionArgs = {
+  appInstanceId: Scalars['ID']['input'];
+};
+
+
 export type MutationDropDataTableArgs = {
   input: RemoveTableInput;
 };
@@ -4815,6 +4856,12 @@ export type MutationInviteWorkspaceUserArgs = {
   email: Scalars['String']['input'];
   role?: InputMaybe<WorkspaceRole>;
   workspaceId: Scalars['ID']['input'];
+};
+
+
+export type MutationLinkAppInstancePromotionTargetArgs = {
+  sourceInstanceId: Scalars['ID']['input'];
+  targetInstanceId: Scalars['ID']['input'];
 };
 
 
@@ -5212,6 +5259,11 @@ export type MutationUnbindAppConnectionArgs = {
 export type MutationUnbindAppWorkflowArgs = {
   appInstanceId: Scalars['ID']['input'];
   workflowKey: Scalars['String']['input'];
+};
+
+
+export type MutationUnlinkAppInstancePromotionTargetArgs = {
+  targetInstanceId: Scalars['ID']['input'];
 };
 
 
@@ -6080,6 +6132,7 @@ export type ProjectWorkflow = {
 export type PromoteToEnvironmentInput = {
   connectionMappings: Array<PromotionConnectionMappingInput>;
   expectedDestructiveChangesHash?: InputMaybe<Scalars['String']['input']>;
+  parameters?: InputMaybe<Array<PromotionParameterInput>>;
   resourceType: PromotionResourceType;
   sourceEnvironmentId: Scalars['ID']['input'];
   sourceId: Scalars['ID']['input'];
@@ -6153,12 +6206,22 @@ export type PromotionLinkCandidate = {
 };
 
 /**
+ * A resource-specific promotion parameter, such as the app version an app instance should be promoted with. Keys must
+ * be unique within one request.
+ */
+export type PromotionParameterInput = {
+  key: Scalars['String']['input'];
+  value: Scalars['String']['input'];
+};
+
+/**
  * The kinds of environment-scoped automation and embedded resources that can be promoted from one environment to
  * another. Each promotion module adds its own values with extend enum.
  */
 export enum PromotionResourceType {
   A2AServer = 'A2A_SERVER',
   ApiCollection = 'API_COLLECTION',
+  AppInstance = 'APP_INSTANCE',
   AutomationConfiguration = 'AUTOMATION_CONFIGURATION',
   DataTable = 'DATA_TABLE',
   IntegrationInstanceConfiguration = 'INTEGRATION_INSTANCE_CONFIGURATION',
@@ -6379,6 +6442,7 @@ export type Query = {
   appGrants: Array<Scalars['Long']['output']>;
   appInstance: AppInstance;
   appInstanceGrants: Array<Scalars['Long']['output']>;
+  appInstancePromotionTargets: Array<AppInstance>;
   appInstanceVersions: Array<AppVersion>;
   appInstances: Array<AppInstance>;
   appTags: Array<Tag>;
@@ -6960,6 +7024,12 @@ export type QueryAppInstanceGrantsArgs = {
 };
 
 
+export type QueryAppInstancePromotionTargetsArgs = {
+  sourceInstanceId: Scalars['ID']['input'];
+  targetEnvironmentId: Scalars['ID']['input'];
+};
+
+
 export type QueryAppInstanceVersionsArgs = {
   appInstanceId: Scalars['ID']['input'];
   limit?: InputMaybe<Scalars['Int']['input']>;
@@ -7538,6 +7608,7 @@ export type QueryEndpointDiscoveryStatusArgs = {
 
 
 export type QueryEnvironmentPromotionPreviewArgs = {
+  parameters?: InputMaybe<Array<PromotionParameterInput>>;
   resourceType: PromotionResourceType;
   sourceEnvironmentId: Scalars['ID']['input'];
   sourceId: Scalars['ID']['input'];
