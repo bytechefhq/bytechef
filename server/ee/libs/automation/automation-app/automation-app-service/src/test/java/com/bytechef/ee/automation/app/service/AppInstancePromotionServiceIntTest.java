@@ -176,6 +176,22 @@ class AppInstancePromotionServiceIntTest {
     }
 
     @Test
+    void testGetLatestCompletedPromotionReturnsTheLatestCompletedOne() {
+        appInstancePromotionService.create(newPromotion(targetAppInstanceId, AppInstancePromotionStatus.COMPLETED));
+
+        AppInstancePromotion latestCompleted = appInstancePromotionService.create(
+            newPromotion(targetAppInstanceId, AppInstancePromotionStatus.COMPLETED));
+
+        appInstancePromotionService.create(newPromotion(targetAppInstanceId, AppInstancePromotionStatus.FAILED));
+        appInstancePromotionService.create(newPromotion(targetAppInstanceId, AppInstancePromotionStatus.DEPLOYING));
+
+        assertThat(appInstancePromotionService.fetchLatestCompletedPromotion(targetAppInstanceId)).get()
+            .extracting(AppInstancePromotion::getId)
+            .isEqualTo(latestCompleted.getId());
+        assertThat(appInstancePromotionService.fetchLatestCompletedPromotion(sourceAppInstanceId)).isEmpty();
+    }
+
+    @Test
     void testANewerRowHidesAnOlderFailure() {
         appInstancePromotionService.create(failedWithSkippedChanges());
         appInstancePromotionService.create(newPromotion(targetAppInstanceId, AppInstancePromotionStatus.COMPLETED));

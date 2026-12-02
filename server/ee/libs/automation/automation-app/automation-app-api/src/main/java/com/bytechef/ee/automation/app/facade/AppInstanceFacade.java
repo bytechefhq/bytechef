@@ -95,6 +95,11 @@ public interface AppInstanceFacade {
     AppInstanceDTO linkPromotionTarget(long sourceAppInstanceId, long targetAppInstanceId);
 
     /**
+     * The instance's newest promotion that completed. Needs {@code APP_VIEW}.
+     */
+    Optional<AppInstancePromotionDTO> getLatestCompletedPromotion(long appInstanceId);
+
+    /**
      * The instance's latest promotion that is open, or failed and not dismissed. Needs {@code APP_VIEW}.
      */
     Optional<AppInstancePromotionDTO> getPendingPromotion(long appInstanceId);
