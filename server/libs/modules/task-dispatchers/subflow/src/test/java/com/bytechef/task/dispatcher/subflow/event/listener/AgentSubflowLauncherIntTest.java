@@ -393,6 +393,69 @@ class AgentSubflowLauncherIntTest {
     }
 
     /**
+     * The batch form of {@link #testSubflowThatSuspendsBeforeItsStopLandsIsCancelled}: a child of the agent's batch
+     * suspends after the agent's cancel sent it a stop, which the coordinator then rejects. The child's suspend must
+     * still end in a cancel.
+     */
+    @Test
+    void testBatchChildThatSuspendsBeforeItsStopLandsIsCancelled() throws InterruptedException {
+        Rig rig = new Rig();
+
+        CountDownLatch suspendTaskRunningLatch = new CountDownLatch(1);
+        CountDownLatch agentCancelledLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendedLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendHandledLatch = new CountDownLatch(1);
+        CountDownLatch subflowStopHandledLatch = new CountDownLatch(1);
+
+        rig.beforeTaskHandlerReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                suspendTaskRunningLatch.countDown();
+
+                await(agentCancelledLatch);
+            }
+        });
+        rig.afterCompletionReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                subflowSuspendedLatch.countDown();
+            }
+        });
+        rig.beforeStopReference.set(jobId -> await(subflowSuspendedLatch));
+        rig.afterStopReference.set(jobId -> subflowStopHandledLatch.countDown());
+        rig.afterApplicationEventReference.set(applicationEvent -> {
+            if (applicationEvent instanceof JobStatusApplicationEvent jobStatusApplicationEvent &&
+                jobStatusApplicationEvent.isSuspended() &&
+                rig.launchedSubflowJobIds.contains(jobStatusApplicationEvent.getJobId())) {
+
+                subflowSuspendHandledLatch.countDown();
+            }
+        });
+
+        long agentJobId = rig.startParallelAgent(List.of(SUSPENDING_SUBFLOW), 10, Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        await(suspendTaskRunningLatch);
+
+        rig.awaitBatchWithChildJobIds(agentJobId, 1);
+
+        assertEquals(
+            requestId(0),
+            MapUtils.getString(
+                rig.jobService.getJob(subflowJobId)
+                    .getMetadata(),
+                SubflowRequestConstants.AGENT_REQUEST_ID));
+
+        assertTrue(rig.jobResumeFacade.cancelSubflowWait(agentJobId));
+
+        agentCancelledLatch.countDown();
+
+        await(subflowSuspendHandledLatch);
+        await(subflowStopHandledLatch);
+
+        assertSubflowCancelled(rig, agentJobId, subflowJobId, getJobResumeId(rig, subflowJobId));
+    }
+
+    /**
      * The sub-workflow's suspend task completes and its completion is recorded; the stop of the cancelled agent's
      * sub-workflow then lands before the coordinator hands that completion to the suspend handler. The coordinator must
      * drop the completion, so the stopped sub-workflow neither suspends nor fails.
