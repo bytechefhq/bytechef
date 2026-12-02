@@ -19,11 +19,12 @@ import {Link} from 'react-router-dom';
 
 interface AppInstancesTabProps {
     app: Pick<App, 'foreignInstances' | 'id' | 'instances'>;
+    canDeployInstance?: (appInstance: AppInstance) => boolean;
     canManageApp: boolean;
     canManageInstance: (appInstance: AppInstance) => boolean;
 }
 
-const AppInstancesTab = ({app, canManageApp, canManageInstance}: AppInstancesTabProps) => {
+const AppInstancesTab = ({app, canDeployInstance, canManageApp, canManageInstance}: AppInstancesTabProps) => {
     const account = useAuthenticationStore((state) => state.account);
 
     const {data: userWorkspaces} = useGetUserWorkspacesQuery(
@@ -131,7 +132,11 @@ const AppInstancesTab = ({app, canManageApp, canManageInstance}: AppInstancesTab
                                         />
 
                                         {canManageInstance(appInstance) && (
-                                            <AppInstanceActions appId={app.id} appInstance={appInstance} />
+                                            <AppInstanceActions
+                                                appId={app.id}
+                                                appInstance={appInstance}
+                                                canPromote={canDeployInstance?.(appInstance)}
+                                            />
                                         )}
                                     </div>
                                 </li>

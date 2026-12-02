@@ -9,6 +9,10 @@ const hoisted = vi.hoisted(() => ({
     canManage: true,
 }));
 
+vi.mock('@/pages/automation/apps/components/AppInstancePromotionDialog', () => ({
+    default: ({appInstance}: {appInstance: {id: string}}) => <div>{`Promotion dialog for ${appInstance.id}`}</div>,
+}));
+
 vi.mock('@/pages/automation/apps/hooks/useAppDeployScopes', () => ({
     default: vi.fn(() => () => hoisted.canDeploy),
 }));
@@ -123,6 +127,24 @@ describe('AppInstanceDetail', () => {
         expect(vi.mocked(useAppManageScopes)).toHaveBeenCalledWith([{environmentId: '2', workspaceId: '7'}]);
         expect(screen.getByRole('tab', {name: /Connections/})).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Bind Connection'})).not.toBeInTheDocument();
+    });
+
+    it('opens the promote dialog from the instance actions', async () => {
+        renderPage();
+
+        expect(screen.queryByText('Promotion dialog for 21')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Promote'}));
+
+        expect(await screen.findByText('Promotion dialog for 21')).toBeInTheDocument();
+    });
+
+    it('hides the promote action without APP_DEPLOY', () => {
+        hoisted.canDeploy = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'Promote'})).not.toBeInTheDocument();
     });
 
     it('offers the deployment settings to an APP_MANAGE holder', () => {

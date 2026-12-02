@@ -17,10 +17,14 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {AppInstance, AppInstanceStatus, useAppInstanceQuery} from '@/shared/middleware/graphql';
 import {CloudUploadIcon, LinkIcon, NetworkIcon, RocketIcon, Settings2Icon, UsersIcon, WorkflowIcon} from 'lucide-react';
-import {useMemo} from 'react';
+import {Suspense, lazy, useMemo, useState} from 'react';
 import {useParams} from 'react-router-dom';
 
+const AppInstancePromotionDialog = lazy(() => import('@/pages/automation/apps/components/AppInstancePromotionDialog'));
+
 const AppInstanceDetail = () => {
+    const [showPromotionDialog, setShowPromotionDialog] = useState(false);
+
     const {id} = useParams<{id: string}>();
 
     const appInstanceId = id ?? '';
@@ -65,26 +69,45 @@ const AppInstanceDetail = () => {
                     position="main"
                     right={
                         appInstance &&
-                        canManage && (
+                        (canManage || canDeploy) && (
                             <div className="flex items-center gap-2">
-                                <AppInstanceConfigurationDialog
-                                    appInstance={appInstance}
-                                    triggerNode={
-                                        <Button icon={<Settings2Icon />} label="Configure" variant="outline" />
-                                    }
-                                />
+                                {canDeploy && (
+                                    <Button
+                                        icon={<RocketIcon />}
+                                        label="Promote"
+                                        onClick={() => setShowPromotionDialog(true)}
+                                        variant="outline"
+                                    />
+                                )}
 
-                                <AppInstanceDeploymentSettingsDialog
-                                    appInstance={appInstance}
-                                    triggerNode={
-                                        <Button icon={<CloudUploadIcon />} label="Deployment" variant="outline" />
-                                    }
-                                />
+                                {canManage && (
+                                    <>
+                                        <AppInstanceConfigurationDialog
+                                            appInstance={appInstance}
+                                            triggerNode={
+                                                <Button icon={<Settings2Icon />} label="Configure" variant="outline" />
+                                            }
+                                        />
 
-                                <AppInstanceShareDialog
-                                    appInstance={appInstance}
-                                    triggerNode={<Button icon={<UsersIcon />} label="Share" variant="outline" />}
-                                />
+                                        <AppInstanceDeploymentSettingsDialog
+                                            appInstance={appInstance}
+                                            triggerNode={
+                                                <Button
+                                                    icon={<CloudUploadIcon />}
+                                                    label="Deployment"
+                                                    variant="outline"
+                                                />
+                                            }
+                                        />
+
+                                        <AppInstanceShareDialog
+                                            appInstance={appInstance}
+                                            triggerNode={
+                                                <Button icon={<UsersIcon />} label="Share" variant="outline" />
+                                            }
+                                        />
+                                    </>
+                                )}
                             </div>
                         )
                     }
@@ -92,6 +115,15 @@ const AppInstanceDetail = () => {
                 />
             }
         >
+            {showPromotionDialog && appInstance && (
+                <Suspense fallback={null}>
+                    <AppInstancePromotionDialog
+                        appInstance={appInstance}
+                        onClose={() => setShowPromotionDialog(false)}
+                    />
+                </Suspense>
+            )}
+
             <PageLoader errors={[error as Error | null]} loading={isLoading}>
                 {appInstance && (
                     <div className="mx-auto flex h-full w-full max-w-(--breakpoint-lg) flex-col gap-6 p-4 pt-0">

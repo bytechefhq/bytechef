@@ -3,12 +3,14 @@ query environmentPromotionPreview(
     $sourceEnvironmentId: ID!
     $sourceId: ID!
     $targetEnvironmentId: ID!
+    $parameters: [PromotionParameterInput!]
 ) {
     environmentPromotionPreview(
         resourceType: $resourceType
         sourceEnvironmentId: $sourceEnvironmentId
         sourceId: $sourceId
         targetEnvironmentId: $targetEnvironmentId
+        parameters: $parameters
     ) {
         changes {
             assetType
