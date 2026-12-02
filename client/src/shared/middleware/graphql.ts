@@ -776,7 +776,7 @@ export type AppInstancePromotionSourceQueryVariables = Exact<{
 }>;
 
 
-export type AppInstancePromotionSourceQuery = { appInstance: { id: string, currentDeployment: { id: string, appVersion: { id: string, name: string } } | null, linkedInstances: Array<{ environmentId: string, id: string, name: string, status: Types.AppInstanceStatus }>, pendingPromotion: { ciDeployRequired: boolean, createdDate: string | null, id: string, narrowings: number, reason: string | null, retargets: number, reverted: number, skipped: number, status: Types.AppInstancePromotionStatus, warnings: Array<string>, widenings: number, version: { id: string, name: string } } | null } };
+export type AppInstancePromotionSourceQuery = { appInstance: { id: string, currentDeployment: { id: string, appVersion: { id: string, name: string } } | null, latestCompletedPromotion: { id: string, narrowings: number, retargets: number, version: { id: string, name: string } } | null, linkedInstances: Array<{ environmentId: string, id: string, name: string, status: Types.AppInstanceStatus }>, pendingPromotion: { ciDeployRequired: boolean, createdDate: string | null, id: string, narrowings: number, reason: string | null, retargets: number, reverted: number, skipped: number, status: Types.AppInstancePromotionStatus, warnings: Array<string>, widenings: number, deployment: { id: string, status: Types.AppDeploymentStatus } | null, version: { id: string, name: string } } | null } };
 
 export type AppInstancePromotionTargetsQueryVariables = Exact<{
   sourceInstanceId: string | number;
@@ -7342,6 +7342,15 @@ export const AppInstancePromotionSourceDocument = new TypedDocumentString(`
       id
     }
     id
+    latestCompletedPromotion {
+      id
+      narrowings
+      retargets
+      version {
+        id
+        name
+      }
+    }
     linkedInstances {
       environmentId
       id
@@ -7351,6 +7360,10 @@ export const AppInstancePromotionSourceDocument = new TypedDocumentString(`
     pendingPromotion {
       ciDeployRequired
       createdDate
+      deployment {
+        id
+        status
+      }
       id
       narrowings
       reason

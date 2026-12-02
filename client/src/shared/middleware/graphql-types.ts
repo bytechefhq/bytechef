@@ -903,6 +903,7 @@ export type AppInstance = {
   id: Scalars['ID']['output'];
   lastModifiedBy?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
+  latestCompletedPromotion?: Maybe<AppInstancePromotion>;
   linkedInstances: Array<AppInstance>;
   name: Scalars['String']['output'];
   ownerUserId: Scalars['ID']['output'];
