@@ -347,7 +347,7 @@ export type AiHubToolApprovalsQueryVariables = Exact<{
 }>;
 
 
-export type AiHubToolApprovalsQuery = { aiHubToolApprovals: Array<{ id: string, chatId: string, toolName: string, arguments: string, status: Types.AiHubToolApprovalStatus, decidedByUserId: any, comment: string | null, expiresAt: any, executionError: string | null }> };
+export type AiHubToolApprovalsQuery = { aiHubToolApprovals: Array<{ id: string, chatId: string, toolName: string, componentName: string | null, arguments: string, status: Types.AiHubToolApprovalStatus, decidedByUserId: any, comment: string | null, expiresAt: any, executionError: string | null }> };
 
 export type CreateAiHubToolApprovalRuleMutationVariables = Exact<{
   workspaceId: string | number;
@@ -426,7 +426,7 @@ export type AiSkillQueryVariables = Exact<{
 }>;
 
 
-export type AiSkillQuery = { aiSkill: { id: string, name: string, description: string | null, createdDate: any, lastModifiedDate: any } };
+export type AiSkillQuery = { aiSkill: { id: string, name: string, description: string | null, createdBy: string | null, createdDate: any, lastModifiedDate: any } };
 
 export type AiSkillFileContentQueryVariables = Exact<{
   id: string | number;
@@ -451,7 +451,7 @@ export type AiSkillTagsQuery = { aiSkillTags: Array<{ id: string, name: string }
 export type AiSkillsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type AiSkillsQuery = { aiSkills: Array<{ id: string, name: string, description: string | null, createdDate: any, lastModifiedDate: any, tags: Array<{ id: string, name: string }> }> };
+export type AiSkillsQuery = { aiSkills: Array<{ id: string, name: string, description: string | null, createdBy: string | null, createdDate: any, lastModifiedDate: any, tags: Array<{ id: string, name: string }> }> };
 
 export type CreateAdditionalFilesInSkillMutationVariables = Exact<{
   id: string | number;
@@ -547,6 +547,513 @@ export type AuditEventTypesQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type AuditEventTypesQuery = { auditEventTypes: Array<string> };
 
+export type AddAiAgentChannelMutationVariables = Exact<{
+  input: Types.AddAiAgentChannelInput;
+}>;
+
+
+export type AddAiAgentChannelMutation = { addAiAgentChannel: { id: string, channelType: string, position: number, parameters: any, connectionId: string | null } };
+
+export type AddAiAgentElementMutationVariables = Exact<{
+  input: Types.AddAiAgentElementInput;
+}>;
+
+
+export type AddAiAgentElementMutation = { addAiAgentElement: { id: string, kind: string, referenceId: string | null, position: number, parameters: any, connectionId: string | null } };
+
+export type AiAgentQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type AiAgentQuery = { aiAgent: { id: string, name: string, title: string, description: string | null, instructions: string | null, workspaceId: string | null, projectId: string, uuid: string, projectWorkflowUuid: string, unpublishedChanges: boolean, lastPublishedVersion: number, settings: any, lastModifiedDate: string | null, draftWorkflowId: string, channels: Array<{ id: string, channelType: string, position: number, parameters: any, connectionId: string | null }>, elements: Array<{ id: string, kind: string, referenceId: string | null, position: number, parameters: any, connectionId: string | null }> } | null };
+
+export type AiAgentChannelDefinitionsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type AiAgentChannelDefinitionsQuery = { aiAgentChannelDefinitions: Array<{ approvalCapable: boolean, channelType: string, componentName: string, componentVersion: number, connectionRequired: boolean, description: string | null, icon: string | null, pinned: boolean, propertiesConfigurable: boolean, replyActionName: string | null, schedule: boolean, title: string, triggerName: string }> };
+
+export type AiAgentDeploymentsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type AiAgentDeploymentsQuery = { aiAgentDeployments: Array<{ id: string, name: string, agentId: string, agentTitle: string, projectId: string, environmentId: number, enabled: boolean, projectVersion: number, lastExecutionDate: string | null, workflows: Array<{ workflowId: string, enabled: boolean, triggers: Array<{ name: string, type: string, parameters: any, staticWebhookUrl: string | null }> }> }> };
+
+export type AiAgentVersionsQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type AiAgentVersionsQuery = { aiAgentVersions: Array<{ description: string | null, publishedDate: string | null, status: string, version: number }> };
+
+export type AiAgentsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type AiAgentsQuery = { aiAgents: Array<{ id: string, uuid: string, name: string, title: string, description: string | null, projectId: string, projectWorkflowUuid: string, unpublishedChanges: boolean, lastPublishedVersion: number, publishedDate: string | null, lastModifiedDate: string | null, elements: Array<{ id: string, kind: string }>, channels: Array<{ id: string, channelType: string, parameters: any }> }> };
+
+export type CreateAiAgentMutationVariables = Exact<{
+  input: Types.CreateAiAgentInput;
+}>;
+
+
+export type CreateAiAgentMutation = { createAiAgent: { id: string, projectId: string } };
+
+export type DeleteAiAgentMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteAiAgentMutation = { deleteAiAgent: boolean };
+
+export type DeleteAiAgentChannelMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteAiAgentChannelMutation = { deleteAiAgentChannel: boolean };
+
+export type DeleteAiAgentElementMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteAiAgentElementMutation = { deleteAiAgentElement: boolean };
+
+export type ExportAiAgentQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ExportAiAgentQuery = { exportAiAgent: string };
+
+export type ImportAiAgentMutationVariables = Exact<{
+  workspaceId: string | number;
+  json: string;
+  projectId?: string | number | null | undefined;
+}>;
+
+
+export type ImportAiAgentMutation = { importAiAgent: { id: string, projectId: string, title: string } };
+
+export type UpdateAiAgentMutationVariables = Exact<{
+  input: Types.UpdateAiAgentInput;
+}>;
+
+
+export type UpdateAiAgentMutation = { updateAiAgent: { id: string } };
+
+export type UpdateAiAgentChannelMutationVariables = Exact<{
+  input: Types.UpdateAiAgentChannelInput;
+}>;
+
+
+export type UpdateAiAgentChannelMutation = { updateAiAgentChannel: boolean };
+
+export type UpdateAiAgentElementMutationVariables = Exact<{
+  input: Types.UpdateAiAgentElementInput;
+}>;
+
+
+export type UpdateAiAgentElementMutation = { updateAiAgentElement: boolean };
+
+export type UpdateAiAgentSettingsMutationVariables = Exact<{
+  id: string | number;
+  settings: any;
+}>;
+
+
+export type UpdateAiAgentSettingsMutation = { updateAiAgentSettings: boolean };
+
+export type WorkspaceChatAgentsQueryVariables = Exact<{
+  workspaceId: string | number;
+  environmentId: string | number;
+}>;
+
+
+export type WorkspaceChatAgentsQuery = { workspaceChatAgents: Array<{ agentName: string, agentTitle: string, aiAgentId: string, projectDeploymentId: string, workflowExecutionId: string, workflowLabel: string }> };
+
+export type AppQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type AppQuery = { app: { id: string, uuid: string, name: string, description: string | null, categoryId: string | null, tagIds: Array<string>, hasIcon: boolean, portalDiscoverable: boolean, workspaceId: string, ownerUserId: string, status: Types.AppStatus, visibility: string, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }>, foreignInstances: Array<{ id: string, name: string, workspaceId: string, environmentId: string, status: Types.AppInstanceStatus, currentAppDeploymentId: string | null }> } };
+
+export type AppApiCollectionsQueryVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type AppApiCollectionsQuery = { appApiCollections: Array<{ id: string, appInstanceId: string, apiCollectionId: string, name: string, contextPath: string | null, collectionVersion: number, projectId: string | null, projectName: string | null, available: boolean, projectDeploymentId: string | null, projectVersion: number | null }> };
+
+export type AppBindableApiCollectionsQueryVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type AppBindableApiCollectionsQuery = { appBindableApiCollections: Array<{ apiCollectionId: string, name: string, contextPath: string | null, collectionVersion: number, projectId: string, projectName: string | null, available: boolean }> };
+
+export type AppBindableConnectionsQueryVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type AppBindableConnectionsQuery = { appBindableConnections: Array<{ id: string, name: string, componentName: string, connectionVersion: number, componentVersion: number }> };
+
+export type AppBindableWorkflowsQueryVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type AppBindableWorkflowsQuery = { appBindableWorkflows: Array<{ projectDeploymentId: string, projectDeploymentName: string, projectName: string, workflowUuid: string, workflowName: string, description: string | null }> };
+
+export type AppBindingsQueryVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type AppBindingsQuery = { appBindings: Array<{ id: string, appInstanceId: string, bindingKey: string, connectionId: string, connectionName: string, componentName: string, connectionVersion: number, componentVersion: number | null, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> }> };
+
+export type AppCategoriesQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type AppCategoriesQuery = { appCategories: Array<{ id: string | null, name: string | null }> };
+
+export type AppComponentOperationsQueryVariables = Exact<{
+  componentName: string;
+  componentVersion: number;
+}>;
+
+
+export type AppComponentOperationsQuery = { appComponentOperations: { actionNames: Array<string>, toolNames: Array<string> } };
+
+export type AppDeploymentsQueryVariables = Exact<{
+  appInstanceId: string | number;
+  limit?: number | null | undefined;
+}>;
+
+
+export type AppDeploymentsQuery = { appDeployments: Array<{ id: string, appInstanceId: string, provider: Types.AppDeploymentProviderType, url: string | null, status: Types.AppDeploymentStatus, errorMessage: string | null, current: boolean, createdBy: string | null, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, name: string, gitCommitSha: string | null } }> };
+
+export type AppInstanceQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type AppInstanceQuery = { appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
+
+export type AppInstanceConfigurationQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type AppInstanceConfigurationQuery = { appInstance: { id: string, configuration: any } };
+
+export type AppInstanceDeploymentSettingsQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type AppInstanceDeploymentSettingsQuery = { appInstance: { id: string, environmentId: string, hostingTarget: Types.AppHostingTarget, deploymentConnectionId: string | null, deploymentProviderAvailable: boolean, deploymentSettings: any } };
+
+export type AppInstanceDeploymentSummaryQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type AppInstanceDeploymentSummaryQuery = { appInstance: { id: string, currentDeployment: { id: string, status: Types.AppDeploymentStatus, createdDate: string | null, finishedDate: string | null, appVersion: { id: string, name: string } } | null, deployments: Array<{ id: string, status: Types.AppDeploymentStatus, createdDate: string | null, finishedDate: string | null }> } };
+
+export type AppInstanceGrantsQueryVariables = Exact<{
+  workspaceId: string | number;
+  appInstanceId: string | number;
+}>;
+
+
+export type AppInstanceGrantsQuery = { appInstanceGrants: Array<any> };
+
+export type AppInstanceVersionsQueryVariables = Exact<{
+  appInstanceId: string | number;
+  limit?: number | null | undefined;
+}>;
+
+
+export type AppInstanceVersionsQuery = { appInstanceVersions: Array<{ id: string, appId: string, name: string, gitRef: string | null, gitCommitSha: string | null, description: string | null, createdBy: string | null, createdDate: string | null }> };
+
+export type AppTagsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type AppTagsQuery = { appTags: Array<{ id: string, name: string }> };
+
+export type AppUserAuthAvailableQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type AppUserAuthAvailableQuery = { appUserAuthAvailable: boolean };
+
+export type AppWorkflowsQueryVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type AppWorkflowsQuery = { appWorkflows: Array<{ id: string, appInstanceId: string, workflowKey: string, projectDeploymentId: string, projectDeploymentName: string | null, workflowUuid: string, workflowName: string | null, available: boolean }> };
+
+export type AppsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type AppsQuery = { apps: Array<{ id: string, uuid: string, name: string, description: string | null, categoryId: string | null, tagIds: Array<string>, hasIcon: boolean, portalDiscoverable: boolean, workspaceId: string, ownerUserId: string, status: Types.AppStatus, visibility: string, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }>, foreignInstances: Array<{ id: string, name: string, workspaceId: string, environmentId: string, status: Types.AppInstanceStatus, currentAppDeploymentId: string | null }> }> };
+
+export type BindAppApiCollectionMutationVariables = Exact<{
+  appInstanceId: string | number;
+  apiCollectionId: string | number;
+}>;
+
+
+export type BindAppApiCollectionMutation = { bindAppApiCollection: { id: string, appInstanceId: string, apiCollectionId: string, name: string, contextPath: string | null, collectionVersion: number, projectId: string | null, projectName: string | null, available: boolean } };
+
+export type BindAppConnectionMutationVariables = Exact<{
+  appInstanceId: string | number;
+  input: Types.AppBindingInput;
+}>;
+
+
+export type BindAppConnectionMutation = { bindAppConnection: { id: string, appInstanceId: string, bindingKey: string, connectionId: string, connectionName: string, componentName: string, connectionVersion: number, componentVersion: number | null, actionNames: Array<string>, toolNames: Array<string>, proxyEnabled: boolean, proxyAllowedMethods: Array<string> } };
+
+export type BindAppWorkflowMutationVariables = Exact<{
+  appInstanceId: string | number;
+  input: Types.AppWorkflowBindingInput;
+}>;
+
+
+export type BindAppWorkflowMutation = { bindAppWorkflow: { id: string, appInstanceId: string, workflowKey: string, projectDeploymentId: string, projectDeploymentName: string | null, workflowUuid: string, workflowName: string | null, available: boolean } };
+
+export type CancelAppDeploymentMutationVariables = Exact<{
+  appInstanceId: string | number;
+  appDeploymentId: string | number;
+}>;
+
+
+export type CancelAppDeploymentMutation = { cancelAppDeployment: { id: string, appInstanceId: string, status: Types.AppDeploymentStatus } };
+
+export type CreateAppMutationVariables = Exact<{
+  workspaceId: string | number;
+  environmentId: string | number;
+  input: Types.AppInput;
+}>;
+
+
+export type CreateAppMutation = { createApp: { secretKey: string, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
+
+export type CreateAppInstanceMutationVariables = Exact<{
+  appId: string | number;
+  workspaceId: string | number;
+  environmentId: string | number;
+  input: Types.AppInstanceInput;
+}>;
+
+
+export type CreateAppInstanceMutation = { createAppInstance: { secretKey: string, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
+
+export type DeleteAppMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteAppMutation = { deleteApp: boolean };
+
+export type DeleteAppInstanceMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteAppInstanceMutation = { deleteAppInstance: boolean };
+
+export type DeployAppInstanceMutationVariables = Exact<{
+  appInstanceId: string | number;
+  appVersionId: string | number;
+}>;
+
+
+export type DeployAppInstanceMutation = { deployAppInstance: { id: string, appInstanceId: string, status: Types.AppDeploymentStatus } };
+
+export type GrantAppInstanceAccessMutationVariables = Exact<{
+  workspaceId: string | number;
+  appInstanceId: string | number;
+  userId: string | number;
+}>;
+
+
+export type GrantAppInstanceAccessMutation = { grantAppInstanceAccess: boolean };
+
+export type HostedAppInstancesQueryVariables = Exact<{
+  workspaceId: string | number;
+  environmentId: string | number;
+}>;
+
+
+export type HostedAppInstancesQuery = { hostedAppInstances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }> };
+
+export type PortalAppsQueryVariables = Exact<{
+  environmentId: string | number;
+}>;
+
+
+export type PortalAppsQuery = { portalApps: Array<{ id: string, name: string, description: string | null, categoryId: string | null, categoryName: string | null, hasIcon: boolean, favorite: boolean, lastUsedDate: string | null, instances: Array<{ id: string, name: string, workspaceId: string, workspaceName: string, url: string, lastUsedDate: string | null, useCount: number }> }> };
+
+export type RecordAppLaunchMutationVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type RecordAppLaunchMutation = { recordAppLaunch: boolean };
+
+export type RevokeAppInstanceAccessMutationVariables = Exact<{
+  workspaceId: string | number;
+  appInstanceId: string | number;
+  userId: string | number;
+}>;
+
+
+export type RevokeAppInstanceAccessMutation = { revokeAppInstanceAccess: boolean };
+
+export type RollbackAppInstanceMutationVariables = Exact<{
+  appInstanceId: string | number;
+  appVersionId: string | number;
+}>;
+
+
+export type RollbackAppInstanceMutation = { rollbackAppInstance: { id: string, appInstanceId: string, status: Types.AppDeploymentStatus } };
+
+export type RotateAppInstanceSecretKeyMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type RotateAppInstanceSecretKeyMutation = { rotateAppInstanceSecretKey: { secretKey: string, appInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } } };
+
+export type SetAppFavoriteMutationVariables = Exact<{
+  appId: string | number;
+  favorite: boolean;
+}>;
+
+
+export type SetAppFavoriteMutation = { setAppFavorite: boolean };
+
+export type SetAppInstanceVisibilityMutationVariables = Exact<{
+  workspaceId: string | number;
+  appInstanceId: string | number;
+  visibility: Types.ResourceVisibility;
+}>;
+
+
+export type SetAppInstanceVisibilityMutation = { setAppInstanceVisibility: boolean };
+
+export type SetAppVisibilityMutationVariables = Exact<{
+  workspaceId: string | number;
+  appId: string | number;
+  visibility: Types.ResourceVisibility;
+}>;
+
+
+export type SetAppVisibilityMutation = { setAppVisibility: boolean };
+
+export type UnbindAppApiCollectionMutationVariables = Exact<{
+  appInstanceId: string | number;
+  apiCollectionId: string | number;
+}>;
+
+
+export type UnbindAppApiCollectionMutation = { unbindAppApiCollection: boolean };
+
+export type UnbindAppConnectionMutationVariables = Exact<{
+  appInstanceId: string | number;
+  bindingKey: string;
+}>;
+
+
+export type UnbindAppConnectionMutation = { unbindAppConnection: boolean };
+
+export type UnbindAppWorkflowMutationVariables = Exact<{
+  appInstanceId: string | number;
+  workflowKey: string;
+}>;
+
+
+export type UnbindAppWorkflowMutation = { unbindAppWorkflow: boolean };
+
+export type UpdateAppMutationVariables = Exact<{
+  id: string | number;
+  input: Types.AppUpdateInput;
+}>;
+
+
+export type UpdateAppMutation = { updateApp: { id: string, uuid: string, name: string, description: string | null, workspaceId: string, ownerUserId: string, status: Types.AppStatus, visibility: string, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }>, foreignInstances: Array<{ id: string, name: string, workspaceId: string, environmentId: string, status: Types.AppInstanceStatus, currentAppDeploymentId: string | null }> } };
+
+export type UpdateAppInstanceMutationVariables = Exact<{
+  id: string | number;
+  input: Types.AppInstanceUpdateInput;
+}>;
+
+
+export type UpdateAppInstanceMutation = { updateAppInstance: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
+
+export type UpdateAppInstanceConfigurationMutationVariables = Exact<{
+  id: string | number;
+  configuration: any;
+}>;
+
+
+export type UpdateAppInstanceConfigurationMutation = { updateAppInstanceConfiguration: { id: string, configuration: any } };
+
+export type UpdateAppInstanceDeploymentSettingsMutationVariables = Exact<{
+  id: string | number;
+  input: Types.AppInstanceDeploymentSettingsInput;
+}>;
+
+
+export type UpdateAppInstanceDeploymentSettingsMutation = { updateAppInstanceDeploymentSettings: { id: string, deploymentConnectionId: string | null, deploymentSettings: any } };
+
+export type UpdateAppInstanceStatusMutationVariables = Exact<{
+  id: string | number;
+  status: Types.AppInstanceStatus;
+}>;
+
+
+export type UpdateAppInstanceStatusMutation = { updateAppInstanceStatus: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
+
+export type UpdateAppInstanceUserAuthMutationVariables = Exact<{
+  id: string | number;
+  userAuthMode: Types.AppUserAuthMode;
+}>;
+
+
+export type UpdateAppInstanceUserAuthMutation = { updateAppInstanceUserAuth: { id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } } };
+
+export type UpdateAppStatusMutationVariables = Exact<{
+  id: string | number;
+  status: Types.AppStatus;
+}>;
+
+
+export type UpdateAppStatusMutation = { updateAppStatus: { id: string, uuid: string, name: string, description: string | null, workspaceId: string, ownerUserId: string, status: Types.AppStatus, visibility: string, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, instances: Array<{ id: string, uuid: string, workspaceId: string, environmentId: string, name: string, ownerUserId: string, status: Types.AppInstanceStatus, visibility: string, hostingTarget: Types.AppHostingTarget, url: string | null, secretKeyHint: string | null, secretKeyLastUsedDate: string | null, userAuthMode: Types.AppUserAuthMode, currentAppDeploymentId: string | null, createdBy: string | null, createdDate: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, version: number, app: { id: string, name: string, description: string | null, status: Types.AppStatus } }>, foreignInstances: Array<{ id: string, name: string, workspaceId: string, environmentId: string, status: Types.AppInstanceStatus, currentAppDeploymentId: string | null }> } };
+
+export type UpdateAppTagsMutationVariables = Exact<{
+  id: string | number;
+  tags: Array<Types.TagInput> | Types.TagInput;
+}>;
+
+
+export type UpdateAppTagsMutation = { updateAppTags: { id: string, tagIds: Array<string> } };
+
 export type ApprovalTaskQueryVariables = Exact<{
   id: string | number;
 }>;
@@ -560,13 +1067,6 @@ export type ApprovalTasksQueryVariables = Exact<{
 
 
 export type ApprovalTasksQuery = { approvalTasks: Array<{ assigneeId: string | null, createdBy: string | null, createdDate: string | null, description: string | null, dueDate: string | null, id: string, jobResumeId: string | null, lastModifiedBy: string | null, lastModifiedDate: string | null, name: string, priority: Types.ApprovalTaskPriority, status: Types.ApprovalTaskStatus, version: number } | null> | null };
-
-export type CreateApprovalTaskMutationVariables = Exact<{
-  approvalTask: Types.ApprovalTaskInput;
-}>;
-
-
-export type CreateApprovalTaskMutation = { createApprovalTask: { assigneeId: string | null, description: string | null, id: string, name: string, priority: Types.ApprovalTaskPriority, status: Types.ApprovalTaskStatus } | null };
 
 export type DeleteApprovalTaskMutationVariables = Exact<{
   id: string | number;
@@ -588,6 +1088,95 @@ export type UpdateApprovalTaskMutationVariables = Exact<{
 
 
 export type UpdateApprovalTaskMutation = { updateApprovalTask: { assigneeId: string | null, description: string | null, dueDate: string | null, id: string, name: string, priority: Types.ApprovalTaskPriority, status: Types.ApprovalTaskStatus, version: number } | null };
+
+export type DeleteAssetFileMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteAssetFileMutation = { deleteAssetFile: boolean };
+
+export type DisableAssetFilePublicLinkMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DisableAssetFilePublicLinkMutation = { disableAssetFilePublicLink: { id: string, publicLinkUrl: string | null } };
+
+export type EnableAssetFilePublicLinkMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type EnableAssetFilePublicLinkMutation = { enableAssetFilePublicLink: { id: string, publicLinkUrl: string | null } };
+
+export type GetAssetFileQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type GetAssetFileQuery = { assetFile: { createdBy: string | null, createdDate: any, description: string | null, downloadUrl: string, environmentId: any, id: string, lastModifiedBy: string | null, lastModifiedDate: any, mimeType: string, name: string, publicLinkUrl: string | null, sizeBytes: any, source: Types.AssetFileSource, tags: Array<{ id: string, name: string }> } | null };
+
+export type GetAssetFileTagsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type GetAssetFileTagsQuery = { assetFileTags: Array<{ id: string, name: string }> };
+
+export type GetAssetFileTextContentQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type GetAssetFileTextContentQuery = { assetFileTextContent: string | null };
+
+export type GetAssetFileVersionsQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type GetAssetFileVersionsQuery = { assetFileVersions: Array<{ createdBy: string | null, createdDate: any, id: string, mimeType: string, sizeBytes: any, versionNumber: number }> };
+
+export type GetAssetFilesQueryVariables = Exact<{
+  workspaceId: string | number;
+  environment?: number | null | undefined;
+  tagIds?: Array<string | number> | string | number | null | undefined;
+  mimeTypePrefix?: string | null | undefined;
+}>;
+
+
+export type GetAssetFilesQuery = { assetFiles: Array<{ createdBy: string | null, createdDate: any, description: string | null, downloadUrl: string, environmentId: any, id: string, lastModifiedBy: string | null, lastModifiedDate: any, mimeType: string, name: string, publicLinkUrl: string | null, sizeBytes: any, source: Types.AssetFileSource, tags: Array<{ id: string, name: string }> }> };
+
+export type RestoreAssetFileVersionMutationVariables = Exact<{
+  id: string | number;
+  versionId: string | number;
+}>;
+
+
+export type RestoreAssetFileVersionMutation = { restoreAssetFileVersion: { id: string, lastModifiedDate: any, mimeType: string, name: string, sizeBytes: any } };
+
+export type UpdateAssetFileMutationVariables = Exact<{
+  input: Types.UpdateAssetFileInput;
+}>;
+
+
+export type UpdateAssetFileMutation = { updateAssetFile: { createdBy: string | null, createdDate: any, description: string | null, downloadUrl: string, id: string, lastModifiedBy: string | null, lastModifiedDate: any, mimeType: string, name: string, sizeBytes: any, source: Types.AssetFileSource } };
+
+export type UpdateAssetFileTagsMutationVariables = Exact<{
+  input: Types.UpdateAssetFileTagsInput;
+}>;
+
+
+export type UpdateAssetFileTagsMutation = { updateAssetFileTags: { id: string, tags: Array<{ id: string, name: string }> } };
+
+export type UpdateAssetFileTextContentMutationVariables = Exact<{
+  id: string | number;
+  content: string;
+}>;
+
+
+export type UpdateAssetFileTextContentMutation = { updateAssetFileTextContent: { id: string, lastModifiedDate: any, sizeBytes: any } };
 
 export type A2aEligibleProjectVersionWorkflowsQueryVariables = Exact<{
   projectId: string | number;
@@ -632,6 +1221,33 @@ export type A2aServersQueryVariables = Exact<{
 
 export type A2aServersQuery = { a2aServers: Array<{ authenticationRequired: boolean, description: string | null, enabled: boolean, environmentId: string, id: string, lastModifiedDate: any, name: string, secretKey: string | null, tags: Array<{ id: string, name: string } | null> | null } | null> | null };
 
+export type AddWorkspaceUserMutationVariables = Exact<{
+  workspaceId: string | number;
+  userId: string | number;
+  role?: Types.WorkspaceRole | null | undefined;
+  customRoleId?: string | number | null | undefined;
+}>;
+
+
+export type AddWorkspaceUserMutation = { addWorkspaceUser: { id: string | null, workspaceId: string, userId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null, user: { email: string, firstName: string | null, lastName: string | null } | null } };
+
+export type AffectedWorkflowsQueryVariables = Exact<{
+  workspaceId: string | number;
+  userLogin: string;
+}>;
+
+
+export type AffectedWorkflowsQuery = { affectedWorkflows: Array<{ workflowId: string, workflowName: string, connectionIds: Array<string> }> };
+
+export type AssignWorkspaceUserCustomRoleMutationVariables = Exact<{
+  workspaceId: string | number;
+  userId: string | number;
+  customRoleId: string | number;
+}>;
+
+
+export type AssignWorkspaceUserCustomRoleMutation = { assignWorkspaceUserCustomRole: { id: string | null, userId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null } };
+
 export type AutomationGettingStartedQueryVariables = Exact<{
   workspaceId: string | number;
 }>;
@@ -645,6 +1261,19 @@ export type AutomationGettingStartedCompletedQueryVariables = Exact<{
 
 
 export type AutomationGettingStartedCompletedQuery = { automationGettingStartedCompleted: boolean };
+
+export type BuiltInRolesQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type BuiltInRolesQuery = { builtInRoles: Array<{ name: string, scopes: Array<string> }> };
+
+export type ConnectionGrantsQueryVariables = Exact<{
+  workspaceId: string | number;
+  connectionId: string | number;
+}>;
+
+
+export type ConnectionGrantsQuery = { connectionGrants: Array<any> };
 
 export type ConnectionWorkflowsQueryVariables = Exact<{
   connectionId: string | number;
@@ -667,12 +1296,26 @@ export type CreateA2aServerMutationVariables = Exact<{
 
 export type CreateA2aServerMutation = { createA2aServer: { id: string } | null };
 
+export type CreateCustomRoleMutationVariables = Exact<{
+  input: Types.CreateCustomRoleInput;
+}>;
+
+
+export type CreateCustomRoleMutation = { createCustomRole: { id: string, name: string, description: string | null, scopes: Array<string> } };
+
 export type CreateMcpProjectMutationVariables = Exact<{
   input: Types.CreateMcpProjectInput;
 }>;
 
 
 export type CreateMcpProjectMutation = { createMcpProject: { id: string, mcpServerId: string, projectDeploymentId: string, projectVersion: number | null } | null };
+
+export type CreateOrganizationConnectionMutationVariables = Exact<{
+  input: Types.CreateOrganizationConnectionInput;
+}>;
+
+
+export type CreateOrganizationConnectionMutation = { createOrganizationConnection: string };
 
 export type CreateWorkspaceApiKeyMutationVariables = Exact<{
   workspaceId: string | number;
@@ -690,6 +1333,13 @@ export type CreateMcpServerMutationVariables = Exact<{
 
 export type CreateMcpServerMutation = { createWorkspaceMcpServer: { id: string, name: string, type: Types.PlatformType, environmentId: string, enabled: boolean } | null };
 
+export type CustomRolesQueryVariables = Exact<{
+  workspaceId?: string | number | null | undefined;
+}>;
+
+
+export type CustomRolesQuery = { customRoles: Array<{ id: string, name: string, description: string | null, scopes: Array<string> }> };
+
 export type DeleteA2aProjectMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -704,6 +1354,13 @@ export type DeleteA2aServerMutationVariables = Exact<{
 
 export type DeleteA2aServerMutation = { deleteA2aServer: boolean | null };
 
+export type DeleteCustomRoleMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteCustomRoleMutation = { deleteCustomRole: boolean };
+
 export type DeleteMcpProjectMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -717,6 +1374,13 @@ export type DeleteMcpProjectWorkflowMutationVariables = Exact<{
 
 
 export type DeleteMcpProjectWorkflowMutation = { deleteMcpProjectWorkflow: boolean | null };
+
+export type DeleteOrganizationConnectionMutationVariables = Exact<{
+  connectionId: string | number;
+}>;
+
+
+export type DeleteOrganizationConnectionMutation = { deleteOrganizationConnection: boolean };
 
 export type DeleteSharedProjectMutationVariables = Exact<{
   id: string | number;
@@ -778,6 +1442,24 @@ export type ExportSharedWorkflowMutationVariables = Exact<{
 
 export type ExportSharedWorkflowMutation = { exportSharedWorkflow: boolean };
 
+export type GrantConnectionAccessMutationVariables = Exact<{
+  workspaceId: string | number;
+  connectionId: string | number;
+  userId: string | number;
+}>;
+
+
+export type GrantConnectionAccessMutation = { grantConnectionAccess: boolean };
+
+export type GrantProjectAccessMutationVariables = Exact<{
+  workspaceId: string | number;
+  projectId: string | number;
+  userId: string | number;
+}>;
+
+
+export type GrantProjectAccessMutation = { grantProjectAccess: boolean };
+
 export type ImportProjectTemplateMutationVariables = Exact<{
   id: string;
   workspaceId: string | number;
@@ -795,6 +1477,16 @@ export type ImportWorkflowTemplateMutationVariables = Exact<{
 
 
 export type ImportWorkflowTemplateMutation = { importWorkflowTemplate: string };
+
+export type InviteWorkspaceUserMutationVariables = Exact<{
+  workspaceId: string | number;
+  email: string;
+  role?: Types.WorkspaceRole | null | undefined;
+  customRoleId?: string | number | null | undefined;
+}>;
+
+
+export type InviteWorkspaceUserMutation = { inviteWorkspaceUser: { id: string | null, userId: string, workspaceId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null } };
 
 export type McpProjectWorkflowPropertiesQueryVariables = Exact<{
   mcpProjectWorkflowId: string | number;
@@ -856,6 +1548,13 @@ export type McpProjectsByServerIdQueryVariables = Exact<{
 
 export type McpProjectsByServerIdQuery = { mcpProjectsByServerId: Array<{ id: string, projectDeploymentId: string, mcpServerId: string, createdBy: string | null, createdDate: any, lastModifiedBy: string | null, lastModifiedDate: any, version: number | null, projectVersion: number | null, project: { id: string, name: string, category: { id: string | null, name: string | null } | null, tags: Array<{ id: string, name: string } | null> | null } | null, mcpProjectWorkflows: Array<{ id: string, enabled: boolean, mcpProjectId: any, projectDeploymentWorkflowId: any, parameters: any, createdBy: string | null, createdDate: any, lastModifiedBy: string | null, lastModifiedDate: any, version: number | null, projectDeploymentWorkflow: { id: string, enabled: boolean, inputs: any, projectDeploymentId: string, version: number, workflowId: string, connections: Array<{ connectionId: string | null, workflowConnectionKey: string, workflowNodeName: string }> } | null, workflow: { id: string, label: string } | null } | null> | null } | null> | null };
 
+export type MyWorkspaceRoleQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type MyWorkspaceRoleQuery = { myWorkspaceRole: string | null };
+
 export type MyWorkspaceScopesQueryVariables = Exact<{
   workspaceId: string | number;
   environment?: Types.EnvironmentEnum | null | undefined;
@@ -863,6 +1562,18 @@ export type MyWorkspaceScopesQueryVariables = Exact<{
 
 
 export type MyWorkspaceScopesQuery = { myWorkspaceScopes: Array<string> };
+
+export type OrganizationConnectionsQueryVariables = Exact<{
+  environmentId?: string | number | null | undefined;
+}>;
+
+
+export type OrganizationConnectionsQuery = { organizationConnections: Array<{ id: string, name: string, componentName: string, environmentId: number, visibility: Types.ResourceVisibility, createdBy: string | null, createdDate: string | null, lastModifiedDate: string | null }> };
+
+export type PermissionScopeGroupsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type PermissionScopeGroupsQuery = { permissionScopeGroups: Array<{ name: string, scopes: Array<string> }> };
 
 export type PreBuiltProjectTemplatesQueryVariables = Exact<{
   query?: string | null | undefined;
@@ -886,6 +1597,14 @@ export type ProjectByIdQueryVariables = Exact<{
 
 
 export type ProjectByIdQuery = { project: { id: string, name: string } | null };
+
+export type ProjectGrantsQueryVariables = Exact<{
+  workspaceId: string | number;
+  projectId: string | number;
+}>;
+
+
+export type ProjectGrantsQuery = { projectGrants: Array<any> };
 
 export type ProjectTemplateQueryVariables = Exact<{
   id: string;
@@ -911,6 +1630,79 @@ export type ProjectVersionWorkflowChangesQueryVariables = Exact<{
 
 
 export type ProjectVersionWorkflowChangesQuery = { projectVersionWorkflowChanges: { baseVersion: number | null, version: number, workflows: Array<{ workflowUuid: string, label: string | null, changeType: Types.WorkflowChangeType, changeCount: number }> } };
+
+export type ReassignAllConnectionsMutationVariables = Exact<{
+  workspaceId: string | number;
+  userLogin: string;
+  newOwnerLogin: string;
+}>;
+
+
+export type ReassignAllConnectionsMutation = { reassignAllConnections: boolean };
+
+export type RemoveWorkspaceUserMutationVariables = Exact<{
+  workspaceId: string | number;
+  userId: string | number;
+}>;
+
+
+export type RemoveWorkspaceUserMutation = { removeWorkspaceUser: boolean };
+
+export type RemoveWorkspaceUserEnvironmentRoleMutationVariables = Exact<{
+  workspaceId: string | number;
+  userId: string | number;
+  environment: Types.EnvironmentEnum;
+}>;
+
+
+export type RemoveWorkspaceUserEnvironmentRoleMutation = { removeWorkspaceUserEnvironmentRole: boolean };
+
+export type RevokeConnectionAccessMutationVariables = Exact<{
+  workspaceId: string | number;
+  connectionId: string | number;
+  userId: string | number;
+}>;
+
+
+export type RevokeConnectionAccessMutation = { revokeConnectionAccess: boolean };
+
+export type RevokeProjectAccessMutationVariables = Exact<{
+  workspaceId: string | number;
+  projectId: string | number;
+  userId: string | number;
+}>;
+
+
+export type RevokeProjectAccessMutation = { revokeProjectAccess: boolean };
+
+export type SetConnectionVisibilityMutationVariables = Exact<{
+  workspaceId: string | number;
+  connectionId: string | number;
+  visibility: Types.ResourceVisibility;
+}>;
+
+
+export type SetConnectionVisibilityMutation = { setConnectionVisibility: boolean };
+
+export type SetProjectVisibilityMutationVariables = Exact<{
+  workspaceId: string | number;
+  projectId: string | number;
+  visibility: Types.ResourceVisibility;
+}>;
+
+
+export type SetProjectVisibilityMutation = { setProjectVisibility: boolean };
+
+export type SetWorkspaceUserEnvironmentRoleMutationVariables = Exact<{
+  workspaceId: string | number;
+  userId: string | number;
+  environment: Types.EnvironmentEnum;
+  role?: Types.WorkspaceRole | null | undefined;
+  customRoleId?: string | number | null | undefined;
+}>;
+
+
+export type SetWorkspaceUserEnvironmentRoleMutation = { setWorkspaceUserEnvironmentRole: { id: string | null, userId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null, environment: Types.EnvironmentEnum | null } };
 
 export type SharedProjectQueryVariables = Exact<{
   projectUuid: string;
@@ -981,6 +1773,14 @@ export type ToolEligibleWorkflowPropertiesQuery = { toolEligibleWorkflowProperti
     | { advancedOption: boolean | null, description: string | null, displayCondition: string | null, expressionEnabled: boolean | null, hidden: boolean | null, name: string | null, required: boolean | null, type: Types.PropertyType }
    | null> | null };
 
+export type UnresolvedConnectionsQueryVariables = Exact<{
+  workspaceId: string | number;
+  userLogin: string;
+}>;
+
+
+export type UnresolvedConnectionsQuery = { unresolvedConnections: Array<{ connectionId: string, connectionName: string, visibility: Types.ResourceVisibility, environmentId: number, dependentWorkflowCount: number }> };
+
 export type UpdateA2aProjectMutationVariables = Exact<{
   id: string | number;
   input: Types.UpdateA2aProjectInput;
@@ -1028,6 +1828,14 @@ export type UpdateConnectionCredentialsMutationVariables = Exact<{
 
 export type UpdateConnectionCredentialsMutation = { updateConnectionCredentials: boolean };
 
+export type UpdateCustomRoleMutationVariables = Exact<{
+  id: string | number;
+  input: Types.UpdateCustomRoleInput;
+}>;
+
+
+export type UpdateCustomRoleMutation = { updateCustomRole: { id: string, name: string, description: string | null, scopes: Array<string> } };
+
 export type UpdateMcpProjectMutationVariables = Exact<{
   id: string | number;
   input: Types.UpdateMcpProjectInput;
@@ -1060,6 +1868,16 @@ export type UpdateMcpServerTagsMutationVariables = Exact<{
 
 export type UpdateMcpServerTagsMutation = { updateMcpServerTags: Array<{ id: string } | null> | null };
 
+export type UpdateOrganizationConnectionMutationVariables = Exact<{
+  connectionId: string | number;
+  name: string;
+  tagIds?: Array<string | number> | string | number | null | undefined;
+  version: number;
+}>;
+
+
+export type UpdateOrganizationConnectionMutation = { updateOrganizationConnection: boolean };
+
 export type UpdateWorkspaceApiKeyMutationVariables = Exact<{
   apiKeyId: string | number;
   name: string;
@@ -1075,6 +1893,15 @@ export type UpdateWorkspaceMcpToolEnabledMutationVariables = Exact<{
 
 
 export type UpdateWorkspaceMcpToolEnabledMutation = { updateWorkspaceMcpToolEnabled: { id: string, enabled: boolean } | null };
+
+export type UpdateWorkspaceUserRoleMutationVariables = Exact<{
+  workspaceId: string | number;
+  userId: string | number;
+  role: Types.WorkspaceRole;
+}>;
+
+
+export type UpdateWorkspaceUserRoleMutation = { updateWorkspaceUserRole: { id: string | null, workspaceRole: Types.WorkspaceRole | null } };
 
 export type WorkflowChatProjectDeploymentWorkflowQueryVariables = Exact<{
   id: string;
@@ -1120,6 +1947,13 @@ export type WorkspaceMcpServersQueryVariables = Exact<{
 
 
 export type WorkspaceMcpServersQuery = { workspaceMcpServers: Array<{ id: string, name: string, type: Types.PlatformType, environmentId: string, enabled: boolean, enforceToolAuthorization: boolean, authenticationRequired: boolean, url: string, lastModifiedDate: any, mcpComponents: Array<{ id: string, mcpServerId: string, componentName: string, componentVersion: number, title: string | null, mcpTools: Array<{ id: string } | null> | null } | null> | null, tags: Array<{ id: string, name: string } | null> | null } | null> | null };
+
+export type WorkspaceUsersQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type WorkspaceUsersQuery = { workspaceUsers: Array<{ id: string | null, workspaceId: string, userId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null, inherited: boolean, createdDate: string | null, environment: Types.EnvironmentEnum | null, user: { email: string, firstName: string | null, lastName: string | null } | null }> };
 
 export type AddDataTableColumnMutationVariables = Exact<{
   input: Types.AddColumnInput;
@@ -1437,6 +2271,7 @@ export type AutomationSearchQuery = { automationSearch: Array<
     | { collectionId: string, path: string | null, id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { knowledgeBaseId: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.SearchAssetType }
     | { projectName: string, id: string, name: string, description: string | null, type: Types.SearchAssetType }
@@ -1503,6 +2338,22 @@ export type UpdateEmbeddedAiAutoMemoryMutationVariables = Exact<{
 
 
 export type UpdateEmbeddedAiAutoMemoryMutation = { updateEmbeddedAiAutoMemory: { id: string, version: any } };
+
+export type AddEmbeddedUserMutationVariables = Exact<{
+  userId: string | number;
+  role: Types.WorkspaceRole;
+}>;
+
+
+export type AddEmbeddedUserMutation = { addEmbeddedUser: { id: string | null, userId: string, embeddedRole: Types.WorkspaceRole | null, customRoleId: string | null, user: { email: string, firstName: string | null, lastName: string | null } | null } };
+
+export type AddEmbeddedUserByEmailMutationVariables = Exact<{
+  email: string;
+  role: Types.WorkspaceRole;
+}>;
+
+
+export type AddEmbeddedUserByEmailMutation = { addEmbeddedUserByEmail: { id: string | null, userId: string, embeddedRole: Types.WorkspaceRole | null, customRoleId: string | null, user: { email: string, firstName: string | null, lastName: string | null } | null } };
 
 export type AutomationProjectCategoriesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -1831,6 +2682,13 @@ export type CreateAutomationProjectConfigurationMutationVariables = Exact<{
 
 export type CreateAutomationProjectConfigurationMutation = { createAutomationProjectConfiguration: string };
 
+export type CreateEmbeddedApiKeyMutationVariables = Exact<{
+  input: Types.CreateEmbeddedApiKeyInput;
+}>;
+
+
+export type CreateEmbeddedApiKeyMutation = { createEmbeddedApiKey: string | null };
+
 export type CreateEmbeddedMcpComponentMutationVariables = Exact<{
   input: Types.McpComponentWithToolsInput;
   integrationId: string | number;
@@ -1881,6 +2739,13 @@ export type DeleteConnectedUserProjectWorkflowMutationVariables = Exact<{
 
 
 export type DeleteConnectedUserProjectWorkflowMutation = { deleteConnectedUserProjectWorkflow: boolean | null };
+
+export type DeleteEmbeddedApiKeyMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteEmbeddedApiKeyMutation = { deleteEmbeddedApiKey: boolean | null };
 
 export type DeleteEmbeddedMcpComponentMutationVariables = Exact<{
   id: string | number;
@@ -1952,6 +2817,13 @@ export type DuplicateAutomationProjectWorkflowMutationVariables = Exact<{
 
 export type DuplicateAutomationProjectWorkflowMutation = { duplicateAutomationProjectWorkflow: string };
 
+export type EmbeddedApiKeysQueryVariables = Exact<{
+  environmentId: string | number;
+}>;
+
+
+export type EmbeddedApiKeysQuery = { embeddedApiKeys: Array<{ id: string | null, name: string | null, secretKey: string | null, lastUsedDate: any, createdBy: string | null, createdDate: any, lastModifiedBy: string | null, lastModifiedDate: any } | null> | null };
+
 export type EmbeddedGettingStartedQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -1985,6 +2857,11 @@ export type EmbeddedMcpToolsByComponentIdQueryVariables = Exact<{
 
 
 export type EmbeddedMcpToolsByComponentIdQuery = { embeddedMcpToolsByComponentId: Array<{ id: string, enabled: boolean, name: string, title: string | null, mcpComponentId: string, parameters: any, version: number | null } | null> | null };
+
+export type EmbeddedUsersQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type EmbeddedUsersQuery = { embeddedUsers: Array<{ id: string | null, userId: string, embeddedRole: Types.WorkspaceRole | null, customRoleId: string | null, inherited: boolean, createdDate: string | null, environment: Types.EnvironmentEnum | null, user: { email: string, firstName: string | null, lastName: string | null } | null }> };
 
 export type EnableAutomationProjectConfigurationMutationVariables = Exact<{
   id: string | number;
@@ -2210,6 +3087,13 @@ export type MoveAutomationProjectConfigurationConnectedUsersMutationVariables = 
 
 export type MoveAutomationProjectConfigurationConnectedUsersMutation = { moveAutomationProjectConfigurationConnectedUsers: { movedConnectedUserIds: Array<string>, needsAttentionConnectedUserIds: Array<string>, skipped: Array<{ connectedUserId: string, reason: string, workflowLabels: Array<string> }> } };
 
+export type MyEmbeddedScopesQueryVariables = Exact<{
+  environment?: Types.EnvironmentEnum | null | undefined;
+}>;
+
+
+export type MyEmbeddedScopesQuery = { myEmbeddedScopes: Array<string> };
+
 export type ProvisionConnectedUserMcpServerMutationVariables = Exact<{
   connectedUserId: string | number;
   mcpServerId: string | number;
@@ -2241,6 +3125,21 @@ export type ProvisionableConnectedUserProjectsQueryVariables = Exact<{
 
 export type ProvisionableConnectedUserProjectsQuery = { provisionableConnectedUserProjects: Array<{ projectId: string, name: string, projectVersion: number, assignedConfigurationId: string | null, workflows: Array<{ workflowUuid: string, label: string | null, provisioned: boolean, dangling: boolean, inputs: Array<{ name: string, label: string | null, type: string | null, required: boolean }> }>, configurations: Array<{ id: string, name: string, projectVersion: number, selfServe: boolean, workflows: Array<{ workflowUuid: string, label: string | null, provisioned: boolean, dangling: boolean, inputs: Array<{ name: string, label: string | null, type: string | null, required: boolean }>, components: Array<{ name: string, title: string | null, icon: string | null }> }> }> }> };
 
+export type RemoveEmbeddedUserMutationVariables = Exact<{
+  userId: string | number;
+}>;
+
+
+export type RemoveEmbeddedUserMutation = { removeEmbeddedUser: boolean };
+
+export type RemoveEmbeddedUserEnvironmentRoleMutationVariables = Exact<{
+  userId: string | number;
+  environment: Types.EnvironmentEnum;
+}>;
+
+
+export type RemoveEmbeddedUserEnvironmentRoleMutation = { removeEmbeddedUserEnvironmentRole: boolean };
+
 export type RestoreAutomationProjectVersionMutationVariables = Exact<{
   id: string | number;
   projectVersion: number;
@@ -2262,6 +3161,15 @@ export type SendTriggerSubscriptionTestEventMutationVariables = Exact<{
 
 
 export type SendTriggerSubscriptionTestEventMutation = { sendTriggerSubscriptionTestEvent: { error: string | null, statusCode: number | null, success: boolean } };
+
+export type SetEmbeddedUserEnvironmentRoleMutationVariables = Exact<{
+  userId: string | number;
+  environment: Types.EnvironmentEnum;
+  role: Types.WorkspaceRole;
+}>;
+
+
+export type SetEmbeddedUserEnvironmentRoleMutation = { setEmbeddedUserEnvironmentRole: { id: string | null, userId: string, embeddedRole: Types.WorkspaceRole | null, customRoleId: string | null, environment: Types.EnvironmentEnum | null } };
 
 export type ToolEligibleAutomationProjectConfigurationWorkflowPropertiesQueryVariables = Exact<{
   automationProjectConfigurationId: string | number;
@@ -2419,6 +3327,13 @@ export type UpdateAutomationProjectConfigurationWorkflowMutationVariables = Exac
 
 export type UpdateAutomationProjectConfigurationWorkflowMutation = { updateAutomationProjectConfigurationWorkflow: boolean };
 
+export type UpdateEmbeddedApiKeyMutationVariables = Exact<{
+  input: Types.UpdateEmbeddedApiKeyInput;
+}>;
+
+
+export type UpdateEmbeddedApiKeyMutation = { updateEmbeddedApiKey: { id: string | null, name: string | null } | null };
+
 export type UpdateEmbeddedMcpComponentMutationVariables = Exact<{
   id: string | number;
   input: Types.McpComponentWithToolsInput;
@@ -2466,6 +3381,14 @@ export type UpdateEmbeddedMcpToolEnabledMutationVariables = Exact<{
 
 
 export type UpdateEmbeddedMcpToolEnabledMutation = { updateEmbeddedMcpToolEnabled: { id: string, enabled: boolean } | null };
+
+export type UpdateEmbeddedUserRoleMutationVariables = Exact<{
+  userId: string | number;
+  role: Types.WorkspaceRole;
+}>;
+
+
+export type UpdateEmbeddedUserRoleMutation = { updateEmbeddedUserRole: { id: string | null, embeddedRole: Types.WorkspaceRole | null } };
 
 export type UpdateIntegrationWorkflowPermissionExpressionMutationVariables = Exact<{
   integrationWorkflowId: string | number;
@@ -2541,13 +3464,14 @@ export type ExternalInvocationLogsQueryVariables = Exact<{
   a2aServerId?: any;
   connectedUserId?: any;
   integrationInstanceId?: any;
+  appId?: any;
   fromDate?: any;
   toDate?: any;
   page?: number | null | undefined;
 }>;
 
 
-export type ExternalInvocationLogsQuery = { externalInvocationLogs: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string, source: string, kind: string, invocationName: string | null, componentName: string | null, componentVersion: number | null, operationName: string | null, connectionId: any, environment: number | null, externalUserId: string | null, connectedUserId: any, integrationInstanceId: any, mcpServerId: any, a2aServerId: any, jobId: any, workflowName: string | null, status: string, errorType: string | null, errorMessage: string | null, durationMs: number, createdDate: any }> } };
+export type ExternalInvocationLogsQuery = { externalInvocationLogs: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string, source: string, kind: string, invocationName: string | null, componentName: string | null, componentVersion: number | null, operationName: string | null, connectionId: any, environment: number | null, externalUserId: string | null, connectedUserId: any, integrationInstanceId: any, mcpServerId: any, a2aServerId: any, jobId: any, appId: any, workflowName: string | null, status: string, errorType: string | null, errorMessage: string | null, durationMs: number, createdDate: any }> } };
 
 export type WorkspaceExternalInvocationLogsQueryVariables = Exact<{
   type: Types.PlatformType;
@@ -2559,13 +3483,15 @@ export type WorkspaceExternalInvocationLogsQueryVariables = Exact<{
   a2aServerId?: any;
   connectedUserId?: any;
   integrationInstanceId?: any;
+  appId?: any;
+  appInstanceId?: any;
   fromDate?: any;
   toDate?: any;
   page?: number | null | undefined;
 }>;
 
 
-export type WorkspaceExternalInvocationLogsQuery = { workspaceExternalInvocationLogs: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string, source: string, kind: string, invocationName: string | null, componentName: string | null, componentVersion: number | null, operationName: string | null, connectionId: any, environment: number | null, externalUserId: string | null, connectedUserId: any, integrationInstanceId: any, mcpServerId: any, a2aServerId: any, jobId: any, workflowName: string | null, status: string, errorType: string | null, errorMessage: string | null, durationMs: number, createdDate: any }> } };
+export type WorkspaceExternalInvocationLogsQuery = { workspaceExternalInvocationLogs: { number: number, size: number, totalElements: number, totalPages: number, content: Array<{ id: string, source: string, kind: string, invocationName: string | null, componentName: string | null, componentVersion: number | null, operationName: string | null, connectionId: any, environment: number | null, externalUserId: string | null, connectedUserId: any, integrationInstanceId: any, mcpServerId: any, a2aServerId: any, jobId: any, appId: any, appInstanceId: any, userId: any, userName: string | null, workflowName: string | null, status: string, errorType: string | null, errorMessage: string | null, durationMs: number, createdDate: any }> } };
 
 export type CreateIntegrationCodeWorkflowMutationVariables = Exact<{
   componentName: string;
@@ -2752,6 +3678,53 @@ export type TriggerExecutionFileLogsExistQueryVariables = Exact<{
 
 
 export type TriggerExecutionFileLogsExistQuery = { triggerExecutionFileLogsExist: boolean };
+
+export type ComponentRuleSettingsQueryVariables = Exact<{
+  workspaceId?: string | number | null | undefined;
+}>;
+
+
+export type ComponentRuleSettingsQuery = { componentRuleSettings: { observeMode: boolean, approvalExpiresInHours: number, inherited: boolean } };
+
+export type ComponentRulesQueryVariables = Exact<{
+  componentName?: string | null | undefined;
+  workspaceId?: string | number | null | undefined;
+}>;
+
+
+export type ComponentRulesQuery = { componentRules: Array<{ id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null }> };
+
+export type DeleteComponentRuleMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type DeleteComponentRuleMutation = { deleteComponentRule: boolean };
+
+export type SaveComponentRuleMutationVariables = Exact<{
+  id?: string | number | null | undefined;
+  componentName: string;
+  toolName?: string | null | undefined;
+  phase: Types.ComponentRulePhase;
+  ruleAction: Types.ComponentRuleActionType;
+  condition: string;
+  description?: string | null | undefined;
+  enabled: boolean;
+  strict: boolean;
+  workspaceId?: string | number | null | undefined;
+}>;
+
+
+export type SaveComponentRuleMutation = { saveComponentRule: { id: string, componentName: string, componentTitle: string | null, componentIcon: string | null, toolName: string | null, toolRiskLevel: Types.RiskLevel | null, phase: Types.ComponentRulePhase, ruleAction: Types.ComponentRuleActionType, condition: string, description: string | null, enabled: boolean, strict: boolean, workspaceId: string | null } };
+
+export type UpdateComponentRuleSettingsMutationVariables = Exact<{
+  observeMode: boolean;
+  approvalExpiresInHours: number;
+  workspaceId?: string | number | null | undefined;
+}>;
+
+
+export type UpdateComponentRuleSettingsMutation = { updateComponentRuleSettings: { observeMode: boolean, approvalExpiresInHours: number } };
 
 export type AdminApiKeysQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -3334,6 +4307,7 @@ export type IdentityProvidersQuery = { identityProviders: Array<{ autoProvision:
 export type InviteUserMutationVariables = Exact<{
   email: string;
   role: string;
+  workspaces?: Array<Types.WorkspaceAssignmentInput> | Types.WorkspaceAssignmentInput | null | undefined;
 }>;
 
 
@@ -4631,6 +5605,7 @@ export const AiHubToolApprovalsDocument = new TypedDocumentString(`
     id
     chatId
     toolName
+    componentName
     arguments
     status
     decidedByUserId
@@ -4906,6 +5881,7 @@ export const AiSkillDocument = new TypedDocumentString(`
     id
     name
     description
+    createdBy
     createdDate
     lastModifiedDate
   }
@@ -5003,6 +5979,7 @@ export const AiSkillsDocument = new TypedDocumentString(`
     id
     name
     description
+    createdBy
     tags {
       id
       name
@@ -5319,6 +6296,2133 @@ export const useAuditEventTypesQuery = <
   }
     )};
 
+export const AddAiAgentChannelDocument = new TypedDocumentString(`
+    mutation addAiAgentChannel($input: AddAiAgentChannelInput!) {
+  addAiAgentChannel(input: $input) {
+    id
+    channelType
+    position
+    parameters
+    connectionId
+  }
+}
+    `);
+
+export const useAddAiAgentChannelMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<AddAiAgentChannelMutation, TError, AddAiAgentChannelMutationVariables, TContext>) => {
+    
+    return useMutation<AddAiAgentChannelMutation, TError, AddAiAgentChannelMutationVariables, TContext>(
+      {
+    mutationKey: ['addAiAgentChannel'],
+    mutationFn: (variables?: AddAiAgentChannelMutationVariables) => fetcher<AddAiAgentChannelMutation, AddAiAgentChannelMutationVariables>(AddAiAgentChannelDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const AddAiAgentElementDocument = new TypedDocumentString(`
+    mutation addAiAgentElement($input: AddAiAgentElementInput!) {
+  addAiAgentElement(input: $input) {
+    id
+    kind
+    referenceId
+    position
+    parameters
+    connectionId
+  }
+}
+    `);
+
+export const useAddAiAgentElementMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<AddAiAgentElementMutation, TError, AddAiAgentElementMutationVariables, TContext>) => {
+    
+    return useMutation<AddAiAgentElementMutation, TError, AddAiAgentElementMutationVariables, TContext>(
+      {
+    mutationKey: ['addAiAgentElement'],
+    mutationFn: (variables?: AddAiAgentElementMutationVariables) => fetcher<AddAiAgentElementMutation, AddAiAgentElementMutationVariables>(AddAiAgentElementDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const AiAgentDocument = new TypedDocumentString(`
+    query aiAgent($id: ID!) {
+  aiAgent(id: $id) {
+    id
+    name
+    title
+    description
+    instructions
+    workspaceId
+    projectId
+    uuid
+    projectWorkflowUuid
+    unpublishedChanges
+    lastPublishedVersion
+    channels {
+      id
+      channelType
+      position
+      parameters
+      connectionId
+    }
+    elements {
+      id
+      kind
+      referenceId
+      position
+      parameters
+      connectionId
+    }
+    settings
+    lastModifiedDate
+    draftWorkflowId
+  }
+}
+    `);
+
+export const useAiAgentQuery = <
+      TData = AiAgentQuery,
+      TError = unknown
+    >(
+      variables: AiAgentQueryVariables,
+      options?: Omit<UseQueryOptions<AiAgentQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiAgentQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiAgentQuery, TError, TData>(
+      {
+    queryKey: ['aiAgent', variables],
+    queryFn: fetcher<AiAgentQuery, AiAgentQueryVariables>(AiAgentDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiAgentChannelDefinitionsDocument = new TypedDocumentString(`
+    query aiAgentChannelDefinitions {
+  aiAgentChannelDefinitions {
+    approvalCapable
+    channelType
+    componentName
+    componentVersion
+    connectionRequired
+    description
+    icon
+    pinned
+    propertiesConfigurable
+    replyActionName
+    schedule
+    title
+    triggerName
+  }
+}
+    `);
+
+export const useAiAgentChannelDefinitionsQuery = <
+      TData = AiAgentChannelDefinitionsQuery,
+      TError = unknown
+    >(
+      variables?: AiAgentChannelDefinitionsQueryVariables,
+      options?: Omit<UseQueryOptions<AiAgentChannelDefinitionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiAgentChannelDefinitionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiAgentChannelDefinitionsQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['aiAgentChannelDefinitions'] : ['aiAgentChannelDefinitions', variables],
+    queryFn: fetcher<AiAgentChannelDefinitionsQuery, AiAgentChannelDefinitionsQueryVariables>(AiAgentChannelDefinitionsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiAgentDeploymentsDocument = new TypedDocumentString(`
+    query aiAgentDeployments($workspaceId: ID!) {
+  aiAgentDeployments(workspaceId: $workspaceId) {
+    id
+    name
+    agentId
+    agentTitle
+    projectId
+    environmentId
+    enabled
+    projectVersion
+    lastExecutionDate
+    workflows {
+      workflowId
+      enabled
+      triggers {
+        name
+        type
+        parameters
+        staticWebhookUrl
+      }
+    }
+  }
+}
+    `);
+
+export const useAiAgentDeploymentsQuery = <
+      TData = AiAgentDeploymentsQuery,
+      TError = unknown
+    >(
+      variables: AiAgentDeploymentsQueryVariables,
+      options?: Omit<UseQueryOptions<AiAgentDeploymentsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiAgentDeploymentsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiAgentDeploymentsQuery, TError, TData>(
+      {
+    queryKey: ['aiAgentDeployments', variables],
+    queryFn: fetcher<AiAgentDeploymentsQuery, AiAgentDeploymentsQueryVariables>(AiAgentDeploymentsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiAgentVersionsDocument = new TypedDocumentString(`
+    query aiAgentVersions($id: ID!) {
+  aiAgentVersions(id: $id) {
+    description
+    publishedDate
+    status
+    version
+  }
+}
+    `);
+
+export const useAiAgentVersionsQuery = <
+      TData = AiAgentVersionsQuery,
+      TError = unknown
+    >(
+      variables: AiAgentVersionsQueryVariables,
+      options?: Omit<UseQueryOptions<AiAgentVersionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiAgentVersionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiAgentVersionsQuery, TError, TData>(
+      {
+    queryKey: ['aiAgentVersions', variables],
+    queryFn: fetcher<AiAgentVersionsQuery, AiAgentVersionsQueryVariables>(AiAgentVersionsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiAgentsDocument = new TypedDocumentString(`
+    query aiAgents($workspaceId: ID!) {
+  aiAgents(workspaceId: $workspaceId) {
+    id
+    uuid
+    name
+    title
+    description
+    projectId
+    projectWorkflowUuid
+    unpublishedChanges
+    lastPublishedVersion
+    publishedDate
+    lastModifiedDate
+    elements {
+      id
+      kind
+    }
+    channels {
+      id
+      channelType
+      parameters
+    }
+  }
+}
+    `);
+
+export const useAiAgentsQuery = <
+      TData = AiAgentsQuery,
+      TError = unknown
+    >(
+      variables: AiAgentsQueryVariables,
+      options?: Omit<UseQueryOptions<AiAgentsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiAgentsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiAgentsQuery, TError, TData>(
+      {
+    queryKey: ['aiAgents', variables],
+    queryFn: fetcher<AiAgentsQuery, AiAgentsQueryVariables>(AiAgentsDocument, variables),
+    ...options
+  }
+    )};
+
+export const CreateAiAgentDocument = new TypedDocumentString(`
+    mutation createAiAgent($input: CreateAiAgentInput!) {
+  createAiAgent(input: $input) {
+    id
+    projectId
+  }
+}
+    `);
+
+export const useCreateAiAgentMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateAiAgentMutation, TError, CreateAiAgentMutationVariables, TContext>) => {
+    
+    return useMutation<CreateAiAgentMutation, TError, CreateAiAgentMutationVariables, TContext>(
+      {
+    mutationKey: ['createAiAgent'],
+    mutationFn: (variables?: CreateAiAgentMutationVariables) => fetcher<CreateAiAgentMutation, CreateAiAgentMutationVariables>(CreateAiAgentDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeleteAiAgentDocument = new TypedDocumentString(`
+    mutation deleteAiAgent($id: ID!) {
+  deleteAiAgent(id: $id)
+}
+    `);
+
+export const useDeleteAiAgentMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteAiAgentMutation, TError, DeleteAiAgentMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteAiAgentMutation, TError, DeleteAiAgentMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteAiAgent'],
+    mutationFn: (variables?: DeleteAiAgentMutationVariables) => fetcher<DeleteAiAgentMutation, DeleteAiAgentMutationVariables>(DeleteAiAgentDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeleteAiAgentChannelDocument = new TypedDocumentString(`
+    mutation deleteAiAgentChannel($id: ID!) {
+  deleteAiAgentChannel(id: $id)
+}
+    `);
+
+export const useDeleteAiAgentChannelMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteAiAgentChannelMutation, TError, DeleteAiAgentChannelMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteAiAgentChannelMutation, TError, DeleteAiAgentChannelMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteAiAgentChannel'],
+    mutationFn: (variables?: DeleteAiAgentChannelMutationVariables) => fetcher<DeleteAiAgentChannelMutation, DeleteAiAgentChannelMutationVariables>(DeleteAiAgentChannelDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeleteAiAgentElementDocument = new TypedDocumentString(`
+    mutation deleteAiAgentElement($id: ID!) {
+  deleteAiAgentElement(id: $id)
+}
+    `);
+
+export const useDeleteAiAgentElementMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteAiAgentElementMutation, TError, DeleteAiAgentElementMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteAiAgentElementMutation, TError, DeleteAiAgentElementMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteAiAgentElement'],
+    mutationFn: (variables?: DeleteAiAgentElementMutationVariables) => fetcher<DeleteAiAgentElementMutation, DeleteAiAgentElementMutationVariables>(DeleteAiAgentElementDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const ExportAiAgentDocument = new TypedDocumentString(`
+    query exportAiAgent($id: ID!) {
+  exportAiAgent(id: $id)
+}
+    `);
+
+export const useExportAiAgentQuery = <
+      TData = ExportAiAgentQuery,
+      TError = unknown
+    >(
+      variables: ExportAiAgentQueryVariables,
+      options?: Omit<UseQueryOptions<ExportAiAgentQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ExportAiAgentQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ExportAiAgentQuery, TError, TData>(
+      {
+    queryKey: ['exportAiAgent', variables],
+    queryFn: fetcher<ExportAiAgentQuery, ExportAiAgentQueryVariables>(ExportAiAgentDocument, variables),
+    ...options
+  }
+    )};
+
+export const ImportAiAgentDocument = new TypedDocumentString(`
+    mutation importAiAgent($workspaceId: ID!, $json: String!, $projectId: ID) {
+  importAiAgent(workspaceId: $workspaceId, json: $json, projectId: $projectId) {
+    id
+    projectId
+    title
+  }
+}
+    `);
+
+export const useImportAiAgentMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<ImportAiAgentMutation, TError, ImportAiAgentMutationVariables, TContext>) => {
+    
+    return useMutation<ImportAiAgentMutation, TError, ImportAiAgentMutationVariables, TContext>(
+      {
+    mutationKey: ['importAiAgent'],
+    mutationFn: (variables?: ImportAiAgentMutationVariables) => fetcher<ImportAiAgentMutation, ImportAiAgentMutationVariables>(ImportAiAgentDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAiAgentDocument = new TypedDocumentString(`
+    mutation updateAiAgent($input: UpdateAiAgentInput!) {
+  updateAiAgent(input: $input) {
+    id
+  }
+}
+    `);
+
+export const useUpdateAiAgentMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAiAgentMutation, TError, UpdateAiAgentMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAiAgentMutation, TError, UpdateAiAgentMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAiAgent'],
+    mutationFn: (variables?: UpdateAiAgentMutationVariables) => fetcher<UpdateAiAgentMutation, UpdateAiAgentMutationVariables>(UpdateAiAgentDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAiAgentChannelDocument = new TypedDocumentString(`
+    mutation updateAiAgentChannel($input: UpdateAiAgentChannelInput!) {
+  updateAiAgentChannel(input: $input)
+}
+    `);
+
+export const useUpdateAiAgentChannelMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAiAgentChannelMutation, TError, UpdateAiAgentChannelMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAiAgentChannelMutation, TError, UpdateAiAgentChannelMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAiAgentChannel'],
+    mutationFn: (variables?: UpdateAiAgentChannelMutationVariables) => fetcher<UpdateAiAgentChannelMutation, UpdateAiAgentChannelMutationVariables>(UpdateAiAgentChannelDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAiAgentElementDocument = new TypedDocumentString(`
+    mutation updateAiAgentElement($input: UpdateAiAgentElementInput!) {
+  updateAiAgentElement(input: $input)
+}
+    `);
+
+export const useUpdateAiAgentElementMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAiAgentElementMutation, TError, UpdateAiAgentElementMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAiAgentElementMutation, TError, UpdateAiAgentElementMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAiAgentElement'],
+    mutationFn: (variables?: UpdateAiAgentElementMutationVariables) => fetcher<UpdateAiAgentElementMutation, UpdateAiAgentElementMutationVariables>(UpdateAiAgentElementDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAiAgentSettingsDocument = new TypedDocumentString(`
+    mutation updateAiAgentSettings($id: ID!, $settings: Map!) {
+  updateAiAgentSettings(id: $id, settings: $settings)
+}
+    `);
+
+export const useUpdateAiAgentSettingsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAiAgentSettingsMutation, TError, UpdateAiAgentSettingsMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAiAgentSettingsMutation, TError, UpdateAiAgentSettingsMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAiAgentSettings'],
+    mutationFn: (variables?: UpdateAiAgentSettingsMutationVariables) => fetcher<UpdateAiAgentSettingsMutation, UpdateAiAgentSettingsMutationVariables>(UpdateAiAgentSettingsDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const WorkspaceChatAgentsDocument = new TypedDocumentString(`
+    query workspaceChatAgents($workspaceId: ID!, $environmentId: ID!) {
+  workspaceChatAgents(workspaceId: $workspaceId, environmentId: $environmentId) {
+    agentName
+    agentTitle
+    aiAgentId
+    projectDeploymentId
+    workflowExecutionId
+    workflowLabel
+  }
+}
+    `);
+
+export const useWorkspaceChatAgentsQuery = <
+      TData = WorkspaceChatAgentsQuery,
+      TError = unknown
+    >(
+      variables: WorkspaceChatAgentsQueryVariables,
+      options?: Omit<UseQueryOptions<WorkspaceChatAgentsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<WorkspaceChatAgentsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<WorkspaceChatAgentsQuery, TError, TData>(
+      {
+    queryKey: ['workspaceChatAgents', variables],
+    queryFn: fetcher<WorkspaceChatAgentsQuery, WorkspaceChatAgentsQueryVariables>(WorkspaceChatAgentsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppDocument = new TypedDocumentString(`
+    query app($id: ID!) {
+  app(id: $id) {
+    id
+    uuid
+    name
+    description
+    categoryId
+    tagIds
+    hasIcon
+    portalDiscoverable
+    workspaceId
+    ownerUserId
+    status
+    visibility
+    instances {
+      id
+      uuid
+      app {
+        id
+        name
+        description
+        status
+      }
+      workspaceId
+      environmentId
+      name
+      ownerUserId
+      status
+      visibility
+      hostingTarget
+      url
+      secretKeyHint
+      secretKeyLastUsedDate
+      userAuthMode
+      currentAppDeploymentId
+      deploymentConnectionId
+      deploymentProviderAvailable
+      createdBy
+      createdDate
+      lastModifiedBy
+      lastModifiedDate
+      version
+    }
+    foreignInstances {
+      id
+      name
+      workspaceId
+      environmentId
+      status
+      currentAppDeploymentId
+    }
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
+  }
+}
+    `);
+
+export const useAppQuery = <
+      TData = AppQuery,
+      TError = unknown
+    >(
+      variables: AppQueryVariables,
+      options?: Omit<UseQueryOptions<AppQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppQuery, TError, TData>(
+      {
+    queryKey: ['app', variables],
+    queryFn: fetcher<AppQuery, AppQueryVariables>(AppDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppApiCollectionsDocument = new TypedDocumentString(`
+    query appApiCollections($appInstanceId: ID!) {
+  appApiCollections(appInstanceId: $appInstanceId) {
+    id
+    appInstanceId
+    apiCollectionId
+    name
+    contextPath
+    collectionVersion
+    projectId
+    projectName
+    available
+    projectDeploymentId
+    projectVersion
+  }
+}
+    `);
+
+export const useAppApiCollectionsQuery = <
+      TData = AppApiCollectionsQuery,
+      TError = unknown
+    >(
+      variables: AppApiCollectionsQueryVariables,
+      options?: Omit<UseQueryOptions<AppApiCollectionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppApiCollectionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppApiCollectionsQuery, TError, TData>(
+      {
+    queryKey: ['appApiCollections', variables],
+    queryFn: fetcher<AppApiCollectionsQuery, AppApiCollectionsQueryVariables>(AppApiCollectionsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppBindableApiCollectionsDocument = new TypedDocumentString(`
+    query appBindableApiCollections($appInstanceId: ID!) {
+  appBindableApiCollections(appInstanceId: $appInstanceId) {
+    apiCollectionId
+    name
+    contextPath
+    collectionVersion
+    projectId
+    projectName
+    available
+  }
+}
+    `);
+
+export const useAppBindableApiCollectionsQuery = <
+      TData = AppBindableApiCollectionsQuery,
+      TError = unknown
+    >(
+      variables: AppBindableApiCollectionsQueryVariables,
+      options?: Omit<UseQueryOptions<AppBindableApiCollectionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppBindableApiCollectionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppBindableApiCollectionsQuery, TError, TData>(
+      {
+    queryKey: ['appBindableApiCollections', variables],
+    queryFn: fetcher<AppBindableApiCollectionsQuery, AppBindableApiCollectionsQueryVariables>(AppBindableApiCollectionsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppBindableConnectionsDocument = new TypedDocumentString(`
+    query appBindableConnections($appInstanceId: ID!) {
+  appBindableConnections(appInstanceId: $appInstanceId) {
+    id
+    name
+    componentName
+    connectionVersion
+    componentVersion
+  }
+}
+    `);
+
+export const useAppBindableConnectionsQuery = <
+      TData = AppBindableConnectionsQuery,
+      TError = unknown
+    >(
+      variables: AppBindableConnectionsQueryVariables,
+      options?: Omit<UseQueryOptions<AppBindableConnectionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppBindableConnectionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppBindableConnectionsQuery, TError, TData>(
+      {
+    queryKey: ['appBindableConnections', variables],
+    queryFn: fetcher<AppBindableConnectionsQuery, AppBindableConnectionsQueryVariables>(AppBindableConnectionsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppBindableWorkflowsDocument = new TypedDocumentString(`
+    query appBindableWorkflows($appInstanceId: ID!) {
+  appBindableWorkflows(appInstanceId: $appInstanceId) {
+    projectDeploymentId
+    projectDeploymentName
+    projectName
+    workflowUuid
+    workflowName
+    description
+  }
+}
+    `);
+
+export const useAppBindableWorkflowsQuery = <
+      TData = AppBindableWorkflowsQuery,
+      TError = unknown
+    >(
+      variables: AppBindableWorkflowsQueryVariables,
+      options?: Omit<UseQueryOptions<AppBindableWorkflowsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppBindableWorkflowsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppBindableWorkflowsQuery, TError, TData>(
+      {
+    queryKey: ['appBindableWorkflows', variables],
+    queryFn: fetcher<AppBindableWorkflowsQuery, AppBindableWorkflowsQueryVariables>(AppBindableWorkflowsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppBindingsDocument = new TypedDocumentString(`
+    query appBindings($appInstanceId: ID!) {
+  appBindings(appInstanceId: $appInstanceId) {
+    id
+    appInstanceId
+    bindingKey
+    connectionId
+    connectionName
+    componentName
+    connectionVersion
+    componentVersion
+    actionNames
+    toolNames
+    proxyEnabled
+    proxyAllowedMethods
+  }
+}
+    `);
+
+export const useAppBindingsQuery = <
+      TData = AppBindingsQuery,
+      TError = unknown
+    >(
+      variables: AppBindingsQueryVariables,
+      options?: Omit<UseQueryOptions<AppBindingsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppBindingsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppBindingsQuery, TError, TData>(
+      {
+    queryKey: ['appBindings', variables],
+    queryFn: fetcher<AppBindingsQuery, AppBindingsQueryVariables>(AppBindingsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppCategoriesDocument = new TypedDocumentString(`
+    query appCategories($workspaceId: ID!) {
+  appCategories(workspaceId: $workspaceId) {
+    id
+    name
+  }
+}
+    `);
+
+export const useAppCategoriesQuery = <
+      TData = AppCategoriesQuery,
+      TError = unknown
+    >(
+      variables: AppCategoriesQueryVariables,
+      options?: Omit<UseQueryOptions<AppCategoriesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppCategoriesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppCategoriesQuery, TError, TData>(
+      {
+    queryKey: ['appCategories', variables],
+    queryFn: fetcher<AppCategoriesQuery, AppCategoriesQueryVariables>(AppCategoriesDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppComponentOperationsDocument = new TypedDocumentString(`
+    query appComponentOperations($componentName: String!, $componentVersion: Int!) {
+  appComponentOperations(
+    componentName: $componentName
+    componentVersion: $componentVersion
+  ) {
+    actionNames
+    toolNames
+  }
+}
+    `);
+
+export const useAppComponentOperationsQuery = <
+      TData = AppComponentOperationsQuery,
+      TError = unknown
+    >(
+      variables: AppComponentOperationsQueryVariables,
+      options?: Omit<UseQueryOptions<AppComponentOperationsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppComponentOperationsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppComponentOperationsQuery, TError, TData>(
+      {
+    queryKey: ['appComponentOperations', variables],
+    queryFn: fetcher<AppComponentOperationsQuery, AppComponentOperationsQueryVariables>(AppComponentOperationsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppDeploymentsDocument = new TypedDocumentString(`
+    query appDeployments($appInstanceId: ID!, $limit: Int) {
+  appDeployments(appInstanceId: $appInstanceId, limit: $limit) {
+    id
+    appInstanceId
+    appVersion {
+      id
+      name
+      gitCommitSha
+    }
+    provider
+    url
+    status
+    errorMessage
+    current
+    createdBy
+    createdDate
+    finishedDate
+  }
+}
+    `);
+
+export const useAppDeploymentsQuery = <
+      TData = AppDeploymentsQuery,
+      TError = unknown
+    >(
+      variables: AppDeploymentsQueryVariables,
+      options?: Omit<UseQueryOptions<AppDeploymentsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppDeploymentsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppDeploymentsQuery, TError, TData>(
+      {
+    queryKey: ['appDeployments', variables],
+    queryFn: fetcher<AppDeploymentsQuery, AppDeploymentsQueryVariables>(AppDeploymentsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppInstanceDocument = new TypedDocumentString(`
+    query appInstance($id: ID!) {
+  appInstance(id: $id) {
+    id
+    uuid
+    app {
+      id
+      name
+      description
+      status
+    }
+    workspaceId
+    environmentId
+    name
+    ownerUserId
+    status
+    visibility
+    hostingTarget
+    url
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+    currentAppDeploymentId
+    deploymentConnectionId
+    deploymentProviderAvailable
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
+  }
+}
+    `);
+
+export const useAppInstanceQuery = <
+      TData = AppInstanceQuery,
+      TError = unknown
+    >(
+      variables: AppInstanceQueryVariables,
+      options?: Omit<UseQueryOptions<AppInstanceQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstanceQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppInstanceQuery, TError, TData>(
+      {
+    queryKey: ['appInstance', variables],
+    queryFn: fetcher<AppInstanceQuery, AppInstanceQueryVariables>(AppInstanceDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppInstanceConfigurationDocument = new TypedDocumentString(`
+    query appInstanceConfiguration($id: ID!) {
+  appInstance(id: $id) {
+    id
+    configuration
+  }
+}
+    `);
+
+export const useAppInstanceConfigurationQuery = <
+      TData = AppInstanceConfigurationQuery,
+      TError = unknown
+    >(
+      variables: AppInstanceConfigurationQueryVariables,
+      options?: Omit<UseQueryOptions<AppInstanceConfigurationQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstanceConfigurationQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppInstanceConfigurationQuery, TError, TData>(
+      {
+    queryKey: ['appInstanceConfiguration', variables],
+    queryFn: fetcher<AppInstanceConfigurationQuery, AppInstanceConfigurationQueryVariables>(AppInstanceConfigurationDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppInstanceDeploymentSettingsDocument = new TypedDocumentString(`
+    query appInstanceDeploymentSettings($id: ID!) {
+  appInstance(id: $id) {
+    id
+    environmentId
+    hostingTarget
+    deploymentConnectionId
+    deploymentProviderAvailable
+    deploymentSettings
+  }
+}
+    `);
+
+export const useAppInstanceDeploymentSettingsQuery = <
+      TData = AppInstanceDeploymentSettingsQuery,
+      TError = unknown
+    >(
+      variables: AppInstanceDeploymentSettingsQueryVariables,
+      options?: Omit<UseQueryOptions<AppInstanceDeploymentSettingsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstanceDeploymentSettingsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppInstanceDeploymentSettingsQuery, TError, TData>(
+      {
+    queryKey: ['appInstanceDeploymentSettings', variables],
+    queryFn: fetcher<AppInstanceDeploymentSettingsQuery, AppInstanceDeploymentSettingsQueryVariables>(AppInstanceDeploymentSettingsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppInstanceDeploymentSummaryDocument = new TypedDocumentString(`
+    query appInstanceDeploymentSummary($id: ID!) {
+  appInstance(id: $id) {
+    id
+    currentDeployment {
+      id
+      appVersion {
+        id
+        name
+      }
+      status
+      createdDate
+      finishedDate
+    }
+    deployments(limit: 1) {
+      id
+      status
+      createdDate
+      finishedDate
+    }
+  }
+}
+    `);
+
+export const useAppInstanceDeploymentSummaryQuery = <
+      TData = AppInstanceDeploymentSummaryQuery,
+      TError = unknown
+    >(
+      variables: AppInstanceDeploymentSummaryQueryVariables,
+      options?: Omit<UseQueryOptions<AppInstanceDeploymentSummaryQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstanceDeploymentSummaryQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppInstanceDeploymentSummaryQuery, TError, TData>(
+      {
+    queryKey: ['appInstanceDeploymentSummary', variables],
+    queryFn: fetcher<AppInstanceDeploymentSummaryQuery, AppInstanceDeploymentSummaryQueryVariables>(AppInstanceDeploymentSummaryDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppInstanceGrantsDocument = new TypedDocumentString(`
+    query appInstanceGrants($workspaceId: ID!, $appInstanceId: ID!) {
+  appInstanceGrants(workspaceId: $workspaceId, appInstanceId: $appInstanceId)
+}
+    `);
+
+export const useAppInstanceGrantsQuery = <
+      TData = AppInstanceGrantsQuery,
+      TError = unknown
+    >(
+      variables: AppInstanceGrantsQueryVariables,
+      options?: Omit<UseQueryOptions<AppInstanceGrantsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstanceGrantsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppInstanceGrantsQuery, TError, TData>(
+      {
+    queryKey: ['appInstanceGrants', variables],
+    queryFn: fetcher<AppInstanceGrantsQuery, AppInstanceGrantsQueryVariables>(AppInstanceGrantsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppInstanceVersionsDocument = new TypedDocumentString(`
+    query appInstanceVersions($appInstanceId: ID!, $limit: Int) {
+  appInstanceVersions(appInstanceId: $appInstanceId, limit: $limit) {
+    id
+    appId
+    name
+    gitRef
+    gitCommitSha
+    description
+    createdBy
+    createdDate
+  }
+}
+    `);
+
+export const useAppInstanceVersionsQuery = <
+      TData = AppInstanceVersionsQuery,
+      TError = unknown
+    >(
+      variables: AppInstanceVersionsQueryVariables,
+      options?: Omit<UseQueryOptions<AppInstanceVersionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstanceVersionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppInstanceVersionsQuery, TError, TData>(
+      {
+    queryKey: ['appInstanceVersions', variables],
+    queryFn: fetcher<AppInstanceVersionsQuery, AppInstanceVersionsQueryVariables>(AppInstanceVersionsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppTagsDocument = new TypedDocumentString(`
+    query appTags($workspaceId: ID!) {
+  appTags(workspaceId: $workspaceId) {
+    id
+    name
+  }
+}
+    `);
+
+export const useAppTagsQuery = <
+      TData = AppTagsQuery,
+      TError = unknown
+    >(
+      variables: AppTagsQueryVariables,
+      options?: Omit<UseQueryOptions<AppTagsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppTagsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppTagsQuery, TError, TData>(
+      {
+    queryKey: ['appTags', variables],
+    queryFn: fetcher<AppTagsQuery, AppTagsQueryVariables>(AppTagsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppUserAuthAvailableDocument = new TypedDocumentString(`
+    query appUserAuthAvailable($workspaceId: ID!) {
+  appUserAuthAvailable(workspaceId: $workspaceId)
+}
+    `);
+
+export const useAppUserAuthAvailableQuery = <
+      TData = AppUserAuthAvailableQuery,
+      TError = unknown
+    >(
+      variables: AppUserAuthAvailableQueryVariables,
+      options?: Omit<UseQueryOptions<AppUserAuthAvailableQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppUserAuthAvailableQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppUserAuthAvailableQuery, TError, TData>(
+      {
+    queryKey: ['appUserAuthAvailable', variables],
+    queryFn: fetcher<AppUserAuthAvailableQuery, AppUserAuthAvailableQueryVariables>(AppUserAuthAvailableDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppWorkflowsDocument = new TypedDocumentString(`
+    query appWorkflows($appInstanceId: ID!) {
+  appWorkflows(appInstanceId: $appInstanceId) {
+    id
+    appInstanceId
+    workflowKey
+    projectDeploymentId
+    projectDeploymentName
+    workflowUuid
+    workflowName
+    available
+  }
+}
+    `);
+
+export const useAppWorkflowsQuery = <
+      TData = AppWorkflowsQuery,
+      TError = unknown
+    >(
+      variables: AppWorkflowsQueryVariables,
+      options?: Omit<UseQueryOptions<AppWorkflowsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppWorkflowsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppWorkflowsQuery, TError, TData>(
+      {
+    queryKey: ['appWorkflows', variables],
+    queryFn: fetcher<AppWorkflowsQuery, AppWorkflowsQueryVariables>(AppWorkflowsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppsDocument = new TypedDocumentString(`
+    query apps($workspaceId: ID!) {
+  apps(workspaceId: $workspaceId) {
+    id
+    uuid
+    name
+    description
+    categoryId
+    tagIds
+    hasIcon
+    portalDiscoverable
+    workspaceId
+    ownerUserId
+    status
+    visibility
+    instances {
+      id
+      uuid
+      app {
+        id
+        name
+        description
+        status
+      }
+      workspaceId
+      environmentId
+      name
+      ownerUserId
+      status
+      visibility
+      hostingTarget
+      url
+      secretKeyHint
+      secretKeyLastUsedDate
+      userAuthMode
+      currentAppDeploymentId
+      createdBy
+      createdDate
+      lastModifiedBy
+      lastModifiedDate
+      version
+    }
+    foreignInstances {
+      id
+      name
+      workspaceId
+      environmentId
+      status
+      currentAppDeploymentId
+    }
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
+  }
+}
+    `);
+
+export const useAppsQuery = <
+      TData = AppsQuery,
+      TError = unknown
+    >(
+      variables: AppsQueryVariables,
+      options?: Omit<UseQueryOptions<AppsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppsQuery, TError, TData>(
+      {
+    queryKey: ['apps', variables],
+    queryFn: fetcher<AppsQuery, AppsQueryVariables>(AppsDocument, variables),
+    ...options
+  }
+    )};
+
+export const BindAppApiCollectionDocument = new TypedDocumentString(`
+    mutation bindAppApiCollection($appInstanceId: ID!, $apiCollectionId: ID!) {
+  bindAppApiCollection(
+    appInstanceId: $appInstanceId
+    apiCollectionId: $apiCollectionId
+  ) {
+    id
+    appInstanceId
+    apiCollectionId
+    name
+    contextPath
+    collectionVersion
+    projectId
+    projectName
+    available
+  }
+}
+    `);
+
+export const useBindAppApiCollectionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<BindAppApiCollectionMutation, TError, BindAppApiCollectionMutationVariables, TContext>) => {
+    
+    return useMutation<BindAppApiCollectionMutation, TError, BindAppApiCollectionMutationVariables, TContext>(
+      {
+    mutationKey: ['bindAppApiCollection'],
+    mutationFn: (variables?: BindAppApiCollectionMutationVariables) => fetcher<BindAppApiCollectionMutation, BindAppApiCollectionMutationVariables>(BindAppApiCollectionDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const BindAppConnectionDocument = new TypedDocumentString(`
+    mutation bindAppConnection($appInstanceId: ID!, $input: AppBindingInput!) {
+  bindAppConnection(appInstanceId: $appInstanceId, input: $input) {
+    id
+    appInstanceId
+    bindingKey
+    connectionId
+    connectionName
+    componentName
+    connectionVersion
+    componentVersion
+    actionNames
+    toolNames
+    proxyEnabled
+    proxyAllowedMethods
+  }
+}
+    `);
+
+export const useBindAppConnectionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<BindAppConnectionMutation, TError, BindAppConnectionMutationVariables, TContext>) => {
+    
+    return useMutation<BindAppConnectionMutation, TError, BindAppConnectionMutationVariables, TContext>(
+      {
+    mutationKey: ['bindAppConnection'],
+    mutationFn: (variables?: BindAppConnectionMutationVariables) => fetcher<BindAppConnectionMutation, BindAppConnectionMutationVariables>(BindAppConnectionDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const BindAppWorkflowDocument = new TypedDocumentString(`
+    mutation bindAppWorkflow($appInstanceId: ID!, $input: AppWorkflowBindingInput!) {
+  bindAppWorkflow(appInstanceId: $appInstanceId, input: $input) {
+    id
+    appInstanceId
+    workflowKey
+    projectDeploymentId
+    projectDeploymentName
+    workflowUuid
+    workflowName
+    available
+  }
+}
+    `);
+
+export const useBindAppWorkflowMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<BindAppWorkflowMutation, TError, BindAppWorkflowMutationVariables, TContext>) => {
+    
+    return useMutation<BindAppWorkflowMutation, TError, BindAppWorkflowMutationVariables, TContext>(
+      {
+    mutationKey: ['bindAppWorkflow'],
+    mutationFn: (variables?: BindAppWorkflowMutationVariables) => fetcher<BindAppWorkflowMutation, BindAppWorkflowMutationVariables>(BindAppWorkflowDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const CancelAppDeploymentDocument = new TypedDocumentString(`
+    mutation cancelAppDeployment($appInstanceId: ID!, $appDeploymentId: ID!) {
+  cancelAppDeployment(
+    appInstanceId: $appInstanceId
+    appDeploymentId: $appDeploymentId
+  ) {
+    id
+    appInstanceId
+    status
+  }
+}
+    `);
+
+export const useCancelAppDeploymentMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CancelAppDeploymentMutation, TError, CancelAppDeploymentMutationVariables, TContext>) => {
+    
+    return useMutation<CancelAppDeploymentMutation, TError, CancelAppDeploymentMutationVariables, TContext>(
+      {
+    mutationKey: ['cancelAppDeployment'],
+    mutationFn: (variables?: CancelAppDeploymentMutationVariables) => fetcher<CancelAppDeploymentMutation, CancelAppDeploymentMutationVariables>(CancelAppDeploymentDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const CreateAppDocument = new TypedDocumentString(`
+    mutation createApp($workspaceId: ID!, $environmentId: ID!, $input: AppInput!) {
+  createApp(
+    workspaceId: $workspaceId
+    environmentId: $environmentId
+    input: $input
+  ) {
+    secretKey
+    appInstance {
+      id
+      uuid
+      app {
+        id
+        name
+        description
+        status
+      }
+      workspaceId
+      environmentId
+      name
+      ownerUserId
+      status
+      visibility
+      hostingTarget
+      url
+      secretKeyHint
+      secretKeyLastUsedDate
+      userAuthMode
+      currentAppDeploymentId
+      createdBy
+      createdDate
+      lastModifiedBy
+      lastModifiedDate
+      version
+    }
+  }
+}
+    `);
+
+export const useCreateAppMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateAppMutation, TError, CreateAppMutationVariables, TContext>) => {
+    
+    return useMutation<CreateAppMutation, TError, CreateAppMutationVariables, TContext>(
+      {
+    mutationKey: ['createApp'],
+    mutationFn: (variables?: CreateAppMutationVariables) => fetcher<CreateAppMutation, CreateAppMutationVariables>(CreateAppDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const CreateAppInstanceDocument = new TypedDocumentString(`
+    mutation createAppInstance($appId: ID!, $workspaceId: ID!, $environmentId: ID!, $input: AppInstanceInput!) {
+  createAppInstance(
+    appId: $appId
+    workspaceId: $workspaceId
+    environmentId: $environmentId
+    input: $input
+  ) {
+    secretKey
+    appInstance {
+      id
+      uuid
+      app {
+        id
+        name
+        description
+        status
+      }
+      workspaceId
+      environmentId
+      name
+      ownerUserId
+      status
+      visibility
+      hostingTarget
+      url
+      secretKeyHint
+      secretKeyLastUsedDate
+      userAuthMode
+      currentAppDeploymentId
+      createdBy
+      createdDate
+      lastModifiedBy
+      lastModifiedDate
+      version
+    }
+  }
+}
+    `);
+
+export const useCreateAppInstanceMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateAppInstanceMutation, TError, CreateAppInstanceMutationVariables, TContext>) => {
+    
+    return useMutation<CreateAppInstanceMutation, TError, CreateAppInstanceMutationVariables, TContext>(
+      {
+    mutationKey: ['createAppInstance'],
+    mutationFn: (variables?: CreateAppInstanceMutationVariables) => fetcher<CreateAppInstanceMutation, CreateAppInstanceMutationVariables>(CreateAppInstanceDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeleteAppDocument = new TypedDocumentString(`
+    mutation deleteApp($id: ID!) {
+  deleteApp(id: $id)
+}
+    `);
+
+export const useDeleteAppMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteAppMutation, TError, DeleteAppMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteAppMutation, TError, DeleteAppMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteApp'],
+    mutationFn: (variables?: DeleteAppMutationVariables) => fetcher<DeleteAppMutation, DeleteAppMutationVariables>(DeleteAppDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeleteAppInstanceDocument = new TypedDocumentString(`
+    mutation deleteAppInstance($id: ID!) {
+  deleteAppInstance(id: $id)
+}
+    `);
+
+export const useDeleteAppInstanceMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteAppInstanceMutation, TError, DeleteAppInstanceMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteAppInstanceMutation, TError, DeleteAppInstanceMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteAppInstance'],
+    mutationFn: (variables?: DeleteAppInstanceMutationVariables) => fetcher<DeleteAppInstanceMutation, DeleteAppInstanceMutationVariables>(DeleteAppInstanceDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeployAppInstanceDocument = new TypedDocumentString(`
+    mutation deployAppInstance($appInstanceId: ID!, $appVersionId: ID!) {
+  deployAppInstance(appInstanceId: $appInstanceId, appVersionId: $appVersionId) {
+    id
+    appInstanceId
+    status
+  }
+}
+    `);
+
+export const useDeployAppInstanceMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeployAppInstanceMutation, TError, DeployAppInstanceMutationVariables, TContext>) => {
+    
+    return useMutation<DeployAppInstanceMutation, TError, DeployAppInstanceMutationVariables, TContext>(
+      {
+    mutationKey: ['deployAppInstance'],
+    mutationFn: (variables?: DeployAppInstanceMutationVariables) => fetcher<DeployAppInstanceMutation, DeployAppInstanceMutationVariables>(DeployAppInstanceDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const GrantAppInstanceAccessDocument = new TypedDocumentString(`
+    mutation grantAppInstanceAccess($workspaceId: ID!, $appInstanceId: ID!, $userId: ID!) {
+  grantAppInstanceAccess(
+    workspaceId: $workspaceId
+    appInstanceId: $appInstanceId
+    userId: $userId
+  )
+}
+    `);
+
+export const useGrantAppInstanceAccessMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<GrantAppInstanceAccessMutation, TError, GrantAppInstanceAccessMutationVariables, TContext>) => {
+    
+    return useMutation<GrantAppInstanceAccessMutation, TError, GrantAppInstanceAccessMutationVariables, TContext>(
+      {
+    mutationKey: ['grantAppInstanceAccess'],
+    mutationFn: (variables?: GrantAppInstanceAccessMutationVariables) => fetcher<GrantAppInstanceAccessMutation, GrantAppInstanceAccessMutationVariables>(GrantAppInstanceAccessDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const HostedAppInstancesDocument = new TypedDocumentString(`
+    query hostedAppInstances($workspaceId: ID!, $environmentId: ID!) {
+  hostedAppInstances(workspaceId: $workspaceId, environmentId: $environmentId) {
+    id
+    uuid
+    app {
+      id
+      name
+      description
+      status
+    }
+    workspaceId
+    environmentId
+    name
+    ownerUserId
+    status
+    visibility
+    hostingTarget
+    url
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+    currentAppDeploymentId
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
+  }
+}
+    `);
+
+export const useHostedAppInstancesQuery = <
+      TData = HostedAppInstancesQuery,
+      TError = unknown
+    >(
+      variables: HostedAppInstancesQueryVariables,
+      options?: Omit<UseQueryOptions<HostedAppInstancesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<HostedAppInstancesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<HostedAppInstancesQuery, TError, TData>(
+      {
+    queryKey: ['hostedAppInstances', variables],
+    queryFn: fetcher<HostedAppInstancesQuery, HostedAppInstancesQueryVariables>(HostedAppInstancesDocument, variables),
+    ...options
+  }
+    )};
+
+export const PortalAppsDocument = new TypedDocumentString(`
+    query portalApps($environmentId: ID!) {
+  portalApps(environmentId: $environmentId) {
+    id
+    name
+    description
+    categoryId
+    categoryName
+    hasIcon
+    favorite
+    lastUsedDate
+    instances {
+      id
+      name
+      workspaceId
+      workspaceName
+      url
+      lastUsedDate
+      useCount
+    }
+  }
+}
+    `);
+
+export const usePortalAppsQuery = <
+      TData = PortalAppsQuery,
+      TError = unknown
+    >(
+      variables: PortalAppsQueryVariables,
+      options?: Omit<UseQueryOptions<PortalAppsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<PortalAppsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<PortalAppsQuery, TError, TData>(
+      {
+    queryKey: ['portalApps', variables],
+    queryFn: fetcher<PortalAppsQuery, PortalAppsQueryVariables>(PortalAppsDocument, variables),
+    ...options
+  }
+    )};
+
+export const RecordAppLaunchDocument = new TypedDocumentString(`
+    mutation recordAppLaunch($appInstanceId: ID!) {
+  recordAppLaunch(appInstanceId: $appInstanceId)
+}
+    `);
+
+export const useRecordAppLaunchMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RecordAppLaunchMutation, TError, RecordAppLaunchMutationVariables, TContext>) => {
+    
+    return useMutation<RecordAppLaunchMutation, TError, RecordAppLaunchMutationVariables, TContext>(
+      {
+    mutationKey: ['recordAppLaunch'],
+    mutationFn: (variables?: RecordAppLaunchMutationVariables) => fetcher<RecordAppLaunchMutation, RecordAppLaunchMutationVariables>(RecordAppLaunchDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RevokeAppInstanceAccessDocument = new TypedDocumentString(`
+    mutation revokeAppInstanceAccess($workspaceId: ID!, $appInstanceId: ID!, $userId: ID!) {
+  revokeAppInstanceAccess(
+    workspaceId: $workspaceId
+    appInstanceId: $appInstanceId
+    userId: $userId
+  )
+}
+    `);
+
+export const useRevokeAppInstanceAccessMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RevokeAppInstanceAccessMutation, TError, RevokeAppInstanceAccessMutationVariables, TContext>) => {
+    
+    return useMutation<RevokeAppInstanceAccessMutation, TError, RevokeAppInstanceAccessMutationVariables, TContext>(
+      {
+    mutationKey: ['revokeAppInstanceAccess'],
+    mutationFn: (variables?: RevokeAppInstanceAccessMutationVariables) => fetcher<RevokeAppInstanceAccessMutation, RevokeAppInstanceAccessMutationVariables>(RevokeAppInstanceAccessDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RollbackAppInstanceDocument = new TypedDocumentString(`
+    mutation rollbackAppInstance($appInstanceId: ID!, $appVersionId: ID!) {
+  rollbackAppInstance(appInstanceId: $appInstanceId, appVersionId: $appVersionId) {
+    id
+    appInstanceId
+    status
+  }
+}
+    `);
+
+export const useRollbackAppInstanceMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RollbackAppInstanceMutation, TError, RollbackAppInstanceMutationVariables, TContext>) => {
+    
+    return useMutation<RollbackAppInstanceMutation, TError, RollbackAppInstanceMutationVariables, TContext>(
+      {
+    mutationKey: ['rollbackAppInstance'],
+    mutationFn: (variables?: RollbackAppInstanceMutationVariables) => fetcher<RollbackAppInstanceMutation, RollbackAppInstanceMutationVariables>(RollbackAppInstanceDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RotateAppInstanceSecretKeyDocument = new TypedDocumentString(`
+    mutation rotateAppInstanceSecretKey($id: ID!) {
+  rotateAppInstanceSecretKey(id: $id) {
+    secretKey
+    appInstance {
+      id
+      uuid
+      app {
+        id
+        name
+        description
+        status
+      }
+      workspaceId
+      environmentId
+      name
+      ownerUserId
+      status
+      visibility
+      hostingTarget
+      url
+      secretKeyHint
+      secretKeyLastUsedDate
+      userAuthMode
+      currentAppDeploymentId
+      createdBy
+      createdDate
+      lastModifiedBy
+      lastModifiedDate
+      version
+    }
+  }
+}
+    `);
+
+export const useRotateAppInstanceSecretKeyMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RotateAppInstanceSecretKeyMutation, TError, RotateAppInstanceSecretKeyMutationVariables, TContext>) => {
+    
+    return useMutation<RotateAppInstanceSecretKeyMutation, TError, RotateAppInstanceSecretKeyMutationVariables, TContext>(
+      {
+    mutationKey: ['rotateAppInstanceSecretKey'],
+    mutationFn: (variables?: RotateAppInstanceSecretKeyMutationVariables) => fetcher<RotateAppInstanceSecretKeyMutation, RotateAppInstanceSecretKeyMutationVariables>(RotateAppInstanceSecretKeyDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetAppFavoriteDocument = new TypedDocumentString(`
+    mutation setAppFavorite($appId: ID!, $favorite: Boolean!) {
+  setAppFavorite(appId: $appId, favorite: $favorite)
+}
+    `);
+
+export const useSetAppFavoriteMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetAppFavoriteMutation, TError, SetAppFavoriteMutationVariables, TContext>) => {
+    
+    return useMutation<SetAppFavoriteMutation, TError, SetAppFavoriteMutationVariables, TContext>(
+      {
+    mutationKey: ['setAppFavorite'],
+    mutationFn: (variables?: SetAppFavoriteMutationVariables) => fetcher<SetAppFavoriteMutation, SetAppFavoriteMutationVariables>(SetAppFavoriteDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetAppInstanceVisibilityDocument = new TypedDocumentString(`
+    mutation setAppInstanceVisibility($workspaceId: ID!, $appInstanceId: ID!, $visibility: ResourceVisibility!) {
+  setAppInstanceVisibility(
+    workspaceId: $workspaceId
+    appInstanceId: $appInstanceId
+    visibility: $visibility
+  )
+}
+    `);
+
+export const useSetAppInstanceVisibilityMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetAppInstanceVisibilityMutation, TError, SetAppInstanceVisibilityMutationVariables, TContext>) => {
+    
+    return useMutation<SetAppInstanceVisibilityMutation, TError, SetAppInstanceVisibilityMutationVariables, TContext>(
+      {
+    mutationKey: ['setAppInstanceVisibility'],
+    mutationFn: (variables?: SetAppInstanceVisibilityMutationVariables) => fetcher<SetAppInstanceVisibilityMutation, SetAppInstanceVisibilityMutationVariables>(SetAppInstanceVisibilityDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetAppVisibilityDocument = new TypedDocumentString(`
+    mutation setAppVisibility($workspaceId: ID!, $appId: ID!, $visibility: ResourceVisibility!) {
+  setAppVisibility(
+    workspaceId: $workspaceId
+    appId: $appId
+    visibility: $visibility
+  )
+}
+    `);
+
+export const useSetAppVisibilityMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetAppVisibilityMutation, TError, SetAppVisibilityMutationVariables, TContext>) => {
+    
+    return useMutation<SetAppVisibilityMutation, TError, SetAppVisibilityMutationVariables, TContext>(
+      {
+    mutationKey: ['setAppVisibility'],
+    mutationFn: (variables?: SetAppVisibilityMutationVariables) => fetcher<SetAppVisibilityMutation, SetAppVisibilityMutationVariables>(SetAppVisibilityDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UnbindAppApiCollectionDocument = new TypedDocumentString(`
+    mutation unbindAppApiCollection($appInstanceId: ID!, $apiCollectionId: ID!) {
+  unbindAppApiCollection(
+    appInstanceId: $appInstanceId
+    apiCollectionId: $apiCollectionId
+  )
+}
+    `);
+
+export const useUnbindAppApiCollectionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UnbindAppApiCollectionMutation, TError, UnbindAppApiCollectionMutationVariables, TContext>) => {
+    
+    return useMutation<UnbindAppApiCollectionMutation, TError, UnbindAppApiCollectionMutationVariables, TContext>(
+      {
+    mutationKey: ['unbindAppApiCollection'],
+    mutationFn: (variables?: UnbindAppApiCollectionMutationVariables) => fetcher<UnbindAppApiCollectionMutation, UnbindAppApiCollectionMutationVariables>(UnbindAppApiCollectionDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UnbindAppConnectionDocument = new TypedDocumentString(`
+    mutation unbindAppConnection($appInstanceId: ID!, $bindingKey: String!) {
+  unbindAppConnection(appInstanceId: $appInstanceId, bindingKey: $bindingKey)
+}
+    `);
+
+export const useUnbindAppConnectionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UnbindAppConnectionMutation, TError, UnbindAppConnectionMutationVariables, TContext>) => {
+    
+    return useMutation<UnbindAppConnectionMutation, TError, UnbindAppConnectionMutationVariables, TContext>(
+      {
+    mutationKey: ['unbindAppConnection'],
+    mutationFn: (variables?: UnbindAppConnectionMutationVariables) => fetcher<UnbindAppConnectionMutation, UnbindAppConnectionMutationVariables>(UnbindAppConnectionDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UnbindAppWorkflowDocument = new TypedDocumentString(`
+    mutation unbindAppWorkflow($appInstanceId: ID!, $workflowKey: String!) {
+  unbindAppWorkflow(appInstanceId: $appInstanceId, workflowKey: $workflowKey)
+}
+    `);
+
+export const useUnbindAppWorkflowMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UnbindAppWorkflowMutation, TError, UnbindAppWorkflowMutationVariables, TContext>) => {
+    
+    return useMutation<UnbindAppWorkflowMutation, TError, UnbindAppWorkflowMutationVariables, TContext>(
+      {
+    mutationKey: ['unbindAppWorkflow'],
+    mutationFn: (variables?: UnbindAppWorkflowMutationVariables) => fetcher<UnbindAppWorkflowMutation, UnbindAppWorkflowMutationVariables>(UnbindAppWorkflowDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAppDocument = new TypedDocumentString(`
+    mutation updateApp($id: ID!, $input: AppUpdateInput!) {
+  updateApp(id: $id, input: $input) {
+    id
+    uuid
+    name
+    description
+    workspaceId
+    ownerUserId
+    status
+    visibility
+    instances {
+      id
+      uuid
+      app {
+        id
+        name
+        description
+        status
+      }
+      workspaceId
+      environmentId
+      name
+      ownerUserId
+      status
+      visibility
+      hostingTarget
+      url
+      secretKeyHint
+      secretKeyLastUsedDate
+      userAuthMode
+      currentAppDeploymentId
+      createdBy
+      createdDate
+      lastModifiedBy
+      lastModifiedDate
+      version
+    }
+    foreignInstances {
+      id
+      name
+      workspaceId
+      environmentId
+      status
+      currentAppDeploymentId
+    }
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
+  }
+}
+    `);
+
+export const useUpdateAppMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppMutation, TError, UpdateAppMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppMutation, TError, UpdateAppMutationVariables, TContext>(
+      {
+    mutationKey: ['updateApp'],
+    mutationFn: (variables?: UpdateAppMutationVariables) => fetcher<UpdateAppMutation, UpdateAppMutationVariables>(UpdateAppDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAppInstanceDocument = new TypedDocumentString(`
+    mutation updateAppInstance($id: ID!, $input: AppInstanceUpdateInput!) {
+  updateAppInstance(id: $id, input: $input) {
+    id
+    uuid
+    app {
+      id
+      name
+      description
+      status
+    }
+    workspaceId
+    environmentId
+    name
+    ownerUserId
+    status
+    visibility
+    hostingTarget
+    url
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+    currentAppDeploymentId
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
+  }
+}
+    `);
+
+export const useUpdateAppInstanceMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppInstanceMutation, TError, UpdateAppInstanceMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppInstanceMutation, TError, UpdateAppInstanceMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAppInstance'],
+    mutationFn: (variables?: UpdateAppInstanceMutationVariables) => fetcher<UpdateAppInstanceMutation, UpdateAppInstanceMutationVariables>(UpdateAppInstanceDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAppInstanceConfigurationDocument = new TypedDocumentString(`
+    mutation updateAppInstanceConfiguration($id: ID!, $configuration: Map!) {
+  updateAppInstanceConfiguration(id: $id, configuration: $configuration) {
+    id
+    configuration
+  }
+}
+    `);
+
+export const useUpdateAppInstanceConfigurationMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppInstanceConfigurationMutation, TError, UpdateAppInstanceConfigurationMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppInstanceConfigurationMutation, TError, UpdateAppInstanceConfigurationMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAppInstanceConfiguration'],
+    mutationFn: (variables?: UpdateAppInstanceConfigurationMutationVariables) => fetcher<UpdateAppInstanceConfigurationMutation, UpdateAppInstanceConfigurationMutationVariables>(UpdateAppInstanceConfigurationDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAppInstanceDeploymentSettingsDocument = new TypedDocumentString(`
+    mutation updateAppInstanceDeploymentSettings($id: ID!, $input: AppInstanceDeploymentSettingsInput!) {
+  updateAppInstanceDeploymentSettings(id: $id, input: $input) {
+    id
+    deploymentConnectionId
+    deploymentSettings
+  }
+}
+    `);
+
+export const useUpdateAppInstanceDeploymentSettingsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppInstanceDeploymentSettingsMutation, TError, UpdateAppInstanceDeploymentSettingsMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppInstanceDeploymentSettingsMutation, TError, UpdateAppInstanceDeploymentSettingsMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAppInstanceDeploymentSettings'],
+    mutationFn: (variables?: UpdateAppInstanceDeploymentSettingsMutationVariables) => fetcher<UpdateAppInstanceDeploymentSettingsMutation, UpdateAppInstanceDeploymentSettingsMutationVariables>(UpdateAppInstanceDeploymentSettingsDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAppInstanceStatusDocument = new TypedDocumentString(`
+    mutation updateAppInstanceStatus($id: ID!, $status: AppInstanceStatus!) {
+  updateAppInstanceStatus(id: $id, status: $status) {
+    id
+    uuid
+    app {
+      id
+      name
+      description
+      status
+    }
+    workspaceId
+    environmentId
+    name
+    ownerUserId
+    status
+    visibility
+    hostingTarget
+    url
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+    currentAppDeploymentId
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
+  }
+}
+    `);
+
+export const useUpdateAppInstanceStatusMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppInstanceStatusMutation, TError, UpdateAppInstanceStatusMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppInstanceStatusMutation, TError, UpdateAppInstanceStatusMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAppInstanceStatus'],
+    mutationFn: (variables?: UpdateAppInstanceStatusMutationVariables) => fetcher<UpdateAppInstanceStatusMutation, UpdateAppInstanceStatusMutationVariables>(UpdateAppInstanceStatusDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAppInstanceUserAuthDocument = new TypedDocumentString(`
+    mutation updateAppInstanceUserAuth($id: ID!, $userAuthMode: AppUserAuthMode!) {
+  updateAppInstanceUserAuth(id: $id, userAuthMode: $userAuthMode) {
+    id
+    uuid
+    app {
+      id
+      name
+      description
+      status
+    }
+    workspaceId
+    environmentId
+    name
+    ownerUserId
+    status
+    visibility
+    hostingTarget
+    url
+    secretKeyHint
+    secretKeyLastUsedDate
+    userAuthMode
+    currentAppDeploymentId
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
+  }
+}
+    `);
+
+export const useUpdateAppInstanceUserAuthMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppInstanceUserAuthMutation, TError, UpdateAppInstanceUserAuthMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppInstanceUserAuthMutation, TError, UpdateAppInstanceUserAuthMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAppInstanceUserAuth'],
+    mutationFn: (variables?: UpdateAppInstanceUserAuthMutationVariables) => fetcher<UpdateAppInstanceUserAuthMutation, UpdateAppInstanceUserAuthMutationVariables>(UpdateAppInstanceUserAuthDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAppStatusDocument = new TypedDocumentString(`
+    mutation updateAppStatus($id: ID!, $status: AppStatus!) {
+  updateAppStatus(id: $id, status: $status) {
+    id
+    uuid
+    name
+    description
+    workspaceId
+    ownerUserId
+    status
+    visibility
+    instances {
+      id
+      uuid
+      app {
+        id
+        name
+        description
+        status
+      }
+      workspaceId
+      environmentId
+      name
+      ownerUserId
+      status
+      visibility
+      hostingTarget
+      url
+      secretKeyHint
+      secretKeyLastUsedDate
+      userAuthMode
+      currentAppDeploymentId
+      createdBy
+      createdDate
+      lastModifiedBy
+      lastModifiedDate
+      version
+    }
+    foreignInstances {
+      id
+      name
+      workspaceId
+      environmentId
+      status
+      currentAppDeploymentId
+    }
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+    version
+  }
+}
+    `);
+
+export const useUpdateAppStatusMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppStatusMutation, TError, UpdateAppStatusMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppStatusMutation, TError, UpdateAppStatusMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAppStatus'],
+    mutationFn: (variables?: UpdateAppStatusMutationVariables) => fetcher<UpdateAppStatusMutation, UpdateAppStatusMutationVariables>(UpdateAppStatusDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAppTagsDocument = new TypedDocumentString(`
+    mutation updateAppTags($id: ID!, $tags: [TagInput!]!) {
+  updateAppTags(id: $id, tags: $tags) {
+    id
+    tagIds
+  }
+}
+    `);
+
+export const useUpdateAppTagsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAppTagsMutation, TError, UpdateAppTagsMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAppTagsMutation, TError, UpdateAppTagsMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAppTags'],
+    mutationFn: (variables?: UpdateAppTagsMutationVariables) => fetcher<UpdateAppTagsMutation, UpdateAppTagsMutationVariables>(UpdateAppTagsDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const ApprovalTaskDocument = new TypedDocumentString(`
     query approvalTask($id: ID!) {
   approvalTask(id: $id) {
@@ -5387,32 +8491,6 @@ export const useApprovalTasksQuery = <
       {
     queryKey: variables === undefined ? ['approvalTasks'] : ['approvalTasks', variables],
     queryFn: fetcher<ApprovalTasksQuery, ApprovalTasksQueryVariables>(ApprovalTasksDocument, variables),
-    ...options
-  }
-    )};
-
-export const CreateApprovalTaskDocument = new TypedDocumentString(`
-    mutation createApprovalTask($approvalTask: ApprovalTaskInput!) {
-  createApprovalTask(approvalTask: $approvalTask) {
-    assigneeId
-    description
-    id
-    name
-    priority
-    status
-  }
-}
-    `);
-
-export const useCreateApprovalTaskMutation = <
-      TError = unknown,
-      TContext = unknown
-    >(options?: UseMutationOptions<CreateApprovalTaskMutation, TError, CreateApprovalTaskMutationVariables, TContext>) => {
-    
-    return useMutation<CreateApprovalTaskMutation, TError, CreateApprovalTaskMutationVariables, TContext>(
-      {
-    mutationKey: ['createApprovalTask'],
-    mutationFn: (variables?: CreateApprovalTaskMutationVariables) => fetcher<CreateApprovalTaskMutation, CreateApprovalTaskMutationVariables>(CreateApprovalTaskDocument, variables)(),
     ...options
   }
     )};
@@ -5488,6 +8566,334 @@ export const useUpdateApprovalTaskMutation = <
       {
     mutationKey: ['updateApprovalTask'],
     mutationFn: (variables?: UpdateApprovalTaskMutationVariables) => fetcher<UpdateApprovalTaskMutation, UpdateApprovalTaskMutationVariables>(UpdateApprovalTaskDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeleteAssetFileDocument = new TypedDocumentString(`
+    mutation DeleteAssetFile($id: ID!) {
+  deleteAssetFile(id: $id)
+}
+    `);
+
+export const useDeleteAssetFileMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteAssetFileMutation, TError, DeleteAssetFileMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteAssetFileMutation, TError, DeleteAssetFileMutationVariables, TContext>(
+      {
+    mutationKey: ['DeleteAssetFile'],
+    mutationFn: (variables?: DeleteAssetFileMutationVariables) => fetcher<DeleteAssetFileMutation, DeleteAssetFileMutationVariables>(DeleteAssetFileDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DisableAssetFilePublicLinkDocument = new TypedDocumentString(`
+    mutation DisableAssetFilePublicLink($id: ID!) {
+  disableAssetFilePublicLink(id: $id) {
+    id
+    publicLinkUrl
+  }
+}
+    `);
+
+export const useDisableAssetFilePublicLinkMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DisableAssetFilePublicLinkMutation, TError, DisableAssetFilePublicLinkMutationVariables, TContext>) => {
+    
+    return useMutation<DisableAssetFilePublicLinkMutation, TError, DisableAssetFilePublicLinkMutationVariables, TContext>(
+      {
+    mutationKey: ['DisableAssetFilePublicLink'],
+    mutationFn: (variables?: DisableAssetFilePublicLinkMutationVariables) => fetcher<DisableAssetFilePublicLinkMutation, DisableAssetFilePublicLinkMutationVariables>(DisableAssetFilePublicLinkDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const EnableAssetFilePublicLinkDocument = new TypedDocumentString(`
+    mutation EnableAssetFilePublicLink($id: ID!) {
+  enableAssetFilePublicLink(id: $id) {
+    id
+    publicLinkUrl
+  }
+}
+    `);
+
+export const useEnableAssetFilePublicLinkMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<EnableAssetFilePublicLinkMutation, TError, EnableAssetFilePublicLinkMutationVariables, TContext>) => {
+    
+    return useMutation<EnableAssetFilePublicLinkMutation, TError, EnableAssetFilePublicLinkMutationVariables, TContext>(
+      {
+    mutationKey: ['EnableAssetFilePublicLink'],
+    mutationFn: (variables?: EnableAssetFilePublicLinkMutationVariables) => fetcher<EnableAssetFilePublicLinkMutation, EnableAssetFilePublicLinkMutationVariables>(EnableAssetFilePublicLinkDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const GetAssetFileDocument = new TypedDocumentString(`
+    query GetAssetFile($id: ID!) {
+  assetFile(id: $id) {
+    createdBy
+    createdDate
+    description
+    downloadUrl
+    environmentId
+    id
+    lastModifiedBy
+    lastModifiedDate
+    mimeType
+    name
+    publicLinkUrl
+    sizeBytes
+    source
+    tags {
+      id
+      name
+    }
+  }
+}
+    `);
+
+export const useGetAssetFileQuery = <
+      TData = GetAssetFileQuery,
+      TError = unknown
+    >(
+      variables: GetAssetFileQueryVariables,
+      options?: Omit<UseQueryOptions<GetAssetFileQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<GetAssetFileQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<GetAssetFileQuery, TError, TData>(
+      {
+    queryKey: ['GetAssetFile', variables],
+    queryFn: fetcher<GetAssetFileQuery, GetAssetFileQueryVariables>(GetAssetFileDocument, variables),
+    ...options
+  }
+    )};
+
+export const GetAssetFileTagsDocument = new TypedDocumentString(`
+    query GetAssetFileTags($workspaceId: ID!) {
+  assetFileTags(workspaceId: $workspaceId) {
+    id
+    name
+  }
+}
+    `);
+
+export const useGetAssetFileTagsQuery = <
+      TData = GetAssetFileTagsQuery,
+      TError = unknown
+    >(
+      variables: GetAssetFileTagsQueryVariables,
+      options?: Omit<UseQueryOptions<GetAssetFileTagsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<GetAssetFileTagsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<GetAssetFileTagsQuery, TError, TData>(
+      {
+    queryKey: ['GetAssetFileTags', variables],
+    queryFn: fetcher<GetAssetFileTagsQuery, GetAssetFileTagsQueryVariables>(GetAssetFileTagsDocument, variables),
+    ...options
+  }
+    )};
+
+export const GetAssetFileTextContentDocument = new TypedDocumentString(`
+    query GetAssetFileTextContent($id: ID!) {
+  assetFileTextContent(id: $id)
+}
+    `);
+
+export const useGetAssetFileTextContentQuery = <
+      TData = GetAssetFileTextContentQuery,
+      TError = unknown
+    >(
+      variables: GetAssetFileTextContentQueryVariables,
+      options?: Omit<UseQueryOptions<GetAssetFileTextContentQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<GetAssetFileTextContentQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<GetAssetFileTextContentQuery, TError, TData>(
+      {
+    queryKey: ['GetAssetFileTextContent', variables],
+    queryFn: fetcher<GetAssetFileTextContentQuery, GetAssetFileTextContentQueryVariables>(GetAssetFileTextContentDocument, variables),
+    ...options
+  }
+    )};
+
+export const GetAssetFileVersionsDocument = new TypedDocumentString(`
+    query GetAssetFileVersions($id: ID!) {
+  assetFileVersions(id: $id) {
+    createdBy
+    createdDate
+    id
+    mimeType
+    sizeBytes
+    versionNumber
+  }
+}
+    `);
+
+export const useGetAssetFileVersionsQuery = <
+      TData = GetAssetFileVersionsQuery,
+      TError = unknown
+    >(
+      variables: GetAssetFileVersionsQueryVariables,
+      options?: Omit<UseQueryOptions<GetAssetFileVersionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<GetAssetFileVersionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<GetAssetFileVersionsQuery, TError, TData>(
+      {
+    queryKey: ['GetAssetFileVersions', variables],
+    queryFn: fetcher<GetAssetFileVersionsQuery, GetAssetFileVersionsQueryVariables>(GetAssetFileVersionsDocument, variables),
+    ...options
+  }
+    )};
+
+export const GetAssetFilesDocument = new TypedDocumentString(`
+    query GetAssetFiles($workspaceId: ID!, $environment: Int, $tagIds: [ID!], $mimeTypePrefix: String) {
+  assetFiles(
+    workspaceId: $workspaceId
+    environment: $environment
+    tagIds: $tagIds
+    mimeTypePrefix: $mimeTypePrefix
+  ) {
+    createdBy
+    createdDate
+    description
+    downloadUrl
+    environmentId
+    id
+    lastModifiedBy
+    lastModifiedDate
+    mimeType
+    name
+    publicLinkUrl
+    sizeBytes
+    source
+    tags {
+      id
+      name
+    }
+  }
+}
+    `);
+
+export const useGetAssetFilesQuery = <
+      TData = GetAssetFilesQuery,
+      TError = unknown
+    >(
+      variables: GetAssetFilesQueryVariables,
+      options?: Omit<UseQueryOptions<GetAssetFilesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<GetAssetFilesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<GetAssetFilesQuery, TError, TData>(
+      {
+    queryKey: ['GetAssetFiles', variables],
+    queryFn: fetcher<GetAssetFilesQuery, GetAssetFilesQueryVariables>(GetAssetFilesDocument, variables),
+    ...options
+  }
+    )};
+
+export const RestoreAssetFileVersionDocument = new TypedDocumentString(`
+    mutation RestoreAssetFileVersion($id: ID!, $versionId: ID!) {
+  restoreAssetFileVersion(id: $id, versionId: $versionId) {
+    id
+    lastModifiedDate
+    mimeType
+    name
+    sizeBytes
+  }
+}
+    `);
+
+export const useRestoreAssetFileVersionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RestoreAssetFileVersionMutation, TError, RestoreAssetFileVersionMutationVariables, TContext>) => {
+    
+    return useMutation<RestoreAssetFileVersionMutation, TError, RestoreAssetFileVersionMutationVariables, TContext>(
+      {
+    mutationKey: ['RestoreAssetFileVersion'],
+    mutationFn: (variables?: RestoreAssetFileVersionMutationVariables) => fetcher<RestoreAssetFileVersionMutation, RestoreAssetFileVersionMutationVariables>(RestoreAssetFileVersionDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAssetFileDocument = new TypedDocumentString(`
+    mutation UpdateAssetFile($input: UpdateAssetFileInput!) {
+  updateAssetFile(input: $input) {
+    createdBy
+    createdDate
+    description
+    downloadUrl
+    id
+    lastModifiedBy
+    lastModifiedDate
+    mimeType
+    name
+    sizeBytes
+    source
+  }
+}
+    `);
+
+export const useUpdateAssetFileMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAssetFileMutation, TError, UpdateAssetFileMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAssetFileMutation, TError, UpdateAssetFileMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateAssetFile'],
+    mutationFn: (variables?: UpdateAssetFileMutationVariables) => fetcher<UpdateAssetFileMutation, UpdateAssetFileMutationVariables>(UpdateAssetFileDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAssetFileTagsDocument = new TypedDocumentString(`
+    mutation UpdateAssetFileTags($input: UpdateAssetFileTagsInput!) {
+  updateAssetFileTags(input: $input) {
+    id
+    tags {
+      id
+      name
+    }
+  }
+}
+    `);
+
+export const useUpdateAssetFileTagsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAssetFileTagsMutation, TError, UpdateAssetFileTagsMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAssetFileTagsMutation, TError, UpdateAssetFileTagsMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateAssetFileTags'],
+    mutationFn: (variables?: UpdateAssetFileTagsMutationVariables) => fetcher<UpdateAssetFileTagsMutation, UpdateAssetFileTagsMutationVariables>(UpdateAssetFileTagsDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAssetFileTextContentDocument = new TypedDocumentString(`
+    mutation UpdateAssetFileTextContent($id: ID!, $content: String!) {
+  updateAssetFileTextContent(id: $id, content: $content) {
+    id
+    lastModifiedDate
+    sizeBytes
+  }
+}
+    `);
+
+export const useUpdateAssetFileTextContentMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAssetFileTextContentMutation, TError, UpdateAssetFileTextContentMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAssetFileTextContentMutation, TError, UpdateAssetFileTextContentMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateAssetFileTextContent'],
+    mutationFn: (variables?: UpdateAssetFileTextContentMutationVariables) => fetcher<UpdateAssetFileTextContentMutation, UpdateAssetFileTextContentMutationVariables>(UpdateAssetFileTextContentDocument, variables)(),
     ...options
   }
     )};
@@ -5667,6 +9073,95 @@ export const useA2aServersQuery = <
   }
     )};
 
+export const AddWorkspaceUserDocument = new TypedDocumentString(`
+    mutation AddWorkspaceUser($workspaceId: ID!, $userId: ID!, $role: WorkspaceRole, $customRoleId: ID) {
+  addWorkspaceUser(
+    workspaceId: $workspaceId
+    userId: $userId
+    role: $role
+    customRoleId: $customRoleId
+  ) {
+    id
+    workspaceId
+    userId
+    workspaceRole
+    customRoleId
+    user {
+      email
+      firstName
+      lastName
+    }
+  }
+}
+    `);
+
+export const useAddWorkspaceUserMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<AddWorkspaceUserMutation, TError, AddWorkspaceUserMutationVariables, TContext>) => {
+    
+    return useMutation<AddWorkspaceUserMutation, TError, AddWorkspaceUserMutationVariables, TContext>(
+      {
+    mutationKey: ['AddWorkspaceUser'],
+    mutationFn: (variables?: AddWorkspaceUserMutationVariables) => fetcher<AddWorkspaceUserMutation, AddWorkspaceUserMutationVariables>(AddWorkspaceUserDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const AffectedWorkflowsDocument = new TypedDocumentString(`
+    query affectedWorkflows($workspaceId: ID!, $userLogin: String!) {
+  affectedWorkflows(workspaceId: $workspaceId, userLogin: $userLogin) {
+    workflowId
+    workflowName
+    connectionIds
+  }
+}
+    `);
+
+export const useAffectedWorkflowsQuery = <
+      TData = AffectedWorkflowsQuery,
+      TError = unknown
+    >(
+      variables: AffectedWorkflowsQueryVariables,
+      options?: Omit<UseQueryOptions<AffectedWorkflowsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AffectedWorkflowsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AffectedWorkflowsQuery, TError, TData>(
+      {
+    queryKey: ['affectedWorkflows', variables],
+    queryFn: fetcher<AffectedWorkflowsQuery, AffectedWorkflowsQueryVariables>(AffectedWorkflowsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AssignWorkspaceUserCustomRoleDocument = new TypedDocumentString(`
+    mutation AssignWorkspaceUserCustomRole($workspaceId: ID!, $userId: ID!, $customRoleId: ID!) {
+  assignWorkspaceUserCustomRole(
+    workspaceId: $workspaceId
+    userId: $userId
+    customRoleId: $customRoleId
+  ) {
+    id
+    userId
+    workspaceRole
+    customRoleId
+  }
+}
+    `);
+
+export const useAssignWorkspaceUserCustomRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<AssignWorkspaceUserCustomRoleMutation, TError, AssignWorkspaceUserCustomRoleMutationVariables, TContext>) => {
+    
+    return useMutation<AssignWorkspaceUserCustomRoleMutation, TError, AssignWorkspaceUserCustomRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['AssignWorkspaceUserCustomRole'],
+    mutationFn: (variables?: AssignWorkspaceUserCustomRoleMutationVariables) => fetcher<AssignWorkspaceUserCustomRoleMutation, AssignWorkspaceUserCustomRoleMutationVariables>(AssignWorkspaceUserCustomRoleDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const AutomationGettingStartedDocument = new TypedDocumentString(`
     query automationGettingStarted($workspaceId: ID!) {
   automationGettingStarted(workspaceId: $workspaceId) {
@@ -5737,6 +9232,53 @@ export const useAutomationGettingStartedCompletedQuery = <
       {
     queryKey: ['automationGettingStartedCompleted', variables],
     queryFn: fetcher<AutomationGettingStartedCompletedQuery, AutomationGettingStartedCompletedQueryVariables>(AutomationGettingStartedCompletedDocument, variables),
+    ...options
+  }
+    )};
+
+export const BuiltInRolesDocument = new TypedDocumentString(`
+    query BuiltInRoles {
+  builtInRoles {
+    name
+    scopes
+  }
+}
+    `);
+
+export const useBuiltInRolesQuery = <
+      TData = BuiltInRolesQuery,
+      TError = unknown
+    >(
+      variables?: BuiltInRolesQueryVariables,
+      options?: Omit<UseQueryOptions<BuiltInRolesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<BuiltInRolesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<BuiltInRolesQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['BuiltInRoles'] : ['BuiltInRoles', variables],
+    queryFn: fetcher<BuiltInRolesQuery, BuiltInRolesQueryVariables>(BuiltInRolesDocument, variables),
+    ...options
+  }
+    )};
+
+export const ConnectionGrantsDocument = new TypedDocumentString(`
+    query ConnectionGrants($workspaceId: ID!, $connectionId: ID!) {
+  connectionGrants(workspaceId: $workspaceId, connectionId: $connectionId)
+}
+    `);
+
+export const useConnectionGrantsQuery = <
+      TData = ConnectionGrantsQuery,
+      TError = unknown
+    >(
+      variables: ConnectionGrantsQueryVariables,
+      options?: Omit<UseQueryOptions<ConnectionGrantsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ConnectionGrantsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ConnectionGrantsQuery, TError, TData>(
+      {
+    queryKey: ['ConnectionGrants', variables],
+    queryFn: fetcher<ConnectionGrantsQuery, ConnectionGrantsQueryVariables>(ConnectionGrantsDocument, variables),
     ...options
   }
     )};
@@ -5814,6 +9356,30 @@ export const useCreateA2aServerMutation = <
   }
     )};
 
+export const CreateCustomRoleDocument = new TypedDocumentString(`
+    mutation CreateCustomRole($input: CreateCustomRoleInput!) {
+  createCustomRole(input: $input) {
+    id
+    name
+    description
+    scopes
+  }
+}
+    `);
+
+export const useCreateCustomRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateCustomRoleMutation, TError, CreateCustomRoleMutationVariables, TContext>) => {
+    
+    return useMutation<CreateCustomRoleMutation, TError, CreateCustomRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['CreateCustomRole'],
+    mutationFn: (variables?: CreateCustomRoleMutationVariables) => fetcher<CreateCustomRoleMutation, CreateCustomRoleMutationVariables>(CreateCustomRoleDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const CreateMcpProjectDocument = new TypedDocumentString(`
     mutation createMcpProject($input: CreateMcpProjectInput!) {
   createMcpProject(input: $input) {
@@ -5834,6 +9400,25 @@ export const useCreateMcpProjectMutation = <
       {
     mutationKey: ['createMcpProject'],
     mutationFn: (variables?: CreateMcpProjectMutationVariables) => fetcher<CreateMcpProjectMutation, CreateMcpProjectMutationVariables>(CreateMcpProjectDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const CreateOrganizationConnectionDocument = new TypedDocumentString(`
+    mutation createOrganizationConnection($input: CreateOrganizationConnectionInput!) {
+  createOrganizationConnection(input: $input)
+}
+    `);
+
+export const useCreateOrganizationConnectionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateOrganizationConnectionMutation, TError, CreateOrganizationConnectionMutationVariables, TContext>) => {
+    
+    return useMutation<CreateOrganizationConnectionMutation, TError, CreateOrganizationConnectionMutationVariables, TContext>(
+      {
+    mutationKey: ['createOrganizationConnection'],
+    mutationFn: (variables?: CreateOrganizationConnectionMutationVariables) => fetcher<CreateOrganizationConnectionMutation, CreateOrganizationConnectionMutationVariables>(CreateOrganizationConnectionDocument, variables)(),
     ...options
   }
     )};
@@ -5886,6 +9471,33 @@ export const useCreateMcpServerMutation = <
   }
     )};
 
+export const CustomRolesDocument = new TypedDocumentString(`
+    query CustomRoles($workspaceId: ID) {
+  customRoles(workspaceId: $workspaceId) {
+    id
+    name
+    description
+    scopes
+  }
+}
+    `);
+
+export const useCustomRolesQuery = <
+      TData = CustomRolesQuery,
+      TError = unknown
+    >(
+      variables?: CustomRolesQueryVariables,
+      options?: Omit<UseQueryOptions<CustomRolesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<CustomRolesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<CustomRolesQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['CustomRoles'] : ['CustomRoles', variables],
+    queryFn: fetcher<CustomRolesQuery, CustomRolesQueryVariables>(CustomRolesDocument, variables),
+    ...options
+  }
+    )};
+
 export const DeleteA2aProjectDocument = new TypedDocumentString(`
     mutation deleteA2aProject($id: ID!) {
   deleteA2aProject(id: $id)
@@ -5924,6 +9536,25 @@ export const useDeleteA2aServerMutation = <
   }
     )};
 
+export const DeleteCustomRoleDocument = new TypedDocumentString(`
+    mutation DeleteCustomRole($id: ID!) {
+  deleteCustomRole(id: $id)
+}
+    `);
+
+export const useDeleteCustomRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteCustomRoleMutation, TError, DeleteCustomRoleMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteCustomRoleMutation, TError, DeleteCustomRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['DeleteCustomRole'],
+    mutationFn: (variables?: DeleteCustomRoleMutationVariables) => fetcher<DeleteCustomRoleMutation, DeleteCustomRoleMutationVariables>(DeleteCustomRoleDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const DeleteMcpProjectDocument = new TypedDocumentString(`
     mutation deleteMcpProject($id: ID!) {
   deleteMcpProject(id: $id)
@@ -5958,6 +9589,25 @@ export const useDeleteMcpProjectWorkflowMutation = <
       {
     mutationKey: ['deleteMcpProjectWorkflow'],
     mutationFn: (variables?: DeleteMcpProjectWorkflowMutationVariables) => fetcher<DeleteMcpProjectWorkflowMutation, DeleteMcpProjectWorkflowMutationVariables>(DeleteMcpProjectWorkflowDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeleteOrganizationConnectionDocument = new TypedDocumentString(`
+    mutation deleteOrganizationConnection($connectionId: ID!) {
+  deleteOrganizationConnection(connectionId: $connectionId)
+}
+    `);
+
+export const useDeleteOrganizationConnectionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteOrganizationConnectionMutation, TError, DeleteOrganizationConnectionMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteOrganizationConnectionMutation, TError, DeleteOrganizationConnectionMutationVariables, TContext>(
+      {
+    mutationKey: ['deleteOrganizationConnection'],
+    mutationFn: (variables?: DeleteOrganizationConnectionMutationVariables) => fetcher<DeleteOrganizationConnectionMutation, DeleteOrganizationConnectionMutationVariables>(DeleteOrganizationConnectionDocument, variables)(),
     ...options
   }
     )};
@@ -6118,6 +9768,52 @@ export const useExportSharedWorkflowMutation = <
   }
     )};
 
+export const GrantConnectionAccessDocument = new TypedDocumentString(`
+    mutation GrantConnectionAccess($workspaceId: ID!, $connectionId: ID!, $userId: ID!) {
+  grantConnectionAccess(
+    workspaceId: $workspaceId
+    connectionId: $connectionId
+    userId: $userId
+  )
+}
+    `);
+
+export const useGrantConnectionAccessMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<GrantConnectionAccessMutation, TError, GrantConnectionAccessMutationVariables, TContext>) => {
+    
+    return useMutation<GrantConnectionAccessMutation, TError, GrantConnectionAccessMutationVariables, TContext>(
+      {
+    mutationKey: ['GrantConnectionAccess'],
+    mutationFn: (variables?: GrantConnectionAccessMutationVariables) => fetcher<GrantConnectionAccessMutation, GrantConnectionAccessMutationVariables>(GrantConnectionAccessDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const GrantProjectAccessDocument = new TypedDocumentString(`
+    mutation GrantProjectAccess($workspaceId: ID!, $projectId: ID!, $userId: ID!) {
+  grantProjectAccess(
+    workspaceId: $workspaceId
+    projectId: $projectId
+    userId: $userId
+  )
+}
+    `);
+
+export const useGrantProjectAccessMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<GrantProjectAccessMutation, TError, GrantProjectAccessMutationVariables, TContext>) => {
+    
+    return useMutation<GrantProjectAccessMutation, TError, GrantProjectAccessMutationVariables, TContext>(
+      {
+    mutationKey: ['GrantProjectAccess'],
+    mutationFn: (variables?: GrantProjectAccessMutationVariables) => fetcher<GrantProjectAccessMutation, GrantProjectAccessMutationVariables>(GrantProjectAccessDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const ImportProjectTemplateDocument = new TypedDocumentString(`
     mutation importProjectTemplate($id: String!, $workspaceId: ID!, $sharedProject: Boolean!) {
   importProjectTemplate(
@@ -6160,6 +9856,36 @@ export const useImportWorkflowTemplateMutation = <
       {
     mutationKey: ['importWorkflowTemplate'],
     mutationFn: (variables?: ImportWorkflowTemplateMutationVariables) => fetcher<ImportWorkflowTemplateMutation, ImportWorkflowTemplateMutationVariables>(ImportWorkflowTemplateDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const InviteWorkspaceUserDocument = new TypedDocumentString(`
+    mutation inviteWorkspaceUser($workspaceId: ID!, $email: String!, $role: WorkspaceRole, $customRoleId: ID) {
+  inviteWorkspaceUser(
+    workspaceId: $workspaceId
+    email: $email
+    role: $role
+    customRoleId: $customRoleId
+  ) {
+    id
+    userId
+    workspaceId
+    workspaceRole
+    customRoleId
+  }
+}
+    `);
+
+export const useInviteWorkspaceUserMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<InviteWorkspaceUserMutation, TError, InviteWorkspaceUserMutationVariables, TContext>) => {
+    
+    return useMutation<InviteWorkspaceUserMutation, TError, InviteWorkspaceUserMutationVariables, TContext>(
+      {
+    mutationKey: ['inviteWorkspaceUser'],
+    mutationFn: (variables?: InviteWorkspaceUserMutationVariables) => fetcher<InviteWorkspaceUserMutation, InviteWorkspaceUserMutationVariables>(InviteWorkspaceUserDocument, variables)(),
     ...options
   }
     )};
@@ -6428,6 +10154,28 @@ export const useMcpProjectsByServerIdQuery = <
   }
     )};
 
+export const MyWorkspaceRoleDocument = new TypedDocumentString(`
+    query MyWorkspaceRole($workspaceId: ID!) {
+  myWorkspaceRole(workspaceId: $workspaceId)
+}
+    `);
+
+export const useMyWorkspaceRoleQuery = <
+      TData = MyWorkspaceRoleQuery,
+      TError = unknown
+    >(
+      variables: MyWorkspaceRoleQueryVariables,
+      options?: Omit<UseQueryOptions<MyWorkspaceRoleQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<MyWorkspaceRoleQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<MyWorkspaceRoleQuery, TError, TData>(
+      {
+    queryKey: ['MyWorkspaceRole', variables],
+    queryFn: fetcher<MyWorkspaceRoleQuery, MyWorkspaceRoleQueryVariables>(MyWorkspaceRoleDocument, variables),
+    ...options
+  }
+    )};
+
 export const MyWorkspaceScopesDocument = new TypedDocumentString(`
     query MyWorkspaceScopes($workspaceId: ID!, $environment: EnvironmentEnum) {
   myWorkspaceScopes(workspaceId: $workspaceId, environment: $environment)
@@ -6446,6 +10194,62 @@ export const useMyWorkspaceScopesQuery = <
       {
     queryKey: ['MyWorkspaceScopes', variables],
     queryFn: fetcher<MyWorkspaceScopesQuery, MyWorkspaceScopesQueryVariables>(MyWorkspaceScopesDocument, variables),
+    ...options
+  }
+    )};
+
+export const OrganizationConnectionsDocument = new TypedDocumentString(`
+    query organizationConnections($environmentId: ID) {
+  organizationConnections(environmentId: $environmentId) {
+    id
+    name
+    componentName
+    environmentId
+    visibility
+    createdBy
+    createdDate
+    lastModifiedDate
+  }
+}
+    `);
+
+export const useOrganizationConnectionsQuery = <
+      TData = OrganizationConnectionsQuery,
+      TError = unknown
+    >(
+      variables?: OrganizationConnectionsQueryVariables,
+      options?: Omit<UseQueryOptions<OrganizationConnectionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<OrganizationConnectionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<OrganizationConnectionsQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['organizationConnections'] : ['organizationConnections', variables],
+    queryFn: fetcher<OrganizationConnectionsQuery, OrganizationConnectionsQueryVariables>(OrganizationConnectionsDocument, variables),
+    ...options
+  }
+    )};
+
+export const PermissionScopeGroupsDocument = new TypedDocumentString(`
+    query PermissionScopeGroups {
+  permissionScopeGroups {
+    name
+    scopes
+  }
+}
+    `);
+
+export const usePermissionScopeGroupsQuery = <
+      TData = PermissionScopeGroupsQuery,
+      TError = unknown
+    >(
+      variables?: PermissionScopeGroupsQueryVariables,
+      options?: Omit<UseQueryOptions<PermissionScopeGroupsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<PermissionScopeGroupsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<PermissionScopeGroupsQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['PermissionScopeGroups'] : ['PermissionScopeGroups', variables],
+    queryFn: fetcher<PermissionScopeGroupsQuery, PermissionScopeGroupsQueryVariables>(PermissionScopeGroupsDocument, variables),
     ...options
   }
     )};
@@ -6565,6 +10369,28 @@ export const useProjectByIdQuery = <
       {
     queryKey: ['projectById', variables],
     queryFn: fetcher<ProjectByIdQuery, ProjectByIdQueryVariables>(ProjectByIdDocument, variables),
+    ...options
+  }
+    )};
+
+export const ProjectGrantsDocument = new TypedDocumentString(`
+    query ProjectGrants($workspaceId: ID!, $projectId: ID!) {
+  projectGrants(workspaceId: $workspaceId, projectId: $projectId)
+}
+    `);
+
+export const useProjectGrantsQuery = <
+      TData = ProjectGrantsQuery,
+      TError = unknown
+    >(
+      variables: ProjectGrantsQueryVariables,
+      options?: Omit<UseQueryOptions<ProjectGrantsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ProjectGrantsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ProjectGrantsQuery, TError, TData>(
+      {
+    queryKey: ['ProjectGrants', variables],
+    queryFn: fetcher<ProjectGrantsQuery, ProjectGrantsQueryVariables>(ProjectGrantsDocument, variables),
     ...options
   }
     )};
@@ -6717,6 +10543,194 @@ export const useProjectVersionWorkflowChangesQuery = <
       {
     queryKey: ['projectVersionWorkflowChanges', variables],
     queryFn: fetcher<ProjectVersionWorkflowChangesQuery, ProjectVersionWorkflowChangesQueryVariables>(ProjectVersionWorkflowChangesDocument, variables),
+    ...options
+  }
+    )};
+
+export const ReassignAllConnectionsDocument = new TypedDocumentString(`
+    mutation reassignAllConnections($workspaceId: ID!, $userLogin: String!, $newOwnerLogin: String!) {
+  reassignAllConnections(
+    workspaceId: $workspaceId
+    userLogin: $userLogin
+    newOwnerLogin: $newOwnerLogin
+  )
+}
+    `);
+
+export const useReassignAllConnectionsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<ReassignAllConnectionsMutation, TError, ReassignAllConnectionsMutationVariables, TContext>) => {
+    
+    return useMutation<ReassignAllConnectionsMutation, TError, ReassignAllConnectionsMutationVariables, TContext>(
+      {
+    mutationKey: ['reassignAllConnections'],
+    mutationFn: (variables?: ReassignAllConnectionsMutationVariables) => fetcher<ReassignAllConnectionsMutation, ReassignAllConnectionsMutationVariables>(ReassignAllConnectionsDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RemoveWorkspaceUserDocument = new TypedDocumentString(`
+    mutation RemoveWorkspaceUser($workspaceId: ID!, $userId: ID!) {
+  removeWorkspaceUser(workspaceId: $workspaceId, userId: $userId)
+}
+    `);
+
+export const useRemoveWorkspaceUserMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RemoveWorkspaceUserMutation, TError, RemoveWorkspaceUserMutationVariables, TContext>) => {
+    
+    return useMutation<RemoveWorkspaceUserMutation, TError, RemoveWorkspaceUserMutationVariables, TContext>(
+      {
+    mutationKey: ['RemoveWorkspaceUser'],
+    mutationFn: (variables?: RemoveWorkspaceUserMutationVariables) => fetcher<RemoveWorkspaceUserMutation, RemoveWorkspaceUserMutationVariables>(RemoveWorkspaceUserDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RemoveWorkspaceUserEnvironmentRoleDocument = new TypedDocumentString(`
+    mutation RemoveWorkspaceUserEnvironmentRole($workspaceId: ID!, $userId: ID!, $environment: EnvironmentEnum!) {
+  removeWorkspaceUserEnvironmentRole(
+    workspaceId: $workspaceId
+    userId: $userId
+    environment: $environment
+  )
+}
+    `);
+
+export const useRemoveWorkspaceUserEnvironmentRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RemoveWorkspaceUserEnvironmentRoleMutation, TError, RemoveWorkspaceUserEnvironmentRoleMutationVariables, TContext>) => {
+    
+    return useMutation<RemoveWorkspaceUserEnvironmentRoleMutation, TError, RemoveWorkspaceUserEnvironmentRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['RemoveWorkspaceUserEnvironmentRole'],
+    mutationFn: (variables?: RemoveWorkspaceUserEnvironmentRoleMutationVariables) => fetcher<RemoveWorkspaceUserEnvironmentRoleMutation, RemoveWorkspaceUserEnvironmentRoleMutationVariables>(RemoveWorkspaceUserEnvironmentRoleDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RevokeConnectionAccessDocument = new TypedDocumentString(`
+    mutation RevokeConnectionAccess($workspaceId: ID!, $connectionId: ID!, $userId: ID!) {
+  revokeConnectionAccess(
+    workspaceId: $workspaceId
+    connectionId: $connectionId
+    userId: $userId
+  )
+}
+    `);
+
+export const useRevokeConnectionAccessMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RevokeConnectionAccessMutation, TError, RevokeConnectionAccessMutationVariables, TContext>) => {
+    
+    return useMutation<RevokeConnectionAccessMutation, TError, RevokeConnectionAccessMutationVariables, TContext>(
+      {
+    mutationKey: ['RevokeConnectionAccess'],
+    mutationFn: (variables?: RevokeConnectionAccessMutationVariables) => fetcher<RevokeConnectionAccessMutation, RevokeConnectionAccessMutationVariables>(RevokeConnectionAccessDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RevokeProjectAccessDocument = new TypedDocumentString(`
+    mutation RevokeProjectAccess($workspaceId: ID!, $projectId: ID!, $userId: ID!) {
+  revokeProjectAccess(
+    workspaceId: $workspaceId
+    projectId: $projectId
+    userId: $userId
+  )
+}
+    `);
+
+export const useRevokeProjectAccessMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RevokeProjectAccessMutation, TError, RevokeProjectAccessMutationVariables, TContext>) => {
+    
+    return useMutation<RevokeProjectAccessMutation, TError, RevokeProjectAccessMutationVariables, TContext>(
+      {
+    mutationKey: ['RevokeProjectAccess'],
+    mutationFn: (variables?: RevokeProjectAccessMutationVariables) => fetcher<RevokeProjectAccessMutation, RevokeProjectAccessMutationVariables>(RevokeProjectAccessDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetConnectionVisibilityDocument = new TypedDocumentString(`
+    mutation SetConnectionVisibility($workspaceId: ID!, $connectionId: ID!, $visibility: ResourceVisibility!) {
+  setConnectionVisibility(
+    workspaceId: $workspaceId
+    connectionId: $connectionId
+    visibility: $visibility
+  )
+}
+    `);
+
+export const useSetConnectionVisibilityMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetConnectionVisibilityMutation, TError, SetConnectionVisibilityMutationVariables, TContext>) => {
+    
+    return useMutation<SetConnectionVisibilityMutation, TError, SetConnectionVisibilityMutationVariables, TContext>(
+      {
+    mutationKey: ['SetConnectionVisibility'],
+    mutationFn: (variables?: SetConnectionVisibilityMutationVariables) => fetcher<SetConnectionVisibilityMutation, SetConnectionVisibilityMutationVariables>(SetConnectionVisibilityDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetProjectVisibilityDocument = new TypedDocumentString(`
+    mutation SetProjectVisibility($workspaceId: ID!, $projectId: ID!, $visibility: ResourceVisibility!) {
+  setProjectVisibility(
+    workspaceId: $workspaceId
+    projectId: $projectId
+    visibility: $visibility
+  )
+}
+    `);
+
+export const useSetProjectVisibilityMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetProjectVisibilityMutation, TError, SetProjectVisibilityMutationVariables, TContext>) => {
+    
+    return useMutation<SetProjectVisibilityMutation, TError, SetProjectVisibilityMutationVariables, TContext>(
+      {
+    mutationKey: ['SetProjectVisibility'],
+    mutationFn: (variables?: SetProjectVisibilityMutationVariables) => fetcher<SetProjectVisibilityMutation, SetProjectVisibilityMutationVariables>(SetProjectVisibilityDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetWorkspaceUserEnvironmentRoleDocument = new TypedDocumentString(`
+    mutation SetWorkspaceUserEnvironmentRole($workspaceId: ID!, $userId: ID!, $environment: EnvironmentEnum!, $role: WorkspaceRole, $customRoleId: ID) {
+  setWorkspaceUserEnvironmentRole(
+    workspaceId: $workspaceId
+    userId: $userId
+    environment: $environment
+    role: $role
+    customRoleId: $customRoleId
+  ) {
+    id
+    userId
+    workspaceRole
+    customRoleId
+    environment
+  }
+}
+    `);
+
+export const useSetWorkspaceUserEnvironmentRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetWorkspaceUserEnvironmentRoleMutation, TError, SetWorkspaceUserEnvironmentRoleMutationVariables, TContext>) => {
+    
+    return useMutation<SetWorkspaceUserEnvironmentRoleMutation, TError, SetWorkspaceUserEnvironmentRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['SetWorkspaceUserEnvironmentRole'],
+    mutationFn: (variables?: SetWorkspaceUserEnvironmentRoleMutationVariables) => fetcher<SetWorkspaceUserEnvironmentRoleMutation, SetWorkspaceUserEnvironmentRoleMutationVariables>(SetWorkspaceUserEnvironmentRoleDocument, variables)(),
     ...options
   }
     )};
@@ -6968,6 +10982,34 @@ export const useToolEligibleWorkflowPropertiesQuery = <
   }
     )};
 
+export const UnresolvedConnectionsDocument = new TypedDocumentString(`
+    query unresolvedConnections($workspaceId: ID!, $userLogin: String!) {
+  unresolvedConnections(workspaceId: $workspaceId, userLogin: $userLogin) {
+    connectionId
+    connectionName
+    visibility
+    environmentId
+    dependentWorkflowCount
+  }
+}
+    `);
+
+export const useUnresolvedConnectionsQuery = <
+      TData = UnresolvedConnectionsQuery,
+      TError = unknown
+    >(
+      variables: UnresolvedConnectionsQueryVariables,
+      options?: Omit<UseQueryOptions<UnresolvedConnectionsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<UnresolvedConnectionsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<UnresolvedConnectionsQuery, TError, TData>(
+      {
+    queryKey: ['unresolvedConnections', variables],
+    queryFn: fetcher<UnresolvedConnectionsQuery, UnresolvedConnectionsQueryVariables>(UnresolvedConnectionsDocument, variables),
+    ...options
+  }
+    )};
+
 export const UpdateA2aProjectDocument = new TypedDocumentString(`
     mutation updateA2aProject($id: ID!, $input: UpdateA2aProjectInput!) {
   updateA2aProject(id: $id, input: $input) {
@@ -7093,6 +11135,30 @@ export const useUpdateConnectionCredentialsMutation = <
   }
     )};
 
+export const UpdateCustomRoleDocument = new TypedDocumentString(`
+    mutation UpdateCustomRole($id: ID!, $input: UpdateCustomRoleInput!) {
+  updateCustomRole(id: $id, input: $input) {
+    id
+    name
+    description
+    scopes
+  }
+}
+    `);
+
+export const useUpdateCustomRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateCustomRoleMutation, TError, UpdateCustomRoleMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateCustomRoleMutation, TError, UpdateCustomRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateCustomRole'],
+    mutationFn: (variables?: UpdateCustomRoleMutationVariables) => fetcher<UpdateCustomRoleMutation, UpdateCustomRoleMutationVariables>(UpdateCustomRoleDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const UpdateMcpProjectDocument = new TypedDocumentString(`
     mutation updateMcpProject($id: ID!, $input: UpdateMcpProjectInput!) {
   updateMcpProject(id: $id, input: $input) {
@@ -7186,6 +11252,30 @@ export const useUpdateMcpServerTagsMutation = <
   }
     )};
 
+export const UpdateOrganizationConnectionDocument = new TypedDocumentString(`
+    mutation updateOrganizationConnection($connectionId: ID!, $name: String!, $tagIds: [ID!], $version: Int!) {
+  updateOrganizationConnection(
+    connectionId: $connectionId
+    name: $name
+    tagIds: $tagIds
+    version: $version
+  )
+}
+    `);
+
+export const useUpdateOrganizationConnectionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateOrganizationConnectionMutation, TError, UpdateOrganizationConnectionMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateOrganizationConnectionMutation, TError, UpdateOrganizationConnectionMutationVariables, TContext>(
+      {
+    mutationKey: ['updateOrganizationConnection'],
+    mutationFn: (variables?: UpdateOrganizationConnectionMutationVariables) => fetcher<UpdateOrganizationConnectionMutation, UpdateOrganizationConnectionMutationVariables>(UpdateOrganizationConnectionDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const UpdateWorkspaceApiKeyDocument = new TypedDocumentString(`
     mutation updateWorkspaceApiKey($apiKeyId: ID!, $name: String!) {
   updateWorkspaceApiKey(apiKeyId: $apiKeyId, name: $name)
@@ -7223,6 +11313,28 @@ export const useUpdateWorkspaceMcpToolEnabledMutation = <
       {
     mutationKey: ['updateWorkspaceMcpToolEnabled'],
     mutationFn: (variables?: UpdateWorkspaceMcpToolEnabledMutationVariables) => fetcher<UpdateWorkspaceMcpToolEnabledMutation, UpdateWorkspaceMcpToolEnabledMutationVariables>(UpdateWorkspaceMcpToolEnabledDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateWorkspaceUserRoleDocument = new TypedDocumentString(`
+    mutation UpdateWorkspaceUserRole($workspaceId: ID!, $userId: ID!, $role: WorkspaceRole!) {
+  updateWorkspaceUserRole(workspaceId: $workspaceId, userId: $userId, role: $role) {
+    id
+    workspaceRole
+  }
+}
+    `);
+
+export const useUpdateWorkspaceUserRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateWorkspaceUserRoleMutation, TError, UpdateWorkspaceUserRoleMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateWorkspaceUserRoleMutation, TError, UpdateWorkspaceUserRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateWorkspaceUserRole'],
+    mutationFn: (variables?: UpdateWorkspaceUserRoleMutationVariables) => fetcher<UpdateWorkspaceUserRoleMutation, UpdateWorkspaceUserRoleMutationVariables>(UpdateWorkspaceUserRoleDocument, variables)(),
     ...options
   }
     )};
@@ -7442,6 +11554,42 @@ export const useWorkspaceMcpServersQuery = <
       {
     queryKey: ['workspaceMcpServers', variables],
     queryFn: fetcher<WorkspaceMcpServersQuery, WorkspaceMcpServersQueryVariables>(WorkspaceMcpServersDocument, variables),
+    ...options
+  }
+    )};
+
+export const WorkspaceUsersDocument = new TypedDocumentString(`
+    query WorkspaceUsers($workspaceId: ID!) {
+  workspaceUsers(workspaceId: $workspaceId) {
+    id
+    workspaceId
+    userId
+    workspaceRole
+    customRoleId
+    inherited
+    user {
+      email
+      firstName
+      lastName
+    }
+    createdDate
+    environment
+  }
+}
+    `);
+
+export const useWorkspaceUsersQuery = <
+      TData = WorkspaceUsersQuery,
+      TError = unknown
+    >(
+      variables: WorkspaceUsersQueryVariables,
+      options?: Omit<UseQueryOptions<WorkspaceUsersQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<WorkspaceUsersQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<WorkspaceUsersQuery, TError, TData>(
+      {
+    queryKey: ['WorkspaceUsers', variables],
+    queryFn: fetcher<WorkspaceUsersQuery, WorkspaceUsersQueryVariables>(WorkspaceUsersDocument, variables),
     ...options
   }
     )};
@@ -8711,6 +12859,64 @@ export const useUpdateEmbeddedAiAutoMemoryMutation = <
   }
     )};
 
+export const AddEmbeddedUserDocument = new TypedDocumentString(`
+    mutation AddEmbeddedUser($userId: ID!, $role: WorkspaceRole!) {
+  addEmbeddedUser(userId: $userId, role: $role) {
+    id
+    userId
+    embeddedRole
+    customRoleId
+    user {
+      email
+      firstName
+      lastName
+    }
+  }
+}
+    `);
+
+export const useAddEmbeddedUserMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<AddEmbeddedUserMutation, TError, AddEmbeddedUserMutationVariables, TContext>) => {
+    
+    return useMutation<AddEmbeddedUserMutation, TError, AddEmbeddedUserMutationVariables, TContext>(
+      {
+    mutationKey: ['AddEmbeddedUser'],
+    mutationFn: (variables?: AddEmbeddedUserMutationVariables) => fetcher<AddEmbeddedUserMutation, AddEmbeddedUserMutationVariables>(AddEmbeddedUserDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const AddEmbeddedUserByEmailDocument = new TypedDocumentString(`
+    mutation AddEmbeddedUserByEmail($email: String!, $role: WorkspaceRole!) {
+  addEmbeddedUserByEmail(email: $email, role: $role) {
+    id
+    userId
+    embeddedRole
+    customRoleId
+    user {
+      email
+      firstName
+      lastName
+    }
+  }
+}
+    `);
+
+export const useAddEmbeddedUserByEmailMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<AddEmbeddedUserByEmailMutation, TError, AddEmbeddedUserByEmailMutationVariables, TContext>) => {
+    
+    return useMutation<AddEmbeddedUserByEmailMutation, TError, AddEmbeddedUserByEmailMutationVariables, TContext>(
+      {
+    mutationKey: ['AddEmbeddedUserByEmail'],
+    mutationFn: (variables?: AddEmbeddedUserByEmailMutationVariables) => fetcher<AddEmbeddedUserByEmailMutation, AddEmbeddedUserByEmailMutationVariables>(AddEmbeddedUserByEmailDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const AutomationProjectCategoriesDocument = new TypedDocumentString(`
     query automationProjectCategories {
   automationProjectCategories {
@@ -9949,6 +14155,25 @@ export const useCreateAutomationProjectConfigurationMutation = <
   }
     )};
 
+export const CreateEmbeddedApiKeyDocument = new TypedDocumentString(`
+    mutation CreateEmbeddedApiKey($input: CreateEmbeddedApiKeyInput!) {
+  createEmbeddedApiKey(input: $input)
+}
+    `);
+
+export const useCreateEmbeddedApiKeyMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateEmbeddedApiKeyMutation, TError, CreateEmbeddedApiKeyMutationVariables, TContext>) => {
+    
+    return useMutation<CreateEmbeddedApiKeyMutation, TError, CreateEmbeddedApiKeyMutationVariables, TContext>(
+      {
+    mutationKey: ['CreateEmbeddedApiKey'],
+    mutationFn: (variables?: CreateEmbeddedApiKeyMutationVariables) => fetcher<CreateEmbeddedApiKeyMutation, CreateEmbeddedApiKeyMutationVariables>(CreateEmbeddedApiKeyDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const CreateEmbeddedMcpComponentDocument = new TypedDocumentString(`
     mutation createEmbeddedMcpComponent($input: McpComponentWithToolsInput!, $integrationId: ID!) {
   createEmbeddedMcpComponent(input: $input, integrationId: $integrationId) {
@@ -10120,6 +14345,25 @@ export const useDeleteConnectedUserProjectWorkflowMutation = <
       {
     mutationKey: ['deleteConnectedUserProjectWorkflow'],
     mutationFn: (variables?: DeleteConnectedUserProjectWorkflowMutationVariables) => fetcher<DeleteConnectedUserProjectWorkflowMutation, DeleteConnectedUserProjectWorkflowMutationVariables>(DeleteConnectedUserProjectWorkflowDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DeleteEmbeddedApiKeyDocument = new TypedDocumentString(`
+    mutation DeleteEmbeddedApiKey($id: ID!) {
+  deleteEmbeddedApiKey(id: $id)
+}
+    `);
+
+export const useDeleteEmbeddedApiKeyMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteEmbeddedApiKeyMutation, TError, DeleteEmbeddedApiKeyMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteEmbeddedApiKeyMutation, TError, DeleteEmbeddedApiKeyMutationVariables, TContext>(
+      {
+    mutationKey: ['DeleteEmbeddedApiKey'],
+    mutationFn: (variables?: DeleteEmbeddedApiKeyMutationVariables) => fetcher<DeleteEmbeddedApiKeyMutation, DeleteEmbeddedApiKeyMutationVariables>(DeleteEmbeddedApiKeyDocument, variables)(),
     ...options
   }
     )};
@@ -10310,6 +14554,37 @@ export const useDuplicateAutomationProjectWorkflowMutation = <
       {
     mutationKey: ['duplicateAutomationProjectWorkflow'],
     mutationFn: (variables?: DuplicateAutomationProjectWorkflowMutationVariables) => fetcher<DuplicateAutomationProjectWorkflowMutation, DuplicateAutomationProjectWorkflowMutationVariables>(DuplicateAutomationProjectWorkflowDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const EmbeddedApiKeysDocument = new TypedDocumentString(`
+    query EmbeddedApiKeys($environmentId: ID!) {
+  embeddedApiKeys(environmentId: $environmentId) {
+    id
+    name
+    secretKey
+    lastUsedDate
+    createdBy
+    createdDate
+    lastModifiedBy
+    lastModifiedDate
+  }
+}
+    `);
+
+export const useEmbeddedApiKeysQuery = <
+      TData = EmbeddedApiKeysQuery,
+      TError = unknown
+    >(
+      variables: EmbeddedApiKeysQueryVariables,
+      options?: Omit<UseQueryOptions<EmbeddedApiKeysQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<EmbeddedApiKeysQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<EmbeddedApiKeysQuery, TError, TData>(
+      {
+    queryKey: ['EmbeddedApiKeys', variables],
+    queryFn: fetcher<EmbeddedApiKeysQuery, EmbeddedApiKeysQueryVariables>(EmbeddedApiKeysDocument, variables),
     ...options
   }
     )};
@@ -10524,6 +14799,41 @@ export const useEmbeddedMcpToolsByComponentIdQuery = <
       {
     queryKey: ['embeddedMcpToolsByComponentId', variables],
     queryFn: fetcher<EmbeddedMcpToolsByComponentIdQuery, EmbeddedMcpToolsByComponentIdQueryVariables>(EmbeddedMcpToolsByComponentIdDocument, variables),
+    ...options
+  }
+    )};
+
+export const EmbeddedUsersDocument = new TypedDocumentString(`
+    query EmbeddedUsers {
+  embeddedUsers {
+    id
+    userId
+    embeddedRole
+    customRoleId
+    inherited
+    user {
+      email
+      firstName
+      lastName
+    }
+    createdDate
+    environment
+  }
+}
+    `);
+
+export const useEmbeddedUsersQuery = <
+      TData = EmbeddedUsersQuery,
+      TError = unknown
+    >(
+      variables?: EmbeddedUsersQueryVariables,
+      options?: Omit<UseQueryOptions<EmbeddedUsersQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<EmbeddedUsersQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<EmbeddedUsersQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['EmbeddedUsers'] : ['EmbeddedUsers', variables],
+    queryFn: fetcher<EmbeddedUsersQuery, EmbeddedUsersQueryVariables>(EmbeddedUsersDocument, variables),
     ...options
   }
     )};
@@ -11380,6 +15690,28 @@ export const useMoveAutomationProjectConfigurationConnectedUsersMutation = <
   }
     )};
 
+export const MyEmbeddedScopesDocument = new TypedDocumentString(`
+    query MyEmbeddedScopes($environment: EnvironmentEnum) {
+  myEmbeddedScopes(environment: $environment)
+}
+    `);
+
+export const useMyEmbeddedScopesQuery = <
+      TData = MyEmbeddedScopesQuery,
+      TError = unknown
+    >(
+      variables?: MyEmbeddedScopesQueryVariables,
+      options?: Omit<UseQueryOptions<MyEmbeddedScopesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<MyEmbeddedScopesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<MyEmbeddedScopesQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['MyEmbeddedScopes'] : ['MyEmbeddedScopes', variables],
+    queryFn: fetcher<MyEmbeddedScopesQuery, MyEmbeddedScopesQueryVariables>(MyEmbeddedScopesDocument, variables),
+    ...options
+  }
+    )};
+
 export const ProvisionConnectedUserMcpServerDocument = new TypedDocumentString(`
     mutation provisionConnectedUserMcpServer($connectedUserId: ID!, $mcpServerId: ID!) {
   provisionConnectedUserMcpServer(
@@ -11517,6 +15849,44 @@ export const useProvisionableConnectedUserProjectsQuery = <
   }
     )};
 
+export const RemoveEmbeddedUserDocument = new TypedDocumentString(`
+    mutation RemoveEmbeddedUser($userId: ID!) {
+  removeEmbeddedUser(userId: $userId)
+}
+    `);
+
+export const useRemoveEmbeddedUserMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RemoveEmbeddedUserMutation, TError, RemoveEmbeddedUserMutationVariables, TContext>) => {
+    
+    return useMutation<RemoveEmbeddedUserMutation, TError, RemoveEmbeddedUserMutationVariables, TContext>(
+      {
+    mutationKey: ['RemoveEmbeddedUser'],
+    mutationFn: (variables?: RemoveEmbeddedUserMutationVariables) => fetcher<RemoveEmbeddedUserMutation, RemoveEmbeddedUserMutationVariables>(RemoveEmbeddedUserDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RemoveEmbeddedUserEnvironmentRoleDocument = new TypedDocumentString(`
+    mutation RemoveEmbeddedUserEnvironmentRole($userId: ID!, $environment: EnvironmentEnum!) {
+  removeEmbeddedUserEnvironmentRole(userId: $userId, environment: $environment)
+}
+    `);
+
+export const useRemoveEmbeddedUserEnvironmentRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RemoveEmbeddedUserEnvironmentRoleMutation, TError, RemoveEmbeddedUserEnvironmentRoleMutationVariables, TContext>) => {
+    
+    return useMutation<RemoveEmbeddedUserEnvironmentRoleMutation, TError, RemoveEmbeddedUserEnvironmentRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['RemoveEmbeddedUserEnvironmentRole'],
+    mutationFn: (variables?: RemoveEmbeddedUserEnvironmentRoleMutationVariables) => fetcher<RemoveEmbeddedUserEnvironmentRoleMutation, RemoveEmbeddedUserEnvironmentRoleMutationVariables>(RemoveEmbeddedUserEnvironmentRoleDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const RestoreAutomationProjectVersionDocument = new TypedDocumentString(`
     mutation restoreAutomationProjectVersion($id: ID!, $projectVersion: Int!) {
   restoreAutomationProjectVersion(id: $id, projectVersion: $projectVersion)
@@ -11577,6 +15947,35 @@ export const useSendTriggerSubscriptionTestEventMutation = <
       {
     mutationKey: ['sendTriggerSubscriptionTestEvent'],
     mutationFn: (variables?: SendTriggerSubscriptionTestEventMutationVariables) => fetcher<SendTriggerSubscriptionTestEventMutation, SendTriggerSubscriptionTestEventMutationVariables>(SendTriggerSubscriptionTestEventDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetEmbeddedUserEnvironmentRoleDocument = new TypedDocumentString(`
+    mutation SetEmbeddedUserEnvironmentRole($userId: ID!, $environment: EnvironmentEnum!, $role: WorkspaceRole!) {
+  setEmbeddedUserEnvironmentRole(
+    userId: $userId
+    environment: $environment
+    role: $role
+  ) {
+    id
+    userId
+    embeddedRole
+    customRoleId
+    environment
+  }
+}
+    `);
+
+export const useSetEmbeddedUserEnvironmentRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetEmbeddedUserEnvironmentRoleMutation, TError, SetEmbeddedUserEnvironmentRoleMutationVariables, TContext>) => {
+    
+    return useMutation<SetEmbeddedUserEnvironmentRoleMutation, TError, SetEmbeddedUserEnvironmentRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['SetEmbeddedUserEnvironmentRole'],
+    mutationFn: (variables?: SetEmbeddedUserEnvironmentRoleMutationVariables) => fetcher<SetEmbeddedUserEnvironmentRoleMutation, SetEmbeddedUserEnvironmentRoleMutationVariables>(SetEmbeddedUserEnvironmentRoleDocument, variables)(),
     ...options
   }
     )};
@@ -12123,6 +16522,28 @@ export const useUpdateAutomationProjectConfigurationWorkflowMutation = <
   }
     )};
 
+export const UpdateEmbeddedApiKeyDocument = new TypedDocumentString(`
+    mutation UpdateEmbeddedApiKey($input: UpdateEmbeddedApiKeyInput!) {
+  updateEmbeddedApiKey(input: $input) {
+    id
+    name
+  }
+}
+    `);
+
+export const useUpdateEmbeddedApiKeyMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateEmbeddedApiKeyMutation, TError, UpdateEmbeddedApiKeyMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateEmbeddedApiKeyMutation, TError, UpdateEmbeddedApiKeyMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateEmbeddedApiKey'],
+    mutationFn: (variables?: UpdateEmbeddedApiKeyMutationVariables) => fetcher<UpdateEmbeddedApiKeyMutation, UpdateEmbeddedApiKeyMutationVariables>(UpdateEmbeddedApiKeyDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const UpdateEmbeddedMcpComponentDocument = new TypedDocumentString(`
     mutation updateEmbeddedMcpComponent($id: ID!, $input: McpComponentWithToolsInput!, $integrationId: ID) {
   updateEmbeddedMcpComponent(
@@ -12268,6 +16689,28 @@ export const useUpdateEmbeddedMcpToolEnabledMutation = <
       {
     mutationKey: ['updateEmbeddedMcpToolEnabled'],
     mutationFn: (variables?: UpdateEmbeddedMcpToolEnabledMutationVariables) => fetcher<UpdateEmbeddedMcpToolEnabledMutation, UpdateEmbeddedMcpToolEnabledMutationVariables>(UpdateEmbeddedMcpToolEnabledDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateEmbeddedUserRoleDocument = new TypedDocumentString(`
+    mutation UpdateEmbeddedUserRole($userId: ID!, $role: WorkspaceRole!) {
+  updateEmbeddedUserRole(userId: $userId, role: $role) {
+    id
+    embeddedRole
+  }
+}
+    `);
+
+export const useUpdateEmbeddedUserRoleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateEmbeddedUserRoleMutation, TError, UpdateEmbeddedUserRoleMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateEmbeddedUserRoleMutation, TError, UpdateEmbeddedUserRoleMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateEmbeddedUserRole'],
+    mutationFn: (variables?: UpdateEmbeddedUserRoleMutationVariables) => fetcher<UpdateEmbeddedUserRoleMutation, UpdateEmbeddedUserRoleMutationVariables>(UpdateEmbeddedUserRoleDocument, variables)(),
     ...options
   }
     )};
@@ -12488,7 +16931,7 @@ export const useUpgradeAutomationProjectConfigurationConnectedUsersMutation = <
     )};
 
 export const ExternalInvocationLogsDocument = new TypedDocumentString(`
-    query ExternalInvocationLogs($type: PlatformType!, $environmentId: ID, $source: String, $status: String, $mcpServerId: Long, $a2aServerId: Long, $connectedUserId: Long, $integrationInstanceId: Long, $fromDate: Long, $toDate: Long, $page: Int) {
+    query ExternalInvocationLogs($type: PlatformType!, $environmentId: ID, $source: String, $status: String, $mcpServerId: Long, $a2aServerId: Long, $connectedUserId: Long, $integrationInstanceId: Long, $appId: Long, $fromDate: Long, $toDate: Long, $page: Int) {
   externalInvocationLogs(
     type: $type
     environmentId: $environmentId
@@ -12498,6 +16941,7 @@ export const ExternalInvocationLogsDocument = new TypedDocumentString(`
     a2aServerId: $a2aServerId
     connectedUserId: $connectedUserId
     integrationInstanceId: $integrationInstanceId
+    appId: $appId
     fromDate: $fromDate
     toDate: $toDate
     page: $page
@@ -12518,6 +16962,7 @@ export const ExternalInvocationLogsDocument = new TypedDocumentString(`
       mcpServerId
       a2aServerId
       jobId
+      appId
       workflowName
       status
       errorType
@@ -12550,7 +16995,7 @@ export const useExternalInvocationLogsQuery = <
     )};
 
 export const WorkspaceExternalInvocationLogsDocument = new TypedDocumentString(`
-    query WorkspaceExternalInvocationLogs($type: PlatformType!, $workspaceId: ID!, $environmentId: ID!, $source: String, $status: String, $mcpServerId: Long, $a2aServerId: Long, $connectedUserId: Long, $integrationInstanceId: Long, $fromDate: Long, $toDate: Long, $page: Int) {
+    query WorkspaceExternalInvocationLogs($type: PlatformType!, $workspaceId: ID!, $environmentId: ID!, $source: String, $status: String, $mcpServerId: Long, $a2aServerId: Long, $connectedUserId: Long, $integrationInstanceId: Long, $appId: Long, $appInstanceId: Long, $fromDate: Long, $toDate: Long, $page: Int) {
   workspaceExternalInvocationLogs(
     type: $type
     workspaceId: $workspaceId
@@ -12561,6 +17006,8 @@ export const WorkspaceExternalInvocationLogsDocument = new TypedDocumentString(`
     a2aServerId: $a2aServerId
     connectedUserId: $connectedUserId
     integrationInstanceId: $integrationInstanceId
+    appId: $appId
+    appInstanceId: $appInstanceId
     fromDate: $fromDate
     toDate: $toDate
     page: $page
@@ -12581,6 +17028,10 @@ export const WorkspaceExternalInvocationLogsDocument = new TypedDocumentString(`
       mcpServerId
       a2aServerId
       jobId
+      appId
+      appInstanceId
+      userId
+      userName
       workflowName
       status
       errorType
@@ -13340,6 +17791,157 @@ export const useTriggerExecutionFileLogsExistQuery = <
       {
     queryKey: ['triggerExecutionFileLogsExist', variables],
     queryFn: fetcher<TriggerExecutionFileLogsExistQuery, TriggerExecutionFileLogsExistQueryVariables>(TriggerExecutionFileLogsExistDocument, variables),
+    ...options
+  }
+    )};
+
+export const ComponentRuleSettingsDocument = new TypedDocumentString(`
+    query ComponentRuleSettings($workspaceId: ID) {
+  componentRuleSettings(workspaceId: $workspaceId) {
+    observeMode
+    approvalExpiresInHours
+    inherited
+  }
+}
+    `);
+
+export const useComponentRuleSettingsQuery = <
+      TData = ComponentRuleSettingsQuery,
+      TError = unknown
+    >(
+      variables?: ComponentRuleSettingsQueryVariables,
+      options?: Omit<UseQueryOptions<ComponentRuleSettingsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ComponentRuleSettingsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ComponentRuleSettingsQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['ComponentRuleSettings'] : ['ComponentRuleSettings', variables],
+    queryFn: fetcher<ComponentRuleSettingsQuery, ComponentRuleSettingsQueryVariables>(ComponentRuleSettingsDocument, variables),
+    ...options
+  }
+    )};
+
+export const ComponentRulesDocument = new TypedDocumentString(`
+    query ComponentRules($componentName: String, $workspaceId: ID) {
+  componentRules(componentName: $componentName, workspaceId: $workspaceId) {
+    id
+    componentName
+    componentTitle
+    componentIcon
+    toolName
+    toolRiskLevel
+    phase
+    ruleAction
+    condition
+    description
+    enabled
+    strict
+    workspaceId
+  }
+}
+    `);
+
+export const useComponentRulesQuery = <
+      TData = ComponentRulesQuery,
+      TError = unknown
+    >(
+      variables?: ComponentRulesQueryVariables,
+      options?: Omit<UseQueryOptions<ComponentRulesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<ComponentRulesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<ComponentRulesQuery, TError, TData>(
+      {
+    queryKey: variables === undefined ? ['ComponentRules'] : ['ComponentRules', variables],
+    queryFn: fetcher<ComponentRulesQuery, ComponentRulesQueryVariables>(ComponentRulesDocument, variables),
+    ...options
+  }
+    )};
+
+export const DeleteComponentRuleDocument = new TypedDocumentString(`
+    mutation DeleteComponentRule($id: ID!) {
+  deleteComponentRule(id: $id)
+}
+    `);
+
+export const useDeleteComponentRuleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DeleteComponentRuleMutation, TError, DeleteComponentRuleMutationVariables, TContext>) => {
+    
+    return useMutation<DeleteComponentRuleMutation, TError, DeleteComponentRuleMutationVariables, TContext>(
+      {
+    mutationKey: ['DeleteComponentRule'],
+    mutationFn: (variables?: DeleteComponentRuleMutationVariables) => fetcher<DeleteComponentRuleMutation, DeleteComponentRuleMutationVariables>(DeleteComponentRuleDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SaveComponentRuleDocument = new TypedDocumentString(`
+    mutation SaveComponentRule($id: ID, $componentName: String!, $toolName: String, $phase: ComponentRulePhase!, $ruleAction: ComponentRuleActionType!, $condition: String!, $description: String, $enabled: Boolean!, $strict: Boolean!, $workspaceId: ID) {
+  saveComponentRule(
+    id: $id
+    componentName: $componentName
+    toolName: $toolName
+    phase: $phase
+    ruleAction: $ruleAction
+    condition: $condition
+    description: $description
+    enabled: $enabled
+    strict: $strict
+    workspaceId: $workspaceId
+  ) {
+    id
+    componentName
+    componentTitle
+    componentIcon
+    toolName
+    toolRiskLevel
+    phase
+    ruleAction
+    condition
+    description
+    enabled
+    strict
+    workspaceId
+  }
+}
+    `);
+
+export const useSaveComponentRuleMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SaveComponentRuleMutation, TError, SaveComponentRuleMutationVariables, TContext>) => {
+    
+    return useMutation<SaveComponentRuleMutation, TError, SaveComponentRuleMutationVariables, TContext>(
+      {
+    mutationKey: ['SaveComponentRule'],
+    mutationFn: (variables?: SaveComponentRuleMutationVariables) => fetcher<SaveComponentRuleMutation, SaveComponentRuleMutationVariables>(SaveComponentRuleDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateComponentRuleSettingsDocument = new TypedDocumentString(`
+    mutation UpdateComponentRuleSettings($observeMode: Boolean!, $approvalExpiresInHours: Int!, $workspaceId: ID) {
+  updateComponentRuleSettings(
+    observeMode: $observeMode
+    approvalExpiresInHours: $approvalExpiresInHours
+    workspaceId: $workspaceId
+  ) {
+    observeMode
+    approvalExpiresInHours
+  }
+}
+    `);
+
+export const useUpdateComponentRuleSettingsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateComponentRuleSettingsMutation, TError, UpdateComponentRuleSettingsMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateComponentRuleSettingsMutation, TError, UpdateComponentRuleSettingsMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateComponentRuleSettings'],
+    mutationFn: (variables?: UpdateComponentRuleSettingsMutationVariables) => fetcher<UpdateComponentRuleSettingsMutation, UpdateComponentRuleSettingsMutationVariables>(UpdateComponentRuleSettingsDocument, variables)(),
     ...options
   }
     )};
@@ -15691,8 +20293,8 @@ export const useIdentityProvidersQuery = <
     )};
 
 export const InviteUserDocument = new TypedDocumentString(`
-    mutation inviteUser($email: String!, $role: String!) {
-  inviteUser(email: $email, role: $role)
+    mutation inviteUser($email: String!, $role: String!, $workspaces: [WorkspaceAssignmentInput!]) {
+  inviteUser(email: $email, role: $role, workspaces: $workspaces)
 }
     `);
 
