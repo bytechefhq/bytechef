@@ -182,6 +182,50 @@ class AppInstanceGraphQlControllerTest {
     }
 
     @Test
+    void testLinkAppInstancePromotionTargetIsOneFacadeCall() {
+        when(appInstanceFacade.linkPromotionTarget(APP_INSTANCE_ID, 51L)).thenReturn(appInstanceDto(51L));
+
+        AppInstanceResponse response = controller.linkAppInstancePromotionTarget(APP_INSTANCE_ID, 51L);
+
+        assertThat(response.id()).isEqualTo(51L);
+
+        verify(appInstanceFacade).linkPromotionTarget(APP_INSTANCE_ID, 51L);
+        verifyNoMoreInteractions(appInstanceFacade);
+    }
+
+    @Test
+    void testUnlinkAppInstancePromotionTargetIsOneFacadeCall() {
+        when(appInstanceFacade.unlinkPromotionTarget(51L)).thenReturn(appInstanceDto(51L));
+
+        AppInstanceResponse response = controller.unlinkAppInstancePromotionTarget(51L);
+
+        assertThat(response.id()).isEqualTo(51L);
+
+        verify(appInstanceFacade).unlinkPromotionTarget(51L);
+        verifyNoMoreInteractions(appInstanceFacade);
+    }
+
+    @Test
+    void testAppInstancePromotionTargetsResolvesTheEnvironment() {
+        when(appInstanceFacade.getPromotionTargets(APP_INSTANCE_ID, Environment.PRODUCTION))
+            .thenReturn(List.of(appInstanceDto(51L), appInstanceDto(52L)));
+
+        assertThat(controller.appInstancePromotionTargets(APP_INSTANCE_ID, 2L))
+            .extracting(AppInstanceResponse::id)
+            .containsExactly(51L, 52L);
+    }
+
+    @Test
+    void testLinkedInstancesListsTheFacadeLinkedInstancesOfTheInstance() {
+        when(appInstanceFacade.getLinkedAppInstances(APP_INSTANCE_ID)).thenReturn(List.of(appInstanceDto(51L)));
+
+        AppInstanceResponse appInstance = AppGraphQlMapper.toResponse(appInstanceDto(APP_INSTANCE_ID));
+
+        assertThat(controller.linkedInstances(appInstance)).extracting(AppInstanceResponse::id)
+            .containsExactly(51L);
+    }
+
+    @Test
     void testCreateAppInstancePassesTheTargetWorkspaceAndDefaultsVisibility() {
         when(
             appInstanceFacade.createAppInstance(
