@@ -17,6 +17,8 @@ import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwnerContributor;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwnerContributor;
+import com.bytechef.automation.configuration.service.DefaultResourceVisibilityResolver;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
@@ -63,7 +65,8 @@ import tools.jackson.databind.ObjectMapper;
         "com.bytechef.ee.automation.apiplatform.configuration.ownership",
         "com.bytechef.ee.automation.apiplatform.configuration.repository",
         "com.bytechef.ee.automation.apiplatform.configuration.search",
-        "com.bytechef.ee.automation.apiplatform.configuration.service", "com.bytechef.jackson.config",
+        "com.bytechef.ee.automation.apiplatform.configuration.service",
+        "com.bytechef.ee.automation.apiplatform.configuration.workflow", "com.bytechef.jackson.config",
         "com.bytechef.platform.category", "com.bytechef.platform.configuration.workflow.diff",
         "com.bytechef.platform.connection", "com.bytechef.platform.tag"
     },
@@ -107,6 +110,11 @@ public class ApiCollectionToolIntTestConfiguration {
     @Bean
     Evaluator evaluator() {
         return SpelEvaluator.create();
+    }
+
+    @Bean
+    ResourceVisibilityResolver resourceVisibilityResolver() {
+        return new DefaultResourceVisibilityResolver();
     }
 
     @Bean

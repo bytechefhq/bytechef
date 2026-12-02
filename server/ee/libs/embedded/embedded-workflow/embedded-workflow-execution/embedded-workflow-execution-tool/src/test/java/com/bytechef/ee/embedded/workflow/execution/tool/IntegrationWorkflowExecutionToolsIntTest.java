@@ -25,6 +25,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
@@ -121,6 +122,9 @@ class IntegrationWorkflowExecutionToolsIntTest {
     @Autowired
     private JobService jobService;
 
+    @MockitoBean
+    private PermissionService permissionService;
+
     @Autowired
     private PrincipalJobService principalJobService;
 
@@ -146,6 +150,8 @@ class IntegrationWorkflowExecutionToolsIntTest {
             .thenReturn(true);
         when(componentDefinitionService.getComponentDefinition(anyString(), any()))
             .thenReturn(componentDefinition);
+        when(permissionService.hasResourceScope(any(), anyString(), any())).thenReturn(true);
+        when(permissionService.isTenantAdmin()).thenReturn(true);
     }
 
     @AfterEach

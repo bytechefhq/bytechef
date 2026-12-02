@@ -96,7 +96,7 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
     }
 
     @Override
-    @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_CREATE')")
     @Transactional(readOnly = true)
     public PromotionDependencies dependencies(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment) {
@@ -156,7 +156,7 @@ public class ProjectDeploymentPromotionContributor implements EnvironmentPromoti
     }
 
     @Override
-    @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasPermission(@projectDeploymentPromotionAuthorizer.projectIdOfProjectDeployment(#sourceId), 'Project', 'DEPLOYMENT_CREATE')")
     @Transactional
     public EnvironmentPromotionResult promote(
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment,

@@ -67,6 +67,7 @@ class CustomComponentFacadeMethodSecurityIntTest {
         assertDenied(() -> customComponentFacade.updateCustomComponentSource(id, "source"));
         assertDenied(() -> customComponentFacade.publishCustomComponent(id));
         assertDenied(() -> customComponentFacade.delete(id));
+        assertDenied(() -> customComponentFacade.enableCustomComponent(id, true));
 
         authenticate(AuthorityConstants.ADMIN);
 
