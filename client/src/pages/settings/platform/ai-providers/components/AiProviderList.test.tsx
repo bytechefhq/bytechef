@@ -87,6 +87,7 @@ describe('AiProviderList', () => {
                 icon: '/icons/ollama.svg',
                 id: 3,
                 name: 'Ollama',
+                requiresApiKey: false,
                 supportsEmbeddings: true,
             },
         ];
@@ -106,6 +107,7 @@ describe('AiProviderList', () => {
                 icon: '/icons/ollama.svg',
                 id: 3,
                 name: 'Ollama',
+                requiresApiKey: false,
                 supportsEmbeddings: true,
                 url: 'http://remote-host:11434',
             },
@@ -117,6 +119,71 @@ describe('AiProviderList', () => {
 
         expect(await screen.findByText('Base URL:')).toBeInTheDocument();
         expect(screen.getByText('http://remote-host:11434')).toBeInTheDocument();
+    });
+
+    it('shows the API Key row for Ollama next to its Base URL', async () => {
+        const ollamaProviders: AiProvider[] = [
+            {
+                apiKey: '****abcd',
+                enabled: true,
+                icon: '/icons/ollama.svg',
+                id: 3,
+                name: 'Ollama',
+                requiresApiKey: false,
+                supportsEmbeddings: true,
+            },
+        ];
+
+        renderWithProviders(<AiProviderList aiProviders={ollamaProviders} environment={1} />);
+
+        fireEvent.click(screen.getByText('Ollama'));
+
+        expect(await screen.findByText('Base URL:')).toBeInTheDocument();
+        expect(screen.getByText('API Key:')).toBeInTheDocument();
+        expect(screen.getByText('****abcd')).toBeInTheDocument();
+    });
+
+    it('marks the Ollama API Key as not set when none is saved', async () => {
+        const ollamaProviders: AiProvider[] = [
+            {
+                enabled: true,
+                icon: '/icons/ollama.svg',
+                id: 3,
+                name: 'Ollama',
+                requiresApiKey: false,
+                supportsEmbeddings: true,
+            },
+        ];
+
+        renderWithProviders(<AiProviderList aiProviders={ollamaProviders} environment={1} />);
+
+        fireEvent.click(screen.getByText('Ollama'));
+
+        expect(await screen.findByText('API Key:')).toBeInTheDocument();
+        expect(screen.getByText('Not set')).toBeInTheDocument();
+    });
+
+    it('shows the Endpoint row next to the API Key for a provider that requires an endpoint', async () => {
+        const azureProviders: AiProvider[] = [
+            {
+                apiKey: '****wxyz',
+                enabled: true,
+                icon: '/icons/azure.svg',
+                id: 4,
+                name: 'Azure Open AI',
+                requiresEndpoint: true,
+                supportsEmbeddings: true,
+                url: 'https://resource.openai.azure.com',
+            },
+        ];
+
+        renderWithProviders(<AiProviderList aiProviders={azureProviders} environment={1} />);
+
+        fireEvent.click(screen.getByText('Azure Open AI'));
+
+        expect(await screen.findByText('API Key:')).toBeInTheDocument();
+        expect(screen.getByText('Endpoint:')).toBeInTheDocument();
+        expect(screen.getByText('https://resource.openai.azure.com')).toBeInTheDocument();
     });
 
     it('does not render the Embeddings badge when no provider supports embeddings', () => {
