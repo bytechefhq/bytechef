@@ -1,0 +1,64 @@
+query appInstancePromotionSource($appInstanceId: ID!) {
+    appInstance(id: $appInstanceId) {
+        currentDeployment {
+            appVersion {
+                id
+                name
+            }
+            id
+        }
+        id
+        linkedInstances {
+            environmentId
+            id
+            name
+            status
+        }
+        pendingPromotion {
+            ciDeployRequired
+            createdDate
+            id
+            narrowings
+            reason
+            retargets
+            reverted
+            skipped
+            status
+            version {
+                id
+                name
+            }
+            warnings
+            widenings
+        }
+    }
+}
+
+query appInstancePromotionTargets($sourceInstanceId: ID!, $targetEnvironmentId: ID!) {
+    appInstancePromotionTargets(sourceInstanceId: $sourceInstanceId, targetEnvironmentId: $targetEnvironmentId) {
+        environmentId
+        id
+        name
+        status
+    }
+}
+
+mutation linkAppInstancePromotionTarget($sourceInstanceId: ID!, $targetInstanceId: ID!) {
+    linkAppInstancePromotionTarget(sourceInstanceId: $sourceInstanceId, targetInstanceId: $targetInstanceId) {
+        id
+    }
+}
+
+mutation unlinkAppInstancePromotionTarget($targetInstanceId: ID!) {
+    unlinkAppInstancePromotionTarget(targetInstanceId: $targetInstanceId) {
+        id
+    }
+}
+
+mutation dropAppInstancePendingPromotion($appInstanceId: ID!) {
+    dropAppInstancePendingPromotion(appInstanceId: $appInstanceId)
+}
+
+mutation dismissAppInstancePromotion($appInstanceId: ID!, $promotionId: ID!) {
+    dismissAppInstancePromotion(appInstanceId: $appInstanceId, promotionId: $promotionId)
+}
