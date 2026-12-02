@@ -23,9 +23,11 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -54,6 +56,23 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         }
 
         pending = List.copyOf(pending);
+
+        Set<String> toolCallIds = new HashSet<>();
+
+        for (PendingToolCall pendingToolCall : pending) {
+            if (!toolCallIds.add(pendingToolCall.toolCallId())) {
+                throw new IllegalArgumentException(
+                    "The stored agent tool suspension has the pending tool call '" + pendingToolCall.toolCallId() +
+                        "' more than once");
+            }
+
+            // Only a sub-workflow batch suspends on several calls, and each of its results is matched by request id.
+            if (pending.size() > 1 && pendingToolCall.requestId() == null) {
+                throw new IllegalArgumentException(
+                    "The pending tool call '" + pendingToolCall.toolCallId() + "' of a suspension with " +
+                        pending.size() + " pending calls has no sub-workflow request id");
+            }
+        }
 
         for (PendingToolCall pendingToolCall : pending) {
             int suspendedResponseCount = countSuspendedResponses(
@@ -88,12 +107,18 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
             return new AgentToolSuspension(conversation, pending);
         }
 
+        // The legacy shape is read as leniently as before: a call ref with only one of its two parts set is dropped,
+        // since it only names the recorded call of an approval, rather than failing the resume.
+        boolean callRefComplete = suspendedClusterElementCallId != null &&
+            suspendedClusterElementWorkflowNodeName != null;
+
         return new AgentToolSuspension(
             conversation,
             List.of(
                 new PendingToolCall(
-                    pendingToolCallId, suspendedToolResult, null, suspendedClusterElementCallId,
-                    suspendedClusterElementWorkflowNodeName)));
+                    pendingToolCallId, suspendedToolResult, null,
+                    callRefComplete ? suspendedClusterElementCallId : null,
+                    callRefComplete ? suspendedClusterElementWorkflowNodeName : null)));
     }
 
     /**

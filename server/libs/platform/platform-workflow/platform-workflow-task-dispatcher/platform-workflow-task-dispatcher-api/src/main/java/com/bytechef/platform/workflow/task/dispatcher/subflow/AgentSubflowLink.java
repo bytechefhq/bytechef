@@ -24,12 +24,21 @@ import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 
 /**
+ * Links a sub-workflow job to the agent job and suspend it runs for, and to the request of a batch (no request for a
+ * single call), in the child's metadata.
+ *
  * @author Ivica Cardic
  */
 public record AgentSubflowLink(long agentJobId, String agentJobResumeId, @Nullable String requestId) {
 
+    /**
+     * @throws IllegalArgumentException when the agent job id is not positive, the resume id is blank, or a request id
+     *                                  is given but blank
+     */
     public AgentSubflowLink {
+        Validate.isTrue(agentJobId > 0, "agentJobId must be positive, was %d", agentJobId);
         Validate.notBlank(agentJobResumeId, "agentJobResumeId");
+        Validate.isTrue(requestId == null || !requestId.isBlank(), "requestId must not be blank");
     }
 
     public static Optional<AgentSubflowLink> fromMetadata(Map<String, ?> metadata) {

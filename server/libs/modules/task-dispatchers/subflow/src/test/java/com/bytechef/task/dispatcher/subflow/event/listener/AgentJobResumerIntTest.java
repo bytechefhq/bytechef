@@ -510,6 +510,30 @@ class AgentJobResumerIntTest {
         verify(jobFacade, times(1)).resumeClaimedJob(anyLong(), any(), any());
     }
 
+    @Test
+    void testAnUnknownRequestIsIgnoredButItsHealOfEndedEntriesIsSaved() {
+        Job endedChildJob = saveChildJob(Job.Status.COMPLETED, "ended");
+        Job runningChildJob = saveChildJob(Job.Status.STARTED, "running");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(),
+            pendingBatch(List.of("ended", "running"), List.of(endedChildJob, runningChildJob)));
+
+        assertThat(record(agentJob, "unknown", getJobId(runningChildJob), Job.Status.COMPLETED, null)).isFalse();
+
+        SubflowBatch storedBatch = getStoredBatch(agentJob);
+
+        assertThat(storedBatch.entries()
+            .get("ended")
+            .state()).isEqualTo(SubflowBatch.State.DONE);
+        assertThat(storedBatch.entries()
+            .get("running")
+            .state()).isEqualTo(SubflowBatch.State.PENDING);
+        assertThat(storedBatch.entries()).doesNotContainKey("unknown");
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+    }
+
     @RepeatedTest(20)
     void testCompletionRacingTheLaunchFailureRecordResumesOnce() throws Exception {
         Job launchedChildJob = saveChildJob(Job.Status.STARTED, "launched");

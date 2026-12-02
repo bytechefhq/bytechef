@@ -17,6 +17,8 @@
 package com.bytechef.platform.workflow.execution;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.platform.component.constant.MetadataConstants;
@@ -144,6 +146,82 @@ class SubflowBatchTest {
     void testFetchIsEmptyWhenAnEntryHasAnUnknownChildStatus() {
         assertThat(SubflowBatch.fetch(jobWithStoredEntry(Map.of("state", "DONE", "childStatus", "VANISHED"))))
             .isEmpty();
+    }
+
+    @Test
+    void testPendingRejectsAnEmptyListOfRequests() {
+        assertThatIllegalArgumentException().isThrownBy(() -> SubflowBatch.pending("resume-1", List.of()));
+    }
+
+    @Test
+    void testPendingRejectsARepeatedRequestId() {
+        assertThatIllegalArgumentException().isThrownBy(() -> SubflowBatch.pending("resume-1", List.of("a", "a")))
+            .withMessageContaining("a");
+    }
+
+    @Test
+    void testADoneEntryNeedsAnErrorOrAChildJobAndItsStatus() {
+        assertThatIllegalArgumentException().isThrownBy(
+            () -> new SubflowBatch.Entry(SubflowBatch.State.DONE, null, null, null));
+        assertThatIllegalArgumentException().isThrownBy(
+            () -> new SubflowBatch.Entry(SubflowBatch.State.DONE, 5L, null, null));
+        assertThatIllegalArgumentException().isThrownBy(
+            () -> new SubflowBatch.Entry(SubflowBatch.State.DONE, null, Job.Status.COMPLETED, null));
+
+        assertThat(new SubflowBatch.Entry(SubflowBatch.State.DONE, null, null, "boom").error()).isEqualTo("boom");
+        assertThat(new SubflowBatch.Entry(SubflowBatch.State.DONE, 5L, Job.Status.FAILED, null).childStatus())
+            .isEqualTo(Job.Status.FAILED);
+    }
+
+    @Test
+    void testAPendingEntryHasNoOutcome() {
+        assertThatIllegalArgumentException().isThrownBy(
+            () -> new SubflowBatch.Entry(SubflowBatch.State.PENDING, 5L, Job.Status.COMPLETED, null));
+        assertThatIllegalArgumentException().isThrownBy(
+            () -> new SubflowBatch.Entry(SubflowBatch.State.PENDING, 5L, null, "boom"));
+
+        assertThat(new SubflowBatch.Entry(SubflowBatch.State.PENDING, 5L, null, null).childJobId()).isEqualTo(5L);
+    }
+
+    @Test
+    void testWithChildJobIdRejectsADifferentChildForTheSameRequest() {
+        SubflowBatch subflowBatch = SubflowBatch.pending("resume-1", List.of("a"))
+            .withChildJobId("a", 5L);
+
+        assertThat(subflowBatch.withChildJobId("a", 5L)).isEqualTo(subflowBatch);
+        assertThatIllegalStateException().isThrownBy(() -> subflowBatch.withChildJobId("a", 6L))
+            .withMessageContaining("child job 5");
+    }
+
+    @Test
+    void testWithDoneWithoutAChildJobIdKeepsTheRecordedOne() {
+        SubflowBatch.Entry entry = SubflowBatch.pending("resume-1", List.of("a"))
+            .withChildJobId("a", 5L)
+            .withDone("a", null, null, "could not start")
+            .entries()
+            .get("a");
+
+        assertThat(entry.state()).isEqualTo(SubflowBatch.State.DONE);
+        assertThat(entry.childJobId()).isEqualTo(5L);
+        assertThat(entry.error()).isEqualTo("could not start");
+    }
+
+    @Test
+    void testFetchIsEmptyWhenADoneEntryHasNoOutcome() {
+        assertThat(SubflowBatch.fetch(jobWithStoredEntry(Map.of("state", "DONE", "childJobId", 5L)))).isEmpty();
+    }
+
+    @Test
+    void testFetchReadsAStoredEntryWithExplicitNulls() {
+        Map<String, Object> storedEntry = new HashMap<>();
+
+        storedEntry.put("state", "PENDING");
+        storedEntry.put("childJobId", 5);
+        storedEntry.put("childStatus", null);
+        storedEntry.put("error", null);
+
+        assertThat(SubflowBatch.fetch(jobWithStoredEntry(storedEntry))
+            .map(SubflowBatch::runningChildJobIds)).contains(List.of(5L));
     }
 
     private static Job jobWithStoredEntry(Map<String, ?> storedEntry) {

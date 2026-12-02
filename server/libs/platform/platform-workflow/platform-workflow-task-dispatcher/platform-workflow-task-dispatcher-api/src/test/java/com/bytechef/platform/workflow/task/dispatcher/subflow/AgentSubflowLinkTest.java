@@ -52,6 +52,22 @@ class AgentSubflowLinkTest {
     }
 
     @Test
+    void testRejectsABlankRequestId() {
+        assertThatThrownBy(() -> new AgentSubflowLink(7L, "resume-id", " "))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("requestId");
+    }
+
+    @Test
+    void testRejectsAnAgentJobIdThatIsNotPositive() {
+        assertThatThrownBy(() -> new AgentSubflowLink(0L, "resume-id", null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("agentJobId");
+        assertThatThrownBy(() -> new AgentSubflowLink(-1L, "resume-id", "request-1"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void testFromMetadataReadsALinkWithoutRequestIdAsLegacy() {
         Map<String, Object> metadata = Map.of(
             SubflowRequestConstants.AGENT_JOB_ID, 7L, SubflowRequestConstants.AGENT_JOB_RESUME_ID, "resume-id");

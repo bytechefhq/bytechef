@@ -1888,7 +1888,9 @@ class JobResumeFacadeIntTest {
         }
 
         SubflowBatch subflowBatch = SubflowBatch.pending(getStoredJobResumeId(jobId), requestIds)
-            .withDone("request-done", doneChildJobId, doneChildJobId == null ? null : Job.Status.COMPLETED, null);
+            .withDone(
+                "request-done", doneChildJobId, doneChildJobId == null ? null : Job.Status.COMPLETED,
+                doneChildJobId == null ? "Error: could not start sub-workflow 'missing'" : null);
 
         for (int index = 0; index < runningChildJobIds.size(); index++) {
             subflowBatch = subflowBatch.withChildJobId("request-" + index, runningChildJobIds.get(index));

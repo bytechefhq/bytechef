@@ -23,8 +23,12 @@ import org.jspecify.annotations.Nullable;
 /**
  * One tool call of the model round that is waiting for its result.
  *
- * @param requestId the marker-based request id of a sub-workflow call; {@code null} for human and gated calls, and for
- *                  a sub-workflow call read from the legacy single-call shape
+ * @param requestId            the marker-based request id of a sub-workflow call; {@code null} for human and gated
+ *                             calls, and for a sub-workflow call read from the legacy single-call shape. It is the
+ *                             call's own suspended tool result, except for a gated sub-workflow tool that was approved:
+ *                             that call keeps the gate's suspended tool result and gets the sub-workflow's request id
+ * @param clusterElementCallId the recorded call of the tool that suspended; set together with {@code workflowNodeName}
+ *                             or not at all
  * @author Ivica Cardic
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -35,5 +39,16 @@ public record PendingToolCall(
     public PendingToolCall {
         Objects.requireNonNull(toolCallId, "The stored agent tool suspension has no pending tool call id");
         Objects.requireNonNull(suspendedToolResult, "The stored agent tool suspension has no suspended tool result");
+
+        if (requestId != null && requestId.isBlank()) {
+            throw new IllegalArgumentException(
+                "The pending tool call '" + toolCallId + "' has a blank sub-workflow request id");
+        }
+
+        if ((clusterElementCallId == null) != (workflowNodeName == null)) {
+            throw new IllegalArgumentException(
+                "The pending tool call '" + toolCallId + "' has a cluster element call id and workflow node name " +
+                    "that are not set together: " + clusterElementCallId + ", " + workflowNodeName);
+        }
     }
 }

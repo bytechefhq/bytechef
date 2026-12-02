@@ -363,6 +363,82 @@ class AgentToolSuspensionTest {
         assertThat(JsonUtils.read(JsonUtils.write(json), AgentToolSuspension.class)).isEqualTo(agentToolSuspension);
     }
 
+    @Test
+    void testReadsLegacyJsonWithAHalfSetCallRefWithoutTheCallRef() {
+        Map<String, Object> json = JsonUtils.readMap(JsonUtils.write(createSingleCallSuspension()), Object.class);
+
+        json.remove("pending");
+        json.remove("suspendedClusterElementWorkflowNodeName");
+
+        AgentToolSuspension read = JsonUtils.read(JsonUtils.write(json), AgentToolSuspension.class);
+
+        assertThat(read.single()
+            .toolCallId()).isEqualTo("call_b");
+        assertThat(read.single()
+            .clusterElementCallId()).isNull();
+        assertThat(read.single()
+            .workflowNodeName()).isNull();
+    }
+
+    @Test
+    void testRejectsTheSamePendingToolCallTwice() {
+        String suspendedToolResultA = createSuspendedToolResult();
+        String suspendedToolResultB = createSuspendedToolResult();
+
+        ConversationState conversationState = ConversationState.from(
+            List.of(
+                toolResponseMessage(
+                    new ToolResponseMessage.ToolResponse("call_a", "flowA", suspendedToolResultA),
+                    new ToolResponseMessage.ToolResponse("call_a", "flowB", suspendedToolResultB))));
+
+        assertThatThrownBy(() -> new AgentToolSuspension(
+            conversationState,
+            List.of(
+                new PendingToolCall("call_a", suspendedToolResultA, suspendedToolResultA, null, null),
+                new PendingToolCall("call_a", suspendedToolResultB, suspendedToolResultB, null, null))))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("more than once");
+    }
+
+    @Test
+    void testRejectsSeveralPendingCallsWhenOneHasNoRequestId() {
+        String suspendedToolResultA = createSuspendedToolResult();
+        String suspendedToolResultB = createSuspendedToolResult();
+
+        ConversationState conversationState = ConversationState.from(
+            List.of(
+                toolResponseMessage(
+                    new ToolResponseMessage.ToolResponse("call_a", "flowA", suspendedToolResultA),
+                    new ToolResponseMessage.ToolResponse("call_b", "requestApproval", suspendedToolResultB))));
+
+        assertThatThrownBy(() -> new AgentToolSuspension(
+            conversationState,
+            List.of(
+                new PendingToolCall("call_a", suspendedToolResultA, suspendedToolResultA, null, null),
+                new PendingToolCall("call_b", suspendedToolResultB, null, null, null))))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("call_b")
+                    .hasMessageContaining("no sub-workflow request id");
+    }
+
+    @Test
+    void testPendingToolCallRejectsABlankRequestId() {
+        assertThatThrownBy(() -> new PendingToolCall("call_a", SUSPENDED_TOOL_RESULT, " ", null, null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("blank");
+    }
+
+    @Test
+    void testPendingToolCallSetsTheCallRefTogether() {
+        assertThatThrownBy(() -> new PendingToolCall("call_a", SUSPENDED_TOOL_RESULT, null, "cluster_1", null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PendingToolCall("call_a", SUSPENDED_TOOL_RESULT, null, null, "approval_1"))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(new PendingToolCall("call_a", SUSPENDED_TOOL_RESULT, null, "cluster_1", "approval_1")
+            .workflowNodeName()).isEqualTo("approval_1");
+    }
+
     private static AgentToolSuspension createSingleCallSuspension() {
         return new AgentToolSuspension(
             ConversationState.from(

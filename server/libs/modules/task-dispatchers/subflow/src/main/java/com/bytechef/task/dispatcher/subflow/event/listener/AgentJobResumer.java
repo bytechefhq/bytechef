@@ -210,10 +210,13 @@ class AgentJobResumer {
         SubflowBatch.Entry entry = subflowBatch.entries()
             .get(requestId);
 
-        if (entry == null) {
+        boolean unknownRequest = entry == null;
+
+        if (unknownRequest) {
             log.warn(
-                "The sub-workflow batch of agent job {} for suspend {} has no request {}", agentJobId,
-                agentJobResumeId, requestId);
+                "The sub-workflow batch of agent job {} for suspend {} has no request {}; only healing its ended " +
+                    "entries",
+                agentJobId, agentJobResumeId, requestId);
         } else if (childJobId != null && entry.childJobId() != null && !childJobId.equals(entry.childJobId())) {
             log.warn(
                 "Request {} of agent job {} and suspend {} runs as sub-workflow job {}, not {}; ignoring the event",
@@ -289,7 +292,9 @@ class AgentJobResumer {
         }
 
         if (subflowOutcomes == null) {
-            return Attempt.RECORDED;
+            // An unknown request recorded nothing of its own; the write only saved the healed entries.
+
+            return unknownRequest ? Attempt.IGNORED : Attempt.RECORDED;
         }
 
         Attempt claimAttempt = claimAndResume(

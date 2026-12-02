@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,23 +51,58 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
 
     public SubflowBatch {
         Objects.requireNonNull(jobResumeId, "jobResumeId");
+        Objects.requireNonNull(entries, "entries");
 
-        entries = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(entries, "entries")));
+        for (Map.Entry<String, Entry> entry : entries.entrySet()) {
+            Objects.requireNonNull(entry.getKey(), "requestId");
+            Objects.requireNonNull(entry.getValue(), "entry");
+        }
+
+        entries = Collections.unmodifiableMap(new LinkedHashMap<>(entries));
     }
 
     public enum State {
         PENDING, DONE
     }
 
+    /**
+     * One request of the batch. A pending entry has no outcome yet, so it has neither a child status nor an error; a
+     * done entry has an outcome: an error, or the child job it ran as with the status that child ended with.
+     */
     public record Entry(State state, @Nullable Long childJobId, Job.@Nullable Status childStatus,
         @Nullable String error) {
+
+        public Entry {
+            Objects.requireNonNull(state, "state");
+
+            if (state == State.PENDING) {
+                Validate.isTrue(
+                    childStatus == null && error == null, "A pending entry has no outcome, got status %s and error %s",
+                    childStatus, error);
+            } else {
+                Validate.isTrue(
+                    error != null || (childJobId != null && childStatus != null),
+                    "A done entry has an error or a child job id and status, got child job %s and status %s",
+                    childJobId, childStatus);
+            }
+        }
     }
 
+    /**
+     * A batch with every request pending.
+     *
+     * @throws IllegalArgumentException when there are no request ids or one is repeated
+     */
     public static SubflowBatch pending(String jobResumeId, List<String> requestIds) {
+        Validate.notEmpty(requestIds, "A sub-workflow batch has at least one request");
+
         Map<String, Entry> entries = new LinkedHashMap<>();
 
         for (String requestId : requestIds) {
-            entries.put(requestId, new Entry(State.PENDING, null, null, null));
+            Validate.isTrue(
+                entries.put(Objects.requireNonNull(requestId, "requestId"),
+                    new Entry(State.PENDING, null, null, null)) == null,
+                "The request id %s is repeated", requestId);
         }
 
         return new SubflowBatch(jobResumeId, entries);
@@ -150,6 +186,12 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
         job.setMetadata(jobMetadata);
     }
 
+    /**
+     * Records the child job a pending request runs as. A done or unknown request is left as it is.
+     *
+     * @throws IllegalStateException when the request already runs as a different child job, since one request never
+     *                               runs twice
+     */
     public SubflowBatch withChildJobId(String requestId, long childJobId) {
         Entry entry = entries.get(requestId);
 
@@ -157,9 +199,26 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
             return this;
         }
 
-        return with(requestId, new Entry(State.PENDING, childJobId, entry.childStatus(), entry.error()));
+        Long existingChildJobId = entry.childJobId();
+
+        if (existingChildJobId != null) {
+            if (existingChildJobId != childJobId) {
+                throw new IllegalStateException(
+                    "Request %s of batch %s already runs as child job %d, not %d".formatted(
+                        requestId, jobResumeId, existingChildJobId, childJobId));
+            }
+
+            return this;
+        }
+
+        return with(requestId, new Entry(State.PENDING, childJobId, null, null));
     }
 
+    /**
+     * Marks a pending request done with its outcome. A done or unknown request is left as it is. When no child job id
+     * is given (a launch error), the child job id already recorded is kept, so the cancel and the failure listener can
+     * still reach a child that started.
+     */
     public SubflowBatch withDone(
         String requestId, @Nullable Long childJobId, Job.@Nullable Status childStatus, @Nullable String error) {
 
@@ -169,7 +228,9 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
             return this;
         }
 
-        return with(requestId, new Entry(State.DONE, childJobId, childStatus, error));
+        return with(
+            requestId,
+            new Entry(State.DONE, childJobId == null ? entry.childJobId() : childJobId, childStatus, error));
     }
 
     public boolean isComplete() {
@@ -243,9 +304,13 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
         Object childJobId = entry.get(CHILD_JOB_ID);
         Object error = entry.get(ERROR);
 
-        return new Entry(
-            state, childJobId instanceof Number number ? number.longValue() : null, jobStatus,
-            error == null ? null : error.toString());
+        try {
+            return new Entry(
+                state, childJobId instanceof Number number ? number.longValue() : null, jobStatus,
+                error == null ? null : error.toString());
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
     }
 
     private static <E extends Enum<E>> @Nullable E toEnum(Class<E> enumClass, @Nullable Object value) {
