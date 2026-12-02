@@ -1,6 +1,6 @@
 import {DropdownMenuItem, DropdownMenuSeparator} from '@/components/DropdownMenu/DropdownMenu';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {CopyIcon, DownloadIcon, EditIcon, Share2Icon, Trash2Icon} from 'lucide-react';
+import {CopyPlusIcon, DownloadIcon, EditIcon, Share2Icon, Trash2Icon} from 'lucide-react';
 
 const WorkflowTabButtons = ({
     onDuplicateWorkflow,
@@ -21,7 +21,7 @@ const WorkflowTabButtons = ({
         <>
             <DropdownMenuItem icon={<EditIcon />} label="Edit" onSelect={onShowEditWorkflowDialog} />
 
-            <DropdownMenuItem icon={<CopyIcon />} label="Duplicate" onSelect={onDuplicateWorkflow} />
+            <DropdownMenuItem icon={<CopyPlusIcon />} label="Duplicate" onSelect={onDuplicateWorkflow} />
 
             <DropdownMenuItem icon={<Share2Icon />} label="Share" onSelect={onShareWorkflow} />
 
