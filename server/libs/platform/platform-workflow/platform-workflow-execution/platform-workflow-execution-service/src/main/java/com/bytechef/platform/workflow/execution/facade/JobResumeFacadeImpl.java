@@ -141,6 +141,63 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     }
 
     @Override
+    public boolean cancelSubflowWait(long jobId) {
+        CancelledSubflowWait cancelledSubflowWait = transactionOperations.execute(transactionStatus -> {
+            Job job = jobService.getJob(jobId);
+
+            if (!JobSuspends.isAwaitingSubflow(job)) {
+                return null;
+            }
+
+            JobResumeId jobResumeId = JobResumeId.parse((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID));
+            Long subflowJobId = JobSuspends.fetchSubflowJobId(job)
+                .orElse(null);
+
+            JobSuspends.closeCancelledSubflowWait(job);
+
+            job.setEndDate(Instant.now());
+            job.setStatus(Job.Status.CANCELLED);
+
+            jobService.update(job);
+
+            taskStateFacade.delete(jobResumeId);
+
+            applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.CANCELLED));
+
+            log.info("Cancelled job {} while it waited on sub-workflow job {}", jobId, subflowJobId);
+
+            return new CancelledSubflowWait(subflowJobId);
+        });
+
+        if (cancelledSubflowWait == null) {
+            return false;
+        }
+
+        if (cancelledSubflowWait.subflowJobId() != null) {
+            stopSubflowJob(jobId, cancelledSubflowWait.subflowJobId());
+        }
+
+        return true;
+    }
+
+    private void stopSubflowJob(long jobId, long subflowJobId) {
+        try {
+            if (cancelApproval(subflowJobId) || cancelSubflowWait(subflowJobId)) {
+                return;
+            }
+
+            Job.Status subflowJobStatus = jobService.getJob(subflowJobId)
+                .getStatus();
+
+            if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED) {
+                jobFacade.stopJob(subflowJobId);
+            }
+        } catch (RuntimeException exception) {
+            log.error("Cancelled job {} but failed to stop its sub-workflow job {}", jobId, subflowJobId, exception);
+        }
+    }
+
+    @Override
     public boolean isApprovalResumeId(String id) {
         Optional<String> innerTokenOptional = resolveInnerToken(id);
 
@@ -838,5 +895,8 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
             return null;
         }
+    }
+
+    private record CancelledSubflowWait(@Nullable Long subflowJobId) {
     }
 }

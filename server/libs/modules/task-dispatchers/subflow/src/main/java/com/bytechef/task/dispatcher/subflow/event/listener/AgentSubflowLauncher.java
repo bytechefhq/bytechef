@@ -56,8 +56,11 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(AgentSubflowLauncher.class);
 
+    private static final int MAX_RECORD_ATTEMPTS = 3;
+
     private final AgentJobResumer agentJobResumer;
     private final ChildJobPrincipalFactory childJobPrincipalFactory;
+    private final JobFacade jobFacade;
     private final JobService jobService;
     private final int maxDepth;
     private final TaskStateFacade taskStateFacade;
@@ -71,6 +74,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
 
         this.agentJobResumer = new AgentJobResumer(jobFacade, jobService);
         this.childJobPrincipalFactory = childJobPrincipalFactory;
+        this.jobFacade = jobFacade;
         this.jobService = jobService;
         this.maxDepth = maxDepth;
         this.taskStateFacade = taskStateFacade;
@@ -165,6 +169,8 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             if (log.isDebugEnabled()) {
                 log.debug("Launched sub-workflow job {} for suspended agent job {}", subflowJobId, agentJobId);
             }
+
+            recordSubflowJob(agentJobId, agentJobResumeId, subflowJobId);
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to launch sub-workflow '{}' for agent job {}", pendingSubflowRequest.workflowId(), agentJobId,
@@ -175,6 +181,47 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
                 "Error: could not start sub-workflow '%s': %s".formatted(
                     pendingSubflowRequest.workflowId(), exception.getMessage()));
         }
+    }
+
+    /**
+     * Records the launched sub-workflow on the agent, so cancelling the agent can stop it. If the agent was cancelled
+     * while the sub-workflow was being created, the cancel could not see it, so it is stopped here.
+     */
+    private void recordSubflowJob(long agentJobId, String agentJobResumeId, long subflowJobId) {
+        for (int attempt = 1; attempt <= MAX_RECORD_ATTEMPTS; attempt++) {
+            Job agentJob = jobService.getJob(agentJobId);
+
+            if (!JobSuspends.isAwaitingSubflow(agentJob) ||
+                !Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.JOB_RESUME_ID)) ||
+                Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID))) {
+
+                if (agentJob.getStatus() == Job.Status.CANCELLED) {
+                    log.info(
+                        "Agent job {} was cancelled while its sub-workflow job {} was launched; stopping it",
+                        agentJobId, subflowJobId);
+
+                    jobFacade.stopJob(subflowJobId);
+                }
+
+                return;
+            }
+
+            JobSuspends.setSubflowJob(agentJob, subflowJobId);
+
+            try {
+                jobService.update(agentJob);
+
+                return;
+            } catch (OptimisticLockingFailureException exception) {
+                log.debug(
+                    "Concurrent update while recording sub-workflow job {} on agent job {}, attempt {}",
+                    subflowJobId, agentJobId, attempt);
+            }
+        }
+
+        log.error(
+            "Could not record sub-workflow job {} on agent job {}; cancelling the agent will not stop it",
+            subflowJobId, agentJobId);
     }
 
     private boolean claimLaunch(Job agentJob, String agentJobResumeId) {
