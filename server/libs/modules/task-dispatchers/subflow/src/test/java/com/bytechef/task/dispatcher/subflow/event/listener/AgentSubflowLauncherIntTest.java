@@ -825,7 +825,8 @@ class AgentSubflowLauncherIntTest {
 
             List<ApplicationEventListener> applicationEventListeners = List.of(
                 new AgentSubflowLauncher(
-                    childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, MAX_DEPTH, taskStateFacade),
+                    childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, MAX_DEPTH, taskExecutionService,
+                    taskFileStorage, taskStateFacade),
                 new AgentSubflowResumeListener(jobFacade, jobService, taskExecutionService, taskFileStorage),
                 new SubflowJobStatusEventListener(
                     SpelEvaluator.create(), eventPublisher, jobService, taskExecutionService, taskFileStorage),

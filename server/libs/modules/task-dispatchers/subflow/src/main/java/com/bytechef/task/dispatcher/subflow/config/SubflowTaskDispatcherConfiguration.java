@@ -76,7 +76,7 @@ public class SubflowTaskDispatcherConfiguration {
         AgentSubflowLauncher agentSubflowLauncher(
             ApplicationProperties applicationProperties, ChildJobPrincipalFactory childJobPrincipalFactory,
             JobFacade jobFacade, JobResumeFacade jobResumeFacade, JobService jobService,
-            TaskStateFacade taskStateFacade) {
+            TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage, TaskStateFacade taskStateFacade) {
 
             ApplicationProperties.Workflow workflow = applicationProperties.getWorkflow();
             ApplicationProperties.Workflow.Execution execution = workflow.getExecution();
@@ -84,7 +84,7 @@ public class SubflowTaskDispatcherConfiguration {
 
             return new AgentSubflowLauncher(
                 childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, agent.getMaxSubflowDepth(),
-                taskStateFacade);
+                taskExecutionService, taskFileStorage, taskStateFacade);
         }
 
         @Bean

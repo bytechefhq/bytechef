@@ -19,10 +19,17 @@ package com.bytechef.task.dispatcher.subflow.event.listener;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
 import com.bytechef.atlas.configuration.converter.WorkflowTaskToStringConverter;
 import com.bytechef.atlas.execution.domain.Job;
@@ -32,6 +39,8 @@ import com.bytechef.atlas.execution.repository.jdbc.converter.StringToWebhooksCo
 import com.bytechef.atlas.execution.repository.jdbc.converter.WebhooksToStringConverter;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.JobServiceImpl;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.data.jdbc.converter.ExecutionErrorToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
@@ -39,24 +48,39 @@ import com.bytechef.commons.data.jdbc.converter.StringToExecutionErrorConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.commons.util.OptionalUtils;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.workflow.execution.SubflowBatch;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -84,7 +108,10 @@ class AgentJobResumerIntTest {
     private static final AtomicBoolean CONCURRENT_START_BEFORE_NEXT_CLAIM = new AtomicBoolean();
     private static final AtomicBoolean CONCURRENT_CONSUME_ON_NEXT_GET = new AtomicBoolean();
     private static final AtomicBoolean CONCURRENT_UPDATE_ON_NEXT_GET = new AtomicBoolean();
-    private static final AtomicInteger CONCURRENT_UPDATES_REMAINING = new AtomicInteger();
+    private static final AtomicInteger CONCURRENT_UPDATES_ON_GETS_OF_JOB = new AtomicInteger();
+    private static final AtomicLong CONCURRENTLY_UPDATED_JOB_ID = new AtomicLong();
+    private static final String LAUNCH_ERROR = "Could not start sub-workflow 'missing:1'";
+    private static final AtomicBoolean THROW_ON_NEXT_CLAIM = new AtomicBoolean();
     private static final SubflowOutcome SUBFLOW_OUTCOME = new SubflowOutcome.Completed("done");
     private static final long TASK_EXECUTION_RESUME_ID = 7L;
 
@@ -97,12 +124,37 @@ class AgentJobResumerIntTest {
     @Autowired
     private JobService jobService;
 
+    @MockitoBean
+    private TaskExecutionService taskExecutionService;
+
+    @MockitoBean
+    private TaskFileStorage taskFileStorage;
+
+    private ListAppender<ILoggingEvent> resumerLogAppender;
+
+    @BeforeEach
+    void beforeEach() {
+        doAnswer(invocation -> Map.of("url", invocation.<FileEntry>getArgument(0)
+            .getUrl())).when(taskFileStorage)
+                .readJobOutputs(any());
+
+        resumerLogAppender = new ListAppender<>();
+
+        resumerLogAppender.start();
+
+        getResumerLogger().addAppender(resumerLogAppender);
+    }
+
     @AfterEach
     void afterEach() {
+        getResumerLogger().detachAppender(resumerLogAppender);
+
         CONCURRENT_START_BEFORE_NEXT_CLAIM.set(false);
         CONCURRENT_CONSUME_ON_NEXT_GET.set(false);
         CONCURRENT_UPDATE_ON_NEXT_GET.set(false);
-        CONCURRENT_UPDATES_REMAINING.set(0);
+        CONCURRENT_UPDATES_ON_GETS_OF_JOB.set(0);
+        CONCURRENTLY_UPDATED_JOB_ID.set(0);
+        THROW_ON_NEXT_CLAIM.set(false);
 
         for (Job job : jobRepository.findAll()) {
             jobRepository.deleteById(job.getId());
@@ -219,7 +271,8 @@ class AgentJobResumerIntTest {
     void testGivesUpAfterRepeatedConcurrentUpdates() {
         Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
 
-        CONCURRENT_UPDATES_REMAINING.set(Integer.MAX_VALUE);
+        CONCURRENTLY_UPDATED_JOB_ID.set(Objects.requireNonNull(agentJob.getId()));
+        CONCURRENT_UPDATES_ON_GETS_OF_JOB.set(Integer.MAX_VALUE);
 
         boolean resumed = resume(agentJob);
 
@@ -260,6 +313,284 @@ class AgentJobResumerIntTest {
         assertThat(storedMetadata).containsEntry(MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
     }
 
+    @RepeatedTest(20)
+    void testConcurrentCompletionsResumeExactlyOnceWithEveryOutcome() throws Exception {
+        List<Job> childJobs = new ArrayList<>();
+        List<String> requestIds = new ArrayList<>();
+
+        for (int index = 0; index < 5; index++) {
+            childJobs.add(saveChildJob(Job.Status.STARTED, "out-" + index));
+            requestIds.add("request-" + index);
+        }
+
+        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), pendingBatch(requestIds, childJobs));
+
+        List<Callable<Boolean>> completions = new ArrayList<>();
+
+        for (int index = 0; index < 5; index++) {
+            String requestId = requestIds.get(index);
+            long childJobId = getJobId(childJobs.get(index));
+
+            completions.add(() -> record(agentJob, requestId, childJobId, Job.Status.COMPLETED, null));
+        }
+
+        List<Boolean> recorded = runTogether(completions);
+
+        assertThat(recorded).containsOnly(true);
+
+        Map<String, Map<String, Object>> subflowOutcomes = captureSubflowOutcomes(agentJob);
+
+        Map<String, Map<String, Object>> expectedOutcomes = new HashMap<>();
+
+        for (int index = 0; index < 5; index++) {
+            expectedOutcomes.put(
+                requestIds.get(index),
+                Map.of("status", "completed", "result", Map.of("url", outputsUrl("out-" + index))));
+        }
+
+        assertThat(subflowOutcomes).isEqualTo(expectedOutcomes);
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @RepeatedTest(20)
+    void testDuplicateCompletionDoesNotResumeTwice() throws Exception {
+        Job firstChildJob = saveChildJob(Job.Status.STARTED, "first");
+        Job secondChildJob = saveChildJob(Job.Status.STARTED, "second");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(),
+            pendingBatch(List.of("first", "second"), List.of(firstChildJob, secondChildJob)));
+
+        assertThat(record(agentJob, "first", getJobId(firstChildJob), Job.Status.COMPLETED, null)).isTrue();
+
+        Job recordedAgentJob = getStoredJob(agentJob);
+
+        assertThat(record(agentJob, "first", getJobId(firstChildJob), Job.Status.COMPLETED, null)).isFalse();
+
+        assertThat(getStoredJob(agentJob).getVersion()).isEqualTo(recordedAgentJob.getVersion());
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+
+        Callable<Boolean> secondCompletion = () -> record(
+            agentJob, "second", getJobId(secondChildJob), Job.Status.COMPLETED, null);
+
+        runTogether(List.of(secondCompletion, secondCompletion));
+
+        assertThat(captureSubflowOutcomes(agentJob)).containsOnlyKeys("first", "second");
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @Test
+    void testCompletionAfterTheResumeIsIgnored() {
+        Job childJob = saveChildJob(Job.Status.STARTED, "only");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
+
+        Job resumedAgentJob = getStoredJob(agentJob);
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isFalse();
+        assertThat(record(agentJob, "unknown", getJobId(childJob), Job.Status.FAILED, null)).isFalse();
+
+        assertThat(getStoredJob(agentJob).getVersion()).isEqualTo(resumedAgentJob.getVersion());
+
+        verify(jobFacade, times(1)).resumeClaimedJob(anyLong(), any(), any());
+    }
+
+    @RepeatedTest(20)
+    void testCompletionRacingTheLaunchFailureRecordResumesOnce() throws Exception {
+        Job launchedChildJob = saveChildJob(Job.Status.STARTED, "launched");
+
+        SubflowBatch subflowBatch = SubflowBatch.pending(AGENT_JOB_RESUME_ID, List.of("launched", "failed"))
+            .withChildJobId("launched", getJobId(launchedChildJob));
+
+        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), subflowBatch);
+
+        runTogether(
+            List.of(
+                () -> record(agentJob, "launched", getJobId(launchedChildJob), Job.Status.COMPLETED, null),
+                () -> record(agentJob, "failed", null, null, LAUNCH_ERROR)));
+
+        assertThat(captureSubflowOutcomes(agentJob)).isEqualTo(
+            Map.of(
+                "launched", Map.of("status", "completed", "result", Map.of("url", outputsUrl("launched"))),
+                "failed", Map.of("status", "failed", "error", LAUNCH_ERROR)));
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @Test
+    void testALostCompletionIsHealedByTheNextSiblingsRecord() {
+        Job lostChildJob = saveChildJob(Job.Status.COMPLETED, "lost");
+        Job siblingChildJob = saveChildJob(Job.Status.COMPLETED, "sibling");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(),
+            pendingBatch(List.of("lost", "sibling"), List.of(lostChildJob, siblingChildJob)));
+
+        assertThat(record(agentJob, "sibling", getJobId(siblingChildJob), Job.Status.COMPLETED, null)).isTrue();
+
+        assertThat(captureSubflowOutcomes(agentJob)).isEqualTo(
+            Map.of(
+                "lost", Map.of("status", "completed", "result", Map.of("url", outputsUrl("lost"))),
+                "sibling", Map.of("status", "completed", "result", Map.of("url", outputsUrl("sibling")))));
+
+        SubflowBatch.Entry healedEntry = getStoredBatch(agentJob).entries()
+            .get("lost");
+
+        assertThat(healedEntry).isEqualTo(
+            new SubflowBatch.Entry(SubflowBatch.State.DONE, getJobId(lostChildJob), Job.Status.COMPLETED, null));
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @Test
+    void testRetryExhaustionLogsAndLeavesTheLedgerForHealing() {
+        Job exhaustedChildJob = saveChildJob(Job.Status.COMPLETED, "exhausted");
+        Job siblingChildJob = saveChildJob(Job.Status.STARTED, "sibling");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(),
+            pendingBatch(List.of("exhausted", "sibling"), List.of(exhaustedChildJob, siblingChildJob)));
+
+        CONCURRENTLY_UPDATED_JOB_ID.set(getJobId(agentJob));
+        CONCURRENT_UPDATES_ON_GETS_OF_JOB.set(5);
+
+        assertThat(record(agentJob, "exhausted", getJobId(exhaustedChildJob), Job.Status.COMPLETED, null)).isFalse();
+
+        assertThat(CONCURRENT_UPDATES_ON_GETS_OF_JOB.get()).isZero();
+        assertThat(resumerLogAppender.list).anyMatch(loggingEvent -> loggingEvent.getLevel() == Level.ERROR);
+
+        Job storedAgentJob = getStoredJob(agentJob);
+
+        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(getStoredBatch(agentJob).entries()
+            .get("exhausted")
+            .state()).isEqualTo(SubflowBatch.State.PENDING);
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+
+        siblingChildJob.setStatus(Job.Status.COMPLETED);
+
+        jobRepository.save(siblingChildJob);
+
+        assertThat(record(agentJob, "sibling", getJobId(siblingChildJob), Job.Status.COMPLETED, null)).isTrue();
+
+        assertThat(captureSubflowOutcomes(agentJob)).containsOnlyKeys("exhausted", "sibling");
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @RepeatedTest(20)
+    void testCrashBetweenConsumeAndClaimIsReDrivenExactlyOnce() throws Exception {
+        Job firstChildJob = saveChildJob(Job.Status.COMPLETED, "first");
+        Job secondChildJob = saveChildJob(Job.Status.STARTED, "second");
+
+        SubflowBatch subflowBatch = pendingBatch(List.of("first", "second"), List.of(firstChildJob, secondChildJob))
+            .withDone("first", getJobId(firstChildJob), Job.Status.COMPLETED, null);
+
+        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), subflowBatch);
+
+        THROW_ON_NEXT_CLAIM.set(true);
+
+        assertThat(record(agentJob, "second", getJobId(secondChildJob), Job.Status.COMPLETED, null)).isFalse();
+
+        Job crashedAgentJob = getStoredJob(agentJob);
+
+        assertThat(crashedAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(new HashMap<String, Object>(crashedAgentJob.getMetadata())).containsEntry(
+            MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
+        assertThat(getStoredBatch(agentJob).isComplete()).isTrue();
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+
+        runTogether(
+            List.of(
+                () -> record(agentJob, "second", getJobId(secondChildJob), Job.Status.COMPLETED, null),
+                () -> record(agentJob, "first", getJobId(firstChildJob), Job.Status.COMPLETED, null)));
+
+        assertThat(captureSubflowOutcomes(agentJob)).containsOnlyKeys("first", "second");
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @Test
+    void testRestartedFailedChildIsStillReadAsFailed() {
+        Job restartedChildJob = saveChildJob(Job.Status.COMPLETED, "restarted");
+        Job siblingChildJob = saveChildJob(Job.Status.STARTED, "sibling");
+
+        SubflowBatch subflowBatch = pendingBatch(
+            List.of("restarted", "sibling"), List.of(restartedChildJob, siblingChildJob))
+                .withDone("restarted", getJobId(restartedChildJob), Job.Status.FAILED, null);
+
+        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata(), subflowBatch);
+
+        assertThat(record(agentJob, "sibling", getJobId(siblingChildJob), Job.Status.COMPLETED, null)).isTrue();
+
+        Map<String, Map<String, Object>> subflowOutcomes = captureSubflowOutcomes(agentJob);
+
+        assertThat(subflowOutcomes.get("restarted")).containsEntry("status", "failed")
+            .doesNotContainKey("result");
+        assertThat(subflowOutcomes.get("sibling")).containsEntry("status", "completed");
+    }
+
+    @Test
+    void testLongChildKeepsTheAgentStoppedUntilItEnds() {
+        Job shortChildJob = saveChildJob(Job.Status.COMPLETED, "short");
+        Job longChildJob = saveChildJob(Job.Status.STOPPED, "long");
+
+        longChildJob.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, "long-child-resume-id"));
+
+        jobRepository.save(longChildJob);
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(),
+            pendingBatch(List.of("short", "long"), List.of(shortChildJob, longChildJob)));
+
+        assertThat(record(agentJob, "short", getJobId(shortChildJob), Job.Status.COMPLETED, null)).isTrue();
+
+        Job waitingAgentJob = getStoredJob(agentJob);
+
+        assertThat(waitingAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(waitingAgentJob.getMetadata()).doesNotContainKey(MetadataConstants.CONSUMED_JOB_RESUME_ID);
+        assertThat(getStoredBatch(agentJob).entries()
+            .get("long")
+            .state()).isEqualTo(SubflowBatch.State.PENDING);
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+
+        Job finishedLongChildJob = getStoredJob(longChildJob);
+
+        finishedLongChildJob.setStatus(Job.Status.COMPLETED);
+
+        jobRepository.save(finishedLongChildJob);
+
+        assertThat(record(agentJob, "long", getJobId(longChildJob), Job.Status.COMPLETED, null)).isTrue();
+
+        assertThat(captureSubflowOutcomes(agentJob)).containsOnlyKeys("short", "long");
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @Test
+    void testLegacyRecordResumesAtOnceWithTheFlatOutcome() {
+        Job childJob = saveChildJob(Job.Status.COMPLETED, "legacy");
+
+        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+
+        assertThat(record(agentJob, null, getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
+
+        verify(jobFacade).resumeClaimedJob(
+            getAgentJobId(agentJob), TASK_EXECUTION_RESUME_ID,
+            Map.of("status", "completed", "result", Map.of("url", outputsUrl("legacy"))));
+
+        assertThat(getStoredJob(agentJob).getMetadata()).doesNotContainKey(MetadataConstants.SUBFLOW_BATCH);
+    }
+
     private void assertNotResumedAndUnchanged(Job agentJob) {
         boolean resumed = resume(agentJob);
 
@@ -272,12 +603,130 @@ class AgentJobResumerIntTest {
         verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
     }
 
+    private void assertResumedAndConsumed(Job agentJob) {
+        Job storedAgentJob = getStoredJob(agentJob);
+
+        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(new HashMap<String, Object>(storedAgentJob.getMetadata())).containsEntry(
+            MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID)
+            .doesNotContainKey(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID);
+        assertThat(getStoredBatch(agentJob).isComplete()).isTrue();
+
+        verify(jobFacade, times(1)).resumeClaimedJob(anyLong(), any(), any());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Map<String, Object>> captureSubflowOutcomes(Job agentJob) {
+        ArgumentCaptor<Map<String, ?>> resumeDataCaptor = ArgumentCaptor.forClass(Map.class);
+
+        verify(jobFacade, times(1)).resumeClaimedJob(
+            eq(getAgentJobId(agentJob)), eq(TASK_EXECUTION_RESUME_ID), resumeDataCaptor.capture());
+
+        Map<String, ?> resumeData = resumeDataCaptor.getValue();
+
+        assertThat(resumeData).containsOnlyKeys(MetadataConstants.SUBFLOW_OUTCOMES);
+
+        return (Map<String, Map<String, Object>>) resumeData.get(MetadataConstants.SUBFLOW_OUTCOMES);
+    }
+
+    private SubflowBatch getStoredBatch(Job agentJob) {
+        return SubflowBatch.fetch(getStoredJob(agentJob))
+            .orElseThrow();
+    }
+
+    private boolean record(
+        Job agentJob, @Nullable String requestId, @Nullable Long childJobId, Job.@Nullable Status childStatus,
+        @Nullable String error) {
+
+        return createAgentJobResumer().record(
+            getAgentJobId(agentJob), AGENT_JOB_RESUME_ID, requestId, childJobId, childStatus, error);
+    }
+
+    private AgentJobResumer createAgentJobResumer() {
+        return new AgentJobResumer(
+            jobFacade, jobService, new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
+    }
+
+    private static <T> List<T> runTogether(List<Callable<T>> callables) throws Exception {
+        ExecutorService executorService = Executors.newFixedThreadPool(callables.size());
+        CountDownLatch startLatch = new CountDownLatch(1);
+
+        try {
+            List<Future<T>> futures = new ArrayList<>();
+
+            for (Callable<T> callable : callables) {
+                futures.add(executorService.submit(() -> {
+                    startLatch.await();
+
+                    return callable.call();
+                }));
+            }
+
+            startLatch.countDown();
+
+            List<T> results = new ArrayList<>();
+
+            for (Future<T> future : futures) {
+                results.add(future.get(30, TimeUnit.SECONDS));
+            }
+
+            return results;
+        } finally {
+            executorService.shutdownNow();
+        }
+    }
+
+    private static SubflowBatch pendingBatch(List<String> requestIds, List<Job> childJobs) {
+        SubflowBatch subflowBatch = SubflowBatch.pending(AGENT_JOB_RESUME_ID, requestIds);
+
+        for (int index = 0; index < requestIds.size(); index++) {
+            subflowBatch = subflowBatch.withChildJobId(requestIds.get(index), getJobId(childJobs.get(index)));
+        }
+
+        return subflowBatch;
+    }
+
+    private Job saveAgentJob(Job.Status status, Map<String, Object> metadata, SubflowBatch subflowBatch) {
+        Job job = new Job();
+
+        job.setMetadata(metadata);
+
+        subflowBatch.writeTo(job);
+
+        job.setStatus(status);
+        job.setWorkflowId("agent:1");
+
+        return jobRepository.save(job);
+    }
+
+    private Job saveChildJob(Job.Status status, String outputsName) {
+        Job job = new Job();
+
+        job.setOutputs(new FileEntry(outputsName + ".json", outputsUrl(outputsName)));
+        job.setStatus(status);
+        job.setWorkflowId("child:" + outputsName);
+
+        return jobRepository.save(job);
+    }
+
+    private static String outputsUrl(String outputsName) {
+        return "base64:///" + outputsName + ".json";
+    }
+
+    private static long getJobId(Job job) {
+        return Objects.requireNonNull(job.getId());
+    }
+
+    private static Logger getResumerLogger() {
+        return (Logger) LoggerFactory.getLogger(AgentJobResumer.class);
+    }
+
     private Job getStoredJob(Job job) {
         return OptionalUtils.get(jobRepository.findById(job.getId()));
     }
 
     private boolean resume(Job agentJob) {
-        AgentJobResumer agentJobResumer = new AgentJobResumer(jobFacade, jobService);
+        AgentJobResumer agentJobResumer = createAgentJobResumer();
 
         return agentJobResumer.resume(getAgentJobId(agentJob), AGENT_JOB_RESUME_ID, SUBFLOW_OUTCOME);
     }
@@ -326,7 +775,8 @@ class AgentJobResumerIntTest {
                     boolean consume = CONCURRENT_CONSUME_ON_NEXT_GET.getAndSet(false);
 
                     if (CONCURRENT_UPDATE_ON_NEXT_GET.getAndSet(false) || consume ||
-                        CONCURRENT_UPDATES_REMAINING.getAndUpdate(remaining -> Math.max(remaining - 1, 0)) > 0) {
+                        (CONCURRENTLY_UPDATED_JOB_ID.get() == id &&
+                            CONCURRENT_UPDATES_ON_GETS_OF_JOB.getAndUpdate(count -> Math.max(0, count - 1)) > 0)) {
 
                         concurrentTransactionTemplate.executeWithoutResult(status -> {
                             Job concurrentCopy = OptionalUtils.get(jobRepository.findById(id));
@@ -350,6 +800,10 @@ class AgentJobResumerIntTest {
 
                 @Override
                 public boolean tryClaimResume(Job job) {
+                    if (THROW_ON_NEXT_CLAIM.getAndSet(false)) {
+                        throw new IllegalStateException("crashed before the claim");
+                    }
+
                     if (CONCURRENT_START_BEFORE_NEXT_CLAIM.getAndSet(false)) {
                         concurrentTransactionTemplate.executeWithoutResult(
                             status -> jobRepository.updateStatusAndClearEndDateIfCurrentStatus(

@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -265,6 +266,37 @@ class AgentSubflowResumeListenerTest {
 
         assertThat(resumeData).containsEntry("status", "failed");
         assertThat((String) resumeData.get("error")).contains("storage unavailable");
+    }
+
+    @Test
+    void testPassesTheRequestIdAndStatusToTheRecorder() {
+        AgentJobResumer agentJobResumer = mock(AgentJobResumer.class);
+
+        Job subflowJob = stubSubflowJob(Job.Status.FAILED);
+
+        Map<String, Object> metadata = new HashMap<>(subflowJob.getMetadata());
+
+        metadata.put(SubflowRequestConstants.AGENT_REQUEST_ID, "request-1");
+
+        subflowJob.setMetadata(metadata);
+
+        new AgentSubflowResumeListener(agentJobResumer, jobService).onApplicationEvent(
+            new JobStatusApplicationEvent(SUBFLOW_JOB_ID, Job.Status.FAILED));
+
+        verify(agentJobResumer).record(
+            AGENT_JOB_ID, AGENT_JOB_RESUME_ID, "request-1", SUBFLOW_JOB_ID, Job.Status.FAILED, null);
+        verifyNoInteractions(jobFacade);
+    }
+
+    @Test
+    void testLegacyLinkResumesImmediately() {
+        stubSubflowJob(Job.Status.COMPLETED);
+
+        agentSubflowResumeListener.onApplicationEvent(
+            new JobStatusApplicationEvent(SUBFLOW_JOB_ID, Job.Status.COMPLETED));
+
+        assertThat(captureResumeData()).isEqualTo(Map.of("status", "completed"));
+        verify(jobService).tryClaimResume(any());
     }
 
     private Job stubSubflowJob(Job.Status status) {

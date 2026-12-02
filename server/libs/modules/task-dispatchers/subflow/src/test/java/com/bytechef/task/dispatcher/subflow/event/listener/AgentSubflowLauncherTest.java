@@ -26,6 +26,8 @@ import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -68,6 +70,12 @@ class AgentSubflowLauncherTest {
     private JobService jobService;
 
     @Mock
+    private TaskExecutionService taskExecutionService;
+
+    @Mock
+    private TaskFileStorage taskFileStorage;
+
+    @Mock
     private TaskStateFacade taskStateFacade;
 
     private AgentSubflowLauncher agentSubflowLauncher;
@@ -75,7 +83,8 @@ class AgentSubflowLauncherTest {
     @BeforeEach
     void beforeEach() {
         agentSubflowLauncher = new AgentSubflowLauncher(
-            childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, 3, taskStateFacade);
+            childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, 3, taskExecutionService, taskFileStorage,
+            taskStateFacade);
     }
 
     @Test

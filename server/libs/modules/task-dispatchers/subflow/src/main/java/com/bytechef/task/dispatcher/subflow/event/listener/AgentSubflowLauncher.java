@@ -25,6 +25,8 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext.Suspend;
@@ -72,11 +74,13 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
     @SuppressFBWarnings("EI2")
     public AgentSubflowLauncher(
         ChildJobPrincipalFactory childJobPrincipalFactory, JobFacade jobFacade, JobResumeFacade jobResumeFacade,
-        JobService jobService, int maxDepth, TaskStateFacade taskStateFacade) {
+        JobService jobService, int maxDepth, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
+        TaskStateFacade taskStateFacade) {
 
         Validate.isTrue(maxDepth >= 1, "maxDepth must be at least 1, was %d", maxDepth);
 
-        this.agentJobResumer = new AgentJobResumer(jobFacade, jobService);
+        this.agentJobResumer = new AgentJobResumer(
+            jobFacade, jobService, new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
         this.childJobPrincipalFactory = childJobPrincipalFactory;
         this.jobFacade = jobFacade;
         this.jobResumeFacade = jobResumeFacade;
