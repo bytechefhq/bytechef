@@ -19,6 +19,7 @@ package com.bytechef.task.dispatcher.suspend;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,6 +33,7 @@ import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.SubflowBatch;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
 import com.bytechef.task.dispatcher.suspend.config.SuspendIntTestConfiguration;
 import java.time.Instant;
@@ -40,10 +42,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -148,6 +152,47 @@ class JobSuspenderIntTest {
 
         verify(triggerScheduler).cancelOneTimeTask(jobId);
         verify(triggerScheduler, never()).scheduleOneTimeTask(any(), any(), anyLong());
+    }
+
+    @Test
+    void testConcurrentLedgerWriteDuringASuspendIsKept() {
+        JobService racingJobService = mock(JobService.class, AdditionalAnswers.delegatesTo(jobService));
+        AtomicInteger getJobCalls = new AtomicInteger();
+
+        JobResumeId jobResumeId = JobResumeId.of(jobId);
+        SubflowBatch batch = SubflowBatch.pending(jobResumeId.toString(), List.of("request-1"));
+
+        doAnswer(invocation -> {
+            Job staleJob = jobService.getJob(jobId);
+
+            if (getJobCalls.incrementAndGet() == 2) {
+                Job concurrentJob = jobService.getJob(jobId);
+
+                batch.writeTo(concurrentJob);
+
+                jobService.update(concurrentJob);
+            }
+
+            return staleJob;
+        }).when(racingJobService)
+            .getJob(jobId);
+
+        JobSuspender racingJobSuspender = new JobSuspender(
+            publishedEvents::add, racingJobService, taskStateFacade, triggerScheduler);
+
+        Suspend suspend = new Suspend(Map.of(), FIRST_EXPIRES_AT);
+
+        taskStateFacade.save(jobResumeId, suspend);
+
+        racingJobSuspender.suspend(jobId, FIRST_TASK_EXECUTION_ID, jobResumeId.toString(), suspend);
+
+        Job job = getJob();
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(jobResumeId.toString());
+        assertThat(SubflowBatch.fetch(job)).contains(batch);
+        assertThat(publishedEvents).singleElement()
+            .isInstanceOf(JobStatusApplicationEvent.class);
     }
 
     private Job getJob() {

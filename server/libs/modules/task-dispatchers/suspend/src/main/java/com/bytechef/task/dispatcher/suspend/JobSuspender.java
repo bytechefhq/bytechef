@@ -31,12 +31,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
  * @author Ivica Cardic
@@ -44,6 +46,10 @@ import org.springframework.context.ApplicationEventPublisher;
 public class JobSuspender {
 
     private static final Logger log = LoggerFactory.getLogger(JobSuspender.class);
+
+    private static final int MAX_ATTEMPTS = 5;
+    private static final long MAX_RETRY_DELAY_MILLIS = 100;
+    private static final long MIN_RETRY_DELAY_MILLIS = 20;
 
     private final ApplicationEventPublisher eventPublisher;
     private final JobService jobService;
@@ -65,22 +71,25 @@ public class JobSuspender {
         Job job = jobService.getJob(jobId);
 
         if (isWaitingOnAnotherTask(job, taskExecutionId)) {
-            List<Map<String, Object>> queuedSuspends = new ArrayList<>(getQueuedSuspends(job));
+            Job queuedJob = writeWithRetries(
+                jobId, freshJob -> {
+                    List<Map<String, Object>> queuedSuspends = new ArrayList<>(getQueuedSuspends(freshJob));
 
-            queuedSuspends.add(
-                Map.of(
-                    MetadataConstants.JOB_RESUME_ID, jobResumeIdString,
-                    MetadataConstants.TASK_EXECUTION_RESUME_ID, taskExecutionId));
+                    queuedSuspends.add(
+                        Map.of(
+                            MetadataConstants.JOB_RESUME_ID, jobResumeIdString,
+                            MetadataConstants.TASK_EXECUTION_RESUME_ID, taskExecutionId));
 
-            Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+                    Map<String, Object> jobMetadata = new HashMap<>(freshJob.getMetadata());
 
-            jobMetadata.put(MetadataConstants.QUEUED_SUSPENDS, queuedSuspends);
+                    jobMetadata.put(MetadataConstants.QUEUED_SUSPENDS, queuedSuspends);
 
-            job.setMetadata(jobMetadata);
+                    freshJob.setMetadata(jobMetadata);
 
-            jobService.update(job);
+                    jobService.update(freshJob);
+                });
 
-            restoreTimeout(jobId, (String) job.getMetadata(MetadataConstants.JOB_RESUME_ID));
+            restoreTimeout(jobId, (String) queuedJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
 
             if (log.isDebugEnabled()) {
                 log.debug(
@@ -91,7 +100,8 @@ public class JobSuspender {
             return;
         }
 
-        stop(job, taskExecutionId, jobResumeIdString, suspend);
+        stop(
+            jobId, taskExecutionId, jobMetadata -> {}, jobResumeIdString, suspend);
     }
 
     public void suspendOnNextQueuedSuspend(long jobId) {
@@ -105,17 +115,6 @@ public class JobSuspender {
 
         Map<String, Object> queuedSuspend = queuedSuspends.getFirst();
 
-        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
-
-        if (queuedSuspends.size() == 1) {
-            jobMetadata.remove(MetadataConstants.QUEUED_SUSPENDS);
-        } else {
-            jobMetadata.put(
-                MetadataConstants.QUEUED_SUSPENDS, new ArrayList<>(queuedSuspends.subList(1, queuedSuspends.size())));
-        }
-
-        job.setMetadata(jobMetadata);
-
         String jobResumeIdString = (String) queuedSuspend.get(MetadataConstants.JOB_RESUME_ID);
 
         Optional<Suspend> suspendOptional = taskStateFacade.fetchValue(JobResumeId.parse(jobResumeIdString));
@@ -128,7 +127,9 @@ public class JobSuspender {
 
         Suspend suspend = suspendOptional.orElseGet(() -> new Suspend(Map.of(), null));
 
-        stop(job, taskExecutionId.longValue(), jobResumeIdString, suspend);
+        stop(
+            jobId, taskExecutionId.longValue(), jobMetadata -> removeQueuedSuspend(jobMetadata, jobResumeIdString),
+            jobResumeIdString, suspend);
 
         Instant expiresAt = suspend.expiresAt();
 
@@ -174,32 +175,108 @@ public class JobSuspender {
         }
     }
 
-    private void stop(Job job, long taskExecutionId, String jobResumeIdString, Suspend suspend) {
-        long jobId = Objects.requireNonNull(job.getId());
+    private void stop(
+        long jobId, long taskExecutionId, Consumer<Map<String, Object>> metadataChange, String jobResumeIdString,
+        Suspend suspend) {
 
-        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+        writeWithRetries(
+            jobId, freshJob -> {
+                Map<String, Object> jobMetadata = new HashMap<>(freshJob.getMetadata());
 
-        jobMetadata.put(MetadataConstants.JOB_RESUME_ID, jobResumeIdString);
-        jobMetadata.put(
-            MetadataConstants.APPROVAL_RESUME,
-            MapUtils.getBoolean(suspend.continueParameters(), MetadataConstants.APPROVAL_RESUME, false));
-        jobMetadata.put(
-            MetadataConstants.STREAMING_RESUME,
-            MapUtils.getBoolean(suspend.continueParameters(), MetadataConstants.STREAMING_RESUME, false));
-        jobMetadata.put(
-            MetadataConstants.SUBFLOW_RESUME,
-            MapUtils.getBoolean(suspend.continueParameters(), MetadataConstants.SUBFLOW_RESUME, false));
-        jobMetadata.put(MetadataConstants.TASK_EXECUTION_RESUME_ID, taskExecutionId);
+                metadataChange.accept(jobMetadata);
 
-        job = jobService.getJob(jobId);
+                jobMetadata.put(MetadataConstants.JOB_RESUME_ID, jobResumeIdString);
+                jobMetadata.put(
+                    MetadataConstants.APPROVAL_RESUME,
+                    MapUtils.getBoolean(suspend.continueParameters(), MetadataConstants.APPROVAL_RESUME, false));
+                jobMetadata.put(
+                    MetadataConstants.STREAMING_RESUME,
+                    MapUtils.getBoolean(suspend.continueParameters(), MetadataConstants.STREAMING_RESUME, false));
+                jobMetadata.put(
+                    MetadataConstants.SUBFLOW_RESUME,
+                    MapUtils.getBoolean(suspend.continueParameters(), MetadataConstants.SUBFLOW_RESUME, false));
+                jobMetadata.put(MetadataConstants.TASK_EXECUTION_RESUME_ID, taskExecutionId);
 
-        job.setMetadata(jobMetadata);
+                freshJob.setMetadata(jobMetadata);
 
-        jobService.update(job);
+                jobService.update(freshJob);
+                jobService.setStatusToStopped(jobId);
+            });
 
-        jobService.setStatusToStopped(jobId);
-
+        // published once, after the write that stopped the job succeeded, so a retry never publishes it twice
         eventPublisher.publishEvent(JobStatusApplicationEvent.suspended(jobId));
+    }
+
+    /**
+     * Applies a change to the freshly loaded job. A concurrent writer, such as a sub-workflow recording its result in
+     * the batch ledger, makes the versioned write fail; the job is then reloaded and the change applied again to the
+     * newer metadata, so that write is never lost. Once the attempts are used up, or the thread is interrupted, the
+     * last failure is rethrown.
+     */
+    private Job writeWithRetries(long jobId, Consumer<Job> write) {
+        OptimisticLockingFailureException lastFailure;
+        int attempt = 1;
+
+        while (true) {
+            Job job = jobService.getJob(jobId);
+
+            try {
+                write.accept(job);
+
+                return job;
+            } catch (OptimisticLockingFailureException exception) {
+                lastFailure = exception;
+            }
+
+            if (attempt >= MAX_ATTEMPTS || !sleepBeforeRetry()) {
+                throw lastFailure;
+            }
+
+            attempt++;
+        }
+    }
+
+    @SuppressFBWarnings(value = "PREDICTABLE_RANDOM", justification = "Retry jitter, not security sensitive")
+    private static boolean sleepBeforeRetry() {
+        try {
+            Thread.sleep(ThreadLocalRandom.current()
+                .nextLong(MIN_RETRY_DELAY_MILLIS, MAX_RETRY_DELAY_MILLIS + 1));
+
+            return true;
+        } catch (InterruptedException exception) {
+            Thread.currentThread()
+                .interrupt();
+
+            log.warn("Interrupted while retrying a write of the suspend state of a job", exception);
+
+            return false;
+        }
+    }
+
+    private static void removeQueuedSuspend(Map<String, Object> jobMetadata, String jobResumeIdString) {
+        List<Map<String, Object>> remainingQueuedSuspends = new ArrayList<>();
+
+        if (jobMetadata.get(MetadataConstants.QUEUED_SUSPENDS) instanceof List<?> queuedSuspends) {
+            for (Object queuedSuspend : queuedSuspends) {
+                if (queuedSuspend instanceof Map<?, ?> queuedSuspendMap) {
+                    if (jobResumeIdString.equals(queuedSuspendMap.get(MetadataConstants.JOB_RESUME_ID))) {
+                        continue;
+                    }
+
+                    Map<String, Object> typedQueuedSuspend = new HashMap<>();
+
+                    queuedSuspendMap.forEach((key, value) -> typedQueuedSuspend.put(String.valueOf(key), value));
+
+                    remainingQueuedSuspends.add(typedQueuedSuspend);
+                }
+            }
+        }
+
+        if (remainingQueuedSuspends.isEmpty()) {
+            jobMetadata.remove(MetadataConstants.QUEUED_SUSPENDS);
+        } else {
+            jobMetadata.put(MetadataConstants.QUEUED_SUSPENDS, remainingQueuedSuspends);
+        }
     }
 
     private static List<Map<String, Object>> getQueuedSuspends(Job job) {
