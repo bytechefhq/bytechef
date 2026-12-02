@@ -83,7 +83,7 @@ const WebSearchProviderForm = ({environment, onClose, showCancel, webSearchProvi
 
     return (
         <Form {...form}>
-            <form className="space-y-4" onSubmit={form.handleSubmit(handleSubmit)}>
+            <form className="max-w-xl space-y-4" onSubmit={form.handleSubmit(handleSubmit)}>
                 <FormField
                     control={form.control}
                     name="apiKey"
