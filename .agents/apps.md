@@ -767,7 +767,7 @@ tested on its own in the SDK's tests.
   30 minutes" without asking the provider for its status, and the provider is then asked to cancel it. A row without a
   provider id waits for that deadline. A connection of the wrong component fails the row without a provider call.
   `bytechef.app.deployment.poll-cron` defaults to `*/30 * * * * *`.
-- **The promotion recovery sweep** (`AppInstancePromotionRecoveryJob`, `bytechef.app.promotion.recovery-cron`, default `0 */5 * * * *`). It finishes or undoes open promotions whose deployment event was missed, and does not use `appExecutor`.
+- **The promotion recovery sweep** (`AppInstancePromotionRecoveryJob`, `bytechef.app.promotion.recovery-cron`, default `0 */5 * * * *`). It finishes or undoes open promotions whose deployment event was missed, and does not use `appExecutor`. Its cases are in **Promotion**.
 - **Deployment connection and settings on the instance** (`app_instance.deployment_connection_id` and
   `deployment_settings`, both from the Phase 1 changelog; no foreign key on the connection).
   `AppInstanceFacade.updateAppInstanceDeploymentSettings(id, deploymentConnectionId, deploymentSettings)` needs
@@ -878,6 +878,223 @@ tested on its own in the SDK's tests.
   Cancel per row behind confirmations, for `APP_DEPLOY` holders only. The tab and the instance summary poll every 5 s
   while a row is `QUEUED` or `BUILDING` and stop otherwise; when an in-progress row ends they refresh the instance. Server
   400s reach the user through the global toast.
+
+## Promotion
+
+An App instance is promoted from one environment to another (Development to Staging, Staging to Production). One
+action moves its bindings and deploys the tested version, so the target's bindings stay in step with the code. It is a
+contributor of the environment promotion framework: `AppInstancePromotionContributor`, resource type `APP_INSTANCE`,
+platform `AUTOMATION`, in `server/ee/libs/automation/automation-app/automation-app-promotion`. It is a Studio (GraphQL)
+action by a person. There is no REST, MCP or CLI surface.
+
+### Lineage and linking
+
+- `app_instance.lineage_uuid` ties the counterparts of one instance in different environments together. It is not the
+  instance `uuid` (the OAuth client id). It is unique with `environment`
+  (`uk_app_instance_lineage_uuid_environment`), so one source feeds at most one instance per environment. A target is
+  found by `AppInstanceService.fetchAppInstanceByLineage(lineageUuid, environment)`, never by app and environment.
+  `lockLineage` takes a row lock over the lineage.
+- Linking is its own action. `linkAppInstancePromotionTarget(sourceInstanceId, targetInstanceId)` moves the target into
+  the source's lineage and `unlinkAppInstancePromotionTarget(targetInstanceId)` gives it a fresh one. Both need
+  `APP_MANAGE` on the instances they name. Link refuses with `APP_PROMOTION_TARGET_INVALID` a target of another app, of
+  the source's environment, of another workspace, that is terminated, that shares its lineage with another instance,
+  or when the source already has a counterpart in that environment. They publish `APP_INSTANCE_LINKED` and
+  `APP_INSTANCE_UNLINKED`. `appInstancePromotionTargets(sourceInstanceId, targetEnvironmentId)` lists the instances
+  that can be linked and `AppInstance.linkedInstances` the ones already linked.
+- With no counterpart, promote creates the target in the source's workspace and the target environment: the source's
+  name, hosting target and visibility, sign-in mode `NONE`, no URL, no deployment connection. It is set `SUSPENDED` in
+  the same transaction. A name already taken is `TARGET_NAME_CONFLICT`. A created target has no provider, so it is
+  `BINDINGS_ONLY` or `COMPLETED` at once (see **No provider** below).
+
+### What is promoted
+
+Connection bindings (by `bindingKey`, with their operations and proxy settings), workflow bindings (by `workflowKey`)
+and API collection bindings (by collection lineage). Never the key, URL, status, sign-in mode, hosting target (except
+on create), configuration, deployment connection and settings, visibility, grants or deployments.
+
+- **Connections** go through the wizard's connection mapping. A binding whose connection has no mapping and no
+  suggestion is not created and is reported as a warning.
+- **Workflows are translate only.** The source binding's project deployment is matched to its counterpart in the
+  target environment, and the workflow is checked as `bindWorkflow` checks it. A missing counterpart, a workflow that
+  is not callable or a project the person cannot see skips the binding with a warning. An older project version in the
+  target is promoted and acknowledged as an `APP_WORKFLOW_VERSION` change.
+- **API collections** are matched by collection lineage and checked as `bindApiCollection` checks them. A missing or
+  invisible collection skips the binding with a warning.
+
+### Preview parameters
+
+The preview and the promote take a `parameters` list of `{key, value}` (the SPI's default-method overloads that take a
+`Map<String, String>`; the other contributors do not change).
+
+- `appVersionId` picks the version to deploy. Without it, the version is the one of the source's current deployment.
+  A source with no current deployment and no pick is `APP_PROMOTION_VERSION_REQUIRED`. A version of another app is
+  `APP_VERSION_NOT_FOUND`.
+- `connectionMapping:<sourceConnectionId>` = `<targetConnectionId>`. The mapping is a parameter, not a separate
+  argument, because the hash covers the planned target connections: the wizard runs the preview again whenever a
+  mapping changes. A key whose ids are not numbers is `TARGET_CONNECTION_INVALID`, a duplicate is
+  `PARAMETER_DUPLICATED`, and a source connection that is not bound on the source is refused by
+  `PromotionConnectionScope`.
+
+### Change model
+
+`AppInstancePromotionPlanner` builds the changes. Every change is destructive, so every change is acknowledged and
+hashed.
+
+| Asset type | Key | Kinds |
+|---|---|---|
+| `APP_CONNECTION` | `bindingKey` | CREATE, DELETE, UPDATE (retarget) |
+| `APP_CONNECTION_OPERATION` | `bindingKey#<operation>` for an action, `bindingKey#tool:<operation>` for a tool | CREATE, DELETE |
+| `APP_CONNECTION_PROXY` | `bindingKey#proxy`, `bindingKey#proxy:<METHOD>` | CREATE, DELETE |
+| `APP_WORKFLOW` | `workflowKey` | CREATE, DELETE, UPDATE (retarget) |
+| `APP_API_COLLECTION` | collection lineage uuid | CREATE, DELETE |
+| `APP_WORKFLOW_VERSION` | deployment uuid | UPDATE |
+| `APP_VERSION` | the version id to deploy | UPDATE (synthetic) |
+| `APP_INSTANCE_TARGET` | the target instance id, or `new` | UPDATE (synthetic) |
+
+- **Four classes** (`ChangeClass`): `WIDENING` (a CREATE, detail "Grants new access"), `NARROWING` (a DELETE, "Removes
+  access"), `RETARGET` (an UPDATE of a connection or workflow binding, "Points at another connection") and
+  `VERSION_MISMATCH` (`APP_WORKFLOW_VERSION`, "Tested against project version <n>; <env> runs version <m>"). `SYNTHETIC`
+  marks the two synthetic changes.
+- **The two synthetic changes** put the version and the target into the hash, so a preview of one version or target
+  cannot be promoted as another.
+- **The hash** (`PromotionChangeHashes.destructiveChangesHash`) covers the change lines plus fingerprints of what a key
+  does not show: the target connection of a created or retargeted binding, the target deployment and workflow of a
+  workflow binding, and the project versions of a mismatch. A different mapping therefore gives a different hash.
+- **A promote with destructive changes and no hash is refused** with `APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED`, because
+  the framework skips its stale check when the hash is null. A stale hash is `PROMOTION_PREVIEW_STALE`.
+
+### Authorization
+
+`@PreAuthorize` on both the old and the parameterized forms of `preview` and `promote` calls
+`AppInstancePromotionAuthorizer`:
+
+- `APP_VIEW` on the source instance;
+- with a counterpart, `APP_DEPLOY` and `APP_MANAGE` on it; without one (a created target), `APP_MANAGE` on the App and
+  `APP_MANAGE` and `APP_DEPLOY` in the source's workspace and the target environment.
+
+`AppInstancePromotionPreconditions.checkConnectionEdit` runs in the preview and again in step A. It needs
+`CONNECTION_EDIT` on the target connection of every created, retargeted or widened binding. A widened binding of an
+existing target has no mapping, so it is checked on the binding's current connection. Project and API collection
+visibility are checked while planning. Stage 2 runs `deploy` as the promoting user, so `APP_DEPLOY` is checked again.
+Stage 3, the failure path and the sweep run as system: they only finish or undo what an authorized promote started.
+
+### The staged promote
+
+`promote` is not `@Transactional`. `AppInstancePromotionApplier` runs each step in its own `REQUIRES_NEW` transaction
+and the deploy runs between them, so no transaction is held across the provider call.
+
+**Step A** (`applyStepA`), one transaction:
+
+1. Lock the lineage (`lockLineage`), then the target row (`lockAppInstance`). A `TERMINATED` target is refused.
+2. An open `BINDINGS_ONLY` row of the target is superseded in this transaction (the failure path, reason
+   "superseded", no revert). An open `DEPLOYING` row is refused with `APP_PROMOTION_IN_PROGRESS`.
+3. Plan again and check the hash.
+4. Check the preconditions. A deployment in progress is refused. A target whose current deployment already is the
+   version is `ALREADY_LIVE`. A target with no deployment connection or no provider for its hosting target is
+   `NO_PROVIDER`. Otherwise the connection must be of the provider's component, the version needs the git ref the
+   provider needs (a `gitRef` for Vercel, a `gitRef` or commit sha for a deploy hook), and the person needs `APP_DEPLOY`.
+   Any failed precondition refuses the whole promote before anything is written.
+5. **Stage 1** widens: create bindings, add operations, add proxy methods, turn proxy on. Retargets are not applied
+   here, because the old code still calls the binding.
+6. Record the binding version (`@Version`) of every widened binding on the deferred changes that touch it.
+7. Insert the `app_instance_promotion` row. The status is `DEPLOYING` for a provider deploy, `COMPLETED` when nothing
+   is deferred, else `BINDINGS_ONLY`. `ALREADY_LIVE` runs stage 3 at once.
+
+**Deploy.** `AppDeploymentFacade.deploy` as the promoting user. A thrown exception runs the failure path (reason "The
+deployment could not be started").
+
+**Step B** (`recordDeployment`): store the deployment id on the row. `FAILED` or `CANCELED` runs the failure path,
+`READY` (a deploy hook can answer at once) runs stage 3, anything else leaves the row `DEPLOYING`.
+
+**Stage 3** applies the deferred narrowings and retargets, each only when its binding's `@Version` is still the one
+recorded in step A. A binding that was edited meanwhile is skipped and listed in `skippedChanges`; it is never planned
+again. The row becomes `COMPLETED`.
+
+**The failure path** reverts the applied widenings when asked, except a widening whose binding changed since (listed as
+skipped). It drops the pending changes and sets the row `FAILED` with the reason. The target is back on its old code
+with its old bindings. The revert is off for "superseded", "instance terminated" and "a different version was
+deployed".
+
+The row keeps its changes as JSON under `appliedChanges`, `pendingChanges`, `droppedChanges`, `revertedChanges`,
+`skippedChanges` and `warnings` (`AppInstancePromotionChanges`, `RecordedChange`).
+
+### No provider
+
+When the target has no deployment connection or no provider, or the promote created it, step A applies stage 1 and no
+deploy runs. With nothing deferred the row is `COMPLETED`. Otherwise it is `BINDINGS_ONLY` and the banner tells the
+person to deploy the version through CI. It finishes when that version becomes the target's current deployment
+(`recordDeployment` publishes the event). A different version becoming current fails it with "a different version was
+deployed".
+
+### Event, listener and recovery
+
+- `AppDeploymentFinishedEvent(appInstanceId, appDeploymentId, appVersionId, status)` is published by
+  `AppDeploymentServiceImpl` once, when a deployment reaches a terminal status (including a row created terminal).
+- `AppInstancePromotionEventListener` is a `@TransactionalEventListener(fallbackExecution = true)`. It matches the
+  event to the target's open promotion by instance and version, not by deployment id, so a deployment that finished
+  before step B stored its id still matches. `READY` of the promoted version runs stage 3. `FAILED` or `CANCELED` of
+  it runs the failure path with a revert. `READY` of another version fails a `BINDINGS_ONLY` row. A failure is logged
+  and not rethrown.
+- **Termination.** `AppInstanceFacadeImpl.updateAppInstanceStatus(TERMINATED)` fails the open promotion through
+  `AppInstancePromotionHook.onAppInstanceTerminating` after the termination commits (reason "instance terminated", no
+  revert).
+- **The recovery job** `AppInstancePromotionRecoveryJob`: `bytechef.app.promotion.recovery-cron`, default
+  `0 */5 * * * *`, described once in **Provider-driven deployments**; it does not use `appExecutor` and sweeps each
+  tenant under its own context. For each open promotion:
+  - a `TERMINATED` target: fail it (no revert);
+  - `DEPLOYING`, the target's deployment of that version created at or after the row is `READY`: stage 3;
+  - `DEPLOYING`, that deployment is `FAILED` or `CANCELED`: fail it with a revert;
+  - `DEPLOYING`, that deployment still runs: leave it;
+  - `DEPLOYING`, no deployment after 15 minutes: fail it with a revert ("the deployment never started");
+  - `BINDINGS_ONLY` whose version became the target's current deployment: stage 3.
+
+### Statuses and visibility
+
+`AppInstancePromotionStatus`: `DEPLOYING`, `BINDINGS_ONLY`, `COMPLETED`, `FAILED` (ordinals persisted, append only).
+`app_instance_promotion` has a partial unique index on the target for statuses `DEPLOYING` and `BINDINGS_ONLY`, so a
+target has at most one open row.
+
+- `AppInstance.pendingPromotion` returns the latest row only when it is open, or `FAILED` with skipped changes and not
+  dismissed. It carries the version, the deployment, the counts (`widenings`, `narrowings`, `retargets`, `skipped`,
+  `reverted`), `warnings`, `reason` and `ciDeployRequired` (true for `BINDINGS_ONLY`). Needs `APP_VIEW` on the target.
+- `AppInstance.latestCompletedPromotion` is the latest `COMPLETED` row. For a `COMPLETED` row the narrowing and
+  retarget counts are the applied ones. The rollback dialog uses it.
+- `dropAppInstancePendingPromotion(appInstanceId)` runs the failure path with a revert (reason "Dropped") and
+  `dismissAppInstancePromotion(appInstanceId, promotionId)` hides a failed row. Both need `APP_MANAGE` on the instance.
+- Binding edits (the six bind and unbind facade methods) take the instance row lock, so they wait for a promotion step.
+
+### Audit and errors
+
+- `APP_PROMOTION_COMPLETED` and `APP_PROMOTION_FAILED` carry `appInstancePromotionId`, `appInstanceId` (the target),
+  `appliedCount`, `skippedCount`, `revertedCount` and, when recorded, `appDeploymentId`. They are published after the
+  transaction commits.
+- `APP_INSTANCE_LINKED`: `appInstanceId` (the target), `sourceAppInstanceId`, `lineageUuid`, `previousLineageUuid`.
+  `APP_INSTANCE_UNLINKED`: `appInstanceId`, `previousLineageUuid`, `lineageUuid`.
+- `AppErrorType`: `APP_PROMOTION_IN_PROGRESS` (154), `APP_PROMOTION_VERSION_REQUIRED` (155),
+  `APP_PROMOTION_ACKNOWLEDGEMENT_REQUIRED` (156), `APP_PROMOTION_TARGET_INVALID` (157). The framework's errors cover the
+  rest (`PROMOTION_PREVIEW_STALE`, `TARGET_NAME_CONFLICT`, `TARGET_CONNECTION_INVALID`, `SAME_ENVIRONMENT`,
+  `PARAMETER_DUPLICATED`).
+
+### Client
+
+`client/src/pages/automation/apps/components`:
+
+- **The Promote wizard.** `AppInstancePromotionDialog` opens the shared `EnvironmentPromotionDialog` (Target, Review
+  changes, Connections, Confirm) from the instance page and from an instance row of the Instances tab (shown with
+  `APP_DEPLOY`). `AppInstancePromotionTargetExtension` adds to the Target step the linked counterpart, or "Link an
+  existing instance" and "Create a new instance", and a "Version to deploy" picker that defaults to the source's
+  current version, else the newest. An app with no version gets a link to create one. The acknowledgement reads "These
+  changes widen, narrow or redirect what the app may call".
+- **The banner.** `AppInstancePendingPromotionBanner` shows `pendingPromotion` with its warnings: the deployment status
+  while `DEPLOYING`, "Deploy version <name> through CI to finish this promotion." for `BINDINGS_ONLY`, the reason for
+  `FAILED`. "Drop pending changes" is shown for an open row and "Dismiss" for a failed one, both with `APP_MANAGE`.
+- **The rollback warning.** `AppDeploymentsTab` warns when `latestCompletedPromotion` applied narrowings or retargets:
+  "Bindings were changed for version <name>; the version you roll back to may need bindings that were removed."
+
+### Known gap
+
+Preview warnings are plain text. They are not linked to the deployment's own Promote action, which the design
+describes. The person has to open that deployment and promote it by hand.
 
 ## Access scopes
 
@@ -1078,7 +1295,7 @@ Phase 8. What an operator can see about an app after the fact.
 
 ### Audit events
 
-`AppAuditEvent` (37 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
+`AppAuditEvent` (39 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
 Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentFacadeImpl`, `AppSharingFacadeImpl`,
 `AppWorkflowFacadeImpl` and `AppApiCollectionFacadeImpl` is listed in `AuditDataContractTest` (server-app).
 
@@ -1088,6 +1305,7 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
 | Portal | `APP_PUBLISHED_TO_PORTAL`, `APP_UNPUBLISHED_FROM_PORTAL` |
 | Instance | `APP_INSTANCE_CREATED`, `APP_INSTANCE_UPDATED`, `APP_INSTANCE_ACTIVATED`, `APP_INSTANCE_SUSPENDED`, `APP_INSTANCE_TERMINATED`, `APP_INSTANCE_DELETED`, `APP_INSTANCE_LINKED`, `APP_INSTANCE_UNLINKED`, `APP_SECRET_KEY_ROTATED`, `APP_USER_AUTH_CHANGED` |
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
+| Promotion | `APP_PROMOTION_COMPLETED`, `APP_PROMOTION_FAILED` |
 | Bindings | `APP_CONNECTION_BOUND`, `APP_CONNECTION_UNBOUND`, `APP_OPERATIONS_CHANGED`, `APP_WORKFLOW_BOUND`, `APP_WORKFLOW_UNBOUND`, `APP_API_COLLECTION_BOUND`, `APP_API_COLLECTION_UNBOUND` |
 | Sharing | `APP_VISIBILITY_CHANGED`, `APP_ACCESS_GRANTED`, `APP_ACCESS_REVOKED`, `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |
 | Member removal | `APP_OWNER_LEFT`, `APP_INSTANCE_OWNER_LEFT` |

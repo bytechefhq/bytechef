@@ -152,7 +152,8 @@ one or more `AppInstance`s, each with its own environment, hosting target, key, 
 share an environment); `AppInstance` is a resource type with four scopes: `APP_VIEW`, `APP_USE`, `APP_DEPLOY`,
 `APP_MANAGE`. The app calls `/api/app/v1` with its instance key and, for a signed-in user, `X-ByteChef-User-Token`.
 Versions and deployments are recorded or run through providers (Vercel, a self-hosted deploy hook), and members open
-apps from the App Portal. See `.agents/apps.md` before working in that area.
+apps from the App Portal. An instance is promoted between environments through the `APP_INSTANCE` promotion contributor, which
+widens bindings, deploys the tested version and then applies the removals. See `.agents/apps.md` before working in that area.
 
 ### Available Components
 ByteChef includes 250+ built-in components in `server/libs/modules/components/` covering CRM, project management, communication, e-commerce, cloud storage, AI/ML, databases, and custom code execution.
