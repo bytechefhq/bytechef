@@ -369,6 +369,31 @@ class AppInstancePromotionContributorPreviewIntTest {
     }
 
     @Test
+    void testPreviewOfANewTargetDoesNotPromoteABindingWithoutConnectionEditOnTheSuggestedConnection() {
+        AppVersion appVersion = createAppVersion("1.0");
+
+        deploy(source, appVersion);
+
+        doReturn(false).when(permissionService)
+            .hasResourceScope(productionConnectionId, "Connection", "CONNECTION_EDIT");
+
+        EnvironmentPromotionPreview preview = appInstancePromotionContributor.preview(
+            source.getId(), Environment.STAGING, Environment.PRODUCTION);
+
+        assertThat(changeLines(preview)).containsExactlyInAnyOrder(
+            "UPDATE APP_VERSION " + appVersion.getId(),
+            "UPDATE APP_INSTANCE_TARGET " + AppInstancePromotionPlanner.NEW_TARGET_KEY);
+        assertThat(preview.warnings()).containsExactly(
+            "Binding crm is not promoted: connection " + CONNECTION_NAME + " is not mapped to a connection in " +
+                "Production");
+        assertThat(preview.connections()).singleElement()
+            .satisfies(connectionMapping -> {
+                assertThat(connectionMapping.suggestedTargetConnectionId()).isNull();
+                assertThat(connectionMapping.targetCandidates()).isEmpty();
+            });
+    }
+
+    @Test
     void testPreviewIsDeniedWithoutAppViewOnTheSource() {
         AppVersion appVersion = createAppVersion("1.0");
 
