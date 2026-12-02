@@ -35,10 +35,12 @@ import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.dto.AppApiCollectionBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppBindableApiCollectionDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.security.AppProjectVisibility;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService.BindResult;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
+import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.domain.ResourceVisibility;
@@ -108,8 +110,11 @@ class AppApiCollectionFacadeTest {
 
         appApiCollectionFacade = new AppApiCollectionFacadeImpl(
             apiCollectionService, appApiCollectionResolver, appApiCollectionService, appAuditPublisher,
-            appInstanceService,
-            projectDeploymentService, projectService, resourceVisibilityResolver);
+            new AppBindableApiCollections(
+                appApiCollectionResolver,
+                new AppProjectVisibility(projectDeploymentService, projectService, resourceVisibilityResolver),
+                projectDeploymentService, projectService),
+            appInstanceService, projectDeploymentService, projectService);
     }
 
     @Test

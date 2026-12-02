@@ -51,6 +51,7 @@ import com.bytechef.ee.automation.app.dto.AppBindingDTO;
 import com.bytechef.ee.automation.app.dto.AppInstanceDTO;
 import com.bytechef.ee.automation.app.dto.AppSecretKeyDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppInstanceVisibilityPolicy;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
@@ -176,6 +177,7 @@ class AppInstanceFacadeTest {
     void beforeEach() {
         appInstanceFacade = new AppInstanceFacadeImpl(
             appApiCollectionService, appAuditPublisher, appConnectionService,
+            new AppConnectionUsability(appConnectionService, permissionService),
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
             appDeploymentService, appDeploymentSynchronizer, appInstanceService,
             new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService,

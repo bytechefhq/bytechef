@@ -31,6 +31,7 @@ import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
 import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
+import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -45,7 +46,6 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.connection.domain.Connection.CredentialStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
@@ -92,8 +92,6 @@ public class AppFacadeImpl implements AppFacade {
     private static final String APP_INSTANCE = "AppInstance";
     private static final String APP_MANAGE = "APP_MANAGE";
     private static final String APP_VIEW = "APP_VIEW";
-    private static final String CONNECTION = "Connection";
-    private static final String CONNECTION_EDIT = "CONNECTION_EDIT";
     private static final String CATEGORY_ID = "categoryId";
     private static final String TAG_IDS = "tagIds";
     private static final String ICON = "icon";
@@ -103,6 +101,7 @@ public class AppFacadeImpl implements AppFacade {
 
     private final ActionDefinitionService actionDefinitionService;
     private final AppAuditPublisher appAuditPublisher;
+    private final AppConnectionUsability appConnectionUsability;
     private final AppFileStorage appFileStorage;
     private final AppInstanceClients appInstanceClients;
     private final AppInstanceService appInstanceService;
@@ -121,7 +120,8 @@ public class AppFacadeImpl implements AppFacade {
     @SuppressFBWarnings("EI")
     public AppFacadeImpl(
         ActionDefinitionService actionDefinitionService, AppAuditPublisher appAuditPublisher,
-        AppFileStorage appFileStorage, AppInstanceClients appInstanceClients, AppInstanceService appInstanceService,
+        AppConnectionUsability appConnectionUsability, AppFileStorage appFileStorage,
+        AppInstanceClients appInstanceClients, AppInstanceService appInstanceService,
         AppInstanceViewability appInstanceViewability, AppService appService, CategoryService categoryService,
         ClusterElementDefinitionService clusterElementDefinitionService, PermissionService permissionService,
         ResourceGrantService resourceGrantService, ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
@@ -130,6 +130,7 @@ public class AppFacadeImpl implements AppFacade {
 
         this.actionDefinitionService = actionDefinitionService;
         this.appAuditPublisher = appAuditPublisher;
+        this.appConnectionUsability = appConnectionUsability;
         this.appFileStorage = appFileStorage;
         this.appInstanceClients = appInstanceClients;
         this.appInstanceService = appInstanceService;
@@ -667,11 +668,6 @@ public class AppFacadeImpl implements AppFacade {
         }
     }
 
-    private boolean isUsable(long connectionId, @Nullable CredentialStatus credentialStatus) {
-        return credentialStatus == CredentialStatus.VALID &&
-            permissionService.hasResourceScope(connectionId, CONNECTION, CONNECTION_EDIT);
-    }
-
     private AppWorkspaceConnectionDTO toWorkspaceConnectionDTO(ConnectionDTO connectionDTO) {
         long connectionId = Objects.requireNonNull(connectionDTO.id(), "id");
         boolean aiProvider = connectionId < 0;
@@ -681,7 +677,7 @@ public class AppFacadeImpl implements AppFacade {
             connectionId, connectionDTO.name(), connectionDTO.componentName(), connectionDTO.connectionVersion(),
             authorizationType == null ? null : authorizationType.name(),
             String.valueOf(connectionDTO.credentialStatus()), aiProvider,
-            !aiProvider && isUsable(connectionId, connectionDTO.credentialStatus()));
+            !aiProvider && appConnectionUsability.isUsable(connectionId, connectionDTO.credentialStatus()));
     }
 
     /**

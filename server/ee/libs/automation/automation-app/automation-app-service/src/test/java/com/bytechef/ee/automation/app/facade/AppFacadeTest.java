@@ -50,8 +50,10 @@ import com.bytechef.ee.automation.app.dto.AppWorkspaceConnectionDTO;
 import com.bytechef.ee.automation.app.dto.ForeignAppInstanceDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
+import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppVisibilityPolicy;
+import com.bytechef.ee.automation.app.service.AppConnectionService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.util.AppSecretKeys;
@@ -133,6 +135,9 @@ class AppFacadeTest {
     private AppAuditPublisher appAuditPublisher;
 
     @Mock
+    private AppConnectionService appConnectionService;
+
+    @Mock
     private AppFileStorage appFileStorage;
 
     @Mock
@@ -182,7 +187,8 @@ class AppFacadeTest {
     @BeforeEach
     void beforeEach() {
         appFacade = new AppFacadeImpl(
-            actionDefinitionService, appAuditPublisher, appFileStorage,
+            actionDefinitionService, appAuditPublisher,
+            new AppConnectionUsability(appConnectionService, permissionService), appFileStorage,
             new AppInstanceClients(authorizationGrantServiceProvider, registeredClientServiceProvider),
             appInstanceService, new AppInstanceViewability(permissionService, resourceVisibilityResolver), appService,
             categoryService,
