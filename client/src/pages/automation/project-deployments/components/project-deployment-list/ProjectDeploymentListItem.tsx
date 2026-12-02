@@ -23,14 +23,13 @@ const ProjectDeploymentListItem = ({
 }: ProjectDeploymentListItemProps) => {
     const workflowsCollapsibleTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-    const {dialogs, enabledSwitch, menu, updateProjectDeploymentTagsMutation} =
+    const {canEditDeployment, dialogs, enabledSwitch, menu, updateProjectDeploymentTagsMutation} =
         useProjectDeploymentListItemActions(projectDeployment);
 
     const {data: projectVersions} = useGetProjectVersionsQuery(
         projectDeployment.projectId!,
         projectDeployment.projectId != null
     );
-
     const handleProjectDeploymentListItemClick = useCallback((event: React.MouseEvent) => {
         const target = event.target as HTMLElement;
 
@@ -115,6 +114,7 @@ const ProjectDeploymentListItem = ({
                                                 updateTagsRequest: {tags: tags || []},
                                             })}
                                             id={projectDeployment.id!}
+                                            readOnly={!canEditDeployment}
                                             remainingTags={remainingTags}
                                             tags={projectDeployment.tags}
                                             updateTagsMutation={updateProjectDeploymentTagsMutation}
