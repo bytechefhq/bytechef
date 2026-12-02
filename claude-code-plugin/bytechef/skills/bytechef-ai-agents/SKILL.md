@@ -15,7 +15,6 @@ server is not connected yet, use the `bytechef-mcp-setup` skill first.
 
 ## When to use
 
-<!-- transport: mcp uses: general -->
 Use this loop whenever the user wants a ByteChef AI Agent created or changed: a new assistant, a
 different model, an extra tool, a schedule, new instructions. Agree on the outline with the user first
 (what the agent is for, which model and provider it runs on, which apps it may act in, how it is
@@ -25,11 +24,9 @@ change.
 Ids are never guessed. Element and channel ids come from the agent's current configuration; tool
 coordinates, skill ids and knowledge base ids come from the searches; connection ids come from the
 user's connections. Ask the user before deleting anything.
-<!-- /transport -->
 
 ## Create or find the agent
 
-<!-- transport: mcp uses: listAiAgents, createAiAgent, getAiAgent -->
 `listAiAgents` takes the workspace id and returns every agent in it, with each agent's id and
 `projectId`. Use it to find an agent the user names, or to check that a new one does not exist yet.
 
@@ -42,11 +39,9 @@ its id. A new agent has no model, no tools and only its two permanent channels, 
 Call `getAiAgent` with the agent id before every change. It returns the instructions, every element
 and channel with its id, kind or type, parameters and connection, the settings object, and whether
 there are unpublished changes. Use the ids it returns for every later update or delete.
-<!-- /transport -->
 
 ## Find tools, skills and knowledge bases
 
-<!-- transport: mcp uses: searchAiAgentTools, searchAiAgentReferences -->
 An agent tool is a component's tool element, not one of its actions, and only components that
 declare one can be added. Call `searchAiAgentTools` with a few words describing what the agent should
 be able to do, such as "send slack message" or "current date". Each match has a `componentName`,
@@ -56,11 +51,9 @@ inputs you must decide before adding it.
 For a skill or a knowledge base, call `searchAiAgentReferences` with the workspace id, `kind`
 `SKILL` or `KNOWLEDGE_BASE`, and the name the user gave as `query` (omit it to list them all). Keep
 the `referenceId` of the match unchanged. If several match, ask the user which one to use.
-<!-- /transport -->
 
 ## Add and change elements
 
-<!-- transport: mcp uses: addAiAgentElement, updateAiAgentElement, deleteAiAgentElement, listConnections -->
 Elements are the agent's building blocks. Add each with `addAiAgentElement`, passing the agent id and
 the `kind`:
 
@@ -92,11 +85,9 @@ To change an element, call `updateAiAgentElement` with the element id and the ne
 you want to keep. To swap the model, update the MODEL element rather than adding a second one.
 Remove an element with `deleteAiAgentElement` only after the user confirms; removing the MODEL
 element blocks publishing until a new one is added.
-<!-- /transport -->
 
 ## Channels
 
-<!-- transport: mcp uses: addAiAgentChannel, deleteAiAgentChannel -->
 Channels are how the agent is reached. Every agent keeps `chat` and `workflowCall`; they cannot be
 added again or deleted. Add another with `addAiAgentChannel`, passing the agent id and a
 `channelType` such as `schedule`, `slack` or `telegram`. An unknown type is rejected with the list of
@@ -109,7 +100,6 @@ empty unless the user gives values.
 
 Remove a channel with `deleteAiAgentChannel` and the channel id, only after the user confirms; the
 agent stops being reachable through it.
-<!-- /transport -->
 
 ## Instructions and settings
 
@@ -125,16 +115,13 @@ change only what the user asked for and send the complete object.
 
 ## Test and publish
 
-<!-- transport: mcp uses: publishProject -->
 Every change is live in the agent's test chat in the ByteChef UI straight away, so the user can try
 it there. Deployed channels see it only after publishing. An agent is published by publishing
 its project: call `publishProject` with the agent's project id and a short description of what
 changed, when the user asks or agrees. It versions every workflow and agent in that project.
-<!-- /transport -->
 
 ## When to use buildAiAgent
 
-<!-- transport: mcp uses: buildAiAgent -->
 `buildAiAgent` hands a plain-language request to an AI agent running on the ByteChef server, which
 configures the agent for you. Use it only when the user asks for it, or when a large build would fill
 your context. Pass the workspace id, the instruction, and either a `projectId` for a new agent or an
@@ -144,4 +131,3 @@ it reports that no provider is available, do not retry; build the agent yourself
 tools. Each call is independent and re-reads the current agent, so restate the context it needs with
 every call. When it answers with a question, call it again with the original instruction plus the
 answer.
-<!-- /transport -->
