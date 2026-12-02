@@ -20,6 +20,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.slf4j.Logger;
@@ -61,33 +62,25 @@ class SubflowJobStopper {
      * Stops the child job. It never throws, so one child that cannot be stopped does not keep its siblings running.
      */
     void stop(long agentJobId, long childJobId) {
-        for (int attempt = 1; attempt <= VersionedWriteRetries.MAX_ATTEMPTS; attempt++) {
-            try {
-                stopOnce(agentJobId, childJobId);
+        try {
+            boolean stopped = VersionedWriteRetries.retry(
+                () -> "stopping sub-workflow job " + childJobId + " of agent job " + agentJobId, attempt -> {
+                    try {
+                        stopOnce(agentJobId, childJobId);
 
-                return;
-            } catch (OptimisticLockingFailureException exception) {
-                if (attempt == VersionedWriteRetries.MAX_ATTEMPTS) {
-                    log.warn(
-                        "Sub-workflow job {} of agent job {} kept changing while it was stopped; gave up after {} " +
-                            "attempts",
-                        childJobId, agentJobId, attempt, exception);
+                        return true;
+                    } catch (OptimisticLockingFailureException exception) {
+                        return false;
+                    }
+                });
 
-                    return;
-                }
-
-                log.debug(
-                    "Sub-workflow job {} of agent job {} changed while it was stopped, attempt {}; retrying",
-                    childJobId, agentJobId, attempt);
-
-                if (!VersionedWriteRetries.sleepBeforeRetry()) {
-                    return;
-                }
-            } catch (RuntimeException exception) {
-                log.error("Failed to stop sub-workflow job {} of agent job {}", childJobId, agentJobId, exception);
-
-                return;
+            if (!stopped) {
+                log.warn(
+                    "Sub-workflow job {} of agent job {} kept changing while it was stopped; gave up", childJobId,
+                    agentJobId);
             }
+        } catch (RuntimeException exception) {
+            log.error("Failed to stop sub-workflow job {} of agent job {}", childJobId, agentJobId, exception);
         }
     }
 

@@ -23,6 +23,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.SubflowBatch;
+import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -31,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,7 +51,6 @@ class AgentJobResumer {
     private static final Logger log = LoggerFactory.getLogger(AgentJobResumer.class);
 
     private static final int MAX_CLAIM_ATTEMPTS = 3;
-    private static final int MAX_RECORD_ATTEMPTS = VersionedWriteRetries.MAX_ATTEMPTS;
 
     private final JobFacade jobFacade;
     private final JobService jobService;
@@ -96,44 +97,48 @@ class AgentJobResumer {
             return resume(agentJobId, agentJobResumeId, readOutcome(childJobId, childStatus, error));
         }
 
-        boolean recorded = false;
+        AtomicBoolean recorded = new AtomicBoolean();
+        AtomicBoolean reachedAgent = new AtomicBoolean();
 
-        for (int attempt = 1; attempt <= MAX_RECORD_ATTEMPTS; attempt++) {
-            Attempt result = recordOnce(agentJobId, agentJobResumeId, requestId, childJobId, childStatus, error);
-
-            switch (result) {
+        boolean finished = VersionedWriteRetries.retry(
+            () -> "recording request %s of agent job %d and suspend %s".formatted(
+                requestId, agentJobId, agentJobResumeId),
+            attempt -> switch (recordOnce(agentJobId, agentJobResumeId, requestId, childJobId, childStatus, error)) {
                 case RECORDED, RESUMED -> {
-                    return true;
+                    reachedAgent.set(true);
+
+                    yield true;
                 }
                 case IGNORED -> {
-                    return recorded;
-                }
-                case FAILED -> {
-                    return false;
-                }
-                case RECORDED_THEN_CONFLICT -> recorded = true;
-                default -> {
-                    // CONFLICT: nothing of this call landed; re-read and try again
-                }
-            }
+                    reachedAgent.set(recorded.get());
 
-            if (attempt < MAX_RECORD_ATTEMPTS && !VersionedWriteRetries.sleepBeforeRetry()) {
-                return recorded;
-            }
+                    yield true;
+                }
+                case FAILED -> true;
+                case RECORDED_THEN_CONFLICT -> {
+                    recorded.set(true);
+
+                    yield false;
+                }
+                case CONFLICT -> false;
+            });
+
+        if (finished) {
+            return reachedAgent.get();
         }
 
-        if (recorded) {
+        if (recorded.get()) {
             log.error(
                 "Recorded request {} of agent job {} and suspend {} but gave up claiming its resume after {} " +
                     "conflicting updates; the next event of the agent re-drives it",
-                requestId, agentJobId, agentJobResumeId, MAX_RECORD_ATTEMPTS);
+                requestId, agentJobId, agentJobResumeId, VersionedWriteRetries.MAX_ATTEMPTS);
         } else {
             log.error(
                 "Gave up recording request {} of agent job {} and suspend {} after {} conflicting updates", requestId,
-                agentJobId, agentJobResumeId, MAX_RECORD_ATTEMPTS);
+                agentJobId, agentJobResumeId, VersionedWriteRetries.MAX_ATTEMPTS);
         }
 
-        return recorded;
+        return recorded.get();
     }
 
     /**

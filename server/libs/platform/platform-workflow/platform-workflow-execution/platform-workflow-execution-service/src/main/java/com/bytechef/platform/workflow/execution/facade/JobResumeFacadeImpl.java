@@ -31,6 +31,7 @@ import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.SubflowBatch;
+import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
@@ -45,7 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongConsumer;
 import java.util.function.Predicate;
@@ -69,8 +70,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class JobResumeFacadeImpl implements JobResumeFacade {
 
     private static final Logger log = LoggerFactory.getLogger(JobResumeFacadeImpl.class);
-
-    static final int MAX_STOP_SUBFLOW_ATTEMPTS = 5;
 
     private static final String APPROVAL_RESOLUTION_METRIC_NAME = "bytechef_approval_resolution";
 
@@ -204,38 +203,32 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
      * a finished one is left as it is.
      */
     private void stopSubflowJob(long jobId, long subflowJobId) {
-        for (int attempt = 1;; attempt++) {
-            try {
-                cancelOrStopSubflowJob(subflowJobId);
+        AtomicInteger attemptCount = new AtomicInteger();
+        AtomicReference<OptimisticLockingFailureException> lastExceptionReference = new AtomicReference<>();
 
-                return;
-            } catch (OptimisticLockingFailureException exception) {
-                if (attempt == MAX_STOP_SUBFLOW_ATTEMPTS) {
-                    log.warn(
-                        "Cancelled job {} but its sub-workflow job {} kept changing; gave up after {} attempts", jobId,
-                        subflowJobId, attempt, exception);
+        try {
+            boolean stopped = VersionedWriteRetries.retry(
+                () -> "stopping sub-workflow job " + subflowJobId + " of cancelled job " + jobId, attempt -> {
+                    attemptCount.set(attempt);
 
-                    return;
-                }
+                    try {
+                        cancelOrStopSubflowJob(subflowJobId);
 
-                log.debug(
-                    "Sub-workflow job {} of cancelled job {} changed while it was cancelled, attempt {}; retrying",
-                    subflowJobId, jobId, attempt);
+                        return true;
+                    } catch (OptimisticLockingFailureException exception) {
+                        lastExceptionReference.set(exception);
 
-                if (!backOff()) {
-                    log.warn(
-                        "Interrupted while retrying the stop of sub-workflow job {} of cancelled job {} after {} " +
-                            "attempts",
-                        subflowJobId, jobId, attempt, exception);
+                        return false;
+                    }
+                });
 
-                    return;
-                }
-            } catch (RuntimeException exception) {
-                log.error(
-                    "Cancelled job {} but failed to stop its sub-workflow job {}", jobId, subflowJobId, exception);
-
-                return;
+            if (!stopped && attemptCount.get() == VersionedWriteRetries.MAX_ATTEMPTS) {
+                log.warn(
+                    "Cancelled job {} but its sub-workflow job {} kept changing; gave up after {} attempts", jobId,
+                    subflowJobId, attemptCount.get(), lastExceptionReference.get());
             }
+        } catch (RuntimeException exception) {
+            log.error("Cancelled job {} but failed to stop its sub-workflow job {}", jobId, subflowJobId, exception);
         }
     }
 
@@ -249,23 +242,6 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
         if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED) {
             jobFacade.stopJob(subflowJobId);
-        }
-    }
-
-    @SuppressFBWarnings(value = "PREDICTABLE_RANDOM", justification = "Jitter for a retry backoff")
-    private static boolean backOff() {
-        ThreadLocalRandom threadLocalRandom = ThreadLocalRandom.current();
-
-        try {
-            Thread.sleep(threadLocalRandom.nextLong(20, 101));
-
-            return true;
-        } catch (InterruptedException exception) {
-            Thread currentThread = Thread.currentThread();
-
-            currentThread.interrupt();
-
-            return false;
         }
     }
 

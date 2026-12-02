@@ -24,6 +24,7 @@ import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -31,8 +32,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -48,10 +50,6 @@ import org.springframework.util.Assert;
 public class JobSuspender {
 
     private static final Logger log = LoggerFactory.getLogger(JobSuspender.class);
-
-    private static final int MAX_ATTEMPTS = 5;
-    private static final long MAX_RETRY_DELAY_MILLIS = 100;
-    private static final long MIN_RETRY_DELAY_MILLIS = 20;
 
     private final ApplicationEventPublisher eventPublisher;
     private final JobService jobService;
@@ -251,41 +249,29 @@ public class JobSuspender {
      * or the thread is interrupted, the last failure is rethrown. Side effects belong after this call.
      */
     private <T> @Nullable T writeWithRetries(long jobId, Function<Job, @Nullable T> write) {
-        OptimisticLockingFailureException lastFailure;
-        int attempt = 1;
+        AtomicReference<@Nullable T> result = new AtomicReference<>();
+        AtomicReference<@Nullable OptimisticLockingFailureException> lastFailure = new AtomicReference<>();
 
-        while (true) {
-            Job job = jobService.getJob(jobId);
+        boolean written = VersionedWriteRetries.retry(
+            () -> "writing the suspend state of job " + jobId, attempt -> {
+                Job job = jobService.getJob(jobId);
 
-            try {
-                return write.apply(job);
-            } catch (OptimisticLockingFailureException exception) {
-                lastFailure = exception;
-            }
+                try {
+                    result.set(write.apply(job));
 
-            if (attempt >= MAX_ATTEMPTS || !sleepBeforeRetry()) {
-                throw lastFailure;
-            }
+                    return true;
+                } catch (OptimisticLockingFailureException exception) {
+                    lastFailure.set(exception);
 
-            attempt++;
+                    return false;
+                }
+            });
+
+        if (written) {
+            return result.get();
         }
-    }
 
-    @SuppressFBWarnings(value = "PREDICTABLE_RANDOM", justification = "Retry jitter, not security sensitive")
-    private static boolean sleepBeforeRetry() {
-        try {
-            Thread.sleep(ThreadLocalRandom.current()
-                .nextLong(MIN_RETRY_DELAY_MILLIS, MAX_RETRY_DELAY_MILLIS + 1));
-
-            return true;
-        } catch (InterruptedException exception) {
-            Thread.currentThread()
-                .interrupt();
-
-            log.warn("Interrupted while retrying a write of the suspend state of a job", exception);
-
-            return false;
-        }
+        throw Objects.requireNonNull(lastFailure.get());
     }
 
     private static void removeQueuedSuspend(Map<String, Object> jobMetadata, String jobResumeIdString) {

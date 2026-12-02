@@ -24,6 +24,7 @@ import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.SubflowBatch;
+import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,50 +89,51 @@ public class AgentBatchFailureListener implements ApplicationEventListener {
      *         consumed it first
      */
     private List<Long> consumeBatch(long agentJobId) {
-        for (int attempt = 1; attempt <= VersionedWriteRetries.MAX_ATTEMPTS; attempt++) {
-            Job agentJob = jobService.getJob(agentJobId);
+        AtomicReference<List<Long>> childJobIds = new AtomicReference<>(List.of());
 
-            if (agentJob.getStatus() != Job.Status.FAILED) {
-                return List.of();
-            }
+        boolean consumed = VersionedWriteRetries.retry(
+            () -> "consuming the sub-workflow batch of failed agent job " + agentJobId, attempt -> {
+                Job agentJob = jobService.getJob(agentJobId);
 
-            SubflowBatch subflowBatch = fetchLiveBatch(agentJob);
+                if (agentJob.getStatus() != Job.Status.FAILED) {
+                    return true;
+                }
 
-            if (subflowBatch == null) {
-                return List.of();
-            }
+                SubflowBatch subflowBatch = fetchLiveBatch(agentJob);
 
-            Map<String, Object> agentJobMetadata = new HashMap<>(agentJob.getMetadata());
+                if (subflowBatch == null) {
+                    return true;
+                }
 
-            agentJobMetadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, subflowBatch.jobResumeId());
+                Map<String, Object> agentJobMetadata = new HashMap<>(agentJob.getMetadata());
 
-            agentJob.setMetadata(agentJobMetadata);
+                agentJobMetadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, subflowBatch.jobResumeId());
 
-            try {
-                jobService.update(agentJob);
+                agentJob.setMetadata(agentJobMetadata);
+
+                try {
+                    jobService.update(agentJob);
+                } catch (OptimisticLockingFailureException exception) {
+                    return false;
+                }
 
                 log.info(
                     "Agent job {} failed while it waited on its sub-workflow batch for suspend {}; stopping its " +
                         "sub-workflow jobs {}",
                     agentJobId, subflowBatch.jobResumeId(), subflowBatch.runningChildJobIds());
 
-                return subflowBatch.runningChildJobIds();
-            } catch (OptimisticLockingFailureException exception) {
-                log.debug(
-                    "Concurrent update while consuming the batch of failed agent job {}, attempt {}", agentJobId,
-                    attempt);
-            }
+                childJobIds.set(subflowBatch.runningChildJobIds());
 
-            if (attempt < VersionedWriteRetries.MAX_ATTEMPTS && !VersionedWriteRetries.sleepBeforeRetry()) {
-                break;
-            }
+                return true;
+            });
+
+        if (!consumed) {
+            log.error(
+                "Could not consume the sub-workflow batch of failed agent job {}; its sub-workflows are not stopped",
+                agentJobId);
         }
 
-        log.error(
-            "Could not consume the sub-workflow batch of failed agent job {}; its sub-workflows are not stopped",
-            agentJobId);
-
-        return List.of();
+        return childJobIds.get();
     }
 
     private static @Nullable SubflowBatch fetchLiveBatch(Job agentJob) {

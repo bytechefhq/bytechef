@@ -58,6 +58,7 @@ import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.SubflowBatch;
+import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionIntTestConfiguration;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
@@ -1058,7 +1059,7 @@ class JobResumeFacadeIntTest {
 
         assertThat(gaveUpLoggingEvent.getLevel()).isEqualTo(Level.WARN);
         assertThat(gaveUpLoggingEvent.getFormattedMessage())
-            .contains("after " + JobResumeFacadeImpl.MAX_STOP_SUBFLOW_ATTEMPTS + " attempts");
+            .contains("after " + VersionedWriteRetries.MAX_ATTEMPTS + " attempts");
 
         IThrowableProxy throwableProxy = gaveUpLoggingEvent.getThrowableProxy();
 
@@ -1744,21 +1745,25 @@ class JobResumeFacadeIntTest {
     }
 
     private static ListAppender<ILoggingEvent> attachJobResumeFacadeLogAppender() {
-        Logger logger = (Logger) LoggerFactory.getLogger(JobResumeFacadeImpl.class);
-
         ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
 
         listAppender.start();
 
-        logger.addAppender(listAppender);
+        for (Class<?> loggerClass : List.of(JobResumeFacadeImpl.class, VersionedWriteRetries.class)) {
+            Logger logger = (Logger) LoggerFactory.getLogger(loggerClass);
+
+            logger.addAppender(listAppender);
+        }
 
         return listAppender;
     }
 
     private static void detachJobResumeFacadeLogAppender(ListAppender<ILoggingEvent> listAppender) {
-        Logger logger = (Logger) LoggerFactory.getLogger(JobResumeFacadeImpl.class);
+        for (Class<?> loggerClass : List.of(JobResumeFacadeImpl.class, VersionedWriteRetries.class)) {
+            Logger logger = (Logger) LoggerFactory.getLogger(loggerClass);
 
-        logger.detachAppender(listAppender);
+            logger.detachAppender(listAppender);
+        }
 
         listAppender.stop();
     }
