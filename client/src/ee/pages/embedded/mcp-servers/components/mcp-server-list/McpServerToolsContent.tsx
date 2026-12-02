@@ -12,7 +12,9 @@ import McpComponentList from '../mcp-component-list/McpComponentList';
 import McpIntegrationInstanceConfigurationList from '../mcp-integration-instance-configuration-list/McpIntegrationInstanceConfigurationList';
 
 const McpServerToolsContent = ({mcpServer, ...toolsContentProps}: McpServerToolsContentProps) => {
-    const {onAddWorkflowsClick} = toolsContentProps;
+    const {canEdit = true, onAddWorkflowsClick} = toolsContentProps;
+
+    const {canAddWorkflows = canEdit} = toolsContentProps;
 
     const {data: componentData, isMcpComponentsLoading} = useMcpComponentList(mcpServer.id!);
     const {isLoading: isIntegrationsLoading, mcpIntegrationInstanceConfigurations} =
@@ -37,19 +39,22 @@ const McpServerToolsContent = ({mcpServer, ...toolsContentProps}: McpServerTools
                 }
                 isWorkflowListEmpty={isWorkflowListEmpty}
                 workflowEmptyStateAction={
-                    <McpAutomationProjectConfigurationDialog
-                        mcpServer={mcpServer}
-                        triggerNode={<Button label="Add Automations" variant="secondary" />}
-                    />
+                    canEdit && (
+                        <McpAutomationProjectConfigurationDialog
+                            mcpServer={mcpServer}
+                            triggerNode={<Button label="Add Automations" variant="secondary" />}
+                        />
+                    )
                 }
                 workflowList={
                     <>
                         <McpIntegrationInstanceConfigurationList
+                            canAddIntegrations={canAddWorkflows}
                             mcpServer={mcpServer}
                             onAddIntegrationsClick={onAddWorkflowsClick}
                         />
 
-                        <McpAutomationProjectConfigurationList mcpServer={mcpServer} />
+                        <McpAutomationProjectConfigurationList canAddAutomations={canEdit} mcpServer={mcpServer} />
                     </>
                 }
             />
