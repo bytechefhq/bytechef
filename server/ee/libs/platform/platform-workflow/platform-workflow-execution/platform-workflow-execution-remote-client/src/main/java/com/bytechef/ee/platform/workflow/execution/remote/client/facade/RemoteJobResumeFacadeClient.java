@@ -45,6 +45,11 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     }
 
     @Override
+    public boolean cancelSuspendedJob(long jobId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public boolean isApprovalResumeId(String id) {
         throw new UnsupportedOperationException();
     }

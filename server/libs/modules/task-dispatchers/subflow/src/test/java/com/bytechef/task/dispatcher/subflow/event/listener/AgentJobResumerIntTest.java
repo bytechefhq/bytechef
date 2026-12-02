@@ -270,7 +270,8 @@ class AgentJobResumerIntTest {
         return metadata;
     }
 
-    @EnableAutoConfiguration
+    @EnableAutoConfiguration(
+        excludeName = "com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionJdbcRepositoryConfiguration")
     @Configuration
     static class AgentJobResumerIntTestConfiguration {
 

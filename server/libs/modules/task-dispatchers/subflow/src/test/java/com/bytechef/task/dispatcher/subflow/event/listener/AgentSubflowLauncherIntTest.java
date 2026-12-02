@@ -75,9 +75,14 @@ import com.bytechef.message.event.MessageEvent;
 import com.bytechef.message.route.MessageRoute;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.worker.task.SuspendTaskExecutionPostOutputProcessor;
+import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
@@ -88,6 +93,7 @@ import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcesso
 import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -104,11 +110,13 @@ import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.env.Environment;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -128,6 +136,7 @@ class AgentSubflowLauncherIntTest {
     private static final int MAX_DEPTH = 3;
     private static final String MISSING_SUBFLOW = "agent-subflow-bridge-missing";
     private static final String NESTING_SUBFLOW = "agent-subflow-bridge-nesting";
+    private static final String REQUEST_APPROVAL_TASK = "requestApproval";
     private static final String SUSPENDING_SUBFLOW = "agent-subflow-bridge-suspending";
 
     @Autowired
@@ -283,6 +292,84 @@ class AgentSubflowLauncherIntTest {
         await(firstTaskCompletionHandledLatch);
 
         assertSubflowStopped(rig, agentJobId, rig.launchedSubflowJobIds.getFirst());
+    }
+
+    /**
+     * Stopping an agent whose sub-workflow sits on a plain suspend (no approval, no sub-workflow wait) cancels the
+     * sub-workflow and spends its resume id, so neither a resume nor its timer can run it later.
+     */
+    @Test
+    void testCancellingTheAgentCancelsItsSubflowSuspendedOnAPlainSuspend() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", SUSPENDING_SUBFLOW), Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        rig.awaitJobStatus(subflowJobId, Job.Status.STOPPED);
+        rig.awaitSubflowJobRecorded(agentJobId, subflowJobId);
+
+        String subflowJobResumeId = getJobResumeId(rig, subflowJobId);
+
+        assertTrue(rig.jobResumeFacade.cancelSubflowWait(agentJobId));
+
+        assertSubflowCancelled(rig, agentJobId, subflowJobId, subflowJobResumeId);
+    }
+
+    /**
+     * The agent is cancelled while its sub-workflow still runs, so the cancel sends the sub-workflow a stop; the
+     * sub-workflow suspends before that stop lands, which the coordinator then rejects. The sub-workflow's suspend must
+     * still end in a cancel.
+     */
+    @Test
+    void testSubflowThatSuspendsBeforeItsStopLandsIsCancelled() throws InterruptedException {
+        Rig rig = new Rig();
+
+        CountDownLatch suspendTaskRunningLatch = new CountDownLatch(1);
+        CountDownLatch agentCancelledLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendedLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendHandledLatch = new CountDownLatch(1);
+        CountDownLatch subflowStopHandledLatch = new CountDownLatch(1);
+
+        rig.beforeTaskHandlerReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                suspendTaskRunningLatch.countDown();
+
+                await(agentCancelledLatch);
+            }
+        });
+        rig.afterCompletionReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                subflowSuspendedLatch.countDown();
+            }
+        });
+        rig.beforeStopReference.set(jobId -> await(subflowSuspendedLatch));
+        rig.afterStopReference.set(jobId -> subflowStopHandledLatch.countDown());
+        rig.afterApplicationEventReference.set(applicationEvent -> {
+            if (applicationEvent instanceof JobStatusApplicationEvent jobStatusApplicationEvent &&
+                jobStatusApplicationEvent.isSuspended() &&
+                rig.launchedSubflowJobIds.contains(jobStatusApplicationEvent.getJobId())) {
+
+                subflowSuspendHandledLatch.countDown();
+            }
+        });
+
+        long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", SUSPENDING_SUBFLOW), Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        await(suspendTaskRunningLatch);
+
+        rig.awaitSubflowJobRecorded(agentJobId, subflowJobId);
+
+        assertTrue(rig.jobResumeFacade.cancelSubflowWait(agentJobId));
+
+        agentCancelledLatch.countDown();
+
+        await(subflowSuspendHandledLatch);
+        await(subflowStopHandledLatch);
+
+        assertSubflowCancelled(rig, agentJobId, subflowJobId, getJobResumeId(rig, subflowJobId));
     }
 
     @Test
@@ -462,6 +549,26 @@ class AgentSubflowLauncherIntTest {
             .getStatus());
     }
 
+    private static void assertSubflowCancelled(Rig rig, long agentJobId, long subflowJobId, String subflowJobResumeId) {
+        Job subflowJob = rig.jobService.getJob(subflowJobId);
+
+        assertEquals(
+            Job.Status.CANCELLED, subflowJob.getStatus(),
+            "The suspended sub-workflow of a cancelled agent must be cancelled");
+        assertNotNull(subflowJob.getEndDate());
+        assertEquals(subflowJobResumeId, subflowJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+        assertEquals(subflowJobResumeId, subflowJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
+        assertTrue(
+            rig.taskStateFacade.fetchValue(JobResumeId.parse(subflowJobResumeId))
+                .isEmpty());
+        assertEquals(JobResumeOutcome.GONE, rig.jobResumeFacade.resumeJob(subflowJobResumeId, Map.of()));
+        assertEquals(JobResumeOutcome.GONE, rig.jobResumeFacade.resumeExpiredJob(subflowJobResumeId));
+        assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(subflowJobId)
+            .getStatus());
+        assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(agentJobId)
+            .getStatus());
+    }
+
     private static void await(CountDownLatch countDownLatch) {
         try {
             if (!countDownLatch.await(JOB_STATUS_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
@@ -473,6 +580,12 @@ class AgentSubflowLauncherIntTest {
 
             throw new IllegalStateException(interruptedException);
         }
+    }
+
+    private static String getJobResumeId(Rig rig, long jobId) {
+        Job job = rig.jobService.getJob(jobId);
+
+        return (String) Objects.requireNonNull(job.getMetadata(MetadataConstants.JOB_RESUME_ID));
     }
 
     private static void cancelAgent(Rig rig, long agentJobId) {
@@ -544,6 +657,14 @@ class AgentSubflowLauncherIntTest {
         return EncodingUtils.base64EncodeToString(workflowName.getBytes(StandardCharsets.UTF_8));
     }
 
+    private static void runHook(AtomicReference<LongConsumer> hookReference, long jobId) {
+        LongConsumer hook = hookReference.get();
+
+        if (hook != null) {
+            hook.accept(jobId);
+        }
+    }
+
     private static void runHook(AtomicReference<Consumer<TaskExecution>> hookReference, TaskExecution taskExecution) {
         Consumer<TaskExecution> hook = hookReference.get();
 
@@ -554,20 +675,25 @@ class AgentSubflowLauncherIntTest {
 
     private final class Rig {
 
+        private final AtomicReference<Consumer<ApplicationEvent>> afterApplicationEventReference =
+            new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> afterCompletionReference = new AtomicReference<>();
         private final AtomicReference<LongConsumer> afterLaunchReference = new AtomicReference<>();
         private final AtomicReference<LongConsumer> afterStopReference = new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> beforeCompletionHandlerReference =
             new AtomicReference<>();
+        private final AtomicReference<LongConsumer> beforeStopReference = new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> beforeTaskHandlerReference = new AtomicReference<>();
         private final AtomicReference<String> firstErrorReference = new AtomicReference<>();
         private final AtomicReference<Long> grandchildJobIdReference = new AtomicReference<>();
         private final JobFacade jobFacade;
+        private final JobResumeFacade jobResumeFacade;
         private final JobService jobService;
         private final List<Long> launchedSubflowJobIds = new CopyOnWriteArrayList<>();
         private final AsyncMessageBroker messageBroker;
         private final List<TaskExecutionErrorEvent> publishedTaskErrorEvents = new CopyOnWriteArrayList<>();
         private final TaskCoordinator taskCoordinator;
+        private final TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
 
         private Rig() {
             InMemoryTaskExecutionRepository taskExecutionRepository =
@@ -582,10 +708,16 @@ class AgentSubflowLauncherIntTest {
             messageBroker = new AsyncMessageBroker(environment);
 
             ApplicationEventPublisher eventPublisher = createEventPublisher(messageBroker, publishedTaskErrorEvents);
-            TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
 
             jobFacade = new JobFacadeImpl(
                 eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService);
+
+            StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
+            jobResumeFacade = new JobResumeFacadeImpl(
+                eventPublisher, beanFactory.getBeanProvider(ApprovalTokens.class), jobFacade, jobService,
+                beanFactory.getBeanProvider(MeterRegistry.class), TransactionOperations.withoutTransaction(),
+                taskExecutionService, taskStateFacade);
 
             ChildJobPrincipalFactory childJobPrincipalFactory = new RecordingChildJobPrincipalFactory(
                 jobFacade, afterLaunchReference, grandchildJobIdReference, launchedSubflowJobIds);
@@ -595,7 +727,11 @@ class AgentSubflowLauncherIntTest {
 
             Map<String, TaskHandler<?>> taskHandlerMap = Map.of(
                 "agentTool/v1", AgentSubflowLauncherIntTest::callSubflowAsAgentTool,
-                "suspend/v1", AgentSubflowLauncherIntTest::suspendUntilResumed,
+                "suspend/v1", taskExecution -> {
+                    runHook(beforeTaskHandlerReference, taskExecution);
+
+                    return suspendUntilResumed(taskExecution);
+                },
                 "var/v1/fail", taskExecution -> {
                     throw new IllegalStateException("Sub-workflow task failed on purpose");
                 },
@@ -645,7 +781,8 @@ class AgentSubflowLauncherIntTest {
                         workflowService)));
 
             List<ApplicationEventListener> applicationEventListeners = List.of(
-                new AgentSubflowLauncher(childJobPrincipalFactory, jobFacade, jobService, MAX_DEPTH, taskStateFacade),
+                new AgentSubflowLauncher(
+                    childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, MAX_DEPTH, taskStateFacade),
                 new AgentSubflowResumeListener(jobFacade, jobService, taskExecutionService, taskFileStorage),
                 new SubflowJobStatusEventListener(
                     SpelEvaluator.create(), eventPublisher, jobService, taskExecutionService, taskFileStorage),
@@ -664,7 +801,17 @@ class AgentSubflowLauncherIntTest {
                 event -> dispatchToWorker((TaskExecutionEvent) event, taskWorker));
             receive(
                 TaskCoordinatorMessageRoute.APPLICATION_EVENTS,
-                event -> taskCoordinator.onApplicationEvent((ApplicationEvent) event));
+                event -> {
+                    ApplicationEvent applicationEvent = (ApplicationEvent) event;
+
+                    taskCoordinator.onApplicationEvent(applicationEvent);
+
+                    Consumer<ApplicationEvent> afterApplicationEvent = afterApplicationEventReference.get();
+
+                    if (afterApplicationEvent != null) {
+                        afterApplicationEvent.accept(applicationEvent);
+                    }
+                });
             receive(
                 TaskCoordinatorMessageRoute.ERROR_EVENTS,
                 event -> handleErrorEvent((ErrorEvent) event, taskExecutionErrorEventListener));
@@ -679,12 +826,12 @@ class AgentSubflowLauncherIntTest {
                 event -> {
                     StopJobEvent stopJobEvent = (StopJobEvent) event;
 
-                    taskCoordinator.onStopJobEvent(stopJobEvent);
+                    runHook(beforeStopReference, stopJobEvent.getJobId());
 
-                    LongConsumer afterStop = afterStopReference.get();
-
-                    if (afterStop != null) {
-                        afterStop.accept(stopJobEvent.getJobId());
+                    try {
+                        taskCoordinator.onStopJobEvent(stopJobEvent);
+                    } finally {
+                        runHook(afterStopReference, stopJobEvent.getJobId());
                     }
                 });
             receive(
@@ -738,6 +885,24 @@ class AgentSubflowLauncherIntTest {
                     throw new AssertionError(
                         "Job %d never reached %s, it is %s%s".formatted(
                             jobId, status, job.getStatus(), describeFirstError()));
+                }
+
+                Thread.sleep(10);
+            }
+        }
+
+        void awaitSubflowJobRecorded(long agentJobId, long subflowJobId) throws InterruptedException {
+            Instant deadline = Instant.now()
+                .plus(JOB_STATUS_TIMEOUT);
+
+            while (!Optional.of(subflowJobId)
+                .equals(JobSuspends.fetchSubflowJobId(jobService.getJob(agentJobId)))) {
+
+                if (Instant.now()
+                    .isAfter(deadline)) {
+
+                    throw new AssertionError(
+                        "Sub-workflow job %d was never recorded on agent job %d".formatted(subflowJobId, agentJobId));
                 }
 
                 Thread.sleep(10);

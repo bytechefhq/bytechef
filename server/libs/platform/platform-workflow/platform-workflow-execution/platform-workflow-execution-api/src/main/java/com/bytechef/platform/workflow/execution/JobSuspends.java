@@ -59,6 +59,16 @@ public final class JobSuspends {
         return Boolean.TRUE.equals(job.getMetadata(MetadataConstants.APPROVAL_RESUME));
     }
 
+    /**
+     * Tells whether a job is stopped on a suspend, of any kind, whose resume id was not spent yet.
+     */
+    public static boolean isAwaitingResume(Job job) {
+        Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+        return SuspendedJobs.isSuspended(job) &&
+            !Objects.equals(jobResumeId, job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+    }
+
     public static boolean isAwaitingSubflow(Job job) {
         return SuspendedJobs.isSuspended(job) && isSuspendedForSubflow(job);
     }
@@ -106,6 +116,14 @@ public final class JobSuspends {
      * id, so the sub-workflow's completion can no longer resume it.
      */
     public static void closeCancelledSubflowWait(Job job) {
+        closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);
+    }
+
+    /**
+     * Closes the current suspend of a job, whatever it waits on, because the job was cancelled: spends its resume id,
+     * so neither a resume nor the suspend's timer can run the job again.
+     */
+    public static void closeCancelledSuspend(Job job) {
         closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);
     }
 
