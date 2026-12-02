@@ -1,9 +1,19 @@
 import {AI_HUB_CHAT_ARTIFACTS_QUERY_KEY} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
-import {type AiHubTabI, aiHubTabsStore, isTabInContext} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {
+    type AiHubTabType,
+    type AiHubWorkflowTabI,
+    aiHubTabsStore,
+    getTabResourceId,
+    isTabInContext,
+} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useRecordReferencedAiHubChatArtifactMutation} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useRef} from 'react';
 
+const AI_AGENT_TYPE = 'AI_AGENT';
+const CODE_WORKFLOW_TYPE = 'CODE_WORKFLOW';
+const CUSTOM_COMPONENT_TYPE = 'CUSTOM_COMPONENT';
+const DATA_TABLE_TYPE = 'DATA_TABLE';
 const WORKFLOW_TYPE = 'WORKFLOW';
 
 export default function useRecordReferencedArtifacts() {
@@ -20,7 +30,10 @@ export default function useRecordReferencedArtifacts() {
     return useCallback(
         (chatId: number, workspaceId: number) => {
             for (const tab of aiHubTabsStore.getState().openTabs.filter(isTabInContext)) {
-                const recordedKey = `${chatId}:${WORKFLOW_TYPE}:${tab.workflowId}`;
+                const artifactId = getTabResourceId(tab);
+                const type = toArtifactType(tab);
+
+                const recordedKey = `${chatId}:${type}:${artifactId}`;
 
                 if (recordedKeysRef.current.has(recordedKey)) {
                     continue;
@@ -30,11 +43,11 @@ export default function useRecordReferencedArtifacts() {
 
                 recordArtifact({
                     input: {
-                        artifactId: tab.workflowId,
+                        artifactId,
                         artifactName: tab.name,
                         chatId: String(chatId),
-                        metadataJson: JSON.stringify(toWorkflowMetadata(tab)),
-                        type: WORKFLOW_TYPE,
+                        metadataJson: toArtifactMetadataJson(tab),
+                        type,
                         workspaceId: String(workspaceId),
                     },
                 });
@@ -44,6 +57,32 @@ export default function useRecordReferencedArtifacts() {
     );
 }
 
-function toWorkflowMetadata(tab: AiHubTabI): {projectId: string; projectWorkflowId: number} {
+export function toArtifactMetadataJson(tab: AiHubTabType): string | undefined {
+    switch (tab.kind) {
+        case 'dataTable':
+            return JSON.stringify({environmentId: tab.environmentId});
+        case 'workflow':
+            return JSON.stringify(toWorkflowMetadata(tab));
+        default:
+            return undefined;
+    }
+}
+
+export function toArtifactType(tab: AiHubTabType): string {
+    switch (tab.kind) {
+        case 'aiAgent':
+            return AI_AGENT_TYPE;
+        case 'codeWorkflow':
+            return CODE_WORKFLOW_TYPE;
+        case 'customComponent':
+            return CUSTOM_COMPONENT_TYPE;
+        case 'dataTable':
+            return DATA_TABLE_TYPE;
+        case 'workflow':
+            return WORKFLOW_TYPE;
+    }
+}
+
+function toWorkflowMetadata(tab: AiHubWorkflowTabI): {projectId: string; projectWorkflowId: number} {
     return {projectId: tab.projectId, projectWorkflowId: tab.projectWorkflowId};
 }

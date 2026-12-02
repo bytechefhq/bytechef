@@ -44,6 +44,12 @@ describe('AiHubToolApprovalCard', () => {
         expect(screen.getByText('a@b.c')).toBeInTheDocument();
     });
 
+    it('prefixes the tool name with the component of a component tool', () => {
+        renderCard({artifactOverrides: {componentName: 'slack'}});
+
+        expect(screen.getByText('slack/sendEmail')).toBeInTheDocument();
+    });
+
     it('allows through the library approval response', async () => {
         const respondToApproval = renderCard();
 

@@ -27,6 +27,10 @@ describe('getCopilotSuggestions', () => {
         );
     });
 
+    it('offers agent suggestions on the AI Agent page', () => {
+        expect(prompts(Source.AI_AGENT)).toContain('Explain what this agent does and which tools it uses.');
+    });
+
     it('offers schema suggestions in the JSON schema builder', () => {
         expect(prompts(Source.JSON_SCHEMA_BUILDER)).toContain('Explain this schema field by field.');
         expect(prompts(Source.JSON_SCHEMA_BUILDER)).toContain('Add a required email property to this schema.');
@@ -77,9 +81,32 @@ describe('getCopilotSuggestions', () => {
         );
     });
 
+    it('offers suggestions on the project, deployment, data table, knowledge base and file pages', () => {
+        [
+            Source.ASSET_FILE,
+            Source.DATA_TABLE,
+            Source.KNOWLEDGE_BASE,
+            Source.PROJECT,
+            Source.PROJECT_DEPLOYMENT,
+        ].forEach((source) => {
+            expect(getCopilotSuggestions(source).length).toBeGreaterThanOrEqual(3);
+        });
+
+        expect(prompts(Source.DATA_TABLE)).toContain('Describe the columns of this table.');
+    });
+
+    it('offers suggestions on the API collection and component rule pages', () => {
+        expect(prompts(Source.API_COLLECTION)).toContain('List my API collections and their context paths.');
+        expect(prompts(Source.COMPONENT_RULE)).toContain('When should a rule run in the AFTER phase?');
+    });
+
+    it('offers code suggestions for code workflows and custom components', () => {
+        expect(getCopilotSuggestions(Source.CODE_WORKFLOW_EMBEDDED)).toBe(getCopilotSuggestions(Source.CODE_WORKFLOW));
+        expect(prompts(Source.CUSTOM_COMPONENT)).toContain('Explain what this component does.');
+    });
+
     it('returns no suggestions for a source without an entry', () => {
-        expect(getCopilotSuggestions(Source.DATA_TABLE)).toEqual([]);
-        expect(getCopilotSuggestions(Source.KNOWLEDGE_BASE)).toEqual([]);
+        expect(getCopilotSuggestions(Source.DEPLOYMENT)).toEqual([]);
     });
 
     it('returns no suggestions without a source', () => {

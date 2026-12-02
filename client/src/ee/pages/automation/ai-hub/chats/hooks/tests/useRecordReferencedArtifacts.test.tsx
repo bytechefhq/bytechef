@@ -24,6 +24,7 @@ const mutateSpy = vi.fn();
 
 const workflowTab = {
     id: 'tab-1',
+    kind: 'workflow' as const,
     name: 'Lead Scoring',
     projectId: '5',
     projectWorkflowId: 12,
@@ -93,6 +94,27 @@ describe('useRecordReferencedArtifacts', () => {
                 chatId: '10',
                 metadataJson: JSON.stringify({projectId: '5', projectWorkflowId: 12}),
                 type: 'WORKFLOW',
+                workspaceId: '1',
+            },
+        });
+    });
+
+    it('records an in-context data table tab as a DATA_TABLE reference with its environment', () => {
+        aiHubTabsStore.setState({
+            openTabs: [{dataTableId: '5', environmentId: 1, id: 'tab-2', kind: 'dataTable', name: 'orders'}],
+        });
+
+        const result = renderRecorder();
+
+        act(() => result.current(10, 1));
+
+        expect(mutateSpy).toHaveBeenCalledWith({
+            input: {
+                artifactId: '5',
+                artifactName: 'orders',
+                chatId: '10',
+                metadataJson: JSON.stringify({environmentId: 1}),
+                type: 'DATA_TABLE',
                 workspaceId: '1',
             },
         });

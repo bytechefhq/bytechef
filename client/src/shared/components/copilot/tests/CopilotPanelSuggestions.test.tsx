@@ -87,7 +87,7 @@ describe('CopilotPanelContent suggestions', () => {
     });
 
     it('passes no suggestions for a source without an entry', () => {
-        setSource(Source.DATA_TABLE);
+        setSource(Source.DEPLOYMENT);
 
         renderPanel();
 

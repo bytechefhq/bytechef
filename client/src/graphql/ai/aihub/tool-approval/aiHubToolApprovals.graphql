@@ -3,6 +3,7 @@ query aiHubToolApprovals($workspaceId: ID!, $chatId: ID!) {
         id
         chatId
         toolName
+        componentName
         arguments
         status
         decidedByUserId

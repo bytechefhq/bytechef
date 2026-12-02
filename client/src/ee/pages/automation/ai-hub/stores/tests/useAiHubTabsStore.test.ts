@@ -1,7 +1,11 @@
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it} from 'vitest';
 
-import {aiHubTabsStore, useAiHubTabsStore} from '../useAiHubTabsStore';
+import {aiHubTabsStore, getTabResourceId, useAiHubTabsStore} from '../useAiHubTabsStore';
+
+const AI_AGENT_ONE = {aiAgentId: '42', name: 'Support Agent'};
+
+const DATA_TABLE_ONE = {dataTableId: '5', environmentId: 1, name: 'orders'};
 
 const WORKFLOW_ONE = {name: 'My Workflow', projectId: 'proj-1', projectWorkflowId: 10, workflowId: 'wf-1'};
 const WORKFLOW_TWO = {name: 'Other Workflow', projectId: 'proj-1', projectWorkflowId: 11, workflowId: 'wf-2'};
@@ -151,6 +155,161 @@ describe('useAiHubTabsStore', () => {
         expect(result.current.activeTabId).toBe(tabId);
     });
 
+    it('opens an AI Agent tab beside a workflow tab', () => {
+        let aiAgentTabId = '';
+
+        act(() => {
+            aiHubTabsStore.getState().openWorkflowTab(WORKFLOW_ONE);
+
+            aiAgentTabId = aiHubTabsStore.getState().openAiAgentTab(AI_AGENT_ONE);
+        });
+
+        const {activeTabId, openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(openTabs).toHaveLength(2);
+        expect(openTabs.find((openTab) => openTab.id === aiAgentTabId)).toMatchObject({
+            ...AI_AGENT_ONE,
+            kind: 'aiAgent',
+        });
+        expect(activeTabId).toBe(aiAgentTabId);
+        expect(rightPanelOpen).toBe(true);
+    });
+
+    it('focuses and renames the existing tab when the same AI Agent is opened again', () => {
+        let firstTabId = '';
+        let secondTabId = '';
+
+        act(() => {
+            firstTabId = aiHubTabsStore.getState().openAiAgentTab(AI_AGENT_ONE);
+
+            aiHubTabsStore.getState().openWorkflowTab(WORKFLOW_ONE);
+
+            secondTabId = aiHubTabsStore.getState().openAiAgentTab({...AI_AGENT_ONE, name: 'Renamed Agent'});
+        });
+
+        const {activeTabId, openTabs} = aiHubTabsStore.getState();
+
+        expect(secondTabId).toBe(firstTabId);
+        expect(openTabs).toHaveLength(2);
+        expect(activeTabId).toBe(firstTabId);
+        expect(openTabs.find((openTab) => openTab.id === firstTabId)?.name).toBe('Renamed Agent');
+    });
+
+    it('opens an AI Agent tab outside the chat context when asked not to add it', () => {
+        act(() => {
+            aiHubTabsStore.getState().openAiAgentTab(AI_AGENT_ONE, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(true);
+    });
+
+    it('keeps a reopened AI Agent tab in the context when it was already there', () => {
+        act(() => {
+            aiHubTabsStore.getState().openAiAgentTab(AI_AGENT_ONE);
+            aiHubTabsStore.getState().openAiAgentTab(AI_AGENT_ONE, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).not.toBe(true);
+    });
+
+    it('opens a custom component tab and dedups it by customComponentId', () => {
+        let firstTabId = '';
+        let secondTabId = '';
+
+        act(() => {
+            firstTabId = aiHubTabsStore
+                .getState()
+                .openCustomComponentTab({customComponentId: 'cc-1', name: 'My Component'});
+
+            secondTabId = aiHubTabsStore
+                .getState()
+                .openCustomComponentTab({customComponentId: 'cc-1', name: 'Renamed Component'});
+        });
+
+        const {activeTabId, openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(secondTabId).toBe(firstTabId);
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({
+            customComponentId: 'cc-1',
+            kind: 'customComponent',
+            name: 'Renamed Component',
+        });
+        expect(getTabResourceId(openTabs[0]!)).toBe('cc-1');
+        expect(activeTabId).toBe(firstTabId);
+        expect(rightPanelOpen).toBe(true);
+    });
+
+    it('opens a code workflow tab and dedups it by projectId', () => {
+        let firstTabId = '';
+        let secondTabId = '';
+
+        act(() => {
+            firstTabId = aiHubTabsStore
+                .getState()
+                .openCodeWorkflowTab({language: 'PYTHON', name: 'My Code Workflow', projectId: '11'});
+
+            secondTabId = aiHubTabsStore
+                .getState()
+                .openCodeWorkflowTab({language: 'JAVASCRIPT', name: 'My Code Workflow', projectId: '11'});
+        });
+
+        const {openTabs} = aiHubTabsStore.getState();
+
+        expect(secondTabId).toBe(firstTabId);
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs[0]).toMatchObject({kind: 'codeWorkflow', language: 'JAVASCRIPT', projectId: '11'});
+        expect(getTabResourceId(openTabs[0]!)).toBe('11');
+    });
+
+    it('opens a data table tab and focuses it again when the same table is opened twice', () => {
+        let firstTabId = '';
+        let secondTabId = '';
+
+        act(() => {
+            firstTabId = aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE);
+
+            aiHubTabsStore.getState().openWorkflowTab(WORKFLOW_ONE);
+
+            secondTabId = aiHubTabsStore.getState().openDataTableTab({...DATA_TABLE_ONE, name: 'orders_renamed'});
+        });
+
+        const {activeTabId, openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(secondTabId).toBe(firstTabId);
+        expect(openTabs).toHaveLength(2);
+        expect(activeTabId).toBe(firstTabId);
+        expect(rightPanelOpen).toBe(true);
+        expect(openTabs.find((openTab) => openTab.id === firstTabId)).toMatchObject({
+            dataTableId: '5',
+            environmentId: 1,
+            kind: 'dataTable',
+            name: 'orders_renamed',
+        });
+        expect(getTabResourceId(openTabs[0]!)).toBe('5');
+    });
+
+    it('opens a data table tab outside the chat context when asked not to add it', () => {
+        act(() => {
+            aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(true);
+    });
+
+    it('opens custom component and code workflow tabs outside the chat context when asked not to add them', () => {
+        act(() => {
+            aiHubTabsStore
+                .getState()
+                .openCustomComponentTab({customComponentId: 'cc-1', name: 'My Component'}, {addToContext: false});
+            aiHubTabsStore
+                .getState()
+                .openCodeWorkflowTab({language: 'python', name: 'Script', projectId: 'p-1'}, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs.map((tab) => tab.excludedFromContext)).toEqual([true, true]);
+    });
+
     describe('setActiveChatId home to chat hand-off', () => {
         it('inherits the open tabs and rightPanelOpen from home view when first chat is created', () => {
             const {result} = renderHook(() => useAiHubTabsStore());
@@ -187,7 +346,7 @@ describe('useAiHubTabsStore', () => {
                 result.current.setActiveChatId(1);
             });
 
-            expect(result.current.openTabs.map((tab) => tab.workflowId)).toEqual(['wf-1', 'wf-3']);
+            expect(result.current.openTabs.map((tab) => getTabResourceId(tab))).toEqual(['wf-1', 'wf-3']);
             expect(result.current.activeTabId).toBe(firstTabId);
             expect(result.current.rightPanelOpen).toBe(true);
         });

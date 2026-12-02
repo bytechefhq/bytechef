@@ -5,6 +5,29 @@ export type CopilotSuggestionType = Exclude<SuggestionConfig, string>;
 
 const NO_SUGGESTIONS: CopilotSuggestionType[] = [];
 
+const CODE_WORKFLOW_SUGGESTIONS: CopilotSuggestionType[] = [
+    {
+        label: 'this code workflow does',
+        prompt: 'Explain what this code workflow does.',
+        title: 'Explain what',
+    },
+    {
+        label: 'in this code workflow',
+        prompt: 'Find bugs in this code workflow.',
+        title: 'Find bugs',
+    },
+    {
+        label: 'a component action from code?',
+        prompt: 'How do I call a component action from code?',
+        title: 'How do I call',
+    },
+    {
+        label: 'that posts the result to Slack',
+        prompt: 'Add a task that posts the result to Slack.',
+        title: 'Add a task',
+    },
+];
+
 const WORKFLOW_EDITOR_SUGGESTIONS: CopilotSuggestionType[] = [
     {
         label: 'does end-to-end.',
@@ -52,6 +75,140 @@ const WORKFLOW_EXECUTION_SUGGESTIONS: CopilotSuggestionType[] = [
 ];
 
 export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]>> = {
+    [Source.AI_AGENT]: [
+        {
+            label: 'does and which tools it uses.',
+            prompt: 'Explain what this agent does and which tools it uses.',
+            title: 'Explain what this agent',
+        },
+        {
+            label: "to this agent's instructions",
+            prompt: "Suggest improvements to this agent's instructions.",
+            title: 'Suggest improvements',
+        },
+        {
+            label: 'would help this agent?',
+            prompt: 'Which tools would help this agent do its job?',
+            title: 'Which tools',
+        },
+        {
+            label: 'on a schedule?',
+            prompt: 'How do I run this agent on a schedule?',
+            title: 'How do I run this agent',
+        },
+    ],
+    [Source.API_COLLECTION]: [
+        {
+            label: 'and their context paths',
+            prompt: 'List my API collections and their context paths.',
+            title: 'List my API collections',
+        },
+        {
+            label: 'are disabled?',
+            prompt: 'Which collections are disabled?',
+            title: 'Which collections',
+        },
+        {
+            label: 'does each collection expose?',
+            prompt: 'Which project does each collection expose?',
+            title: 'Which project',
+        },
+        {
+            label: 'for a project',
+            prompt: 'Create an API collection for a project.',
+            title: 'Create an API collection',
+        },
+    ],
+    [Source.ASSET_FILE]: [
+        {
+            label: 'with their sizes and types',
+            prompt: 'List my files with their sizes and types.',
+            title: 'List my files',
+        },
+        {
+            label: 'of a text file',
+            prompt: 'Summarize the contents of a text file in this workspace.',
+            title: 'Summarize the contents',
+        },
+        {
+            label: 'were added this week?',
+            prompt: 'Which files were added this week?',
+            title: 'Which files',
+        },
+        {
+            label: 'from a URL',
+            prompt: 'Create a file from a URL.',
+            title: 'Create a file',
+        },
+    ],
+    [Source.CODE_WORKFLOW]: CODE_WORKFLOW_SUGGESTIONS,
+    [Source.CODE_WORKFLOW_EMBEDDED]: CODE_WORKFLOW_SUGGESTIONS,
+    [Source.COMPONENT_RULE]: [
+        {
+            label: 'between BLOCK, REQUIRE_APPROVAL and TAG',
+            prompt: 'Explain the difference between BLOCK, REQUIRE_APPROVAL and TAG.',
+            title: 'Explain the difference',
+        },
+        {
+            label: 'to external domains',
+            prompt: 'Write a rule that blocks Gmail sends to external domains.',
+            title: 'Block Gmail sends',
+        },
+        {
+            label: 'before a Slack message is sent',
+            prompt: 'Write a rule that requires approval before a Slack message is sent.',
+            title: 'Require approval',
+        },
+        {
+            label: 'run in the AFTER phase?',
+            prompt: 'When should a rule run in the AFTER phase?',
+            title: 'When should a rule',
+        },
+    ],
+    [Source.CUSTOM_COMPONENT]: [
+        {
+            label: 'this component does',
+            prompt: 'Explain what this component does.',
+            title: 'Explain what',
+        },
+        {
+            label: 'that fetches a record by id',
+            prompt: 'Add an action that fetches a record by id.',
+            title: 'Add an action',
+        },
+        {
+            label: 'that uses an API key',
+            prompt: 'Add a connection that uses an API key.',
+            title: 'Add a connection',
+        },
+        {
+            label: 'to publish this component?',
+            prompt: 'What do I need to publish this component?',
+            title: 'What do I need',
+        },
+    ],
+    [Source.DATA_TABLE]: [
+        {
+            label: 'with their columns',
+            prompt: 'List my data tables with their columns.',
+            title: 'List my data tables',
+        },
+        {
+            label: 'of this table',
+            prompt: 'Describe the columns of this table.',
+            title: 'Describe the columns',
+        },
+        {
+            label: 'in this table',
+            prompt: 'Count the rows in this table.',
+            title: 'Count the rows',
+        },
+        {
+            label: 'with name and email columns',
+            prompt: 'Create a contacts table with name and email columns.',
+            title: 'Create a contacts table',
+        },
+    ],
     [Source.JSON_SCHEMA_BUILDER]: [
         {
             label: 'field by field',
@@ -74,6 +231,28 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'Suggest descriptions',
         },
     ],
+    [Source.KNOWLEDGE_BASE]: [
+        {
+            label: 'are in this knowledge base?',
+            prompt: 'What documents are in this knowledge base?',
+            title: 'What documents',
+        },
+        {
+            label: 'this knowledge base covers',
+            prompt: 'Summarize what this knowledge base covers.',
+            title: 'Summarize what',
+        },
+        {
+            label: 'for our refund policy',
+            prompt: 'Search this knowledge base for our refund policy.',
+            title: 'Search this knowledge base',
+        },
+        {
+            label: 'for product documentation',
+            prompt: 'Create a knowledge base for product documentation.',
+            title: 'Create a knowledge base',
+        },
+    ],
     [Source.MCP_SERVER]: [
         {
             label: 'the tools of this MCP server',
@@ -89,6 +268,50 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             label: 'that start with a verb',
             prompt: 'Use snake_case tool names that start with a verb.',
             title: 'Use snake_case tool names',
+        },
+    ],
+    [Source.PROJECT]: [
+        {
+            label: 'with their workflows',
+            prompt: 'List my projects with their workflows.',
+            title: 'List my projects',
+        },
+        {
+            label: 'are not published yet?',
+            prompt: 'Which projects are not published yet?',
+            title: 'Which projects',
+        },
+        {
+            label: 'that handles new leads',
+            prompt: 'Find the workflow that handles new leads.',
+            title: 'Find the workflow',
+        },
+        {
+            label: 'for onboarding new customers',
+            prompt: 'Create a project for onboarding new customers.',
+            title: 'Create a project',
+        },
+    ],
+    [Source.PROJECT_DEPLOYMENT]: [
+        {
+            label: 'and their environments',
+            prompt: 'List my project deployments and their environments.',
+            title: 'List my deployments',
+        },
+        {
+            label: 'are disabled?',
+            prompt: 'Which deployments are disabled?',
+            title: 'Which deployments',
+        },
+        {
+            label: 'of each project is deployed?',
+            prompt: 'Which version of each project is deployed?',
+            title: 'Which version',
+        },
+        {
+            label: 'of a project to production',
+            prompt: 'Deploy the latest version of a project to production.',
+            title: 'Deploy the latest version',
         },
     ],
     [Source.SAMPLE_OUTPUT]: [

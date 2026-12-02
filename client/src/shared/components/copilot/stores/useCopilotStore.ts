@@ -48,6 +48,10 @@ export const isWorkflowEditorSource = (source: Source) =>
 
 export const isConnectedUserSource = (source: Source | undefined) => source === Source.WORKFLOW_BUILDER_EMBEDDED;
 
+export interface AiAgentCopilotParametersI {
+    aiAgentId?: string;
+}
+
 export interface McpServerCopilotParametersI {
     mcpServerId: string;
 }
@@ -56,8 +60,31 @@ export interface ScriptCodeEditorCopilotParametersI {
     language: string;
 }
 
+export interface CodeWorkflowCopilotParametersI {
+    integrationId?: string;
+    language?: string;
+    projectId?: string;
+}
+
+export interface ComponentRuleCopilotParametersI {
+    componentName?: string;
+    toolName?: string;
+}
+
+export interface CustomComponentCopilotParametersI {
+    customComponentId?: string;
+}
+
+export interface DataTableCopilotParametersI {
+    dataTableId?: string;
+}
+
 export interface IntentCopilotParametersI {
     intent: string;
+}
+
+export interface KnowledgeBaseCopilotParametersI {
+    knowledgeBaseId?: string;
 }
 
 export interface WorkflowCodeEditorCopilotParametersI {
@@ -89,9 +116,15 @@ export interface WorkflowNodeCopilotParametersI {
 
 export type CopilotContextParametersType =
     | Record<string, never>
+    | AiAgentCopilotParametersI
     | McpServerCopilotParametersI
     | ScriptCodeEditorCopilotParametersI
+    | CodeWorkflowCopilotParametersI
+    | ComponentRuleCopilotParametersI
+    | CustomComponentCopilotParametersI
+    | DataTableCopilotParametersI
     | IntentCopilotParametersI
+    | KnowledgeBaseCopilotParametersI
     | WorkflowBuilderCopilotParametersI
     | WorkflowCodeEditorCopilotParametersI
     | WorkflowEditorCopilotParametersI

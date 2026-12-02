@@ -3,10 +3,12 @@ import LoadingIcon from '@/components/LoadingIcon';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import McpServerDialog from '@/pages/automation/mcp-servers/components/McpServerDialog';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import TagList from '@/shared/components/TagList';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerToolCounts from '@/shared/components/mcp-server/McpServerToolCounts';
 import EEVersion from '@/shared/edition/EEVersion';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {McpServer, PromotionResourceType, Tag} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {Suspense, lazy} from 'react';
@@ -28,6 +30,14 @@ interface McpServerListItemProps {
 }
 
 const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, tags}: McpServerListItemProps) => {
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    // The server requires MCP_DELETE in the server's workspace (WorkspaceMcpServerFacadeImpl.deleteWorkspaceMcpServer),
+    // so offering delete to a member without it means a confirm dialog that ends in a 403.
+    const canCreateMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_CREATE');
+    const canDeleteMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_DELETE');
+    const canEditMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_EDIT');
+
     const {
         handleDeleteClick,
         handleMcpServerListItemClick,
@@ -86,6 +96,7 @@ const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, 
                                             tags: tags || [],
                                         })}
                                         id={parseInt(mcpServer.id!)}
+                                        readOnly={!canEditMcpServer}
                                         remainingTags={tags
                                             ?.filter((tag) => !mcpServerTagIds?.includes(tag.id))
                                             .map((tag) => {
@@ -108,7 +119,7 @@ const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, 
 
                                 <Switch
                                     checked={mcpServer.enabled}
-                                    disabled={isEnablePending}
+                                    disabled={isEnablePending || !canEditMcpServer}
                                     onCheckedChange={handleOnCheckedChange}
                                 />
                             </div>
@@ -129,11 +140,13 @@ const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, 
                         </div>
 
                         <McpServerListItemDropdownMenu
+                            canDelete={canDeleteMcpServer}
+                            canEdit={canEditMcpServer}
                             mcpServer={mcpServer}
                             onDeleteClick={() => setShowDeleteDialog(true)}
                             onEditClick={() => setShowEditDialog(true)}
                             onPromoteClick={() => setShowPromotionDialog(true)}
-                            showPromoteToEnvironment={showPromoteToEnvironment}
+                            showPromoteToEnvironment={canCreateMcpServer && showPromoteToEnvironment}
                         />
                     </div>
                 </div>
