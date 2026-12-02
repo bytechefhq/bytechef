@@ -15,6 +15,7 @@ import useAppDeployments, {AppDeploymentItemType} from '@/pages/automation/apps/
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
 import {
     AppDeploymentStatus,
+    useAppInstancePromotionSourceQuery,
     useAppInstanceVersionsQuery,
     useCancelAppDeploymentMutation,
     useRollbackAppInstanceMutation,
@@ -59,6 +60,8 @@ const AppDeploymentsTab = ({
         {enabled: canDeploy}
     );
 
+    const {data: promotionSourceData} = useAppInstancePromotionSourceQuery({appInstanceId}, {enabled: canDeploy});
+
     const invalidateAppDeploymentQueries = useInvalidateAppDeploymentQueries();
 
     const cancelAppDeploymentMutation = useCancelAppDeploymentMutation({
@@ -84,6 +87,19 @@ const AppDeploymentsTab = ({
         () => appVersionsData?.appInstanceVersions ?? [],
         [appVersionsData?.appInstanceVersions]
     );
+
+    const rollbackWarning = useMemo(() => {
+        const latestCompletedPromotion = promotionSourceData?.appInstance?.latestCompletedPromotion;
+
+        if (
+            !latestCompletedPromotion ||
+            latestCompletedPromotion.narrowings + latestCompletedPromotion.retargets === 0
+        ) {
+            return undefined;
+        }
+
+        return `Bindings were changed for version ${latestCompletedPromotion.version.name}; the version you roll back to may need bindings that were removed.`;
+    }, [promotionSourceData?.appInstance?.latestCompletedPromotion]);
 
     const deploymentInProgress = useMemo(
         () => appDeployments.some((appDeployment) => isAppDeploymentInProgress(appDeployment.status)),
@@ -306,9 +322,15 @@ const AppDeploymentsTab = ({
                     confirmButtonVariant="default"
                     confirmLabel="Roll back"
                     description={
-                        rollbackDeployment
-                            ? `Deploy version "${rollbackDeployment.appVersion.name}" again? The hosting provider builds it as a new deployment.`
-                            : undefined
+                        rollbackDeployment ? (
+                            <>
+                                <span className="block">
+                                    {`Deploy version "${rollbackDeployment.appVersion.name}" again? The hosting provider builds it as a new deployment.`}
+                                </span>
+
+                                {rollbackWarning && <span className="mt-2 block">{rollbackWarning}</span>}
+                            </>
+                        ) : undefined
                     }
                     isPending={rollbackAppInstanceMutation.isPending}
                     onCancel={() => setRollbackDeployment(undefined)}

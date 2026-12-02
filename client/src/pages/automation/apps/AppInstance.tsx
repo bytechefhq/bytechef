@@ -7,6 +7,7 @@ import AppDeploymentSummary from '@/pages/automation/apps/components/AppDeployme
 import AppDeploymentsTab from '@/pages/automation/apps/components/AppDeploymentsTab';
 import AppInstanceConfigurationDialog from '@/pages/automation/apps/components/AppInstanceConfigurationDialog';
 import AppInstanceDeploymentSettingsDialog from '@/pages/automation/apps/components/AppInstanceDeploymentSettingsDialog';
+import AppInstancePendingPromotionBanner from '@/pages/automation/apps/components/AppInstancePendingPromotionBanner';
 import AppInstanceShareDialog from '@/pages/automation/apps/components/AppInstanceShareDialog';
 import AppWorkflowsTab from '@/pages/automation/apps/components/AppWorkflowsTab';
 import {APP_INSTANCE_STATUS_LABELS, APP_STATUS_LABELS, HOSTING_TARGET_LABELS} from '@/pages/automation/apps/constants';
@@ -164,6 +165,8 @@ const AppInstanceDetail = () => {
                                 </dl>
                             </section>
                         </div>
+
+                        <AppInstancePendingPromotionBanner appInstanceId={appInstance.id} canManage={canManage} />
 
                         <AppDeploymentSummary appInstanceId={appInstance.id} />
 
