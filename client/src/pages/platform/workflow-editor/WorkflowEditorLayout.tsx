@@ -240,6 +240,7 @@ const WorkflowEditorLayout = ({
         return () => {
             clearAllWorkflowMutations();
 
+            useWorkflowEditorStore.getState().closeWorkflowSheets();
             useWorkflowNodeDetailsPanelStore.getState().clearPendingSaveNodeNames();
             useWorkflowIssuesStore.getState().reset();
         };
