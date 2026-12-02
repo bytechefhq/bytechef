@@ -194,6 +194,25 @@ describe('McpServerTabs', () => {
         expect(screen.getByRole('tab', {name: 'Component Tools (7)'})).toBeInTheDocument();
     });
 
+    it('follows edit access, not workflow access, for Add MCP Server', async () => {
+        render(
+            <McpServerTabs
+                canAddWorkflows
+                canEdit={false}
+                connectContent={<div>Connect content</div>}
+                mcpComponentDialog={FakeMcpComponentDialog}
+                mcpServer={{id: '1', name: 'mcpserver1'} as McpServer}
+                mcpServerToolsTabEnabled
+                toolsContent={FakeToolsContent}
+                workflowDialog={FakeWorkflowDialog}
+            />
+        );
+
+        await userEvent.click(screen.getByRole('tab', {name: /^MCP Server Tools/}));
+
+        expect(screen.queryByRole('button', {name: 'Add MCP Server'})).not.toBeInTheDocument();
+    });
+
     it('opens the component dialog in servers mode from Add MCP Server', async () => {
         renderTabs(true);
 
