@@ -37,6 +37,7 @@ import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspensionStorage;
+import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.DeferredToolCallReplay;
 import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
@@ -335,18 +336,7 @@ public abstract class AbstractAiAgentChatAction {
             private String observeAndCall(String toolInput, Supplier<String> execution) {
                 log.debug("Tool '{}' request: {}", toolDefinition.name(), toolInput);
 
-                Map<String, Object> inputs;
-
-                try {
-                    inputs = JSON_MAPPER.readValue(toolInput, new TypeReference<>() {});
-                } catch (Exception exception) {
-                    context.log(
-                        log -> log.debug(
-                            "Failed to parse tool input as JSON for '{}': {}", toolDefinition.name(),
-                            exception.getMessage()));
-
-                    inputs = Map.of("rawInput", toolInput);
-                }
+                Map<String, Object> inputs = parseToolInputs(toolDefinition.name(), toolInput, context);
 
                 String result;
 
@@ -362,29 +352,83 @@ public abstract class AbstractAiAgentChatAction {
 
                 AgentThinking agentThinking = thinkingReference.getAndSet(null);
 
+                // A suspended call is reported when the agent resumes with its result; a call deferred by an open
+                // sub-workflow batch did not run and is reported when it is replayed after the batch.
                 if (context instanceof ActionContextAware actionContextAware &&
-                    ToolSuspension.isSuspendedToolResult(result, actionContextAware.getSuspend())) {
+                    isSuspendedOrDeferredToolResult(result, actionContextAware.getSuspend())) {
 
                     ToolCallLoggingToolCallback.logCall(context, toolDefinition.name(), inputs, null);
 
                     return result;
                 }
 
-                try {
-                    toolExecutionListener.onToolExecution(
-                        new ToolExecutionEvent(
-                            toolDefinition.name(), inputs, result,
-                            agentThinking != null ? agentThinking.reasoning() : null,
-                            agentThinking != null ? agentThinking.confidence() : null));
-                } catch (Exception exception) {
-                    context.log(
-                        log -> log.warn(
-                            "Tool execution listener failed for '{}'", toolDefinition.name(), exception));
-                }
+                notifyToolExecution(
+                    toolExecutionListener,
+                    new ToolExecutionEvent(
+                        toolDefinition.name(), inputs, result,
+                        agentThinking != null ? agentThinking.reasoning() : null,
+                        agentThinking != null ? agentThinking.confidence() : null),
+                    context);
 
                 return result;
             }
         };
+    }
+
+    private static boolean isSuspendedOrDeferredToolResult(String result, ActionContext.@Nullable Suspend suspend) {
+        return ToolSuspension.isSuspendedToolResult(result, suspend) ||
+            (ToolSuspension.isDeferredToolResult(result) && ToolSuspension.isSubflowBatch(suspend));
+    }
+
+    private static Map<String, Object> parseToolInputs(String toolName, String toolInput, ActionContext context) {
+        try {
+            return JSON_MAPPER.readValue(toolInput, new TypeReference<>() {});
+        } catch (Exception exception) {
+            context.log(
+                log -> log.debug(
+                    "Failed to parse tool input as JSON for '{}': {}", toolName, exception.getMessage()));
+
+            return Map.of("rawInput", toolInput);
+        }
+    }
+
+    private static void notifyToolExecution(
+        ToolExecutionListener toolExecutionListener, ToolExecutionEvent toolExecutionEvent, ActionContext context) {
+
+        try {
+            toolExecutionListener.onToolExecution(toolExecutionEvent);
+        } catch (Exception exception) {
+            context.log(
+                log -> log.warn(
+                    "Tool execution listener failed for '{}'", toolExecutionEvent.toolName(), exception));
+        }
+    }
+
+    /**
+     * Reports every sub-workflow call whose result the resumed turn injects. The call suspended the agent instead of
+     * returning, so it was not reported when the model called it; it is reported now, in the order the model called the
+     * tools, with the call's inputs and the injected result: the child's outcome, or the error of a failed, stopped or
+     * lost child. The reasoning and confidence of the call are not stored with the suspension.
+     */
+    private static void notifySubflowToolExecutions(
+        AgentToolSuspension agentToolSuspension, Map<String, String> toolResults,
+        ToolExecutionListener toolExecutionListener, ActionContext context) {
+
+        for (ConversationState.ToolCallEntry toolCallEntry : agentToolSuspension.getPendingToolCallEntries()) {
+            notifyToolExecution(
+                toolExecutionListener,
+                new ToolExecutionEvent(
+                    toolCallEntry.name(), parseToolInputs(toolCallEntry.name(), toolCallEntry.arguments(), context),
+                    toolResults.get(toolCallEntry.id()), null, null),
+                context);
+        }
+    }
+
+    private static boolean isSubflowResume(Parameters continueParameters, Map<String, ?> resumeData) {
+        Map<String, ?> continueParameterMap = continueParameters.toMap();
+
+        return resumeData.get(MetadataConstants.SUBFLOW_OUTCOMES) instanceof Map<?, ?> ||
+            Boolean.TRUE.equals(continueParameterMap.get(MetadataConstants.SUBFLOW_RESUME));
     }
 
     protected ModelUtils.@Nullable ChatActionResult resumeChat(
@@ -467,6 +511,13 @@ public abstract class AbstractAiAgentChatAction {
             endSuspendedCall(
                 agentToolSuspension, pendingToolCall, toolResults.get(pendingToolCall.toolCallId()), gateDecision,
                 context);
+        }
+
+        // An approval resume runs the approved tool unobserved, so its sub-workflow is reported on the next resume.
+        if (toolExecutionListener != null && gatedToolSuspensionOptional.isEmpty() &&
+            isSubflowResume(continueParameters, resumeData)) {
+
+            notifySubflowToolExecutions(agentToolSuspension, toolResults, toolExecutionListener, context);
         }
 
         List<Message> resumedConversation = agentToolSuspension.resumeConversation(toolResults);

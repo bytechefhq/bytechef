@@ -24,6 +24,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -131,6 +132,40 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         }
 
         return pending.getFirst();
+    }
+
+    /**
+     * Returns the model's tool call of every pending call, in the order the model called them. A pending call whose
+     * assistant message is not in the stored conversation is named after its tool response and has no arguments.
+     */
+    public List<ConversationState.ToolCallEntry> getPendingToolCallEntries() {
+        Set<String> pendingToolCallIds = new LinkedHashSet<>();
+
+        for (PendingToolCall pendingToolCall : pending) {
+            pendingToolCallIds.add(pendingToolCall.toolCallId());
+        }
+
+        List<ConversationState.ToolCallEntry> toolCallEntries = new ArrayList<>();
+
+        for (ConversationState.Entry entry : conversation.messages()) {
+            if (!(entry instanceof ConversationState.AssistantEntry assistantEntry)) {
+                continue;
+            }
+
+            for (ConversationState.ToolCallEntry toolCallEntry : assistantEntry.toolCalls()) {
+                if (pendingToolCallIds.remove(toolCallEntry.id())) {
+                    toolCallEntries.add(toolCallEntry);
+                }
+            }
+        }
+
+        for (String pendingToolCallId : pendingToolCallIds) {
+            toolCallEntries.add(
+                new ConversationState.ToolCallEntry(
+                    pendingToolCallId, "function", findToolResponseName(pendingToolCallId), "{}"));
+        }
+
+        return toolCallEntries;
     }
 
     public List<Message> resumeConversation(String toolResult) {
@@ -242,6 +277,22 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         }
 
         return null;
+    }
+
+    private String findToolResponseName(String toolCallId) {
+        for (ConversationState.Entry entry : conversation.messages()) {
+            if (!(entry instanceof ConversationState.ToolEntry toolEntry)) {
+                continue;
+            }
+
+            for (ConversationState.ToolResponseEntry toolResponseEntry : toolEntry.toolResponses()) {
+                if (toolCallId.equals(toolResponseEntry.id())) {
+                    return toolResponseEntry.name();
+                }
+            }
+        }
+
+        throw new IllegalStateException("No tool response with id '" + toolCallId + "' in the stored conversation");
     }
 
     private static int countSuspendedResponses(

@@ -650,7 +650,7 @@ class AiAgentStreamChatActionTest {
         }
 
         @Test
-        void testStreamingBatchResumeSendsTheModelEveryToolResult() throws Exception {
+        void testStreamingBatchResumeSendsTheModelAndTheChatEveryToolResult() throws Exception {
             List<Prompt> prompts = new CopyOnWriteArrayList<>();
 
             ActionDefinition streamChatActionDefinition = createStreamChatActionDefinition(
@@ -668,9 +668,9 @@ class AiAgentStreamChatActionTest {
                             .toolCalls(
                                 List.of(
                                     new AssistantMessage.ToolCall(
-                                        FIRST_TOOL_CALL_ID, "function", SUBFLOW_TOOL_NAME, "{}"),
+                                        FIRST_TOOL_CALL_ID, "function", SUBFLOW_TOOL_NAME, "{\"city\":\"Paris\"}"),
                                     new AssistantMessage.ToolCall(
-                                        SECOND_TOOL_CALL_ID, "function", SUBFLOW_TOOL_NAME, "{}")))
+                                        SECOND_TOOL_CALL_ID, "function", SUBFLOW_TOOL_NAME, "{\"city\":\"Rome\"}")))
                             .build(),
                         ToolResponseMessage.builder()
                             .responses(
@@ -681,39 +681,21 @@ class AiAgentStreamChatActionTest {
                                         SECOND_TOOL_CALL_ID, SUBFLOW_TOOL_NAME, secondMarker)))
                             .build())),
                 List.of(
-                    new PendingToolCall(FIRST_TOOL_CALL_ID, firstMarker, firstMarker, null, null),
-                    new PendingToolCall(SECOND_TOOL_CALL_ID, secondMarker, secondMarker, null, null)));
+                    new PendingToolCall(SECOND_TOOL_CALL_ID, secondMarker, secondMarker, null, null),
+                    new PendingToolCall(FIRST_TOOL_CALL_ID, firstMarker, firstMarker, null, null)));
 
-            Map<String, Object> firstOutcome = new LinkedHashMap<>();
-
-            firstOutcome.put("status", "completed");
-            firstOutcome.put("result", "booked");
-
-            Map<String, Object> secondOutcome = new LinkedHashMap<>();
-
-            secondOutcome.put("status", "failed");
-            secondOutcome.put("error", "no seats");
+            Map<String, Object> firstOutcome = subflowOutcome("completed", "result", "booked");
+            Map<String, Object> secondOutcome = subflowOutcome("failed", "error", "no seats");
 
             Map<String, Object> outcomes = new LinkedHashMap<>();
 
             outcomes.put(firstMarker, firstOutcome);
             outcomes.put(secondMarker, secondOutcome);
 
-            MultipleConnectionsResumePerformFunction resumePerformFunction =
-                (MultipleConnectionsResumePerformFunction) streamChatActionDefinition.getResumePerform()
-                    .orElseThrow();
-
-            SseEmitterHandler resumeHandler = (SseEmitterHandler) resumePerformFunction.apply(
-                createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
-                toPersistedContinueParameters(
-                    new ActionContext.Suspend(
-                        Map.of(AgentToolSuspension.CONTINUE_PARAMETER_KEY, agentToolSuspension), null)),
-                MockParametersFactory.create(
-                    new LinkedHashMap<>(
-                        JsonUtils.readMap(JsonUtils.write(Map.of(MetadataConstants.SUBFLOW_OUTCOMES, outcomes))))),
-                createActionContext(new AtomicReference<>()));
-
-            StreamResult resumeResult = driveHandlerToCompletion(resumeHandler);
+            StreamResult resumeResult = driveHandlerToCompletion(
+                resumeSubflowSuspension(
+                    streamChatActionDefinition, agentToolSuspension, Map.of(),
+                    Map.of(MetadataConstants.SUBFLOW_OUTCOMES, outcomes)));
 
             assertThat(resumeResult.failed()).isFalse();
             assertThat(resumeResult.events()).contains(FINAL_ANSWER);
@@ -730,6 +712,131 @@ class AiAgentStreamChatActionTest {
                 .containsExactly(
                     tuple(FIRST_TOOL_CALL_ID, SUBFLOW_TOOL_NAME, firstOutcome),
                     tuple(SECOND_TOOL_CALL_ID, SUBFLOW_TOOL_NAME, secondOutcome));
+
+            List<Map<String, Object>> toolExecutionEvents = getToolExecutionEvents(resumeResult);
+
+            assertThat(toolExecutionEvents)
+                .extracting(
+                    event -> event.get("toolName"), event -> event.get("inputs"),
+                    event -> JsonUtils.readMap(String.valueOf(event.get("output"))), event -> event.get("reasoning"),
+                    event -> event.get("confidence"))
+                .containsExactly(
+                    tuple(SUBFLOW_TOOL_NAME, Map.of("city", "Paris"), firstOutcome, null, null),
+                    tuple(SUBFLOW_TOOL_NAME, Map.of("city", "Rome"), secondOutcome, null, null));
+            assertThat(resumeResult.events()
+                .indexOf(toolExecutionEvents.getLast()))
+                    .isLessThan(resumeResult.events()
+                        .indexOf(FINAL_ANSWER));
+        }
+
+        @Test
+        void testLegacySingleSubflowResumeSendsExactlyOneToolExecutionEvent() throws Exception {
+            List<Prompt> prompts = new CopyOnWriteArrayList<>();
+
+            ActionDefinition streamChatActionDefinition = createStreamChatActionDefinition(
+                prompts, callNumber -> finalAnswer());
+
+            Map<String, Object> outcome = subflowOutcome("completed", "result", "booked");
+
+            StreamResult resumeResult = driveHandlerToCompletion(
+                resumeSubflowSuspension(
+                    streamChatActionDefinition, createLegacySubflowSuspension(), legacySubflowContinueParameters(),
+                    outcome));
+
+            assertThat(resumeResult.failed()).isFalse();
+            assertThat(resumeResult.events()).contains(FINAL_ANSWER);
+
+            List<Map<String, Object>> toolExecutionEvents = getToolExecutionEvents(resumeResult);
+
+            assertThat(toolExecutionEvents).singleElement()
+                .satisfies(event -> {
+                    assertThat(event).containsEntry("toolName", SUBFLOW_TOOL_NAME)
+                        .containsEntry("inputs", Map.of("city", "Paris"));
+                    assertThat(JsonUtils.readMap(String.valueOf(event.get("output")))).isEqualTo(outcome);
+                });
+        }
+
+        @Test
+        void testFailedChildToolExecutionEventCarriesTheErrorText() throws Exception {
+            List<Prompt> prompts = new CopyOnWriteArrayList<>();
+
+            ActionDefinition streamChatActionDefinition = createStreamChatActionDefinition(
+                prompts, callNumber -> finalAnswer());
+
+            StreamResult resumeResult = driveHandlerToCompletion(
+                resumeSubflowSuspension(
+                    streamChatActionDefinition, createLegacySubflowSuspension(), legacySubflowContinueParameters(),
+                    subflowOutcome("failed", "error", "The sub-workflow was stopped")));
+
+            assertThat(resumeResult.failed()).isFalse();
+            assertThat(getToolExecutionEvents(resumeResult)).singleElement()
+                .satisfies(event -> assertThat(String.valueOf(event.get("output")))
+                    .contains("\"status\":\"failed\"")
+                    .contains("The sub-workflow was stopped"));
+        }
+
+        private static AgentToolSuspension createLegacySubflowSuspension() {
+            String marker = ToolSuspension.newSuspendedToolResult();
+
+            return new AgentToolSuspension(
+                ConversationState.from(
+                    List.of(
+                        new UserMessage(USER_PROMPT),
+                        AssistantMessage.builder()
+                            .content("")
+                            .toolCalls(
+                                List.of(
+                                    new AssistantMessage.ToolCall(
+                                        FIRST_TOOL_CALL_ID, "function", SUBFLOW_TOOL_NAME, "{\"city\":\"Paris\"}")))
+                            .build(),
+                        ToolResponseMessage.builder()
+                            .responses(
+                                List.of(
+                                    new ToolResponseMessage.ToolResponse(
+                                        FIRST_TOOL_CALL_ID, SUBFLOW_TOOL_NAME, marker)))
+                            .build())),
+                List.of(new PendingToolCall(FIRST_TOOL_CALL_ID, marker, null, null, null)));
+        }
+
+        private static Map<String, Object> legacySubflowContinueParameters() {
+            return Map.of(MetadataConstants.SUBFLOW_RESUME, true);
+        }
+
+        private static SseEmitterHandler resumeSubflowSuspension(
+            ActionDefinition streamChatActionDefinition, AgentToolSuspension agentToolSuspension,
+            Map<String, Object> continueParameters, Map<String, Object> data) throws Exception {
+
+            Map<String, Object> suspendContinueParameters = new LinkedHashMap<>(continueParameters);
+
+            suspendContinueParameters.put(AgentToolSuspension.CONTINUE_PARAMETER_KEY, agentToolSuspension);
+
+            MultipleConnectionsResumePerformFunction resumePerformFunction =
+                (MultipleConnectionsResumePerformFunction) streamChatActionDefinition.getResumePerform()
+                    .orElseThrow();
+
+            return (SseEmitterHandler) resumePerformFunction.apply(
+                createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+                toPersistedContinueParameters(new ActionContext.Suspend(suspendContinueParameters, null)),
+                MockParametersFactory.create(new LinkedHashMap<>(JsonUtils.readMap(JsonUtils.write(data)))),
+                createActionContext(new AtomicReference<>()));
+        }
+
+        private static List<Map<String, Object>> getToolExecutionEvents(StreamResult streamResult) {
+            return streamResult.events()
+                .stream()
+                .filter(event -> event instanceof Map<?, ?> map &&
+                    AiAgentSseEventType.TOOL_EXECUTION.equals(map.get(AiAgentSseEventType.EVENT_TYPE)))
+                .map(ResumeTests::toMap)
+                .toList();
+        }
+
+        private static Map<String, Object> subflowOutcome(String status, String key, String value) {
+            Map<String, Object> outcome = new LinkedHashMap<>();
+
+            outcome.put("status", status);
+            outcome.put(key, value);
+
+            return outcome;
         }
 
         @Test

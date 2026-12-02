@@ -94,6 +94,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.assertj.core.groups.Tuple;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -1578,7 +1579,51 @@ class AbstractAiAgentChatActionTest {
             verify(log).info("{\"inputs\":{\"customerId\":\"42\"},\"output\":null,\"toolName\":\"lookUp\"}");
         }
 
+        @Test
+        void testADeferredToolCallOfAnOpenSubflowBatchIsNotReportedUntilItIsReplayed() {
+            String subflowMarker = ToolSuspension.newSuspendedToolResult();
+            ActionContextAware context = mock(ActionContextAware.class);
+
+            Map<String, Object> batchContinueParameters = new HashMap<>();
+
+            batchContinueParameters.put(MetadataConstants.SUBFLOW_RESUME, true);
+            batchContinueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of(subflowMarker));
+
+            AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>(
+                new ActionContext.Suspend(batchContinueParameters, null));
+
+            when(context.getSuspend()).thenAnswer(invocation -> suspendReference.get());
+
+            Context.Log log = mockLog(context);
+
+            List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
+
+            ToolCallback approvalToolCallback = createReturningToolCallback(
+                () -> suspendReference.get() == null
+                    ? "{\"approved\":true}" : "\"" + ToolSuspension.deferredToolResult() + "\"");
+
+            ToolCallback observableToolCallback = AbstractAiAgentChatAction.createObservableToolCallback(
+                approvalToolCallback, new AtomicReference<>(), toolExecutionEvents::add, context);
+
+            assertThat(ToolSuspension.isDeferredToolResult(observableToolCallback.call("{\"customerId\":\"42\"}")))
+                .isTrue();
+            assertThat(toolExecutionEvents).isEmpty();
+
+            verify(log).info("{\"inputs\":{\"customerId\":\"42\"},\"output\":null,\"toolName\":\"lookUp\"}");
+
+            suspendReference.set(null);
+
+            assertThat(observableToolCallback.call("{\"customerId\":\"42\"}")).isEqualTo("{\"approved\":true}");
+            assertThat(toolExecutionEvents)
+                .extracting(ToolExecutionEvent::toolName, ToolExecutionEvent::inputs, ToolExecutionEvent::output)
+                .containsExactly(tuple("lookUp", Map.of("customerId", "42"), "{\"approved\":true}"));
+        }
+
         private static ToolCallback createReturningToolCallback(String toolResult) {
+            return createReturningToolCallback(() -> toolResult);
+        }
+
+        private static ToolCallback createReturningToolCallback(Supplier<String> toolResultSupplier) {
             ToolDefinition toolDefinition = DefaultToolDefinition.builder()
                 .name("lookUp")
                 .description("Looks up a customer")
@@ -1594,7 +1639,7 @@ class AbstractAiAgentChatActionTest {
 
                 @Override
                 public String call(String toolInput) {
-                    return toolResult;
+                    return toolResultSupplier.get();
                 }
             };
         }
@@ -2065,6 +2110,13 @@ class AbstractAiAgentChatActionTest {
         AgentToolSuspension agentToolSuspension, Map<String, ?> data, ActionContextAware actionContext)
         throws Exception {
 
+        return resumeBatch(agentToolSuspension, data, null, actionContext);
+    }
+
+    private List<Message> resumeBatch(
+        AgentToolSuspension agentToolSuspension, Map<String, ?> data,
+        @Nullable ToolExecutionListener toolExecutionListener, ActionContextAware actionContext) throws Exception {
+
         Map<String, ComponentConnection> connectionParameters = Map.of(
             "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
 
@@ -2078,8 +2130,8 @@ class AbstractAiAgentChatActionTest {
         ChatClient.ChatClientRequestSpec chatClientRequestSpec = action.buildResumedRequestSpec(
             MockParametersFactory.create(Map.of()), connectionParameters,
             MockParametersFactory.create(Map.of("clusterElements", Map.of("model", buildModelClusterElement()))),
-            MockParametersFactory.create(continueParameters), MockParametersFactory.create(new HashMap<>(data)), null,
-            actionContext);
+            MockParametersFactory.create(continueParameters), MockParametersFactory.create(new HashMap<>(data)),
+            toolExecutionListener, actionContext);
 
         return ((DefaultChatClient.DefaultChatClientRequestSpec) Objects.requireNonNull(chatClientRequestSpec))
             .getMessages();
@@ -2542,7 +2594,7 @@ class AbstractAiAgentChatActionTest {
         }
 
         @Test
-        void testApprovedGatedSubflowToolRegistersABatchOfOne() throws Exception {
+        void testApprovedGatedSubflowToolRegistersABatchOfOneAndIsReportedOnlyOnItsResume() throws Exception {
             stubApprovalGate();
 
             String gateSuspendedToolResult = "__BYTECHEF_TOOL_SUSPENDED__:gate";
@@ -2582,11 +2634,13 @@ class AbstractAiAgentChatActionTest {
             continueParameters.put(ToolSuspendConstants.GATED_TOOL_INPUT, GATED_TOOL_INPUT);
 
             List<ClusterElementCallRecord> records;
+            List<ToolExecutionEvent> approvalToolExecutionEvents = new ArrayList<>();
 
             try {
                 action.buildResumedRequestSpec(
                     NO_SIMULATION_INPUT, Map.of(), GATED_EXTENSIONS, ParametersFactory.create(continueParameters),
-                    ParametersFactory.create(Map.of("approved", true)), null, (ActionContext) context);
+                    ParametersFactory.create(Map.of("approved", true)), approvalToolExecutionEvents::add,
+                    (ActionContext) context);
             } finally {
                 records = ClusterElementCallRecorder.getInstance()
                     .drain(TOOL_CALL_TASK_EXECUTION_ID)
@@ -2613,6 +2667,28 @@ class AbstractAiAgentChatActionTest {
             assertThat(pendingToolCall.requestId()).isEqualTo(subflowSuspendedToolResult);
             assertThat(pendingToolCall.clusterElementCallId()).isEqualTo(toolRecord.id());
             assertThat(pendingToolCall.workflowNodeName()).isEqualTo("slack_1");
+            assertThat(approvalToolExecutionEvents).isEmpty();
+
+            stubModelLookup();
+
+            Map<String, Object> outcome = subflowOutcome("completed", "result", "sent");
+            List<ToolExecutionEvent> toolExecutionEvents = new ArrayList<>();
+
+            try {
+                resumeBatch(
+                    (AgentToolSuspension) suspendedContinueParameters.get(AgentToolSuspension.CONTINUE_PARAMETER_KEY),
+                    Map.of(MetadataConstants.SUBFLOW_OUTCOMES, Map.of(subflowSuspendedToolResult, outcome)),
+                    toolExecutionEvents::add, createToolCallActionContext());
+            } finally {
+                ClusterElementCallRecorder.getInstance()
+                    .drain(TOOL_CALL_TASK_EXECUTION_ID);
+            }
+
+            assertThat(toolExecutionEvents).singleElement()
+                .satisfies(toolExecutionEvent -> {
+                    assertThat(toolExecutionEvent.toolName()).isEqualTo(GATED_TOOL_NAME);
+                    assertThat(JsonUtils.readMap(String.valueOf(toolExecutionEvent.output()))).isEqualTo(outcome);
+                });
         }
 
         @Test

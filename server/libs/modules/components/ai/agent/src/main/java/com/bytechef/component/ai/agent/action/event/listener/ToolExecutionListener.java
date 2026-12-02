@@ -20,7 +20,9 @@ import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 
 /**
  * Listener interface for observing tool execution events. Implementations receive a {@link ToolExecutionEvent} after
- * each tool call completes.
+ * each tool call completes. A sub-workflow call that suspends the agent is reported once, when the agent resumes with
+ * its result and before the model is asked again. A call deferred while a batch of sub-workflow calls is open is
+ * reported when it is replayed after the batch.
  *
  * @author Ivica Cardic
  */

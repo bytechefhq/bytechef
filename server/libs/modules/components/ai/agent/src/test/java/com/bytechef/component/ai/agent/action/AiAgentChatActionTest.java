@@ -40,21 +40,27 @@ import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.TOOL_
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.agent.guardrails.advisor.CheckForViolationsAdvisor;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
+import com.bytechef.component.ai.agent.tool.ConversationState;
 import com.bytechef.component.ai.agent.tool.DeferredToolCallReplay;
+import com.bytechef.component.ai.agent.tool.PendingToolCall;
 import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
@@ -75,6 +81,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -551,6 +558,76 @@ class AiAgentChatActionTest {
         assertThat(toolExecutions).hasSize(1);
         assertThat(toMap(toolExecutions.getFirst())).containsEntry("toolName", LOOK_UP_TOOL_NAME)
             .containsEntry("output", LOOK_UP_TOOL_RESULT);
+    }
+
+    @Test
+    void testBatchResumeOutputIncludesTheSubflowToolExecutions() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> finalAnswer());
+
+        String firstMarker = ToolSuspension.newSuspendedToolResult();
+        String secondMarker = ToolSuspension.newSuspendedToolResult();
+
+        AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    new UserMessage(USER_PROMPT),
+                    AssistantMessage.builder()
+                        .content("")
+                        .toolCalls(
+                            List.of(
+                                new AssistantMessage.ToolCall(
+                                    FIRST_TOOL_CALL_ID, "function", "callWorkflow", "{\"city\":\"Paris\"}"),
+                                new AssistantMessage.ToolCall(
+                                    SECOND_TOOL_CALL_ID, "function", "callWorkflow", "{\"city\":\"Rome\"}")))
+                        .build(),
+                    ToolResponseMessage.builder()
+                        .responses(
+                            List.of(
+                                new ToolResponseMessage.ToolResponse(FIRST_TOOL_CALL_ID, "callWorkflow", firstMarker),
+                                new ToolResponseMessage.ToolResponse(
+                                    SECOND_TOOL_CALL_ID, "callWorkflow", secondMarker)))
+                        .build())),
+            List.of(
+                new PendingToolCall(FIRST_TOOL_CALL_ID, firstMarker, firstMarker, null, null),
+                new PendingToolCall(SECOND_TOOL_CALL_ID, secondMarker, secondMarker, null, null)));
+
+        Map<String, Object> outcomes = new LinkedHashMap<>();
+
+        outcomes.put(firstMarker, Map.of("status", "completed", "result", "booked"));
+        outcomes.put(secondMarker, Map.of("status", "failed", "error", "no seats"));
+
+        ActionContextAware resumeActionContext = createActionContext(new AtomicReference<>());
+
+        when(resumeActionContext.isEditorEnvironment()).thenReturn(true);
+        when(resumeActionContext.getJobId()).thenReturn(null);
+
+        Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            toPersistedContinueParameters(
+                new ActionContext.Suspend(Map.of(AgentToolSuspension.CONTINUE_PARAMETER_KEY, agentToolSuspension),
+                    null)),
+            MockParametersFactory.create(
+                new LinkedHashMap<>(
+                    JsonUtils.readMap(JsonUtils.write(Map.of(MetadataConstants.SUBFLOW_OUTCOMES, outcomes))))),
+            resumeActionContext);
+
+        Map<String, Object> resumeOutput = toMap(resumeResult);
+
+        assertThat(resumeOutput).containsEntry("response", FINAL_ANSWER);
+
+        List<?> toolExecutions = (List<?>) resumeOutput.get("toolExecutions");
+
+        assertThat(toolExecutions)
+            .extracting(
+                toolExecution -> toMap(toolExecution).get("toolName"),
+                toolExecution -> toMap(toolExecution).get("inputs"),
+                toolExecution -> String.valueOf(toMap(toolExecution).get("output")))
+            .containsExactly(
+                tuple("callWorkflow", Map.of("city", "Paris"), JsonUtils.write(outcomes.get(firstMarker))),
+                tuple("callWorkflow", Map.of("city", "Rome"), JsonUtils.write(outcomes.get(secondMarker))));
     }
 
     @Test
