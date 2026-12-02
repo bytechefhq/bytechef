@@ -1,9 +1,9 @@
 version="1.0"
 
 dependencies {
-    implementation("org.springframework:spring-tx")
     api(project(":server:libs:platform:platform-scheduler:platform-scheduler-api"))
 
+    implementation("org.springframework:spring-tx")
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
 
     testImplementation("org.springframework.boot:spring-boot-starter-data-jdbc")

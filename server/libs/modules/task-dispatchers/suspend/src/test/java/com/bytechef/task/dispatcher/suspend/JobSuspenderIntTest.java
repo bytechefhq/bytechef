@@ -17,6 +17,7 @@
 package com.bytechef.task.dispatcher.suspend;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -43,6 +44,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +52,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.AdditionalAnswers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
  * @author Ivica Cardic
@@ -156,29 +159,11 @@ class JobSuspenderIntTest {
 
     @Test
     void testConcurrentLedgerWriteDuringASuspendIsKept() {
-        JobService racingJobService = mock(JobService.class, AdditionalAnswers.delegatesTo(jobService));
-        AtomicInteger getJobCalls = new AtomicInteger();
-
         JobResumeId jobResumeId = JobResumeId.of(jobId);
         SubflowBatch batch = SubflowBatch.pending(jobResumeId.toString(), List.of("request-1"));
 
-        doAnswer(invocation -> {
-            Job staleJob = jobService.getJob(jobId);
-
-            if (getJobCalls.incrementAndGet() == 2) {
-                Job concurrentJob = jobService.getJob(jobId);
-
-                batch.writeTo(concurrentJob);
-
-                jobService.update(concurrentJob);
-            }
-
-            return staleJob;
-        }).when(racingJobService)
-            .getJob(jobId);
-
-        JobSuspender racingJobSuspender = new JobSuspender(
-            publishedEvents::add, racingJobService, taskStateFacade, triggerScheduler);
+        JobSuspender racingJobSuspender = racingJobSuspender(
+            call -> call == 1, () -> writeLedger(batch));
 
         Suspend suspend = new Suspend(Map.of(), FIRST_EXPIRES_AT);
 
@@ -193,6 +178,130 @@ class JobSuspenderIntTest {
         assertThat(SubflowBatch.fetch(job)).contains(batch);
         assertThat(publishedEvents).singleElement()
             .isInstanceOf(JobStatusApplicationEvent.class);
+    }
+
+    @Test
+    void testConcurrentSuspendIsQueuedNotOverwritten() {
+        JobSuspender racingJobSuspender = racingJobSuspender(
+            call -> call == 1, () -> suspend(FIRST_TASK_EXECUTION_ID, Map.of(), FIRST_EXPIRES_AT));
+
+        JobResumeId secondJobResumeId = JobResumeId.of(jobId);
+        Suspend secondSuspend = new Suspend(Map.of(), SECOND_EXPIRES_AT);
+
+        taskStateFacade.save(secondJobResumeId, secondSuspend);
+
+        racingJobSuspender.suspend(jobId, SECOND_TASK_EXECUTION_ID, secondJobResumeId.toString(), secondSuspend);
+
+        Job job = getJob();
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID))
+            .isEqualTo(FIRST_TASK_EXECUTION_ID);
+        assertThat(job.getMetadata(MetadataConstants.QUEUED_SUSPENDS))
+            .asList()
+            .singleElement()
+            .asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsEntry(MetadataConstants.JOB_RESUME_ID, secondJobResumeId.toString());
+        assertThat(publishedEvents).hasSize(1);
+    }
+
+    @Test
+    void testConcurrentLedgerWriteDuringAQueuedSuspendIsKept() {
+        String firstJobResumeId = suspend(FIRST_TASK_EXECUTION_ID, Map.of(), FIRST_EXPIRES_AT);
+        SubflowBatch batch = SubflowBatch.pending(firstJobResumeId, List.of("request-1"));
+
+        JobSuspender racingJobSuspender = racingJobSuspender(call -> call == 1, () -> writeLedger(batch));
+
+        JobResumeId secondJobResumeId = JobResumeId.of(jobId);
+        Suspend secondSuspend = new Suspend(Map.of(), SECOND_EXPIRES_AT);
+
+        racingJobSuspender.suspend(jobId, SECOND_TASK_EXECUTION_ID, secondJobResumeId.toString(), secondSuspend);
+
+        Job job = getJob();
+
+        assertThat(SubflowBatch.fetch(job)).contains(batch);
+        assertThat(job.getMetadata(MetadataConstants.QUEUED_SUSPENDS)).asList()
+            .hasSize(1);
+        assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(firstJobResumeId);
+    }
+
+    @Test
+    void testConcurrentLedgerWriteDuringPromotionIsKept() {
+        suspend(FIRST_TASK_EXECUTION_ID, Map.of(), FIRST_EXPIRES_AT);
+
+        String secondJobResumeId = suspend(SECOND_TASK_EXECUTION_ID, Map.of(), SECOND_EXPIRES_AT);
+
+        resumeTheSuspendTheJobWaitsOn();
+
+        SubflowBatch batch = SubflowBatch.pending(secondJobResumeId, List.of("request-1"));
+
+        JobSuspender racingJobSuspender = racingJobSuspender(call -> call == 1, () -> writeLedger(batch));
+
+        racingJobSuspender.suspendOnNextQueuedSuspend(jobId);
+
+        Job job = getJob();
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).isEqualTo(secondJobResumeId);
+        assertThat(job.getMetadata()).doesNotContainKey(MetadataConstants.QUEUED_SUSPENDS);
+        assertThat(SubflowBatch.fetch(job)).contains(batch);
+    }
+
+    @Test
+    void testGivesUpAfterFiveConflicts() {
+        AtomicInteger writes = new AtomicInteger();
+
+        JobSuspender racingJobSuspender = racingJobSuspender(call -> true, () -> {
+            Job concurrentJob = jobService.getJob(jobId);
+
+            Map<String, Object> jobMetadata = new HashMap<>(concurrentJob.getMetadata());
+
+            jobMetadata.put("concurrentWrite", writes.incrementAndGet());
+
+            concurrentJob.setMetadata(jobMetadata);
+
+            jobService.update(concurrentJob);
+        });
+
+        JobResumeId jobResumeId = JobResumeId.of(jobId);
+        Suspend suspend = new Suspend(Map.of(), FIRST_EXPIRES_AT);
+
+        assertThatThrownBy(
+            () -> racingJobSuspender.suspend(jobId, FIRST_TASK_EXECUTION_ID, jobResumeId.toString(), suspend))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        Job job = getJob();
+
+        assertThat(writes.get()).isEqualTo(5);
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(job.getMetadata()).doesNotContainKey(MetadataConstants.JOB_RESUME_ID);
+        assertThat(publishedEvents).isEmpty();
+    }
+
+    private JobSuspender racingJobSuspender(Predicate<Integer> raceOnCall, Runnable concurrentWrite) {
+        JobService racingJobService = mock(JobService.class, AdditionalAnswers.delegatesTo(jobService));
+        AtomicInteger getJobCalls = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            Job staleJob = jobService.getJob(jobId);
+
+            if (raceOnCall.test(getJobCalls.incrementAndGet())) {
+                concurrentWrite.run();
+            }
+
+            return staleJob;
+        }).when(racingJobService)
+            .getJob(jobId);
+
+        return new JobSuspender(publishedEvents::add, racingJobService, taskStateFacade, triggerScheduler);
+    }
+
+    private void writeLedger(SubflowBatch batch) {
+        Job concurrentJob = jobService.getJob(jobId);
+
+        batch.writeTo(concurrentJob);
+
+        jobService.update(concurrentJob);
     }
 
     private Job getJob() {
