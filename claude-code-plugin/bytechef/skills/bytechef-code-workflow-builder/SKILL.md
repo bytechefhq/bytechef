@@ -9,7 +9,6 @@ transports:
 
 ## When to use
 
-<!-- transport: mcp uses: general -->
 A code workflow is a ByteChef workflow written as one JavaScript or Python source file instead of a
 graph in the visual editor. It runs on the same engine, calls the same components and is deployed
 and published like any other workflow. Use this skill when the user wants the workflow as code, or
@@ -21,11 +20,9 @@ Code workflows need an Enterprise Edition server and a tenant admin. There are t
 - a code workflow project, in a workspace, which a workspace API key or a signed-in admin reaches;
 - an Embedded code workflow integration, which wraps one component like any Embedded integration,
   and which only an Embedded API key, an admin API key or a signed-in admin reaches.
-<!-- /transport -->
 
 ## The source contract
 
-<!-- transport: mcp uses: general -->
 The server evaluates the file as a plain script, not a module, and reads the script's last
 expression as the project. Get this wrong and the first save fails.
 
@@ -53,19 +50,15 @@ expressions or `fromAi(...)` inside a `perform`; it is plain code.
 
 The project `name` is fixed when the project is created: keep the same `name` in every save, or the
 save is refused.
-<!-- /transport -->
 
 ## Look up the components you call
 
-<!-- transport: mcp uses: searchComponents, getActionDefinition -->
 Find each component action a `perform` calls with `searchComponents` and `getActionDefinition`, and
 pass only the input properties the action defines. The component and action names in
 `context.component.<component>.<action>` are the ones these tools return.
-<!-- /transport -->
 
 ## Build a code workflow project
 
-<!-- transport: mcp uses: listCodeWorkflows, getCodeWorkflowSource, createCodeWorkflow, updateCodeWorkflowSource -->
 1. To change an existing project, find it with `listCodeWorkflows` and read its source with
    `getCodeWorkflowSource`. To start a new one, call `createCodeWorkflow` with a name and a language,
    `JAVASCRIPT` or `PYTHON`; lowercase letters, digits and hyphens make a safe name. With a
@@ -75,7 +68,6 @@ pass only the input properties the action defines. The component and action name
    succeeds.
 3. A save changes only the draft. Tell the user the change still needs publishing to reach the
    project's deployments.
-<!-- /transport -->
 
 <!-- transport: mcp uses: publishProject -->
 To release the draft, call `publishProject` with the project's id. Publishing creates a new version;
@@ -84,27 +76,21 @@ confirm with the user first.
 
 ## Build an Embedded code workflow integration
 
-<!-- transport: mcp uses: listIntegrationCodeWorkflows, getIntegrationCodeWorkflowSource, createIntegrationCodeWorkflow, updateIntegrationCodeWorkflowSource -->
 1. Find an existing one with `listIntegrationCodeWorkflows` and read its source with
    `getIntegrationCodeWorkflowSource`. To start a new one, call `createIntegrationCodeWorkflow` with
    the name of the component the integration wraps and a language, `JAVASCRIPT` or `PYTHON`.
 2. Write the whole source and save it with `updateIntegrationCodeWorkflowSource`. The save compiles
    it first: on an error nothing was saved, so fix it and save again.
 3. A save changes only the draft.
-<!-- /transport -->
 
-<!-- transport: mcp uses: publishIntegration -->
 To release the draft to the product's users, call `publishIntegration` with the integration's id.
 Publishing creates a new version; confirm with the user first.
-<!-- /transport -->
 
 ## When to use buildCodeWorkflow
 
-<!-- transport: mcp uses: buildCodeWorkflow -->
 `buildCodeWorkflow` hands a plain-language request for a code workflow project to an AI agent
 running on the ByteChef server, which writes and saves the source for you. Use it only when the user
 asks for it, or when a large build would fill your context. It needs an AI provider configured on
 the ByteChef server. If it reports that no provider is available, do not retry; write the source
 yourself. Each call is independent, so restate the context it needs. It builds code workflow
 projects only, not Embedded code workflow integrations.
-<!-- /transport -->

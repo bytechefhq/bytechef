@@ -9,7 +9,6 @@ transports:
 
 ## When to use
 
-<!-- transport: mcp uses: general -->
 ByteChef Embedded lets a SaaS product offer integrations to its own customers. An integration wraps
 one component (for example Slack) and owns integration workflows; the product's users enable it and
 connect their own accounts. Use this skill for integrations and their workflows. Automation projects,
@@ -20,28 +19,22 @@ The integration tools need an Enterprise Edition server and a tenant admin: a si
 Embedded API key an admin created, or an admin API key. An Embedded API key fixes the environment and
 reaches only the Embedded integration and automation tools and the component, task and documentation
 lookups.
-<!-- /transport -->
 
 ## Find or create the integration
 
-<!-- transport: mcp uses: listIntegrations, searchIntegrations, getIntegration, createIntegration -->
 Call `listIntegrations` or `searchIntegrations` to find an existing integration, and `getIntegration`
 for its details. To start a new one, call `createIntegration` with the name and version of the component it
 wraps, such as `slack`.
-<!-- /transport -->
 
 ## Read the build instructions and look up components
 
-<!-- transport: mcp uses: getWorkflowBuildInstructions, searchComponents, getActionDefinition, getTriggerDefinition, searchTasks, getTaskDefinition -->
 Call `getWorkflowBuildInstructions` before writing a definition: the format is the same as for
 automation workflows. Look up every component action, trigger and task you use with
 `searchComponents`, `getActionDefinition`, `getTriggerDefinition`, `searchTasks` and
 `getTaskDefinition`, and set only the properties they define.
-<!-- /transport -->
 
 ## Create and save the integration workflow
 
-<!-- transport: mcp uses: createIntegrationWorkflow, listIntegrationWorkflows, getIntegrationWorkflow, updateIntegrationWorkflow -->
 1. `createIntegrationWorkflow` with the integration id and a first definition. It validates the
    definition before saving: if it reports errors, nothing was saved, so fix them and call it again.
 2. To change a workflow, `getIntegrationWorkflow` (find it with `listIntegrationWorkflows`), edit the
@@ -49,7 +42,6 @@ automation workflows. Look up every component action, trigger and task you use w
    returned. A stale version is refused; read the workflow again and reapply the change.
 3. Both tools validate in an environment. An Embedded API key fixes it; when signed in, ask the user
    which environment to use and pass it as `environment`.
-<!-- /transport -->
 
 ## Publish
 
@@ -60,10 +52,8 @@ customers. Publishing creates a new version; confirm with the user first.
 
 ## When to use buildEmbeddedIntegrationWorkflow
 
-<!-- transport: mcp uses: buildEmbeddedIntegrationWorkflow -->
 `buildEmbeddedIntegrationWorkflow` hands a plain-language request to an AI agent running on the ByteChef
 server, which writes the integration workflow for you. Use it only when the user asks for it, or when
 a large build would fill your context. It needs an AI provider configured on the ByteChef server. If
 it reports that no provider is available, do not retry; author the workflow yourself with the tools
 above. Each call is independent and re-reads the current workflow, so restate the context it needs.
-<!-- /transport -->
