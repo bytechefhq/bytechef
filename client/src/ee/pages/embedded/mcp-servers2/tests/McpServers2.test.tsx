@@ -42,8 +42,14 @@ const MCP_SERVERS = [
 
 const hoisted = vi.hoisted(() => ({
     automationConfigurationsByServerId: {} as Record<string, unknown>,
+    hasScope: true,
     integrationConfigurationsByServerId: {} as Record<string, unknown>,
     mcpServersState: {} as Record<string, unknown>,
+}));
+
+vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/hooks/useHasEmbeddedScope')>()),
+    useHasEmbeddedScope: () => hoisted.hasScope,
 }));
 
 vi.mock('@/ee/pages/embedded/mcp-servers/hooks/useMcpServers', () => ({
@@ -134,6 +140,8 @@ const getRowIds = () =>
 
 describe('McpServers2 (Embedded)', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         hoisted.automationConfigurationsByServerId = {
             '1': [{id: 'a1', workflows: [{id: 'aw1'}]}],
         };
@@ -156,6 +164,14 @@ describe('McpServers2 (Embedded)', () => {
             validMcpServerIds: new Set(MCP_SERVERS.map((mcpServer) => mcpServer.id)),
             validMcpServers: MCP_SERVERS,
         };
+    });
+
+    it('hides the create button from a member who may not create an MCP server', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New MCP Server'})).not.toBeInTheDocument();
     });
 
     it('lists the servers by name with component, integration and automation tools counted together', async () => {

@@ -12,6 +12,7 @@ import {PlatformType} from '@/shared/middleware/graphql';
 
 interface ExternalInvocationsFilterFieldsProps {
     a2aServerOptions?: Array<ComboBoxItemType>;
+    appOptions?: Array<ComboBoxItemType>;
     externalInvocations: ReturnType<typeof useExternalInvocations>;
     mcpServerOptions?: Array<ComboBoxItemType>;
     type: PlatformType;
@@ -19,18 +20,21 @@ interface ExternalInvocationsFilterFieldsProps {
 
 const ExternalInvocationsFilterFields = ({
     a2aServerOptions,
+    appOptions,
     externalInvocations,
     mcpServerOptions,
     type,
 }: ExternalInvocationsFilterFieldsProps) => {
     const {
         filterA2aServerId,
+        filterAppId,
         filterEndDate,
         filterMcpServerId,
         filterSource,
         filterStartDate,
         filterStatus,
         handleA2aServerChange,
+        handleAppChange,
         handleEndDateChange,
         handleMcpServerChange,
         handleSourceChange,
@@ -86,6 +90,19 @@ const ExternalInvocationsFilterFields = ({
                         items={[ANY_FILTER_OPTION, ...a2aServerOptions]}
                         onChange={handleA2aServerChange}
                         value={filterA2aServerId}
+                    />
+                </div>
+            )}
+
+            {appOptions && appOptions.length > 0 && (
+                <div className="flex flex-col space-y-2">
+                    <Label>App</Label>
+
+                    <ComboBox
+                        aria-label="App"
+                        items={[ANY_FILTER_OPTION, ...appOptions]}
+                        onChange={handleAppChange}
+                        value={filterAppId}
                     />
                 </div>
             )}

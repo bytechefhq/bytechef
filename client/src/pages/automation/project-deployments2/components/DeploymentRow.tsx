@@ -89,8 +89,16 @@ const DeploymentRow = ({
         (state) => state.setWorkflowExecutionSheetOpen
     );
 
-    const {dialogs, enabledSwitch, menu, openChangeProjectVersion, openEdit, updateProjectDeploymentTagsMutation} =
-        useProjectDeploymentListItemActions(projectDeployment, onChanged);
+    const {
+        canEditDeployment,
+        canUpdateDeployment,
+        dialogs,
+        enabledSwitch,
+        menu,
+        openChangeProjectVersion,
+        openEdit,
+        updateProjectDeploymentTagsMutation,
+    } = useProjectDeploymentListItemActions(projectDeployment, onChanged);
 
     const {dataSyncDeployments, dataSyncWorkflows, workflows} = useProjectDeploymentContents(projectDeployment);
 
@@ -273,6 +281,7 @@ const DeploymentRow = ({
                                         updateTagsRequest: {tags: tags || []},
                                     })}
                                     id={projectDeployment.id}
+                                    readOnly={!canEditDeployment}
                                     remainingTags={remainingTags}
                                     tags={projectDeployment.tags}
                                     updateTagsMutation={updateProjectDeploymentTagsMutation}
@@ -287,7 +296,7 @@ const DeploymentRow = ({
                                 weight="semibold"
                             />
 
-                            {updateAvailable && (
+                            {updateAvailable && canUpdateDeployment && (
                                 <Button
                                     aria-label={`Update ${projectDeployment.name} to V${latestPublishedVersion}`}
                                     className="h-auto rounded-full bg-surface-warning-secondary px-2 py-0.5 text-xs font-semibold text-content-warning-primary hover:bg-surface-warning-secondary-hover active:bg-surface-warning-secondary-active"
@@ -325,7 +334,9 @@ const DeploymentRow = ({
                                     variant="link"
                                 />
                             ) : (
-                                <Button className="h-auto p-0" label="Edit" onClick={openEdit} variant="link" />
+                                canUpdateDeployment && (
+                                    <Button className="h-auto p-0" label="Edit" onClick={openEdit} variant="link" />
+                                )
                             )}
                         </div>
                     )}

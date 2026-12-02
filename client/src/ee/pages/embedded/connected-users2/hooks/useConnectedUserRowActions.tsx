@@ -10,12 +10,16 @@ import ConnectedUserDeleteDialog from '@/ee/pages/embedded/connected-users/compo
 import {ConnectedUser} from '@/ee/shared/middleware/embedded/connected-user';
 import {useEnableConnectedUserMutation} from '@/ee/shared/mutations/embedded/connectedUsers.mutations';
 import {ConnectedUserKeys} from '@/ee/shared/queries/embedded/connectedUsers.queries';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useQueryClient} from '@tanstack/react-query';
 import {EllipsisVerticalIcon, EyeIcon, PowerIcon, PowerOffIcon, Trash2Icon} from 'lucide-react';
 import {useState} from 'react';
 
 export const useConnectedUserRowActions = (connectedUser: ConnectedUser, displayName: string, onOpen: () => void) => {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+
+    const canDeleteConnectedUser = useHasEmbeddedScope('CONNECTED_USER_DELETE');
+    const canManageConnectedUser = useHasEmbeddedScope('CONNECTED_USER_MANAGE');
 
     const queryClient = useQueryClient();
 
@@ -39,22 +43,26 @@ export const useConnectedUserRowActions = (connectedUser: ConnectedUser, display
             <DropdownMenuContent align="end">
                 <DropdownMenuItem icon={<EyeIcon />} label="Details" onClick={onOpen} />
 
-                <DropdownMenuItem
-                    icon={connectedUser.enabled ? <PowerOffIcon /> : <PowerIcon />}
-                    label={connectedUser.enabled ? 'Disable' : 'Enable'}
-                    onClick={() =>
-                        enableConnectedUserMutation.mutate({enable: !connectedUser.enabled, id: connectedUser.id!})
-                    }
-                />
+                {canManageConnectedUser && (
+                    <DropdownMenuItem
+                        icon={connectedUser.enabled ? <PowerOffIcon /> : <PowerIcon />}
+                        label={connectedUser.enabled ? 'Disable' : 'Enable'}
+                        onClick={() =>
+                            enableConnectedUserMutation.mutate({enable: !connectedUser.enabled, id: connectedUser.id!})
+                        }
+                    />
+                )}
 
-                <DropdownMenuSeparator />
+                {canDeleteConnectedUser && <DropdownMenuSeparator />}
 
-                <DropdownMenuItem
-                    icon={<Trash2Icon />}
-                    label="Delete"
-                    onClick={() => setShowDeleteDialog(true)}
-                    variant="destructive"
-                />
+                {canDeleteConnectedUser && (
+                    <DropdownMenuItem
+                        icon={<Trash2Icon />}
+                        label="Delete"
+                        onClick={() => setShowDeleteDialog(true)}
+                        variant="destructive"
+                    />
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );

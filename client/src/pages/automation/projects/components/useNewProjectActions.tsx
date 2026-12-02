@@ -13,6 +13,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import useButtonGroupDropdownAlign from '@/shared/hooks/useButtonGroupDropdownAlign';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useImportProjectMutation} from '@/shared/mutations/automation/projects.mutations';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -46,6 +47,8 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const isEnterpriseEdition = useApplicationInfoStore((state) => state.application?.edition === EditionType.EE);
     const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
+
+    const canCreateProject = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
 
     const navigate = useNavigate();
 
@@ -119,7 +122,7 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
         </>
     );
 
-    const headerButton = (
+    const headerButton = canCreateProject && (
         <ButtonGroup>
             <ProjectDialog
                 claimsCreateIntent={true}
@@ -144,7 +147,7 @@ export const useNewProjectActions = ({onProjectCreated}: UseNewProjectActionsPro
         </ButtonGroup>
     );
 
-    const emptyStateButton = (
+    const emptyStateButton = canCreateProject && (
         <ButtonGroup className="mx-auto" ref={buttonGroupRef}>
             <ProjectDialog
                 claimsCreateIntent={true}
