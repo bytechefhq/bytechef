@@ -99,10 +99,11 @@ class AiAgentChatToolTest {
             List<String> markers = new ArrayList<>();
             String marker = ToolSuspension.newSuspendedToolResult();
 
-            if (parentAware.getSuspend() != null) {
-                continueParameters.putAll(parentAware.getSuspend()
-                    .continueParameters());
-                markers.addAll(ToolSuspension.getSuspendedToolResults(parentAware.getSuspend()));
+            ActionContext.Suspend suspend = parentAware.getSuspend();
+
+            if (suspend != null) {
+                continueParameters.putAll(suspend.continueParameters());
+                markers.addAll(ToolSuspension.getSuspendedToolResults(suspend));
             }
 
             markers.add(marker);

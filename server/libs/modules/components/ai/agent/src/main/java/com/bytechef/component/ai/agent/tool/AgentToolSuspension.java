@@ -168,6 +168,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
     }
 
     // TODO remove one release after parallel agent sub-workflows
+    @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("pendingToolCallId")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private @Nullable String legacyPendingToolCallId() {
@@ -176,6 +177,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
     }
 
     // TODO remove one release after parallel agent sub-workflows
+    @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("suspendedToolResult")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private @Nullable String legacySuspendedToolResult() {
@@ -184,6 +186,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
     }
 
     // TODO remove one release after parallel agent sub-workflows
+    @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("suspendedClusterElementCallId")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private @Nullable String legacySuspendedClusterElementCallId() {
@@ -192,6 +195,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
     }
 
     // TODO remove one release after parallel agent sub-workflows
+    @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("suspendedClusterElementWorkflowNodeName")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private @Nullable String legacySuspendedClusterElementWorkflowNodeName() {
