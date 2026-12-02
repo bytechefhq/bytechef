@@ -12,11 +12,15 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
+import com.bytechef.automation.configuration.domain.ProjectVersion;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.workflow.CallableWorkflowCheck;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
@@ -25,17 +29,24 @@ import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection
 import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollectionEndpoint;
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionDTO;
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionEndpointDTO;
+import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionVersionUpdateDTO;
+import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionVersionUpdateDTO.MissingConnection;
+import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionVersionUpdateDTO.MissingInput;
 import com.bytechef.ee.automation.apiplatform.configuration.exception.ApiCollectionErrorType;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionEndpointService;
 import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectionService;
+import com.bytechef.ee.automation.apiplatform.configuration.workflow.ApiEndpointWorkflowChecker;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -55,12 +66,18 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -78,6 +95,8 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
 
     private final ApiCollectionService apiCollectionService;
     private final ApiCollectionEndpointService apiCollectionEndpointService;
+    private final ApiEndpointWorkflowChecker apiEndpointWorkflowChecker;
+    private final ComponentConnectionFacade componentConnectionFacade;
     private final EnvironmentService environmentService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectDeploymentService projectDeploymentService;
@@ -90,13 +109,17 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
     @SuppressFBWarnings("EI")
     public ApiCollectionFacadeImpl(
         ApiCollectionService apiCollectionService, ApiCollectionEndpointService apiCollectionEndpointService,
-        EnvironmentService environmentService, ProjectDeploymentFacade projectDeploymentFacade,
+        ComponentConnectionFacade componentConnectionFacade, EnvironmentService environmentService,
+        ProjectDeploymentFacade projectDeploymentFacade,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService, TagService tagService, WorkflowService workflowService) {
+        ProjectWorkflowService projectWorkflowService, TagService tagService, WorkflowService workflowService,
+        ApiEndpointWorkflowChecker apiEndpointWorkflowChecker) {
 
         this.apiCollectionService = apiCollectionService;
         this.apiCollectionEndpointService = apiCollectionEndpointService;
+        this.apiEndpointWorkflowChecker = apiEndpointWorkflowChecker;
+        this.componentConnectionFacade = componentConnectionFacade;
         this.environmentService = environmentService;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectDeploymentService = projectDeploymentService;
@@ -115,7 +138,8 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
         @AuditData(key = "projectDeploymentId", value = "#result?.projectDeploymentId"),
         @AuditData(key = "environment", value = "#apiCollectionDTO.environment")
     })
-    @PreAuthorize("hasPermission(#apiCollectionDTO.projectId(), 'Project', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasResourceScopeInEnvironment(#apiCollectionDTO.projectId, 'Project', 'API_PLATFORM_CREATE', " +
+        "#apiCollectionDTO.environment)")
     public ApiCollectionDTO createApiCollection(ApiCollectionDTO apiCollectionDTO) {
         ApiCollection apiCollection = apiCollectionDTO.toApiCollection();
 
@@ -147,6 +171,14 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
     }
 
     @Override
+    @Audited(event = ApiCollectionAuditEvents.API_COLLECTION_ENDPOINT_CREATED, data = {
+        @AuditData(key = "apiCollectionEndpointId", value = "#result?.id"),
+        @AuditData(key = "apiCollectionId", value = "#apiCollectionEndpointDTO.apiCollectionId"),
+        @AuditData(key = "name", value = "#apiCollectionEndpointDTO.name"),
+        @AuditData(key = "httpMethod", value = "#apiCollectionEndpointDTO.httpMethod"),
+        @AuditData(key = "path", value = "#apiCollectionEndpointDTO.path")
+    })
+    @PreAuthorize("hasPermission(#apiCollectionEndpointDTO.apiCollectionId, 'ApiCollection', 'API_PLATFORM_EDIT')")
     public ApiCollectionEndpointDTO createApiCollectionEndpoint(
         ApiCollectionEndpointDTO apiCollectionEndpointDTO) {
 
@@ -158,6 +190,8 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
         ProjectDeploymentWorkflow projectDeploymentWorkflow = resolveProjectDeploymentWorkflow(
             apiCollection.getProjectDeploymentId(), apiCollectionEndpointDTO.workflowUuid());
 
+        checkEndpointWorkflow(projectDeploymentWorkflow.getWorkflowId());
+
         apiCollectionEndpoint.setProjectDeploymentWorkflowId(projectDeploymentWorkflow.getId());
 
         return new ApiCollectionEndpointDTO(
@@ -165,10 +199,45 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
             apiCollectionEndpointDTO.workflowUuid());
     }
 
+    /**
+     * Calls {@link #createApiCollectionEndpoint(ApiCollectionEndpointDTO)} and
+     * {@link #updateApiCollectionEndpointWorkflow} on this instance, so the collection-keyed gate above is the only one
+     * evaluated for the whole operation.
+     */
+    @Override
+    @Audited(event = ApiCollectionAuditEvents.API_COLLECTION_ENDPOINT_CREATED, data = {
+        @AuditData(key = "apiCollectionEndpointId", value = "#result?.id"),
+        @AuditData(key = "apiCollectionId", value = "#apiCollectionEndpointDTO.apiCollectionId"),
+        @AuditData(key = "name", value = "#apiCollectionEndpointDTO.name"),
+        @AuditData(key = "httpMethod", value = "#apiCollectionEndpointDTO.httpMethod"),
+        @AuditData(key = "path", value = "#apiCollectionEndpointDTO.path")
+    })
+    @PreAuthorize("hasPermission(#apiCollectionEndpointDTO.apiCollectionId, 'ApiCollection', 'API_PLATFORM_EDIT')")
+    public ApiCollectionEndpointDTO createApiCollectionEndpoint(
+        ApiCollectionEndpointDTO apiCollectionEndpointDTO, List<ProjectDeploymentWorkflowConnection> connections,
+        Map<String, ?> inputs) {
+
+        ApiCollectionEndpointDTO createdApiCollectionEndpointDTO = createApiCollectionEndpoint(
+            apiCollectionEndpointDTO);
+
+        if (connections == null && inputs == null) {
+            return createdApiCollectionEndpointDTO;
+        }
+
+        ApiCollectionEndpointDTO currentApiCollectionEndpointDTO = toApiCollectionEndpointDTO(
+            apiCollectionEndpointService.getOpenApiEndpoint(createdApiCollectionEndpointDTO.id()));
+
+        return updateApiCollectionEndpointWorkflow(
+            createdApiCollectionEndpointDTO.id(),
+            connections == null ? currentApiCollectionEndpointDTO.connections() : connections,
+            inputs == null ? currentApiCollectionEndpointDTO.inputs() : inputs);
+    }
+
     @Override
     @Audited(event = ApiCollectionAuditEvents.API_COLLECTION_DELETED, data = {
         @AuditData(key = "apiCollectionId", value = "#id")
     })
+    @PreAuthorize("hasPermission(#id, 'ApiCollection', 'API_PLATFORM_DELETE')")
     public void deleteApiCollection(long id) {
         ApiCollection apiCollection = apiCollectionService.getApiCollection(id);
 
@@ -177,15 +246,78 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
         }
 
         apiCollectionService.delete(id);
-        projectDeploymentFacade.deleteProjectDeployment(apiCollection.getProjectDeploymentId());
+
+        SecurityUtils.runAsSystem(() -> {
+            projectDeploymentFacade.deleteProjectDeployment(apiCollection.getProjectDeploymentId());
+
+            return null;
+        });
+    }
+
+    // Removing one endpoint changes the collection, so it takes the edit scope; deleteApiCollection removes every
+    // endpoint through the service directly and needs only the delete scope.
+    @Override
+    @Audited(event = ApiCollectionAuditEvents.API_COLLECTION_ENDPOINT_DELETED, data = {
+        @AuditData(key = "apiCollectionEndpointId", value = "#id")
+    })
+    @PreAuthorize("hasPermission(#id, 'ApiCollectionEndpoint', 'API_PLATFORM_EDIT')")
+    public void deleteApiCollectionEndpoint(long id) {
+        apiCollectionEndpointService.delete(id);
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'ApiCollection', 'API_PLATFORM_EDIT')")
+    public ApiCollectionDTO enableApiCollection(long id, boolean enable) {
+        ApiCollection apiCollection = apiCollectionService.getApiCollection(id);
+
+        projectDeploymentFacade.enableProjectDeployment(apiCollection.getProjectDeploymentId(), enable);
+
+        return toApiCollectionDTO(apiCollection);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'ApiCollectionEndpoint', 'API_PLATFORM_EDIT')")
+    public ApiCollectionEndpointDTO enableApiCollectionEndpoint(long id, boolean enable) {
+        ApiCollectionEndpoint apiCollectionEndpoint = apiCollectionEndpointService.getOpenApiEndpoint(id);
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowService
+            .getProjectDeploymentWorkflow(apiCollectionEndpoint.getProjectDeploymentWorkflowId());
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(
+            projectDeploymentWorkflow.getProjectDeploymentId(), projectDeploymentWorkflow.getWorkflowId(), enable);
+
+        return toApiCollectionEndpointDTO(apiCollectionEndpoint);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'ApiCollection', 'API_PLATFORM_VIEW')")
     public ApiCollectionDTO getApiCollection(long id) {
         return toApiCollectionDTO(apiCollectionService.getApiCollection(id));
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'ApiCollectionEndpoint', 'API_PLATFORM_VIEW')")
+    public ApiCollectionEndpointDTO getApiCollectionEndpoint(long id) {
+        return toApiCollectionEndpointDTO(apiCollectionEndpointService.getOpenApiEndpoint(id));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#apiCollectionId, 'ApiCollection', 'API_PLATFORM_VIEW')")
+    public List<ApiCollectionEndpointDTO> getApiCollectionEndpoints(long apiCollectionId) {
+        List<ApiCollectionEndpoint> apiCollectionEndpoints = new ArrayList<>(
+            apiCollectionEndpointService.getApiEndpoints(apiCollectionId));
+
+        apiCollectionEndpoints.sort(
+            Comparator.comparing(ApiCollectionEndpoint::getPath)
+                .thenComparing(ApiCollectionEndpoint::getHttpMethod));
+
+        return apiCollectionEndpoints.stream()
+            .map(this::toApiCollectionEndpointDTO)
+            .toList();
+    }
+
+    @Override
+    @PreAuthorize("hasWorkspaceScopeInEnvironmentId(#workspaceId, 'API_PLATFORM_VIEW', #environmentId)")
     public List<ApiCollectionDTO> getApiCollections(
         long workspaceId, Long environmentId, Long projectId, Long tagId) {
 
@@ -197,9 +329,11 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
             .toList();
     }
 
+    // Scoped to one workspace.
     @Override
-    public List<Tag> getApiCollectionTags() {
-        List<ApiCollection> apiCollections = apiCollectionService.getApiCollections(null, null, null, null);
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'API_PLATFORM_VIEW')")
+    public List<Tag> getApiCollectionTags(long workspaceId) {
+        List<ApiCollection> apiCollections = apiCollectionService.getApiCollections(workspaceId, null, null, null);
 
         return tagService.getTags(
             apiCollections.stream()
@@ -209,6 +343,7 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'ApiCollection', 'API_PLATFORM_VIEW')")
     public String getOpenApiSpecification(long id) {
         ApiCollection apiCollection = apiCollectionService.getApiCollection(id);
 
@@ -270,11 +405,17 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'API_PLATFORM_VIEW')")
     public List<Project> getWorkspaceProjects(long workspaceId) {
         return projectService.getProjects(apiCollectionService.getApiCollectionProjectIds(workspaceId));
     }
 
     @Override
+    @Audited(event = ApiCollectionAuditEvents.API_COLLECTION_UPDATED, data = {
+        @AuditData(key = "apiCollectionId", value = "#apiCollectionDTO.id"),
+        @AuditData(key = "name", value = "#result?.name")
+    })
+    @PreAuthorize("hasPermission(#apiCollectionDTO.id, 'ApiCollection', 'API_PLATFORM_EDIT')")
     public ApiCollectionDTO updateApiCollection(ApiCollectionDTO apiCollectionDTO) {
         ApiCollection apiCollection = apiCollectionDTO.toApiCollection();
 
@@ -299,21 +440,56 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
         return toApiCollectionDTO(apiCollectionService.update(apiCollection));
     }
 
+    /**
+     * Updates an endpoint and, when the supplied DTO names a workflow, re-points it at that workflow's
+     * {@link ProjectDeploymentWorkflow} — find-or-create, exactly as {@link #createApiCollectionEndpoint} does.
+     *
+     * <p>
+     * {@link ApiCollectionEndpointDTO#toApiCollectionEndpoint()} maps neither {@code apiCollectionId} reliably (the
+     * REST model marks it read-only) nor {@code projectDeploymentWorkflowId} at all, so both are resolved from the
+     * PERSISTED row rather than from the DTO — the same reason {@link #updateApiCollection} resolves its deployment
+     * from the persisted collection. Without the re-resolution an endpoint whose {@code workflowUuid} changed kept
+     * pointing at its previous workflow, silently serving the wrong one.
+     * </p>
+     *
+     * <p>
+     * The gate is keyed on the endpoint the body writes, and the body refuses an endpoint that does not belong to the
+     * collection the DTO names, so an editor of one collection cannot reach another collection's endpoint by pairing
+     * its id with a collection id they can edit.
+     * </p>
+     */
     @Override
+    @Audited(event = ApiCollectionAuditEvents.API_COLLECTION_ENDPOINT_UPDATED, data = {
+        @AuditData(key = "apiCollectionEndpointId", value = "#apiCollectionEndpointDTO.id"),
+        @AuditData(key = "name", value = "#result?.name"),
+        @AuditData(key = "httpMethod", value = "#result?.httpMethod"),
+        @AuditData(key = "path", value = "#result?.path")
+    })
+    @PreAuthorize("hasPermission(#apiCollectionEndpointDTO.id, 'ApiCollectionEndpoint', 'API_PLATFORM_EDIT')")
     public ApiCollectionEndpointDTO updateApiCollectionEndpoint(ApiCollectionEndpointDTO apiCollectionEndpointDTO) {
         ApiCollectionEndpoint apiCollectionEndpoint = apiCollectionEndpointDTO.toApiCollectionEndpoint();
+
+        ApiCollectionEndpoint persistedApiCollectionEndpoint = apiCollectionEndpointService.getOpenApiEndpoint(
+            Objects.requireNonNull(apiCollectionEndpoint.getId(), "id"));
+
+        if (!Objects.equals(
+            persistedApiCollectionEndpoint.getApiCollectionId(), apiCollectionEndpointDTO.apiCollectionId())) {
+
+            throw new AccessDeniedException(
+                "API collection endpoint %s does not belong to API collection %s".formatted(
+                    apiCollectionEndpoint.getId(), apiCollectionEndpointDTO.apiCollectionId()));
+        }
 
         String workflowUuid = apiCollectionEndpointDTO.workflowUuid();
 
         if (workflowUuid != null) {
-            ApiCollectionEndpoint persistedApiCollectionEndpoint = apiCollectionEndpointService.getOpenApiEndpoint(
-                Objects.requireNonNull(apiCollectionEndpoint.getId(), "id"));
-
             ApiCollection apiCollection = apiCollectionService.getApiCollection(
                 persistedApiCollectionEndpoint.getApiCollectionId());
 
             ProjectDeploymentWorkflow projectDeploymentWorkflow = resolveProjectDeploymentWorkflow(
                 apiCollection.getProjectDeploymentId(), workflowUuid);
+
+            checkEndpointWorkflow(projectDeploymentWorkflow.getWorkflowId());
 
             apiCollectionEndpoint.setProjectDeploymentWorkflowId(projectDeploymentWorkflow.getId());
         }
@@ -321,13 +497,211 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
         return toApiCollectionEndpointDTO(apiCollectionEndpointService.update(apiCollectionEndpoint));
     }
 
+    /**
+     * Calls {@link #updateApiCollectionEndpoint(ApiCollectionEndpointDTO)} and
+     * {@link #updateApiCollectionEndpointWorkflow} on this instance, so the endpoint-keyed gate above is the only one
+     * evaluated, both changes share one transaction, and the collection check of the former runs before the latter.
+     */
     @Override
+    @Audited(event = ApiCollectionAuditEvents.API_COLLECTION_ENDPOINT_UPDATED, data = {
+        @AuditData(key = "apiCollectionEndpointId", value = "#apiCollectionEndpointDTO.id"),
+        @AuditData(key = "name", value = "#result?.name"),
+        @AuditData(key = "httpMethod", value = "#result?.httpMethod"),
+        @AuditData(key = "path", value = "#result?.path")
+    })
+    @PreAuthorize("hasPermission(#apiCollectionEndpointDTO.id, 'ApiCollectionEndpoint', 'API_PLATFORM_EDIT')")
+    public ApiCollectionEndpointDTO updateApiCollectionEndpoint(
+        ApiCollectionEndpointDTO apiCollectionEndpointDTO, List<ProjectDeploymentWorkflowConnection> connections,
+        Map<String, ?> inputs) {
+
+        ApiCollectionEndpointDTO updatedApiCollectionEndpointDTO = updateApiCollectionEndpoint(
+            apiCollectionEndpointDTO);
+
+        if (connections == null && inputs == null) {
+            return updatedApiCollectionEndpointDTO;
+        }
+
+        return updateApiCollectionEndpointWorkflow(
+            updatedApiCollectionEndpointDTO.id(),
+            connections == null ? updatedApiCollectionEndpointDTO.connections() : connections,
+            inputs == null ? updatedApiCollectionEndpointDTO.inputs() : inputs);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'ApiCollectionEndpoint', 'API_PLATFORM_EDIT')")
+    public ApiCollectionEndpointDTO updateApiCollectionEndpointWorkflow(
+        long id, List<ProjectDeploymentWorkflowConnection> connections, Map<String, ?> inputs) {
+
+        ApiCollectionEndpoint apiCollectionEndpoint = apiCollectionEndpointService.getOpenApiEndpoint(id);
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowService
+            .getProjectDeploymentWorkflow(apiCollectionEndpoint.getProjectDeploymentWorkflowId());
+
+        List<ProjectDeploymentWorkflowConnection> newConnections = connections == null ? List.of() : connections;
+
+        projectDeploymentWorkflow.setConnections(newConnections);
+        projectDeploymentWorkflow.setInputs(inputs == null ? Map.of() : inputs);
+
+        projectDeploymentFacade.updateProjectDeploymentWorkflow(projectDeploymentWorkflow);
+
+        return toApiCollectionEndpointDTO(apiCollectionEndpoint);
+    }
+
+    @Override
+    @Audited(event = ApiCollectionAuditEvents.API_COLLECTION_PROJECT_VERSION_UPDATED, data = {
+        @AuditData(key = "apiCollectionId", value = "#id"),
+        @AuditData(key = "projectVersion", value = "#projectVersion"),
+        @AuditData(key = "removeMissingEndpoints", value = "#removeMissingEndpoints")
+    })
+    @PreAuthorize("hasPermission(#id, 'ApiCollection', 'API_PLATFORM_EDIT')")
+    public ApiCollectionVersionUpdateDTO updateApiCollectionProjectVersion(
+        long id, int projectVersion, boolean removeMissingEndpoints) {
+
+        ApiCollection apiCollection = apiCollectionService.getApiCollection(id);
+
+        long projectDeploymentId =
+            Objects.requireNonNull(apiCollection.getProjectDeploymentId(), "projectDeploymentId");
+
+        ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(projectDeploymentId);
+
+        int currentProjectVersion = projectDeployment.getProjectVersion();
+        long projectId = projectDeployment.getProjectId();
+
+        checkProjectVersion(projectId, currentProjectVersion, projectVersion);
+
+        Map<String, String> workflowUuidsByCurrentWorkflowId = new HashMap<>();
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(
+            projectId, currentProjectVersion)) {
+
+            workflowUuidsByCurrentWorkflowId.put(projectWorkflow.getWorkflowId(), projectWorkflow.getUuidAsString());
+        }
+
+        List<ProjectWorkflow> newProjectWorkflows =
+            projectWorkflowService.getProjectWorkflows(projectId, projectVersion);
+
+        Set<String> newWorkflowUuids = newProjectWorkflows.stream()
+            .map(ProjectWorkflow::getUuidAsString)
+            .collect(Collectors.toSet());
+
+        Map<Long, ProjectDeploymentWorkflow> projectDeploymentWorkflowsById = new HashMap<>();
+        Map<String, ProjectDeploymentWorkflow> projectDeploymentWorkflowsByUuid = new HashMap<>();
+
+        for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflowService
+            .getProjectDeploymentWorkflows(projectDeploymentId)) {
+
+            projectDeploymentWorkflowsById.put(projectDeploymentWorkflow.getId(), projectDeploymentWorkflow);
+
+            String workflowUuid = workflowUuidsByCurrentWorkflowId.get(projectDeploymentWorkflow.getWorkflowId());
+
+            if (workflowUuid != null) {
+                projectDeploymentWorkflowsByUuid.put(workflowUuid, projectDeploymentWorkflow);
+            }
+        }
+
+        List<KeptEndpoint> keptEndpoints = new ArrayList<>();
+        List<ApiCollectionEndpoint> removedApiCollectionEndpoints = new ArrayList<>();
+
+        for (ApiCollectionEndpoint apiCollectionEndpoint : apiCollectionEndpointService.getApiEndpoints(id)) {
+            ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowsById.get(
+                apiCollectionEndpoint.getProjectDeploymentWorkflowId());
+
+            String workflowUuid = projectDeploymentWorkflow == null
+                ? null : workflowUuidsByCurrentWorkflowId.get(projectDeploymentWorkflow.getWorkflowId());
+
+            if (workflowUuid != null && newWorkflowUuids.contains(workflowUuid)) {
+                keptEndpoints.add(new KeptEndpoint(apiCollectionEndpoint, workflowUuid));
+            } else {
+                removedApiCollectionEndpoints.add(apiCollectionEndpoint);
+            }
+        }
+
+        List<String> removedEndpointNames = removedApiCollectionEndpoints.stream()
+            .map(ApiCollectionFacadeImpl::getEndpointName)
+            .toList();
+
+        if (!removedApiCollectionEndpoints.isEmpty() && !removeMissingEndpoints) {
+            throw new ConfigurationException(
+                "Project version %s no longer contains the workflows of endpoints %s".formatted(
+                    projectVersion, removedEndpointNames),
+                Map.of("endpointNames", removedEndpointNames), ApiCollectionErrorType.ENDPOINT_WORKFLOW_REMOVED);
+        }
+
+        for (ApiCollectionEndpoint removedApiCollectionEndpoint : removedApiCollectionEndpoints) {
+            deleteApiCollectionEndpoint(Objects.requireNonNull(removedApiCollectionEndpoint.getId(), "id"));
+        }
+
+        Map<String, CarriedWorkflow> carriedWorkflowsByUuid = new LinkedHashMap<>();
+
+        for (ProjectWorkflow newProjectWorkflow : newProjectWorkflows) {
+            String workflowUuid = newProjectWorkflow.getUuidAsString();
+
+            carriedWorkflowsByUuid.put(
+                workflowUuid,
+                carryWorkflow(
+                    projectDeploymentId, newProjectWorkflow, projectDeploymentWorkflowsByUuid.get(workflowUuid)));
+        }
+
+        projectDeployment.setProjectVersion(projectVersion);
+
+        projectDeploymentFacade.updateProjectDeployment(
+            projectDeployment,
+            carriedWorkflowsByUuid.values()
+                .stream()
+                .map(CarriedWorkflow::projectDeploymentWorkflow)
+                .toList(),
+            List.of());
+
+        List<String> disabledEndpointNames = new ArrayList<>();
+        List<MissingConnection> missingConnections = new ArrayList<>();
+        List<MissingInput> missingInputs = new ArrayList<>();
+
+        for (KeptEndpoint keptEndpoint : keptEndpoints) {
+            ApiCollectionEndpoint apiCollectionEndpoint = keptEndpoint.apiCollectionEndpoint();
+
+            ProjectDeploymentWorkflow projectDeploymentWorkflow = resolveProjectDeploymentWorkflow(
+                projectDeploymentId, keptEndpoint.workflowUuid());
+
+            apiCollectionEndpoint.setProjectDeploymentWorkflowId(projectDeploymentWorkflow.getId());
+
+            apiCollectionEndpointService.update(apiCollectionEndpoint);
+
+            CarriedWorkflow carriedWorkflow = carriedWorkflowsByUuid.get(keptEndpoint.workflowUuid());
+            String endpointName = getEndpointName(apiCollectionEndpoint);
+
+            if (carriedWorkflow.disabled()) {
+                disabledEndpointNames.add(endpointName);
+            }
+
+            for (ComponentConnection componentConnection : carriedWorkflow.missingConnectionSlots()) {
+                missingConnections.add(
+                    new MissingConnection(
+                        endpointName, componentConnection.workflowNodeName(), componentConnection.key(),
+                        componentConnection.componentName()));
+            }
+
+            for (String inputName : carriedWorkflow.missingInputNames()) {
+                missingInputs.add(new MissingInput(endpointName, inputName));
+            }
+        }
+
+        return new ApiCollectionVersionUpdateDTO(
+            toApiCollectionDTO(apiCollectionService.getApiCollection(id)), removedEndpointNames, disabledEndpointNames,
+            missingConnections, missingInputs);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'ApiCollection', 'API_PLATFORM_EDIT')")
     public void updateApiCollectionTags(long id, List<Tag> tags) {
         tags = checkTags(tags);
 
         apiCollectionService.update(id, CollectionUtils.map(tags, Tag::getId));
     }
 
+    /**
+     * A malformed uuid never reaches the repository — {@code UUID.fromString} throws first — so it is normalised into
+     * the same absent result as a well-formed uuid naming no workflow, and reported identically by the caller.
+     */
     private Optional<String> fetchProjectWorkflowWorkflowId(long projectDeploymentId, String workflowUuid) {
         try {
             return projectWorkflowService.fetchProjectWorkflowWorkflowId(projectDeploymentId, workflowUuid);
@@ -336,9 +710,30 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
         }
     }
 
+    private void checkEndpointWorkflow(String workflowId) {
+        CallableWorkflowCheck callableWorkflowCheck = apiEndpointWorkflowChecker.check(workflowId);
+
+        if (callableWorkflowCheck.callable()) {
+            return;
+        }
+
+        throw new ConfigurationException(
+            "Workflow %s does not satisfy the %s kind: %s".formatted(
+                workflowId, apiEndpointWorkflowChecker.kind(), String.join("; ", callableWorkflowCheck.problems())),
+            ApiCollectionErrorType.INVALID_ENDPOINT_WORKFLOW);
+    }
+
+    /**
+     * Find-or-create the {@link ProjectDeploymentWorkflow} row of {@code workflowUuid} within
+     * {@code projectDeploymentId}. Shared by the create and the update path so an endpoint can never be pointed at a
+     * workflow one path knows how to resolve and the other does not.
+     */
     private ProjectDeploymentWorkflow resolveProjectDeploymentWorkflow(
         long projectDeploymentId, String workflowUuid) {
 
+        // fetch, not get: getProjectWorkflowWorkflowId reports a stale or foreign uuid as an untyped
+        // IllegalArgumentException, which the global resolver turns into a 500. A uuid naming no workflow of this
+        // deployment is bad caller input, so it is reported the way this facade reports its other bad input.
         String workflowId = fetchProjectWorkflowWorkflowId(projectDeploymentId, workflowUuid)
             .orElseThrow(
                 () -> new ConfigurationException(
@@ -354,6 +749,92 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
 
                 return projectDeploymentWorkflowService.create(newProjectDeploymentWorkflow);
             });
+    }
+
+    /**
+     * Builds the new version's row for one workflow from the row it replaces. A connection is kept only where its slot
+     * still exists for the same component; a workflow that was enabled but now lacks a required connection or input is
+     * carried disabled, since enabling it would fail validation.
+     */
+    private CarriedWorkflow carryWorkflow(
+        long projectDeploymentId, ProjectWorkflow newProjectWorkflow,
+        @Nullable ProjectDeploymentWorkflow currentProjectDeploymentWorkflow) {
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+        projectDeploymentWorkflow.setProjectDeploymentId(projectDeploymentId);
+        projectDeploymentWorkflow.setWorkflowId(newProjectWorkflow.getWorkflowId());
+
+        if (currentProjectDeploymentWorkflow == null) {
+            return new CarriedWorkflow(projectDeploymentWorkflow, false, List.of(), List.of());
+        }
+
+        List<ComponentConnection> currentSlots = componentConnectionFacade.getWorkflowComponentConnections(
+            currentProjectDeploymentWorkflow.getWorkflowId());
+        List<ComponentConnection> newSlots = componentConnectionFacade.getWorkflowComponentConnections(
+            newProjectWorkflow.getWorkflowId());
+
+        List<ProjectDeploymentWorkflowConnection> carriedConnections = currentProjectDeploymentWorkflow.getConnections()
+            .stream()
+            .filter(connection -> {
+                ComponentConnection currentSlot = findSlot(currentSlots, connection);
+                ComponentConnection newSlot = findSlot(newSlots, connection);
+
+                return currentSlot != null && newSlot != null &&
+                    Objects.equals(currentSlot.componentName(), newSlot.componentName());
+            })
+            .toList();
+
+        List<ComponentConnection> missingConnectionSlots = newSlots.stream()
+            .filter(ComponentConnection::required)
+            .filter(newSlot -> carriedConnections.stream()
+                .noneMatch(connection -> isSlot(newSlot, connection)))
+            .toList();
+
+        Map<String, ?> inputs = currentProjectDeploymentWorkflow.getInputs();
+
+        Workflow newWorkflow = workflowService.getWorkflow(newProjectWorkflow.getWorkflowId());
+
+        List<String> missingInputNames = newWorkflow.getInputs()
+            .stream()
+            .filter(Workflow.Input::required)
+            .map(Workflow.Input::name)
+            .filter(inputName -> isBlank(inputs.get(inputName)))
+            .toList();
+
+        boolean disabled = currentProjectDeploymentWorkflow.isEnabled() &&
+            (!missingConnectionSlots.isEmpty() || !missingInputNames.isEmpty());
+
+        projectDeploymentWorkflow.setConnections(carriedConnections);
+        projectDeploymentWorkflow.setEnabled(currentProjectDeploymentWorkflow.isEnabled() && !disabled);
+        projectDeploymentWorkflow.setInputs(inputs);
+
+        return new CarriedWorkflow(projectDeploymentWorkflow, disabled, missingConnectionSlots, missingInputNames);
+    }
+
+    private static String getEndpointName(ApiCollectionEndpoint apiCollectionEndpoint) {
+        String name = apiCollectionEndpoint.getName();
+
+        return name == null ? apiCollectionEndpoint.getHttpMethod() + " " + apiCollectionEndpoint.getPath() : name;
+    }
+
+    @Nullable
+    private static ComponentConnection findSlot(
+        List<ComponentConnection> slots, ProjectDeploymentWorkflowConnection connection) {
+
+        return slots.stream()
+            .filter(slot -> isSlot(slot, connection))
+            .findFirst()
+            .orElse(null);
+    }
+
+    private static boolean isBlank(@Nullable Object value) {
+        return value == null || (value instanceof String string && string.isBlank());
+    }
+
+    private static boolean isSlot(ComponentConnection slot, ProjectDeploymentWorkflowConnection connection) {
+        return Objects.equals(slot.workflowNodeName(), connection.getWorkflowNodeName()) &&
+            Objects.equals(slot.key(), connection.getWorkflowConnectionKey());
     }
 
     private void buildPathItem(
@@ -380,6 +861,32 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
             throw new ConfigurationException(
                 "API collection with name '%s' already exists in environment %s".formatted(name, environment),
                 ApiCollectionErrorType.NAME_ALREADY_EXISTS);
+        }
+    }
+
+    /**
+     * A collection only moves forward, and only onto a version that was published: a draft can still change under the
+     * endpoints that would serve it.
+     */
+    private void checkProjectVersion(long projectId, int currentProjectVersion, int projectVersion) {
+        if (projectVersion <= currentProjectVersion) {
+            throw new ConfigurationException(
+                "Project version %s is not newer than the current version %s".formatted(
+                    projectVersion, currentProjectVersion),
+                ApiCollectionErrorType.PROJECT_VERSION_INVALID);
+        }
+
+        Project project = projectService.getProject(projectId);
+
+        boolean published = project.getProjectVersions()
+            .stream()
+            .anyMatch(curProjectVersion -> curProjectVersion.getVersion() == projectVersion &&
+                curProjectVersion.getStatus() == ProjectVersion.Status.PUBLISHED);
+
+        if (!published) {
+            throw new ConfigurationException(
+                "Project version %s is not a published version".formatted(projectVersion),
+                ApiCollectionErrorType.PROJECT_VERSION_INVALID);
         }
     }
 
@@ -549,12 +1056,21 @@ public class ApiCollectionFacadeImpl implements ApiCollectionFacade {
             projectDeploymentWorkflow.getProjectDeploymentId(), projectDeploymentWorkflow.getWorkflowId());
 
         return new ApiCollectionEndpointDTO(
-            apiCollectionEndpoint, projectDeploymentWorkflow.isEnabled(), workflowUuid);
+            apiCollectionEndpoint, projectDeploymentWorkflow.getConnections(), projectDeploymentWorkflow.isEnabled(),
+            projectDeploymentWorkflow.getInputs(), workflowUuid);
     }
 
     private static boolean isNewApiRequestTrigger(WorkflowTrigger workflowTrigger) {
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
 
         return Objects.equals(workflowNodeType.operation(), "newApiRequest");
+    }
+
+    private record CarriedWorkflow(
+        ProjectDeploymentWorkflow projectDeploymentWorkflow, boolean disabled,
+        List<ComponentConnection> missingConnectionSlots, List<String> missingInputNames) {
+    }
+
+    private record KeptEndpoint(ApiCollectionEndpoint apiCollectionEndpoint, String workflowUuid) {
     }
 }

@@ -344,10 +344,10 @@ class ProjectDeploymentFacadeChatWorkflowTest {
 
         return new ProjectDeploymentFacadeImpl(
             null, null, environmentService, null, null, null, null, projectDeploymentService,
-            projectDeploymentWorkflowService, null, projectService, projectWorkflowService, null,
+            projectDeploymentWorkflowService, null, projectService, null, projectWorkflowService, null,
             triggerDefinitionService,
-            null, null, applicationProperties, null, workflowService, List.of(),
-            new StaticListableBeanFactory().getBeanProvider(WorkflowConnectionAccessResolver.class));
+            null, null, applicationProperties, null, null, workflowService, List.of(),
+            new StaticListableBeanFactory().getBeanProvider(WorkflowConnectionAccessResolver.class), null, null);
     }
 
     private record StubbedChatWorkflow(

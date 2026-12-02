@@ -19,7 +19,9 @@ package com.bytechef.automation.data.table.tool.config;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.automation.data.table.tool.DataTableTools;
+import com.bytechef.automation.data.table.tool.datatable.DataTableToolCallbacksFactory;
 import java.util.List;
+import java.util.Set;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -31,14 +33,38 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class DataTableAgentToolCallbackContributorConfiguration {
 
+    private static final Set<String> PINNED_TOOL_NAMES = Set.of(
+        "addDataTableColumn", "addDataTableRow", "aggregateDataTable", "cloneDataTable", "createDataTable",
+        "createDataTableFromCsv", "listDataTables", "queryDataTable", "updateDataTableRow");
+
     @Bean
     public AgentToolCallbackContributor dataTableAgentToolCallbackContributor(
+        ObjectProvider<DataTableToolCallbacksFactory> dataTableToolCallbacksFactoryProvider,
         ObjectProvider<DataTableTools> dataTableToolsProvider) {
 
         return scope -> switch (scope) {
+            case AI_HUB -> flatToolCallbacks(dataTableToolCallbacksFactoryProvider, true);
+            case AI_HUB_ASK -> flatToolCallbacks(dataTableToolCallbacksFactoryProvider, false);
             case WORKFLOW_BUILDER -> workflowBuilderToolCallbacks(dataTableToolsProvider);
             default -> List.of();
         };
+    }
+
+    private static List<ContributedToolCallback> flatToolCallbacks(
+        ObjectProvider<DataTableToolCallbacksFactory> dataTableToolCallbacksFactoryProvider, boolean writable) {
+
+        DataTableToolCallbacksFactory dataTableToolCallbacksFactory =
+            dataTableToolCallbacksFactoryProvider.getIfAvailable();
+
+        if (dataTableToolCallbacksFactory == null) {
+            return List.of();
+        }
+
+        return ContributedToolCallback.of(
+            writable
+                ? dataTableToolCallbacksFactory.writeToolCallbacks()
+                : dataTableToolCallbacksFactory.readToolCallbacks(),
+            PINNED_TOOL_NAMES, Set.of());
     }
 
     private static List<ContributedToolCallback> workflowBuilderToolCallbacks(

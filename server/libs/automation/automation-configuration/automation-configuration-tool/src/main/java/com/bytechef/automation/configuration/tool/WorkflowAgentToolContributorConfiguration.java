@@ -23,6 +23,7 @@ import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
+import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.configuration.tool.ConverterAgentToolCallback.TargetWorkflowManager;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import java.util.List;
@@ -41,17 +42,10 @@ import org.springframework.context.annotation.Configuration;
 public class WorkflowAgentToolContributorConfiguration {
 
     static final String IMPORT_WORKFLOW_INSTRUCTIONS =
-        """
-            To import an external workflow (n8n, Make, Zapier, Workato): createProject (if needed) → \
-            importWorkflow with the source definition and the projectId for a new workflow or the workflowId for \
-            an existing one.""";
+        ToolInstructionsUtils.read("instructions_import_workflow.txt");
 
-    private static final String BUILD_WORKFLOW_INSTRUCTIONS = """
-        Author workflows yourself with the component, task and workflow instruction tools. Call buildWorkflow only \
-        when the user asks for it or the build is too large for your context: it hands a plain-language instruction \
-        to a server-side AI model, takes the projectId for a new workflow (createProject first if needed) or the \
-        workflowId for an existing one, and needs an AI provider enabled; if it reports none, author the workflow \
-        yourself.""";
+    private static final String BUILD_WORKFLOW_INSTRUCTIONS =
+        ToolInstructionsUtils.read("instructions_build_workflow.txt");
 
     private static final String IMPORTED_WORKFLOW_NAME = "Imported workflow";
 

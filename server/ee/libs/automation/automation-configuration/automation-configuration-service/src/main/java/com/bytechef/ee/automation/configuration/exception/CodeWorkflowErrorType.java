@@ -31,6 +31,8 @@ public class CodeWorkflowErrorType extends AbstractErrorType {
 
     public static final CodeWorkflowErrorType EMBEDDED_BRIDGE_PROJECT_NOT_EDITABLE = new CodeWorkflowErrorType(106);
 
+    public static final CodeWorkflowErrorType SOURCE_VERSION_CONFLICT = new CodeWorkflowErrorType(107);
+
     private CodeWorkflowErrorType(int errorKey) {
         super(CodeWorkflowContainer.class, errorKey);
     }

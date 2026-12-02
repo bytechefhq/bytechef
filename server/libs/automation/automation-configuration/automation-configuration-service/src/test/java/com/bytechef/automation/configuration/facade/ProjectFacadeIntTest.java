@@ -21,9 +21,11 @@ import static com.bytechef.automation.configuration.util.ProjectDeploymentFacade
 import static com.bytechef.automation.configuration.util.ProjectDeploymentFacadeHelper.PREFIX_PROJECT_NAME;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.reset;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -35,16 +37,22 @@ import com.bytechef.automation.configuration.config.TestOwnerContributors;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
+import com.bytechef.automation.configuration.listener.ProjectContentContributor;
+import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentService;
+import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
 import com.bytechef.automation.configuration.util.ProjectDeploymentFacadeHelper;
@@ -62,16 +70,21 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.Serializable;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -85,15 +98,18 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.context.ContextConfiguration;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.client.HttpClientErrorException;
 
@@ -106,8 +122,11 @@ import org.springframework.web.client.HttpClientErrorException;
     properties = {
         "bytechef.workflow.repository.jdbc.enabled=true"
     })
-@Import(PostgreSQLContainerConfiguration.class)
+@Import({
+    PostgreSQLContainerConfiguration.class, ProjectFacadeIntTest.RecordingDeleteListenerConfiguration.class
+})
 @ProjectIntTestConfigurationSharedMocks
+@WithMockUser(username = "admin@localhost.com", authorities = AuthorityConstants.ADMIN)
 public class ProjectFacadeIntTest {
 
     private static final Instant EARLIER_DATE = Instant.parse("2026-01-02T03:04:05Z");
@@ -382,6 +401,68 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testExportProjectSkipsAgentWorkflowsAndCarriesContributedContent() throws Exception {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        ProjectWorkflow agentProjectWorkflow = addAgentWorkflow(projectDTO);
+
+        byte[] exportedData = projectFacade.exportProject(projectDTO.id(), null);
+
+        List<String> workflowEntryNames = new ArrayList<>();
+        List<String> contentEntryNames = new ArrayList<>();
+
+        try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(exportedData))) {
+            ZipEntry zipEntry;
+
+            while ((zipEntry = zipInputStream.getNextEntry()) != null) {
+                String name = zipEntry.getName();
+
+                if (name.startsWith("workflow-")) {
+                    workflowEntryNames.add(name);
+                } else if (name.startsWith("test-content/")) {
+                    contentEntryNames.add(name);
+                }
+
+                zipInputStream.closeEntry();
+            }
+        }
+
+        assertThat(workflowEntryNames).hasSize(1)
+            .doesNotContain("workflow-" + agentProjectWorkflow.getUuid() + ".json");
+        assertThat(contentEntryNames).containsExactly(RecordingDeleteListenerConfiguration.CONTENT_FILE);
+
+        long importedProjectId = projectFacade.importProject(exportedData, workspace.getId());
+
+        assertThat(projectWorkflowServiceImpl.getProjectWorkflows(importedProjectId))
+            .extracting(ProjectWorkflow::getType)
+            .containsExactly(ProjectWorkflowType.WORKFLOW);
+        assertThat(RecordingDeleteListenerConfiguration.IMPORTED_CONTENT.get(importedProjectId))
+            .containsOnlyKeys(RecordingDeleteListenerConfiguration.CONTENT_FILE);
+    }
+
+    @Test
+    public void testDuplicateProjectSkipsAgentWorkflowsAndDuplicatesContributedContent() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        addAgentWorkflow(projectDTO);
+
+        RecordingDeleteListenerConfiguration.DUPLICATED_PROJECT_IDS.clear();
+
+        ProjectDTO duplicatedProjectDTO = projectFacade.duplicateProject(projectDTO.id());
+
+        assertThat(projectWorkflowServiceImpl.getProjectWorkflows(Objects.requireNonNull(duplicatedProjectDTO.id())))
+            .extracting(ProjectWorkflow::getType)
+            .containsExactly(ProjectWorkflowType.WORKFLOW);
+        assertThat(workflowRepository.findAll()).hasSize(3);
+        assertThat(RecordingDeleteListenerConfiguration.DUPLICATED_PROJECT_IDS)
+            .containsExactly(List.of(projectDTO.id(), duplicatedProjectDTO.id()));
+    }
+
+    @Test
     public void testExportProjectVersion() {
         ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
 
@@ -506,6 +587,19 @@ public class ProjectFacadeIntTest {
             .hasFieldOrPropertyWithValue("id", Validate.notNull(project.getId(), "id"))
             .hasFieldOrPropertyWithValue("name", "name")
             .hasFieldOrPropertyWithValue("tags", List.of(tag1, tag2));
+    }
+
+    @Test
+    public void testGetProjectListsOnlyOrdinaryProjectWorkflowIds() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        ProjectWorkflowDTO projectWorkflowDTO = projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        addAgentWorkflow(projectDTO);
+
+        assertThat(projectFacade.getProject(Objects.requireNonNull(projectDTO.id())))
+            .extracting(ProjectDTO::projectWorkflowIds)
+            .isEqualTo(List.of(projectWorkflowDTO.getProjectWorkflowId()));
     }
 
     @Test
@@ -1327,6 +1421,34 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testPublishProjectWithDraftWorkflowsReturnsTheNewDraftIdsAndVersions() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        ProjectWorkflow publishedProjectWorkflow = projectWorkflowRepository
+            .findAllByProjectIdAndProjectVersion(projectDTO.id(), 1)
+            .getFirst();
+
+        ProjectPublishResultDTO projectPublishResultDTO = projectFacade.publishProjectWithDraftWorkflows(
+            projectDTO.id(), "first", false);
+
+        ProjectWorkflow draftProjectWorkflow = projectWorkflowRepository
+            .findAllByProjectIdAndProjectVersion(projectDTO.id(), 2)
+            .getFirst();
+
+        Workflow draftWorkflow = workflowRepository.findById(draftProjectWorkflow.getWorkflowId())
+            .orElseThrow();
+
+        assertThat(draftProjectWorkflow.getWorkflowId()).isNotEqualTo(publishedProjectWorkflow.getWorkflowId());
+        assertThat(projectPublishResultDTO.draftProjectVersion()).isEqualTo(2);
+        assertThat(projectPublishResultDTO.draftWorkflows()).containsExactly(
+            new ProjectPublishResultDTO.DraftWorkflow(
+                publishedProjectWorkflow.getUuidAsString(), draftProjectWorkflow.getWorkflowId(),
+                draftWorkflow.getVersion()));
+    }
+
+    @Test
     public void testCreateProjectStartsAtDraftVersionOneWithEqualDates() {
         ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
 
@@ -1565,6 +1687,27 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testRestoreProjectVersionLeavesAgentWorkflowsToContentContributors() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        addAgentWorkflow(projectDTO);
+
+        projectFacade.publishProject(projectDTO.id(), "first", false);
+
+        ProjectWorkflow draftAgentProjectWorkflow = projectWorkflowRepository
+            .findAllByProjectIdAndProjectVersion(projectDTO.id(), 2)
+            .getFirst();
+
+        projectWorkflowServiceImpl.delete(List.of(Objects.requireNonNull(draftAgentProjectWorkflow.getId())));
+
+        projectFacade.restoreProjectVersion(projectDTO.id(), 1);
+
+        assertThat(projectWorkflowRepository.findAllByProjectIdAndProjectVersion(projectDTO.id(), 2)).isEmpty();
+        assertThat(RecordingDeleteListenerConfiguration.RESTORED_CONTENT)
+            .contains(List.of(projectDTO.id(), 1L));
+    }
+
+    @Test
     public void testRestoreProjectVersionRejectsDraftVersion() {
         ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
 
@@ -1646,157 +1789,569 @@ public class ProjectFacadeIntTest {
     }
 
     @Nested
-    @ContextConfiguration(classes = PreAuthorizeEnforcement.MethodSecurityConfiguration.class)
-    class PreAuthorizeEnforcement {
+    @Import({
+        MethodSecurityEnforcement.Config.class, PostgreSQLContainerConfiguration.class
+    })
+    class MethodSecurityEnforcement {
 
-        private static final long PROJECT_ID = 11L;
-        private static final long WORKSPACE_ID = 21L;
+        private static final String BODY_REACHED = "body reached";
+        private static final Set<String> GUARDED_METHOD_NAMES = Set.of(
+            "createProject", "deleteProject", "deleteProjectVersion", "deleteSharedProject", "duplicateProject",
+            "exportProject", "exportSharedProject", "getNonSystemProjects", "getProject", "getProjectEntity",
+            "getProjectVersions", "getProjects", "getWorkspaceProjectWorkflows", "getWorkspaceProjects",
+            "importProject", "importProjectTemplate", "publishProject", "publishProjectWithDraftWorkflows",
+            "restoreProjectVersion", "updateProject");
+        private static final String PROJECT_CREATE = "PROJECT_CREATE";
+        private static final String PROJECT_DELETE = "PROJECT_DELETE";
+        private static final long PROJECT_ID = 42L;
+        private static final String PROJECT_PUBLISH = "PROJECT_PUBLISH";
+        private static final String PROJECT_SETTINGS = "PROJECT_SETTINGS";
+        private static final String PROJECT_TYPE = "Project";
+        private static final String WORKFLOW_EDIT = "WORKFLOW_EDIT";
+        private static final String WORKFLOW_VIEW = "WORKFLOW_VIEW";
+        private static final long WORKSPACE_ID = 7L;
+        private static final String WORKSPACE_TYPE = "Workspace";
 
         @MockitoBean
         private PermissionService permissionService;
 
-        @BeforeEach
-        void beforeEach() {
-            reset(permissionService);
+        @MockitoBean
+        private ProjectDeploymentService projectDeploymentService;
 
-            authenticate(AuthorityConstants.USER);
+        @MockitoBean
+        private ProjectService projectService;
+
+        @BeforeEach
+        void authenticateAsNonAdmin() {
+            SecurityContextHolder.getContext()
+                .setAuthentication(
+                    new UsernamePasswordAuthenticationToken(
+                        "member", "n/a", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+
+            when(projectDeploymentService.getAllProjectDeployments(anyLong()))
+                .thenThrow(new IllegalStateException(BODY_REACHED));
+            when(projectDeploymentService.getProjectDeployments(anyLong()))
+                .thenThrow(new IllegalStateException(BODY_REACHED));
+            when(projectService.create(any(Project.class))).thenThrow(new IllegalStateException(BODY_REACHED));
+            when(projectService.getProject(anyLong())).thenThrow(new IllegalStateException(BODY_REACHED));
+            when(projectService.getProjectVersions(anyLong())).thenThrow(new IllegalStateException(BODY_REACHED));
+            when(projectService.getProjects()).thenThrow(new IllegalStateException(BODY_REACHED));
+            when(projectService.getProjects(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException(BODY_REACHED));
+            when(projectService.getWorkspaceProjectIds(anyLong())).thenThrow(new IllegalStateException(BODY_REACHED));
+            when(projectService.update(any(Project.class))).thenThrow(new IllegalStateException(BODY_REACHED));
+            when(preBuiltTemplateService.getPrebuiltTemplateData(anyString()))
+                .thenThrow(new IllegalStateException(BODY_REACHED));
         }
 
         @AfterEach
-        void afterEach() {
+        void clearSecurityContext() {
             SecurityContextHolder.clearContext();
         }
 
         @Test
-        void testCreateMutationsAreProtected() {
-            ProjectDTO projectDTO = ProjectDTO.builder()
-                .name("project")
-                .workspaceId(WORKSPACE_ID)
-                .build();
+        void testEveryGuardedMethodHasACase() {
+            Set<String> guardedMethodNames = Arrays.stream(ProjectFacadeImpl.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(PreAuthorize.class))
+                .map(Method::getName)
+                .collect(Collectors.toSet());
 
-            assertRequiresScope(WORKSPACE_ID, "Workspace", "PROJECT_CREATE",
-                () -> projectFacade.createProject(projectDTO));
-            assertRequiresScope(
-                WORKSPACE_ID, "Workspace", "PROJECT_CREATE",
-                () -> projectFacade.importProject(new byte[0], WORKSPACE_ID));
-            assertRequiresScope(
-                WORKSPACE_ID, "Workspace", "PROJECT_CREATE",
-                () -> projectFacade.importProjectTemplate("template", WORKSPACE_ID, false));
+            assertThat(guardedMethodNames).isEqualTo(GUARDED_METHOD_NAMES);
+
+            for (Method method : ProjectFacade.class.getMethods()) {
+                if (GUARDED_METHOD_NAMES.contains(method.getName())) {
+                    assertThat(getImplementation(method).isAnnotationPresent(PreAuthorize.class))
+                        .as("every public overload of %s must be guarded", method.getName())
+                        .isTrue();
+                }
+            }
         }
 
         @Test
-        void testMutatingMethodsAreProtected() {
-            ProjectDTO projectDTO = ProjectDTO.builder()
-                .id(PROJECT_ID)
-                .name("project")
-                .workspaceId(WORKSPACE_ID)
-                .build();
+        void testCreateProjectDeniesWithoutTheWorkspaceCreateScope() {
+            denyOnly(WORKSPACE_ID, WORKSPACE_TYPE, PROJECT_CREATE);
 
-            assertRequiresScope(PROJECT_ID, "Project", "PROJECT_DELETE", () -> projectFacade.deleteProject(PROJECT_ID));
-            assertRequiresBothScopes(
-                PROJECT_ID, "Project", "WORKFLOW_EDIT", "DEPLOYMENT_PUSH",
-                () -> projectFacade.deleteProjectVersion(PROJECT_ID, 1));
-            assertRequiresScope(
-                PROJECT_ID, "Project", "PROJECT_SETTINGS", () -> projectFacade.deleteSharedProject(PROJECT_ID));
-            assertRequiresBothScopes(
-                PROJECT_ID, "Project", "WORKFLOW_VIEW", "WORKFLOW_CREATE",
-                () -> projectFacade.duplicateProject(PROJECT_ID));
-            assertRequiresScope(PROJECT_ID, "Project", "WORKFLOW_VIEW",
-                () -> projectFacade.exportProject(PROJECT_ID, null));
-            assertRequiresScope(
-                PROJECT_ID, "Project", "PROJECT_SETTINGS",
-                () -> projectFacade.exportSharedProject(PROJECT_ID, "description"));
-            assertRequiresBothScopes(
-                PROJECT_ID, "Project", "WORKFLOW_EDIT", "DEPLOYMENT_PUSH",
-                () -> projectFacade.publishProject(PROJECT_ID, "description", false));
-            assertRequiresScope(
-                PROJECT_ID, "Project", "WORKFLOW_EDIT", () -> projectFacade.restoreProjectVersion(PROJECT_ID, 1));
-            assertRequiresScope(PROJECT_ID, "Project", "WORKFLOW_EDIT", () -> projectFacade.updateProject(projectDTO));
+            assertDenied(() -> projectFacade.createProject(newProjectDTO(null)));
         }
 
         @Test
-        void testReadMethodsAreProtected() {
-            assertRequiresScope(PROJECT_ID, "Project", "WORKFLOW_VIEW", () -> projectFacade.getProject(PROJECT_ID));
-            assertRequiresScope(
-                WORKSPACE_ID, "Workspace", "WORKFLOW_VIEW",
-                () -> projectFacade.getWorkspaceProjects(null, null, false, null, null, null, WORKSPACE_ID));
-            assertRequiresScope(
-                WORKSPACE_ID, "Workspace", "WORKFLOW_VIEW",
-                () -> projectFacade.getWorkspaceProjectWorkflows(WORKSPACE_ID));
+        void testCreateProjectAllowsWithTheWorkspaceCreateScope() {
+            grant(WORKSPACE_ID, WORKSPACE_TYPE, PROJECT_CREATE);
 
-            assertRequiresTenantAdmin(() -> projectFacade.getProjects(null, null, null, null));
+            assertBodyReached(() -> projectFacade.createProject(newProjectDTO(null)));
         }
 
-        private void assertRequiresBothScopes(
-            Serializable targetId, String targetType, String firstScope, String secondScope, ThrowingCallable call) {
+        @Test
+        void testDeleteProjectDeniesWithoutTheDeleteScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, PROJECT_DELETE);
 
-            reset(permissionService);
-
-            when(permissionService.hasResourceScope(targetId, targetType, firstScope)).thenReturn(true);
-
-            assertDenied(call);
-
-            reset(permissionService);
-
-            when(permissionService.hasResourceScope(targetId, targetType, secondScope)).thenReturn(true);
-
-            assertDenied(call);
-
-            when(permissionService.hasResourceScope(targetId, targetType, firstScope)).thenReturn(true);
-
-            assertNotDenied(call);
-
-            reset(permissionService);
+            assertDenied(() -> projectFacade.deleteProject(PROJECT_ID));
         }
 
-        private void
-            assertRequiresScope(Serializable targetId, String targetType, String scope, ThrowingCallable call) {
-            reset(permissionService);
+        @Test
+        void testDeleteProjectAllowsWithTheDeleteScope() {
+            grant(PROJECT_ID, PROJECT_TYPE, PROJECT_DELETE);
 
-            assertDenied(call);
-
-            when(permissionService.hasResourceScope(targetId, targetType, scope)).thenReturn(true);
-
-            assertNotDenied(call);
-
-            reset(permissionService);
+            assertBodyReached(() -> projectFacade.deleteProject(PROJECT_ID));
         }
 
-        private void assertRequiresTenantAdmin(ThrowingCallable call) {
-            reset(permissionService);
+        @Test
+        void testDeleteProjectVersionDeniesWithoutTheEditScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
 
-            assertDenied(call);
+            assertDenied(() -> projectFacade.deleteProjectVersion(PROJECT_ID, 1));
+        }
 
+        @Test
+        void testDeleteProjectVersionDeniesWithoutThePublishScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            assertDenied(() -> projectFacade.deleteProjectVersion(PROJECT_ID, 1));
+        }
+
+        @Test
+        void testDeleteProjectVersionAllowsWithTheEditAndPublishScopes() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+            grant(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            when(projectService.getPublishedProjectVersion(anyLong(), anyInt()))
+                .thenThrow(new IllegalStateException(BODY_REACHED));
+
+            assertBodyReached(() -> projectFacade.deleteProjectVersion(PROJECT_ID, 1));
+        }
+
+        @Test
+        void testDeleteSharedProjectDeniesWithoutTheSettingsScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, PROJECT_SETTINGS);
+
+            assertDenied(() -> projectFacade.deleteSharedProject(PROJECT_ID));
+        }
+
+        @Test
+        void testDeleteSharedProjectAllowsWithTheSettingsScope() {
+            grant(PROJECT_ID, PROJECT_TYPE, PROJECT_SETTINGS);
+
+            assertBodyReached(() -> projectFacade.deleteSharedProject(PROJECT_ID));
+        }
+
+        @Test
+        void testDuplicateProjectDeniesWhenTheCallerHoldsOnlyTheViewScope() {
+            when(permissionService.hasResourceScope(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW)).thenReturn(true);
+            when(permissionService.hasResourceScope(PROJECT_ID, PROJECT_TYPE, PROJECT_CREATE)).thenReturn(false);
+
+            assertThatThrownBy(() -> projectFacade.duplicateProject(PROJECT_ID))
+                .as("a member holding WORKFLOW_VIEW but not PROJECT_CREATE must not create a project by duplicating " +
+                    "one")
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionService).hasResourceScope(PROJECT_ID, PROJECT_TYPE, PROJECT_CREATE);
+        }
+
+        @Test
+        void testDuplicateProjectAllowsWhenTheCallerHoldsBothScopes() {
+            when(permissionService.hasResourceScope(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW)).thenReturn(true);
+            when(permissionService.hasResourceScope(PROJECT_ID, PROJECT_TYPE, PROJECT_CREATE)).thenReturn(true);
+
+            assertThatThrownBy(() -> projectFacade.duplicateProject(PROJECT_ID))
+                .as("a member holding both WORKFLOW_VIEW and PROJECT_CREATE must be allowed to duplicate a project")
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(BODY_REACHED);
+
+            verify(permissionService).hasResourceScope(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+            verify(permissionService).hasResourceScope(PROJECT_ID, PROJECT_TYPE, PROJECT_CREATE);
+        }
+
+        @Test
+        void testDuplicateProjectDeniesWhenTheCallerCannotReadTheSourceProject() {
+            when(permissionService.hasResourceScope(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW)).thenReturn(false);
+            when(permissionService.hasResourceScope(PROJECT_ID, PROJECT_TYPE, PROJECT_CREATE)).thenReturn(true);
+
+            assertThatThrownBy(() -> projectFacade.duplicateProject(PROJECT_ID))
+                .as("PROJECT_CREATE must not admit a caller who cannot read the project being copied")
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionService).hasResourceScope(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+        }
+
+        @Test
+        void testDuplicateProjectDeniesWhenTheCallerHoldsNeitherScope() {
+            assertThatThrownBy(() -> projectFacade.duplicateProject(PROJECT_ID))
+                .as("a caller holding neither scope must be denied")
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testExportProjectDeniesWithoutTheViewScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+
+            assertDenied(() -> projectFacade.exportProject(PROJECT_ID, null));
+        }
+
+        @Test
+        void testExportProjectAllowsWithTheViewScope() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+
+            assertBodyReached(() -> projectFacade.exportProject(PROJECT_ID, null));
+        }
+
+        @Test
+        void testExportSharedProjectDeniesWithoutTheSettingsScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, PROJECT_SETTINGS);
+
+            assertDenied(() -> projectFacade.exportSharedProject(PROJECT_ID, "description"));
+        }
+
+        @Test
+        void testExportSharedProjectAllowsWithTheSettingsScope() {
+            grant(PROJECT_ID, PROJECT_TYPE, PROJECT_SETTINGS);
+
+            assertBodyReached(() -> projectFacade.exportSharedProject(PROJECT_ID, "description"));
+        }
+
+        @Test
+        void testGetProjectDeniesWithoutTheViewScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+
+            assertDenied(() -> projectFacade.getProject(PROJECT_ID));
+        }
+
+        @Test
+        void testGetProjectAllowsWithTheViewScope() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+
+            assertBodyReached(() -> projectFacade.getProject(PROJECT_ID));
+        }
+
+        @Test
+        void testGetProjectEntityDeniesWithoutTheViewScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+
+            assertDenied(() -> projectFacade.getProjectEntity(PROJECT_ID));
+        }
+
+        @Test
+        void testGetProjectEntityAllowsWithTheViewScope() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+
+            assertBodyReached(() -> projectFacade.getProjectEntity(PROJECT_ID));
+        }
+
+        @Test
+        void testGetProjectVersionsDeniesWithoutTheViewScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+
+            assertDenied(() -> projectFacade.getProjectVersions(PROJECT_ID));
+        }
+
+        @Test
+        void testGetProjectVersionsAllowsWithTheViewScope() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_VIEW);
+
+            assertBodyReached(() -> projectFacade.getProjectVersions(PROJECT_ID));
+        }
+
+        @Test
+        void testGetNonSystemProjectsDeniesANonAdminHoldingEveryResourceScope() {
+            when(permissionService.hasResourceScope(any(), anyString(), anyString())).thenReturn(true);
+
+            assertDenied(() -> projectFacade.getNonSystemProjects());
+
+            verify(permissionService).isTenantAdmin();
+        }
+
+        @Test
+        void testGetNonSystemProjectsAllowsATenantAdmin() {
             when(permissionService.isTenantAdmin()).thenReturn(true);
 
-            assertNotDenied(call);
-
-            reset(permissionService);
+            assertBodyReached(() -> projectFacade.getNonSystemProjects());
         }
 
-        private static void assertDenied(ThrowingCallable call) {
+        @Test
+        void testGetProjectsDeniesANonAdminHoldingEveryResourceScope() {
+            when(permissionService.hasResourceScope(any(), anyString(), anyString())).thenReturn(true);
+
+            assertDenied(() -> projectFacade.getProjects(null, null, null, null));
+
+            verify(permissionService).isTenantAdmin();
+        }
+
+        @Test
+        void testGetProjectsAllowsATenantAdmin() {
+            when(permissionService.isTenantAdmin()).thenReturn(true);
+
+            assertBodyReached(() -> projectFacade.getProjects(null, null, null, null));
+        }
+
+        @Test
+        void testGetWorkspaceProjectsDeniesWithoutTheWorkspaceViewScope() {
+            denyOnly(WORKSPACE_ID, WORKSPACE_TYPE, WORKFLOW_VIEW);
+
+            assertDenied(() -> projectFacade.getWorkspaceProjects(null, null, true, null, null, null, WORKSPACE_ID));
+        }
+
+        @Test
+        void testGetWorkspaceProjectsAllowsWithTheWorkspaceViewScope() {
+            grant(WORKSPACE_ID, WORKSPACE_TYPE, WORKFLOW_VIEW);
+
+            assertBodyReached(
+                () -> projectFacade.getWorkspaceProjects(null, null, true, null, null, null, WORKSPACE_ID));
+        }
+
+        @Test
+        void testGetWorkspaceProjectWorkflowsDeniesWithoutTheWorkspaceViewScope() {
+            denyOnly(WORKSPACE_ID, WORKSPACE_TYPE, WORKFLOW_VIEW);
+
+            assertDenied(() -> projectFacade.getWorkspaceProjectWorkflows(WORKSPACE_ID));
+        }
+
+        @Test
+        void testGetWorkspaceProjectWorkflowsAllowsWithTheWorkspaceViewScope() {
+            grant(WORKSPACE_ID, WORKSPACE_TYPE, WORKFLOW_VIEW);
+
+            assertBodyReached(() -> projectFacade.getWorkspaceProjectWorkflows(WORKSPACE_ID));
+        }
+
+        @Test
+        void testImportProjectDeniesWithoutTheWorkspaceCreateScope() throws Exception {
+            byte[] projectData = createProjectData();
+
+            denyOnly(WORKSPACE_ID, WORKSPACE_TYPE, PROJECT_CREATE);
+
+            assertDenied(() -> projectFacade.importProject(projectData, WORKSPACE_ID));
+        }
+
+        @Test
+        void testImportProjectAllowsWithTheWorkspaceCreateScope() throws Exception {
+            byte[] projectData = createProjectData();
+
+            grant(WORKSPACE_ID, WORKSPACE_TYPE, PROJECT_CREATE);
+
+            assertBodyReached(() -> projectFacade.importProject(projectData, WORKSPACE_ID));
+        }
+
+        @Test
+        void testImportProjectTemplateDeniesWithoutTheWorkspaceCreateScope() {
+            denyOnly(WORKSPACE_ID, WORKSPACE_TYPE, PROJECT_CREATE);
+
+            assertDenied(() -> projectFacade.importProjectTemplate("template", WORKSPACE_ID, false));
+        }
+
+        @Test
+        void testImportProjectTemplateAllowsWithTheWorkspaceCreateScope() {
+            grant(WORKSPACE_ID, WORKSPACE_TYPE, PROJECT_CREATE);
+
+            assertBodyReached(() -> projectFacade.importProjectTemplate("template", WORKSPACE_ID, false));
+        }
+
+        @Test
+        void testPublishProjectDeniesWithoutTheEditScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+
+            assertDenied(() -> projectFacade.publishProject(PROJECT_ID, "description", false));
+        }
+
+        @Test
+        void testPublishProjectDeniesWithoutThePublishScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            assertDenied(() -> projectFacade.publishProject(PROJECT_ID, "description", false));
+        }
+
+        @Test
+        void testPublishProjectAllowsWithTheEditAndPublishScopes() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+            grant(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            assertBodyReached(() -> projectFacade.publishProject(PROJECT_ID, "description", false));
+        }
+
+        @Test
+        void testPublishProjectWithDraftWorkflowsDeniesWithoutTheEditScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+
+            assertDenied(() -> projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "description", false));
+        }
+
+        @Test
+        void testPublishProjectWithDraftWorkflowsDeniesWithoutThePublishScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            assertDenied(() -> projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "description", false));
+        }
+
+        @Test
+        void testPublishProjectWithDraftWorkflowsAllowsWithTheEditAndPublishScopes() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+            grant(PROJECT_ID, PROJECT_TYPE, PROJECT_PUBLISH);
+
+            assertBodyReached(() -> projectFacade.publishProjectWithDraftWorkflows(PROJECT_ID, "description", false));
+        }
+
+        @Test
+        void testRestoreProjectVersionDeniesWithoutTheEditScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+
+            assertDenied(() -> projectFacade.restoreProjectVersion(PROJECT_ID, 1));
+        }
+
+        @Test
+        void testRestoreProjectVersionAllowsWithTheEditScope() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+
+            assertBodyReached(() -> projectFacade.restoreProjectVersion(PROJECT_ID, 1));
+        }
+
+        @Test
+        void testUpdateProjectDeniesWithoutTheEditScope() {
+            denyOnly(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+
+            assertDenied(() -> projectFacade.updateProject(newProjectDTO(PROJECT_ID)));
+        }
+
+        @Test
+        void testUpdateProjectAllowsWithTheEditScope() {
+            grant(PROJECT_ID, PROJECT_TYPE, WORKFLOW_EDIT);
+
+            assertBodyReached(() -> projectFacade.updateProject(newProjectDTO(PROJECT_ID)));
+        }
+
+        private void assertBodyReached(ThrowingCallable call) {
+            assertThatThrownBy(call)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(BODY_REACHED);
+        }
+
+        private void assertDenied(ThrowingCallable call) {
             assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
         }
 
-        private static void assertNotDenied(ThrowingCallable call) {
-            Throwable throwable = catchThrowable(call);
+        private byte[] createProjectData() throws Exception {
+            try (ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream()) {
+                try (ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
+                    zipOutputStream.putNextEntry(new ZipEntry("project.json"));
+                    zipOutputStream.write("{\"name\":\"imported\"}".getBytes(StandardCharsets.UTF_8));
+                    zipOutputStream.closeEntry();
 
-            assertThat(throwable)
-                .as("Expected the gate to let the call through, but it was denied: %s", throwable)
-                .satisfiesAnyOf(
-                    actual -> assertThat(actual).isNull(),
-                    actual -> assertThat(actual).isNotInstanceOf(AccessDeniedException.class));
+                    zipOutputStream.putNextEntry(new ZipEntry("workflow-1.json"));
+                    zipOutputStream.write("\"{}\"".getBytes(StandardCharsets.UTF_8));
+                    zipOutputStream.closeEntry();
+                }
+
+                return byteArrayOutputStream.toByteArray();
+            }
         }
 
-        private static void authenticate(String authority) {
-            SecurityContextHolder.getContext()
-                .setAuthentication(
-                    new UsernamePasswordAuthenticationToken(
-                        "user", "n/a", List.of(new SimpleGrantedAuthority(authority))));
+        private void denyOnly(long targetId, String targetType, String scope) {
+            when(permissionService.isTenantAdmin()).thenReturn(false);
+            when(permissionService.hasResourceScope(any(), anyString(), anyString())).thenReturn(true);
+            when(permissionService.hasResourceScope(targetId, targetType, scope)).thenReturn(false);
+        }
+
+        private Method getImplementation(Method method) {
+            try {
+                return ProjectFacadeImpl.class.getMethod(method.getName(), method.getParameterTypes());
+            } catch (NoSuchMethodException noSuchMethodException) {
+                throw new IllegalStateException(noSuchMethodException);
+            }
+        }
+
+        private void grant(long targetId, String targetType, String scope) {
+            when(permissionService.hasResourceScope(targetId, targetType, scope)).thenReturn(true);
+        }
+
+        private ProjectDTO newProjectDTO(Long id) {
+            return ProjectDTO.builder()
+                .id(id)
+                .name("project")
+                .workspaceId(WORKSPACE_ID)
+                .build();
         }
 
         @EnableMethodSecurity
-        static class MethodSecurityConfiguration {
+        static class Config {
+        }
+    }
+
+    @Test
+    public void testDeleteProjectInvokesDeleteListenersFirst() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        RecordingDeleteListenerConfiguration.DELETED_PROJECT_IDS.clear();
+
+        projectFacade.deleteProject(projectDTO.id());
+
+        assertThat(RecordingDeleteListenerConfiguration.DELETED_PROJECT_IDS).containsExactly(projectDTO.id());
+    }
+
+    private ProjectWorkflow addAgentWorkflow(ProjectDTO projectDTO) {
+        Workflow agentWorkflow = workflowService.create(
+            "{\"label\":\"agent\",\"tasks\":[]}", Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+        Project project = projectRepository.findById(Objects.requireNonNull(projectDTO.id()))
+            .orElseThrow();
+
+        return projectWorkflowServiceImpl.addWorkflow(
+            project.getId(), project.getLastProjectVersion(), agentWorkflow.getId(), ProjectWorkflowType.AI_AGENT);
+    }
+
+    @TestConfiguration
+    static class RecordingDeleteListenerConfiguration {
+
+        static final List<Long> DELETED_PROJECT_IDS = new CopyOnWriteArrayList<>();
+        static final List<List<Long>> DUPLICATED_PROJECT_IDS = new CopyOnWriteArrayList<>();
+        static final Map<Long, Map<String, byte[]>> IMPORTED_CONTENT = new ConcurrentHashMap<>();
+        static final List<List<Long>> RESTORED_CONTENT = new CopyOnWriteArrayList<>();
+        static final String CONTENT_FILE = "test-content/item.json";
+
+        @Bean
+        ProjectDeleteEventListener recordingProjectDeleteEventListener() {
+            return DELETED_PROJECT_IDS::add;
+        }
+
+        @Bean
+        ProjectContentContributor recordingProjectContentContributor() {
+            return new ProjectContentContributor() {
+
+                @Override
+                public String getContentDirectory() {
+                    return "test-content/";
+                }
+
+                @Override
+                public void onProjectDuplicated(long sourceProjectId, long duplicateProjectId) {
+                    DUPLICATED_PROJECT_IDS.add(List.of(sourceProjectId, duplicateProjectId));
+                }
+
+                @Override
+                public Map<String, byte[]> exportProjectContent(long projectId, int projectVersion) {
+                    return Map.of(CONTENT_FILE, "{}".getBytes(StandardCharsets.UTF_8));
+                }
+
+                @Override
+                public void importProjectContent(long projectId, long workspaceId, Map<String, byte[]> files) {
+                    IMPORTED_CONTENT.put(projectId, files);
+                }
+
+                @Override
+                public boolean isProjectContentPublishable(long projectId) {
+                    return true;
+                }
+
+                @Override
+                public void pullProjectContent(long projectId, Map<String, byte[]> files) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public void restoreProjectContent(long projectId, int projectVersion) {
+                    RESTORED_CONTENT.add(List.of(projectId, (long) projectVersion));
+                }
+
+                @Override
+                public void restoreProjectWorkflowContent(long projectId, int projectVersion, String workflowUuid) {
+                    throw new UnsupportedOperationException();
+                }
+            };
         }
     }
 }

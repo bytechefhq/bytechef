@@ -13,11 +13,14 @@ import com.bytechef.atlas.configuration.repository.git.operations.GitWorkflowOpe
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.listener.ProjectContentContributor;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.ee.automation.configuration.audit.ProjectGitAuditEvents;
 import com.bytechef.ee.automation.configuration.domain.ProjectGitConfiguration;
 import com.bytechef.ee.automation.configuration.service.ProjectGitConfigurationService;
 import com.bytechef.ee.automation.configuration.service.ProjectGitService;
@@ -25,9 +28,14 @@ import com.bytechef.ee.automation.configuration.service.WorkspaceService;
 import com.bytechef.ee.platform.configuration.dto.GitConfigurationDTO;
 import com.bytechef.ee.platform.configuration.facade.GitConfigurationFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.audit.AuditData;
+import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProjectGitFacadeImpl implements ProjectGitFacade {
 
     private final GitConfigurationFacade gitConfigurationFacade;
+    private final List<ProjectContentContributor> projectContentContributors;
     private final ProjectFacade projectFacade;
     private final ProjectGitConfigurationService projectGitConfigurationService;
     private final ProjectGitService projectGitService;
@@ -57,9 +66,10 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
         ProjectGitConfigurationService projectGitConfigurationService, ProjectGitService projectGitService,
         ProjectService projectService, ProjectWorkflowFacade projectWorkflowFacade,
         ProjectWorkflowService projectWorkflowService, WorkflowService workflowService,
-        WorkspaceService workspaceService) {
+        WorkspaceService workspaceService, List<ProjectContentContributor> projectContentContributors) {
 
         this.gitConfigurationFacade = gitConfigurationFacade;
+        this.projectContentContributors = projectContentContributors;
         this.projectFacade = projectFacade;
         this.projectGitConfigurationService = projectGitConfigurationService;
         this.projectGitService = projectGitService;
@@ -70,7 +80,15 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
         this.workspaceService = workspaceService;
     }
 
+    // Overwrites the project's workflows from the remote branch, so it needs the pull scope in its own right. The
+    // workflow writes and the publishProject call further down carry their own guards, but they run only after the pull
+    // has started, and not at all when the branch is empty, so they cannot stand in for one here. The publish requires
+    // WORKFLOW_EDIT and PROJECT_PUBLISH on the project.
     @Override
+    @Audited(event = ProjectGitAuditEvents.PROJECT_GIT_PULLED, data = {
+        @AuditData(key = "projectId", value = "#projectId")
+    })
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'PROJECT_PULL')")
     @SuppressFBWarnings("VA_FORMAT_STRING_USES_NEWLINE")
     public void pullProjectFromGit(long projectId) {
         Workspace workspace = workspaceService.getProjectWorkspace(projectId);
@@ -81,12 +99,11 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
 
         GitWorkflows gitWorkflows = projectGitService.getWorkflows(
             gitConfiguration.url(), projectGitConfiguration.getBranch(), gitConfiguration.username(),
-            gitConfiguration.password());
+            gitConfiguration.password(), getContentDirectories());
 
         Project project = projectService.getProject(projectId);
 
-        List<Workflow> oldWorkflows = projectWorkflowService
-            .getProjectWorkflows(projectId, project.getLastProjectVersion())
+        List<Workflow> oldWorkflows = getOrdinaryProjectWorkflows(projectId, project.getLastProjectVersion())
             .stream()
             .map(projectWorkflow -> workflowService.getWorkflow(projectWorkflow.getWorkflowId()))
             .toList();
@@ -105,27 +122,52 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
                 projectWorkflowFacade.updateWorkflow(
                     Objects.requireNonNull(oldWorkflow.getId()), workflow.getDefinition(), oldWorkflow.getVersion());
             }
-
-            GitInfo gitInfo = gitWorkflows.gitInfo();
-            GitConfigurationDTO gitConfigurationDTO = gitConfigurationFacade.getGitConfiguration(workspace.getId());
-
-            projectFacade.publishProject(
-                projectId,
-                """
-                    %s
-
-                    Project pulled from git repository:
-                    Repository: %s
-                    Branch: %s
-                    Commit hash: %s
-                    """.formatted(
-                    gitInfo.message(), gitConfigurationDTO.url(), projectGitConfiguration.getBranch(),
-                    gitInfo.commitHash()),
-                false);
         }
+
+        Map<String, byte[]> contentFiles = gitWorkflows.contentFiles();
+
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            Map<String, byte[]> contributorContentFiles = getContentFiles(
+                contentFiles, projectContentContributor.getContentDirectory());
+
+            if (!contributorContentFiles.isEmpty()) {
+                projectContentContributor.pullProjectContent(projectId, contributorContentFiles);
+            }
+        }
+
+        List<Workflow> pulledWorkflows = gitWorkflows.workflows();
+
+        if (pulledWorkflows.isEmpty() && contentFiles.isEmpty()) {
+            return;
+        }
+
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            if (!projectContentContributor.isProjectContentPublishable(projectId)) {
+                return;
+            }
+        }
+
+        GitInfo gitInfo = gitWorkflows.gitInfo();
+
+        projectFacade.publishProject(
+            projectId,
+            """
+                %s
+
+                Project pulled from git repository:
+                Repository: %s
+                Branch: %s
+                Commit hash: %s
+                """.formatted(
+                gitInfo.message(), gitConfiguration.url(), projectGitConfiguration.getBranch(),
+                gitInfo.commitHash()),
+            false);
     }
 
+    // Contacts the remote with the workspace's stored credentials so the Git Configuration dialog can offer a branch.
+    // Gated with that dialog's submit, ProjectGitConfigurationServiceImpl.save, so the two cannot disagree.
     @Override
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKSPACE_MANAGE')")
     public List<String> getRemoteBranches(long projectId) {
         Workspace workspace = workspaceService.getProjectWorkspace(projectId);
 
@@ -135,11 +177,21 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
             gitConfiguration.url(), gitConfiguration.username(), gitConfiguration.password());
     }
 
+    // PROJECT_PUSH, not the PROJECT_PUBLISH that ProjectServiceImpl.publishProject requires of the publish this is
+    // normally reached from. Publishing a project whose Git configuration is enabled needs both, since
+    // ProjectGitSyncEventListenerImpl reaches this only for such a project. Both sit at EDITOR rank, so only a custom
+    // role can hold one without the other. Push stays with editors because it writes to a branch of a repository an
+    // administrator configured and changes nothing inside ByteChef; pull, which overwrites the project, is ADMIN.
     @Override
+    @Audited(event = ProjectGitAuditEvents.PROJECT_GIT_PUSHED, data = {
+        @AuditData(key = "projectId", value = "#projectId"),
+        @AuditData(key = "commitId", value = "#result")
+    })
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'PROJECT_PUSH')")
     public String pushProjectToGit(long projectId, String commitMessage) {
         Project project = projectService.getProject(projectId);
 
-        List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(
+        List<ProjectWorkflow> projectWorkflows = getOrdinaryProjectWorkflows(
             projectId, project.getLastProjectVersion());
 
         Workspace workspace = workspaceService.getProjectWorkspace(projectId);
@@ -148,11 +200,59 @@ public class ProjectGitFacadeImpl implements ProjectGitFacade {
         ProjectGitConfiguration projectGitConfiguration = projectGitConfigurationService.getProjectGitConfiguration(
             projectId);
 
+        Map<String, byte[]> contentFiles = new LinkedHashMap<>();
+
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            contentFiles.putAll(
+                projectContentContributor.exportProjectContent(projectId, project.getLastProjectVersion()));
+        }
+
         return projectGitService.save(
             projectWorkflows.stream()
                 .map(projectWorkflow -> workflowService.getWorkflow(projectWorkflow.getWorkflowId()))
                 .toList(),
-            commitMessage, gitConfigurationDTO.url(), projectGitConfiguration.getBranch(),
-            gitConfigurationDTO.username(), gitConfigurationDTO.password());
+            contentFiles, getContentDirectories(), commitMessage, gitConfigurationDTO.url(),
+            projectGitConfiguration.getBranch(), gitConfigurationDTO.username(), gitConfigurationDTO.password());
+    }
+
+    private List<String> getContentDirectories() {
+        return projectContentContributors.stream()
+            .map(ProjectContentContributor::getContentDirectory)
+            .toList();
+    }
+
+    private static Map<String, byte[]> getContentFiles(Map<String, byte[]> contentFiles, String contentDirectory) {
+        Map<String, byte[]> directoryContentFiles = new LinkedHashMap<>();
+
+        for (Map.Entry<String, byte[]> entry : contentFiles.entrySet()) {
+            String path = entry.getKey();
+
+            if (path.startsWith(contentDirectory)) {
+                directoryContentFiles.put(path, entry.getValue());
+            }
+        }
+
+        return directoryContentFiles;
+    }
+
+    private List<ProjectWorkflow> getOrdinaryProjectWorkflows(long projectId, int projectVersion) {
+        return projectWorkflowService.getProjectWorkflows(projectId, projectVersion)
+            .stream()
+            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
+            .toList();
+    }
+
+    // Chooses the branch a project syncs with and turns sync on or off, which decides whether publishing pushes to Git.
+    // The reads stay open: a branch name and an enabled flag are not sensitive, and the project list and the project
+    // menu load them for every member.
+    @Override
+    @Audited(event = ProjectGitAuditEvents.PROJECT_GIT_CONFIGURATION_SAVED, data = {
+        @AuditData(key = "projectId", value = "#projectGitConfiguration.projectId"),
+        @AuditData(key = "branch", value = "#projectGitConfiguration.branch"),
+        @AuditData(key = "enabled", value = "#projectGitConfiguration.enabled")
+    })
+    @PreAuthorize("hasPermission(#projectGitConfiguration.projectId, 'Project', 'WORKSPACE_MANAGE')")
+    public void saveProjectGitConfiguration(ProjectGitConfiguration projectGitConfiguration) {
+        projectGitConfigurationService.save(projectGitConfiguration);
     }
 }

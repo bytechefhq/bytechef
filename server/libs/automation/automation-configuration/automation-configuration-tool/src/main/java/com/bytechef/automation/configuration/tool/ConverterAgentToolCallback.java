@@ -189,8 +189,6 @@ public class ConverterAgentToolCallback implements ToolCallback {
 
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {
-            log.warn("importWorkflow cannot run its sub-agent: {}", exception.getMessage());
-
             throw exception;
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(

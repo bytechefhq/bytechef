@@ -16,14 +16,18 @@
 
 package com.bytechef.automation.configuration.facade;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedWorkflowDTO;
+import com.bytechef.automation.configuration.dto.WorkflowApplyResultDTO;
 import com.bytechef.automation.configuration.dto.WorkflowTemplateDTO;
+import com.bytechef.automation.configuration.workflow.WorkflowKind;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -33,11 +37,22 @@ public interface ProjectWorkflowFacade {
 
     ProjectWorkflow addWorkflow(long projectId, String definition);
 
+    WorkflowApplyResultDTO applyWorkflow(
+        String workflowId, String definition, int version, @Nullable WorkflowKind kind, long environmentId,
+        @Nullable Set<String> allowedComponentNames);
+
+    void checkDraft(String workflowId);
+
     void deleteSharedWorkflow(String workflowId);
 
     void deleteWorkflow(String workflowId);
 
     String duplicateWorkflow(long projectId, String workflowId);
+
+    /**
+     * Returns the workflow behind a project workflow so its definition can be downloaded.
+     */
+    Workflow exportWorkflow(String workflowId);
 
     void exportSharedWorkflow(String workflowId, @Nullable String description);
 

@@ -48,6 +48,11 @@ class ApiCollectionEndpointServiceTest {
             .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
+    /**
+     * The persisted pointer must survive an update whose argument carries none —
+     * {@code ApiCollectionEndpointDTO#toApiCollectionEndpoint()} never maps it, so blanking it here would orphan the
+     * endpoint from its workflow on every ordinary save.
+     */
     @Test
     void testUpdateKeepsPersistedProjectDeploymentWorkflowIdWhenTheArgumentCarriesNone() {
         ApiCollectionEndpoint apiCollectionEndpoint = endpointWithoutPointer();

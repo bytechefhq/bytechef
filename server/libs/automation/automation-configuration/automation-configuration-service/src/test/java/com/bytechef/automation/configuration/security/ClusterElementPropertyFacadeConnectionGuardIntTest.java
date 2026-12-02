@@ -18,21 +18,25 @@ package com.bytechef.automation.configuration.security;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.WorkspaceApiKeyIntTestConfigurationSharedMocks;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.configuration.facade.ClusterElementPropertyFacade;
 import com.bytechef.platform.configuration.facade.ClusterElementPropertyFacadeImpl;
+import com.bytechef.platform.configuration.security.McpComponentConnectionAccess;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -125,11 +129,89 @@ class ClusterElementPropertyFacadeConnectionGuardIntTest {
                 .isInstanceOf(AccessDeniedException.class);
     }
 
+    @Nested
+    class ConnectionScope {
+
+        private static final String CONNECTION = "Connection";
+
+        @MockitoBean(name = "mcpComponentConnectionAccess")
+        private McpComponentConnectionAccess mcpComponentConnectionAccess;
+
+        @MockitoBean
+        private PermissionService permissionService;
+
+        @BeforeEach
+        void beforeEach() {
+            authenticate(AuthorityConstants.USER);
+
+            when(mcpComponentConnectionAccess.isMcpComponentConnection(
+                MCP_COMPONENT_ID, "component", 1, WORKSPACE_CONNECTION_ID))
+                    .thenReturn(true);
+        }
+
+        @Test
+        void testGetClusterElementOptionsRefusesACallerWithWorkflowViewButNoConnectionView() {
+            when(permissionService.hasResourceScope(WORKSPACE_CONNECTION_ID, CONNECTION, "WORKFLOW_VIEW"))
+                .thenReturn(true);
+
+            assertThatThrownBy(() -> getClusterElementOptions(WORKSPACE_CONNECTION_ID))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testGetClusterElementOptionsAllowsACallerWithConnectionView() {
+            when(permissionService.hasResourceScope(WORKSPACE_CONNECTION_ID, CONNECTION, "CONNECTION_VIEW"))
+                .thenReturn(true);
+
+            getClusterElementOptions(WORKSPACE_CONNECTION_ID);
+
+            verifyClusterElementOptionsExecuted(WORKSPACE_CONNECTION_ID);
+        }
+
+        @Test
+        void testGetClusterElementDynamicPropertiesRefusesACallerWithWorkflowViewButNoConnectionView() {
+            when(permissionService.hasResourceScope(WORKSPACE_CONNECTION_ID, CONNECTION, "WORKFLOW_VIEW"))
+                .thenReturn(true);
+
+            assertThatThrownBy(() -> getClusterElementDynamicProperties(WORKSPACE_CONNECTION_ID))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void testGetClusterElementDynamicPropertiesAllowsACallerWithConnectionView() {
+            when(permissionService.hasResourceScope(WORKSPACE_CONNECTION_ID, CONNECTION, "CONNECTION_VIEW"))
+                .thenReturn(true);
+
+            getClusterElementDynamicProperties(WORKSPACE_CONNECTION_ID);
+
+            verify(clusterElementDefinitionFacade).executeDynamicProperties(
+                "component", 1, "clusterElement", "property", Map.of(), List.of(), WORKSPACE_CONNECTION_ID);
+        }
+
+        @Test
+        void testGetClusterElementOptionsRefusesAConnectionViewerWhenItIsNotTheMcpComponentConnection() {
+            when(permissionService.hasResourceScope(WORKSPACE_CONNECTION_ID, CONNECTION, "CONNECTION_VIEW"))
+                .thenReturn(true);
+            when(mcpComponentConnectionAccess.isMcpComponentConnection(
+                MCP_COMPONENT_ID, "component", 1, WORKSPACE_CONNECTION_ID))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() -> getClusterElementOptions(WORKSPACE_CONNECTION_ID))
+                .isInstanceOf(AccessDeniedException.class);
+        }
+    }
+
     private static void authenticate(String authority) {
         SecurityContextHolder.getContext()
             .setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(
                     "user@localhost.com", null, List.of(new SimpleGrantedAuthority(authority))));
+    }
+
+    private void getClusterElementDynamicProperties(Long connectionId) {
+        clusterElementPropertyFacade.getClusterElementDynamicProperties(
+            "component", 1, "clusterElement", "property", Map.of(), List.of(), MCP_COMPONENT_ID, null,
+            connectionId);
     }
 
     private void getClusterElementOptions(Long connectionId) {

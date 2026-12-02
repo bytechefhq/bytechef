@@ -8,6 +8,7 @@
 package com.bytechef.ee.automation.configuration.facade;
 
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.ee.automation.configuration.dto.CodeWorkflowSourceDTO;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
@@ -28,13 +29,13 @@ public interface ProjectCodeWorkflowFacade {
 
     List<Project> getCodeWorkflowProjects();
 
-    String getCodeWorkflowSource(long projectId);
+    CodeWorkflowSourceDTO getCodeWorkflowSource(long projectId);
 
     void save(long workspaceId, byte[] bytes, Language language);
 
     void save(long workspaceId, byte[] bytes, Language language, Environment environment, boolean enable);
 
-    void updateCodeWorkflowSource(long projectId, String content);
+    int updateCodeWorkflowSource(long projectId, String content, @Nullable Integer version);
 
     void deployCodeWorkflowSource(long projectId, Language language, String content);
 

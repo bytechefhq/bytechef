@@ -17,11 +17,13 @@
 package com.bytechef.automation.search.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacadeImpl;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.automation.configuration.service.CurrentUserResolverImpl;
+import com.bytechef.automation.configuration.service.DefaultResourceVisibilityResolver;
 import com.bytechef.automation.configuration.service.PermissionServiceImpl;
 import com.bytechef.automation.configuration.service.WorkspaceServiceImpl;
 import com.bytechef.automation.search.SearchAssetProvider;
@@ -30,6 +32,7 @@ import com.bytechef.automation.search.SearchResult;
 import com.bytechef.cache.config.CacheConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.web.authentication.TestNonPlatformUserAuthentication;
 import com.bytechef.platform.user.callback.UserCallback;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
@@ -51,6 +54,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -162,6 +166,22 @@ class AutomationSearchFacadeIntTest {
             new TestSearchResult(2L, SearchAssetType.CONNECTION), new TestSearchResult(3L, SearchAssetType.WORKFLOW));
     }
 
+    @Test
+    void testSearchRefusesAConnectedUser() {
+        workspaceRepository.save(new Workspace("search-workspace"));
+
+        workflowSearchAssetProvider.setResults(List.of(new TestSearchResult(1L, SearchAssetType.WORKFLOW)));
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(TestNonPlatformUserAuthentication.of(LOGIN));
+
+        assertThatThrownBy(() -> automationSearchFacade.search("slack", 10))
+            .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(connectionSearchAssetProvider.getWorkspaceIds()).isNull();
+        assertThat(workflowSearchAssetProvider.getWorkspaceIds()).isNull();
+    }
+
     static class RecordingSearchAssetProvider implements SearchAssetProvider {
 
         private final SearchAssetType searchAssetType;
@@ -215,9 +235,9 @@ class AutomationSearchFacadeIntTest {
     @EnableAutoConfiguration
     @Import({
         AutomationSearchFacadeImpl.class, CacheConfiguration.class, CurrentUserResolverImpl.class,
-        LiquibaseConfiguration.class,
-        PermissionServiceImpl.class, PostgreSQLContainerConfiguration.class, UserCallback.class, UserServiceImpl.class,
-        WorkspaceFacadeImpl.class, WorkspaceServiceImpl.class
+        DefaultResourceVisibilityResolver.class, LiquibaseConfiguration.class, PermissionServiceImpl.class,
+        PostgreSQLContainerConfiguration.class, UserCallback.class, UserServiceImpl.class, WorkspaceFacadeImpl.class,
+        WorkspaceServiceImpl.class
     })
     static class AutomationSearchFacadeIntTestConfiguration {
 

@@ -56,5 +56,13 @@ dependencies {
 
     testImplementation("org.springframework:spring-webflux")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.security:spring-security-config")
+    testImplementation("org.springframework.security:spring-security-web")
+    testImplementation(project(":server:ee:libs:automation:automation-security-web:automation-security-web-impl"))
+    testImplementation(project(":server:libs:core:tenant:tenant-api"))
+    testImplementation(project(":server:libs:platform:platform-api"))
+    testImplementation(project(":server:libs:platform:platform-security:platform-security-api"))
+    testImplementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
+    testImplementation(project(":server:libs:platform:platform-user:platform-user-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
 }

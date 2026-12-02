@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.agui.core.context.Context;
@@ -37,26 +38,38 @@ import com.bytechef.automation.configuration.security.AutomationAuthorizationCon
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
+import com.bytechef.platform.security.web.authentication.TestNonPlatformUserAuthentication;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * @author Ivica Cardic
  */
 class WorkflowEditorSpringAIAgentTest {
 
+    private static final String OTHER_USERS_WORKFLOW_ID = "workflow-of-bob";
+    private static final String OWN_WORKFLOW_ID = "workflow-of-alice";
+
     private final WorkflowService workflowService = mock(WorkflowService.class);
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade = mock(WorkflowNodeOutputFacade.class);
     private final PermissionService permissionService = mock(PermissionService.class);
     private final SecurityContextRehydrator securityContextRehydrator = mock(SecurityContextRehydrator.class);
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void testCreateSystemMessageDeniesInaccessibleWorkflow() throws Exception {
@@ -173,37 +186,85 @@ class WorkflowEditorSpringAIAgentTest {
     }
 
     @Test
-    void testCreateSystemMessageSkipsNothingForEmbeddedRun() throws Exception {
+    void testConnectedUsersRunOnAnotherUsersWorkflowIsDenied() throws Exception {
+        Authentication alice = TestNonPlatformUserAuthentication.of("alice");
+        AtomicReference<Authentication> checkedAs = new AtomicReference<>();
+
+        when(permissionService.hasWorkflowScope(OTHER_USERS_WORKFLOW_ID, "WORKFLOW_VIEW")).thenAnswer(invocation -> {
+            checkedAs.set(getCurrentAuthentication());
+
+            return false;
+        });
+
+        WorkflowEditorSpringAIAgent agent = newAgent();
+
+        State state = newState(OTHER_USERS_WORKFLOW_ID, alice);
+
+        assertThatThrownBy(() -> agent.createSystemMessage(state, new ArrayList<>()))
+            .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(checkedAs.get()).isSameAs(alice);
+
+        verify(workflowService, never()).getWorkflow(anyString());
+    }
+
+    @Test
+    void testConnectedUsersRunOnOwnWorkflowReadsOutputsAsTheUserWithoutSkippingChecks() throws Exception {
+        Authentication alice = TestNonPlatformUserAuthentication.of("alice");
+        AtomicReference<Authentication> readAs = new AtomicReference<>();
+        AtomicBoolean skipChecksDuringRead = new AtomicBoolean(true);
         Workflow workflow = mock(Workflow.class);
 
+        when(permissionService.hasWorkflowScope(OWN_WORKFLOW_ID, "WORKFLOW_VIEW")).thenReturn(true);
         when(workflow.getDefinition()).thenReturn("{}");
-        when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-
-        AtomicBoolean skipInside = new AtomicBoolean(true);
-
-        when(workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs("wf-1", null, 0))
+        when(workflowService.getWorkflow(OWN_WORKFLOW_ID)).thenReturn(workflow);
+        when(workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs(OWN_WORKFLOW_ID, null, 0))
             .thenAnswer(invocation -> {
-                skipInside.set(AutomationAuthorizationContext.isSkipChecks());
+                readAs.set(getCurrentAuthentication());
+                skipChecksDuringRead.set(AutomationAuthorizationContext.isSkipChecks());
 
                 return List.of();
             });
 
         WorkflowEditorSpringAIAgent agent = newAgent();
 
-        Map<String, Object> stateMap = new HashMap<>();
+        agent.createSystemMessage(newState(OWN_WORKFLOW_ID, alice), new ArrayList<>());
 
-        stateMap.put("workflowId", "wf-1");
-        stateMap.put(CopilotConstants.STATE_AUTHENTICATION, mock(Authentication.class));
+        assertThat(readAs.get()).isSameAs(alice);
+        assertThat(skipChecksDuringRead.get()).isFalse();
+    }
 
-        State state = new State(stateMap);
+    @Test
+    void testCarriedAuthenticationWinsOverAClientSuppliedUserId() throws Exception {
+        Authentication alice = TestNonPlatformUserAuthentication.of("alice");
+        AtomicReference<Authentication> checkedAs = new AtomicReference<>();
+        AtomicReference<Authentication> readAs = new AtomicReference<>();
+        Workflow workflow = mock(Workflow.class);
 
-        assertThatCode(() -> agent.createSystemMessage(state, new ArrayList<>()))
-            .doesNotThrowAnyException();
+        when(permissionService.hasWorkflowScope(OWN_WORKFLOW_ID, "WORKFLOW_VIEW")).thenAnswer(invocation -> {
+            checkedAs.set(getCurrentAuthentication());
 
-        verify(permissionService, never()).hasWorkflowScope(anyString(), anyString());
-        verify(workflowService).getWorkflow("wf-1");
+            return true;
+        });
+        when(workflow.getDefinition()).thenReturn("{}");
+        when(workflowService.getWorkflow(OWN_WORKFLOW_ID)).thenReturn(workflow);
+        when(workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs(OWN_WORKFLOW_ID, null, 0))
+            .thenAnswer(invocation -> {
+                readAs.set(getCurrentAuthentication());
 
-        assertThat(skipInside).isFalse();
+                return List.of();
+            });
+
+        State state = newState(OWN_WORKFLOW_ID, alice);
+
+        state.set(CopilotConstants.STATE_AUTHENTICATED_USER_ID, 1L);
+
+        newAgent().createSystemMessage(state, new ArrayList<>());
+
+        assertThat(checkedAs.get()).isSameAs(alice);
+        assertThat(readAs.get()).isSameAs(alice);
+
+        verifyNoInteractions(securityContextRehydrator);
     }
 
     @Test
@@ -255,6 +316,20 @@ class WorkflowEditorSpringAIAgentTest {
             .systemMessage("system")
             .state(new State(new HashMap<>()))
             .build();
+    }
+
+    private static Authentication getCurrentAuthentication() {
+        return SecurityContextHolder.getContext()
+            .getAuthentication();
+    }
+
+    private static State newState(String workflowId, Authentication authentication) {
+        Map<String, Object> stateMap = new HashMap<>();
+
+        stateMap.put("workflowId", workflowId);
+        stateMap.put(CopilotConstants.STATE_AUTHENTICATION, authentication);
+
+        return new State(stateMap);
     }
 
     private static State newState(String workflowId, long userId) {
