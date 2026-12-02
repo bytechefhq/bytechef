@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.configuration.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -24,7 +25,9 @@ import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.ee.automation.configuration.dto.CodeWorkflowSourceDTO;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
+import com.bytechef.ee.automation.configuration.tool.CodeWorkflowTools.CodeWorkflowSourceSaveInfo;
 import com.bytechef.ee.automation.configuration.tool.config.CodeWorkflowToolIntTestConfiguration;
 import com.bytechef.ee.automation.configuration.tool.exception.CodeWorkflowToolErrorType;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
@@ -32,8 +35,10 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.graalvm.polyglot.Context;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
@@ -42,6 +47,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -201,19 +209,79 @@ class CodeWorkflowToolsIntTest {
     }
 
     @Test
-    void testUpdateCodeWorkflowSourceReturnsConfirmationMessage() {
+    void testUpdateCodeWorkflowSourceSavesAndRaisesTheVersion() {
         long projectId = createCodeWorkflow("my-code-project", WORKSPACE_ID);
 
-        String source = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
+        CodeWorkflowSourceDTO codeWorkflowSourceDTO = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
 
-        String updatedSource = source.replace("A code workflow.", "An updated code workflow.");
+        String updatedSource = updateDescription(codeWorkflowSourceDTO.source());
 
-        String result = codeWorkflowTools.updateCodeWorkflowSource(
-            null, projectId, updatedSource, workspaceToolContext(WORKSPACE_ID));
+        CodeWorkflowSourceSaveInfo codeWorkflowSourceSaveInfo = codeWorkflowTools.updateCodeWorkflowSource(
+            null, projectId, updatedSource, codeWorkflowSourceDTO.version(), workspaceToolContext(WORKSPACE_ID));
 
-        verify(projectCodeWorkflowFacade).updateCodeWorkflowSource(projectId, updatedSource);
-        assertThat(result).isEqualTo("Updated code workflow project " + projectId + ".");
-        assertThat(projectCodeWorkflowFacade.getCodeWorkflowSource(projectId)).isEqualTo(updatedSource);
+        CodeWorkflowSourceDTO savedCodeWorkflowSourceDTO = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
+
+        assertThat(savedCodeWorkflowSourceDTO.source()).isEqualTo(updatedSource);
+        assertThat(savedCodeWorkflowSourceDTO.version()).isGreaterThan(codeWorkflowSourceDTO.version());
+        assertThat(codeWorkflowSourceSaveInfo)
+            .isEqualTo(new CodeWorkflowSourceSaveInfo(projectId, savedCodeWorkflowSourceDTO.version()));
+    }
+
+    @Test
+    void testUpdateCodeWorkflowSourceRefusesAStaleVersion() {
+        long projectId = createCodeWorkflow("my-code-project", WORKSPACE_ID);
+
+        CodeWorkflowSourceDTO codeWorkflowSourceDTO = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
+
+        String updatedSource = updateDescription(codeWorkflowSourceDTO.source());
+
+        codeWorkflowTools.updateCodeWorkflowSource(
+            null, projectId, updatedSource, codeWorkflowSourceDTO.version(), workspaceToolContext(WORKSPACE_ID));
+
+        assertThatThrownBy(
+            () -> codeWorkflowTools.updateCodeWorkflowSource(
+                null, projectId, codeWorkflowSourceDTO.source(), codeWorkflowSourceDTO.version(),
+                workspaceToolContext(WORKSPACE_ID)))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessageStartingWith("Failed to update code workflow source: ")
+                    .hasMessageContaining("read the source again");
+
+        CodeWorkflowSourceDTO savedCodeWorkflowSourceDTO = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
+
+        assertThat(savedCodeWorkflowSourceDTO.source()).isEqualTo(updatedSource);
+    }
+
+    @Test
+    void testUpdateCodeWorkflowSourceWithoutAVersionStillSaves() {
+        long projectId = createCodeWorkflow("my-code-project", WORKSPACE_ID);
+
+        CodeWorkflowSourceDTO codeWorkflowSourceDTO = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
+
+        String updatedSource = updateDescription(codeWorkflowSourceDTO.source());
+
+        codeWorkflowTools.updateCodeWorkflowSource(
+            null, projectId, updatedSource, null, workspaceToolContext(WORKSPACE_ID));
+
+        CodeWorkflowSourceDTO savedCodeWorkflowSourceDTO = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
+
+        assertThat(savedCodeWorkflowSourceDTO.source()).isEqualTo(updatedSource);
+    }
+
+    @Test
+    void testUpdateCodeWorkflowSourceDescribesTheVersionAsTheGuardAgainstOverwritingAnotherEdit() {
+        ToolCallback toolCallback = Arrays.stream(ToolCallbacks.from(codeWorkflowTools))
+            .filter(curToolCallback -> {
+                ToolDefinition toolDefinition = curToolCallback.getToolDefinition();
+
+                return Objects.equals(toolDefinition.name(), "updateCodeWorkflowSource");
+            })
+            .findFirst()
+            .orElseThrow();
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.inputSchema()).contains("getCodeWorkflowSource")
+            .contains("someone else");
     }
 
     @Test
@@ -222,7 +290,7 @@ class CodeWorkflowToolsIntTest {
 
         assertThatThrownBy(
             () -> codeWorkflowTools.updateCodeWorkflowSource(
-                null, projectId, "content", workspaceToolContext(WORKSPACE_ID)))
+                null, projectId, "content", null, workspaceToolContext(WORKSPACE_ID)))
                     .isInstanceOf(ExecutionException.class)
                     .hasMessageStartingWith(
                         "Failed to update code workflow source: Failed to load code workflow source: ")
@@ -236,7 +304,7 @@ class CodeWorkflowToolsIntTest {
 
         ExecutionException executionException = withTableRenamed(
             "code_workflow_container", () -> codeWorkflowTools.updateCodeWorkflowSource(
-                null, projectId, "content", workspaceToolContext(WORKSPACE_ID)));
+                null, projectId, "content", null, workspaceToolContext(WORKSPACE_ID)));
 
         assertThat(executionException.getErrorKey())
             .isEqualTo(CodeWorkflowToolErrorType.UPDATE_SOURCE.getErrorKey());
@@ -249,25 +317,28 @@ class CodeWorkflowToolsIntTest {
 
         assertThatThrownBy(
             () -> codeWorkflowTools.updateCodeWorkflowSource(
-                null, projectId, "content", workspaceToolContext(WORKSPACE_ID)))
+                null, projectId, "content", null, workspaceToolContext(WORKSPACE_ID)))
                     .isInstanceOf(ExecutionException.class)
                     .hasMessage(
                         "Failed to update code workflow source: Code workflow project " + projectId +
                             " was not found in workspace " + WORKSPACE_ID);
 
-        verify(projectCodeWorkflowFacade, never()).updateCodeWorkflowSource(anyLong(), anyString());
+        verify(projectCodeWorkflowFacade, never()).updateCodeWorkflowSource(anyLong(), anyString(), any());
     }
 
     @Test
-    void testGetCodeWorkflowSourceReturnsSourceText() {
+    void testGetCodeWorkflowSourceReturnsTheSourceWithItsVersion() {
         long projectId = createCodeWorkflow("my-code-project", WORKSPACE_ID);
 
-        String result =
+        CodeWorkflowSourceDTO codeWorkflowSourceDTO =
             readCodeWorkflowTools.getCodeWorkflowSource(null, projectId, workspaceToolContext(WORKSPACE_ID));
 
         verify(projectCodeWorkflowFacade).getCodeWorkflowSource(projectId);
-        assertThat(result).contains("name: \"my-code-project\"")
+        assertThat(codeWorkflowSourceDTO.projectId()).isEqualTo(projectId);
+        assertThat(codeWorkflowSourceDTO.language()).isEqualTo(Language.JAVASCRIPT);
+        assertThat(codeWorkflowSourceDTO.source()).contains("name: \"my-code-project\"")
             .contains("my_workflow");
+        assertThat(codeWorkflowSourceDTO.version()).isPositive();
     }
 
     @Test
@@ -361,13 +432,13 @@ class CodeWorkflowToolsIntTest {
     void testUpdateCodeWorkflowSourceRequiresWorkspaceIdWithoutAChatWorkspace() {
         long projectId = createCodeWorkflow("my-code-project", WORKSPACE_ID);
 
-        assertThatThrownBy(() -> codeWorkflowTools.updateCodeWorkflowSource(null, projectId, "content", null))
+        assertThatThrownBy(() -> codeWorkflowTools.updateCodeWorkflowSource(null, projectId, "content", null, null))
             .isInstanceOf(ExecutionException.class)
             .hasMessageContaining("workspaceId is required")
             .extracting(thrown -> ((ExecutionException) thrown).getErrorKey())
             .isEqualTo(CodeWorkflowToolErrorType.UPDATE_SOURCE.getErrorKey());
 
-        verify(projectCodeWorkflowFacade, never()).updateCodeWorkflowSource(anyLong(), anyString());
+        verify(projectCodeWorkflowFacade, never()).updateCodeWorkflowSource(anyLong(), anyString(), any());
     }
 
     @Test
@@ -379,11 +450,11 @@ class CodeWorkflowToolsIntTest {
 
         doThrow(executionException)
             .when(projectCodeWorkflowFacade)
-            .updateCodeWorkflowSource(projectId, "content");
+            .updateCodeWorkflowSource(projectId, "content", null);
 
         assertThatThrownBy(
             () -> codeWorkflowTools.updateCodeWorkflowSource(
-                null, projectId, "content", workspaceToolContext(WORKSPACE_ID)))
+                null, projectId, "content", null, workspaceToolContext(WORKSPACE_ID)))
                     .isSameAs(executionException);
     }
 
@@ -478,5 +549,9 @@ class CodeWorkflowToolsIntTest {
         } finally {
             restoreTable(tableName);
         }
+    }
+
+    private static String updateDescription(String source) {
+        return source.replace("A code workflow.", "An updated code workflow.");
     }
 }

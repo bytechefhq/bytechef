@@ -50,6 +50,11 @@ class EmbeddedMcpServerSearchAssetProvider implements EmbeddedSearchAssetProvide
         return EmbeddedSearchAssetType.MCP_SERVER;
     }
 
+    @Override
+    public String getViewScope() {
+        return "MCP_VIEW";
+    }
+
     private static boolean containsIgnoreCase(@Nullable String text, String query) {
         if (text == null) {
             return false;

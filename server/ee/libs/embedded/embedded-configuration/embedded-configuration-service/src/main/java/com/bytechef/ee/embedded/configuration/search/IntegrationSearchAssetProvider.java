@@ -49,6 +49,11 @@ class IntegrationSearchAssetProvider implements EmbeddedSearchAssetProvider {
         return EmbeddedSearchAssetType.INTEGRATION;
     }
 
+    @Override
+    public String getViewScope() {
+        return "WORKFLOW_VIEW";
+    }
+
     private static boolean containsIgnoreCase(@Nullable String text, String query) {
         if (text == null) {
             return false;

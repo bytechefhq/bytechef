@@ -20,4 +20,9 @@ public interface EmbeddedSearchAssetProvider {
     List<? extends EmbeddedSearchResult> search(String query, int limit, @Nullable Long environmentId);
 
     EmbeddedSearchAssetType getAssetType();
+
+    /**
+     * The embedded permission scope a caller needs, in the searched environment, to see this provider's results.
+     */
+    String getViewScope();
 }

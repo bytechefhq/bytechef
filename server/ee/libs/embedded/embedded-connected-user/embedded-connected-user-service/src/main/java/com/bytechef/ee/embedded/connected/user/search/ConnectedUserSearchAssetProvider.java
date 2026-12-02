@@ -51,6 +51,11 @@ class ConnectedUserSearchAssetProvider implements EmbeddedSearchAssetProvider {
         return EmbeddedSearchAssetType.CONNECTED_USER;
     }
 
+    @Override
+    public String getViewScope() {
+        return "CONNECTED_USER_VIEW";
+    }
+
     private static String getName(ConnectedUser connectedUser) {
         String name = connectedUser.getName();
 
