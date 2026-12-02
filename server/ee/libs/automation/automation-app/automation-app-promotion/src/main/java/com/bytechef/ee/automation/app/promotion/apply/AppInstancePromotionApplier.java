@@ -54,6 +54,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @version ee
@@ -158,6 +160,8 @@ public class AppInstancePromotionApplier {
 
         if (deployMode == DeployMode.ALREADY_LIVE) {
             appInstancePromotion = completeStage3(appInstancePromotion, target);
+        } else if (appInstancePromotion.getStatus() == AppInstancePromotionStatus.COMPLETED) {
+            publishAuditEvent(AppAuditEvent.APP_PROMOTION_COMPLETED, appInstancePromotion, target);
         }
 
         return new StepAResult(
@@ -414,7 +418,7 @@ public class AppInstancePromotionApplier {
 
             appInstancePromotionBindingWriter.revertWidenings(target, revertibleWidenings);
 
-            appliedChanges.removeAll(appliedWidenings);
+            appliedChanges.removeAll(revertibleWidenings);
             revertedChanges.addAll(revertibleWidenings);
         }
 
@@ -567,7 +571,21 @@ public class AppInstancePromotionApplier {
             auditData.put("appDeploymentId", appDeploymentId);
         }
 
-        appAuditPublisher.publish(appAuditEvent, target.getAppId(), auditData);
+        long appId = target.getAppId();
+
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            appAuditPublisher.publish(appAuditEvent, appId, auditData);
+
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCommit() {
+                appAuditPublisher.publish(appAuditEvent, appId, auditData);
+            }
+        });
     }
 
     private static void recordDeploymentId(
