@@ -577,6 +577,8 @@ name. `APP_API_COLLECTION_NOT_FOUND` is mapped but not thrown today.
   `AppBindingDTO.componentVersion` is a nullable `Integer`, null for them (GraphQL `AppBinding.componentVersion: Int`,
   not required in the app-facing OpenAPI). The Bindings tab marks such a binding "Unavailable" and never loads its
   operations. `executeAction`/`executeTool` still resolve with `getComponentDefinition` and fail that one call.
+- All six bind and unbind facade methods (connection, workflow, API collection) take the app instance row lock
+  (`AppInstanceService.lockAppInstance`) as their first statement, so a binding edit waits for a promotion in flight.
 - Rebinding a key to a different connection publishes `APP_CONNECTION_BOUND` with `previousConnectionId`; the same
   connection publishes `APP_OPERATIONS_CHANGED`. `AppConnectionService.unbind` returns whether a row was deleted and
   `APP_CONNECTION_UNBOUND` is published only then. `updateApp` publishes `APP_UPDATED` and `updateAppInstance`
