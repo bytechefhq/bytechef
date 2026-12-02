@@ -1077,7 +1077,7 @@ Phase 8. What an operator can see about an app after the fact.
 
 ### Audit events
 
-`AppAuditEvent` (35 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
+`AppAuditEvent` (37 names) through `AppAuditPublisher`; every payload also carries `appId`, added by the publisher.
 Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentFacadeImpl`, `AppSharingFacadeImpl`,
 `AppWorkflowFacadeImpl` and `AppApiCollectionFacadeImpl` is listed in `AuditDataContractTest` (server-app).
 
@@ -1085,7 +1085,7 @@ Every guarded write of `AppFacadeImpl`, `AppInstanceFacadeImpl`, `AppDeploymentF
 |------|--------|
 | App | `APP_CREATED`, `APP_UPDATED`, `APP_DELETED`, `APP_ACTIVATED`, `APP_SUSPENDED`, `APP_ARCHIVED` |
 | Portal | `APP_PUBLISHED_TO_PORTAL`, `APP_UNPUBLISHED_FROM_PORTAL` |
-| Instance | `APP_INSTANCE_CREATED`, `APP_INSTANCE_UPDATED`, `APP_INSTANCE_ACTIVATED`, `APP_INSTANCE_SUSPENDED`, `APP_INSTANCE_TERMINATED`, `APP_INSTANCE_DELETED`, `APP_SECRET_KEY_ROTATED`, `APP_USER_AUTH_CHANGED` |
+| Instance | `APP_INSTANCE_CREATED`, `APP_INSTANCE_UPDATED`, `APP_INSTANCE_ACTIVATED`, `APP_INSTANCE_SUSPENDED`, `APP_INSTANCE_TERMINATED`, `APP_INSTANCE_DELETED`, `APP_INSTANCE_LINKED`, `APP_INSTANCE_UNLINKED`, `APP_SECRET_KEY_ROTATED`, `APP_USER_AUTH_CHANGED` |
 | Deployment | `APP_DEPLOYMENT_INITIATED`, `APP_DEPLOYMENT_COMPLETED`, `APP_DEPLOYMENT_FAILED`, `APP_DEPLOYMENT_CANCELED` |
 | Bindings | `APP_CONNECTION_BOUND`, `APP_CONNECTION_UNBOUND`, `APP_OPERATIONS_CHANGED`, `APP_WORKFLOW_BOUND`, `APP_WORKFLOW_UNBOUND`, `APP_API_COLLECTION_BOUND`, `APP_API_COLLECTION_UNBOUND` |
 | Sharing | `APP_VISIBILITY_CHANGED`, `APP_ACCESS_GRANTED`, `APP_ACCESS_REVOKED`, `APP_INSTANCE_VISIBILITY_CHANGED`, `APP_INSTANCE_ACCESS_GRANTED`, `APP_INSTANCE_ACCESS_REVOKED` |

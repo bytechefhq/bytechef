@@ -91,6 +91,19 @@ public enum AppAuditEvent {
     APP_INSTANCE_DELETED,
 
     /**
+     * An instance was made the promotion counterpart of another by moving it into the other's lineage. Payload:
+     * {@code appInstanceId} (the target), {@code sourceAppInstanceId}, {@code lineageUuid},
+     * {@code previousLineageUuid}.
+     */
+    APP_INSTANCE_LINKED,
+
+    /**
+     * An instance left its lineage and got a fresh one, ending its link to its promotion counterparts. Payload:
+     * {@code appInstanceId}, {@code previousLineageUuid}, {@code lineageUuid}.
+     */
+    APP_INSTANCE_UNLINKED,
+
+    /**
      * An instance's secret key was rotated. Payload: {@code appInstanceId}.
      */
     APP_SECRET_KEY_ROTATED,
