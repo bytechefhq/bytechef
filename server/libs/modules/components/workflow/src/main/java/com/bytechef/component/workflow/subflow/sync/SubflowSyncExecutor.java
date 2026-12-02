@@ -34,7 +34,7 @@ public interface SubflowSyncExecutor {
     boolean isSyncJob(long jobId);
 
     /**
-     * The maximum number of sub-workflow calls of one model round that an AI agent runs in parallel.
+     * Max sub-workflow calls of one model round that an agent runs in parallel.
      */
     int getMaxParallelAgentSubflows();
 }

@@ -34,12 +34,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 
 /**
- * The suspended agent conversation and the tool calls of one model round that are still waiting for a result.
- *
- * <p>
- * It is read from, and written in, the legacy single-call shape too, so a suspension stored before several calls could
- * be pending still resumes. One stored now resumes on an older server only when it has a single pending call; an older
- * server cannot read several.
+ * Reads and writes the legacy single-call shape too.
  *
  * @author Ivica Cardic
  */
@@ -67,7 +62,6 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
                         "' more than once");
             }
 
-            // Only a sub-workflow batch suspends on several calls, and each of its results is matched by request id.
             if (pending.size() > 1 && pendingToolCall.requestId() == null) {
                 throw new IllegalArgumentException(
                     "The pending tool call '" + pendingToolCall.toolCallId() + "' of a suspension with " +
@@ -108,8 +102,6 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
             return new AgentToolSuspension(conversation, pending);
         }
 
-        // The legacy shape is read as leniently as before: a call ref with only one of its two parts set is dropped,
-        // since it only names the recorded call of an approval, rather than failing the resume.
         boolean callRefComplete = suspendedClusterElementCallId != null &&
             suspendedClusterElementWorkflowNodeName != null;
 
@@ -123,7 +115,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
     }
 
     /**
-     * Returns the only pending call, for the human and gated paths, which never suspend on several calls.
+     * @throws IllegalStateException when there is not exactly one pending call
      */
     public PendingToolCall single() {
         if (pending.size() != 1) {
@@ -135,10 +127,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
     }
 
     /**
-     * Returns the model's tool call of every pending call, in the order the model called them. Each call is taken from
-     * the assistant entry of its own round: the one right before the tool entry that carries the call's suspended tool
-     * result, since a provider may reuse a tool call id in another round. A pending call without such an assistant
-     * entry is named after its suspended tool response and has no arguments.
+     * In model order.
      */
     public List<ConversationState.ToolCallEntry> findPendingToolCallEntries() {
         List<RoundToolCall> roundToolCalls = new ArrayList<>();
@@ -208,8 +197,6 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
                 .metadata(toolResponseMessage.getMetadata())
                 .build();
 
-            // A single pending call is marked as the human's answer, as before batches; at a cap of 1 or in the legacy
-            // shape that call may also be a sub-workflow. The results of several sub-workflows are never marked.
             if (carriesHumanResponse && pending.size() == 1) {
                 patchedToolResponseMessage = HumanToolResponses.markHumanResponse(
                     patchedToolResponseMessage, single().toolCallId());
@@ -221,7 +208,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
         return messages;
     }
 
-    // Legacy single-call shape, kept so older nodes can resume a single pending call; remove one release after #7891.
+    // Legacy single-call shape
     @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("pendingToolCallId")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -230,7 +217,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
             .toolCallId() : null;
     }
 
-    // Legacy single-call shape, kept so older nodes can resume a single pending call; remove one release after #7891.
+    // Legacy single-call shape
     @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("suspendedToolResult")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -239,7 +226,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
             .suspendedToolResult() : null;
     }
 
-    // Legacy single-call shape, kept so older nodes can resume a single pending call; remove one release after #7891.
+    // Legacy single-call shape
     @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("suspendedClusterElementCallId")
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -248,7 +235,7 @@ public record AgentToolSuspension(ConversationState conversation, List<PendingTo
             .clusterElementCallId() : null;
     }
 
-    // Legacy single-call shape, kept so older nodes can resume a single pending call; remove one release after #7891.
+    // Legacy single-call shape
     @SuppressWarnings("PMD.UnusedPrivateMethod")
     @JsonProperty("suspendedClusterElementWorkflowNodeName")
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -21,14 +21,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One tool call of the model round that is waiting for its result.
- *
- * @param requestId            the marker-based request id of a sub-workflow call; {@code null} for human and gated
- *                             calls, and for a sub-workflow call read from the legacy single-call shape. It is the
- *                             call's own suspended tool result, except for a gated sub-workflow tool that was approved:
- *                             that call keeps the gate's suspended tool result and gets the sub-workflow's request id
- * @param clusterElementCallId the recorded call of the tool that suspended; set together with {@code workflowNodeName}
- *                             or not at all
+ * @param requestId            the request id of a sub-workflow call; {@code null} for human, gated and legacy calls
+ * @param clusterElementCallId set together with {@code workflowNodeName} or not at all
  * @author Ivica Cardic
  */
 @JsonIgnoreProperties(ignoreUnknown = true)

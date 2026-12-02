@@ -243,10 +243,8 @@ public class JobSuspender {
     }
 
     /**
-     * Loads the job, decides and writes from that one load. A concurrent writer, such as a sub-workflow recording its
-     * result in the batch ledger or another suspend of the same job, makes the versioned write fail; the job is then
-     * reloaded and the decision taken again from the newer state, so no write is lost. Once the attempts are used up,
-     * or the thread is interrupted, the last failure is rethrown. Side effects belong after this call.
+     * Reloads and decides again when the versioned write loses; rethrows the last failure when the attempts run out or
+     * the thread is interrupted. Side effects belong after this call.
      */
     private <T> @Nullable T writeWithRetries(long jobId, Function<Job, @Nullable T> write) {
         AtomicReference<@Nullable T> result = new AtomicReference<>();

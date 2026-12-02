@@ -6395,10 +6395,8 @@ public class ApplicationProperties {
                 private int maxSubflowDepth;
 
                 /**
-                 * Maximum number of sub-workflow calls of one model round that an AI agent runs in parallel. Set it to
-                 * 1 until every node runs this version. An older node either answers every call of a batch of 2 or more
-                 * with a lost-request error or fails the agent step, because an old worker cannot read a suspension
-                 * with several pending calls. Values below 1 are treated as 1.
+                 * Max parallel sub-workflow calls per model round; values below 1 count as 1. Keep 1 while older nodes
+                 * run.
                  */
                 private int maxParallelAgentSubflows = 10;
 

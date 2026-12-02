@@ -64,12 +64,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
- * Starts the sub-workflows an agent job suspended for. A batch suspend
- * ({@link SubflowRequestConstants#PENDING_SUBFLOWS} with the markers of a batch) starts one child per request under one
- * claim, which also writes the batch's {@link SubflowBatch} ledger; a child that cannot be started is recorded in the
- * ledger as failed. A single request ({@link SubflowRequestConstants#PENDING_SUBFLOW}, written by agents before batches
- * and by a batch cap of 1) starts one child without a ledger, which resumes the agent with its flat outcome.
- *
  * @author Ivica Cardic
  */
 public class AgentSubflowLauncher implements ApplicationEventListener {
@@ -283,9 +277,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             log.debug("Launched sub-workflow job {} for suspended agent job {}", subflowJobId, agentJobId);
         }
 
-        // The child has started, so a failure to record it is not a failure to start it: the child still resumes the
-        // agent when it ends, and only cancelling the agent cannot reach it.
-
         try {
             recordSubflowJob(agentJobId, agentJobResumeId, subflowJobId);
         } catch (RuntimeException exception) {
@@ -295,12 +286,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         }
     }
 
-    /**
-     * Launches every request of a batch suspend. One claim writes the launch marker and the ledger with every request
-     * pending, so a child that finishes at once finds its siblings still open. Then each child is created, and one
-     * write records the ids of the created children together with every request that could not be started (or every
-     * request, when the batch is too deep) as failed.
-     */
     private void launchSubflowBatch(Job agentJob, String agentJobResumeId, Suspend suspend) {
         long agentJobId = Objects.requireNonNull(agentJob.getId());
 
@@ -375,17 +360,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         recordLaunch(agentJobId, agentJobResumeId, childJobIds, launchErrors);
     }
 
-    /**
-     * Records the outcome of the launch in the batch's ledger with one versioned write: the id of each created child,
-     * so cancelling the agent can stop it, and each request that could not be started as done with its error, which the
-     * agent gets as that call's failed outcome (the same entry the completion gate writes for an error). An entry a
-     * completion has already marked done keeps its state.
-     * <p>
-     * If the agent no longer waits on this suspend (it was cancelled, or its resume id was consumed or replaced while
-     * the children were created), the cancel could not see these children, so every created child that is still running
-     * is stopped here. If the write leaves every entry done (no child was started, or the started ones have already
-     * ended), no completion is left to close the batch, so the completion gate is asked to close it here.
-     */
     private void recordLaunch(
         long agentJobId, String agentJobResumeId, Map<String, Long> childJobIds, Map<String, String> launchErrors) {
 
@@ -403,13 +377,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         }
     }
 
-    /**
-     * Gives up on a launch whose outcome cannot be written to the batch. The agent is failed first, since without the
-     * ledger no completion can close its batch; a failed agent also ignores the stop events of its children, so each of
-     * them cannot record an outcome against the broken ledger. Then every created child is stopped, since the ledger
-     * may not hold its id and the failure listener would not find it; this also covers an agent that was cancelled
-     * meanwhile, whose cancel could not see these children.
-     */
     private void giveUpOnLaunch(
         long agentJobId, String agentJobResumeId, Map<String, Long> childJobIds, String reason) {
 
@@ -488,11 +455,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         }
     }
 
-    /**
-     * Closes a batch the launch write completed. The gate's record of an entry that is already done changes nothing in
-     * the ledger, but on a complete ledger it consumes the resume id and resumes the agent, retrying on conflicts and
-     * re-driving a close that someone else left unclaimed, exactly as for the completion that ends a batch.
-     */
     private void closeLaunchedBatch(long agentJobId, String agentJobResumeId, Map<String, String> launchErrors) {
         Map.Entry<String, String> launchError = launchErrors.entrySet()
             .iterator()
@@ -503,8 +465,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
 
             return;
         }
-
-        // A completion that ended at the same moment may have closed the batch itself.
 
         Job agentJob = jobService.getJob(agentJobId);
 
@@ -597,12 +557,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             !Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
     }
 
-    /**
-     * Claims the launch of the suspend with one versioned write, which for a batch also stores its ledger. A conflict
-     * re-reads the agent: a concurrent launcher that has claimed the suspend, or an agent that no longer waits on it,
-     * means nothing is launched here; any other concurrent write (a label, a heal) is retried on the fresh job. A write
-     * that fails for another reason fails the agent, since no later event would launch its sub-workflows.
-     */
     private boolean claimLaunch(Job agentJob, String agentJobResumeId, @Nullable SubflowBatch subflowBatch) {
         long agentJobId = Objects.requireNonNull(agentJob.getId());
         AtomicReference<Job> currentAgentJob = new AtomicReference<>(agentJob);
@@ -728,11 +682,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             .orElse(null);
     }
 
-    /**
-     * The requests of a batch suspend. Read back from the task state they are maps, not {@link PendingSubflowRequest}
-     * records. Each must carry a request id, and no id may repeat, since the ledger and the agent key every outcome by
-     * it.
-     */
     private static List<PendingSubflowRequest> readPendingSubflowRequests(Suspend suspend) {
         Map<String, ?> continueParameters = suspend.continueParameters();
 

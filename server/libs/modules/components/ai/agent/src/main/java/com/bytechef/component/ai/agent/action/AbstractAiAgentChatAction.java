@@ -352,8 +352,6 @@ public abstract class AbstractAiAgentChatAction {
 
                 AgentThinking agentThinking = thinkingReference.getAndSet(null);
 
-                // A suspended call is reported when the agent resumes with its result; a call deferred by an open
-                // sub-workflow batch did not run and is reported when it is replayed after the batch.
                 if (context instanceof ActionContextAware actionContextAware &&
                     isSuspendedOrDeferredToolResult(result, actionContextAware.getSuspend())) {
 
@@ -413,11 +411,7 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     /**
-     * Reports every sub-workflow call whose result the resumed turn injects. The call suspended the agent instead of
-     * returning, so it was not reported when the model called it; it is reported now, in the order the model called the
-     * tools, with the call's inputs and the injected result: the child's outcome, or the error of a failed, stopped or
-     * lost child. The reasoning and confidence of the call are not stored with the suspension. Reporting never fails
-     * the resume: a call that cannot be reported is logged and skipped.
+     * Never fails the resume: a call that cannot be reported is logged and skipped.
      */
     private static void notifySubflowToolExecutions(
         AgentToolSuspension agentToolSuspension, Map<String, String> toolResults,
@@ -450,10 +444,6 @@ public abstract class AbstractAiAgentChatAction {
         }
     }
 
-    /**
-     * Whether the resume injects sub-workflow results: a batch's outcomes, several pending calls (only a sub-workflow
-     * batch suspends on several, so flat data answers each with the lost-request error), or a single sub-workflow call.
-     */
     private static boolean isSubflowResume(
         AgentToolSuspension agentToolSuspension, Parameters continueParameters, Map<String, ?> resumeData) {
 
@@ -546,7 +536,6 @@ public abstract class AbstractAiAgentChatAction {
                 context);
         }
 
-        // An approval resume runs the approved tool unobserved, so its sub-workflow is reported on the next resume.
         if (toolExecutionListener != null && gatedToolSuspensionOptional.isEmpty() &&
             isSubflowResume(agentToolSuspension, continueParameters, resumeData)) {
 
@@ -569,8 +558,7 @@ public abstract class AbstractAiAgentChatAction {
     }
 
     /**
-     * Returns the tool result of every pending call by its tool call id: from the call's own sub-workflow outcome when
-     * a batch resumed, otherwise from the flat resume data of the single pending call.
+     * Keyed by tool call id.
      */
     private static Map<String, String> getToolResults(
         AgentToolSuspension agentToolSuspension, Map<String, ?> resumeData) {
@@ -597,7 +585,6 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         if (pendingToolCalls.size() > 1) {
-            // A flat outcome does not say which call it belongs to, so no call is given another call's result.
             String lostRequestResult = JsonUtils.write(createLostRequestOutcome());
 
             for (PendingToolCall pendingToolCall : pendingToolCalls) {
@@ -862,10 +849,6 @@ public abstract class AbstractAiAgentChatAction {
         throw new IllegalStateException("The approved tool's result is not a suspended tool result of its suspend");
     }
 
-    /**
-     * Points the single pending call at the approved tool that suspended: a sub-workflow tool registers a batch of one
-     * under its own request, and the call ref becomes the approved tool's call.
-     */
     private static AgentToolSuspension recordApprovalOfSuspendedTool(
         ActionContextAware actionContextAware, AgentToolSuspension agentToolSuspension,
         String approvedSuspendedToolResult, boolean subflowSuspend, GateDecision gateDecision) {

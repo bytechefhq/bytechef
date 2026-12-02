@@ -33,15 +33,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
- * Fails an agent job that waits on its sub-workflows when the bridge gives up on it, so it does not stay STOPPED with
- * no event left to resume it. The job is marked FAILED with an {@link ExecutionError} that names the agent and the
- * reason, in one versioned write, and its FAILED status is published; {@link AgentBatchFailureListener} then stops the
- * children of its batch.
- *
- * <p>
- * Only an agent that still waits on the given suspend is failed: STOPPED, holding that resume id, which is neither
- * cancelled, expired nor claimed for a resume. A consumed resume id alone does not count as resumed, because a closed
- * batch whose claim or dispatch failed is consumed but never ran.
+ * Fails an agent that still waits on the given suspend and publishes its FAILED status.
  *
  * @author Ivica Cardic
  */

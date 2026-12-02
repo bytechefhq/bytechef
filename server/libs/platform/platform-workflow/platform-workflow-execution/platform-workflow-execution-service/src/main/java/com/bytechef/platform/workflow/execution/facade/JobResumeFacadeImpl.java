@@ -179,10 +179,6 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         return true;
     }
 
-    /**
-     * The sub-workflow jobs the job's current suspend still waits on: the running children of its batch, or the one
-     * child of a single request.
-     */
     private static List<Long> fetchRunningSubflowJobIds(Job job) {
         return SubflowBatch.fetch(job)
             .map(SubflowBatch::runningChildJobIds)
@@ -191,17 +187,6 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 .orElse(List.of()));
     }
 
-    /**
-     * Stops one sub-workflow job of a cancelled job by the path its state needs: a suspended child, whatever it waits
-     * on, is cancelled (which cascades to its own children), a running one is stopped and an ended one is left. A
-     * sub-workflow that suspends before that stop lands is cancelled by {@code AgentSubflowLauncher} when its suspend
-     * reaches the coordinator, because its agent is already cancelled by then. It never throws, so one child that
-     * cannot be stopped does not keep its siblings running.
-     * <p>
-     * A resume of the sub-workflow can race its cancel: the cancel then loses the versioned update. The sub-workflow is
-     * read again and the cancel or stop is retried: a suspended sub-workflow is cancelled, a running one is stopped and
-     * a finished one is left as it is.
-     */
     private void stopSubflowJob(long jobId, long subflowJobId) {
         AtomicInteger attemptCount = new AtomicInteger();
         AtomicReference<OptimisticLockingFailureException> lastExceptionReference = new AtomicReference<>();

@@ -49,17 +49,9 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  * {@link AgentToolSuspensionStorage}, whose continue parameter keys a suspending tool must not use, and ends the turn.
  *
  * <p>
- * When the model calls several tools in one round, they run one at a time, in model order, because a tool that suspends
- * cannot be identified before it runs. The state of the suspend before each call decides what happens to it:
- * <ul>
- * <li>No suspend yet: the call is executed.</li>
- * <li>An open batch of sub-workflow calls: the call is executed, so further sub-workflow calls join the batch and
- * ordinary tools return their results. A human tool returns the deferral sentinel instead of suspending, which becomes
- * {@link #NOT_EXECUTED_TOOL_RESULT}.</li>
- * <li>Any other suspend (a human tool, a gated tool waiting for approval, or a sub-workflow call at a cap of 1): the
- * call is not executed and gets {@link #NOT_EXECUTED_TOOL_RESULT} as its result.</li>
- * </ul>
- * After the round, every suspended tool result marker of the suspend becomes one {@link PendingToolCall}.
+ * When the model calls several tools in one round, they run one at a time, because a tool that suspends cannot be
+ * identified before it runs. A call after a suspend that is not an open sub-workflow batch gets
+ * {@link #NOT_EXECUTED_TOOL_RESULT}.
  *
  * @author Ivica Cardic
  */

@@ -32,10 +32,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
- * Hands the end of a sub-workflow job that an agent launched back to that agent: a child of a batch is recorded in the
- * agent's batch ledger, which resumes the agent once the whole batch has finished; a legacy child without a request id
- * resumes the agent at once.
- *
  * @author Ivica Cardic
  */
 public class AgentSubflowResumeListener implements ApplicationEventListener {

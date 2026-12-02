@@ -32,9 +32,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The sub-workflows an agent job's current suspend waits on, one entry per tool call request of the model round, keyed
- * by request id. It is stored in the job's metadata as plain maps, so the job JSON stays readable without this class:
- * {@code {jobResumeId, entries: {requestId: {state, childJobId, childStatus, error}}}}.
+ * Stored in job metadata as {@code {jobResumeId, entries: {requestId: {state, childJobId, childStatus, error}}}}.
  *
  * @author Ivica Cardic
  */
@@ -66,8 +64,7 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
     }
 
     /**
-     * One request of the batch. A pending entry has no outcome yet, so it has neither a child status nor an error; a
-     * done entry has an outcome: an error, or the child job it ran as with the status that child ended with.
+     * A pending entry has neither a child status nor an error.
      */
     public record Entry(State state, @Nullable Long childJobId, Job.@Nullable Status childStatus,
         @Nullable String error) {
@@ -89,8 +86,6 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
     }
 
     /**
-     * A batch with every request pending.
-     *
      * @throws IllegalArgumentException when there are no request ids or one is repeated
      */
     public static SubflowBatch pending(String jobResumeId, List<String> requestIds) {
@@ -109,8 +104,7 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
     }
 
     /**
-     * The batch stored for the job's current suspend; empty when none was stored, it belongs to an earlier suspend, or
-     * it is malformed.
+     * Empty when none was stored for the current suspend or it is malformed.
      */
     public static Optional<SubflowBatch> fetch(Job job) {
         if (!(job.getMetadata(MetadataConstants.SUBFLOW_BATCH) instanceof Map<?, ?> stored)) {
@@ -150,9 +144,7 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
     }
 
     /**
-     * The child job ids stored in the job's batch for its current suspend, read leniently: the numeric child job id of
-     * every entry, whatever its state, even when {@link #fetch} rejects the batch as malformed. Empty when no batch of
-     * the current suspend is stored. Use it only to stop the children of an agent that is failing.
+     * Every entry's child job id, even of a batch {@link #fetch} rejects; only for stopping a failing agent's children.
      */
     public static List<Long> fetchRecordedChildJobIds(Job job) {
         if (!(job.getMetadata(MetadataConstants.SUBFLOW_BATCH) instanceof Map<?, ?> stored)) {
@@ -187,10 +179,9 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
     }
 
     /**
-     * Records the child job a pending request runs as. A done or unknown request is left as it is.
+     * A done or unknown request is left as it is.
      *
-     * @throws IllegalStateException when the request already runs as a different child job, since one request never
-     *                               runs twice
+     * @throws IllegalStateException when the request already runs as a different child job
      */
     public SubflowBatch withChildJobId(String requestId, long childJobId) {
         Entry entry = entries.get(requestId);
@@ -215,9 +206,7 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
     }
 
     /**
-     * Marks a pending request done with its outcome. A done or unknown request is left as it is. When no child job id
-     * is given (a launch error), the child job id already recorded is kept, so the cancel and the failure listener can
-     * still reach a child that started.
+     * A done or unknown request is left as it is; without a child job id the recorded one is kept.
      */
     public SubflowBatch withDone(
         String requestId, @Nullable Long childJobId, Job.@Nullable Status childStatus, @Nullable String error) {
@@ -240,7 +229,7 @@ public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
     }
 
     /**
-     * The child jobs of the entries that are still pending.
+     * The child jobs of the pending entries.
      */
     public List<Long> runningChildJobIds() {
         return entries.values()

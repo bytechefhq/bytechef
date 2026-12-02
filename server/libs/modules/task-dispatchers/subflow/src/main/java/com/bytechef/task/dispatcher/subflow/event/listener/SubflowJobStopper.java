@@ -31,15 +31,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
- * Stops a sub-workflow job of an agent that no longer waits on it, by the path the child's state needs, as
- * {@link JobResumeFacade#cancelSubflowWait} does for the children of a cancelled job: a child stopped on any suspend
- * whose resume id is unspent (an approval, its own sub-workflows, or a plain suspend such as a wait) is cancelled
- * through {@link JobResumeFacade#cancelSuspendedJob} (which cascades to its own children), a running one gets a stop,
- * an ended one is left. The cancel goes first and checks the child's state in its own transaction, so a child that
- * suspends while it is being stopped is still cancelled rather than sent a stop it cannot take.
- * <p>
- * A resume of the child can race its cancel: the cancel then loses the versioned update. The child is read again and
- * the cancel or stop is retried a bounded number of times, so the cancel is not lost.
+ * Cancels a suspended child, stops a running one and leaves an ended one; retries a lost versioned write.
  *
  * @author Ivica Cardic
  */
@@ -61,7 +53,7 @@ class SubflowJobStopper {
     }
 
     /**
-     * Stops the child job. It never throws, so one child that cannot be stopped does not keep its siblings running.
+     * Never throws.
      */
     void stop(long agentJobId, long childJobId) {
         AtomicInteger attemptCount = new AtomicInteger();

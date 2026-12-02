@@ -17,7 +17,7 @@
 package com.bytechef.platform.component.definition.ai.agent;
 
 /**
- * The tool results the agent's sub-workflow calls report to the model when no sub-workflow outcome reached them.
+ * Tool results reported to the model when no sub-workflow outcome reached a call.
  *
  * @author Ivica Cardic
  */

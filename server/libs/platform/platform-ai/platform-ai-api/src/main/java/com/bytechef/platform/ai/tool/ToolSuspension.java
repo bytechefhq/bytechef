@@ -73,15 +73,15 @@ public final class ToolSuspension {
     }
 
     /**
-     * Creates a new suspended tool result marker only; it has no suspend side effect.
+     * No suspend side effect.
      */
     public static String newSuspendedToolResult() {
         return SUSPENDED_TOOL_RESULT_PREFIX + UUID.randomUUID();
     }
 
     /**
-     * What an approval or question tool returns instead of suspending while a batch of sub-workflow calls is open. The
-     * tool did not run; the call is issued again after the batch resumes.
+     * Returned instead of suspending while a sub-workflow batch is open; the call is issued again after the batch
+     * resumes.
      */
     public static String deferredToolResult() {
         return DEFERRED_TOOL_RESULT_SENTINEL;
@@ -93,7 +93,7 @@ public final class ToolSuspension {
     }
 
     /**
-     * Every suspended tool result marker of the suspend: the list of a batch, or the single legacy marker.
+     * The list of a batch, or the single legacy marker.
      */
     public static List<String> getSuspendedToolResults(@Nullable Suspend suspend) {
         if (suspend == null) {
@@ -119,10 +119,6 @@ public final class ToolSuspension {
         return suspendedToolResult == null ? List.of() : List.of(suspendedToolResult);
     }
 
-    /**
-     * Whether the suspend is an open batch of sub-workflow calls, which further sub-workflow calls of the same round
-     * may join.
-     */
     public static boolean isSubflowBatch(@Nullable Suspend suspend) {
         if (suspend == null) {
             return false;

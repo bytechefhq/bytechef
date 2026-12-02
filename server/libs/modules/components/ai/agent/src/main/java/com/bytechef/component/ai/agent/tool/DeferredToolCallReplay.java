@@ -37,8 +37,7 @@ import reactor.core.publisher.Flux;
  * and one of them suspended the agent, {@link SuspendableToolCallingManager} did not execute the calls that came after
  * it; on resume their results are replaced with {@link #DEFERRED_TOOL_RESULT} and the calls are issued again, as the
  * model's next round, so they run (and a gated one raises its own approval) without depending on the model to repeat
- * them. In a batch of sub-workflow calls only the approval and question calls are deferred; the other calls of the
- * round ran in it.
+ * them.
  *
  * @author Ivica Cardic
  */

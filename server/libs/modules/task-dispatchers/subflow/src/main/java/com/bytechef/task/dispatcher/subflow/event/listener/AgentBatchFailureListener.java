@@ -40,10 +40,6 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
- * Stops the sub-workflows of an agent job that failed while it waited on its batch (a parallel branch of its workflow
- * failed). One versioned write consumes the batch's resume id, so no later completion of a child can resume the failed
- * agent; then every child of the batch that is still running is stopped, and every one that is suspended is cancelled.
- *
  * @author Ivica Cardic
  */
 public class AgentBatchFailureListener implements ApplicationEventListener {
@@ -82,15 +78,6 @@ public class AgentBatchFailureListener implements ApplicationEventListener {
         }
     }
 
-    /**
-     * Consumes the resume id of the failed agent's batch with one versioned write. A batch that cannot be read (a
-     * corrupt entry) is consumed too, and every child job id stored in it is returned, so its children are stopped all
-     * the same. When the write keeps losing, the children last seen are still returned: the agent is FAILED, so
-     * stopping them cannot cut short a resume.
-     *
-     * @return the children to stop; empty when the job has no batch of its current suspend or another writer consumed
-     *         it first
-     */
     private List<Long> consumeBatch(long agentJobId) {
         AtomicReference<List<Long>> childJobIds = new AtomicReference<>(List.of());
         AtomicReference<List<Long>> lastSeenChildJobIds = new AtomicReference<>(List.of());
@@ -153,10 +140,6 @@ public class AgentBatchFailureListener implements ApplicationEventListener {
         return childJobIds.get();
     }
 
-    /**
-     * The running children of the agent's batch, or every child stored in a batch that cannot be read; null when the
-     * agent has no batch of its current suspend.
-     */
     private static @Nullable List<Long> findUnfinishedChildJobIds(Job agentJob) {
         Optional<SubflowBatch> subflowBatchOptional = SubflowBatch.fetch(agentJob);
 

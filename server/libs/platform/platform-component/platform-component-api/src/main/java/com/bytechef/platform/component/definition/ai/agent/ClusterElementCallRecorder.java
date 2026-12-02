@@ -124,9 +124,7 @@ public final class ClusterElementCallRecorder {
     }
 
     /**
-     * Forgets a started call whose tool did not run, for example a human tool deferred while a batch of sub-workflow
-     * calls is open. Nothing is recorded for that attempt; the replay records the real call. Listeners are not
-     * notified.
+     * Forgets a started call whose tool did not run; listeners are not notified.
      */
     public void callDiscarded(long taskExecutionId, ClusterElementCallRef ref) {
         TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.getIfPresent(
@@ -207,7 +205,7 @@ public final class ClusterElementCallRecorder {
     }
 
     /**
-     * Records the call as suspended, keyed by the suspended tool result marker its tool returned.
+     * Keyed by the suspended tool result marker the tool returned.
      */
     public void callSuspended(
         long jobId, long taskExecutionId, String suspendedToolResult, ClusterElementCallRef ref) {

@@ -24,8 +24,7 @@ import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Links a sub-workflow job to the agent job and suspend it runs for, and to the request of a batch (no request for a
- * single call), in the child's metadata.
+ * Stored in the child job's metadata; {@code requestId} is null for a single call.
  *
  * @author Ivica Cardic
  */

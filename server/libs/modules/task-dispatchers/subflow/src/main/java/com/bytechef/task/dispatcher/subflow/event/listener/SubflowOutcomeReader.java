@@ -33,9 +33,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Reads what a finished sub-workflow job hands back to the agent that launched it. The outcome follows the status the
- * job had when its end was recorded, not its status now, so a failed child that a user later restarts is still read as
- * failed.
+ * The outcome follows the child's status when its end was recorded, not its status now.
  *
  * @author Ivica Cardic
  */
@@ -130,7 +128,7 @@ class SubflowOutcomeReader {
     }
 
     /**
-     * The exception's message, or its simple class name when it has none, so an error text never reads "null".
+     * The message, or the simple class name when there is none.
      */
     static String describe(RuntimeException exception) {
         String message = exception.getMessage();

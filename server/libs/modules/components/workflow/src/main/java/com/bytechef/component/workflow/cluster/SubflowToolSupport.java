@@ -143,9 +143,7 @@ final class SubflowToolSupport {
     }
 
     /**
-     * Registers the sub-workflow call in the batch of the current model round, which the first call of the round opens.
-     *
-     * @return the marker of the registered call, or an error message for the model when it was not registered
+     * @return the marker of the registered call, or an error message for the model
      */
     static Object suspendForSubflow(
         ActionContextAware actionContextAware, Subflow subflow, Map<String, ?> inputs, int maxParallelAgentSubflows,
@@ -186,15 +184,11 @@ final class SubflowToolSupport {
         continueParameters.put(MetadataConstants.SUBFLOW_RESUME, true);
         continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOWS, pendingSubflows);
 
-        // With a cap of 1 the suspend is not a batch other calls may join, so the round behaves as before batches:
-        // the agent's tool calling manager does not execute the rest of the round.
         if (cap > 1) {
             continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULTS, suspendedToolResults);
         }
 
         if (pendingSubflows.size() == 1) {
-            // The single-call keys are read by AgentSubflowLauncher at a cap of 1 and by nodes from before #7891; they
-            // are kept while a cap of 1 is supported.
             continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOW, pendingSubflows.getFirst());
             continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULT, suspendedToolResult);
         } else {

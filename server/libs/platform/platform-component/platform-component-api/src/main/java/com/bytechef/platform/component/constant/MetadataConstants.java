@@ -28,7 +28,7 @@ public class MetadataConstants {
     public static final String CANCELLED_JOB_RESUME_ID = "cancelledJobResumeId";
 
     /**
-     * The resume id whose resume of an agent's sub-workflow batch was claimed, so a later event never re-drives it.
+     * The resume id whose batch resume was claimed.
      */
     public static final String CLAIMED_JOB_RESUME_ID = "__BYTECHEF_CLAIMED_JOB_RESUME_ID__";
     public static final String CONNECTION_IDS = "connectionIds";

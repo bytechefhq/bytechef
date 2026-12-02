@@ -40,10 +40,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
- * Hands the end of an agent's sub-workflows back to the agent. A legacy child (no request id) resumes the agent at
- * once. A child of a batch is recorded in the agent job's {@link SubflowBatch} ledger; the versioned write that marks
- * the last entry done also consumes the agent's resume id, so of any number of concurrent records at most one claims
- * the resume, with the outcome of every entry.
+ * Of any number of concurrent records of one batch, at most one claims the resume.
  *
  * @author Ivica Cardic
  */
@@ -87,15 +84,10 @@ class AgentJobResumer {
     }
 
     /**
-     * Records that a sub-workflow of the agent job's suspend {@code agentJobResumeId} has ended: either its child job
-     * reached {@code childStatus}, or it could not be launched ({@code error}). Resumes the agent when this ends the
-     * whole batch, or at once for a legacy child without a request id.
+     * Records that a sub-workflow of the suspend {@code agentJobResumeId} ended and resumes the agent when this closes
+     * the batch.
      *
-     * @return true when this call's outcome reached the agent: this call wrote it to the ledger and the batch is still
-     *         open, or this call resumed the agent, or this call's outcome landed but a concurrent update took the
-     *         claim. False when nothing was recorded or resumed (a duplicate, an event for another child job, an agent
-     *         that no longer waits on this suspend), when the ledger could not be written, and when this call closed
-     *         the batch but failed to claim or dispatch the resume; the outcome is then in the ledger
+     * @return true when this call's outcome reached the agent
      */
     boolean record(
         long agentJobId, String agentJobResumeId, @Nullable String requestId, @Nullable Long childJobId,
@@ -168,10 +160,6 @@ class AgentJobResumer {
         return recorded.get();
     }
 
-    /**
-     * One attempt of {@link #record} against a freshly loaded agent job. Every write is versioned, so a write made from
-     * a copy that someone else has changed since fails, and the next attempt re-reads.
-     */
     private Attempt recordOnce(
         long agentJobId, String agentJobResumeId, String requestId, @Nullable Long childJobId,
         Job.@Nullable Status childStatus, @Nullable String error) {
@@ -185,9 +173,6 @@ class AgentJobResumer {
         Optional<SubflowBatch> subflowBatchOptional = SubflowBatch.fetch(agentJob);
 
         if (subflowBatchOptional.isEmpty()) {
-            // The agent waits on a batch suspend (the event has a request id) but its ledger is missing or unreadable,
-            // so no event can ever close it.
-
             agentJobFailer.fail(
                 agentJobId, agentJobResumeId,
                 "its sub-workflow batch is missing or unreadable, so request %s cannot be recorded".formatted(
@@ -233,11 +218,6 @@ class AgentJobResumer {
 
                 return Attempt.IGNORED;
             }
-
-            // Re-drive: the batch was closed but its resume was never claimed (a crash, a failed claim, or a closer
-            // that has not claimed yet). The claim is a versioned write of the copy read here, so it only lands if
-            // nobody claimed, re-suspended or otherwise changed the agent since. A claimed resume is never re-driven: a
-            // STOPPED agent that carries the marker was stopped after it resumed.
 
             log.warn(
                 "Agent job {} closed its sub-workflow batch for suspend {} but was not resumed; resuming it now",
@@ -292,8 +272,6 @@ class AgentJobResumer {
         }
 
         if (subflowOutcomes == null) {
-            // An unknown request recorded nothing of its own; the write only saved the healed entries.
-
             return unknownRequest ? Attempt.IGNORED : Attempt.RECORDED;
         }
 
@@ -397,11 +375,7 @@ class AgentJobResumer {
     }
 
     /**
-     * Sets a legacy agent back to {@code STOPPED} after its claimed resume could not be dispatched, keeping its
-     * consumed marker. {@link JobService#tryClaimResume} bumps the version by one without returning the job, so the
-     * rollback re-reads the job and writes only when it is exactly the claimed copy; any other change means something
-     * already runs it. A legacy child's outcome is not stored, so a later duplicate does not re-drive the resume; the
-     * stopped agent can be cancelled.
+     * Writes only when the job is exactly the claimed copy.
      */
     private void rollBackLegacyClaim(
         long agentJobId, String agentJobResumeId, int consumedVersion, @Nullable Instant endDate) {
@@ -433,11 +407,7 @@ class AgentJobResumer {
     }
 
     /**
-     * Claims the resume of a closed batch and dispatches it. The claim is one versioned write of {@code agentJob}: it
-     * sets the job {@code STARTED}, clears its end date (as {@link JobService#tryClaimResume} does) and marks the
-     * resume id claimed, so the claim never exists without its marker and never lands on a copy that is out of date.
-     *
-     * @return {@link Attempt#RESUMED}, {@link Attempt#CONFLICT} when the copy was out of date (the caller re-reads), or
+     * @return {@link Attempt#RESUMED}, {@link Attempt#CONFLICT} when the copy was out of date, or
      *         {@link Attempt#FAILED}
      */
     private Attempt claimAndResume(
@@ -493,10 +463,7 @@ class AgentJobResumer {
     }
 
     /**
-     * Undoes the claim of a resume that could not be dispatched: one versioned write of the claimed copy sets the agent
-     * back to {@code STOPPED}, restores its end date and removes the claimed marker, while the consumed marker stays.
-     * The closed, unclaimed batch is then re-driven by the next event of any of its children. When the write fails
-     * (something changed the agent since the claim, or the store is down), the agent is left as it is.
+     * Leaves the agent as it is when the write fails.
      */
     private void releaseClaim(Job claimedAgentJob, String agentJobResumeId, @Nullable Instant endDate) {
         Map<String, Object> agentJobMetadata = new HashMap<>(claimedAgentJob.getMetadata());

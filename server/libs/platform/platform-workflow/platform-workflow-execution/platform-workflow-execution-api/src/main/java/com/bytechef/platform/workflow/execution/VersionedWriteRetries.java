@@ -24,8 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The retry policy of the versioned writes to a job's suspend state and sub-workflow batch: a bounded number of
- * attempts with a short random pause between them, so concurrent writers that lost a write do not retry in step.
+ * Bounded retries with a short random pause, for versioned writes.
  *
  * @author Ivica Cardic
  */
@@ -42,22 +41,17 @@ public final class VersionedWriteRetries {
     }
 
     /**
-     * Runs {@code attempt} up to {@link #MAX_ATTEMPTS} times with a pause between attempts.
-     *
-     * @see #retry(int, Supplier, IntPredicate)
+     * Uses {@link #MAX_ATTEMPTS}.
      */
     public static boolean retry(Supplier<String> context, IntPredicate attempt) {
         return retry(MAX_ATTEMPTS, context, attempt);
     }
 
     /**
-     * Runs {@code attempt}, which gets the 1-based attempt number and returns true when it is done (whatever its
-     * outcome) and false when it should be tried again, up to {@code maxAttempts} times with a pause between attempts.
-     * The caller keeps the outcome of the attempt that finished, for example in a local holder.
+     * {@code attempt} gets the 1-based attempt number and returns true when done, false to retry.
      *
-     * @param context describes the write for the logs, such as "recording request r1 of agent job 7"
-     * @return true when an attempt finished; false when the attempts were used up or the thread was interrupted while
-     *         it paused (the interrupt is kept)
+     * @return true when an attempt finished; false when the attempts ran out or the thread was interrupted (the
+     *         interrupt is kept)
      */
     public static boolean retry(int maxAttempts, Supplier<String> context, IntPredicate attempt) {
         for (int attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber++) {
