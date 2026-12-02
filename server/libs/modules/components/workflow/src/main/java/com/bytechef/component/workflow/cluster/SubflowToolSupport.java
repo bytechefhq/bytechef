@@ -185,7 +185,12 @@ final class SubflowToolSupport {
 
         continueParameters.put(MetadataConstants.SUBFLOW_RESUME, true);
         continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOWS, pendingSubflows);
-        continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULTS, suspendedToolResults);
+
+        // With a cap of 1 the suspend is not a batch other calls may join, so the round behaves as before batches:
+        // the agent's tool calling manager does not execute the rest of the round.
+        if (cap > 1) {
+            continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULTS, suspendedToolResults);
+        }
 
         if (pendingSubflows.size() == 1) {
             // TODO remove one release after parallel agent sub-workflows

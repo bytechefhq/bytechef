@@ -359,8 +359,20 @@ class WorkflowCallWorkflowToolTest {
         Object result = fixture.call("b");
 
         assertEquals(WorkflowCallWorkflowTool.ERROR_ALREADY_SUSPENDED, result);
-        assertEquals(1, fixture.markers()
+        assertEquals(1, fixture.pendingSubflows()
             .size());
+    }
+
+    @Test
+    void testCapOfOneDoesNotOpenABatchOtherCallsMayJoin() throws Exception {
+        Fixture fixture = new Fixture(1);
+
+        Object marker = fixture.call("a");
+
+        ActionContext.Suspend suspend = fixture.suspendRef.get();
+
+        assertFalse(ToolSuspension.isSubflowBatch(suspend));
+        assertEquals(List.of(marker), ToolSuspension.getSuspendedToolResults(suspend));
     }
 
     @Test

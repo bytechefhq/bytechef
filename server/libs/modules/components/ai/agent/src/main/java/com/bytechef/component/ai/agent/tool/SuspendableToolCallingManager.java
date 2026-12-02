@@ -21,11 +21,12 @@ import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecorder;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -48,9 +49,17 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  * {@link AgentToolSuspensionStorage}, whose continue parameter keys a suspending tool must not use, and ends the turn.
  *
  * <p>
- * When the model calls several tools in one round, they run one at a time, because a tool that suspends cannot be
- * identified before it runs. After a tool suspends, the remaining calls of the round are not executed and get
- * {@link #NOT_EXECUTED_TOOL_RESULT} as their result.
+ * When the model calls several tools in one round, they run one at a time, in model order, because a tool that suspends
+ * cannot be identified before it runs. The state of the suspend before each call decides what happens to it:
+ * <ul>
+ * <li>No suspend yet: the call is executed.</li>
+ * <li>An open batch of sub-workflow calls: the call is executed, so further sub-workflow calls join the batch and
+ * ordinary tools return their results. A human tool returns the deferral sentinel instead of suspending, which becomes
+ * {@link #NOT_EXECUTED_TOOL_RESULT}.</li>
+ * <li>Any other suspend, which waits for a human: the call is not executed and gets {@link #NOT_EXECUTED_TOOL_RESULT}
+ * as its result.</li>
+ * </ul>
+ * After the round, every suspended tool result marker of the suspend becomes one {@link PendingToolCall}.
  *
  * @author Ivica Cardic
  */
@@ -61,6 +70,8 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             "tool again if it is still needed.";
 
     private static final Logger log = LoggerFactory.getLogger(SuspendableToolCallingManager.class);
+
+    private static final String REQUEST_ID = "requestId";
 
     private final ToolCallingManager delegate;
     private final ActionContextAware actionContext;
@@ -109,19 +120,9 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
                     AgentToolSuspensionStorage.DATA_STORAGE_KEY_CONTINUE_PARAMETER_KEY + "'.");
         }
 
-        String suspendedToolResult = ToolSuspension.getSuspendedToolResult(suspend);
-
-        String suspendedToolCallId = findSuspendedToolCallId(conversation, suspendedToolResult);
-
-        ClusterElementCallRef suspendedCallRef = findSuspendedCall();
-
         AgentToolSuspensionStorage.put(
             continueParameters,
-            new AgentToolSuspension(
-                ConversationState.from(conversation), suspendedToolCallId,
-                Objects.requireNonNull(suspendedToolResult, "suspendedToolResult"),
-                suspendedCallRef == null ? null : suspendedCallRef.id(),
-                suspendedCallRef == null ? null : suspendedCallRef.workflowNodeName()),
+            new AgentToolSuspension(ConversationState.from(conversation), getPendingToolCalls(conversation, suspend)),
             actionContext);
 
         actionContext.suspend(new ActionContext.Suspend(continueParameters, suspend.expiresAt()));
@@ -132,7 +133,70 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .build();
     }
 
-    private @Nullable ClusterElementCallRef findSuspendedCall() {
+    private List<PendingToolCall> getPendingToolCalls(List<Message> conversation, ActionContext.Suspend suspend) {
+        List<String> suspendedToolResults = ToolSuspension.getSuspendedToolResults(suspend);
+
+        if (suspendedToolResults.isEmpty()) {
+            throw new IllegalStateException(
+                "A tool suspended the agent but no tool response carried the suspended tool result; the tool most " +
+                    "likely failed after it suspended. Other tool responses: " +
+                    describeToolResponses(conversation));
+        }
+
+        List<String> requestIds = getPendingSubflowRequestIds(suspend);
+
+        for (String requestId : requestIds) {
+            if (!suspendedToolResults.contains(requestId)) {
+                throw new IllegalStateException(
+                    "The pending sub-workflow request '" + requestId + "' has no suspended tool result.");
+            }
+        }
+
+        List<PendingToolCall> pendingToolCalls = new ArrayList<>();
+
+        for (String suspendedToolResult : suspendedToolResults) {
+            String suspendedToolCallId = findSuspendedToolCallId(conversation, suspendedToolResult);
+
+            ClusterElementCallRef suspendedCallRef = findSuspendedCall(suspendedToolResult);
+
+            pendingToolCalls.add(
+                new PendingToolCall(
+                    suspendedToolCallId, suspendedToolResult,
+                    requestIds.contains(suspendedToolResult) ? suspendedToolResult : null,
+                    suspendedCallRef == null ? null : suspendedCallRef.id(),
+                    suspendedCallRef == null ? null : suspendedCallRef.workflowNodeName()));
+        }
+
+        return pendingToolCalls;
+    }
+
+    private static List<String> getPendingSubflowRequestIds(ActionContext.Suspend suspend) {
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        if (!(continueParameters.get(SubflowRequestConstants.PENDING_SUBFLOWS) instanceof List<?> pendingSubflows)) {
+            return List.of();
+        }
+
+        List<String> requestIds = new ArrayList<>();
+
+        for (Object pendingSubflow : pendingSubflows) {
+            Object requestId = switch (pendingSubflow) {
+                case PendingSubflowRequest pendingSubflowRequest -> pendingSubflowRequest.requestId();
+                case Map<?, ?> map -> map.get(REQUEST_ID);
+                case null, default -> null;
+            };
+
+            if (!(requestId instanceof String requestIdString)) {
+                throw new IllegalStateException("A pending sub-workflow request has no suspended tool result.");
+            }
+
+            requestIds.add(requestIdString);
+        }
+
+        return requestIds;
+    }
+
+    private @Nullable ClusterElementCallRef findSuspendedCall(String suspendedToolResult) {
         Long taskExecutionId = actionContext.getTaskExecutionId();
 
         if (taskExecutionId == null || actionContext.getJobId() == null) {
@@ -141,7 +205,8 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
 
         ClusterElementCallRecorder clusterElementCallRecorder = ClusterElementCallRecorder.getInstance();
 
-        Optional<ClusterElementCallRef> suspendedCall = clusterElementCallRecorder.findSuspendedCall(taskExecutionId);
+        Optional<ClusterElementCallRef> suspendedCall = clusterElementCallRecorder.findSuspendedCall(
+            taskExecutionId, suspendedToolResult);
 
         return suspendedCall.orElse(null);
     }
@@ -171,13 +236,21 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         List<ToolResponseMessage.ToolResponse> toolResponses = new ArrayList<>();
         Map<String, Object> toolResponseMetadata = Map.of();
 
+        boolean subflowBatchOpened = false;
+
         for (AssistantMessage.ToolCall toolCall : toolCalls) {
-            if (actionContext.getSuspend() != null) {
+            ActionContext.Suspend suspend = actionContext.getSuspend();
+
+            boolean subflowBatchOpen = ToolSuspension.isSubflowBatch(suspend);
+
+            if (suspend != null && !subflowBatchOpen) {
                 toolResponses.add(
                     new ToolResponseMessage.ToolResponse(toolCall.id(), toolCall.name(), NOT_EXECUTED_TOOL_RESULT));
 
                 continue;
             }
+
+            subflowBatchOpened = subflowBatchOpened || subflowBatchOpen;
 
             AssistantMessage singleToolCallAssistantMessage = assistantMessage.mutate()
                 .toolCalls(List.of(toolCall))
@@ -196,12 +269,24 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             }
 
             if (conversation.getLast() instanceof ToolResponseMessage toolResponseMessage) {
-                toolResponses.addAll(toolResponseMessage.getResponses());
+                for (ToolResponseMessage.ToolResponse toolResponse : toolResponseMessage.getResponses()) {
+                    toolResponses.add(
+                        subflowBatchOpen && ToolSuspension.isDeferredToolResult(toolResponse.responseData())
+                            ? new ToolResponseMessage.ToolResponse(
+                                toolResponse.id(), toolResponse.name(), NOT_EXECUTED_TOOL_RESULT)
+                            : toolResponse);
+                }
 
                 toolResponseMetadata = toolResponseMessage.getMetadata();
             }
 
             returnDirect = returnDirect && toolExecutionResult.returnDirect();
+        }
+
+        if (subflowBatchOpened && !ToolSuspension.isSubflowBatch(actionContext.getSuspend())) {
+            throw new IllegalStateException(
+                "A tool replaced the open batch of sub-workflow calls with another suspension in the same turn, " +
+                    "which is not supported.");
         }
 
         List<Message> conversation = new ArrayList<>(previousMessages == null ? List.of() : previousMessages);
@@ -235,9 +320,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         return messages;
     }
 
-    private static String findSuspendedToolCallId(
-        List<Message> conversation, @Nullable String suspendedToolResult) {
-
+    private static String findSuspendedToolCallId(List<Message> conversation, String suspendedToolResult) {
         String suspendedToolCallId = null;
         List<String> otherToolResponses = new ArrayList<>();
 
@@ -257,8 +340,8 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
 
                 if (suspendedToolCallId != null) {
                     throw new IllegalStateException(
-                        "More than one suspended tool response found in the conversation, which is not supported. " +
-                            "Ensure the model calls at most one suspending tool per turn.");
+                        "More than one suspended tool response found in the conversation for one suspended tool " +
+                            "result, which is not supported.");
                 }
 
                 suspendedToolCallId = toolResponse.id();
@@ -272,6 +355,24 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         }
 
         return suspendedToolCallId;
+    }
+
+    private static List<String> describeToolResponses(List<Message> conversation) {
+        List<String> toolResponseDescriptions = new ArrayList<>();
+
+        for (Message message : conversation) {
+            if (!(message instanceof ToolResponseMessage toolResponseMessage)) {
+                continue;
+            }
+
+            for (ToolResponseMessage.ToolResponse toolResponse : toolResponseMessage.getResponses()) {
+                toolResponseDescriptions.add(
+                    toolResponse.name() + " (id '" + toolResponse.id() + "'): " +
+                        abbreviate(toolResponse.responseData()));
+            }
+        }
+
+        return toolResponseDescriptions;
     }
 
     private static String abbreviate(@Nullable String text) {

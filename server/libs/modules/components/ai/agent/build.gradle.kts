@@ -7,6 +7,7 @@ dependencies {
 
     implementation(project(":server:libs:modules:components:ai:llm"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
+    implementation(project(":server:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-api"))
 
     testImplementation("io.micrometer:micrometer-tracing")
     testImplementation("org.awaitility:awaitility")

@@ -618,6 +618,33 @@ class ClusterElementCallRecorderTest {
     }
 
     @Test
+    void testKeepsOneSuspendedRefPerMarker() {
+        ClusterElementCallRef first = start(recorder, "{}");
+        ClusterElementCallRef second = start(recorder, "{}");
+
+        recorder.callSuspended(1, 10, "marker-1", first);
+        recorder.callSuspended(1, 10, "marker-2", second);
+
+        assertEquals(first, recorder.findSuspendedCall(10, "marker-1")
+            .orElseThrow());
+        assertEquals(second, recorder.findSuspendedCall(10, "marker-2")
+            .orElseThrow());
+        assertTrue(recorder.findSuspendedCall(10, "marker-3")
+            .isEmpty());
+        assertTrue(recorder.findSuspendedCall(11, "marker-1")
+            .isEmpty());
+
+        recorder.callCompleted(1, 10, first, "{\"done\":true}");
+
+        assertTrue(recorder.findSuspendedCall(10, "marker-1")
+            .isEmpty());
+        assertEquals(second, recorder.findSuspendedCall(10, "marker-2")
+            .orElseThrow());
+        assertEquals(second, recorder.findSuspendedCall(10)
+            .orElseThrow());
+    }
+
+    @Test
     void testCallDeniedEndsASuspendedCallAsDenied() {
         ClusterElementCallRef ref = start(recorder, "{\"text\":\"hi\"}");
 
