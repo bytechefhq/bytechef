@@ -218,6 +218,11 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                     subflowJobId, jobId, attempt);
 
                 if (!backOff()) {
+                    log.warn(
+                        "Interrupted while retrying the stop of sub-workflow job {} of cancelled job {} after {} " +
+                            "attempts",
+                        subflowJobId, jobId, attempt, exception);
+
                     return;
                 }
             } catch (RuntimeException exception) {

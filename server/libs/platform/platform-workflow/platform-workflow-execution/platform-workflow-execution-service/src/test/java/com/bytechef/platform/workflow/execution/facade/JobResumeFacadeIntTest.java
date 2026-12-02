@@ -23,11 +23,17 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
@@ -78,6 +84,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -86,6 +93,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -1026,6 +1034,76 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testCancelSubflowWaitLogsTheAttemptsAndTheLastFailureWhenItGivesUp() {
+        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        OptimisticLockingFailureException optimisticLockingFailureException =
+            new OptimisticLockingFailureException("The sub-workflow job changed");
+
+        doThrow(optimisticLockingFailureException).when(jobService)
+            .update(argThat(job -> job != null && Objects.equals(job.getId(), subflowJobId) &&
+                job.getStatus() == Job.Status.CANCELLED));
+
+        ListAppender<ILoggingEvent> listAppender = attachJobResumeFacadeLogAppender();
+
+        try {
+            assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+        } finally {
+            detachJobResumeFacadeLogAppender(listAppender);
+        }
+
+        ILoggingEvent gaveUpLoggingEvent = findLoggingEvent(listAppender, "gave up");
+
+        assertThat(gaveUpLoggingEvent.getLevel()).isEqualTo(Level.WARN);
+        assertThat(gaveUpLoggingEvent.getFormattedMessage()).contains("after 5 attempts");
+
+        IThrowableProxy throwableProxy = gaveUpLoggingEvent.getThrowableProxy();
+
+        assertThat(throwableProxy.getClassName()).isEqualTo(OptimisticLockingFailureException.class.getName());
+        assertThat(throwableProxy.getMessage()).isEqualTo("The sub-workflow job changed");
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.STOPPED);
+    }
+
+    @Test
+    void testCancelSubflowWaitStopsRetryingWithoutAGaveUpWarningWhenInterrupted() {
+        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        doAnswer(invocation -> {
+            Thread currentThread = Thread.currentThread();
+
+            currentThread.interrupt();
+
+            throw new OptimisticLockingFailureException("The sub-workflow job changed");
+        }).when(jobService)
+            .update(argThat(job -> job != null && Objects.equals(job.getId(), subflowJobId) &&
+                job.getStatus() == Job.Status.CANCELLED));
+
+        ListAppender<ILoggingEvent> listAppender = attachJobResumeFacadeLogAppender();
+
+        boolean cancelled;
+        boolean interrupted;
+
+        try {
+            cancelled = jobResumeFacade.cancelSubflowWait(jobId);
+        } finally {
+            interrupted = Thread.interrupted();
+
+            detachJobResumeFacadeLogAppender(listAppender);
+        }
+
+        assertThat(cancelled).isTrue();
+        assertThat(interrupted).isTrue();
+        assertThat(listAppender.list)
+            .extracting(ILoggingEvent::getFormattedMessage)
+            .noneMatch(message -> message.contains("gave up"))
+            .anyMatch(message -> message.contains("Interrupted"));
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+    }
+
+    @Test
     void testCancelSuspendedJobCancelsAJobOnAPlainSuspend() {
         long jobId = saveJob(Job.Status.STOPPED, true, null);
 
@@ -1586,6 +1664,37 @@ class JobResumeFacadeIntTest {
 
     private String getConsumedJobResumeId(long jobId) {
         return (String) getJobMetadata(jobId).get(MetadataConstants.CONSUMED_JOB_RESUME_ID);
+    }
+
+    private static ListAppender<ILoggingEvent> attachJobResumeFacadeLogAppender() {
+        Logger logger = (Logger) LoggerFactory.getLogger(JobResumeFacadeImpl.class);
+
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        logger.addAppender(listAppender);
+
+        return listAppender;
+    }
+
+    private static void detachJobResumeFacadeLogAppender(ListAppender<ILoggingEvent> listAppender) {
+        Logger logger = (Logger) LoggerFactory.getLogger(JobResumeFacadeImpl.class);
+
+        logger.detachAppender(listAppender);
+
+        listAppender.stop();
+    }
+
+    private static ILoggingEvent findLoggingEvent(ListAppender<ILoggingEvent> listAppender, String messagePart) {
+        return listAppender.list.stream()
+            .filter(loggingEvent -> {
+                String formattedMessage = loggingEvent.getFormattedMessage();
+
+                return formattedMessage.contains(messagePart);
+            })
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("No log message contains '" + messagePart + "'"));
     }
 
     private List<JobApprovalClosedEvent> getJobApprovalClosedEvents() {
