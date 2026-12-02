@@ -69,7 +69,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
     private static final Logger log = LoggerFactory.getLogger(JobResumeFacadeImpl.class);
 
-    private static final int MAX_STOP_SUBFLOW_ATTEMPTS = 5;
+    static final int MAX_STOP_SUBFLOW_ATTEMPTS = 5;
 
     private static final String APPROVAL_RESOLUTION_METRIC_NAME = "bytechef_approval_resolution";
 
