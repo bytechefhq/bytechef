@@ -21,6 +21,9 @@ const EnvironmentPromotionDialog = lazy(
 );
 
 interface IntegrationInstanceConfigurationListItemDropdownMenuProps {
+    canDelete: boolean;
+    canEdit: boolean;
+    canMoveUsers: boolean;
     integrationInstanceConfigurationId: number;
     integrationInstanceConfigurationName: string;
     onDeleteClick: () => void;
@@ -32,6 +35,9 @@ interface IntegrationInstanceConfigurationListItemDropdownMenuProps {
 }
 
 const IntegrationInstanceConfigurationListItemDropdownMenu = ({
+    canDelete,
+    canEdit,
+    canMoveUsers,
     integrationInstanceConfigurationId,
     integrationInstanceConfigurationName,
     moveUsersDisabled,
@@ -49,7 +55,11 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
 
     const environmentsQuery = useEnvironmentsQuery();
 
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
+    const showPromoteToEnvironment = canEdit && (environmentsQuery.data?.environments?.length ?? 0) >= 2;
+
+    if (!canEdit && !canDelete && !canMoveUsers) {
+        return null;
+    }
 
     return (
         <>
@@ -59,31 +69,37 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />
+                    {canEdit && (
+                        <>
+                            <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />
 
-                    <DropdownMenuItem
-                        icon={<RefreshCcwIcon />}
-                        label="Change Integration Version"
-                        onClick={onUpdateIntegrationVersionClick}
-                    />
+                            <DropdownMenuItem
+                                icon={<RefreshCcwIcon />}
+                                label="Change Integration Version"
+                                onClick={onUpdateIntegrationVersionClick}
+                            />
+                        </>
+                    )}
 
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <span className="block">
-                                <DropdownMenuItem
-                                    aria-label="Move Users"
-                                    disabled={moveUsersDisabled || !!moveUsersDisabledReason}
-                                    icon={<UsersIcon />}
-                                    label="Move Users…"
-                                    onClick={onMoveUsersClick}
-                                />
-                            </span>
-                        </TooltipTrigger>
+                    {canMoveUsers && (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span className="block">
+                                    <DropdownMenuItem
+                                        aria-label="Move Users"
+                                        disabled={moveUsersDisabled || !!moveUsersDisabledReason}
+                                        icon={<UsersIcon />}
+                                        label="Move Users…"
+                                        onClick={onMoveUsersClick}
+                                    />
+                                </span>
+                            </TooltipTrigger>
 
-                        {moveUsersDisabledReason && (
-                            <TooltipContent side="left">{moveUsersDisabledReason}</TooltipContent>
-                        )}
-                    </Tooltip>
+                            {moveUsersDisabledReason && (
+                                <TooltipContent side="left">{moveUsersDisabledReason}</TooltipContent>
+                            )}
+                        </Tooltip>
+                    )}
 
                     {showPromoteToEnvironment && (
                         <EEVersion hidden={true}>
@@ -97,14 +113,16 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
                         </EEVersion>
                     )}
 
-                    <DropdownMenuSeparator />
+                    {(canEdit || canMoveUsers) && canDelete && <DropdownMenuSeparator />}
 
-                    <DropdownMenuItem
-                        icon={<Trash2Icon />}
-                        label="Delete"
-                        onClick={onDeleteClick}
-                        variant="destructive"
-                    />
+                    {canDelete && (
+                        <DropdownMenuItem
+                            icon={<Trash2Icon />}
+                            label="Delete"
+                            onClick={onDeleteClick}
+                            variant="destructive"
+                        />
+                    )}
                 </DropdownMenuContent>
             </DropdownMenu>
 
