@@ -61,6 +61,7 @@ net-javacrumbs-shedlock-shedlock-provider-jdbc-template = { module = "net.javacr
 net-javacrumbs-shedlock-shedlock-provider-redis-spring = { module = "net.javacrumbs.shedlock:shedlock-provider-redis-spring", version.ref = "net-javacrumbs-shedlock" }
 net-javacrumbs-shedlock-shedlock-spring = { module = "net.javacrumbs.shedlock:shedlock-spring", version.ref = "net-javacrumbs-shedlock" }
 org-apache-activemq-artemis-jakarta-server = "org.apache.activemq:artemis-jakarta-server:2.57.0"
+org-apache-httpcomponents-httpmime = "org.apache.httpcomponents:httpmime:4.5.14"
 org-apache-poi-poi-ooxml = "org.apache.poi:poi-ooxml:6.0.0"
 org-eclipse-jgit-org-eclipse-jgit = "org.eclipse.jgit:org.eclipse.jgit:7.8.1.202611041320-r"
 org-graalvm-polyglot-java = { module = "org.graalvm.polyglot:java", version.ref = "graalvm" }

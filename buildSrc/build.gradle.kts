@@ -16,6 +16,7 @@ dependencies {
     implementation("com.diffplug.spotless:spotless-plugin-gradle:${libs.plugins.spotless.get().version}")
     implementation("com.github.spotbugs.snom:spotbugs-gradle-plugin:${libs.plugins.spotbugs.get().version}")
     implementation("com.gorylenko.gradle-git-properties:gradle-git-properties:${libs.plugins.gradle.git.properties.get().version}")
+    implementation("org.graalvm.buildtools:native-gradle-plugin:${libs.plugins.org.graalvm.buildtools.native.get().version}")
     implementation("org.springframework.boot:spring-boot-gradle-plugin:${libs.versions.spring.boot.get()}")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin:${libs.versions.jackson.get()}")
 }

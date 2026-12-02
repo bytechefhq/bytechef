@@ -1,0 +1,33 @@
+class Bytechef < Formula
+  desc "Command line interface for ByteChef"
+  homepage "https://www.bytechef.io"
+  version "@VERSION@"
+  license "Apache-2.0"
+
+  on_macos do
+    on_arm do
+      url "@DARWIN_ARM64_URL@"
+      sha256 "@DARWIN_ARM64_SHA256@"
+    end
+
+    on_intel do
+      url "@DARWIN_X64_URL@"
+      sha256 "@DARWIN_X64_SHA256@"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "@LINUX_X64_URL@"
+      sha256 "@LINUX_X64_SHA256@"
+    end
+  end
+
+  def install
+    bin.install "bytechef"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/bytechef --version")
+  end
+end
