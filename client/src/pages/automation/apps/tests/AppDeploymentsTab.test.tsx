@@ -18,6 +18,7 @@ import {appDeploymentsRefetchInterval} from '../hooks/useAppDeployments';
 const hoisted = vi.hoisted(() => ({
     useAppDeploymentsQueryMock: vi.fn(),
     useAppInstanceDeploymentSummaryQueryMock: vi.fn(),
+    useAppInstancePromotionSourceQueryMock: vi.fn(),
     useAppInstanceVersionsQueryMock: vi.fn(),
 }));
 
@@ -25,6 +26,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
     useAppDeploymentsQuery: hoisted.useAppDeploymentsQueryMock,
     useAppInstanceDeploymentSummaryQuery: hoisted.useAppInstanceDeploymentSummaryQueryMock,
+    useAppInstancePromotionSourceQuery: hoisted.useAppInstancePromotionSourceQueryMock,
     useAppInstanceVersionsQuery: hoisted.useAppInstanceVersionsQueryMock,
     useCancelAppDeploymentMutation: vi.fn(),
     useDeployAppInstanceMutation: vi.fn(),
@@ -72,6 +74,11 @@ const mockDeployments = (appDeployments: Array<Record<string, unknown>>) => {
 describe('AppDeploymentsTab', () => {
     beforeEach(() => {
         hoisted.useAppDeploymentsQueryMock.mockReset();
+        hoisted.useAppInstancePromotionSourceQueryMock.mockReset();
+        hoisted.useAppInstancePromotionSourceQueryMock.mockReturnValue({
+            data: {appInstance: {id: '21', latestCompletedPromotion: null}},
+            isLoading: false,
+        });
         hoisted.useAppInstanceVersionsQueryMock.mockReset();
         hoisted.useAppInstanceVersionsQueryMock.mockReturnValue({
             data: {appInstanceVersions: appVersions},
@@ -244,6 +251,62 @@ describe('AppDeploymentsTab', () => {
         await userEvent.click(within(confirmation).getByRole('button', {name: 'Roll back'}));
 
         expect(rollbackMutation.mutate).toHaveBeenCalledWith({appInstanceId: '21', appVersionId: '2'});
+    });
+
+    const openRollbackConfirmation = async () => {
+        mockDeployments([
+            deployment({appVersion: {id: '3', name: 'v3'}, current: true, id: '3', status: 'READY'}),
+            deployment({appVersion: {id: '2', name: 'v2'}, id: '2', status: 'READY'}),
+        ]);
+
+        render(<AppDeploymentsTab {...deployableProps} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Roll back to v2'}));
+
+        return screen.findByRole('alertdialog');
+    };
+
+    const mockLatestCompletedPromotion = (latestCompletedPromotion: Record<string, unknown> | null) => {
+        hoisted.useAppInstancePromotionSourceQueryMock.mockReturnValue({
+            data: {appInstance: {id: '21', latestCompletedPromotion}},
+            isLoading: false,
+        });
+    };
+
+    it('rollback warns after a narrowing promotion', async () => {
+        mockLatestCompletedPromotion({id: '8', narrowings: 1, retargets: 0, version: {id: '3', name: 'v3'}});
+
+        const confirmation = await openRollbackConfirmation();
+
+        expect(
+            within(confirmation).getByText(
+                'Bindings were changed for version v3; the version you roll back to may need bindings that were removed.'
+            )
+        ).toBeVisible();
+    });
+
+    it('rollback warns after a retargeting promotion', async () => {
+        mockLatestCompletedPromotion({id: '8', narrowings: 0, retargets: 2, version: {id: '3', name: 'v3'}});
+
+        const confirmation = await openRollbackConfirmation();
+
+        expect(within(confirmation).getByText(/Bindings were changed for version v3;/)).toBeVisible();
+    });
+
+    it('rollback does not warn otherwise', async () => {
+        mockLatestCompletedPromotion({id: '8', narrowings: 0, retargets: 0, version: {id: '3', name: 'v3'}});
+
+        const confirmation = await openRollbackConfirmation();
+
+        expect(within(confirmation).queryByText(/Bindings were changed/)).not.toBeInTheDocument();
+
+        await userEvent.keyboard('{Escape}');
+    });
+
+    it('rollback does not warn without a completed promotion', async () => {
+        const confirmation = await openRollbackConfirmation();
+
+        expect(within(confirmation).queryByText(/Bindings were changed/)).not.toBeInTheDocument();
     });
 
     it('offers Cancel only on queued or building deployments and cancels after confirmation', async () => {
