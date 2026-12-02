@@ -46,7 +46,7 @@ import {
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {QueryKey, UseMutationResult, UseQueryResult, useQueryClient} from '@tanstack/react-query';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ChevronDownIcon, ClipboardIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RocketIcon} from 'lucide-react';
+import {ChevronDownIcon, CopyIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RocketIcon} from 'lucide-react';
 import {ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {Link} from 'react-router-dom';
@@ -1395,7 +1395,7 @@ const RedirectUriInput = ({redirectUri}: {redirectUri?: string}) => {
 
             <Button
                 className="-ml-px rounded-l-none rounded-r-md border border-stroke-neutral-secondary bg-surface-neutral-primary shadow-xs hover:bg-surface-neutral-primary-hover"
-                icon={<ClipboardIcon aria-hidden="true" className="size-4 text-content-neutral-tertiary" />}
+                icon={<CopyIcon aria-hidden="true" className="size-4 text-content-neutral-tertiary" />}
                 onClick={() => copyToClipboard(redirectUri ?? '')}
                 size="icon"
                 variant="ghost"

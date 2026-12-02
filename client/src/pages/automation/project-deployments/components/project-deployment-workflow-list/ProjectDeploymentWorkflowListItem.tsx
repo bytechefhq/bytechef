@@ -19,7 +19,7 @@ import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployme
 import {WorkflowExecutionKeys} from '@/shared/queries/automation/workflowExecutions.queries';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon, FormIcon, MessageCircleMoreIcon, PlayIcon} from 'lucide-react';
+import {CopyIcon, FormIcon, MessageCircleMoreIcon, PlayIcon} from 'lucide-react';
 import {MouseEvent, useState} from 'react';
 import {Link} from 'react-router-dom';
 import {toast} from 'sonner';
@@ -287,7 +287,7 @@ const ProjectDeploymentWorkflowListItem = ({
                                         <TooltipTrigger asChild>
                                             <Button
                                                 disabled={!enabled}
-                                                icon={<ClipboardIcon />}
+                                                icon={<CopyIcon />}
                                                 onClick={() =>
                                                     copyToClipboard(
                                                         staticWebhookUrl! + (workflow.sseStreamResponse ? '/sse' : '')

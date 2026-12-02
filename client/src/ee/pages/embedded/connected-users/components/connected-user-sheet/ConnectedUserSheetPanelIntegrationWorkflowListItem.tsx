@@ -24,7 +24,7 @@ import useWorkflowComponentDefinitions, {
 } from '@/shared/hooks/useWorkflowComponentDefinitions';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon} from 'lucide-react';
+import {CopyIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import {toast} from 'sonner';
 
@@ -153,7 +153,7 @@ const ConnectedUserSheetPanelIntegrationWorkflowListItem = ({
                                     <Button
                                         aria-label="Copy webhook URL"
                                         disabled={!integrationInstanceWorkflow?.enabled}
-                                        icon={<ClipboardIcon />}
+                                        icon={<CopyIcon />}
                                         onClick={handleCopyStaticWebhookUrlClick}
                                         size="icon"
                                         variant="ghost"

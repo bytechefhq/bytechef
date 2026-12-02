@@ -1,6 +1,6 @@
 import Button from '@/components/Button/Button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
-import {ClipboardIcon, EllipsisVerticalIcon, ExternalLinkIcon, SlidersHorizontalIcon, Trash2Icon} from 'lucide-react';
+import {CopyIcon, EllipsisVerticalIcon, ExternalLinkIcon, SlidersHorizontalIcon, Trash2Icon} from 'lucide-react';
 
 interface AutomationCardMenuProps {
     label: string;
@@ -31,7 +31,7 @@ const AutomationCardMenu = ({
 
             {onCopyWebhookUrl && (
                 <DropdownMenuItem onClick={onCopyWebhookUrl}>
-                    <ClipboardIcon /> Copy webhook URL
+                    <CopyIcon /> Copy webhook URL
                 </DropdownMenuItem>
             )}
 

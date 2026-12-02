@@ -8,7 +8,7 @@ import {
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {
     ArrowUpDownIcon,
-    ClipboardIcon,
+    CopyIcon,
     EditIcon,
     EllipsisVerticalIcon,
     KeyRoundIcon,
@@ -113,11 +113,7 @@ const ConnectedUserSheetDeleteDropdownMenu = ({
             )}
 
             {onCopyWorkflowUuidClick && (
-                <DropdownMenuItem
-                    icon={<ClipboardIcon />}
-                    label="Copy Workflow UUID"
-                    onClick={onCopyWorkflowUuidClick}
-                />
+                <DropdownMenuItem icon={<CopyIcon />} label="Copy Workflow UUID" onClick={onCopyWorkflowUuidClick} />
             )}
 
             {onDeleteClick && (

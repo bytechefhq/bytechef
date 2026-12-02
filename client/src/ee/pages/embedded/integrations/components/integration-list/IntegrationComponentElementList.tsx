@@ -5,7 +5,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Accordion, AccordionContent, AccordionItem, AccordionTrigger} from '@/components/ui/accordion';
 import {IntegrationComponentElementI} from '@/ee/pages/embedded/integrations/components/integration-list/integrationComponentElementUtils';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {AlertTriangleIcon, ClipboardIcon, WrenchIcon} from 'lucide-react';
+import {AlertTriangleIcon, CopyIcon, WrenchIcon} from 'lucide-react';
 import {ReactNode} from 'react';
 import {toast} from 'sonner';
 
@@ -88,7 +88,7 @@ const IntegrationComponentElementList = ({
                                     <TooltipTrigger asChild>
                                         <Button
                                             aria-label={`Copy ${idLabel}`}
-                                            icon={<ClipboardIcon />}
+                                            icon={<CopyIcon />}
                                             onClick={() => handleCopyIdClick(element.id)}
                                             size="iconXs"
                                             variant="ghost"

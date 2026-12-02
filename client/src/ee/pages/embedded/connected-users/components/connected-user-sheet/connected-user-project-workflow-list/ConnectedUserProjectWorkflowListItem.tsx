@@ -24,7 +24,7 @@ import {
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon} from 'lucide-react';
+import {CopyIcon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import {toast} from 'sonner';
 
@@ -277,7 +277,7 @@ const ConnectedUserProjectWorkflowListItem = ({
                                             <TooltipTrigger asChild>
                                                 <Button
                                                     aria-label="Copy webhook URL"
-                                                    icon={<ClipboardIcon />}
+                                                    icon={<CopyIcon />}
                                                     onClick={handleCopyStaticWebhookUrlClick}
                                                     size="icon"
                                                     variant="ghost"

@@ -6,7 +6,7 @@ import {SigningKey} from '@/ee/shared/middleware/embedded/security';
 import {coreTableFeatures} from '@/shared/util/table-features';
 import {createColumnHelper, flexRender, useTable} from '@tanstack/react-table';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon, EditIcon, Trash2Icon} from 'lucide-react';
+import {CopyIcon, EditIcon, Trash2Icon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -38,12 +38,7 @@ const SigningKeyTable = ({signingKeys}: SigningKeyTableProps) => {
 
                             <Button
                                 className="invisible group-hover:visible"
-                                icon={
-                                    <ClipboardIcon
-                                        aria-hidden="true"
-                                        className="size-4 text-content-neutral-tertiary"
-                                    />
-                                }
+                                icon={<CopyIcon aria-hidden="true" className="size-4 text-content-neutral-tertiary" />}
                                 onClick={() => copyToClipboard(info.getValue())}
                                 size="icon"
                                 variant="ghost"

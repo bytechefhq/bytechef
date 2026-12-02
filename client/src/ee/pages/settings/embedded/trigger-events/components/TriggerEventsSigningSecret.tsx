@@ -9,7 +9,7 @@ import {
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon, EyeIcon, EyeOffIcon, RefreshCwIcon, SendIcon} from 'lucide-react';
+import {CopyIcon, EyeIcon, EyeOffIcon, RefreshCwIcon, SendIcon} from 'lucide-react';
 import {type ReactElement, useState} from 'react';
 import {toast} from 'sonner';
 import {twMerge} from 'tailwind-merge';
@@ -103,7 +103,7 @@ const TriggerEventsSigningSecret = ({environmentId, signingSecret}: TriggerEvent
 
                     <SigningSecretActionButton
                         disabled={!signingSecret}
-                        icon={<ClipboardIcon />}
+                        icon={<CopyIcon />}
                         label="Copy signing secret"
                         onClick={handleCopyClick}
                     />
