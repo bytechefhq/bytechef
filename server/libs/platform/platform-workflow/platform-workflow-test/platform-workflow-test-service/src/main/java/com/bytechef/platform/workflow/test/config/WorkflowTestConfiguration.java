@@ -64,6 +64,8 @@ import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacadeImpl;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutorImpl;
+import com.bytechef.platform.workflow.test.service.TestJobRegistry;
+import com.bytechef.platform.workflow.test.service.TestJobRegistryImpl;
 import com.bytechef.task.dispatcher.approval.WaitForApprovalTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.BranchTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.completion.BranchTaskCompletionHandler;
@@ -116,6 +118,11 @@ public class WorkflowTestConfiguration {
     }
 
     @Bean
+    TestJobRegistry testJobRegistry() {
+        return new TestJobRegistryImpl();
+    }
+
+    @Bean
     TestWorkflowExecutor testWorkflowExecutor(
         SubflowAiAgentDataSource subflowAiAgentDataSource,
         ComponentDefinitionService componentDefinitionService, Environment environment, Evaluator evaluator,
@@ -124,8 +131,9 @@ public class WorkflowTestConfiguration {
         SubflowResolver subflowResolver,
         TaskDispatcherDefinitionService taskDispatcherDefinitionService,
         @Qualifier("syncWorkerExecutor") TaskExecutor syncWorkerExecutor,
-        TaskHandlerRegistry taskHandlerRegistry, WorkflowNodeOutputFacade workflowNodeOutputFacade,
-        WorkflowService workflowService, WorkflowTestConfigurationService workflowTestConfigurationService) {
+        TaskHandlerRegistry taskHandlerRegistry, TestJobRegistry testJobRegistry,
+        WorkflowNodeOutputFacade workflowNodeOutputFacade, WorkflowService workflowService,
+        WorkflowTestConfigurationService workflowTestConfigurationService) {
 
         ContextService contextService = executionServiceFactory.createContextService(new InMemoryContextRepository());
         CounterService counterService = executionServiceFactory.createCounterService(new InMemoryCounterRepository());
@@ -161,7 +169,7 @@ public class WorkflowTestConfiguration {
                     coordinatorEventPublisher, jobFacadeFactory, jobService, subflowResolver, taskExecutionService,
                     taskFileStorage, workflowService),
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService),
-            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, workflowService,
+            taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testJobRegistry, workflowService,
             workflowNodeOutputFacade, workflowTestConfigurationService);
     }
 

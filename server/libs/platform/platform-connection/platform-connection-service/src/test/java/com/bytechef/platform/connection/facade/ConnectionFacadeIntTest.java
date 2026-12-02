@@ -49,7 +49,9 @@ import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
+import com.bytechef.platform.connection.security.ConnectionOwnershipExemption;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.connection.usage.ConnectionUsageChecker;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.oauth2.domain.DiscoveredAuthorizationServer;
 import com.bytechef.platform.oauth2.domain.OAuth2AuthorizationContext;
@@ -58,6 +60,7 @@ import com.bytechef.platform.oauth2.exception.OAuth2ErrorType;
 import com.bytechef.platform.oauth2.service.OAuth2AuthorizationContextService;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.repository.TagRepository;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
@@ -68,6 +71,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.Validate;
 import org.assertj.core.api.Assertions;
@@ -141,12 +147,17 @@ class ConnectionFacadeIntTest {
     private TagRepository tagRepository;
 
     @Autowired
+    private TestConnectionOwnershipExemption testConnectionOwnershipExemption;
+
+    @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
     @AfterEach
     void afterEach() {
         connectionRepository.deleteAll();
         tagRepository.deleteAll();
+        testConnectionOwnershipExemption.connectedUserOwnedConnectionIds.clear();
+        testConnectionOwnershipExemption.ownedByCurrentConnectedUserConnectionIds.clear();
     }
 
     @BeforeEach
@@ -731,7 +742,7 @@ class ConnectionFacadeIntTest {
 
         long connectionId = connectionFacade.create(connectionDTO, PlatformType.AUTOMATION);
 
-        connectionService.updateCreatedBy(connectionId, "external-user-id");
+        connectionService.reassignOwner(connectionId, "external-user-id");
 
         Assertions.assertThat(connectionRepository.findById(connectionId))
             .hasValueSatisfying(connection -> Assertions.assertThat(connection.getCreatedBy())
@@ -752,6 +763,256 @@ class ConnectionFacadeIntTest {
 
         Assertions.assertThat(connectionRepository.findById(connectionId))
             .isEmpty();
+    }
+
+    @Test
+    void testAnAdminWhoDidNotCreateTheConnectionCanReplaceItsCredentialsAndAMemberCannot() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("user@localhost.com", null, AuthorityConstants.USER));
+
+        long connectionId = connectionFacade.create(connectionDTO(), PlatformType.AUTOMATION);
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("member@localhost.com", null, AuthorityConstants.USER));
+
+        Assertions.assertThatThrownBy(
+            () -> connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "member")))
+            .isInstanceOf(AccessDeniedException.class);
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("admin@localhost.com", null, AuthorityConstants.ADMIN));
+
+        connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "value"));
+
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .hasValueSatisfying(connection -> Assertions.assertThat(connection.getParameters()
+                .get("key"))
+                .isEqualTo("value"));
+
+        connectionFacade.delete(connectionId);
+
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .isEmpty();
+    }
+
+    @Test
+    void testEveryAdminCanReplaceTheCredentialsOfAnOrganizationConnection() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("admin-a@localhost.com", null, AuthorityConstants.ADMIN));
+
+        long connectionId = connectionFacade.create(connectionDTO(), PlatformType.AUTOMATION);
+
+        setCreatedBy(connectionId, "admin-a@localhost.com");
+        setVisibility(connectionId, ResourceVisibility.ORGANIZATION);
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("user@localhost.com", null, AuthorityConstants.USER));
+
+        Assertions.assertThatThrownBy(
+            () -> connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "member")))
+            .isInstanceOf(AccessDeniedException.class);
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("admin-b@localhost.com", null, AuthorityConstants.ADMIN));
+
+        connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "value"));
+
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .hasValueSatisfying(connection -> Assertions.assertThat(connection.getParameters()
+                .get("key"))
+                .isEqualTo("value"));
+    }
+
+    @Test
+    void testTheReassignedOwnerCanReplaceTheCredentialsAndThePreviousOwnerCannot() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("user@localhost.com", null, AuthorityConstants.USER));
+
+        long connectionId = connectionFacade.create(connectionDTO(), PlatformType.AUTOMATION);
+
+        Connection connection = connectionRepository.findById(connectionId)
+            .orElseThrow();
+
+        connection.reassignOwner("new-owner@localhost.com");
+
+        connectionRepository.save(connection);
+
+        Assertions.assertThatThrownBy(
+            () -> connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "previous")))
+            .isInstanceOf(AccessDeniedException.class);
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("new-owner@localhost.com", null, AuthorityConstants.USER));
+
+        connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "value"));
+
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .hasValueSatisfying(updatedConnection -> Assertions.assertThat(updatedConnection.getParameters()
+                .get("key"))
+                .isEqualTo("value"));
+    }
+
+    @Test
+    void testTheCreatorCanReplaceTheCredentials() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("user@localhost.com", null, AuthorityConstants.USER));
+
+        long connectionId = connectionFacade.create(connectionDTO(), PlatformType.AUTOMATION);
+
+        setCreatedBy(connectionId, "user@localhost.com");
+
+        connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "value"));
+
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .hasValueSatisfying(connection -> Assertions.assertThat(connection.getParameters()
+                .get("key"))
+                .isEqualTo("value"));
+    }
+
+    @Test
+    void testAnAdminCannotReplaceTheCredentialsOfAConnectedUserOwnedConnection() {
+        long connectionId = connectionFacade.create(connectionDTO(), PlatformType.EMBEDDED);
+
+        testConnectionOwnershipExemption.connectedUserOwnedConnectionIds.add(connectionId);
+
+        Assertions.assertThatThrownBy(
+            () -> connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "value")))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void testAMemberCreatedEmbeddedConnectionKeepsTheCreatorRule() {
+        long connectionId = connectionFacade.create(connectionDTO(), PlatformType.EMBEDDED);
+
+        ConnectionDTO createdConnectionDTO = connectionFacade.getConnection(connectionId);
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("editor@localhost.com", null, AuthorityConstants.USER));
+
+        Assertions.assertThatThrownBy(
+            () -> connectionFacade.update(connectionId, "renamed", List.of(), createdConnectionDTO.version()))
+            .isInstanceOf(AccessDeniedException.class);
+        Assertions.assertThatThrownBy(() -> connectionFacade.update(connectionId, List.of()))
+            .isInstanceOf(AccessDeniedException.class);
+        Assertions.assertThatThrownBy(
+            () -> connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "value")))
+            .isInstanceOf(AccessDeniedException.class);
+        Assertions.assertThatThrownBy(() -> connectionFacade.delete(connectionId))
+            .isInstanceOf(AccessDeniedException.class);
+
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .hasValueSatisfying(connection -> Assertions.assertThat(connection.getName())
+                .isEqualTo("name"));
+    }
+
+    @Test
+    void testAConnectedUserOwnedEmbeddedConnectionSkipsTheCreatorRule() {
+        long connectionId = connectionFacade.create(connectionDTO(), PlatformType.EMBEDDED);
+
+        testConnectionOwnershipExemption.connectedUserOwnedConnectionIds.add(connectionId);
+
+        Connection createdConnection = connectionRepository.findById(connectionId)
+            .orElseThrow();
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("editor@localhost.com", null, AuthorityConstants.USER));
+
+        connectionFacade.update(connectionId, "renamed", List.of(), createdConnection.getVersion());
+
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .hasValueSatisfying(connection -> Assertions.assertThat(connection.getName())
+                .isEqualTo("renamed"));
+
+        connectionFacade.update(connectionId, List.of());
+
+        Assertions.assertThatThrownBy(
+            () -> connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "value")))
+            .isInstanceOf(AccessDeniedException.class);
+
+        testConnectionOwnershipExemption.ownedByCurrentConnectedUserConnectionIds.add(connectionId);
+
+        connectionFacade.replaceAuthorizationParameters(connectionId, Map.of("key", "value"));
+
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .hasValueSatisfying(connection -> Assertions.assertThat(connection.getParameters()
+                .get("key"))
+                .isEqualTo("value"));
+
+        List<Boolean> ownedWhenReferencesReleased = new ArrayList<>();
+
+        connectionFacade.delete(
+            connectionId,
+            () -> ownedWhenReferencesReleased.add(
+                testConnectionOwnershipExemption.connectedUserOwnedConnectionIds.remove(connectionId)));
+
+        Assertions.assertThat(ownedWhenReferencesReleased)
+            .containsExactly(true);
+        Assertions.assertThat(connectionRepository.findById(connectionId))
+            .isEmpty();
+    }
+
+    @Test
+    void testTheOwnershipExemptionDoesNotApplyToAnAutomationConnection() {
+        long connectionId = connectionFacade.create(connectionDTO(), PlatformType.AUTOMATION);
+
+        testConnectionOwnershipExemption.connectedUserOwnedConnectionIds.add(connectionId);
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("editor@localhost.com", null, AuthorityConstants.USER));
+
+        Assertions.assertThatThrownBy(() -> connectionFacade.delete(connectionId))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void testARefusedDeleteDoesNotReleaseReferences() {
+        long connectionId = connectionFacade.create(connectionDTO(), PlatformType.EMBEDDED);
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        securityContext.setAuthentication(
+            new TestingAuthenticationToken("editor@localhost.com", null, AuthorityConstants.USER));
+
+        List<Long> releasedConnectionIds = new ArrayList<>();
+
+        Assertions.assertThatThrownBy(() -> connectionFacade.delete(connectionId, () -> releasedConnectionIds.add(
+            connectionId)))
+            .isInstanceOf(AccessDeniedException.class);
+
+        Assertions.assertThat(releasedConnectionIds)
+            .isEmpty();
+    }
+
+    @Test
+    void testModifyingAnEmbeddedConnectionStillRequiresAuthentication() {
+        ConnectionDTO connectionDTO = ConnectionDTO.builder()
+            .authorizationType(AuthorizationType.BASIC_AUTH)
+            .componentName("componentName")
+            .connectionVersion(1)
+            .environmentId(Environment.STAGING.ordinal())
+            .name("name")
+            .build();
+
+        long connectionId = connectionFacade.create(connectionDTO, PlatformType.EMBEDDED);
+
+        SecurityContextHolder.clearContext();
+
+        Assertions.assertThatThrownBy(() -> connectionFacade.delete(connectionId))
+            .isInstanceOf(AccessDeniedException.class);
     }
 
     private void stubConnectionDefinitionWithProperties(String componentName, String... propertyNames) {
@@ -1413,14 +1674,61 @@ class ConnectionFacadeIntTest {
                     .thenReturn(new AuthorizationCallbackResponse(tokenResponse));
     }
 
+    @Test
+    public void testDeleteIsRefusedWhileAUsageCheckerReportsUsages() {
+        ConnectionDTO connectionDTO = ConnectionDTO.builder()
+            .authorizationType(AuthorizationType.BASIC_AUTH)
+            .componentName("componentName")
+            .connectionVersion(1)
+            .environmentId(Environment.STAGING.ordinal())
+            .name("bound")
+            .build();
+
+        long connectionId = connectionFacade.create(connectionDTO, PlatformType.AUTOMATION);
+
+        ConnectionFacadeIntTestConfiguration.USAGES.set(List.of("app 'crm-dashboard' (binding 'crm')"));
+
+        Assertions.assertThat(connectionFacade.getConnection(connectionId)
+            .active())
+            .isTrue();
+        Assertions.assertThatThrownBy(() -> connectionFacade.delete(connectionId))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("app 'crm-dashboard' (binding 'crm')");
+        Assertions.assertThat(connectionRepository.count())
+            .isEqualTo(1);
+
+        ConnectionFacadeIntTestConfiguration.USAGES.set(List.of());
+
+        connectionFacade.delete(connectionId);
+
+        Assertions.assertThat(connectionRepository.count())
+            .isEqualTo(0);
+    }
+
     @ComponentScan(basePackages = {
         "com.bytechef.platform.configuration.accessor", "com.bytechef.platform.tag"
     })
     @TestConfiguration
     public static class ConnectionFacadeIntTestConfiguration {
 
+        static final AtomicReference<List<String>> USAGES = new AtomicReference<>(List.of());
+
         @Bean
-        JobPrincipalAccessor jobPrincipalAccessor() {
+        ConnectionUsageChecker connectionUsageChecker() {
+            return connectionId -> USAGES.get();
+        }
+
+        @Bean
+        JobPrincipalAccessor automationJobPrincipalAccessor() {
+            return createJobPrincipalAccessor(PlatformType.AUTOMATION);
+        }
+
+        @Bean
+        JobPrincipalAccessor embeddedJobPrincipalAccessor() {
+            return createJobPrincipalAccessor(PlatformType.EMBEDDED);
+        }
+
+        private static JobPrincipalAccessor createJobPrincipalAccessor(PlatformType platformType) {
             return new JobPrincipalAccessor() {
 
                 @Override
@@ -1455,7 +1763,7 @@ class ConnectionFacadeIntTest {
 
                 @Override
                 public PlatformType getType() {
-                    return PlatformType.AUTOMATION;
+                    return platformType;
                 }
 
                 @Override
@@ -1472,7 +1780,60 @@ class ConnectionFacadeIntTest {
                 public String getWorkflowUuid(String workflowId) {
                     return "";
                 }
+
+                @Override
+                public void validateConnectionsForJob(long jobPrincipalId, String workflowUuid) {
+                }
             };
+        }
+
+        @Bean
+        TestConnectionOwnershipExemption testConnectionOwnershipExemption() {
+            return new TestConnectionOwnershipExemption();
+        }
+    }
+
+    private void setCreatedBy(long connectionId, String createdBy) {
+        Connection connection = connectionRepository.findById(connectionId)
+            .orElseThrow();
+
+        connection.setCreatedBy(createdBy);
+
+        connectionRepository.save(connection);
+    }
+
+    private void setVisibility(long connectionId, ResourceVisibility visibility) {
+        Connection connection = connectionRepository.findById(connectionId)
+            .orElseThrow();
+
+        connection.setVisibility(visibility);
+
+        connectionRepository.save(connection);
+    }
+
+    private static ConnectionDTO connectionDTO() {
+        return ConnectionDTO.builder()
+            .authorizationType(AuthorizationType.BASIC_AUTH)
+            .componentName("componentName")
+            .connectionVersion(1)
+            .environmentId(Environment.STAGING.ordinal())
+            .name("name")
+            .build();
+    }
+
+    static class TestConnectionOwnershipExemption implements ConnectionOwnershipExemption {
+
+        private final Set<Long> connectedUserOwnedConnectionIds = ConcurrentHashMap.newKeySet();
+        private final Set<Long> ownedByCurrentConnectedUserConnectionIds = ConcurrentHashMap.newKeySet();
+
+        @Override
+        public boolean isConnectedUserOwned(long connectionId) {
+            return connectedUserOwnedConnectionIds.contains(connectionId);
+        }
+
+        @Override
+        public boolean isOwnedByCurrentConnectedUser(long connectionId) {
+            return ownedByCurrentConnectedUserConnectionIds.contains(connectionId);
         }
     }
 

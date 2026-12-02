@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.data.table.audit;
+package com.bytechef.platform.workflow.execution.audit;
 
 import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditMapper;
@@ -26,7 +26,7 @@ import org.springframework.stereotype.Component;
  * @author Ivica Cardic
  */
 @Component
-public class DataTableAuditMapper implements AuditMapper {
+public class JobApprovalAuditMapper implements AuditMapper {
 
     @Override
     public Map<String, String> map(AuditInvocation auditInvocation) {

@@ -18,6 +18,7 @@ package com.bytechef.platform.component.trigger.handler;
 
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import com.bytechef.platform.workflow.worker.security.JobPrincipalAuthenticationRunner;
 import com.bytechef.platform.workflow.worker.trigger.handler.DynamicTriggerHandlerProvider;
 import com.bytechef.platform.workflow.worker.trigger.handler.TriggerHandler;
 import org.jspecify.annotations.Nullable;
@@ -31,9 +32,14 @@ import org.springframework.stereotype.Component;
 @Order
 public class ComponentDynamicTriggerHandlerProvider implements DynamicTriggerHandlerProvider {
 
+    private final JobPrincipalAuthenticationRunner jobPrincipalAuthenticationRunner;
     private final TriggerDefinitionFacade triggerDefinitionFacade;
 
-    public ComponentDynamicTriggerHandlerProvider(TriggerDefinitionFacade triggerDefinitionFacade) {
+    public ComponentDynamicTriggerHandlerProvider(
+        JobPrincipalAuthenticationRunner jobPrincipalAuthenticationRunner,
+        TriggerDefinitionFacade triggerDefinitionFacade) {
+
+        this.jobPrincipalAuthenticationRunner = jobPrincipalAuthenticationRunner;
         this.triggerDefinitionFacade = triggerDefinitionFacade;
     }
 
@@ -47,6 +53,6 @@ public class ComponentDynamicTriggerHandlerProvider implements DynamicTriggerHan
 
         return new ComponentTriggerHandler(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(),
-            triggerDefinitionFacade);
+            triggerDefinitionFacade, jobPrincipalAuthenticationRunner);
     }
 }
