@@ -139,7 +139,7 @@ const EnvironmentPromotionDialog = ({
     targetListPath,
     targetStepExtension,
 }: EnvironmentPromotionDialogProps) => {
-    const [extensionParameters, setExtensionParameters] = useState<Record<string, string>>({});
+    const [extensionParameters, setExtensionParameters] = useState<Record<string, string> | undefined>();
     const [open, setOpen] = useState(true);
 
     const mergedParameters = useMemo(
@@ -148,6 +148,7 @@ const EnvironmentPromotionDialog = ({
     );
 
     const promotionDialog = useEnvironmentPromotionDialog({
+        isParametersReady: !targetStepExtension || extensionParameters !== undefined,
         parameters: mergedParameters,
         resourceType,
         sourceEnvironmentId,

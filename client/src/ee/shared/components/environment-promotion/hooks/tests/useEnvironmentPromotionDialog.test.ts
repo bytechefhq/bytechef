@@ -364,6 +364,129 @@ describe('useEnvironmentPromotionDialog', () => {
             expect(result.current.mappings['source-slack']).toBe('target-slack-other');
         });
 
+        it('does not reset the wizard step when a mapping changes the preview hash', () => {
+            let currentPreview = appInstancePreview;
+
+            vi.mocked(mockUseEnvironmentPromotionPreviewQuery).mockImplementation(
+                () =>
+                    ({
+                        data: {environmentPromotionPreview: currentPreview},
+                        isLoading: false,
+                        refetch: vi.fn(),
+                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    }) as any
+            );
+
+            const {rerender, result} = renderHook(
+                () =>
+                    useEnvironmentPromotionDialog({
+                        parameters: {appVersionId: '12'},
+                        resourceType: PromotionResourceType.AppInstance,
+                        sourceEnvironmentId: 0,
+                        sourceId: 'source-1',
+                    }),
+                {wrapper: createQueryClientWrapper(new QueryClient())}
+            );
+
+            act(() => {
+                result.current.handleTargetEnvironmentIdChange(1);
+            });
+
+            const wizardResetKeyBeforeMapping = result.current.wizardResetKey;
+
+            act(() => {
+                result.current.handleTargetConnectionIdChange('source-slack', 'target-slack-other');
+            });
+
+            currentPreview = {...appInstancePreview, destructiveChangesHash: 'hash-2'};
+
+            rerender();
+
+            expect(result.current.preview?.destructiveChangesHash).toBe('hash-2');
+            expect(result.current.wizardResetKey).toBe(wizardResetKeyBeforeMapping);
+
+            act(() => {
+                result.current.handleTargetEnvironmentIdChange(2);
+            });
+
+            expect(result.current.wizardResetKey).not.toBe(wizardResetKeyBeforeMapping);
+        });
+
+        it('promote sends exactly the mappings the preview used', async () => {
+            const mutateAsyncMock = vi.fn().mockResolvedValue({promoteToEnvironment: {}});
+
+            vi.mocked(mockUsePromoteToEnvironmentMutation).mockReturnValue({
+                isPending: false,
+                mutateAsync: mutateAsyncMock,
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any);
+
+            const {result} = renderAppInstanceDialog();
+
+            act(() => {
+                result.current.handleTargetEnvironmentIdChange(1);
+            });
+
+            expect(result.current.mappings['source-slack']).toBe('target-slack');
+
+            act(() => {
+                result.current.handleTargetConnectionIdChange('source-other', 'not-a-candidate');
+            });
+
+            const previewParameters = vi.mocked(mockUseEnvironmentPromotionPreviewQuery).mock.lastCall?.[0].parameters;
+
+            await act(async () => {
+                await result.current.handlePromote();
+            });
+
+            const input = mutateAsyncMock.mock.calls[0][0].input;
+
+            expect(input.parameters).toEqual(previewParameters);
+            expect(input.connectionMappings).toEqual([
+                {sourceConnectionId: 'source-other', targetConnectionId: 'not-a-candidate'},
+            ]);
+        });
+
+        it('holds the preview until the extension reports its version', () => {
+            vi.mocked(mockUseEnvironmentPromotionPreviewQuery).mockReturnValue({
+                data: undefined,
+                isLoading: false,
+                refetch: vi.fn(),
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            } as any);
+
+            let isParametersReady = false;
+
+            const {rerender, result} = renderHook(
+                () =>
+                    useEnvironmentPromotionDialog({
+                        isParametersReady,
+                        resourceType: PromotionResourceType.AppInstance,
+                        sourceEnvironmentId: 0,
+                        sourceId: 'source-1',
+                    }),
+                {wrapper: createQueryClientWrapper(new QueryClient())}
+            );
+
+            act(() => {
+                result.current.handleTargetEnvironmentIdChange(1);
+            });
+
+            expect(mockUseEnvironmentPromotionPreviewQuery).toHaveBeenLastCalledWith(
+                expect.anything(),
+                expect.objectContaining({enabled: false})
+            );
+
+            isParametersReady = true;
+
+            rerender();
+
+            expect(mockUseEnvironmentPromotionPreviewQuery).toHaveBeenLastCalledWith(
+                expect.anything(),
+                expect.objectContaining({enabled: true})
+            );
+        });
+
         it('resets acknowledgement when a mapping changes', () => {
             const {result} = renderAppInstanceDialog();
 
