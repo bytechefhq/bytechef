@@ -17,7 +17,9 @@ import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
+import com.bytechef.ee.automation.configuration.dto.CodeWorkflowSourceDTO;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
+import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +70,7 @@ class CodeWorkflowViewerMcpContributorConfigurationTest {
     }
 
     @Test
-    void testShaperUnwrapsTheJsonEncodedSourceTheToolCallbackReturns() {
+    void testShaperReadsTheSourceFromTheResultTheToolCallbackReturns() {
         String source = "({\n    name: \"leadEnricher\"\n})";
 
         ProjectCodeWorkflowFacade projectCodeWorkflowFacade = mock(ProjectCodeWorkflowFacade.class);
@@ -79,7 +81,8 @@ class CodeWorkflowViewerMcpContributorConfigurationTest {
         project.setWorkspaceId(7L);
 
         when(projectCodeWorkflowFacade.getCodeWorkflowProjects()).thenReturn(List.of(project));
-        when(projectCodeWorkflowFacade.getCodeWorkflowSource(1056L)).thenReturn(source);
+        when(projectCodeWorkflowFacade.getCodeWorkflowSource(1056L))
+            .thenReturn(new CodeWorkflowSourceDTO(1056L, Language.JAVASCRIPT, source, 4));
 
         McpServerToolCallbackContributor contributor = configuration.codeWorkflowViewerMcpContributor(
             projectCodeWorkflowFacade, mock(ProjectCodeWorkflowInfoSupplier.class), mock(WorkspaceFacade.class));

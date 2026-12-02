@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -32,8 +33,10 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.copilot.tool.context.ScopedProjectToolContext;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.ai.tool.GrantingPermissionService;
+import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
+import com.bytechef.automation.configuration.exception.WorkflowApplyException;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -158,6 +161,69 @@ class ScriptToolsTest {
                     .hasMessageContaining("[script_1] Field 'input' is required");
 
             verify(projectWorkflowFacade, never()).updateWorkflow(anyString(), anyString(), anyInt());
+        }
+    }
+
+    @Nested
+    class AppCallableTest {
+
+        @Test
+        void testUpdateScriptComponentCodeRefusesAPublishedWorkflowInAppCallableMode() {
+            stubOwnWorkflow();
+
+            doThrow(
+                new WorkflowApplyException(
+                    WorkflowApplyException.Reason.NOT_DRAFT,
+                    "Workflow wf-uuid-1 belongs to published version 1 of project 7 and cannot be edited; edit the " +
+                        "DRAFT workflow wf-draft instead"))
+                            .when(projectWorkflowFacade)
+                            .checkDraft("wf-uuid-1");
+
+            ScriptTools scriptTools = newTools();
+
+            assertThatCode(
+                () -> scriptTools.updateScriptComponentCode(
+                    "wf-uuid-1", "new code", "script_1", appCallableToolContext()))
+                        .isInstanceOf(ExecutionException.class)
+                        .hasMessageContaining("edit the DRAFT workflow wf-draft");
+
+            verify(projectWorkflowFacade, never()).updateWorkflow(anyString(), anyString(), anyInt());
+        }
+
+        @Test
+        void testUpdateScriptComponentCodeOutsideAppCallableModeSkipsTheDraftCheck() {
+            stubOwnWorkflow();
+
+            Workflow updatedWorkflow = new Workflow("wf-uuid-1", "{\"tasks\": []}", Workflow.Format.JSON);
+
+            when(projectWorkflowFacade.updateWorkflow(eq("wf-uuid-1"), anyString(), anyInt()))
+                .thenReturn(new ProjectWorkflowDTO(updatedWorkflow, new ProjectWorkflow(55L), false));
+
+            newTools().updateScriptComponentCode("wf-uuid-1", "new code", "script_1", scopedToolContext());
+
+            verify(projectWorkflowFacade, never()).checkDraft(anyString());
+            verify(projectWorkflowFacade).updateWorkflow(eq("wf-uuid-1"), anyString(), anyInt());
+        }
+
+        private ToolContext appCallableToolContext() {
+            return new ToolContext(
+                Map.of(
+                    ScopedProjectToolContext.TOOL_CONTEXT_SCOPED_PROJECT_ID_KEY, OWN_PROJECT_ID,
+                    WorkspaceScopedSubAgentToolCallback.APP_CALLABLE_KEY, true));
+        }
+
+        private void stubOwnWorkflow() {
+            when(projectWorkflowService.getWorkflowProjectWorkflow("wf-uuid-1"))
+                .thenReturn(new ProjectWorkflow(OWN_PROJECT_ID, 1, "wf-uuid-1"));
+
+            Workflow workflow = new Workflow(
+                "wf-uuid-1",
+                "{\"tasks\": [{\"name\": \"script_1\", \"type\": \"script/v1/javascript\", " +
+                    "\"parameters\": {\"script\": \"old code\"}}]}",
+                Workflow.Format.JSON);
+
+            when(projectWorkflowFacade.getProjectWorkflow("wf-uuid-1"))
+                .thenReturn(new ProjectWorkflowDTO(workflow, new ProjectWorkflow(55L), false));
         }
     }
 

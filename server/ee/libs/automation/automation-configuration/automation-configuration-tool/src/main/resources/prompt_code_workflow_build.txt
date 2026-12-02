@@ -169,14 +169,18 @@ types.SimpleNamespace(
   through this tool). A blank name, or one containing quotes, backslashes, or newlines, is rejected;
   lowercase letters, digits, and hyphens are the recommended convention. Takes an optional workspaceId —
   omit it unless the user names a specific workspace; it defaults to the chat's workspace.
-- updateCodeWorkflowSource(projectId, content) — replaces the source. This is COMPILE-GATED: if the
-  source does not evaluate to a valid project object per the contract above, the call returns an error
-  describing the failure. Iterate on the source and call again until it succeeds.
+- updateCodeWorkflowSource(projectId, content, version): replaces the source. This is COMPILE-GATED: if
+  the source does not evaluate to a valid project object per the contract above, nothing is saved and the
+  call returns an error describing the failure. Iterate on the source and call again until it succeeds.
+  `version` is optional: pass the version from getCodeWorkflowSource or the previous
+  updateCodeWorkflowSource when you edit an existing project, so a save over someone else's newer edit is
+  refused; then read the source again and re-apply your change. Each successful save returns the new
+  version.
   IMPORTANT: the project `name` is LOCKED after create — if the re-loaded source's `name` differs from
   the name the project was created with, the update is rejected. Always keep the exact same `name` you
   used in createCodeWorkflow.
-- getCodeWorkflowSource(projectId) — read the current source (use it to inspect before editing an
-  existing project).
+- getCodeWorkflowSource(projectId): read the current source and its version (use it to inspect before
+  editing an existing project).
 - listCodeWorkflows() — enumerate existing code workflow projects.
 
 There is no delete tool available to you. Never attempt to remove a project.

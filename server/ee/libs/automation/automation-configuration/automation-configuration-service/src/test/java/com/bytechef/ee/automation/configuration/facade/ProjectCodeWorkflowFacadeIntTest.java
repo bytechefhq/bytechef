@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -31,42 +32,66 @@ import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacadeImpl;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
+import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.SharedTemplateService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.automation.configuration.util.ComponentDefinitionHelper;
 import com.bytechef.automation.project.ProjectHandler;
 import com.bytechef.automation.project.definition.ProjectDefinition;
+import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
+import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
+import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
+import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.configuration.config.EmbeddedOwnerContributorsTestConfiguration;
 import com.bytechef.ee.automation.configuration.domain.ProjectCodeWorkflow;
 import com.bytechef.ee.automation.configuration.exception.CodeWorkflowErrorType;
+import com.bytechef.ee.automation.configuration.repository.ProjectCodeWorkflowRepository;
+import com.bytechef.ee.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowService;
+import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowServiceImpl;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.ee.platform.codeworkflow.configuration.facade.CodeWorkflowContainerFacade;
 import com.bytechef.ee.platform.codeworkflow.configuration.facade.CodeWorkflowContainerFacade.CodeWorkflowReconciliation;
+import com.bytechef.ee.platform.codeworkflow.configuration.facade.CodeWorkflowContainerFacadeImpl;
+import com.bytechef.ee.platform.codeworkflow.configuration.repository.CodeWorkflowContainerRepository;
 import com.bytechef.ee.platform.codeworkflow.configuration.service.CodeWorkflowContainerService;
+import com.bytechef.ee.platform.codeworkflow.configuration.service.CodeWorkflowContainerServiceImpl;
 import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
+import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorageImpl;
+import com.bytechef.encryption.Encryption;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
+import com.bytechef.file.storage.service.FileStorageService;
+import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.codeworkflow.loader.automation.ProjectHandlerLoader;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.configuration.cache.WorkflowCacheManager;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
@@ -82,6 +107,7 @@ import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -89,9 +115,14 @@ import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
+import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
+import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.bytechef.workflow.definition.WorkflowDefinition;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -101,28 +132,39 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @version ee
@@ -139,7 +181,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     JobFacade.class, JobService.class, PreBuiltTemplateService.class, PrincipalJobFacade.class,
     PrincipalJobService.class, ProjectCodeWorkflowService.class, ProjectDeploymentService.class,
     ProjectDeploymentWorkflowService.class, ProjectFacade.class, ProjectOwnershipService.class, ProjectService.class,
-    ProjectWorkflowService.class,
+    ProjectVisibilityFilter.class, ProjectWorkflowService.class,
     SharedTemplateFileStorage.class, SharedTemplateService.class, TagService.class, TriggerDefinitionService.class,
     TriggerExecutionService.class, TriggerLifecycleFacade.class, WorkflowCacheManager.class, WorkflowFacade.class,
     WorkflowNodeTestOutputService.class, WorkflowService.class, WorkflowTestConfigurationService.class,
@@ -203,17 +245,21 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @BeforeEach
     void beforeEach() {
-        reset(
+        Object[] mockBeans = Stream.of(
             codeWorkflowContainerFacade, codeWorkflowContainerService, codeWorkflowFileStorage,
             componentConnectionFacade, connectionService,
             environmentService,
             permissionService, projectCodeWorkflowService, projectDeploymentService, projectDeploymentWorkflowService,
-            projectFacade, projectService, projectWorkflowService, workflowService);
+            projectFacade, projectService, projectWorkflowService, workflowService)
+            .filter(bean -> mockingDetails(bean).isMock())
+            .toArray();
+
+        reset(mockBeans);
 
         authenticate(AuthorityConstants.USER);
 
         grantWorkspaceScope("PROJECT_CREATE", true);
-        grantWorkspaceScope("DEPLOYMENT_PUSH", true);
+        grantWorkspaceScope("DEPLOYMENT_CREATE", true);
     }
 
     @AfterEach
@@ -222,24 +268,33 @@ class ProjectCodeWorkflowFacadeIntTest {
     }
 
     @Test
-    void testSaveRequiresProjectCreateInTheWorkspace() {
-        ThrowingCallable call = () -> projectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA);
+    void testSaveNeedsProjectCreateAndProjectPublishInTheWorkspace() {
+        ThrowingCallable save = () -> projectCodeWorkflowFacade.save(WORKSPACE_ID, new byte[0], Language.JAVA);
 
-        assertNotDenied(call);
+        assertDenied(save);
+
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_CREATE")).thenReturn(true);
+
+        assertDenied(save);
+
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_PUBLISH")).thenReturn(true);
+
+        assertNotDenied(save);
 
         grantWorkspaceScope("PROJECT_CREATE", false);
 
-        assertDenied(call);
+        assertDenied(save);
     }
 
     @Test
-    void testSaveWithEnableAlsoRequiresDeploymentPushInTheWorkspace() {
+    void testSaveWithEnableAlsoRequiresDeploymentCreateInTheWorkspace() {
         ThrowingCallable enableCall = () -> projectCodeWorkflowFacade.save(
             WORKSPACE_ID, new byte[0], Language.JAVA, Environment.STAGING, true);
         ThrowingCallable noEnableCall = () -> projectCodeWorkflowFacade.save(
             WORKSPACE_ID, new byte[0], Language.JAVA, Environment.STAGING, false);
 
-        grantWorkspaceScope("DEPLOYMENT_PUSH", false);
+        grantWorkspaceScope("PROJECT_PUBLISH", true);
+        grantWorkspaceScope("DEPLOYMENT_CREATE", false);
 
         assertDenied(enableCall);
         assertNotDenied(noEnableCall);
@@ -247,7 +302,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveUpdatesTheSameNamedProjectOfTheCallerWorkspace() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         Project project = new Project();
 
@@ -272,7 +327,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveCreatesAProjectInTheCallerWorkspaceWhenItHasNoProjectOfThatName() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         Project createdProject = new Project();
 
@@ -296,7 +351,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveOfASourceThatFailsToLoadIsAConfigurationException() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         String loaderMessage = "SyntaxError: Expected an operand but found export";
 
@@ -321,16 +376,18 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveRefusesASameNamedProjectTheCallerCannotEditAndPublish() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         Project project = sameNamedProject("Orders");
 
         stubCodeProject(project);
 
         when(permissionService.hasResourceScope(5L, "Project", "WORKFLOW_EDIT")).thenReturn(false);
-        when(permissionService.hasResourceScope(5L, "Project", "DEPLOYMENT_PUSH")).thenReturn(true);
+        when(permissionService.hasResourceScope(5L, "Project", "PROJECT_PUBLISH")).thenReturn(true);
 
-        assertThatThrownBy(() -> saveProjectNamed("Orders")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> saveProjectNamed("Orders"))
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessageContaining("Not allowed to edit and publish");
 
         verify(projectService, never()).update(any());
         verify(projectService, never()).create(any());
@@ -340,16 +397,18 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveRefusesASameNamedProjectTheCallerCannotPublish() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         Project project = sameNamedProject("Orders");
 
         stubCodeProject(project);
 
         when(permissionService.hasResourceScope(5L, "Project", "WORKFLOW_EDIT")).thenReturn(true);
-        when(permissionService.hasResourceScope(5L, "Project", "DEPLOYMENT_PUSH")).thenReturn(false);
+        when(permissionService.hasResourceScope(5L, "Project", "PROJECT_PUBLISH")).thenReturn(false);
 
-        assertThatThrownBy(() -> saveProjectNamed("Orders")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> saveProjectNamed("Orders"))
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessageContaining("Not allowed to edit and publish");
 
         verify(projectService, never()).update(any());
         verify(projectCodeWorkflowService, never()).create(any(), any());
@@ -358,7 +417,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveRefusesASameNamedProjectThatIsNotACodeProject() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         sameNamedProject("Orders");
 
@@ -417,7 +476,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithoutEnableLeavesDeploymentsAlone() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubPublishOfNewProject();
 
@@ -430,7 +489,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableCreatesAnEnabledDeploymentOfThePublishedVersion() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubPublishOfNewProject();
         stubDeploymentCreation();
@@ -455,7 +514,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableLeavesAWorkflowThatNeedsAConnectionDisabled() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubPublishOfNewProject();
         stubDeploymentCreation();
@@ -477,7 +536,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableLeavesAWorkflowThatNeedsARequiredInputDisabled() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubPublishOfNewProject();
         stubDeploymentCreation();
@@ -497,7 +556,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableMovesTheExistingDeploymentToThePublishedVersion() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubMoveToVersionTwo();
 
@@ -535,7 +594,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableLeavesANewWorkflowThatNeedsAConnectionDisabledWhenMoving() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubMoveToVersionTwo();
 
@@ -555,7 +614,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableCarriesAWorkflowWhoseNewVersionAddsARequiredInputForwardDisabled() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubMoveToVersionTwo();
 
@@ -581,7 +640,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableKeepsACarriedWorkflowEnabledWhenItsRequiredInputIsAlreadySet() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubMoveToVersionTwo();
 
@@ -602,7 +661,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableCarriesAWorkflowWhoseNewVersionAddsARequiredConnectionForwardDisabled() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubMoveToVersionTwo();
 
@@ -624,7 +683,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testSaveWithEnableKeepsACarriedWorkflowEnabledWhenItsRequiredConnectionIsAlreadySet() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         stubMoveToVersionTwo(List.of(new ProjectDeploymentWorkflowConnection(41L, "slack", "slack_1")));
 
@@ -659,7 +718,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testFirstUploadAddsEveryWorkflowToTheDraftAndPublishesIt() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         when(projectService.create(any(Project.class))).thenAnswer(invocation -> newProject());
 
@@ -684,7 +743,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
     @Test
     void testReUploadKeepsWorkflowIdsByNameDropsRemovedWorkflowsAndAddsNewOnes() {
-        authenticate(AuthorityConstants.ADMIN);
+        allowSave();
 
         Project project = publishedProject(1);
 
@@ -902,12 +961,12 @@ class ProjectCodeWorkflowFacadeIntTest {
         when(workflowService.getWorkflow(anyString()))
             .thenAnswer(invocation -> new Workflow(invocation.getArgument(0), "{\"tasks\":[]}", Workflow.Format.JSON));
         when(environmentService.getEnvironment(anyLong())).thenCallRealMethod();
-        when(permissionService.hasResourceScope(any(), eq("Project"), eq("DEPLOYMENT_PUSH"))).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("Project"), eq("PROJECT_PUBLISH"))).thenReturn(true);
     }
 
     private void allowDeployIntoProject() {
         when(permissionService.hasResourceScope(any(), eq("Project"), eq("WORKFLOW_EDIT"))).thenReturn(true);
-        when(permissionService.hasResourceScope(any(), eq("Project"), eq("DEPLOYMENT_PUSH"))).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("Project"), eq("PROJECT_PUBLISH"))).thenReturn(true);
     }
 
     private void stubPublishedProjectCodeWorkflow(Map<String, String> publishedWorkflowNameIds) {
@@ -1048,6 +1107,17 @@ class ProjectCodeWorkflowFacadeIntTest {
         when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", scope)).thenReturn(granted);
     }
 
+    private void allowSave() {
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_CREATE")).thenReturn(true);
+        when(permissionService.hasResourceScope(WORKSPACE_ID, "Workspace", "PROJECT_PUBLISH")).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("Project"), eq("DEPLOYMENT_CREATE"))).thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("ProjectDeployment"), eq("DEPLOYMENT_CREATE")))
+            .thenReturn(true);
+        when(permissionService.hasResourceScope(any(), eq("ProjectDeployment"), eq("DEPLOYMENT_EDIT")))
+            .thenReturn(true);
+        when(permissionService.canUseConnectionInWorkflow(anyLong(), anyString(), any())).thenReturn(true);
+    }
+
     private static void assertDenied(ThrowingCallable call) {
         assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
     }
@@ -1067,6 +1137,259 @@ class ProjectCodeWorkflowFacadeIntTest {
             .setAuthentication(
                 new UsernamePasswordAuthenticationToken(
                     "user", "n/a", List.of(new SimpleGrantedAuthority(authority))));
+    }
+
+    @Nested
+    @NestedTestConfiguration(NestedTestConfiguration.EnclosingConfiguration.OVERRIDE)
+    @SpringBootTest(classes = PostgreSQLSourceSaveTest.Config.class, properties = "bytechef.edition=ee")
+    @Import(PostgreSQLContainerConfiguration.class)
+    @MockitoBean(types = {
+        ComponentConnectionFacade.class, ConnectionService.class, EnvironmentService.class, PermissionService.class,
+        ProjectDeploymentService.class, ProjectDeploymentWorkflowService.class, ProjectFacade.class,
+        ProjectWorkflowService.class, WorkflowService.class
+    })
+    class PostgreSQLSourceSaveTest {
+
+        @MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
+        private ApplicationProperties applicationProperties;
+
+        @Autowired
+        private ConcurrentSaveProjectCodeWorkflowService concurrentSaveProjectCodeWorkflowService;
+
+        @Autowired
+        private WorkspaceRepository workspaceRepository;
+
+        @Test
+        void testUpdateSourceRefusesWhenAConcurrentSaveCreatedTheDraftContainerFirst() {
+            Project project = createPublishedCodeProject();
+
+            long projectId = project.getId();
+
+            List<ProjectCodeWorkflow> projectCodeWorkflows =
+                concurrentSaveProjectCodeWorkflowService.getProjectCodeWorkflows(projectId);
+
+            ProjectCodeWorkflow publishedProjectCodeWorkflow = projectCodeWorkflows.getFirst();
+
+            CodeWorkflowContainer publishedCodeWorkflowContainer =
+                codeWorkflowContainerService.getCodeWorkflowContainer(
+                    publishedProjectCodeWorkflow.getCodeWorkflowContainerId());
+
+            int version = publishedCodeWorkflowContainer.getVersion();
+
+            concurrentSaveProjectCodeWorkflowService.armConcurrentSave();
+
+            assertThatThrownBy(
+                () -> projectCodeWorkflowFacade.updateCodeWorkflowSource(projectId, emptyScript(), version))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "Code workflow project " + projectId + " was modified after version " + version +
+                            " was read, so nothing was written. Call getCodeWorkflowSource to read the source " +
+                            "again, re-apply your changes to it and retry updateCodeWorkflowSource with the " +
+                            "version it returns.")
+                    .extracting(thrown -> ((ConfigurationException) thrown).getErrorKey())
+                    .isEqualTo(CodeWorkflowErrorType.SOURCE_VERSION_CONFLICT.getErrorKey());
+
+            assertThat(concurrentSaveProjectCodeWorkflowService.getProjectCodeWorkflows(projectId))
+                .extracting(ProjectCodeWorkflow::getCodeWorkflowContainerId)
+                .containsExactlyInAnyOrder(
+                    publishedProjectCodeWorkflow.getCodeWorkflowContainerId(),
+                    concurrentSaveProjectCodeWorkflowService.getConcurrentCodeWorkflowContainerId());
+        }
+
+        private Project createPublishedCodeProject() {
+            Workspace workspace = workspaceRepository.save(new Workspace("Code Workflow Sources"));
+
+            Project project = new Project();
+
+            project.setName(PROJECT_NAME);
+            project.setWorkspaceId(workspace.getId());
+
+            project = projectService.create(project);
+
+            CodeWorkflowContainer codeWorkflowContainer = codeWorkflowContainerFacade.create(
+                PROJECT_NAME, "1", List.of(), Language.JAVASCRIPT, emptyScript().getBytes(StandardCharsets.UTF_8),
+                PlatformType.AUTOMATION);
+
+            concurrentSaveProjectCodeWorkflowService.create(codeWorkflowContainer, project);
+
+            projectService.publishProject(project.getId(), "first release", false);
+
+            return projectService.getProject(project.getId());
+        }
+
+        private static String emptyScript() {
+            return "({name: \"" + PROJECT_NAME + "\", version: \"1\", workflows: []})";
+        }
+
+        static class ConcurrentSaveProjectCodeWorkflowService extends ProjectCodeWorkflowServiceImpl {
+
+            private final CodeWorkflowContainerService codeWorkflowContainerService;
+            private final TransactionTemplate requiresNewTransactionTemplate;
+            private volatile boolean concurrentSaveArmed;
+            private volatile Long concurrentCodeWorkflowContainerId;
+
+            @SuppressFBWarnings("EI")
+            ConcurrentSaveProjectCodeWorkflowService(
+                ProjectCodeWorkflowRepository projectCodeWorkflowRepository,
+                CodeWorkflowContainerService codeWorkflowContainerService,
+                PlatformTransactionManager platformTransactionManager) {
+
+                super(projectCodeWorkflowRepository);
+
+                this.codeWorkflowContainerService = codeWorkflowContainerService;
+
+                TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+                transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+                this.requiresNewTransactionTemplate = transactionTemplate;
+            }
+
+            public void armConcurrentSave() {
+                concurrentSaveArmed = true;
+            }
+
+            @Override
+            public ProjectCodeWorkflow create(CodeWorkflowContainer codeWorkflowContainer, Project project) {
+                if (concurrentSaveArmed) {
+                    concurrentSaveArmed = false;
+
+                    requiresNewTransactionTemplate.executeWithoutResult(status -> commitConcurrentDraft(project));
+                }
+
+                return super.create(codeWorkflowContainer, project);
+            }
+
+            public Long getConcurrentCodeWorkflowContainerId() {
+                return concurrentCodeWorkflowContainerId;
+            }
+
+            private void commitConcurrentDraft(Project project) {
+                CodeWorkflowContainer concurrentCodeWorkflowContainer = new CodeWorkflowContainer(UUID.randomUUID());
+
+                concurrentCodeWorkflowContainer.setExternalVersion("1");
+                concurrentCodeWorkflowContainer.setLanguage(Language.JAVASCRIPT);
+                concurrentCodeWorkflowContainer.setName(PROJECT_NAME);
+                concurrentCodeWorkflowContainer.setWorkflows(
+                    new FileEntry("concurrent.js", "file:///code_workflows/concurrent.js"));
+
+                concurrentCodeWorkflowContainer = codeWorkflowContainerService.create(concurrentCodeWorkflowContainer);
+
+                concurrentCodeWorkflowContainerId = concurrentCodeWorkflowContainer.getId();
+
+                super.create(concurrentCodeWorkflowContainer, project);
+            }
+        }
+
+        @EnableAutoConfiguration
+        @Import({
+            EmbeddedOwnerContributorsTestConfiguration.class, LiquibaseConfiguration.class, ProjectCallback.class,
+            Config.PostgreSQLSourceSaveJdbcConfiguration.class
+        })
+        static class Config {
+
+            @Bean
+            CodeWorkflowContainerFacade codeWorkflowContainerFacade(
+                CodeWorkflowContainerService codeWorkflowContainerService,
+                CodeWorkflowFileStorage codeWorkflowFileStorage,
+                ObjectProvider<ComponentDefinitionService> componentDefinitionServiceProvider,
+                ObjectMapper objectMapper, WorkflowService workflowService) {
+
+                return new CodeWorkflowContainerFacadeImpl(
+                    codeWorkflowContainerService, codeWorkflowFileStorage, componentDefinitionServiceProvider,
+                    objectMapper, workflowService);
+            }
+
+            @Bean
+            CodeWorkflowContainerService codeWorkflowContainerService(
+                CodeWorkflowContainerRepository codeWorkflowContainerRepository) {
+
+                return new CodeWorkflowContainerServiceImpl(codeWorkflowContainerRepository);
+            }
+
+            @Bean
+            CodeWorkflowFileStorage codeWorkflowFileStorage(FileStorageService fileStorageService) {
+                return new CodeWorkflowFileStorageImpl(fileStorageService);
+            }
+
+            @Bean
+            Encryption encryption() {
+                return mock(Encryption.class);
+            }
+
+            @Bean
+            FileStorageService fileStorageService() throws IOException {
+                return new FilesystemFileStorageService(
+                    String.valueOf(Files.createTempDirectory("project-code-workflow-facade-int-test")));
+            }
+
+            @Bean
+            ConcurrentSaveProjectCodeWorkflowService projectCodeWorkflowService(
+                ProjectCodeWorkflowRepository projectCodeWorkflowRepository,
+                CodeWorkflowContainerService codeWorkflowContainerService,
+                PlatformTransactionManager platformTransactionManager) {
+
+                return new ConcurrentSaveProjectCodeWorkflowService(
+                    projectCodeWorkflowRepository, codeWorkflowContainerService, platformTransactionManager);
+            }
+
+            @Bean
+            ProjectCodeWorkflowDraftFacade projectCodeWorkflowDraftFacade(
+                CodeWorkflowContainerFacade codeWorkflowContainerFacade,
+                CodeWorkflowContainerService codeWorkflowContainerService,
+                ProjectCodeWorkflowService projectCodeWorkflowService, ProjectWorkflowService projectWorkflowService,
+                WorkflowService workflowService) {
+
+                return new ProjectCodeWorkflowDraftFacadeImpl(
+                    codeWorkflowContainerFacade, codeWorkflowContainerService, projectCodeWorkflowService,
+                    projectWorkflowService, workflowService, List.of());
+            }
+
+            @Bean
+            ProjectCodeWorkflowFacadeImpl projectCodeWorkflowFacade(
+                ApplicationProperties applicationProperties,
+                CodeWorkflowContainerService codeWorkflowContainerService,
+                CodeWorkflowFileStorage codeWorkflowFileStorage, ComponentConnectionFacade componentConnectionFacade,
+                PermissionService permissionService, ProjectCodeWorkflowDraftFacade projectCodeWorkflowDraftFacade,
+                ProjectCodeWorkflowService projectCodeWorkflowService,
+                ProjectDeploymentService projectDeploymentService,
+                ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectFacade projectFacade,
+                ProjectService projectService, ProjectWorkflowService projectWorkflowService,
+                WorkflowService workflowService) {
+
+                return new ProjectCodeWorkflowFacadeImpl(
+                    applicationProperties, mock(CacheManager.class), projectService, projectWorkflowService,
+                    projectFacade, projectCodeWorkflowService, codeWorkflowContainerService, codeWorkflowFileStorage,
+                    projectCodeWorkflowDraftFacade, mock(TagService.class), mock(ProjectDeploymentFacade.class),
+                    projectDeploymentService, projectDeploymentWorkflowService, componentConnectionFacade,
+                    workflowService, mock(ProjectOwnershipService.class), permissionService);
+            }
+
+            @Bean
+            ProjectService projectService(ApplicationContext applicationContext, ProjectRepository projectRepository) {
+                return new ProjectServiceImpl(
+                    applicationContext, projectRepository,
+                    new ResourceVisibilityPolicyRegistry(List.of(new ProjectVisibilityPolicy())));
+            }
+
+            @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")
+            static class PostgreSQLSourceSaveJdbcConfiguration extends AbstractIntTestJdbcConfiguration {
+
+                private final ObjectMapper objectMapper;
+
+                @SuppressFBWarnings("EI2")
+                PostgreSQLSourceSaveJdbcConfiguration(ObjectMapper objectMapper) {
+                    this.objectMapper = objectMapper;
+                }
+
+                @Override
+                protected List<?> userConverters() {
+                    return List.of(
+                        new FileEntryToStringConverter(objectMapper), new MapWrapperToStringConverter(objectMapper),
+                        new StringToFileEntryConverter(objectMapper), new StringToMapWrapperConverter(objectMapper));
+                }
+            }
+        }
     }
 
     @SpringBootConfiguration

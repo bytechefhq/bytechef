@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.configuration.facade;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.project.definition.ProjectDefinition;
+import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 
 /**
@@ -18,4 +19,8 @@ import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowCo
 public interface ProjectCodeWorkflowDraftFacade {
 
     void saveDraft(Project project, ProjectDefinition projectDefinition, byte[] bytes, Language language);
+
+    void saveDraft(
+        Project project, ProjectDefinition projectDefinition, byte[] bytes, Language language,
+        CodeWorkflowContainer checkedCodeWorkflowContainer);
 }

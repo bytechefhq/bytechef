@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.configuration.web.graphql;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.ee.automation.configuration.dto.CodeWorkflowSourceDTO;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -38,12 +39,14 @@ public class CodeWorkflowGraphQlController {
 
     @QueryMapping
     public String codeWorkflowSource(@Argument long projectId) {
-        return projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
+        CodeWorkflowSourceDTO codeWorkflowSourceDTO = projectCodeWorkflowFacade.getCodeWorkflowSource(projectId);
+
+        return codeWorkflowSourceDTO.source();
     }
 
     @MutationMapping
     public boolean updateCodeWorkflowSource(@Argument long projectId, @Argument String content) {
-        projectCodeWorkflowFacade.updateCodeWorkflowSource(projectId, content);
+        projectCodeWorkflowFacade.updateCodeWorkflowSource(projectId, content, null);
 
         return true;
     }

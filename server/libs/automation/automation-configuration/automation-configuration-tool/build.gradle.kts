@@ -47,5 +47,6 @@ dependencies {
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:test:test-support"))
     testImplementation(testFixtures(project(":server:libs:automation:automation-ai:automation-ai-tool")))
+    testImplementation(testFixtures(project(":server:libs:platform:platform-security-web:platform-security-web-api")))
     annotationProcessor(rootProject.libs.com.google.auto.service.auto.service)
 }

@@ -27,6 +27,7 @@ public class AssetFilePermissionScopeProvider implements PermissionScopeProvider
         return Set.of(
             new ScopeDefinition(AssetFilePermissionScope.ASSET_FILE_VIEW, WorkspaceRole.VIEWER),
             new ScopeDefinition(AssetFilePermissionScope.ASSET_FILE_CREATE, WorkspaceRole.EDITOR),
-            new ScopeDefinition(AssetFilePermissionScope.ASSET_FILE_EDIT, WorkspaceRole.EDITOR));
+            new ScopeDefinition(AssetFilePermissionScope.ASSET_FILE_EDIT, WorkspaceRole.EDITOR),
+            new ScopeDefinition(AssetFilePermissionScope.ASSET_FILE_DELETE, WorkspaceRole.ADMIN));
     }
 }

@@ -7,8 +7,11 @@
 
 package com.bytechef.ee.automation.configuration.remote.client.facade;
 
+import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
@@ -75,12 +78,27 @@ public class RemoteProjectFacadeClient implements ProjectFacade {
     }
 
     @Override
+    public Project getProjectEntity(long id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<Project> getNonSystemProjects() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<ProjectTemplateDTO> getPreBuiltProjectTemplates(String query, String category) {
         throw new UnsupportedOperationException();
     }
 
     @Override
     public List<ProjectDTO> getProjects(Long categoryId, Boolean projectDeployments, Long tagId, Status status) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<ProjectVersion> getProjectVersions(long id) {
         throw new UnsupportedOperationException();
     }
 
@@ -119,6 +137,13 @@ public class RemoteProjectFacadeClient implements ProjectFacade {
 
     @Override
     public int publishProject(long id, String description, boolean syncWithGit) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public ProjectPublishResultDTO publishProjectWithDraftWorkflows(
+        long id, String description, boolean syncWithGit) {
+
         throw new UnsupportedOperationException();
     }
 

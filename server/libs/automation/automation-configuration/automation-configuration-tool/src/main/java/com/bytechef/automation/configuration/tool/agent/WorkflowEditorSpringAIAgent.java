@@ -150,16 +150,15 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
 
         Long userId = NumberUtils.asLong(state.get(CopilotConstants.STATE_AUTHENTICATED_USER_ID));
 
-        if (userId == null) {
-            if (state.get(CopilotConstants.STATE_AUTHENTICATION) instanceof Authentication) {
-                return;
-            }
+        boolean allowed = false;
 
-            throw new AccessDeniedException("Access to workflow '" + workflowId + "' is denied");
+        if (state.get(CopilotConstants.STATE_AUTHENTICATION) instanceof Authentication authentication) {
+            allowed = SecurityUtils.runAs(
+                authentication, () -> permissionService.hasWorkflowScope(workflowId, "WORKFLOW_VIEW"));
+        } else if (userId != null) {
+            allowed = securityContextRehydrator.withUserSecurityContext(
+                userId, () -> permissionService.hasWorkflowScope(workflowId, "WORKFLOW_VIEW"));
         }
-
-        boolean allowed = securityContextRehydrator.withUserSecurityContext(
-            userId, () -> permissionService.hasWorkflowScope(workflowId, "WORKFLOW_VIEW"));
 
         if (!allowed) {
             throw new AccessDeniedException("Access to workflow '" + workflowId + "' is denied");
@@ -167,14 +166,14 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
     }
 
     private <T> T runWithCallerSecurityContext(State state, Supplier<T> action) {
+        if (state.get(CopilotConstants.STATE_AUTHENTICATION) instanceof Authentication authentication) {
+            return SecurityUtils.runAs(authentication, action);
+        }
+
         Long userId = NumberUtils.asLong(state.get(CopilotConstants.STATE_AUTHENTICATED_USER_ID));
 
         if (userId != null) {
             return securityContextRehydrator.withUserSecurityContext(userId, action);
-        }
-
-        if (state.get(CopilotConstants.STATE_AUTHENTICATION) instanceof Authentication authentication) {
-            return SecurityUtils.runAs(authentication, action);
         }
 
         return action.get();
