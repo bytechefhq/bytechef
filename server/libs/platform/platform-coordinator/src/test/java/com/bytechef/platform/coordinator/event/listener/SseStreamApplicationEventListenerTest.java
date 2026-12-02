@@ -37,6 +37,7 @@ import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.webhook.event.SseStreamEvent;
 import com.bytechef.platform.webhook.message.route.SseStreamMessageRoute;
+import com.bytechef.platform.workflow.execution.SubflowBatch;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -199,6 +200,50 @@ class SseStreamApplicationEventListenerTest {
         sseStreamApplicationEventListener.onApplicationEvent(JobStatusApplicationEvent.suspended(JOB_ID));
 
         assertThat(captureSentEvent().getMetadata(SseStreamEvent.METADATA_AWAITING_SUBFLOW)).isNull();
+    }
+
+    @Test
+    void testOneAwaitingSubflowEventPerBatch() {
+        long shortChildJobId = 8L;
+        long longChildJobId = 9L;
+
+        Job agentJob = new Job();
+
+        agentJob.setStatus(Job.Status.STOPPED);
+        agentJob.setMetadata(
+            Map.of(MetadataConstants.JOB_RESUME_ID, "agent-resume-1", MetadataConstants.SUBFLOW_RESUME, true));
+
+        SubflowBatch.pending("agent-resume-1", List.of("request-short", "request-long"))
+            .withChildJobId("request-short", shortChildJobId)
+            .withChildJobId("request-long", longChildJobId)
+            .writeTo(agentJob);
+
+        Job longChildJob = new Job();
+
+        longChildJob.setStatus(Job.Status.STOPPED);
+        longChildJob.setMetadata(Map.of(MetadataConstants.JOB_RESUME_ID, "child-resume-1"));
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(agentJob));
+        when(jobService.fetchJob(longChildJobId)).thenReturn(Optional.of(longChildJob));
+
+        // The agent suspends once for its batch of two sub-workflows; one child completes at once and the other
+        // suspends on its own step.
+
+        sseStreamApplicationEventListener.onApplicationEvent(JobStatusApplicationEvent.suspended(JOB_ID));
+        sseStreamApplicationEventListener.onApplicationEvent(
+            new JobStatusApplicationEvent(shortChildJobId, Job.Status.COMPLETED));
+        sseStreamApplicationEventListener.onApplicationEvent(JobStatusApplicationEvent.suspended(longChildJobId));
+
+        List<SseStreamEvent> awaitingSubflowEvents = captureSentEvents(3).stream()
+            .filter(sseStreamEvent -> Boolean.TRUE.equals(
+                sseStreamEvent.getMetadata(SseStreamEvent.METADATA_AWAITING_SUBFLOW)))
+            .toList();
+
+        assertThat(awaitingSubflowEvents).hasSize(1);
+        assertThat(awaitingSubflowEvents.getFirst()
+            .getJobId()).isEqualTo(JOB_ID);
+        assertThat(awaitingSubflowEvents.getFirst()
+            .getPayload()).isEqualTo("STOPPED");
     }
 
     @Test

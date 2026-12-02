@@ -24,6 +24,8 @@ dependencies {
     testImplementation(project(":server:libs:core:message:message-broker:message-broker-memory"))
     testImplementation(project(":server:libs:modules:components:ai:agent:guardrails"))
     testImplementation(project(":server:libs:modules:components:approval"))
+    testImplementation(project(":server:libs:modules:components:workflow"))
+    testImplementation(project(":server:libs:modules:task-dispatchers:subflow"))
     testImplementation(project(":server:libs:modules:task-dispatchers:suspend"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-test-int-support"))
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-service"))
