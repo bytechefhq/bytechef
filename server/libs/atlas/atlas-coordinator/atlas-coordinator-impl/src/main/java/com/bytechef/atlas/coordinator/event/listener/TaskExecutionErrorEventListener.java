@@ -106,6 +106,7 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                     .priority(taskExecution.getPriority())
                     .retryAttempts(taskExecution.getRetryAttempts() + 1)
                     .status(TaskExecution.Status.CREATED)
+                    .taskNumber(taskExecution.getTaskNumber())
                     .workflowTask(taskExecution.getWorkflowTask())
                     .build();
 
