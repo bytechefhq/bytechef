@@ -132,6 +132,14 @@ describe('AppInstancePromotionTargetExtension', () => {
         await waitFor(() => expect(onParametersChange).toHaveBeenLastCalledWith({appVersionId: '3'}));
     });
 
+    it('reports nothing until the source and versions are known', () => {
+        hoisted.useAppInstancePromotionSourceQueryMock.mockReturnValue({data: undefined, isLoading: true});
+
+        const onParametersChange = renderExtension();
+
+        expect(onParametersChange).not.toHaveBeenCalled();
+    });
+
     it('shows a version required message and a create-version link when the app has none', () => {
         hoisted.useAppInstanceVersionsQueryMock.mockReturnValue({data: {appInstanceVersions: []}, isLoading: false});
 

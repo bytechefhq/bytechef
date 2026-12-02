@@ -62,10 +62,16 @@ const AppInstancePromotionTargetExtension = ({
 
     const currentVersionId = sourceData?.appInstance?.currentDeployment?.appVersion.id;
 
-    const appVersionId = selectedVersionId || currentVersionId || appVersions[0]?.id;
+    const isSourceKnown = !!sourceData?.appInstance;
+
+    const appVersionId = isSourceKnown
+        ? selectedVersionId || currentVersionId || (isVersionsLoading ? undefined : appVersions[0]?.id)
+        : undefined;
 
     useEffect(() => {
-        onParametersChange(appVersionId ? {appVersionId} : {});
+        if (appVersionId) {
+            onParametersChange({appVersionId});
+        }
     }, [appVersionId, onParametersChange]);
 
     return (
