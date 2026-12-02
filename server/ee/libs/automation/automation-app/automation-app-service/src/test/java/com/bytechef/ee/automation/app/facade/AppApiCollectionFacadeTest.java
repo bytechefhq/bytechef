@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -50,6 +51,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -153,6 +155,44 @@ class AppApiCollectionFacadeTest {
         verify(appAuditPublisher).publish(
             AppAuditEvent.APP_API_COLLECTION_BOUND, APP_ID,
             Map.of("appInstanceId", APP_INSTANCE_ID, "apiCollectionId", 21L, "name", "CRM 21"));
+    }
+
+    @Test
+    void testBindApiCollectionLocksTheInstanceBeforeWriting() {
+        ApiCollection apiCollection = apiCollection(21L, 11L);
+
+        stubDeployment(11L, 3L, true);
+        stubVisibleProjects(3L);
+
+        when(appApiCollectionResolver.getBindableApiCollections(WORKSPACE_ID, Environment.PRODUCTION))
+            .thenReturn(List.of(apiCollection));
+        when(appApiCollectionService.bind(APP_INSTANCE_ID, 21L)).thenReturn(new BindResult(binding(5L, 21L), true));
+        when(apiCollectionService.fetchApiCollection(21L)).thenReturn(Optional.of(apiCollection));
+        when(appApiCollectionResolver.resolve(WORKSPACE_ID, Environment.PRODUCTION, 21L))
+            .thenReturn(Optional.of(apiCollection));
+
+        appApiCollectionFacade.bindApiCollection(APP_INSTANCE_ID, 21L);
+
+        InOrder lockOrder = inOrder(appInstanceService, appApiCollectionService);
+
+        lockOrder.verify(appInstanceService)
+            .lockAppInstance(APP_INSTANCE_ID);
+        lockOrder.verify(appApiCollectionService)
+            .bind(APP_INSTANCE_ID, 21L);
+    }
+
+    @Test
+    void testUnbindApiCollectionLocksTheInstanceBeforeWriting() {
+        when(appApiCollectionService.unbind(APP_INSTANCE_ID, 21L)).thenReturn(true);
+
+        appApiCollectionFacade.unbindApiCollection(APP_INSTANCE_ID, 21L);
+
+        InOrder lockOrder = inOrder(appInstanceService, appApiCollectionService);
+
+        lockOrder.verify(appInstanceService)
+            .lockAppInstance(APP_INSTANCE_ID);
+        lockOrder.verify(appApiCollectionService)
+            .unbind(APP_INSTANCE_ID, 21L);
     }
 
     @Test

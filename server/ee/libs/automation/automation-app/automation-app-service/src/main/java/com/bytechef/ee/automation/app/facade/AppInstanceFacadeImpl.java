@@ -490,6 +490,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
         long id, String bindingKey, long connectionId, List<String> actionNames, List<String> toolNames,
         boolean proxyEnabled, List<String> proxyAllowedMethods) {
 
+        appInstanceService.lockAppInstance(id);
+
         AppInstance appInstance = appInstanceService.getAppInstance(id);
 
         AppInstanceStatusChecks.checkNotTerminated(appInstance);
@@ -525,6 +527,8 @@ public class AppInstanceFacadeImpl implements AppInstanceFacade {
     @Override
     @PreAuthorize("hasPermission(#id, 'AppInstance', 'APP_MANAGE')")
     public void unbindConnection(long id, String bindingKey) {
+        appInstanceService.lockAppInstance(id);
+
         AppInstance appInstance = appInstanceService.getAppInstance(id);
 
         if (appConnectionService.unbind(id, bindingKey)) {
