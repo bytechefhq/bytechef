@@ -1,4 +1,6 @@
 import {usePropertyScriptCodeEditorDialogStore} from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/property-script-code-editor-dialog/stores/usePropertyScriptCodeEditorDialogStore';
+import {useWorkflowEditorCopilotAllowed} from '@/pages/platform/workflow-editor/providers/workflowEditorCopilotContext';
+import {useWorkflowEditorReadOnly} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {resolveMainClusterRootName} from '@/pages/platform/workflow-editor/utils/resolveClusterRootId';
@@ -63,7 +65,11 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
     const currentNode = useWorkflowNodeDetailsPanelStore((state) => state.currentNode);
     const rootClusterElementNodeData = useWorkflowEditorStore(useShallow((state) => state.rootClusterElementNodeData));
 
-    const copilotEnabled = ai.copilot.enabled;
+    const readOnly = useWorkflowEditorReadOnly();
+
+    const copilotAllowed = useWorkflowEditorCopilotAllowed();
+
+    const copilotEnabled = ai.copilot.enabled && copilotAllowed;
 
     const stopScriptTestMutation = useStopScriptTestMutation();
     const testClusterElementScriptMutation = useTestClusterElementScriptMutation();
@@ -97,6 +103,10 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
     }, [copilotPanelOpen, language, setContext, setConversationToken, setCopilotPanelOpen]);
 
     const handleRunClick = useCallback(() => {
+        if (readOnly) {
+            return;
+        }
+
         const executionId = generateUuid();
 
         scriptExecutionIdRef.current = executionId;
@@ -179,6 +189,7 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
         currentEnvironmentId,
         currentNode,
         inputParameters,
+        readOnly,
         rootClusterElementNodeData,
         setScriptIsRunning,
         setScriptTestExecution,
@@ -189,10 +200,14 @@ export const usePropertyScriptCodeEditorDialogToolbar = ({
     ]);
 
     const handleSaveClick = useCallback(() => {
+        if (readOnly) {
+            return;
+        }
+
         setSaving(true);
 
         onChange(editorValue);
-    }, [editorValue, onChange, setSaving]);
+    }, [editorValue, onChange, readOnly, setSaving]);
 
     const handleStopClick = useCallback(() => {
         const executionId = scriptExecutionIdRef.current;

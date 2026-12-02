@@ -21,10 +21,12 @@ import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import useEnvironmentHistory from '@/shared/hooks/useEnvironmentHistory';
 import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useHelpHub} from '@/shared/hooks/useHelpHub';
+import {useLoadEmbeddedScopes} from '@/shared/hooks/useLoadEmbeddedScopes';
 import {useLoadWorkspaceScopes} from '@/shared/hooks/useLoadWorkspaceScopes';
 import {useOnLogout} from '@/shared/hooks/useOnLogout';
 import {useResendTestRunStops} from '@/shared/hooks/useResendTestRunStops';
 import {useClearRetainedListStatesOnLeave} from '@/shared/hooks/useRetainedListState';
+import {useViewableEmbeddedPageHrefs} from '@/shared/hooks/useViewableEmbeddedPageHrefs';
 import {MobileTopNavigation} from '@/shared/layout/MobileTopNavigation';
 import {TrialBanner} from '@/shared/layout/TrialBanner';
 import {AppSidebar} from '@/shared/layout/app-sidebar/AppSidebar';
@@ -84,6 +86,7 @@ function App() {
 
     const analytics = useAnalytics();
     const helpHub = useHelpHub();
+    const viewableEmbeddedPageHrefs = useViewableEmbeddedPageHrefs();
     const location = useLocation();
     const queryClient = useQueryClient();
     const userGuiding = useUserGuiding();
@@ -93,7 +96,10 @@ function App() {
     useFetchInterceptor();
     useResendTestRunStops();
     useEnvironmentHistory();
-    useLoadWorkspaceScopes(platformMode === PlatformType.AUTOMATION ? currentWorkspaceId : undefined);
+
+    useLoadWorkspaceScopes(authenticated && platformMode === PlatformType.AUTOMATION ? currentWorkspaceId : undefined);
+
+    useLoadEmbeddedScopes(authenticated && platformMode === PlatformType.EMBEDDED);
 
     const canEditWorkspace = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
 
@@ -159,33 +165,11 @@ function App() {
                         return showEmbeddedGettingStarted;
                     }
 
-                    if (currentEnvironmentId !== 0 && navItem.href === '/embedded/integrations') {
-                        return false;
-                    }
-
-                    if (currentEnvironmentId !== DEVELOPMENT_ENVIRONMENT && navItem.href === '/embedded/automations') {
-                        return false;
-                    }
-
-                    if (
-                        currentEnvironmentId === DEVELOPMENT_ENVIRONMENT &&
-                        navItem.href === '/embedded/configurations'
-                    ) {
-                        return false;
-                    }
-
-                    if (
-                        currentEnvironmentId === DEVELOPMENT_ENVIRONMENT &&
-                        navItem.href === '/embedded/automation-configurations'
-                    ) {
-                        return false;
-                    }
-
-                    return true;
+                    return viewableEmbeddedPageHrefs.includes(navItem.href);
                 }),
                 ff_7980
             ),
-        [currentEnvironmentId, ff_7980, showEmbeddedGettingStarted]
+        [ff_7980, showEmbeddedGettingStarted, viewableEmbeddedPageHrefs]
     );
 
     let navigation: NavigationType[] = [];

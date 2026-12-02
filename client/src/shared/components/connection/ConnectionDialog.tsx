@@ -20,6 +20,7 @@ import {Alert, AlertDescription, AlertTitle} from '@/components/ui/alert';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {Label} from '@/components/ui/label';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import Properties from '@/pages/platform/workflow-editor/components/properties/Properties';
 import {ConnectionI, WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
@@ -28,6 +29,12 @@ import {useCommandIntent} from '@/shared/command-bar/useCommandIntent';
 import EnvironmentBadge from '@/shared/components/EnvironmentBadge';
 import ConnectionParameters from '@/shared/components/connection/ConnectionParameters';
 import {CodePayloadI, TokenPayloadI} from '@/shared/components/connection/oauth2/useOAuth2';
+import ResourceVisibilityBadge from '@/shared/components/visibility/ResourceVisibilityBadge';
+import ResourceVisibilityPicker from '@/shared/components/visibility/ResourceVisibilityPicker';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
+import {useIsVisibilityEditionEnabled} from '@/shared/hooks/useVisibilityFeatureEnabled';
 import {
     Authorization,
     AuthorizationType,
@@ -46,6 +53,7 @@ import {
     useGetOAuth2AuthorizationParametersQuery,
     useGetOAuth2PropertiesQuery,
 } from '@/shared/queries/platform/oauth2.queries';
+import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {QueryKey, UseMutationResult, UseQueryResult, useQueryClient} from '@tanstack/react-query';
 import {ChevronRightIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RocketIcon} from 'lucide-react';
@@ -74,6 +82,7 @@ export interface ConnectionDialogFormProps {
     selectedScopes?: {[key: string]: boolean};
     shared: boolean;
     tags: Array<Tag | {label: string; value: string}>;
+    visibility: 'PRIVATE' | 'WORKSPACE' | 'ORGANIZATION';
 }
 
 const NO_AUTHORIZATION_OPTION_VALUE = 'NONE';
@@ -109,9 +118,11 @@ interface ConnectionDialogProps {
     connectionTagsQueryKey: QueryKey;
     connectionsQueryKey: QueryKey;
     description?: string;
+    fixedVisibility?: 'ORGANIZATION';
     initialPrefillValue?: string;
     onClose?: () => void;
     onConnectionCreate?: (connectionId: number, connectionName: string) => void;
+    platformType?: PlatformType;
     showSharedOption?: boolean;
     startInCredentialsMode?: boolean;
     title?: string;
@@ -120,7 +131,7 @@ interface ConnectionDialogProps {
         onSuccess?: (result: number, variables: ConnectionI) => void;
         onError?: (error: Error, variables: ConnectionI) => void;
     }) => UseMutationResult<number, Error, ConnectionI, unknown>;
-    useGetConnectionTagsQuery: () => UseQueryResult<Tag[], Error>;
+    useGetConnectionTagsQuery?: () => UseQueryResult<Tag[], Error>;
     useUpdateConnectionCredentialsMutation?: (mutationProps: {
         onSuccess?: (result: void, variables: ConnectionI) => void;
         onError?: (error: Error, variables: ConnectionI) => void;
@@ -131,6 +142,10 @@ interface ConnectionDialogProps {
     }) => UseMutationResult<void, Error, ConnectionI, unknown>;
 }
 
+const NO_TAGS_QUERY_RESULT = {data: undefined, error: null, isLoading: false} as UseQueryResult<Tag[], Error>;
+
+const useNoConnectionTagsQuery = () => NO_TAGS_QUERY_RESULT;
+
 const ConnectionDialog = ({
     claimsCreateIntent = false,
     componentDefinition,
@@ -140,9 +155,11 @@ const ConnectionDialog = ({
     connectionTagsQueryKey,
     connectionsQueryKey,
     description,
+    fixedVisibility,
     initialPrefillValue,
     onClose,
     onConnectionCreate,
+    platformType,
     showSharedOption,
     startInCredentialsMode,
     title,
@@ -167,13 +184,31 @@ const ConnectionDialog = ({
     >(componentDefinition);
     const [usePredefinedOAuthApp, setUsePredefinedOAuthApp] = useState(true);
 
+    const account = useAuthenticationStore((state) => state.account);
     const applyConnectionPrefillRef = useRef<(option: ConnectionPrefillOptionI) => void>(undefined);
     const connectionPrefillAppliedRef = useRef(false);
     const initialPrefillAppliedRef = useRef(false);
     const prefilledConnectionNameRef = useRef<string>(undefined);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
-    const currentType = usePlatformTypeStore((state) => state.currentType);
+    const storedPlatformType = usePlatformTypeStore((state) => state.currentType);
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const currentType = platformType ?? storedPlatformType;
+
+    const canEditEmbeddedConnection = useHasEmbeddedScope('CONNECTION_EDIT', connection?.environmentId);
+    const hasWorkspaceConnectionEditScope = useHasWorkspaceScope(
+        currentWorkspaceId,
+        'CONNECTION_EDIT',
+        connection?.environmentId
+    );
+    const isTenantAdmin = useIsTenantAdmin();
+
+    // Compose the shared EE-edition primitive with this dialog's platform-type scope. Keeping the
+    // edition check in one hook means a future migration away from EditionType.EE updates the
+    // list-page gate (useVisibilityFeatureEnabled) and this dialog simultaneously.
+    const isEE = useIsVisibilityEditionEnabled();
+    const visibilityFeatureEnabled = isEE && currentType === PlatformType.AUTOMATION;
 
     useCommandIntent(COMMAND_INTENT_KEYS.connectionCreate, () => setIsOpen(true), claimsCreateIntent);
 
@@ -191,6 +226,7 @@ const ConnectionDialog = ({
                     ...tag,
                     label: tag.name,
                 })) || [],
+            visibility: 'WORKSPACE',
         },
         mode: 'onTouched',
     });
@@ -224,7 +260,9 @@ const ConnectionDialog = ({
         isOpen && wizardStep === 'oauth_step'
     );
 
-    const {data: tags, error: tagsError, isLoading: tagsLoading} = useGetConnectionTagsQuery();
+    const useTagsQuery = useGetConnectionTagsQuery ?? useNoConnectionTagsQuery;
+
+    const {data: tags, error: tagsError, isLoading: tagsLoading} = useTagsQuery();
 
     const {
         data: oAuth2Properties,
@@ -245,7 +283,23 @@ const ConnectionDialog = ({
 
     const selectedComponentName = selectedComponentDefinition?.name || connection?.componentName;
 
-    const canUpdateCredentials = isEdit && !!useUpdateConnectionCredentialsMutation && !connection?.managed;
+    const isConnectionOwner = !!account?.login && account.login === connection?.createdBy;
+
+    const canSeeCredentials =
+        currentType === PlatformType.EMBEDDED
+            ? canEditEmbeddedConnection && isConnectionOwner
+            : hasWorkspaceConnectionEditScope &&
+              (isConnectionOwner || (connection?.visibility === 'ORGANIZATION' && isTenantAdmin));
+
+    const credentialsHidden = isEdit && !canSeeCredentials;
+
+    const canReplaceCredentials =
+        currentType === PlatformType.EMBEDDED
+            ? canEditEmbeddedConnection && (isConnectionOwner || isTenantAdmin)
+            : hasWorkspaceConnectionEditScope && (isConnectionOwner || isTenantAdmin);
+
+    const canUpdateCredentials =
+        isEdit && !!useUpdateConnectionCredentialsMutation && !connection?.managed && canReplaceCredentials;
 
     const canEditConnectionProperties = isEdit && !!connectionPropertiesEditable;
 
@@ -571,7 +625,7 @@ const ConnectionDialog = ({
     }
 
     function getNewConnection(additionalParameters?: object) {
-        const {componentName, name, parameters, shared, tags} = getValues();
+        const {componentName, name, parameters, shared, tags, visibility} = getValues();
 
         return {
             authorizationType,
@@ -585,6 +639,7 @@ const ConnectionDialog = ({
             },
             tags: tags,
             ...(showSharedOption ? {shared} : {}),
+            ...(visibilityFeatureEnabled ? {visibility} : {}),
         } as ConnectionI;
     }
 
@@ -621,7 +676,7 @@ const ConnectionDialog = ({
             errors.push(credentialsMutation.error.message);
         }
 
-        if (tagsError && !tagsLoading) {
+        if (useGetConnectionTagsQuery && tagsError && !tagsLoading) {
             errors.push(tagsError.message);
         }
 
@@ -649,7 +704,7 @@ const ConnectionDialog = ({
     }
 
     function saveConnection(additionalParameters?: object) {
-        if (isUpdatingCredentials && credentialsMutation) {
+        if (isUpdatingCredentials && credentialsMutation && canUpdateCredentials) {
             const {parameters} = getValues();
 
             const connectionPropertyNames = (connectionDefinition?.properties || []).map((property) => property.name);
@@ -945,6 +1000,58 @@ const ConnectionDialog = ({
                                         />
                                     )}
 
+                                    {!connection?.id && fixedVisibility && (
+                                        <FormItem className="space-x-2">
+                                            <FormLabel>Visibility</FormLabel>
+
+                                            <FormControl>
+                                                <ResourceVisibilityBadge visibility={fixedVisibility} />
+                                            </FormControl>
+                                        </FormItem>
+                                    )}
+
+                                    {!connection?.id && !fixedVisibility && visibilityFeatureEnabled && (
+                                        <FormField
+                                            control={control}
+                                            name="visibility"
+                                            render={({field}) => (
+                                                <FormItem>
+                                                    <FormLabel>Visibility</FormLabel>
+
+                                                    <FormControl>
+                                                        {/* Grants cannot be written before the connection has
+                                                            an id, so creation offers reach only; the list-page
+                                                            picker adds people afterwards. */}
+
+                                                        <ResourceVisibilityPicker
+                                                            grantedUserIds={[]}
+                                                            onGrantedUserIdsChange={() => undefined}
+                                                            onVisibilityChange={field.onChange}
+                                                            showSpecificPeopleOption={false}
+                                                            visibility={field.value}
+                                                        />
+                                                    </FormControl>
+
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    )}
+
+                                    {connection?.id && visibilityFeatureEnabled && connection.visibility && (
+                                        <FormItem className="space-x-2">
+                                            <FormLabel>Visibility</FormLabel>
+
+                                            <FormControl>
+                                                <ResourceVisibilityBadge visibility={connection.visibility} />
+                                            </FormControl>
+
+                                            <p className="text-xs text-muted-foreground">
+                                                Change visibility and sharing from the connection list.
+                                            </p>
+                                        </FormItem>
+                                    )}
+
                                     {(!connection?.id || (canEditConnectionProperties && !isUpdatingCredentials)) &&
                                         showConnectionProperties &&
                                         !!connectionDefinition.properties && (
@@ -1124,7 +1231,7 @@ const ConnectionDialog = ({
                                         </div>
                                     )}
 
-                                    {!tagsLoading && !isUpdatingCredentials && (
+                                    {useGetConnectionTagsQuery && !tagsLoading && !isUpdatingCredentials && (
                                         <FormField
                                             control={control}
                                             name="tags"
@@ -1245,6 +1352,7 @@ const ConnectionDialog = ({
                                         connectionParameters={
                                             canEditConnectionProperties ? undefined : connection.connectionParameters
                                         }
+                                        credentialsHidden={credentialsHidden}
                                     />
                                 </div>
                             )}
