@@ -776,6 +776,51 @@ export type AppInstanceGrantsQueryVariables = Exact<{
 
 export type AppInstanceGrantsQuery = { appInstanceGrants: Array<any> };
 
+export type AppInstancePromotionSourceQueryVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type AppInstancePromotionSourceQuery = { appInstance: { id: string, currentDeployment: { id: string, appVersion: { id: string, name: string } } | null, linkedInstances: Array<{ environmentId: string, id: string, name: string, status: Types.AppInstanceStatus }>, pendingPromotion: { ciDeployRequired: boolean, createdDate: string | null, id: string, narrowings: number, reason: string | null, retargets: number, reverted: number, skipped: number, status: Types.AppInstancePromotionStatus, warnings: Array<string>, widenings: number, version: { id: string, name: string } } | null } };
+
+export type AppInstancePromotionTargetsQueryVariables = Exact<{
+  sourceInstanceId: string | number;
+  targetEnvironmentId: string | number;
+}>;
+
+
+export type AppInstancePromotionTargetsQuery = { appInstancePromotionTargets: Array<{ environmentId: string, id: string, name: string, status: Types.AppInstanceStatus }> };
+
+export type LinkAppInstancePromotionTargetMutationVariables = Exact<{
+  sourceInstanceId: string | number;
+  targetInstanceId: string | number;
+}>;
+
+
+export type LinkAppInstancePromotionTargetMutation = { linkAppInstancePromotionTarget: { id: string } };
+
+export type UnlinkAppInstancePromotionTargetMutationVariables = Exact<{
+  targetInstanceId: string | number;
+}>;
+
+
+export type UnlinkAppInstancePromotionTargetMutation = { unlinkAppInstancePromotionTarget: { id: string } };
+
+export type DropAppInstancePendingPromotionMutationVariables = Exact<{
+  appInstanceId: string | number;
+}>;
+
+
+export type DropAppInstancePendingPromotionMutation = { dropAppInstancePendingPromotion: boolean };
+
+export type DismissAppInstancePromotionMutationVariables = Exact<{
+  appInstanceId: string | number;
+  promotionId: string | number;
+}>;
+
+
+export type DismissAppInstancePromotionMutation = { dismissAppInstancePromotion: boolean };
+
 export type AppInstanceVersionsQueryVariables = Exact<{
   appInstanceId: string | number;
   limit?: number | null | undefined;
@@ -2248,6 +2293,7 @@ export type EnvironmentPromotionPreviewQueryVariables = Exact<{
   sourceEnvironmentId: string | number;
   sourceId: string | number;
   targetEnvironmentId: string | number;
+  parameters?: Array<Types.PromotionParameterInput> | Types.PromotionParameterInput | null | undefined;
 }>;
 
 
@@ -7264,6 +7310,176 @@ export const useAppInstanceGrantsQuery = <
       {
     queryKey: ['appInstanceGrants', variables],
     queryFn: fetcher<AppInstanceGrantsQuery, AppInstanceGrantsQueryVariables>(AppInstanceGrantsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppInstancePromotionSourceDocument = new TypedDocumentString(`
+    query appInstancePromotionSource($appInstanceId: ID!) {
+  appInstance(id: $appInstanceId) {
+    currentDeployment {
+      appVersion {
+        id
+        name
+      }
+      id
+    }
+    id
+    linkedInstances {
+      environmentId
+      id
+      name
+      status
+    }
+    pendingPromotion {
+      ciDeployRequired
+      createdDate
+      id
+      narrowings
+      reason
+      retargets
+      reverted
+      skipped
+      status
+      version {
+        id
+        name
+      }
+      warnings
+      widenings
+    }
+  }
+}
+    `);
+
+export const useAppInstancePromotionSourceQuery = <
+      TData = AppInstancePromotionSourceQuery,
+      TError = unknown
+    >(
+      variables: AppInstancePromotionSourceQueryVariables,
+      options?: Omit<UseQueryOptions<AppInstancePromotionSourceQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstancePromotionSourceQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppInstancePromotionSourceQuery, TError, TData>(
+      {
+    queryKey: ['appInstancePromotionSource', variables],
+    queryFn: fetcher<AppInstancePromotionSourceQuery, AppInstancePromotionSourceQueryVariables>(AppInstancePromotionSourceDocument, variables),
+    ...options
+  }
+    )};
+
+export const AppInstancePromotionTargetsDocument = new TypedDocumentString(`
+    query appInstancePromotionTargets($sourceInstanceId: ID!, $targetEnvironmentId: ID!) {
+  appInstancePromotionTargets(
+    sourceInstanceId: $sourceInstanceId
+    targetEnvironmentId: $targetEnvironmentId
+  ) {
+    environmentId
+    id
+    name
+    status
+  }
+}
+    `);
+
+export const useAppInstancePromotionTargetsQuery = <
+      TData = AppInstancePromotionTargetsQuery,
+      TError = unknown
+    >(
+      variables: AppInstancePromotionTargetsQueryVariables,
+      options?: Omit<UseQueryOptions<AppInstancePromotionTargetsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AppInstancePromotionTargetsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AppInstancePromotionTargetsQuery, TError, TData>(
+      {
+    queryKey: ['appInstancePromotionTargets', variables],
+    queryFn: fetcher<AppInstancePromotionTargetsQuery, AppInstancePromotionTargetsQueryVariables>(AppInstancePromotionTargetsDocument, variables),
+    ...options
+  }
+    )};
+
+export const LinkAppInstancePromotionTargetDocument = new TypedDocumentString(`
+    mutation linkAppInstancePromotionTarget($sourceInstanceId: ID!, $targetInstanceId: ID!) {
+  linkAppInstancePromotionTarget(
+    sourceInstanceId: $sourceInstanceId
+    targetInstanceId: $targetInstanceId
+  ) {
+    id
+  }
+}
+    `);
+
+export const useLinkAppInstancePromotionTargetMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<LinkAppInstancePromotionTargetMutation, TError, LinkAppInstancePromotionTargetMutationVariables, TContext>) => {
+    
+    return useMutation<LinkAppInstancePromotionTargetMutation, TError, LinkAppInstancePromotionTargetMutationVariables, TContext>(
+      {
+    mutationKey: ['linkAppInstancePromotionTarget'],
+    mutationFn: (variables?: LinkAppInstancePromotionTargetMutationVariables) => fetcher<LinkAppInstancePromotionTargetMutation, LinkAppInstancePromotionTargetMutationVariables>(LinkAppInstancePromotionTargetDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UnlinkAppInstancePromotionTargetDocument = new TypedDocumentString(`
+    mutation unlinkAppInstancePromotionTarget($targetInstanceId: ID!) {
+  unlinkAppInstancePromotionTarget(targetInstanceId: $targetInstanceId) {
+    id
+  }
+}
+    `);
+
+export const useUnlinkAppInstancePromotionTargetMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UnlinkAppInstancePromotionTargetMutation, TError, UnlinkAppInstancePromotionTargetMutationVariables, TContext>) => {
+    
+    return useMutation<UnlinkAppInstancePromotionTargetMutation, TError, UnlinkAppInstancePromotionTargetMutationVariables, TContext>(
+      {
+    mutationKey: ['unlinkAppInstancePromotionTarget'],
+    mutationFn: (variables?: UnlinkAppInstancePromotionTargetMutationVariables) => fetcher<UnlinkAppInstancePromotionTargetMutation, UnlinkAppInstancePromotionTargetMutationVariables>(UnlinkAppInstancePromotionTargetDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DropAppInstancePendingPromotionDocument = new TypedDocumentString(`
+    mutation dropAppInstancePendingPromotion($appInstanceId: ID!) {
+  dropAppInstancePendingPromotion(appInstanceId: $appInstanceId)
+}
+    `);
+
+export const useDropAppInstancePendingPromotionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DropAppInstancePendingPromotionMutation, TError, DropAppInstancePendingPromotionMutationVariables, TContext>) => {
+    
+    return useMutation<DropAppInstancePendingPromotionMutation, TError, DropAppInstancePendingPromotionMutationVariables, TContext>(
+      {
+    mutationKey: ['dropAppInstancePendingPromotion'],
+    mutationFn: (variables?: DropAppInstancePendingPromotionMutationVariables) => fetcher<DropAppInstancePendingPromotionMutation, DropAppInstancePendingPromotionMutationVariables>(DropAppInstancePendingPromotionDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const DismissAppInstancePromotionDocument = new TypedDocumentString(`
+    mutation dismissAppInstancePromotion($appInstanceId: ID!, $promotionId: ID!) {
+  dismissAppInstancePromotion(
+    appInstanceId: $appInstanceId
+    promotionId: $promotionId
+  )
+}
+    `);
+
+export const useDismissAppInstancePromotionMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<DismissAppInstancePromotionMutation, TError, DismissAppInstancePromotionMutationVariables, TContext>) => {
+    
+    return useMutation<DismissAppInstancePromotionMutation, TError, DismissAppInstancePromotionMutationVariables, TContext>(
+      {
+    mutationKey: ['dismissAppInstancePromotion'],
+    mutationFn: (variables?: DismissAppInstancePromotionMutationVariables) => fetcher<DismissAppInstancePromotionMutation, DismissAppInstancePromotionMutationVariables>(DismissAppInstancePromotionDocument, variables)(),
     ...options
   }
     )};
@@ -12543,12 +12759,13 @@ export const useUpdateKnowledgeBaseTagsMutation = <
     )};
 
 export const EnvironmentPromotionPreviewDocument = new TypedDocumentString(`
-    query environmentPromotionPreview($resourceType: PromotionResourceType!, $sourceEnvironmentId: ID!, $sourceId: ID!, $targetEnvironmentId: ID!) {
+    query environmentPromotionPreview($resourceType: PromotionResourceType!, $sourceEnvironmentId: ID!, $sourceId: ID!, $targetEnvironmentId: ID!, $parameters: [PromotionParameterInput!]) {
   environmentPromotionPreview(
     resourceType: $resourceType
     sourceEnvironmentId: $sourceEnvironmentId
     sourceId: $sourceId
     targetEnvironmentId: $targetEnvironmentId
+    parameters: $parameters
   ) {
     changes {
       assetType
