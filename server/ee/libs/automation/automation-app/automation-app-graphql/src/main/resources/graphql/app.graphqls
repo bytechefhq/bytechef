@@ -13,6 +13,7 @@ extend type Query {
     appInstance(id: ID!): AppInstance!
     appInstanceGrants(workspaceId: ID!, appInstanceId: ID!): [Long!]!
     appInstanceVersions(appInstanceId: ID!, limit: Int = 50): [AppVersion!]!
+    appInstancePromotionTargets(sourceInstanceId: ID!, targetEnvironmentId: ID!): [AppInstance!]!
     appInstances(appId: ID!): [AppInstance!]!
     appTags(workspaceId: ID!): [Tag!]!
     appUserAuthAvailable(workspaceId: ID!): Boolean!
@@ -35,6 +36,7 @@ extend type Mutation {
     createAppVersion(appId: ID!, input: AppVersionInput!): AppVersion!
     deleteApp(id: ID!): Boolean!
     deleteAppInstance(id: ID!): Boolean!
+    linkAppInstancePromotionTarget(sourceInstanceId: ID!, targetInstanceId: ID!): AppInstance!
     deployAppInstance(appInstanceId: ID!, appVersionId: ID!): AppDeployment!
     grantAppAccess(workspaceId: ID!, appId: ID!, userId: ID!): Boolean!
     grantAppInstanceAccess(workspaceId: ID!, appInstanceId: ID!, userId: ID!): Boolean!
@@ -51,6 +53,7 @@ extend type Mutation {
     unbindAppConnection(appInstanceId: ID!, bindingKey: String!): Boolean!
     unbindAppWorkflow(appInstanceId: ID!, workflowKey: String!): Boolean!
     updateApp(id: ID!, input: AppUpdateInput!): App!
+    unlinkAppInstancePromotionTarget(targetInstanceId: ID!): AppInstance!
     updateAppInstance(id: ID!, input: AppInstanceUpdateInput!): AppInstance!
     updateAppInstanceConfiguration(id: ID!, configuration: Map!): AppInstance!
     updateAppInstanceDeploymentSettings(id: ID!, input: AppInstanceDeploymentSettingsInput!): AppInstance!
@@ -152,6 +155,7 @@ type AppInstance {
     deploymentProviderAvailable: Boolean!
     deploymentSettings: Map!
     deployments(limit: Int = 50): [AppDeployment!]!
+    linkedInstances: [AppInstance!]!
     createdBy: String
     createdDate: String
     lastModifiedBy: String
