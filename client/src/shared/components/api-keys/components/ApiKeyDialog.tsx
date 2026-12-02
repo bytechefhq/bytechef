@@ -15,7 +15,7 @@ import useApiKeys from '@/shared/components/api-keys/hooks/useApiKeys';
 import {useApiKeysStore} from '@/shared/components/api-keys/stores/useApiKeysStore';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon} from 'lucide-react';
+import {CopyIcon} from 'lucide-react';
 import {ReactNode, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {toast} from 'sonner';
@@ -109,7 +109,7 @@ const ApiKeyDialog = ({triggerNode}: ApiKeyDialogProps) => {
                                             <Input readOnly={true} value={secretKey} />
 
                                             <Button
-                                                icon={<ClipboardIcon />}
+                                                icon={<CopyIcon />}
                                                 label="Copy"
                                                 onClick={(event) => {
                                                     event.preventDefault();

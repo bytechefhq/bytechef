@@ -23,7 +23,7 @@ describe('PropertyField', () => {
             </TooltipProvider>
         );
 
-        fireEvent.click(container.querySelector('.lucide-clipboard')!);
+        fireEvent.click(container.querySelector('.lucide-copy')!);
 
         expect(copyToClipboard).toHaveBeenCalledWith('${firecrawl_1.data.json.result[0].itemUrl}');
     });
@@ -45,7 +45,7 @@ describe('PropertyField', () => {
             </TooltipProvider>
         );
 
-        fireEvent.click(container.querySelector('.lucide-clipboard')!);
+        fireEvent.click(container.querySelector('.lucide-copy')!);
 
         expect(copyToClipboard).toHaveBeenCalledWith('${script_1.data.items[0]}');
     });

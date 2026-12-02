@@ -1,7 +1,7 @@
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {TYPE_ICONS} from '@/shared/typeIcons';
 import {PropertyAllType} from '@/shared/types';
-import {ClipboardCheck, ClipboardIcon, InfoIcon} from 'lucide-react';
+import {CheckIcon, CopyIcon, InfoIcon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
 
 import {resolveArrayIndexTemplate} from '../utils/dataPillArrayIndex';
@@ -64,9 +64,9 @@ const PropertyField = ({
 
             <div className="flex items-center">
                 {copiedValue === valueToCopy ? (
-                    <ClipboardCheck className="mx-2 size-4 cursor-pointer text-success" />
+                    <CheckIcon className="mx-2 size-4 cursor-pointer text-success" />
                 ) : (
-                    <ClipboardIcon
+                    <CopyIcon
                         aria-hidden="true"
                         className="invisible mx-2 size-4 cursor-pointer text-content-neutral-secondary group-hover:visible hover:text-content-neutral-primary"
                         onClick={() => copyToClipboard(valueToCopy!)}

@@ -20,7 +20,7 @@ import {ApiClientKeys} from '@/ee/shared/queries/platform/apiClients.queries';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon} from 'lucide-react';
+import {CopyIcon} from 'lucide-react';
 import {ReactNode, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {toast} from 'sonner';
@@ -146,7 +146,7 @@ const ApiClientDialog = ({apiClient, onClose, triggerNode}: ApiClientDialogProps
                                                     toast('The secret API key is copied.');
                                                 }}
                                             >
-                                                <ClipboardIcon className="h-4" /> Copy
+                                                <CopyIcon className="h-4" /> Copy
                                             </Button>
                                         </div>
                                     </div>

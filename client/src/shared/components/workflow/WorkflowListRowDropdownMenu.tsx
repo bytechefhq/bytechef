@@ -7,7 +7,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon, DownloadIcon, EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
+import {CopyIcon, DownloadIcon, EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
 import {ReactNode} from 'react';
 import {toast} from 'sonner';
 
@@ -56,7 +56,7 @@ const WorkflowListRowDropdownMenu = ({
 
                 {workflowUuid && (
                     <DropdownMenuItem
-                        icon={<ClipboardIcon />}
+                        icon={<CopyIcon />}
                         label="Copy Workflow UUID"
                         onClick={handleCopyWorkflowUuidClick}
                     />

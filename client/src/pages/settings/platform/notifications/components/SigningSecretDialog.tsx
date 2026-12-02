@@ -10,7 +10,7 @@ import {
 } from '@/components/Dialog';
 import {Textarea} from '@/components/ui/textarea';
 import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon} from 'lucide-react';
+import {CopyIcon} from 'lucide-react';
 import {toast} from 'sonner';
 
 interface SigningSecretDialogProps {
@@ -51,7 +51,7 @@ const SigningSecretDialog = ({onClose, signingSecret}: SigningSecretDialogProps)
 
                             <div className="flex justify-end">
                                 <Button
-                                    icon={<ClipboardIcon />}
+                                    icon={<CopyIcon />}
                                     label="Copy"
                                     onClick={() => {
                                         void copyToClipboard(signingSecret);

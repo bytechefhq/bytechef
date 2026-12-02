@@ -14,7 +14,7 @@ import OutputTabTruncatedOutputNotice from '@/pages/platform/workflow-editor/com
 import DialogLoader from '@/shared/components/DialogLoader';
 import {TriggerType} from '@/shared/middleware/platform/configuration';
 import {NodeDataType, PropertyAllType} from '@/shared/types';
-import {AlertCircleIcon, ClipboardIcon} from 'lucide-react';
+import {AlertCircleIcon, CopyIcon} from 'lucide-react';
 import {Suspense} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -265,7 +265,7 @@ const OutputTab = ({
                                                 <div className="relative">
                                                     <Input className="pr-8" disabled value={webhookTestUrl} />
 
-                                                    <ClipboardIcon
+                                                    <CopyIcon
                                                         aria-hidden="true"
                                                         className="absolute top-2.5 right-0 mx-2 size-4 cursor-pointer text-content-neutral-tertiary group-hover:visible hover:text-content-neutral-primary"
                                                         onClick={() => copyToClipboard(webhookTestUrl!)}
