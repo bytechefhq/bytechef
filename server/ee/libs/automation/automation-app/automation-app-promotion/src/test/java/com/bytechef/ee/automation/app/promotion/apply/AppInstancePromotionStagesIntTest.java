@@ -42,6 +42,7 @@ import com.bytechef.ee.automation.app.domain.AppOperationType;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
 import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
 import com.bytechef.ee.automation.app.promotion.config.AppInstancePromotionIntTestConfiguration;
@@ -54,6 +55,7 @@ import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
+import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
 import com.bytechef.ee.automation.promotion.exception.EnvironmentPromotionErrorType;
 import com.bytechef.ee.automation.promotion.test.config.PromotionIntTestSharedMocks;
 import com.bytechef.ee.automation.promotion.test.config.RecordingPermissionService;
@@ -376,8 +378,10 @@ class AppInstancePromotionStagesIntTest {
         List<String> widenedLines = changeLines(deployingPromotion, APPLIED_CHANGES);
 
         assertThat(widenedLines).hasSize(1);
-        assertThat(getBinding(target, BINDING_KEY).getOperationNames(AppOperationType.ACTION))
-            .containsExactly(ACTION_NAME);
+
+        AppConnection widenedBinding = getBinding(target, BINDING_KEY);
+
+        assertThat(widenedBinding.getOperationNames(AppOperationType.ACTION)).containsExactly(ACTION_NAME);
 
         appInstanceFacade.bindConnection(
             target.getId(), BINDING_KEY, productionConnectionId, List.of(ACTION_NAME, OTHER_ACTION_NAME), List.of(),
@@ -385,7 +389,9 @@ class AppInstancePromotionStagesIntTest {
 
         failDeployment(Objects.requireNonNull(deployingPromotion.getAppDeploymentId()));
 
-        assertThat(getBinding(target, BINDING_KEY).getOperationNames(AppOperationType.ACTION))
+        AppConnection editedBinding = getBinding(target, BINDING_KEY);
+
+        assertThat(editedBinding.getOperationNames(AppOperationType.ACTION))
             .containsExactlyInAnyOrder(ACTION_NAME, OTHER_ACTION_NAME);
 
         AppInstancePromotion promotion = getPromotion(deployingPromotion);
@@ -401,18 +407,18 @@ class AppInstancePromotionStagesIntTest {
 
     @Test
     void testPendingPromotionCountsMatchAnAppliedRow() {
-        AppInstance target = createTargetWithLegacyBinding(true);
+        AppInstance target = createTargetWithLegacyBinding(false);
 
-        AppInstancePromotion deployingPromotion = promoteSingle(target);
+        AppInstancePromotion bindingsOnlyPromotion = promoteSingle(target);
 
-        List<String> widenedLines = changeLines(deployingPromotion, APPLIED_CHANGES);
+        List<String> widenedLines = changeLines(bindingsOnlyPromotion, APPLIED_CHANGES);
 
         assertThat(widenedLines).isNotEmpty();
 
         AppInstancePromotionDTO openPromotionDTO = appInstanceFacade.getPendingPromotion(target.getId())
             .orElseThrow();
 
-        assertThat(openPromotionDTO.status()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
+        assertThat(openPromotionDTO.status()).isEqualTo(AppInstancePromotionStatus.BINDINGS_ONLY);
         assertThat(openPromotionDTO.widenings()).isEqualTo(widenedLines.size());
         assertThat(openPromotionDTO.narrowings()).isEqualTo(1);
         assertThat(openPromotionDTO.retargets()).isZero();
@@ -423,7 +429,7 @@ class AppInstancePromotionStagesIntTest {
 
         assertThat(appInstanceFacade.getPendingPromotion(target.getId())).isEmpty();
 
-        AppInstancePromotion failedPromotion = getPromotion(deployingPromotion);
+        AppInstancePromotion failedPromotion = getPromotion(bindingsOnlyPromotion);
 
         assertThat(failedPromotion.getStatus()).isEqualTo(AppInstancePromotionStatus.FAILED);
 
@@ -486,7 +492,10 @@ class AppInstancePromotionStagesIntTest {
         assertThat(unchangedPromotion.getChanges()).isEqualTo(completedPromotion.getChanges());
         assertThat(unchangedPromotion.getReason()).isNull();
         assertThat(bindingKeys(target)).containsExactly(BINDING_KEY);
-        assertThat(getBinding(target, BINDING_KEY).getVersion()).isEqualTo(binding.getVersion());
+
+        AppConnection unchangedBinding = getBinding(target, BINDING_KEY);
+
+        assertThat(unchangedBinding.getVersion()).isEqualTo(binding.getVersion());
 
         verify(appInstancePromotionBindingWriter, times(1)).applyDeferredChanges(any(), any());
         verify(appInstancePromotionBindingWriter, times(0)).revertWidenings(any(), any());
@@ -577,23 +586,120 @@ class AppInstancePromotionStagesIntTest {
     @Test
     @Timeout(value = 2, unit = TimeUnit.MINUTES)
     void testDropRevertsAndFails() {
-        AppInstance target = createTargetWithLegacyBinding(true);
+        AppInstance target = createTargetWithLegacyBinding(false);
 
-        AppInstancePromotion deployingPromotion = promoteSingle(target);
+        AppInstancePromotion bindingsOnlyPromotion = promoteSingle(target);
 
-        List<String> widenedLines = changeLines(deployingPromotion, APPLIED_CHANGES);
+        assertThat(bindingsOnlyPromotion.getStatus()).isEqualTo(AppInstancePromotionStatus.BINDINGS_ONLY);
+
+        List<String> widenedLines = changeLines(bindingsOnlyPromotion, APPLIED_CHANGES);
 
         assertThat(widenedLines).isNotEmpty();
 
         appInstanceFacade.dropPendingPromotion(target.getId());
 
-        assertRevertedAndDropped(target, deployingPromotion, widenedLines, "Dropped");
+        assertRevertedAndDropped(target, bindingsOnlyPromotion, widenedLines, "Dropped");
 
         assertThat(appInstancePromotionService.fetchOpenPromotion(target.getId())).isEmpty();
 
         appInstanceFacade.dropPendingPromotion(target.getId());
 
         verify(appAuditPublisher, times(1)).publish(eq(AppAuditEvent.APP_PROMOTION_FAILED), eq(appId), anyMap());
+    }
+
+    @Test
+    @Timeout(value = 2, unit = TimeUnit.MINUTES)
+    void testDropWhileDeployingIsRefusedAndChangesNothing() {
+        AppInstance target = createTargetWithLegacyBinding(true);
+
+        AppInstancePromotion deployingPromotion = promoteSingle(target);
+
+        assertThat(deployingPromotion.getStatus()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
+
+        assertThatThrownBy(() -> appInstanceFacade.dropPendingPromotion(target.getId()))
+            .isInstanceOf(ConfigurationException.class)
+            .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
+            .isEqualTo(AppErrorType.APP_PROMOTION_IN_PROGRESS.getErrorKey());
+
+        assertThat(bindingKeys(target)).containsExactlyInAnyOrder(BINDING_KEY, LEGACY_BINDING_KEY);
+
+        AppInstancePromotion promotion = getPromotion(deployingPromotion);
+
+        assertThat(promotion.getStatus()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
+        assertThat(promotion.getReason()).isNull();
+        assertThat(promotion.getVersion()).isEqualTo(deployingPromotion.getVersion());
+        assertThat(promotion.getChanges()).isEqualTo(deployingPromotion.getChanges());
+
+        verify(appInstancePromotionBindingWriter, times(0)).revertWidenings(any(), any());
+        verify(appAuditPublisher, times(0)).publish(eq(AppAuditEvent.APP_PROMOTION_FAILED), eq(appId), anyMap());
+    }
+
+    @Test
+    void testFailedEventOfAnotherDeploymentOfTheVersionLeavesThePromotionOpen() {
+        AppInstance target = createTargetWithLegacyBinding(true);
+
+        AppInstancePromotion deployingPromotion = promoteSingle(target);
+
+        long appDeploymentId = Objects.requireNonNull(deployingPromotion.getAppDeploymentId());
+
+        AppDeployment otherAppDeployment = new AppDeployment();
+
+        otherAppDeployment.setAppInstanceId(target.getId());
+        otherAppDeployment.setAppVersionId(appVersion.getId());
+        otherAppDeployment.setProvider(AppDeploymentProviderType.EXTERNAL);
+        otherAppDeployment.setErrorMessage("The manual redeploy failed");
+        otherAppDeployment.setStatus(AppDeploymentStatus.FAILED);
+
+        appDeploymentService.create(otherAppDeployment);
+
+        AppInstancePromotion openPromotion = getPromotion(deployingPromotion);
+
+        assertThat(openPromotion.getStatus()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
+        assertThat(openPromotion.getAppDeploymentId()).isEqualTo(appDeploymentId);
+        assertThat(changeLines(openPromotion, PENDING_CHANGES)).containsExactly(LEGACY_DELETE_LINE);
+        assertThat(bindingKeys(target)).containsExactlyInAnyOrder(BINDING_KEY, LEGACY_BINDING_KEY);
+
+        verify(appInstancePromotionBindingWriter, times(0)).revertWidenings(any(), any());
+
+        completeDeployment(appDeploymentId);
+
+        AppInstancePromotion completedPromotion = getPromotion(deployingPromotion);
+
+        assertThat(completedPromotion.getStatus()).isEqualTo(AppInstancePromotionStatus.COMPLETED);
+        assertThat(bindingKeys(target)).containsExactly(BINDING_KEY);
+    }
+
+    @Test
+    void testAnAuditFailureDoesNotFailThePromote() {
+        AppInstance target = createLinkedTarget(false);
+
+        doThrow(new IllegalStateException("audit store unavailable")).when(appAuditPublisher)
+            .publish(eq(AppAuditEvent.APP_PROMOTION_COMPLETED), anyLong(), anyMap());
+
+        AppInstancePromotion completedPromotion = promoteSingle(target);
+
+        assertThat(completedPromotion.getStatus()).isEqualTo(AppInstancePromotionStatus.COMPLETED);
+        assertThat(bindingKeys(target)).containsExactly(BINDING_KEY);
+
+        verify(appAuditPublisher, times(1)).publish(eq(AppAuditEvent.APP_PROMOTION_COMPLETED), eq(appId), anyMap());
+    }
+
+    @Test
+    void testPromoteThatCreatesTheTargetAuditsTheCreatedInstance() {
+        EnvironmentPromotionPreview preview = appInstancePromotionContributor.preview(
+            source.getId(), Environment.STAGING, Environment.PRODUCTION);
+
+        EnvironmentPromotionResult result = appInstancePromotionContributor.promote(
+            source.getId(), Environment.STAGING, Environment.PRODUCTION, Map.of(), preview.destructiveChangesHash());
+
+        assertThat(result.created()).isTrue();
+
+        Map<String, Object> auditData = auditData(AppAuditEvent.APP_INSTANCE_CREATED);
+
+        assertThat(auditData).containsEntry("appInstanceId", result.targetId())
+            .containsEntry("name", source.getName())
+            .containsEntry("workspaceId", workspaceId)
+            .containsEntry("environment", Environment.PRODUCTION.name());
     }
 
     @Test
@@ -708,11 +814,11 @@ class AppInstancePromotionStagesIntTest {
     }
 
     private void assertRevertedAndDropped(
-        AppInstance target, AppInstancePromotion deployingPromotion, List<String> widenedLines, String reason) {
+        AppInstance target, AppInstancePromotion openPromotion, List<String> widenedLines, String reason) {
 
         assertThat(bindingKeys(target)).containsExactly(LEGACY_BINDING_KEY);
 
-        AppInstancePromotion promotion = getPromotion(deployingPromotion);
+        AppInstancePromotion promotion = getPromotion(openPromotion);
 
         assertThat(promotion.getStatus()).isEqualTo(AppInstancePromotionStatus.FAILED);
         assertThat(promotion.getReason()).isEqualTo(reason);
@@ -726,10 +832,17 @@ class AppInstancePromotionStagesIntTest {
 
         assertThat(auditData).containsEntry("appInstancePromotionId", promotion.getId())
             .containsEntry("appInstanceId", target.getId())
-            .containsEntry("appDeploymentId", deployingPromotion.getAppDeploymentId())
             .containsEntry("appliedCount", 0)
             .containsEntry("skippedCount", 0)
             .containsEntry("revertedCount", widenedLines.size());
+
+        Long appDeploymentId = openPromotion.getAppDeploymentId();
+
+        if (appDeploymentId == null) {
+            assertThat(auditData).doesNotContainKey("appDeploymentId");
+        } else {
+            assertThat(auditData).containsEntry("appDeploymentId", appDeploymentId);
+        }
     }
 
     private Map<String, Object> auditData(AppAuditEvent appAuditEvent) {
