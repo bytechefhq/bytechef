@@ -767,6 +767,7 @@ tested on its own in the SDK's tests.
   30 minutes" without asking the provider for its status, and the provider is then asked to cancel it. A row without a
   provider id waits for that deadline. A connection of the wrong component fails the row without a provider call.
   `bytechef.app.deployment.poll-cron` defaults to `*/30 * * * * *`.
+- **The promotion recovery sweep** (`AppInstancePromotionRecoveryJob`, `bytechef.app.promotion.recovery-cron`, default `0 */5 * * * *`). It finishes or undoes open promotions whose deployment event was missed, and does not use `appExecutor`.
 - **Deployment connection and settings on the instance** (`app_instance.deployment_connection_id` and
   `deployment_settings`, both from the Phase 1 changelog; no foreign key on the connection).
   `AppInstanceFacade.updateAppInstanceDeploymentSettings(id, deploymentConnectionId, deploymentSettings)` needs
