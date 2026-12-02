@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.automation.apiplatform.configuration.domain.ApiCollection;
@@ -57,8 +58,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 
 /**
  * @version ee
@@ -66,12 +65,12 @@ import org.mockito.quality.Strictness;
  * @author Ivica Cardic
  */
 @ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
 class AppInstancePromotionPlannerTest {
 
     private static final UUID COLLECTION_LINEAGE_UUID = UUID.fromString("6f1c2a52-6b8a-4c1e-9d8e-2f3b4a5c6d7e");
     private static final long SOURCE_ID = 1L;
     private static final long TARGET_ID = 2L;
+    private static final UUID TARGET_DEPLOYMENT_UUID = UUID.fromString("0b9e4d3a-7c21-4f58-8a6e-1d2c3b4a5f60");
     private static final Environment TARGET_ENVIRONMENT = Environment.PRODUCTION;
     private static final long WORKSPACE_ID = 7L;
 
@@ -115,12 +114,14 @@ class AppInstancePromotionPlannerTest {
         source = appInstance(SOURCE_ID, Environment.DEVELOPMENT, "Support desk");
         target = appInstance(TARGET_ID, TARGET_ENVIRONMENT, "Support desk");
 
-        when(appConnectionService.getBindings(anyLong()))
+        lenient().when(appConnectionService.getBindings(anyLong()))
             .thenAnswer(invocation -> connectionBindingsByInstanceId.getOrDefault(
                 invocation.<Long>getArgument(0), List.of()));
-        when(appWorkflowService.getBindings(anyLong())).thenReturn(List.of());
-        when(appApiCollectionService.getBindings(anyLong())).thenReturn(List.of());
-        when(connectionService.getConnections(anyList()))
+        lenient().when(appWorkflowService.getBindings(anyLong()))
+            .thenReturn(List.of());
+        lenient().when(appApiCollectionService.getBindings(anyLong()))
+            .thenReturn(List.of());
+        lenient().when(connectionService.getConnections(anyList()))
             .thenAnswer(invocation -> {
                 List<Long> connectionIds = invocation.getArgument(0);
 
@@ -129,17 +130,18 @@ class AppInstancePromotionPlannerTest {
                     .filter(connection -> connection != null)
                     .toList();
             });
-        when(workspaceConnectionEnvironmentMapper.candidates(anyLong(), anyString(), anyInt(), any()))
+        lenient().when(workspaceConnectionEnvironmentMapper.candidates(anyLong(), anyString(), anyInt(), any()))
             .thenReturn(List.of());
-        when(workspaceConnectionEnvironmentMapper.suggest(anyLong(), anySet(), any())).thenReturn(Map.of());
-        when(appConnectionUsability.isBindableAndUsable(eq(WORKSPACE_ID), eq(TARGET_ENVIRONMENT), any()))
+        lenient().when(workspaceConnectionEnvironmentMapper.suggest(anyLong(), anySet(), any()))
+            .thenReturn(Map.of());
+        lenient().when(appConnectionUsability.isBindableAndUsable(eq(WORKSPACE_ID), eq(TARGET_ENVIRONMENT), any()))
             .thenReturn(true);
 
         addConnection(10L, "Slack dev", "slack");
         addConnection(20L, "Slack prod", "slack");
         addConnection(22L, "Slack prod backup", "slack");
 
-        when(workspaceConnectionEnvironmentMapper.candidates(WORKSPACE_ID, "slack", 1, TARGET_ENVIRONMENT))
+        lenient().when(workspaceConnectionEnvironmentMapper.candidates(WORKSPACE_ID, "slack", 1, TARGET_ENVIRONMENT))
             .thenReturn(
                 List.of(
                     new PromotionConnectionCandidate(20L, "Slack prod"),
@@ -386,6 +388,88 @@ class AppInstancePromotionPlannerTest {
     }
 
     @Test
+    void testHashDiffersForAnotherTargetConnection() {
+        bindConnection(source, null, "slack", 10L, List.of("sendMessage"), List.of(), false, List.of());
+
+        AppInstancePromotionPlan prodPlan = plan(target, 100L, Map.of(10L, 20L));
+        AppInstancePromotionPlan prodBackupPlan = plan(target, 100L, Map.of(10L, 22L));
+
+        assertThat(prodPlan.promotionChanges()).isEqualTo(prodBackupPlan.promotionChanges());
+        assertThat(prodPlan.destructiveChangesHash()).isNotEqualTo(prodBackupPlan.destructiveChangesHash());
+    }
+
+    @Test
+    void testHashDiffersForAnotherRetargetConnection() {
+        bindConnection(source, null, "slack", 10L, List.of("sendMessage"), List.of(), false, List.of());
+        bindConnection(target, 50L, "slack", 30L, List.of("sendMessage"), List.of(), false, List.of());
+
+        AppInstancePromotionPlan prodPlan = plan(target, 100L, Map.of(10L, 20L));
+        AppInstancePromotionPlan prodBackupPlan = plan(target, 100L, Map.of(10L, 22L));
+
+        PlannedChange plannedChange = findChange(prodPlan, AppInstancePromotionPlanner.APP_CONNECTION, "slack");
+
+        assertThat(plannedChange.changeClass()).isEqualTo(ChangeClass.RETARGET);
+        assertThat(prodPlan.promotionChanges()).isEqualTo(prodBackupPlan.promotionChanges());
+        assertThat(prodPlan.destructiveChangesHash()).isNotEqualTo(prodBackupPlan.destructiveChangesHash());
+    }
+
+    @Test
+    void testHashDiffersForAnotherWorkflowTarget() {
+        UUID otherDeploymentUuid = UUID.fromString("9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d");
+        AppWorkflow sourceWorkflow = workflow(null, "createTicket", 300L, "workflow-uuid");
+        AppWorkflow targetWorkflow = workflow(60L, "createTicket", 402L, "workflow-uuid");
+
+        when(appWorkflowService.getBindings(SOURCE_ID)).thenReturn(List.of(sourceWorkflow));
+        when(appBindingReferenceTranslator.translateWorkflow(sourceWorkflow, WORKSPACE_ID, TARGET_ENVIRONMENT))
+            .thenReturn(new TranslatedWorkflow(400L, TARGET_DEPLOYMENT_UUID, "workflow-uuid", null, null));
+
+        AppInstancePromotionPlan createPlan = plan(target, 100L, Map.of());
+
+        when(appWorkflowService.getBindings(TARGET_ID)).thenReturn(List.of(targetWorkflow));
+
+        AppInstancePromotionPlan updatePlan = plan(target, 100L, Map.of());
+
+        when(appBindingReferenceTranslator.translateWorkflow(sourceWorkflow, WORKSPACE_ID, TARGET_ENVIRONMENT))
+            .thenReturn(new TranslatedWorkflow(401L, otherDeploymentUuid, "workflow-uuid", null, null));
+
+        AppInstancePromotionPlan otherUpdatePlan = plan(target, 100L, Map.of());
+
+        when(appWorkflowService.getBindings(TARGET_ID)).thenReturn(List.of());
+
+        AppInstancePromotionPlan otherCreatePlan = plan(target, 100L, Map.of());
+
+        assertThat(createPlan.promotionChanges()).isEqualTo(otherCreatePlan.promotionChanges());
+        assertThat(createPlan.destructiveChangesHash()).isNotEqualTo(otherCreatePlan.destructiveChangesHash());
+        assertThat(updatePlan.promotionChanges()).isEqualTo(otherUpdatePlan.promotionChanges());
+        assertThat(updatePlan.destructiveChangesHash()).isNotEqualTo(otherUpdatePlan.destructiveChangesHash());
+    }
+
+    @Test
+    void testHashDiffersForAnotherTargetProjectVersion() {
+        AppWorkflow sourceWorkflow = workflow(null, "createTicket", 300L, "workflow-uuid");
+
+        when(appWorkflowService.getBindings(SOURCE_ID)).thenReturn(List.of(sourceWorkflow));
+        when(appBindingReferenceTranslator.translateWorkflow(sourceWorkflow, WORKSPACE_ID, TARGET_ENVIRONMENT))
+            .thenReturn(
+                new TranslatedWorkflow(
+                    400L, TARGET_DEPLOYMENT_UUID, "workflow-uuid",
+                    new VersionMismatch(TARGET_DEPLOYMENT_UUID, "Tickets", 5, 3), null));
+
+        AppInstancePromotionPlan versionThreePlan = plan(target, 100L, Map.of());
+
+        when(appBindingReferenceTranslator.translateWorkflow(sourceWorkflow, WORKSPACE_ID, TARGET_ENVIRONMENT))
+            .thenReturn(
+                new TranslatedWorkflow(
+                    400L, TARGET_DEPLOYMENT_UUID, "workflow-uuid",
+                    new VersionMismatch(TARGET_DEPLOYMENT_UUID, "Tickets", 5, 4), null));
+
+        AppInstancePromotionPlan versionFourPlan = plan(target, 100L, Map.of());
+
+        assertThat(versionThreePlan.destructiveChangesHash())
+            .isNotEqualTo(versionFourPlan.destructiveChangesHash());
+    }
+
+    @Test
     void testNewTargetPlansOnlyWideningsAndSynthetics() {
         bindConnection(source, null, "slack", 10L, List.of("sendMessage"), List.of("search"), true, List.of("GET"));
         bindSourceWorkflowAndApiCollection();
@@ -500,7 +584,7 @@ class AppInstancePromotionPlannerTest {
         when(appWorkflowService.getBindings(SOURCE_ID)).thenReturn(List.of(sourceWorkflow));
         when(appWorkflowService.getBindings(TARGET_ID)).thenReturn(List.of(targetWorkflow));
         when(appBindingReferenceTranslator.translateWorkflow(sourceWorkflow, WORKSPACE_ID, TARGET_ENVIRONMENT))
-            .thenReturn(new TranslatedWorkflow(400L, "workflow-uuid", null, null));
+            .thenReturn(new TranslatedWorkflow(400L, TARGET_DEPLOYMENT_UUID, "workflow-uuid", null, null));
 
         AppInstancePromotionPlan plan = plan(target, 100L, Map.of());
 
@@ -525,7 +609,7 @@ class AppInstancePromotionPlannerTest {
         when(appWorkflowService.getBindings(SOURCE_ID)).thenReturn(List.of(sourceWorkflow));
         when(appWorkflowService.getBindings(TARGET_ID)).thenReturn(List.of(targetWorkflow));
         when(appBindingReferenceTranslator.translateWorkflow(sourceWorkflow, WORKSPACE_ID, TARGET_ENVIRONMENT))
-            .thenReturn(new TranslatedWorkflow(null, null, null, "promote the deployment first"));
+            .thenReturn(new TranslatedWorkflow(null, null, null, null, "promote the deployment first"));
 
         AppInstancePromotionPlan plan = plan(target, 100L, Map.of());
 
@@ -546,8 +630,8 @@ class AppInstancePromotionPlannerTest {
                     AppWorkflow appWorkflow = invocation.getArgument(0);
 
                     return new TranslatedWorkflow(
-                        400L, appWorkflow.getWorkflowUuid(), new VersionMismatch(deploymentUuid, "Tickets", 5, 3),
-                        null);
+                        400L, deploymentUuid, appWorkflow.getWorkflowUuid(),
+                        new VersionMismatch(deploymentUuid, "Tickets", 5, 3), null);
                 });
 
         AppInstancePromotionPlan plan = plan(target, 100L, Map.of());
@@ -608,7 +692,7 @@ class AppInstancePromotionPlannerTest {
         when(appWorkflowService.getBindings(SOURCE_ID)).thenReturn(List.of(sourceWorkflow));
         when(appWorkflowService.getBindings(TARGET_ID)).thenReturn(List.of(targetWorkflow));
         when(appBindingReferenceTranslator.translateWorkflow(sourceWorkflow, WORKSPACE_ID, TARGET_ENVIRONMENT))
-            .thenReturn(new TranslatedWorkflow(400L, "workflow-uuid", null, null));
+            .thenReturn(new TranslatedWorkflow(400L, TARGET_DEPLOYMENT_UUID, "workflow-uuid", null, null));
         when(appApiCollectionService.getBindings(SOURCE_ID)).thenReturn(List.of(sourceApiCollection));
         when(appApiCollectionService.getBindings(TARGET_ID)).thenReturn(List.of(targetApiCollection));
         when(appBindingReferenceTranslator.translateApiCollection(
@@ -624,7 +708,7 @@ class AppInstancePromotionPlannerTest {
 
         when(appWorkflowService.getBindings(SOURCE_ID)).thenReturn(List.of(sourceWorkflow));
         when(appBindingReferenceTranslator.translateWorkflow(sourceWorkflow, WORKSPACE_ID, TARGET_ENVIRONMENT))
-            .thenReturn(new TranslatedWorkflow(400L, "workflow-uuid", null, null));
+            .thenReturn(new TranslatedWorkflow(400L, TARGET_DEPLOYMENT_UUID, "workflow-uuid", null, null));
         when(appApiCollectionService.getBindings(SOURCE_ID)).thenReturn(List.of(sourceApiCollection));
         when(appBindingReferenceTranslator.translateApiCollection(
             sourceApiCollection, WORKSPACE_ID, TARGET_ENVIRONMENT))
