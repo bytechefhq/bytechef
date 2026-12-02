@@ -148,6 +148,8 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
     public AppWorkflowBindingDTO bindWorkflow(
         long appInstanceId, String workflowKey, long projectDeploymentId, String workflowUuid) {
 
+        appInstanceService.lockAppInstance(appInstanceId);
+
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
         AppInstanceStatusChecks.checkNotTerminated(appInstance);
@@ -180,6 +182,8 @@ public class AppWorkflowFacadeImpl implements AppWorkflowFacade {
     @Override
     @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_MANAGE')")
     public void unbindWorkflow(long appInstanceId, String workflowKey) {
+        appInstanceService.lockAppInstance(appInstanceId);
+
         AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
 
         if (appWorkflowService.unbind(appInstanceId, workflowKey)) {
