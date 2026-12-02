@@ -237,7 +237,7 @@
     - `testFlatDataWithSeveralPendingCallsAnswersEachWithLostRequestError`
     - `testFlatDataStillResumesASingleCall`
     - `testApprovedGatedSubflowToolRegistersABatchOfOne`
-  - `AiAgentStreamChatActionTest`: `testStreamingBatchResumeEmitsEveryToolResult`.
+  - `AiAgentStreamChatActionTest`: `testStreamingBatchResumeSendsTheModelEveryToolResult`.
 - [ ] **Step 2:** Run `./gradlew :server:libs:modules:components:ai:agent:test --tests '*AiAgent*ActionTest'`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run the agent module's `test`. Expected: PASS.

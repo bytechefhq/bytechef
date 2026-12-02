@@ -32,6 +32,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.configuration.converter.StringToWorkflowTaskConverter;
 import com.bytechef.atlas.configuration.converter.WorkflowTaskToStringConverter;
+import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.repository.JobRepository;
@@ -53,6 +54,7 @@ import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.SubflowBatch;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -772,6 +774,70 @@ class AgentJobResumerIntTest {
     }
 
     @Test
+    void testAUserStoppedChildFailsItsOwnCallAndTheAgentWaitsForItsSibling() {
+        Job stoppedChildJob = saveChildJob(Job.Status.STARTED, "stopped");
+        Job siblingChildJob = saveChildJob(Job.Status.STARTED, "sibling");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(),
+            pendingBatch(List.of("stopped", "sibling"), List.of(stoppedChildJob, siblingChildJob)));
+
+        linkToAgent(stoppedChildJob, agentJob, "stopped");
+        linkToAgent(siblingChildJob, agentJob, "sibling");
+
+        AgentSubflowResumeListener agentSubflowResumeListener = new AgentSubflowResumeListener(
+            createAgentJobResumer(), jobService);
+
+        Job userStoppedChildJob = getStoredJob(stoppedChildJob);
+
+        userStoppedChildJob.setStatus(Job.Status.STOPPED);
+
+        jobRepository.save(userStoppedChildJob);
+
+        JobStatusApplicationEvent stopEvent = new JobStatusApplicationEvent(
+            getJobId(stoppedChildJob), Job.Status.STOPPED);
+
+        assertThat(stopEvent.isSuspended()).isFalse();
+
+        agentSubflowResumeListener.onApplicationEvent(stopEvent);
+
+        Job waitingAgentJob = getStoredJob(agentJob);
+
+        assertThat(waitingAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(waitingAgentJob.getMetadata()).doesNotContainKey(MetadataConstants.CONSUMED_JOB_RESUME_ID);
+        assertThat(getStoredJob(siblingChildJob).getStatus()).isEqualTo(Job.Status.STARTED);
+
+        SubflowBatch waitingSubflowBatch = getStoredBatch(agentJob);
+
+        assertThat(waitingSubflowBatch.entries()
+            .get("stopped")).isEqualTo(
+                new SubflowBatch.Entry(SubflowBatch.State.DONE, getJobId(stoppedChildJob), Job.Status.STOPPED, null));
+        assertThat(waitingSubflowBatch.entries()
+            .get("sibling")
+            .state()).isEqualTo(SubflowBatch.State.PENDING);
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+
+        Job completedSiblingChildJob = getStoredJob(siblingChildJob);
+
+        completedSiblingChildJob.setStatus(Job.Status.COMPLETED);
+
+        jobRepository.save(completedSiblingChildJob);
+
+        agentSubflowResumeListener.onApplicationEvent(
+            new JobStatusApplicationEvent(getJobId(siblingChildJob), Job.Status.COMPLETED));
+
+        Map<String, Map<String, Object>> subflowOutcomes = captureSubflowOutcomes(agentJob);
+
+        assertThat(subflowOutcomes).containsOnlyKeys("stopped", "sibling");
+        assertThat(subflowOutcomes.get("stopped")).containsEntry("status", "failed")
+            .containsEntry("error", "Sub-workflow 'child:stopped' was stopped before it finished");
+        assertThat(subflowOutcomes.get("sibling")).containsEntry("status", "completed");
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @Test
     void testAnOutcomeThatLandedIsReportedWhenTheClaimRetriesRunOut() {
         Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
 
@@ -952,6 +1018,15 @@ class AgentJobResumerIntTest {
         job.setWorkflowId("child:" + outputsName);
 
         return jobRepository.save(job);
+    }
+
+    private void linkToAgent(Job childJob, Job agentJob, String requestId) {
+        Job storedChildJob = getStoredJob(childJob);
+
+        storedChildJob.setMetadata(
+            new AgentSubflowLink(getAgentJobId(agentJob), AGENT_JOB_RESUME_ID, requestId).toMetadata());
+
+        jobRepository.save(storedChildJob);
     }
 
     private static String outputsUrl(String outputsName) {

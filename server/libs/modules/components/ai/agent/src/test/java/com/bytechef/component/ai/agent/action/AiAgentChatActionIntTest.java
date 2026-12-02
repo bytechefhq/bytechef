@@ -59,6 +59,8 @@ import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.ai.agent.AiAgentComponentHandler;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspensionStorage;
+import com.bytechef.component.ai.agent.tool.DeferredToolCallReplay;
+import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDefinition;
@@ -116,6 +118,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.awaitility.core.ConditionTimeoutException;
@@ -169,6 +172,8 @@ class AiAgentChatActionIntTest {
     private static final String LONG_SUBFLOW_TOOL_CALL_ID = "call_long";
     private static final String LONG_SUBFLOW_WORKFLOW_ID = encodeWorkflowId("aiagent_v1_subflow_long");
     private static final int MAX_PARALLEL_AGENT_SUBFLOWS = 10;
+    private static final AtomicInteger MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST = new AtomicInteger(
+        MAX_PARALLEL_AGENT_SUBFLOWS);
     private static final int MAX_SUBFLOW_DEPTH = 3;
     private static final long MODEL_CONNECTION_ID = 1L;
     private static final String PARALLEL_SUBFLOWS_WORKFLOW_ID = encodeWorkflowId("aiagent_v1_parallel_subflows");
@@ -221,6 +226,8 @@ class AiAgentChatActionIntTest {
 
     @BeforeEach
     void beforeEach() {
+        MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.set(MAX_PARALLEL_AGENT_SUBFLOWS);
+
         scriptedChatModel.reset();
 
         Connection connection = new Connection();
@@ -637,6 +644,120 @@ class AiAgentChatActionIntTest {
         assertThat(launchedSubflowJobIds).hasSize(2);
     }
 
+    @Test
+    void testAtACapOfOneTheSecondSubflowCallOfTheRoundIsReplayedAfterTheFirstFinishes() {
+        MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.set(1);
+
+        scriptedChatModel.setToolCalls(
+            List.of(
+                new AssistantMessage.ToolCall(SHORT_SUBFLOW_TOOL_CALL_ID, "function", "callShortSubflow", "{}"),
+                new AssistantMessage.ToolCall(LONG_SUBFLOW_TOOL_CALL_ID, "function", "callLongSubflow", "{}")));
+
+        long agentJobId = jobFacade.createJob(new JobParametersDTO(PARALLEL_SUBFLOWS_WORKFLOW_ID, Map.of()));
+
+        long shortSubflowJobId = awaitLaunchedSubflowJobId(SHORT_SUBFLOW_WORKFLOW_ID);
+
+        awaitJobStatus(shortSubflowJobId, Job.Status.COMPLETED);
+
+        // The long call was not executed in the first round; the agent issues it again once the short one finished.
+
+        long longSubflowJobId = awaitLaunchedSubflowJobId(LONG_SUBFLOW_WORKFLOW_ID);
+
+        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.STOPPED);
+
+        assertThat(resumedJobIds).containsOnlyOnce(agentJobId);
+        assertThat(jobService.getJob(agentJobId)
+            .getStatus()).isEqualTo(Job.Status.STOPPED);
+
+        jobFacade.resumeJob(
+            longSubflowJobId,
+            MapUtils.getRequiredLong(suspendedLongSubflowJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
+            Map.of("approved", true));
+
+        Job completedAgentJob = awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        assertThat(taskFileStorage.readJobOutputs(Objects.requireNonNull(completedAgentJob.getOutputs())))
+            .extractingByKey("answer")
+            .isEqualTo(FINAL_ANSWER);
+
+        List<Prompt> prompts = scriptedChatModel.getPrompts();
+
+        Map<String, String> toolResponsesById = getToolResponsesById(prompts.getLast());
+
+        assertThat(toolResponsesById.get(SHORT_SUBFLOW_TOOL_CALL_ID))
+            .contains("\"status\":\"completed\"")
+            .contains("order 42 is paid");
+        assertThat(toolResponsesById.get(LONG_SUBFLOW_TOOL_CALL_ID))
+            .isEqualTo(DeferredToolCallReplay.DEFERRED_TOOL_RESULT);
+        assertThat(toolResponsesById.values())
+            .filteredOn(toolResponse -> toolResponse.contains("order 42 is refunded"))
+            .singleElement()
+            .asString()
+            .contains("\"status\":\"completed\"");
+        assertThat(toolResponsesById.values()).noneMatch(
+            toolResponse -> toolResponse.equals(SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT));
+        assertThat(resumedJobIds)
+            .filteredOn(resumedJobId -> resumedJobId == agentJobId)
+            .hasSize(2);
+        assertThat(launchedSubflowJobIds).hasSize(2);
+    }
+
+    @Test
+    void testAtACapOfTwoTheThirdSubflowCallOfTheRoundGetsTheOverCapError() {
+        MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.set(2);
+
+        String overCapToolCallId = "call_short_again";
+
+        scriptedChatModel.setToolCalls(
+            List.of(
+                new AssistantMessage.ToolCall(SHORT_SUBFLOW_TOOL_CALL_ID, "function", "callShortSubflow", "{}"),
+                new AssistantMessage.ToolCall(LONG_SUBFLOW_TOOL_CALL_ID, "function", "callLongSubflow", "{}"),
+                new AssistantMessage.ToolCall(overCapToolCallId, "function", "callShortSubflow", "{}")));
+
+        long agentJobId = jobFacade.createJob(new JobParametersDTO(PARALLEL_SUBFLOWS_WORKFLOW_ID, Map.of()));
+
+        long shortSubflowJobId = awaitLaunchedSubflowJobId(SHORT_SUBFLOW_WORKFLOW_ID);
+        long longSubflowJobId = awaitLaunchedSubflowJobId(LONG_SUBFLOW_WORKFLOW_ID);
+
+        awaitJobStatus(shortSubflowJobId, Job.Status.COMPLETED);
+
+        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.STOPPED);
+
+        jobFacade.resumeJob(
+            longSubflowJobId,
+            MapUtils.getRequiredLong(suspendedLongSubflowJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
+            Map.of("approved", true));
+
+        awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        List<Prompt> prompts = scriptedChatModel.getPrompts();
+
+        assertThat(prompts).hasSize(2);
+
+        Map<String, String> toolResponsesById = getToolResponsesById(prompts.get(1));
+
+        assertThat(toolResponsesById).containsOnlyKeys(
+            SHORT_SUBFLOW_TOOL_CALL_ID, LONG_SUBFLOW_TOOL_CALL_ID, overCapToolCallId);
+        assertThat(toolResponsesById.get(SHORT_SUBFLOW_TOOL_CALL_ID)).contains("order 42 is paid");
+        assertThat(toolResponsesById.get(LONG_SUBFLOW_TOOL_CALL_ID)).contains("order 42 is refunded");
+        assertThat(toolResponsesById.get(overCapToolCallId))
+            .contains("Error: at most 2 sub-workflow calls can run in parallel in one turn");
+        assertThat(resumedJobIds).containsOnlyOnce(agentJobId);
+        assertThat(launchedSubflowJobIds).hasSize(2);
+    }
+
+    private static Map<String, String> getToolResponsesById(Prompt prompt) {
+        return prompt.getInstructions()
+            .stream()
+            .filter(ToolResponseMessage.class::isInstance)
+            .map(ToolResponseMessage.class::cast)
+            .flatMap(toolResponseMessage -> toolResponseMessage.getResponses()
+                .stream())
+            .collect(
+                Collectors.toMap(
+                    ToolResponseMessage.ToolResponse::id, ToolResponseMessage.ToolResponse::responseData));
+    }
+
     private long awaitLaunchedSubflowJobId(String workflowId) {
         await()
             .atMost(Duration.ofSeconds(20))
@@ -1038,7 +1159,7 @@ class AiAgentChatActionIntTest {
 
                 @Override
                 public int getMaxParallelAgentSubflows() {
-                    return MAX_PARALLEL_AGENT_SUBFLOWS;
+                    return MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.get();
                 }
             };
 

@@ -650,7 +650,7 @@ class AiAgentStreamChatActionTest {
         }
 
         @Test
-        void testStreamingBatchResumeEmitsEveryToolResult() throws Exception {
+        void testStreamingBatchResumeSendsTheModelEveryToolResult() throws Exception {
             List<Prompt> prompts = new CopyOnWriteArrayList<>();
 
             ActionDefinition streamChatActionDefinition = createStreamChatActionDefinition(

@@ -144,11 +144,13 @@ class AgentSubflowLauncherIntTest {
     private static final String AGENT_WORKFLOW = "agent-subflow-bridge-agent";
     private static final String AGENT_TWO_CALLS_WORKFLOW = "agent-subflow-bridge-agent-two-calls";
     private static final String BEFORE_SUSPEND_TASK = "beforeSuspend";
+    private static final String DUPLICATE_REQUEST_ID_SUBFLOW = "duplicate-request-id";
     private static final String FAILING_SUBFLOW = "agent-subflow-bridge-failing";
     private static final String FAST_SUBFLOW = "agent-subflow-bridge-fast";
     private static final String LOST_REQUEST_SUBFLOW = "agent-subflow-bridge-lost-request";
     private static final Duration JOB_STATUS_TIMEOUT = Duration.ofSeconds(20);
     private static final int MAX_DEPTH = 3;
+    private static final String MISSING_REQUEST_ID_SUBFLOW = "missing-request-id";
     private static final String MISSING_SUBFLOW = "agent-subflow-bridge-missing";
     private static final String NESTING_SUBFLOW = "agent-subflow-bridge-nesting";
     private static final String PARALLEL_AGENT_WORKFLOW = "agent-subflow-bridge-parallel-agent";
@@ -684,6 +686,20 @@ class AgentSubflowLauncherIntTest {
     }
 
     @Test
+    void testBatchWithARepeatedRequestIdLaunchesNothingAndResumesWithTheLostRequestError()
+        throws InterruptedException {
+
+        assertMalformedBatchResumesWithTheLostRequestError(List.of(FAST_SUBFLOW, DUPLICATE_REQUEST_ID_SUBFLOW));
+    }
+
+    @Test
+    void testBatchWithARequestWithoutARequestIdLaunchesNothingAndResumesWithTheLostRequestError()
+        throws InterruptedException {
+
+        assertMalformedBatchResumesWithTheLostRequestError(List.of(FAST_SUBFLOW, MISSING_REQUEST_ID_SUBFLOW));
+    }
+
+    @Test
     void testPartialLaunchFailureRecordsTheErrorAndLaunchesTheRest() throws InterruptedException {
         Rig rig = new Rig();
 
@@ -1039,6 +1055,26 @@ class AgentSubflowLauncherIntTest {
         rig.jobService.update(agentJob);
     }
 
+    private void assertMalformedBatchResumesWithTheLostRequestError(List<String> subflowNames)
+        throws InterruptedException {
+
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(subflowNames, 10, Map.of());
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        // A flat failure: the agent answers every pending call of the batch with the lost-request error, since it
+        // cannot tell which call the outcome belongs to.
+        assertEquals(
+            Map.of("status", "failed", "error", AgentSubflowMessages.LOST_REQUEST_ERROR),
+            MapUtils.getRequiredMap(rig.awaitJobOutputs(agentJobId), "toolResult"));
+        assertTrue(rig.launchedSubflowJobIds.isEmpty());
+        assertFalse(
+            SubflowBatch.fetch(rig.jobService.getJob(agentJobId))
+                .isPresent());
+    }
+
     private static Object callSubflowAsAgentTool(TaskExecution taskExecution) {
         Object resumeData = taskExecution.getMetadata()
             .get(MetadataConstants.RESUME_DATA);
@@ -1082,10 +1118,21 @@ class AgentSubflowLauncherIntTest {
         List<String> requestIds = new ArrayList<>();
 
         for (int index = 0; index < subflowNames.length; index++) {
+            String subflowName = subflowNames[index];
+
+            // The malformed names write a request that repeats the previous call's request id, or has none, and call
+            // the fast sub-workflow.
+            String pendingRequestId = switch (subflowName) {
+                case DUPLICATE_REQUEST_ID_SUBFLOW -> requestId(index - 1);
+                case MISSING_REQUEST_ID_SUBFLOW -> null;
+                default -> requestId(index);
+            };
+            String workflowName = DUPLICATE_REQUEST_ID_SUBFLOW.equals(subflowName) ||
+                MISSING_REQUEST_ID_SUBFLOW.equals(subflowName) ? FAST_SUBFLOW : subflowName;
+
             pendingSubflowRequests.add(
                 new PendingSubflowRequest(
-                    requestId(index), encodeWorkflowId(subflowNames[index]), "newWorkflowCall",
-                    Map.of("amount", index)));
+                    pendingRequestId, encodeWorkflowId(workflowName), "newWorkflowCall", Map.of("amount", index)));
             requestIds.add(requestId(index));
         }
 
