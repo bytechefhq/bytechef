@@ -191,7 +191,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_DELETE')")
     public void deleteConnectedUserTriggerSubscriptions(long connectedUserId) {
         triggerSubscriptionManager.deleteByConnectedUserId(connectedUserId);
     }
@@ -200,7 +200,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     @Audited(event = TriggerSubscriptionAuditEvents.TRIGGER_SUBSCRIPTION_DELETED, data = {
         @AuditData(key = "triggerSubscriptionId", value = "#id")
     })
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#id, 'TriggerSubscription', 'CONNECTED_USER_MANAGE')")
     public void deleteTriggerSubscription(long id) {
         triggerSubscriptionManager.delete(id);
     }
@@ -219,7 +219,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_MANAGE')")
     public void disableConnectedUserTriggerSubscriptions(
         long connectedUserId, TriggerSubscriptionDisableReason reason) {
 
@@ -231,7 +231,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
         @AuditData(key = "triggerSubscriptionId", value = "#id"),
         @AuditData(key = "enabled", value = "#enable")
     })
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#id, 'TriggerSubscription', 'CONNECTED_USER_MANAGE')")
     public void enableTriggerSubscription(long id, boolean enable) {
         if (enable) {
             TriggerSubscription triggerSubscription = triggerSubscriptionService.getTriggerSubscription(id);
@@ -283,7 +283,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#connectedUserId, 'ConnectedUser', 'CONNECTED_USER_VIEW')")
     public List<TriggerSubscriptionDTO> getConnectedUserTriggerSubscriptions(long connectedUserId) {
         return triggerSubscriptionService.getConnectedUserTriggerSubscriptions(connectedUserId)
             .stream()
@@ -298,14 +298,14 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScopeInEnvironmentId('CONNECTED_USER_VIEW', #environmentId)")
     public List<String> getTriggerSubscriptionComponentNames(long environmentId) {
         return triggerSubscriptionService.getTriggerSubscriptionComponentNames(
             environmentService.getEnvironment(environmentId));
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScopeInEnvironmentId('CONNECTED_USER_VIEW', #environmentId)")
     public Page<ConnectedUserTriggerSubscriptionDTO> getTriggerSubscriptions(
         long environmentId, @Nullable Long connectedUserId, @Nullable String componentName,
         @Nullable TriggerSubscriptionStatus status, int pageNumber) {
@@ -341,7 +341,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScopeInEnvironmentId('EMBEDDED_SETTINGS_MANAGE', #environmentId)")
     public TriggerSubscriptionWebhookSettingsDTO getWebhookSettings(long environmentId) {
         return triggerSubscriptionWebhookSettingsAccessor.getSettings(environmentService.getEnvironment(environmentId));
     }
@@ -350,7 +350,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     @Audited(event = TriggerSubscriptionAuditEvents.TRIGGER_SUBSCRIPTION_SIGNING_SECRET_ROTATED, data = {
         @AuditData(key = "environmentId", value = "#environmentId")
     })
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScopeInEnvironmentId('EMBEDDED_SETTINGS_MANAGE', #environmentId)")
     public TriggerSubscriptionWebhookSettingsDTO rotateSigningSecret(long environmentId) {
         return triggerSubscriptionWebhookSettingsAccessor.rotateSigningSecret(
             environmentService.getEnvironment(environmentId));
@@ -362,7 +362,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
         @AuditData(key = "success", value = "#result?.success"),
         @AuditData(key = "statusCode", value = "#result?.statusCode")
     })
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScopeInEnvironmentId('EMBEDDED_SETTINGS_MANAGE', #environmentId)")
     public TriggerSubscriptionTestEventResultDTO sendTestEvent(long environmentId) {
         Environment environment = environmentService.getEnvironment(environmentId);
 
@@ -422,7 +422,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
     @Audited(event = TriggerSubscriptionAuditEvents.TRIGGER_SUBSCRIPTION_WEBHOOK_URL_UPDATED, data = {
         @AuditData(key = "environmentId", value = "#environmentId")
     })
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScopeInEnvironmentId('EMBEDDED_SETTINGS_MANAGE', #environmentId)")
     public TriggerSubscriptionWebhookSettingsDTO updateWebhookUrl(long environmentId, @Nullable String webhookUrl) {
         String nonBlankWebhookUrl = StringUtils.isBlank(webhookUrl) ? null : webhookUrl;
 
