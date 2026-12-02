@@ -38,7 +38,7 @@ import com.bytechef.ee.embedded.configuration.domain.AutomationProjectConfigurat
 import com.bytechef.ee.embedded.configuration.domain.AutomationProjectConfigurationWorkflow;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowReferenceDTO;
 import com.bytechef.ee.embedded.configuration.exception.AutomationProjectConfigurationErrorType;
-import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowReferenceFacade;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowReferenceReader;
 import com.bytechef.ee.embedded.configuration.promotion.config.EmbeddedConfigurationPromotionIntTestConfiguration;
 import com.bytechef.ee.embedded.configuration.promotion.config.EmbeddedConfigurationPromotionIntTestMocks;
 import com.bytechef.ee.embedded.configuration.service.AutomationProjectConfigurationService;
@@ -179,7 +179,7 @@ class AutomationConfigurationPromotionContributorIntTest {
     private ComponentConnectionFacade componentConnectionFacade;
 
     @MockitoSpyBean
-    private ConnectedUserWorkflowReferenceFacade connectedUserWorkflowReferenceFacade;
+    private ConnectedUserWorkflowReferenceReader connectedUserWorkflowReferenceReader;
 
     @Autowired
     private ConnectionService connectionService;
@@ -954,7 +954,7 @@ class AutomationConfigurationPromotionContributorIntTest {
                 new ConnectedUserWorkflowReferenceDTO(
                     String.valueOf(fixture.notifyUuid()),
                     TARGET_CONNECTED_USER_ID, "user-1", Environment.PRODUCTION.name(), true, false, null, null, null)))
-                        .when(connectedUserWorkflowReferenceFacade)
+                        .when(connectedUserWorkflowReferenceReader)
                         .getReferences(anySet());
 
         return targetId;
