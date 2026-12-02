@@ -21,17 +21,23 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.audit.ProjectAuditEvents;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.SharedTemplate;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.dto.ProjectPublishResultDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO.ComponentDefinitionTuple;
 import com.bytechef.automation.configuration.dto.ProjectTemplateDTO.WorkflowInfo;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.dto.SharedProjectDTO;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
+import com.bytechef.automation.configuration.listener.ProjectContentContributor;
+import com.bytechef.automation.configuration.listener.ProjectDeleteEventListener;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.PreBuiltTemplateService;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
@@ -57,6 +63,8 @@ import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
+import com.bytechef.platform.security.domain.ResourceVisibility;
+import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -70,6 +78,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -85,6 +94,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -103,12 +113,15 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
     private final CategoryService categoryService;
     private final ComponentDefinitionHelper componentDefinitionHelper;
+    private final boolean eeEdition;
     private final PreBuiltTemplateService preBuiltTemplateService;
     private final ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider;
     private final ProjectOwnershipService projectOwnershipService;
     private final ProjectService projectService;
     private final ProjectVersionWorkflowChangeFacade projectVersionWorkflowChangeFacade;
+    private final ProjectVisibilityFilter projectVisibilityFilter;
     private final ProjectWorkflowService projectWorkflowService;
+    private final ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectWorkflowFacade projectWorkflowFacade;
@@ -120,24 +133,36 @@ public class ProjectFacadeImpl implements ProjectFacade {
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final WorkflowNodeTestOutputService workflowNodeTestOutputService;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
+    private final List<ProjectDeleteEventListener> projectDeleteEventListeners;
+    private final List<ProjectContentContributor> projectContentContributors;
 
-    @SuppressFBWarnings("EI2")
+    @SuppressFBWarnings({
+        "CT_CONSTRUCTOR_THROW", "EI2"
+    })
     public ProjectFacadeImpl(
+        @Value("${bytechef.edition:CE}") String edition,
         ApplicationProperties applicationProperties, CategoryService categoryService,
         ComponentDefinitionHelper componentDefinitionHelper, PreBuiltTemplateService preBuiltTemplateService,
         ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider,
         ProjectWorkflowService projectWorkflowService,
         ProjectDeploymentService projectDeploymentService, ProjectOwnershipService projectOwnershipService,
         ProjectService projectService, ProjectVersionWorkflowChangeFacade projectVersionWorkflowChangeFacade,
+        ProjectVisibilityFilter projectVisibilityFilter,
+        ResourceVisibilityPolicyRegistry resourceVisibilityPolicyRegistry,
         ProjectDeploymentFacade projectDeploymentFacade, ProjectWorkflowFacade projectWorkflowFacade,
         SharedTemplateFileStorage sharedTemplateFileStorage, SharedTemplateService sharedTemplateService,
         TagService tagService, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkflowNodeTestOutputService workflowNodeTestOutputService,
-        List<WorkflowPreDeleteListener> workflowPreDeleteListeners) {
+        List<WorkflowPreDeleteListener> workflowPreDeleteListeners,
+        List<ProjectDeleteEventListener> projectDeleteEventListeners,
+        List<ProjectContentContributor> projectContentContributors) {
+
+        validateEdition(edition);
 
         this.categoryService = categoryService;
         this.componentDefinitionHelper = componentDefinitionHelper;
+        this.eeEdition = "EE".equalsIgnoreCase(edition);
         this.preBuiltTemplateService = preBuiltTemplateService;
         this.projectCodeWorkflowInfoSupplierProvider = projectCodeWorkflowInfoSupplierProvider;
         this.projectWorkflowService = projectWorkflowService;
@@ -145,6 +170,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
         this.projectVersionWorkflowChangeFacade = projectVersionWorkflowChangeFacade;
+        this.projectVisibilityFilter = projectVisibilityFilter;
+        this.resourceVisibilityPolicyRegistry = resourceVisibilityPolicyRegistry;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectWorkflowFacade = projectWorkflowFacade;
         this.publicUrl = applicationProperties.getPublicUrl();
@@ -155,6 +182,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workflowNodeTestOutputService = workflowNodeTestOutputService;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
+        this.projectDeleteEventListeners = projectDeleteEventListeners;
+        this.projectContentContributors = projectContentContributors;
     }
 
     @Override
@@ -166,6 +195,9 @@ public class ProjectFacadeImpl implements ProjectFacade {
     @PreAuthorize("hasPermission(#projectDTO.workspaceId, 'Workspace', 'PROJECT_CREATE')")
     public long createProject(ProjectDTO projectDTO) {
         Project project = projectDTO.toProject();
+
+        applyCreateVisibility(project, projectDTO.visibility());
+
         Category category = projectDTO.category();
 
         if (category != null) {
@@ -192,6 +224,10 @@ public class ProjectFacadeImpl implements ProjectFacade {
     @PreAuthorize("hasPermission(#id, 'Project', 'PROJECT_DELETE')")
     public void deleteProject(long id) {
         projectService.getProject(id);
+
+        for (ProjectDeleteEventListener projectDeleteEventListener : projectDeleteEventListeners) {
+            projectDeleteEventListener.onBeforeDeleteProject(id);
+        }
 
         List<ProjectDeployment> projectDeployments = projectDeploymentService.getAllProjectDeployments(id);
 
@@ -228,7 +264,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         @AuditData(key = "projectId", value = "#id"),
         @AuditData(key = "projectVersion", value = "#projectVersion")
     })
-    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'PROJECT_PUBLISH')")
     public void deleteProjectVersion(long id, int projectVersion) {
         projectService.getPublishedProjectVersion(id, projectVersion);
 
@@ -273,7 +309,11 @@ public class ProjectFacadeImpl implements ProjectFacade {
         @AuditData(key = "projectId", value = "#result?.id"),
         @AuditData(key = "name", value = "#result?.name")
     })
-    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_VIEW') and hasPermission(#id, 'Project', 'WORKFLOW_CREATE')")
+    // Duplicating reads a source project and then creates a project and its workflows, so it needs the authority to do
+    // both: WORKFLOW_VIEW alone let a view-only member bypass PROJECT_CREATE, and PROJECT_CREATE alone would drop the
+    // read requirement. The two are independently composable in a custom role, so neither implies the other. The copy
+    // lands in the source's workspace, which is the workspace the 'Project' token resolves to.
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_VIEW') and hasPermission(#id, 'Project', 'PROJECT_CREATE')")
     public ProjectDTO duplicateProject(long id) {
         Project project = projectService.getProject(id);
 
@@ -298,13 +338,20 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
 
         List<String> workflowIds = copyWorkflowIds(
-            projectWorkflowService.getProjectWorkflowIds(project.getId(), project.getLastProjectVersion()));
+            getOrdinaryProjectWorkflows(project.getId(), project.getLastProjectVersion())
+                .stream()
+                .map(ProjectWorkflow::getWorkflowId)
+                .toList());
 
         newProject = projectService.create(newProject);
 
+        long newProjectId = Objects.requireNonNull(newProject.getId());
+
         for (String workflowId : workflowIds) {
-            projectWorkflowService.addWorkflow(newProject.getId(), newProject.getLastProjectVersion(), workflowId);
+            projectWorkflowService.addWorkflow(newProjectId, newProject.getLastProjectVersion(), workflowId);
         }
+
+        duplicateProjectContent(id, newProjectId);
 
         return toProjectDTO(newProject);
     }
@@ -346,6 +393,20 @@ public class ProjectFacadeImpl implements ProjectFacade {
         ProjectDTO projectDTO = toProjectDTO(project);
 
         return projectDTO.withUnpublishedChanges(hasUnpublishedChanges(project));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_VIEW')")
+    @Transactional(readOnly = true)
+    public Project getProjectEntity(long id) {
+        return projectService.getProject(id);
+    }
+
+    @Override
+    @PreAuthorize("isTenantAdmin()")
+    @Transactional(readOnly = true)
+    public List<Project> getNonSystemProjects() {
+        return projectService.getProjects(null, null, null, null, null, null);
     }
 
     @Override
@@ -452,6 +513,13 @@ public class ProjectFacadeImpl implements ProjectFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_VIEW')")
+    @Transactional(readOnly = true)
+    public List<ProjectVersion> getProjectVersions(long id) {
+        return projectService.getProjectVersions(id);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public SharedProjectDTO getSharedProject(String projectUuid) {
         SharedProjectDTO sharedProjectDTO = null;
@@ -494,8 +562,9 @@ public class ProjectFacadeImpl implements ProjectFacade {
     @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'WORKFLOW_VIEW')")
     public List<ProjectWorkflowDTO> getWorkspaceProjectWorkflows(long workspaceId) {
-        return projectWorkflowService.getProjectWorkflows(projectService.getWorkspaceProjectIds(workspaceId))
+        return projectWorkflowService.getProjectWorkflows(getVisibleWorkspaceProjectIds(workspaceId))
             .stream()
+            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
             .map(projectWorkflow -> new ProjectWorkflowDTO(
                 workflowService.getWorkflow(projectWorkflow.getWorkflowId()), projectWorkflow, false))
             .toList();
@@ -542,33 +611,24 @@ public class ProjectFacadeImpl implements ProjectFacade {
         @AuditData(key = "projectVersion", value = "#result"),
         @AuditData(key = "syncWithGit", value = "#syncWithGit")
     })
-    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'DEPLOYMENT_PUSH')")
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'PROJECT_PUBLISH')")
     public int publishProject(long id, String description, boolean syncWithGit) {
-        Project project = projectService.getProject(id);
+        ProjectPublishResultDTO projectPublishResultDTO = publish(id, description, syncWithGit);
 
-        int oldProjectVersion = project.getLastProjectVersion();
+        return projectPublishResultDTO.draftProjectVersion();
+    }
 
-        List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
-            project.getId(), oldProjectVersion);
+    @Override
+    @Audited(event = ProjectAuditEvents.PROJECT_PUBLISHED, data = {
+        @AuditData(key = "projectId", value = "#id"),
+        @AuditData(key = "projectVersion", value = "#result.draftProjectVersion"),
+        @AuditData(key = "syncWithGit", value = "#syncWithGit")
+    })
+    @PreAuthorize("hasPermission(#id, 'Project', 'WORKFLOW_EDIT') and hasPermission(#id, 'Project', 'PROJECT_PUBLISH')")
+    public ProjectPublishResultDTO publishProjectWithDraftWorkflows(
+        long id, @Nullable String description, boolean syncWithGit) {
 
-        int newProjectVersion = projectService.publishProject(id, description, syncWithGit);
-
-        for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
-            String oldWorkflowId = oldProjectWorkflow.getWorkflowId();
-
-            Workflow duplicatedWorkflow = workflowService.duplicateWorkflowPreservingAudit(oldWorkflowId);
-
-            oldProjectWorkflow.setProjectVersion(newProjectVersion);
-            oldProjectWorkflow.setWorkflowId(duplicatedWorkflow.getId());
-
-            projectWorkflowService.publishWorkflow(
-                project.getId(), oldProjectVersion, oldWorkflowId, oldProjectWorkflow);
-
-            workflowTestConfigurationService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
-            workflowNodeTestOutputService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
-        }
-
-        return newProjectVersion;
+        return publish(id, description, syncWithGit);
     }
 
     @Override
@@ -599,14 +659,11 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
         Map<String, ProjectWorkflow> draftProjectWorkflowMap = new HashMap<>();
 
-        for (ProjectWorkflow draftProjectWorkflow : projectWorkflowService.getProjectWorkflows(
-            id, draftProjectVersion)) {
-
+        for (ProjectWorkflow draftProjectWorkflow : getOrdinaryProjectWorkflows(id, draftProjectVersion)) {
             draftProjectWorkflowMap.put(draftProjectWorkflow.getUuidAsString(), draftProjectWorkflow);
         }
 
-        for (ProjectWorkflow publishedProjectWorkflow : projectWorkflowService.getProjectWorkflows(
-            id, projectVersion)) {
+        for (ProjectWorkflow publishedProjectWorkflow : getOrdinaryProjectWorkflows(id, projectVersion)) {
 
             Workflow duplicatedWorkflow = workflowService.duplicateWorkflow(publishedProjectWorkflow.getWorkflowId());
 
@@ -615,7 +672,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
             if (draftProjectWorkflow == null) {
                 projectWorkflowService.addWorkflow(
-                    id, draftProjectVersion, duplicatedWorkflow.getId(), publishedProjectWorkflow.getUuid());
+                    id, draftProjectVersion, duplicatedWorkflow.getId(), publishedProjectWorkflow.getUuid(),
+                    publishedProjectWorkflow.getType());
 
                 continue;
             }
@@ -635,6 +693,11 @@ public class ProjectFacadeImpl implements ProjectFacade {
         for (ProjectWorkflow draftProjectWorkflow : draftProjectWorkflowMap.values()) {
             deleteProjectWorkflow(draftProjectWorkflow);
         }
+
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            projectContentContributor.restoreProjectContent(id, projectVersion);
+        }
+
         projectService.restoreProjectVersionDates(id, projectVersion);
     }
 
@@ -669,8 +732,48 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
     }
 
+    private void applyCreateVisibility(Project project, @Nullable ResourceVisibility requestedVisibility) {
+        if (!eeEdition) {
+            if (requestedVisibility != null && requestedVisibility != ResourceVisibility.WORKSPACE
+                && log.isInfoEnabled()) {
+
+                log.info(
+                    "Forcing WORKSPACE visibility for project (requested={}, eeEdition=false)", requestedVisibility);
+            }
+
+            project.setVisibility(ResourceVisibility.WORKSPACE);
+
+            return;
+        }
+
+        ResourceVisibility visibility = requestedVisibility == null
+            ? resourceVisibilityPolicyRegistry.defaultVisibility(ProjectVisibilityFilter.PROJECT)
+            : requestedVisibility;
+
+        if (!resourceVisibilityPolicyRegistry.supports(ProjectVisibilityFilter.PROJECT, visibility)) {
+            throw new ConfigurationException(
+                "Project does not support %s visibility".formatted(visibility),
+                ProjectErrorType.UNSUPPORTED_VISIBILITY);
+        }
+
+        project.setVisibility(visibility);
+    }
+
+    private static void validateEdition(String edition) {
+        if (edition == null || !("CE".equalsIgnoreCase(edition) || "EE".equalsIgnoreCase(edition))) {
+            throw new IllegalStateException(
+                "bytechef.edition must be CE or EE (case-insensitive); got '" + edition + "'");
+        }
+    }
+
     private List<Tag> checkTags(List<Tag> tags) {
         return CollectionUtils.isEmpty(tags) ? Collections.emptyList() : tagService.save(tags);
+    }
+
+    private void duplicateProjectContent(long sourceProjectId, long duplicateProjectId) {
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            projectContentContributor.onProjectDuplicated(sourceProjectId, duplicateProjectId);
+        }
     }
 
     private List<String> copyWorkflowIds(List<String> workflowIds) {
@@ -699,8 +802,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 "Project version v=%s not found".formatted(exportedProjectVersion),
                 ProjectErrorType.PROJECT_VERSION_NOT_FOUND));
 
-        List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(
-            id, exportedProjectVersion);
+        List<ProjectWorkflow> projectWorkflows = getOrdinaryProjectWorkflows(id, exportedProjectVersion);
 
         try (ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
             ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
@@ -756,6 +858,19 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 zipOutputStream.closeEntry();
             }
 
+            for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+                for (Map.Entry<String, byte[]> entry : projectContentContributor
+                    .exportProjectContent(id, exportedProjectVersion)
+                    .entrySet()) {
+
+                    zipOutputStream.putNextEntry(new ZipEntry(entry.getKey()));
+
+                    zipOutputStream.write(entry.getValue());
+
+                    zipOutputStream.closeEntry();
+                }
+            }
+
             zipOutputStream.finish();
 
             return byteArrayOutputStream.toByteArray();
@@ -780,6 +895,13 @@ public class ProjectFacadeImpl implements ProjectFacade {
         workflowService.delete(workflowId);
     }
 
+    private List<ProjectWorkflow> getOrdinaryProjectWorkflows(long projectId, int projectVersion) {
+        return projectWorkflowService.getProjectWorkflows(projectId, projectVersion)
+            .stream()
+            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
+            .toList();
+    }
+
     private String generateName(String oldName) {
         List<Project> projects = projectService.getProjects(null, null, null, null, null, null);
         int addendum = 0;
@@ -799,19 +921,30 @@ public class ProjectFacadeImpl implements ProjectFacade {
         return project.getCategoryId() == null ? null : categoryService.getCategory(project.getCategoryId());
     }
 
+    private List<Long> getVisibleWorkspaceProjectIds(long workspaceId) {
+        return projectVisibilityFilter
+            .filterVisible(projectService.getProjects(null, null, null, null, null, workspaceId))
+            .stream()
+            .map(Project::getId)
+            .toList();
+    }
+
     private List<ProjectDTO> getProjects(
         Boolean apiCollections, Long categoryId, Long tagId, Boolean projectDeployments, Status status,
         boolean includeAllFields, Long workspaceId) {
 
-        List<Project> projects = projectService
-            .getProjects(apiCollections, categoryId, projectDeployments, tagId, status, workspaceId);
+        List<Project> projects = projectVisibilityFilter.filterVisible(
+            projectService.getProjects(apiCollections, categoryId, projectDeployments, tagId, status, workspaceId));
 
         if (includeAllFields) {
             List<Long> projectIds = projects.stream()
                 .map(Project::getId)
                 .toList();
 
-            List<ProjectWorkflow> allProjectWorkflows = projectWorkflowService.getProjectWorkflows(projectIds);
+            List<ProjectWorkflow> allProjectWorkflows = projectWorkflowService.getProjectWorkflows(projectIds)
+                .stream()
+                .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.WORKFLOW)
+                .toList();
 
             List<Category> categories = categoryService.getCategories(
                 projects.stream()
@@ -941,7 +1074,53 @@ public class ProjectFacadeImpl implements ProjectFacade {
             projectWorkflowFacade.addWorkflow(projectId, definition);
         }
 
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            Map<String, byte[]> contentFiles = getContentFiles(
+                templateFiles.contentFiles, projectContentContributor.getContentDirectory());
+
+            if (!contentFiles.isEmpty()) {
+                projectContentContributor.importProjectContent(projectId, workspaceId, contentFiles);
+            }
+        }
+
         return projectId;
+    }
+
+    private ProjectPublishResultDTO publish(long id, @Nullable String description, boolean syncWithGit) {
+        Project project = projectService.getProject(id);
+
+        int oldProjectVersion = project.getLastProjectVersion();
+
+        List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
+            project.getId(), oldProjectVersion);
+
+        int newProjectVersion = projectService.publishProject(id, description, syncWithGit);
+
+        List<ProjectPublishResultDTO.DraftWorkflow> draftWorkflows = new ArrayList<>();
+
+        for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
+            String oldWorkflowId = oldProjectWorkflow.getWorkflowId();
+
+            Workflow duplicatedWorkflow = workflowService.duplicateWorkflowPreservingAudit(oldWorkflowId);
+
+            oldProjectWorkflow.setProjectVersion(newProjectVersion);
+            oldProjectWorkflow.setWorkflowId(duplicatedWorkflow.getId());
+
+            projectWorkflowService.publishWorkflow(
+                project.getId(), oldProjectVersion, oldWorkflowId, oldProjectWorkflow);
+
+            workflowTestConfigurationService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
+            workflowNodeTestOutputService.updateWorkflowId(oldWorkflowId, duplicatedWorkflow.getId());
+
+            if (oldProjectWorkflow.getType() == ProjectWorkflowType.WORKFLOW) {
+                draftWorkflows.add(
+                    new ProjectPublishResultDTO.DraftWorkflow(
+                        oldProjectWorkflow.getUuidAsString(), duplicatedWorkflow.getId(),
+                        duplicatedWorkflow.getVersion()));
+            }
+        }
+
+        return new ProjectPublishResultDTO(newProjectVersion, draftWorkflows);
     }
 
     private TemplateFiles readTemplate(byte[] data, boolean sharedTemplate) {
@@ -952,6 +1131,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
             String codeWorkflowSource = null;
             ZipEntry zipEntry;
             List<String> workflowJsons = new ArrayList<>();
+            Map<String, byte[]> contentFiles = new LinkedHashMap<>();
 
             while ((zipEntry = zipInputStream.getNextEntry()) != null) {
                 byte[] entryData = zipInputStream.readAllBytes();
@@ -967,6 +1147,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
                     codeWorkflowSource = new String(entryData, StandardCharsets.UTF_8);
                 } else if (name.startsWith("workflow-") && name.endsWith(".json")) {
                     workflowJsons.add(new String(entryData, StandardCharsets.UTF_8));
+                } else if (isContentFile(name)) {
+                    contentFiles.put(name, entryData);
                 }
 
                 zipInputStream.closeEntry();
@@ -984,8 +1166,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
                     ProjectErrorType.INVALID_PROJECT_FILE);
             }
 
-            return new TemplateFiles(templateJson, projectJson, workflowJsons, codeWorkflowLanguage,
-                codeWorkflowSource);
+            return new TemplateFiles(
+                templateJson, projectJson, workflowJsons, codeWorkflowLanguage, codeWorkflowSource, contentFiles);
         } catch (IOException e) {
             throw new ConfigurationException(
                 "The project file is not a valid .zip file.", ProjectErrorType.INVALID_PROJECT_FILE);
@@ -1037,6 +1219,30 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
     }
 
+    private boolean isContentFile(String name) {
+        for (ProjectContentContributor projectContentContributor : projectContentContributors) {
+            if (name.startsWith(projectContentContributor.getContentDirectory())) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static Map<String, byte[]> getContentFiles(Map<String, byte[]> contentFiles, String contentDirectory) {
+        Map<String, byte[]> directoryContentFiles = new LinkedHashMap<>();
+
+        for (Map.Entry<String, byte[]> entry : contentFiles.entrySet()) {
+            if (entry.getKey()
+                .startsWith(contentDirectory)) {
+
+                directoryContentFiles.put(entry.getKey(), entry.getValue());
+            }
+        }
+
+        return directoryContentFiles;
+    }
+
     private ProjectDTO toProjectDTO(Project project) {
         ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier =
             projectCodeWorkflowInfoSupplierProvider.getIfAvailable();
@@ -1069,8 +1275,9 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
     }
 
+    @SuppressFBWarnings("EI")
     private record TemplateFiles(
         String templateJson, String projectJson, List<String> workflowJsons, String codeWorkflowLanguage,
-        String codeWorkflowSource) {
+        String codeWorkflowSource, Map<String, byte[]> contentFiles) {
     }
 }

@@ -29,30 +29,37 @@ import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacade;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacadeImpl;
 import com.bytechef.automation.configuration.facade.ProjectTagFacade;
 import com.bytechef.automation.configuration.facade.ProjectTagFacadeImpl;
+import com.bytechef.automation.configuration.listener.ProjectPublishPreListener;
 import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
 import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.repository.CategoryRepository;
 import com.bytechef.platform.category.service.CategoryService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.repository.TagRepository;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.IncorrectResultSizeDataAccessException;
 
@@ -60,7 +67,9 @@ import org.springframework.dao.IncorrectResultSizeDataAccessException;
  * @author Ivica Cardic
  */
 @SpringBootTest(classes = ProjectIntTestConfiguration.class)
-@Import(PostgreSQLContainerConfiguration.class)
+@Import({
+    PostgreSQLContainerConfiguration.class, ProjectServiceIntTest.RecordingListenerConfiguration.class
+})
 @ProjectIntTestConfigurationSharedMocks
 public class ProjectServiceIntTest {
 
@@ -471,6 +480,71 @@ public class ProjectServiceIntTest {
             .contains(project.getId());
     }
 
+    @Test
+    public void testPublishProjectInvokesPublishPreListeners() {
+        Project project = projectRepository.save(getProject());
+
+        long projectId = Validate.notNull(project.getId(), "id");
+
+        RecordingListenerConfiguration.PUBLISHED_PROJECT_IDS.clear();
+
+        projectService.publishProject(projectId, "first release", false);
+
+        assertThat(RecordingListenerConfiguration.PUBLISHED_PROJECT_IDS).containsExactly(projectId);
+    }
+
+    @Test
+    public void testUpdateCannotChangeVisibility() {
+        Project project = getProject();
+
+        project.setVisibility(ResourceVisibility.PRIVATE);
+
+        project = projectRepository.save(project);
+
+        long projectId = Validate.notNull(project.getId(), "id");
+
+        project.setName("name2");
+        project.setVisibility(ResourceVisibility.WORKSPACE);
+
+        projectService.update(project);
+
+        Project updatedProject = projectRepository.findById(projectId)
+            .orElseThrow();
+
+        assertThat(updatedProject.getName()).isEqualTo("name2");
+        assertThat(updatedProject.getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
+    }
+
+    @Test
+    public void testUpdateVisibilityRejectsUnsupportedRung() {
+        Project project = projectRepository.save(getProject());
+
+        long projectId = Validate.notNull(project.getId(), "id");
+
+        assertThatThrownBy(() -> projectService.updateVisibility(projectId, ResourceVisibility.ORGANIZATION))
+            .isInstanceOf(ConfigurationException.class)
+            .satisfies(
+                exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                    .isEqualTo(ProjectErrorType.UNSUPPORTED_VISIBILITY.getErrorKey()));
+
+        assertThat(projectRepository.findById(projectId)
+            .orElseThrow()
+            .getVisibility()).isEqualTo(ResourceVisibility.WORKSPACE);
+    }
+
+    @Test
+    public void testUpdateVisibilityWritesSupportedRung() {
+        Project project = projectRepository.save(getProject());
+
+        long projectId = Validate.notNull(project.getId(), "id");
+
+        projectService.updateVisibility(projectId, ResourceVisibility.PRIVATE);
+
+        assertThat(projectRepository.findById(projectId)
+            .orElseThrow()
+            .getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
+    }
+
     private Project getProject() {
         return Project.builder()
             .categoryId(category.getId())
@@ -478,5 +552,16 @@ public class ProjectServiceIntTest {
             .name("name")
             .workspaceId(workspace.getId())
             .build();
+    }
+
+    @TestConfiguration
+    static class RecordingListenerConfiguration {
+
+        static final List<Long> PUBLISHED_PROJECT_IDS = new CopyOnWriteArrayList<>();
+
+        @Bean
+        ProjectPublishPreListener recordingProjectPublishPreListener() {
+            return PUBLISHED_PROJECT_IDS::add;
+        }
     }
 }

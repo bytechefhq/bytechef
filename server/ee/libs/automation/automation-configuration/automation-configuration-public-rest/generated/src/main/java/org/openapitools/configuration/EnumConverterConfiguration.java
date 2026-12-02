@@ -5,6 +5,7 @@ import java.net.URI;
 import java.util.UUID;
 
 import com.bytechef.ee.automation.configuration.public_.web.rest.model.EnvironmentModel;
+import com.bytechef.ee.automation.configuration.public_.web.rest.model.WorkflowKindModel;
 
 import jakarta.annotation.Generated;
 
@@ -19,7 +20,7 @@ import org.springframework.core.convert.converter.Converter;
  * correct conversion if the OpenAPI specification is using an `enumPropertyNaming` other than
  * `original` or the specification has an integer enum.
  */
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-14T01:01:30.610758+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-30T15:53:29.877638+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Configuration(value = "org.openapitools.configuration.enumConverterConfiguration")
 public class EnumConverterConfiguration {
 
@@ -29,6 +30,15 @@ public class EnumConverterConfiguration {
             @Override
             public EnvironmentModel convert(String source) {
                 return EnvironmentModel.fromValue(source);
+            }
+        };
+    }
+    @Bean(name = "org.openapitools.configuration.EnumConverterConfiguration.workflowKindConverter")
+    Converter<String, WorkflowKindModel> workflowKindConverter() {
+        return new Converter<String, WorkflowKindModel>() {
+            @Override
+            public WorkflowKindModel convert(String source) {
+                return WorkflowKindModel.fromValue(source);
             }
         };
     }

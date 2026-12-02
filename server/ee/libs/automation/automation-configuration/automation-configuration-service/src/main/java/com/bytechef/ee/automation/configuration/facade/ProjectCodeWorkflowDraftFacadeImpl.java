@@ -30,6 +30,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,17 +70,45 @@ public class ProjectCodeWorkflowDraftFacadeImpl implements ProjectCodeWorkflowDr
 
     @Override
     public void saveDraft(Project project, ProjectDefinition projectDefinition, byte[] bytes, Language language) {
+        writeDraft(project, projectDefinition, bytes, language, null);
+    }
+
+    @Override
+    public void saveDraft(
+        Project project, ProjectDefinition projectDefinition, byte[] bytes, Language language,
+        CodeWorkflowContainer checkedCodeWorkflowContainer) {
+
+        writeDraft(
+            project, projectDefinition, bytes, language, Objects.requireNonNull(checkedCodeWorkflowContainer));
+    }
+
+    private void writeDraft(
+        Project project, ProjectDefinition projectDefinition, byte[] bytes, Language language,
+        @Nullable CodeWorkflowContainer checkedCodeWorkflowContainer) {
+
         long projectId = Objects.requireNonNull(project.getId());
         int draftProjectVersion = project.getLastProjectVersion();
 
         ProjectCodeWorkflow latestProjectCodeWorkflow = projectCodeWorkflowService.fetchProjectCodeWorkflow(projectId)
             .orElse(null);
 
+        if (checkedCodeWorkflowContainer != null &&
+            !isLatestCodeWorkflowContainer(latestProjectCodeWorkflow, checkedCodeWorkflowContainer)) {
+
+            throw new OptimisticLockingFailureException(
+                "Code workflow container " + checkedCodeWorkflowContainer.getId() +
+                    " is no longer the latest container of project " + projectId);
+        }
+
         CodeWorkflowReconciliation reconciliation;
 
         if (latestProjectCodeWorkflow != null && latestProjectCodeWorkflow.getProjectVersion() == draftProjectVersion) {
-            CodeWorkflowContainer draftCodeWorkflowContainer = codeWorkflowContainerService.getCodeWorkflowContainer(
-                latestProjectCodeWorkflow.getCodeWorkflowContainerId());
+            CodeWorkflowContainer draftCodeWorkflowContainer = checkedCodeWorkflowContainer;
+
+            if (draftCodeWorkflowContainer == null) {
+                draftCodeWorkflowContainer = codeWorkflowContainerService.getCodeWorkflowContainer(
+                    latestProjectCodeWorkflow.getCodeWorkflowContainerId());
+            }
 
             if (draftCodeWorkflowContainer.getLanguage() != language) {
                 draftCodeWorkflowContainer.setLanguage(language);
@@ -91,8 +122,18 @@ public class ProjectCodeWorkflowDraftFacadeImpl implements ProjectCodeWorkflowDr
                 ? Map.of()
                 : resolveDraftWorkflowNameIds(latestProjectCodeWorkflow, projectId, draftProjectVersion);
 
-            reconciliation = createDraftContainer(
-                project, projectDefinition, bytes, language, reusableWorkflowNameIds);
+            try {
+                reconciliation = createDraftContainer(
+                    project, projectDefinition, bytes, language, reusableWorkflowNameIds);
+            } catch (RuntimeException exception) {
+                if (checkedCodeWorkflowContainer != null && hasDuplicateKeyCause(exception)) {
+                    throw new OptimisticLockingFailureException(
+                        "A concurrent save created the draft code workflow container of project " + projectId,
+                        exception);
+                }
+
+                throw exception;
+            }
         }
 
         Map<String, UUID> publishedWorkflowUuidsByName = getPublishedWorkflowUuidsByName(
@@ -124,6 +165,27 @@ public class ProjectCodeWorkflowDraftFacadeImpl implements ProjectCodeWorkflowDr
 
             workflowService.delete(workflowId);
         }
+    }
+
+    private static boolean hasDuplicateKeyCause(Throwable throwable) {
+        Throwable cause = throwable;
+
+        while (cause != null) {
+            if (cause instanceof DuplicateKeyException) {
+                return true;
+            }
+
+            cause = cause.getCause();
+        }
+
+        return false;
+    }
+
+    private static boolean isLatestCodeWorkflowContainer(
+        @Nullable ProjectCodeWorkflow latestProjectCodeWorkflow, CodeWorkflowContainer codeWorkflowContainer) {
+
+        return latestProjectCodeWorkflow != null &&
+            Objects.equals(latestProjectCodeWorkflow.getCodeWorkflowContainerId(), codeWorkflowContainer.getId());
     }
 
     private CodeWorkflowReconciliation createDraftContainer(
