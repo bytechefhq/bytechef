@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261202000001-1" author="Ivica Cardic">
+        <addColumn tableName="app_instance">
+            <column name="lineage_uuid" type="UUID"/>
+        </addColumn>
+
+        <sql dbms="postgresql">UPDATE app_instance SET lineage_uuid = gen_random_uuid()</sql>
+        <sql dbms="h2">UPDATE app_instance SET lineage_uuid = RANDOM_UUID()</sql>
+
+        <addNotNullConstraint tableName="app_instance" columnName="lineage_uuid" columnDataType="UUID"/>
+
+        <addUniqueConstraint tableName="app_instance" columnNames="lineage_uuid, environment"
+            constraintName="uk_app_instance_lineage_uuid_environment"/>
+    </changeSet>
+
+    <changeSet id="20261202000001-2" author="Ivica Cardic">
+        <createTable tableName="app_instance_promotion">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="target_app_instance_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_app_instance_id" type="BIGINT"/>
+            <column name="app_version_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="app_deployment_id" type="BIGINT"/>
+            <column name="status" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reason" type="TEXT"/>
+            <column name="changes" type="TEXT"/>
+            <column name="dismissed" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_by" type="VARCHAR(50)"/>
+            <column name="last_modified_date" type="TIMESTAMP"/>
+            <column name="version" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint
+            baseTableName="app_instance_promotion"
+            baseColumnNames="target_app_instance_id"
+            constraintName="fk_app_instance_promotion_target"
+            referencedTableName="app_instance"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            baseTableName="app_instance_promotion"
+            baseColumnNames="source_app_instance_id"
+            constraintName="fk_app_instance_promotion_source"
+            referencedTableName="app_instance"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+        <addForeignKeyConstraint
+            baseTableName="app_instance_promotion"
+            baseColumnNames="app_version_id"
+            constraintName="fk_app_instance_promotion_version"
+            referencedTableName="app_version"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+
+        <createIndex tableName="app_instance_promotion" indexName="idx_app_instance_promotion_target">
+            <column name="target_app_instance_id"/>
+        </createIndex>
+
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uk_app_instance_promotion_open_target
+                ON app_instance_promotion (target_app_instance_id) WHERE status IN (0, 1)
+        </sql>
+    </changeSet>
+</databaseChangeLog>
