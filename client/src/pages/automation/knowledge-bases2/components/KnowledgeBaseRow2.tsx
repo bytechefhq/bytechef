@@ -10,10 +10,12 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import EditKnowledgeBaseDialog from '@/pages/automation/knowledge-base/components/EditKnowledgeBaseDialog';
 import KnowledgeBaseListItemDeleteDialog from '@/pages/automation/knowledge-bases/components/knowledge-base-list/KnowledgeBaseListItemDeleteDialog';
 import KnowledgeBaseListItemTagList from '@/pages/automation/knowledge-bases/components/knowledge-base-list/KnowledgeBaseListItemTagList';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransition';
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {KnowledgeBase, Tag} from '@/shared/middleware/graphql';
 import {format} from 'date-fns';
 import {EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
@@ -48,6 +50,11 @@ interface KnowledgeBaseRow2Props {
 const KnowledgeBaseRow2 = ({knowledgeBase, remainingTags, tags}: KnowledgeBaseRow2Props) => {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
+
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canDelete = useHasWorkspaceScope(currentWorkspaceId, 'KNOWLEDGE_BASE_DELETE');
+    const canEditKnowledgeBase = useHasWorkspaceScope(currentWorkspaceId, 'KNOWLEDGE_BASE_EDIT');
 
     const navigate = useNavigate();
 
@@ -134,33 +141,39 @@ const KnowledgeBaseRow2 = ({knowledgeBase, remainingTags, tags}: KnowledgeBaseRo
                 </div>
 
                 <div className={KNOWLEDGE_BASE_ROW_AREA_CLASS_NAMES.menu} data-interactive>
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                aria-label={`More actions for ${knowledgeBase.name}`}
-                                icon={<EllipsisVerticalIcon />}
-                                size="icon"
-                                variant="ghost"
-                            />
-                        </DropdownMenuTrigger>
+                    {(canEditKnowledgeBase || canDelete) && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    aria-label={`More actions for ${knowledgeBase.name}`}
+                                    icon={<EllipsisVerticalIcon />}
+                                    size="icon"
+                                    variant="ghost"
+                                />
+                            </DropdownMenuTrigger>
 
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                                icon={<EditIcon />}
-                                label="Edit"
-                                onClick={() => setShowEditDialog(true)}
-                            />
+                            <DropdownMenuContent align="end">
+                                {canEditKnowledgeBase && (
+                                    <DropdownMenuItem
+                                        icon={<EditIcon />}
+                                        label="Edit"
+                                        onClick={() => setShowEditDialog(true)}
+                                    />
+                                )}
 
-                            <DropdownMenuSeparator />
+                                {canEditKnowledgeBase && canDelete && <DropdownMenuSeparator />}
 
-                            <DropdownMenuItem
-                                icon={<Trash2Icon />}
-                                label="Delete"
-                                onClick={() => setShowDeleteDialog(true)}
-                                variant="destructive"
-                            />
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                                {canDelete && (
+                                    <DropdownMenuItem
+                                        icon={<Trash2Icon />}
+                                        label="Delete"
+                                        onClick={() => setShowDeleteDialog(true)}
+                                        variant="destructive"
+                                    />
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
                 </div>
             </div>
 

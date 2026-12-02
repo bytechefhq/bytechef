@@ -8,6 +8,9 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {CollapsibleContent} from '@/components/ui/collapsible';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
+import {useIsResourceOwnerOrTenantAdmin} from '@/shared/hooks/useIsResourceOwnerOrTenantAdmin';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {Connection, Tag} from '@/shared/middleware/automation/configuration';
 import {
@@ -24,7 +27,6 @@ import {
 } from '@/shared/mutations/automation/connections.mutations';
 import {ConnectionKeys, useGetConnectionTagsQuery} from '@/shared/queries/automation/connections.queries';
 import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
-import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {EditIcon, EllipsisVerticalIcon, KeyRoundIcon, Link2OffIcon, Trash2Icon} from 'lucide-react';
 import {memo, useEffect, useMemo, useState} from 'react';
@@ -153,7 +155,11 @@ const ConnectionRow = memo(
         const [showDeleteDialog, setShowDeleteDialog] = useState(false);
         const [showDisconnectDialog, setShowDisconnectDialog] = useState(false);
 
-        const currentUserLogin = useAuthenticationStore((state) => state.account?.login);
+        const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+        const hasConnectionDeleteScope = useHasWorkspaceScope(currentWorkspaceId, 'CONNECTION_DELETE');
+        const hasConnectionEditScope = useHasWorkspaceScope(currentWorkspaceId, 'CONNECTION_EDIT');
+        const isConnectionOwnerOrTenantAdmin = useIsResourceOwnerOrTenantAdmin(connection.createdBy);
 
         const isTenantAdmin = useIsTenantAdmin();
         const queryClient = useQueryClient();
@@ -252,8 +258,9 @@ const ConnectionRow = memo(
 
         const health = getConnectionHealth(connection);
 
-        const canReplaceCredentials =
-            isTenantAdmin || (!!connection.createdBy && connection.createdBy === currentUserLogin);
+        const canDelete = hasConnectionDeleteScope && isConnectionOwnerOrTenantAdmin;
+        const canEdit = hasConnectionEditScope && isConnectionOwnerOrTenantAdmin;
+        const canDisconnect = isTenantAdmin && health.inUse;
 
         const componentTitle = componentDefinition?.title || connection.componentName;
 
@@ -320,11 +327,11 @@ const ConnectionRow = memo(
                     <>
                         {health.credentialsInvalid && (
                             <ConnectionFixLine
-                                canReconnect={canReplaceCredentials}
+                                canReconnect={canEdit}
                                 failingWorkflows={connectionWorkflows}
                                 inUse={health.inUse}
                                 listShown={open}
-                                onDeleteClick={() => setShowDeleteDialog(true)}
+                                onDeleteClick={canDelete ? () => setShowDeleteDialog(true) : undefined}
                                 onReconnectClick={() => setEditDialogMode('credentials')}
                             />
                         )}
@@ -411,7 +418,7 @@ const ConnectionRow = memo(
                                 }
                                 useGetConnectionTagsQuery={useGetConnectionTagsQuery}
                                 useUpdateConnectionCredentialsMutation={
-                                    canReplaceCredentials ? useUpdateConnectionCredentialsMutation : undefined
+                                    canEdit ? useUpdateConnectionCredentialsMutation : undefined
                                 }
                                 useUpdateConnectionMutation={useUpdateConnectionMutation}
                             />
@@ -442,6 +449,7 @@ const ConnectionRow = memo(
                         <ConnectionRowTags
                             connectionId={connection.id}
                             connectionName={connection.name}
+                            editable={canEdit}
                             remainingTags={remainingTags}
                             tags={connection.tags ?? []}
                         />
@@ -455,62 +463,68 @@ const ConnectionRow = memo(
                 <ConnectionCreatedDateCell createdBy={connection.createdBy} createdDate={connection.createdDate} />
 
                 <div className={CONNECTION_ROW_AREA_CLASS_NAMES.menu}>
-                    <DropdownMenu
-                        onOpenChange={(menuOpen) => {
-                            if (menuOpen) {
-                                preloadConnectionDialog();
-                            }
-                        }}
-                    >
-                        <DropdownMenuTrigger asChild>
-                            <Button
-                                aria-label={`Actions for ${connection.name}`}
-                                icon={<EllipsisVerticalIcon />}
-                                size="icon"
-                                variant="ghost"
-                            />
-                        </DropdownMenuTrigger>
-
-                        <DropdownMenuContent align="end" className="w-60">
-                            <DropdownMenuItem
-                                icon={<EditIcon />}
-                                label="Edit"
-                                onClick={() => setEditDialogMode('details')}
-                            />
-
-                            {health.credentialsInvalid && canReplaceCredentials && (
-                                <DropdownMenuItem
-                                    icon={<KeyRoundIcon />}
-                                    label="Reconnect"
-                                    onClick={() => setEditDialogMode('credentials')}
+                    {(canEdit || canDisconnect || canDelete) && (
+                        <DropdownMenu
+                            onOpenChange={(menuOpen) => {
+                                if (menuOpen) {
+                                    preloadConnectionDialog();
+                                }
+                            }}
+                        >
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    aria-label={`Actions for ${connection.name}`}
+                                    icon={<EllipsisVerticalIcon />}
+                                    size="icon"
+                                    variant="ghost"
                                 />
-                            )}
+                            </DropdownMenuTrigger>
 
-                            <DropdownMenuSeparator />
+                            <DropdownMenuContent align="end" className="w-60">
+                                {canEdit && (
+                                    <DropdownMenuItem
+                                        icon={<EditIcon />}
+                                        label="Edit"
+                                        onClick={() => setEditDialogMode('details')}
+                                    />
+                                )}
 
-                            {health.inUse && (
-                                <DropdownMenuItem
-                                    icon={<Link2OffIcon />}
-                                    label="Disconnect from all workflows"
-                                    onClick={() => setShowDisconnectDialog(true)}
-                                />
-                            )}
+                                {health.credentialsInvalid && canEdit && (
+                                    <DropdownMenuItem
+                                        icon={<KeyRoundIcon />}
+                                        label="Reconnect"
+                                        onClick={() => setEditDialogMode('credentials')}
+                                    />
+                                )}
 
-                            <DropdownMenuItem
-                                disabled={health.inUse}
-                                icon={<Trash2Icon />}
-                                label="Delete"
-                                onClick={() => setShowDeleteDialog(true)}
-                                variant="destructive"
-                            />
+                                {canEdit && (canDisconnect || canDelete) && <DropdownMenuSeparator />}
 
-                            {health.inUse && (
-                                <p className="px-2 pt-0.5 pb-1.5 pl-8 text-xs text-content-neutral-secondary">
-                                    Disconnect it from all workflows before deleting it.
-                                </p>
-                            )}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                                {canDisconnect && (
+                                    <DropdownMenuItem
+                                        icon={<Link2OffIcon />}
+                                        label="Disconnect from all workflows"
+                                        onClick={() => setShowDisconnectDialog(true)}
+                                    />
+                                )}
+
+                                {canDelete && (
+                                    <DropdownMenuItem
+                                        disabled={health.inUse}
+                                        icon={<Trash2Icon />}
+                                        label="Delete"
+                                        onClick={() => setShowDeleteDialog(true)}
+                                        variant="destructive"
+                                    />
+                                )}
+
+                                {canDelete && health.inUse && (
+                                    <p className="px-2 pt-0.5 pb-1.5 pl-8 text-xs text-content-neutral-secondary">
+                                        Disconnect it from all workflows before deleting it.
+                                    </p>
+                                )}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
                 </div>
             </ConnectionRowFrame>
         );

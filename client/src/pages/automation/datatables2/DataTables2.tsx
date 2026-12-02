@@ -11,9 +11,11 @@ import {
     getServerSortDirectionLabel,
     getServerSortKeyLabels,
 } from '@/pages/automation/servers2/utils/serverStatus';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import StorageUsageBanner from '@/shared/components/StorageUsageBanner';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar from '@/shared/components/list2/ListToolbar';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {DataTable, Tag, useDataTableStorageUsageQuery} from '@/shared/middleware/graphql';
@@ -31,6 +33,10 @@ interface DataTableEntryI extends ServerListEntryI {
 const SORT_KEY_LABELS = getServerSortKeyLabels(DATA_TABLE_COLUMNS_LABEL);
 
 const DataTables2 = () => {
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canCreateDataTable = useHasWorkspaceScope(currentWorkspaceId, 'DATA_TABLE_CREATE');
+
     const {allTags, error, filteredTables, isLoading, tables, tagId, tagsByTableData} = useDataTables();
 
     const {data: storageUsageData} = useDataTableStorageUsageQuery();
@@ -120,7 +126,12 @@ const DataTables2 = () => {
                                     />
                                 )}
 
-                                <CreateDataTableDialog claimsCreateIntent={true} trigger={<Button>New Table</Button>} />
+                                {canCreateDataTable && (
+                                    <CreateDataTableDialog
+                                        claimsCreateIntent={true}
+                                        trigger={<Button>New Table</Button>}
+                                    />
+                                )}
                             </div>
                         }
                         title={
@@ -175,7 +186,12 @@ const DataTables2 = () => {
                 ) : (
                     <EmptyState
                         actions={
-                            <CreateDataTableDialog claimsCreateIntent={true} trigger={<Button>Create Table</Button>} />
+                            canCreateDataTable && (
+                                <CreateDataTableDialog
+                                    claimsCreateIntent={true}
+                                    trigger={<Button>Create Table</Button>}
+                                />
+                            )
                         }
                         description="A data table stores structured rows inside ByteChef, like lookup values, settings or records your workflows have already handled. Workflows can read and write it with no external database to set up."
                         docsLink={{href: DATA_TABLES_DOCUMENTATION_URL, label: 'How data tables work'}}

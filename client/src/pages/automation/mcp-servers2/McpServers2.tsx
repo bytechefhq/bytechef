@@ -10,9 +10,11 @@ import useMcpServerList from '@/pages/automation/mcp-servers/components/mcp-serv
 import useMcpServers from '@/pages/automation/mcp-servers/hooks/useMcpServers';
 import ProjectDeploymentWorkflowExecutionsSheet from '@/pages/automation/project-deployments/components/project-deployment-workflow-executions-sheet/ProjectDeploymentWorkflowExecutionsSheet';
 import {needsAttention} from '@/pages/automation/servers2/utils/serverStatus';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -31,6 +33,10 @@ import {useMcpServerWorkflowToolCounts} from './hooks/useMcpServerToolCounts';
 const MCP_SERVER_FILTER_TYPES = {component: Type.Component, owner: Type.Project, tag: Type.Tag};
 
 const McpServers2 = () => {
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canCreateMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_CREATE');
+
     const registerPostTurn = useCopilotPostTurnRegistry((state) => state.register);
 
     const {
@@ -100,7 +106,9 @@ const McpServers2 = () => {
                     isFirstRun={isFirstRun}
                     listIsLoading={listIsLoading}
                     newServerButton={
-                        <McpServerDialog mcpServer={undefined} triggerNode={<Button label="New MCP Server" />} />
+                        canCreateMcpServer && (
+                            <McpServerDialog mcpServer={undefined} triggerNode={<Button label="New MCP Server" />} />
+                        )
                     }
                     pageTitle={pageTitle}
                     serverCount={mcpServers.length}
@@ -131,10 +139,12 @@ const McpServers2 = () => {
                     firstRunEmptyState={
                         <EmptyState
                             actions={
-                                <McpServerDialog
-                                    mcpServer={undefined}
-                                    triggerNode={<Button label="Create MCP Server" />}
-                                />
+                                canCreateMcpServer && (
+                                    <McpServerDialog
+                                        mcpServer={undefined}
+                                        triggerNode={<Button label="Create MCP Server" />}
+                                    />
+                                )
                             }
                             description="An MCP server turns component actions and workflows into tools that AI assistants like Claude or Cursor can call, through a single URL."
                             docsLink={{href: MCP_SERVERS_DOCUMENTATION_URL, label: 'How MCP servers work'}}

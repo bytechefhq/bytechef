@@ -11,6 +11,7 @@ import AppEventDialog from '@/ee/pages/embedded/app-events/components/AppEventDi
 import {AppEvent} from '@/ee/shared/middleware/embedded/configuration';
 import {useDeleteAppEventMutation} from '@/ee/shared/mutations/embedded/appEvents.mutations';
 import {AppEventKeys} from '@/ee/shared/queries/embedded/appEvents.queries';
+import {UNION_ENVIRONMENT_ID, useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useQueryClient} from '@tanstack/react-query';
 import {EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
 import {useState} from 'react';
@@ -18,6 +19,9 @@ import {useState} from 'react';
 export const useAppEventListItemActions = (appEvent: AppEvent) => {
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+
+    const canDeleteAppEvent = useHasEmbeddedScope('APP_EVENT_DELETE', UNION_ENVIRONMENT_ID);
+    const canEditAppEvent = useHasEmbeddedScope('APP_EVENT_EDIT', UNION_ENVIRONMENT_ID);
 
     const queryClient = useQueryClient();
 
@@ -37,7 +41,7 @@ export const useAppEventListItemActions = (appEvent: AppEvent) => {
         }
     };
 
-    const menu = (
+    const menu = (canEditAppEvent || canDeleteAppEvent) && (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <Button
@@ -49,16 +53,20 @@ export const useAppEventListItemActions = (appEvent: AppEvent) => {
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="end">
-                <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={() => setShowEditDialog(true)} />
+                {canEditAppEvent && (
+                    <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={() => setShowEditDialog(true)} />
+                )}
 
-                <DropdownMenuSeparator />
+                {canEditAppEvent && canDeleteAppEvent && <DropdownMenuSeparator />}
 
-                <DropdownMenuItem
-                    icon={<Trash2Icon />}
-                    label="Delete"
-                    onClick={() => setShowDeleteDialog(true)}
-                    variant="destructive"
-                />
+                {canDeleteAppEvent && (
+                    <DropdownMenuItem
+                        icon={<Trash2Icon />}
+                        label="Delete"
+                        onClick={() => setShowDeleteDialog(true)}
+                        variant="destructive"
+                    />
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );

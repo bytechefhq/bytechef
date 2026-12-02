@@ -7,6 +7,7 @@ import {useQueryClient} from '@tanstack/react-query';
 interface ConnectionRowTagsProps {
     connectionId: number;
     connectionName: string;
+    editable?: boolean;
     remainingTags?: Tag[];
     tags: Tag[];
 }
@@ -21,10 +22,11 @@ const ConnectionRowTags = (props: ConnectionRowTagsProps) => {
         },
     });
 
-    const {connectionId, connectionName, remainingTags, tags} = props;
+    const {connectionId, connectionName, editable = true, remainingTags, tags} = props;
 
     return (
         <RowTagList
+            editable={editable}
             itemId={connectionId}
             itemName={connectionName}
             remainingTags={remainingTags}

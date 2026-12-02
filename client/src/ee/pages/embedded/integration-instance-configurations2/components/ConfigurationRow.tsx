@@ -56,6 +56,7 @@ const ConfigurationRow = ({
     taskDispatcherDefinitions,
 }: ConfigurationRowProps) => {
     const {
+        canEditConfiguration,
         dialogs,
         enabledSwitch,
         menu,
@@ -175,6 +176,7 @@ const ConfigurationRow = ({
                                         updateTagsRequest: {tags: tags || []},
                                     })}
                                     id={configuration.id}
+                                    readOnly={!canEditConfiguration}
                                     remainingTags={remainingTags}
                                     tags={configuration.tags}
                                     updateTagsMutation={updateIntegrationInstanceConfigurationTagsMutation}
@@ -189,7 +191,7 @@ const ConfigurationRow = ({
                                 weight="semibold"
                             />
 
-                            {updateAvailable && (
+                            {updateAvailable && canEditConfiguration && (
                                 <Button
                                     aria-label={`Update ${configuration.name} to V${latestPublishedVersion}`}
                                     className="h-auto rounded-full bg-surface-warning-secondary px-2 py-0.5 text-xs font-semibold text-content-warning-primary hover:bg-surface-warning-secondary-hover active:bg-surface-warning-secondary-active"

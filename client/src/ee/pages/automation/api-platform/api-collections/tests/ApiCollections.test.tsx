@@ -8,6 +8,11 @@ import ApiCollections from '../ApiCollections';
 const hoisted = vi.hoisted(() => ({
     apiCollections: undefined as unknown[] | undefined,
     apiCollectionsIsLoading: false,
+    hasScope: true,
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: () => hoisted.hasScope,
 }));
 
 vi.mock('@/ee/shared/mutations/automation/apiCollections.queries', () => ({
@@ -90,8 +95,18 @@ const renderPage = (initialEntry = '/automation/api-platform/api-collections') =
 
 describe('ApiCollections', () => {
     beforeEach(() => {
+        hoisted.hasScope = true;
+
         hoisted.apiCollections = API_COLLECTIONS;
         hoisted.apiCollectionsIsLoading = false;
+    });
+
+    it('hides the create button from a member who may not create an API collection', () => {
+        hoisted.hasScope = false;
+
+        renderPage();
+
+        expect(screen.queryByRole('button', {name: 'New API Collection'})).not.toBeInTheDocument();
     });
 
     it('lists the API collections under the filter title with the new collection button', () => {

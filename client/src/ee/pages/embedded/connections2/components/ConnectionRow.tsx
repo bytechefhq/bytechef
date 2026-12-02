@@ -41,6 +41,7 @@ import {getConnectionHealth} from '@/pages/automation/connections2/utils/connect
 import {type ConnectionWorkflowUsageI, getWorkflowKey} from '@/pages/automation/connections2/utils/connectionWorkflows';
 import {runListViewTransition} from '@/pages/automation/connections2/utils/listViewTransition';
 import RowTagList from '@/shared/components/RowTagList';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {
     IntegrationConnectionWorkflowParentType,
     useIntegrationConnectionWorkflowsQuery,
@@ -85,6 +86,9 @@ const ConnectionRow = memo(
             () => (connection.id !== undefined ? getOpenChoice(connection.id) : undefined) ?? false
         );
         const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+
+        const hasConnectionDeleteScope = useHasEmbeddedScope('CONNECTION_DELETE', connection.environmentId);
+        const hasConnectionEditScope = useHasEmbeddedScope('CONNECTION_EDIT', connection.environmentId);
 
         const queryClient = useQueryClient();
 
@@ -170,9 +174,9 @@ const ConnectionRow = memo(
         const connectedUserDeletable =
             connectedUserOwned && deletable && connection.origin === ConnectionOriginEnum.Provisioned;
 
-        const canReconnect = connectedUserOwned ? credentialsEditable : true;
-        const canDelete = connectedUserOwned ? connectedUserDeletable : true;
-        const canEditDetails = !connectedUserOwned;
+        const canReconnect = hasConnectionEditScope && (!connectedUserOwned || credentialsEditable);
+        const canDelete = hasConnectionDeleteScope && (!connectedUserOwned || connectedUserDeletable);
+        const canEditDetails = hasConnectionEditScope && !connectedUserOwned;
 
         const componentTitle = componentDefinition?.title || connection.componentName;
 
@@ -334,7 +338,7 @@ const ConnectionRow = memo(
 
                     {connection.id !== undefined && (
                         <RowTagList
-                            editable={!connectedUserOwned}
+                            editable={canEditDetails}
                             itemId={connection.id}
                             itemName={connection.name}
                             remainingTags={remainingTags}
