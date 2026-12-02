@@ -16,6 +16,7 @@ import com.bytechef.ee.automation.app.repository.AppConnectionRepository;
 import com.bytechef.ee.automation.app.util.AppBindingKeys;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
@@ -175,10 +176,17 @@ public class AppConnectionServiceImpl implements AppConnectionService {
     @Override
     @Transactional(readOnly = true)
     public boolean isBindable(AppInstance appInstance, long connectionId) {
+        return isBindable(appInstance.getWorkspaceId(), appInstance.getEnvironment(), connectionId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isBindable(long workspaceId, Environment environment, long connectionId) {
         Optional<Connection> connectionOptional = connectionService.fetchConnection(connectionId);
 
         return connectionOptional
-            .map(connection -> isBindable(appInstance, connection, getWorkspaceConnectionIds(appInstance)))
+            .map(connection -> isBindable(
+                environment.ordinal(), connection, getWorkspaceConnectionIds(workspaceId)))
             .orElse(false);
     }
 
@@ -193,7 +201,11 @@ public class AppConnectionServiceImpl implements AppConnectionService {
     }
 
     private Set<Long> getWorkspaceConnectionIds(AppInstance appInstance) {
-        return workspaceConnectionService.getWorkspaceConnections(appInstance.getWorkspaceId())
+        return getWorkspaceConnectionIds(appInstance.getWorkspaceId());
+    }
+
+    private Set<Long> getWorkspaceConnectionIds(long workspaceId) {
+        return workspaceConnectionService.getWorkspaceConnections(workspaceId)
             .stream()
             .map(WorkspaceConnection::getConnectionId)
             .collect(Collectors.toCollection(TreeSet::new));
@@ -207,7 +219,11 @@ public class AppConnectionServiceImpl implements AppConnectionService {
      */
     private static boolean
         isBindable(AppInstance appInstance, Connection connection, Set<Long> workspaceConnectionIds) {
+        return isBindable(appInstance.getEnvironmentId(), connection, workspaceConnectionIds);
+    }
+
+    private static boolean isBindable(int environmentId, Connection connection, Set<Long> workspaceConnectionIds) {
         return workspaceConnectionIds.contains(connection.getId()) && connection.getType() == PlatformType.AUTOMATION
-            && connection.getEnvironmentId() == appInstance.getEnvironmentId();
+            && connection.getEnvironmentId() == environmentId;
     }
 }

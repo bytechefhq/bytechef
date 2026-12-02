@@ -25,6 +25,7 @@ import com.bytechef.ee.automation.apiplatform.configuration.service.ApiCollectio
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.deployment.AppDeploymentSynchronizer;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
+import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClientAccessChecker;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppInstanceEnvironmentResolver;
@@ -33,6 +34,7 @@ import com.bytechef.ee.automation.app.security.AppInstanceOwnershipResolver;
 import com.bytechef.ee.automation.app.security.AppInstanceVisibilityPolicy;
 import com.bytechef.ee.automation.app.security.AppInstanceVisibilityProvider;
 import com.bytechef.ee.automation.app.security.AppOwnershipResolver;
+import com.bytechef.ee.automation.app.security.AppProjectVisibility;
 import com.bytechef.ee.automation.app.security.AppVisibilityPolicy;
 import com.bytechef.ee.automation.app.security.AppVisibilityProvider;
 import com.bytechef.ee.automation.app.service.AppApiCollectionService;
@@ -45,6 +47,7 @@ import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.ee.automation.app.service.AppWorkflowService;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
+import com.bytechef.ee.automation.app.workflow.AppBindableApiCollections;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
 import com.bytechef.ee.automation.configuration.repository.EmbeddedUserRepository;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
@@ -105,14 +108,16 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
  */
 @EnableMethodSecurity
 @Import({
-    AppApiCollectionFacadeImpl.class, AppDeploymentFacadeImpl.class, AppDeploymentSynchronizer.class,
-    AppFacadeImpl.class, AppInstanceClientAccessChecker.class,
+    AppApiCollectionFacadeImpl.class, AppBindableApiCollections.class, AppConnectionUsability.class,
+    AppDeploymentFacadeImpl.class, AppDeploymentSynchronizer.class, AppFacadeImpl.class,
+    AppInstanceClientAccessChecker.class,
     AppInstanceEnvironmentResolver.class,
     AppInstanceFacadeImpl.class, AppInstanceInvocationLogAccess.class, AppInstanceOwnershipResolver.class,
     AppInstanceViewability.class,
     AppInstanceVisibilityPolicy.class,
     AppInstanceVisibilityProvider.class, AppOwnershipResolver.class, AppPermissionScopeProvider.class,
-    AppPortalFacadeImpl.class, AppSharingFacadeImpl.class, AppVisibilityPolicy.class, AppVisibilityProvider.class,
+    AppPortalFacadeImpl.class, AppProjectVisibility.class, AppSharingFacadeImpl.class, AppVisibilityPolicy.class,
+    AppVisibilityProvider.class,
     AppWorkflowFacadeImpl.class,
     ConnectionEnvironmentResolver.class, ConnectionOwnershipResolver.class, ConnectionPermissionScopeProvider.class,
     ConnectionVisibilityProvider.class, CurrentUserResolverImpl.class, DeploymentPermissionScopeProvider.class,
