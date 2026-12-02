@@ -60,7 +60,7 @@ public final class JobSuspends {
     }
 
     /**
-     * Tells whether a job is stopped on a suspend, of any kind, whose resume id was not spent yet.
+     * True when the job is stopped on any suspend whose resume id is unspent.
      */
     public static boolean isAwaitingResume(Job job) {
         Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
@@ -77,9 +77,6 @@ public final class JobSuspends {
         return Boolean.TRUE.equals(job.getMetadata(MetadataConstants.SUBFLOW_RESUME));
     }
 
-    /**
-     * Records the sub-workflow job the job's current suspend waits on.
-     */
     public static void setSubflowJob(Job job, long subflowJobId) {
         Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
 
@@ -93,7 +90,7 @@ public final class JobSuspends {
     }
 
     /**
-     * The sub-workflow job the job's current suspend waits on; empty when none was recorded for this suspend.
+     * Empty when no sub-workflow job was recorded for the current suspend.
      */
     public static Optional<Long> fetchSubflowJobId(Job job) {
         if (!(job.getMetadata(MetadataConstants.SUBFLOW_JOB) instanceof Map<?, ?> subflowJob)) {
@@ -112,16 +109,14 @@ public final class JobSuspends {
     }
 
     /**
-     * Closes the current suspend of a job waiting on a sub-workflow because the job was cancelled: spends its resume
-     * id, so the sub-workflow's completion can no longer resume it.
+     * Spends the resume id, so the sub-workflow's completion cannot resume the job.
      */
     public static void closeCancelledSubflowWait(Job job) {
         closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);
     }
 
     /**
-     * Closes the current suspend of a job, whatever it waits on, because the job was cancelled: spends its resume id,
-     * so neither a resume nor the suspend's timer can run the job again.
+     * Spends the resume id, so neither a resume nor the suspend's timer can run the job.
      */
     public static void closeCancelledSuspend(Job job) {
         closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);

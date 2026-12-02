@@ -45,7 +45,7 @@ public class MetadataConstants {
     public static final String SUBFLOW_RESUME = "__BYTECHEF_SUBFLOW_RESUME__";
 
     /**
-     * The sub-workflow job a job suspended for, with the resume id of that suspend: {@code {jobResumeId, jobId}}.
+     * {@code {jobResumeId, jobId}} of the sub-workflow job a suspend waits on.
      */
     public static final String SUBFLOW_JOB = "__BYTECHEF_SUBFLOW_JOB__";
     public static final String SUSPEND = "suspend";
