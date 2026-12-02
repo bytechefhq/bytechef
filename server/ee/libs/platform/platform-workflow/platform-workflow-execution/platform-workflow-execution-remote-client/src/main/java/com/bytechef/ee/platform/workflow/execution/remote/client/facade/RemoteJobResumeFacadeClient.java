@@ -40,6 +40,11 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     }
 
     @Override
+    public boolean cancelSubflowWait(long jobId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public boolean isApprovalResumeId(String id) {
         throw new UnsupportedOperationException();
     }

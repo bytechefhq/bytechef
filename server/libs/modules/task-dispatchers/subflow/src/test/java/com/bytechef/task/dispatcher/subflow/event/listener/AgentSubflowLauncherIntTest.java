@@ -73,6 +73,7 @@ import com.bytechef.message.event.MessageEvent;
 import com.bytechef.message.route.MessageRoute;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.worker.task.SuspendTaskExecutionPostOutputProcessor;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
@@ -92,8 +93,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongConsumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -184,6 +187,48 @@ class AgentSubflowLauncherIntTest {
         Map<String, ?> toolResult = MapUtils.getMap(rig.awaitJobOutputs(agentJobId), "toolResult");
 
         assertEquals("completed", toolResult.get("status"));
+    }
+
+    @Test
+    void testLaunchedSubflowIsRecordedOnTheAgentForItsSuspend() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", SUSPENDING_SUBFLOW), Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        rig.awaitJobStatus(subflowJobId, Job.Status.STOPPED);
+
+        assertEquals(
+            Optional.of(subflowJobId), JobSuspends.fetchSubflowJobId(rig.jobService.getJob(agentJobId)));
+    }
+
+    @Test
+    void testSubflowLaunchedWhileTheAgentIsCancelledIsStopped() throws InterruptedException {
+        Rig rig = new Rig();
+
+        rig.afterLaunchReference.set(agentJobId -> {
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            JobSuspends.closeCancelledSubflowWait(agentJob);
+
+            agentJob.setStatus(Job.Status.CANCELLED);
+
+            rig.jobService.update(agentJob);
+        });
+
+        long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", SUSPENDING_SUBFLOW), Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        Job subflowJob = rig.awaitJobEnded(subflowJobId);
+
+        assertFalse(
+            JobSuspends.isAwaitingSubflow(subflowJob)
+                || subflowJob.getMetadata(MetadataConstants.JOB_RESUME_ID) != null,
+            "The sub-workflow of a cancelled agent must be stopped, not left suspended");
+        assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(agentJobId)
+            .getStatus());
     }
 
     @Test
@@ -401,6 +446,7 @@ class AgentSubflowLauncherIntTest {
 
     private final class Rig {
 
+        private final AtomicReference<LongConsumer> afterLaunchReference = new AtomicReference<>();
         private final AtomicReference<String> firstErrorReference = new AtomicReference<>();
         private final AtomicReference<Long> grandchildJobIdReference = new AtomicReference<>();
         private final JobFacade jobFacade;
@@ -428,7 +474,7 @@ class AgentSubflowLauncherIntTest {
                 eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService);
 
             ChildJobPrincipalFactory childJobPrincipalFactory = new RecordingChildJobPrincipalFactory(
-                jobFacade, grandchildJobIdReference, launchedSubflowJobIds);
+                jobFacade, afterLaunchReference, grandchildJobIdReference, launchedSubflowJobIds);
             SubflowResolver subflowResolver =
                 (workflowUuid, triggerName, editorEnvironment) -> new SubflowResolver.Subflow(
                     encodeWorkflowId(workflowUuid), "newWorkflowCall");
@@ -563,6 +609,32 @@ class AgentSubflowLauncherIntTest {
             }
         }
 
+        Job awaitJobEnded(long jobId) throws InterruptedException {
+            Instant deadline = Instant.now()
+                .plus(JOB_STATUS_TIMEOUT);
+
+            while (true) {
+                Job job = jobService.getJob(jobId);
+
+                if (job.getStatus() == Job.Status.CANCELLED ||
+                    (job.getStatus() == Job.Status.STOPPED && job.getEndDate() != null &&
+                        job.getMetadata(MetadataConstants.JOB_RESUME_ID) == null)) {
+
+                    return job;
+                }
+
+                if (Instant.now()
+                    .isAfter(deadline)) {
+
+                    throw new AssertionError(
+                        "Job %d was never stopped, it is %s with metadata %s%s".formatted(
+                            jobId, job.getStatus(), job.getMetadata(), describeFirstError()));
+                }
+
+                Thread.sleep(10);
+            }
+        }
+
         Map<String, ?> awaitJobOutputs(long jobId) throws InterruptedException {
             Instant deadline = Instant.now()
                 .plus(JOB_STATUS_TIMEOUT);
@@ -634,13 +706,16 @@ class AgentSubflowLauncherIntTest {
 
     private static final class RecordingChildJobPrincipalFactory implements ChildJobPrincipalFactory {
 
+        private final AtomicReference<LongConsumer> afterLaunchReference;
         private final AtomicReference<Long> grandchildJobIdReference;
         private final JobFacade jobFacade;
         private final List<Long> launchedSubflowJobIds;
 
         private RecordingChildJobPrincipalFactory(
-            JobFacade jobFacade, AtomicReference<Long> grandchildJobIdReference, List<Long> launchedSubflowJobIds) {
+            JobFacade jobFacade, AtomicReference<LongConsumer> afterLaunchReference,
+            AtomicReference<Long> grandchildJobIdReference, List<Long> launchedSubflowJobIds) {
 
+            this.afterLaunchReference = afterLaunchReference;
             this.grandchildJobIdReference = grandchildJobIdReference;
             this.jobFacade = jobFacade;
             this.launchedSubflowJobIds = launchedSubflowJobIds;
@@ -664,6 +739,12 @@ class AgentSubflowLauncherIntTest {
             long subflowJobId = jobFacade.createJob(jobParametersDTO);
 
             launchedSubflowJobIds.add(subflowJobId);
+
+            LongConsumer afterLaunch = afterLaunchReference.get();
+
+            if (afterLaunch != null) {
+                afterLaunch.accept(referenceJobId);
+            }
 
             return subflowJobId;
         }

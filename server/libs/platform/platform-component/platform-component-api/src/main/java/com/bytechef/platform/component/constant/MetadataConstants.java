@@ -43,6 +43,11 @@ public class MetadataConstants {
 
     public static final String STREAMED_EXECUTION = "__BYTECHEF_STREAMED_EXECUTION__";
     public static final String SUBFLOW_RESUME = "__BYTECHEF_SUBFLOW_RESUME__";
+
+    /**
+     * The sub-workflow job a job suspended for, with the resume id of that suspend: {@code {jobResumeId, jobId}}.
+     */
+    public static final String SUBFLOW_JOB = "__BYTECHEF_SUBFLOW_JOB__";
     public static final String SUSPEND = "suspend";
     public static final String SYNC_EXECUTION = "__BYTECHEF_SYNC_EXECUTION__";
     public static final String TASK_EXECUTION_RESUME_ID = "taskExecutionResumeId";

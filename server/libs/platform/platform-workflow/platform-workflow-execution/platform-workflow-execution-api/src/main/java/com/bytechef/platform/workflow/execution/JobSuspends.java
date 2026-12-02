@@ -26,11 +26,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * @author Ivica Cardic
  */
 public final class JobSuspends {
+
+    private static final String SUBFLOW_JOB_ID = "jobId";
+    private static final String SUBFLOW_JOB_RESUME_ID = "jobResumeId";
 
     private JobSuspends() {
     }
@@ -61,6 +65,48 @@ public final class JobSuspends {
 
     public static boolean isSuspendedForSubflow(Job job) {
         return Boolean.TRUE.equals(job.getMetadata(MetadataConstants.SUBFLOW_RESUME));
+    }
+
+    /**
+     * Records the sub-workflow job the job's current suspend waits on.
+     */
+    public static void setSubflowJob(Job job, long subflowJobId) {
+        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+        jobMetadata.put(
+            MetadataConstants.SUBFLOW_JOB,
+            Map.of(
+                SUBFLOW_JOB_RESUME_ID, Objects.requireNonNull(job.getMetadata(MetadataConstants.JOB_RESUME_ID)),
+                SUBFLOW_JOB_ID, subflowJobId));
+
+        job.setMetadata(jobMetadata);
+    }
+
+    /**
+     * The sub-workflow job the job's current suspend waits on; empty when none was recorded for this suspend.
+     */
+    public static Optional<Long> fetchSubflowJobId(Job job) {
+        if (!(job.getMetadata(MetadataConstants.SUBFLOW_JOB) instanceof Map<?, ?> subflowJob)) {
+            return Optional.empty();
+        }
+
+        Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+        if (jobResumeId == null || !Objects.equals(jobResumeId, subflowJob.get(SUBFLOW_JOB_RESUME_ID)) ||
+            !(subflowJob.get(SUBFLOW_JOB_ID) instanceof Number subflowJobId)) {
+
+            return Optional.empty();
+        }
+
+        return Optional.of(subflowJobId.longValue());
+    }
+
+    /**
+     * Closes the current suspend of a job waiting on a sub-workflow because the job was cancelled: spends its resume
+     * id, so the sub-workflow's completion can no longer resume it.
+     */
+    public static void closeCancelledSubflowWait(Job job) {
+        closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);
     }
 
     /**
