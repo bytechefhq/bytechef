@@ -26,6 +26,7 @@ import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.workflow.WorkflowKindChecker;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
 import com.bytechef.platform.constant.PlatformType;
 import java.util.ArrayList;
@@ -48,10 +49,12 @@ public class CopilotAgentMcpContributorConfiguration {
     private static final String AGENT_TOOLS_INSTRUCTIONS =
         ToolInstructionsUtils.read("instructions_agent_tools_mcp.txt");
 
+    private static final String BUILD_WORKFLOW_TOOL_NAME = "buildWorkflow";
+
     @Bean
     McpServerToolCallbackContributor copilotAgentToolCallbackContributor(
         ObjectProvider<ReadSkillsTools> readSkillsToolsProvider, AgentToolCatalog agentToolCatalog,
-        WorkspaceFacade workspaceFacade) {
+        ObjectProvider<WorkflowKindChecker> workflowKindCheckerProvider, WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
 
@@ -69,6 +72,8 @@ public class CopilotAgentMcpContributorConfiguration {
             @Override
             public List<ToolCallback> getToolCallbacks() {
                 List<ToolCallback> toolCallbacks = new ArrayList<>();
+                List<WorkflowKindChecker> workflowKindCheckers = workflowKindCheckerProvider.orderedStream()
+                    .toList();
 
                 readSkillsToolsProvider.ifAvailable(
                     readSkillsTools -> toolCallbacks.addAll(List.of(ToolCallbacks.from(readSkillsTools))));
@@ -78,7 +83,9 @@ public class CopilotAgentMcpContributorConfiguration {
                         AgentToolScope.MANAGEMENT_MCP, AgentToolVariant.BUILD,
                         (chatClient, definition) -> chatClient,
                         (toolCallback, definition) -> definition.workspaceScoped()
-                            ? new WorkspaceScopedSubAgentToolCallback(toolCallback, workspaceFacade)
+                            ? new WorkspaceScopedSubAgentToolCallback(
+                                toolCallback, workspaceFacade,
+                                BUILD_WORKFLOW_TOOL_NAME.equals(definition.name()) ? workflowKindCheckers : List.of())
                             : new EnvironmentScopedToolCallback(toolCallback),
                         SubAgentQuestionRenderer.PLAIN_TEXT));
 

@@ -18,26 +18,49 @@ package com.bytechef.ai.mcp.server.config;
 
 import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /**
  * @author Ivica Cardic
  */
 final class ManagementMcpInstructions {
 
+    static final List<String> CODE_PROJECT_TOOL_NAMES = List.of("getCodeWorkflowSource", "updateCodeWorkflowSource");
+
+    static final List<String> WORKFLOW_SAVE_TOOL_NAMES = List.of("getWorkflow", "updateWorkflow");
+
+    private static final String CODE_PROJECT =
+        ToolInstructionsUtils.read("instructions_management_mcp_code_project.txt");
     private static final String OVERVIEW = ToolInstructionsUtils.read("instructions_management_mcp_overview.txt");
 
     private static final String SEARCH = ToolInstructionsUtils.read("instructions_management_mcp_search.txt");
 
     private static final String VIEWERS = ToolInstructionsUtils.read("instructions_management_mcp_viewers.txt");
 
+    private static final String WORKFLOW_SAVE =
+        ToolInstructionsUtils.read("instructions_management_mcp_workflow_save.txt");
+
     private ManagementMcpInstructions() {
     }
 
-    static String build(List<String> contributedInstructions, List<String> viewerInstructions) {
+    static String build(
+        Collection<String> toolNames, List<String> contributedInstructions, List<String> viewerInstructions) {
+
+        Set<String> names = Set.copyOf(toolNames);
         List<String> paragraphs = new ArrayList<>();
 
         paragraphs.add(OVERVIEW);
+
+        if (names.containsAll(WORKFLOW_SAVE_TOOL_NAMES)) {
+            paragraphs.add(WORKFLOW_SAVE);
+        }
+
+        if (names.containsAll(CODE_PROJECT_TOOL_NAMES)) {
+            paragraphs.add(CODE_PROJECT);
+        }
+
         paragraphs.addAll(contributedInstructions);
         paragraphs.add(SEARCH);
 
@@ -45,6 +68,10 @@ final class ManagementMcpInstructions {
             paragraphs.add(VIEWERS.formatted(String.join("; ", viewerInstructions)));
         }
 
-        return String.join("\n", paragraphs);
+        String instructions = String.join("\n", paragraphs);
+
+        String fragments = McpInstructionFragments.build(names);
+
+        return fragments.isEmpty() ? instructions : instructions + "\n\n" + fragments;
     }
 }
