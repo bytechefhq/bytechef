@@ -30,12 +30,14 @@ import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.event.StartJobEvent;
 import com.bytechef.atlas.coordinator.event.StopJobEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
+import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
 import com.bytechef.atlas.coordinator.event.listener.TaskExecutionErrorEventListener;
 import com.bytechef.atlas.coordinator.event.listener.TaskStartedApplicationEventListener;
 import com.bytechef.atlas.coordinator.job.JobExecutor;
 import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
 import com.bytechef.atlas.coordinator.task.completion.DefaultTaskCompletionHandler;
+import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerChain;
 import com.bytechef.atlas.coordinator.task.dispatcher.ControlTaskDispatcher;
 import com.bytechef.atlas.coordinator.task.dispatcher.DefaultTaskDispatcher;
@@ -95,7 +97,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -115,6 +120,7 @@ class AgentSubflowLauncherIntTest {
 
     private static final String AGENT_WORKFLOW = "agent-subflow-bridge-agent";
     private static final String AGENT_TWO_CALLS_WORKFLOW = "agent-subflow-bridge-agent-two-calls";
+    private static final String BEFORE_SUSPEND_TASK = "beforeSuspend";
     private static final String FAILING_SUBFLOW = "agent-subflow-bridge-failing";
     private static final String FAST_SUBFLOW = "agent-subflow-bridge-fast";
     private static final String LOST_REQUEST_SUBFLOW = "agent-subflow-bridge-lost-request";
@@ -203,32 +209,80 @@ class AgentSubflowLauncherIntTest {
             Optional.of(subflowJobId), JobSuspends.fetchSubflowJobId(rig.jobService.getJob(agentJobId)));
     }
 
+    /**
+     * The sub-workflow's first task completes, then the stop of the cancelled agent's sub-workflow lands, and only then
+     * is the completion handled: the stop must win, so the sub-workflow neither fails nor moves on to its suspend.
+     */
     @Test
-    void testSubflowLaunchedWhileTheAgentIsCancelledIsStopped() throws InterruptedException {
+    void testSubflowLaunchedWhileTheAgentIsCancelledIsStopped() {
         Rig rig = new Rig();
 
+        CountDownLatch firstTaskCompletedLatch = new CountDownLatch(1);
+        CountDownLatch subflowStoppedLatch = new CountDownLatch(1);
+        CountDownLatch firstTaskCompletionHandledLatch = new CountDownLatch(1);
+
+        rig.beforeCompletionHandlerReference.set(taskExecution -> {
+            if (BEFORE_SUSPEND_TASK.equals(taskExecution.getName())) {
+                firstTaskCompletedLatch.countDown();
+
+                await(subflowStoppedLatch);
+            }
+        });
+        rig.afterCompletionReference.set(taskExecution -> {
+            if (BEFORE_SUSPEND_TASK.equals(taskExecution.getName())) {
+                firstTaskCompletionHandledLatch.countDown();
+            }
+        });
+        rig.afterStopReference.set(jobId -> subflowStoppedLatch.countDown());
         rig.afterLaunchReference.set(agentJobId -> {
-            Job agentJob = rig.jobService.getJob(agentJobId);
+            await(firstTaskCompletedLatch);
 
-            JobSuspends.closeCancelledSubflowWait(agentJob);
-
-            agentJob.setStatus(Job.Status.CANCELLED);
-
-            rig.jobService.update(agentJob);
+            cancelAgent(rig, agentJobId);
         });
 
         long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", SUSPENDING_SUBFLOW), Map.of());
 
-        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+        await(firstTaskCompletionHandledLatch);
 
-        Job subflowJob = rig.awaitJobEnded(subflowJobId);
+        assertSubflowStopped(rig, agentJobId, rig.launchedSubflowJobIds.getFirst());
+    }
 
-        assertFalse(
-            JobSuspends.isAwaitingSubflow(subflowJob)
-                || subflowJob.getMetadata(MetadataConstants.JOB_RESUME_ID) != null,
-            "The sub-workflow of a cancelled agent must be stopped, not left suspended");
-        assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(agentJobId)
-            .getStatus());
+    /**
+     * The stop of the cancelled agent's sub-workflow lands while the sub-workflow's first task runs: the task is
+     * cancelled and its completion dropped.
+     */
+    @Test
+    void testSubflowStoppedWhileItsFirstTaskRunsDropsTheTaskCompletion() {
+        Rig rig = new Rig();
+
+        CountDownLatch firstTaskRunningLatch = new CountDownLatch(1);
+        CountDownLatch subflowStoppedLatch = new CountDownLatch(1);
+        CountDownLatch firstTaskCompletionHandledLatch = new CountDownLatch(1);
+
+        rig.beforeTaskHandlerReference.set(taskExecution -> {
+            if (BEFORE_SUSPEND_TASK.equals(taskExecution.getName())) {
+                firstTaskRunningLatch.countDown();
+
+                await(subflowStoppedLatch);
+            }
+        });
+        rig.afterCompletionReference.set(taskExecution -> {
+            if (BEFORE_SUSPEND_TASK.equals(taskExecution.getName())) {
+                firstTaskCompletionHandledLatch.countDown();
+            }
+        });
+        rig.afterStopReference.set(jobId -> subflowStoppedLatch.countDown());
+        rig.afterLaunchReference.set(agentJobId -> {
+            await(firstTaskRunningLatch);
+
+            cancelAgent(rig, agentJobId);
+        });
+
+        long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", SUSPENDING_SUBFLOW), Map.of());
+
+        await(firstTaskCompletionHandledLatch);
+
+        assertSubflowStopped(rig, agentJobId, rig.launchedSubflowJobIds.getFirst());
     }
 
     @Test
@@ -391,6 +445,46 @@ class AgentSubflowLauncherIntTest {
         assertEquals(Map.of("result", "nesting done"), toolResult.get("result"));
     }
 
+    private static void assertSubflowStopped(Rig rig, long agentJobId, long subflowJobId) {
+        Job subflowJob = rig.jobService.getJob(subflowJobId);
+
+        assertEquals(Job.Status.STOPPED, subflowJob.getStatus(),
+            "The sub-workflow of a cancelled agent must be stopped");
+        assertNotNull(subflowJob.getEndDate());
+        assertFalse(
+            JobSuspends.isAwaitingSubflow(subflowJob)
+                || subflowJob.getMetadata(MetadataConstants.JOB_RESUME_ID) != null,
+            "The sub-workflow of a cancelled agent must be stopped, not left suspended");
+        assertEquals(
+            List.of(), rig.getPublishedTaskErrors(subflowJobId),
+            "The stopped sub-workflow must not fail on the completion of a task that raced its stop");
+        assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(agentJobId)
+            .getStatus());
+    }
+
+    private static void await(CountDownLatch countDownLatch) {
+        try {
+            if (!countDownLatch.await(JOB_STATUS_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new AssertionError("Timed out waiting for " + countDownLatch);
+            }
+        } catch (InterruptedException interruptedException) {
+            Thread.currentThread()
+                .interrupt();
+
+            throw new IllegalStateException(interruptedException);
+        }
+    }
+
+    private static void cancelAgent(Rig rig, long agentJobId) {
+        Job agentJob = rig.jobService.getJob(agentJobId);
+
+        JobSuspends.closeCancelledSubflowWait(agentJob);
+
+        agentJob.setStatus(Job.Status.CANCELLED);
+
+        rig.jobService.update(agentJob);
+    }
+
     private static Object callSubflowAsAgentTool(TaskExecution taskExecution) {
         Object resumeData = taskExecution.getMetadata()
             .get(MetadataConstants.RESUME_DATA);
@@ -428,8 +522,14 @@ class AgentSubflowLauncherIntTest {
         return new ActionContext.Suspend(Map.of(), null);
     }
 
-    private static ApplicationEventPublisher createEventPublisher(AsyncMessageBroker messageBroker) {
+    private static ApplicationEventPublisher createEventPublisher(
+        AsyncMessageBroker messageBroker, List<TaskExecutionErrorEvent> publishedTaskErrorEvents) {
+
         return event -> {
+            if (event instanceof TaskExecutionErrorEvent taskExecutionErrorEvent) {
+                publishedTaskErrorEvents.add(taskExecutionErrorEvent);
+            }
+
             if (!(event instanceof MessageEvent<?> messageEvent)) {
                 return;
             }
@@ -444,15 +544,29 @@ class AgentSubflowLauncherIntTest {
         return EncodingUtils.base64EncodeToString(workflowName.getBytes(StandardCharsets.UTF_8));
     }
 
+    private static void runHook(AtomicReference<Consumer<TaskExecution>> hookReference, TaskExecution taskExecution) {
+        Consumer<TaskExecution> hook = hookReference.get();
+
+        if (hook != null) {
+            hook.accept(taskExecution);
+        }
+    }
+
     private final class Rig {
 
+        private final AtomicReference<Consumer<TaskExecution>> afterCompletionReference = new AtomicReference<>();
         private final AtomicReference<LongConsumer> afterLaunchReference = new AtomicReference<>();
+        private final AtomicReference<LongConsumer> afterStopReference = new AtomicReference<>();
+        private final AtomicReference<Consumer<TaskExecution>> beforeCompletionHandlerReference =
+            new AtomicReference<>();
+        private final AtomicReference<Consumer<TaskExecution>> beforeTaskHandlerReference = new AtomicReference<>();
         private final AtomicReference<String> firstErrorReference = new AtomicReference<>();
         private final AtomicReference<Long> grandchildJobIdReference = new AtomicReference<>();
         private final JobFacade jobFacade;
         private final JobService jobService;
         private final List<Long> launchedSubflowJobIds = new CopyOnWriteArrayList<>();
         private final AsyncMessageBroker messageBroker;
+        private final List<TaskExecutionErrorEvent> publishedTaskErrorEvents = new CopyOnWriteArrayList<>();
         private final TaskCoordinator taskCoordinator;
 
         private Rig() {
@@ -467,7 +581,7 @@ class AgentSubflowLauncherIntTest {
 
             messageBroker = new AsyncMessageBroker(environment);
 
-            ApplicationEventPublisher eventPublisher = createEventPublisher(messageBroker);
+            ApplicationEventPublisher eventPublisher = createEventPublisher(messageBroker, publishedTaskErrorEvents);
             TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
 
             jobFacade = new JobFacadeImpl(
@@ -485,8 +599,12 @@ class AgentSubflowLauncherIntTest {
                 "var/v1/fail", taskExecution -> {
                     throw new IllegalStateException("Sub-workflow task failed on purpose");
                 },
-                "var/v1/set", taskExecution -> taskExecution.getParameters()
-                    .get("value"));
+                "var/v1/set", taskExecution -> {
+                    runHook(beforeTaskHandlerReference, taskExecution);
+
+                    return taskExecution.getParameters()
+                        .get("value");
+                });
 
             TaskHandlerResolverChain taskHandlerResolverChain = new TaskHandlerResolverChain();
 
@@ -518,6 +636,7 @@ class AgentSubflowLauncherIntTest {
 
             taskCompletionHandlerChain.setTaskCompletionHandlers(
                 List.of(
+                    new HookTaskCompletionHandler(beforeCompletionHandlerReference),
                     new SuspendTaskCompletionHandler(
                         contextService, eventPublisher, jobService, taskExecutionService, taskFileStorage,
                         taskStateFacade),
@@ -557,10 +676,26 @@ class AgentSubflowLauncherIntTest {
                 event -> taskCoordinator.onStartJobEvent((StartJobEvent) event));
             receive(
                 TaskCoordinatorMessageRoute.JOB_STOP_EVENTS,
-                event -> taskCoordinator.onStopJobEvent((StopJobEvent) event));
+                event -> {
+                    StopJobEvent stopJobEvent = (StopJobEvent) event;
+
+                    taskCoordinator.onStopJobEvent(stopJobEvent);
+
+                    LongConsumer afterStop = afterStopReference.get();
+
+                    if (afterStop != null) {
+                        afterStop.accept(stopJobEvent.getJobId());
+                    }
+                });
             receive(
                 TaskCoordinatorMessageRoute.TASK_EXECUTION_COMPLETE_EVENTS,
-                event -> taskCoordinator.onTaskExecutionCompleteEvent((TaskExecutionCompleteEvent) event));
+                event -> {
+                    TaskExecutionCompleteEvent taskExecutionCompleteEvent = (TaskExecutionCompleteEvent) event;
+
+                    taskCoordinator.onTaskExecutionCompleteEvent(taskExecutionCompleteEvent);
+
+                    runHook(afterCompletionReference, taskExecutionCompleteEvent.getTaskExecution());
+                });
         }
 
         long startAgent(String workflowName, Map<String, ?> inputs, Map<String, ?> metadata) {
@@ -609,32 +744,6 @@ class AgentSubflowLauncherIntTest {
             }
         }
 
-        Job awaitJobEnded(long jobId) throws InterruptedException {
-            Instant deadline = Instant.now()
-                .plus(JOB_STATUS_TIMEOUT);
-
-            while (true) {
-                Job job = jobService.getJob(jobId);
-
-                if (job.getStatus() == Job.Status.CANCELLED ||
-                    (job.getStatus() == Job.Status.STOPPED && job.getEndDate() != null &&
-                        job.getMetadata(MetadataConstants.JOB_RESUME_ID) == null)) {
-
-                    return job;
-                }
-
-                if (Instant.now()
-                    .isAfter(deadline)) {
-
-                    throw new AssertionError(
-                        "Job %d was never stopped, it is %s with metadata %s%s".formatted(
-                            jobId, job.getStatus(), job.getMetadata(), describeFirstError()));
-                }
-
-                Thread.sleep(10);
-            }
-        }
-
         Map<String, ?> awaitJobOutputs(long jobId) throws InterruptedException {
             Instant deadline = Instant.now()
                 .plus(JOB_STATUS_TIMEOUT);
@@ -666,6 +775,14 @@ class AgentSubflowLauncherIntTest {
                         .getMetadata(),
                     MetadataConstants.TASK_EXECUTION_RESUME_ID),
                 data);
+        }
+
+        List<String> getPublishedTaskErrors(long jobId) {
+            return publishedTaskErrorEvents.stream()
+                .map(TaskExecutionErrorEvent::getTaskExecution)
+                .filter(taskExecution -> Objects.equals(jobId, taskExecution.getJobId()))
+                .map(taskExecution -> String.valueOf(taskExecution.getError()))
+                .toList();
         }
 
         private String describeFirstError() {
@@ -701,6 +818,30 @@ class AgentSubflowLauncherIntTest {
 
                 TenantContext.runWithTenantId(tenantId, () -> receiver.receive(message));
             });
+        }
+    }
+
+    /**
+     * Runs a test hook on every task completion before the real completion handlers, then lets them handle it.
+     */
+    private static final class HookTaskCompletionHandler implements TaskCompletionHandler {
+
+        private final AtomicReference<Consumer<TaskExecution>> hookReference;
+
+        private HookTaskCompletionHandler(AtomicReference<Consumer<TaskExecution>> hookReference) {
+            this.hookReference = hookReference;
+        }
+
+        @Override
+        public boolean canHandle(TaskExecution taskExecution) {
+            runHook(hookReference, taskExecution);
+
+            return false;
+        }
+
+        @Override
+        public void handle(TaskExecution taskExecution) {
+            throw new UnsupportedOperationException();
         }
     }
 

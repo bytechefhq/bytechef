@@ -271,9 +271,25 @@ public class TaskCoordinator {
             return;
         }
 
+        if (isJobStoppedByUser(taskExecution)) {
+            log.debug(
+                "Task id={} completed after job id={} was stopped, dropping its completion", taskExecutionId,
+                taskExecution.getJobId());
+
+            return;
+        }
+
         try {
             taskCompletionHandler.handle(taskExecution);
         } catch (Exception e) {
+            if (isJobStoppedByUser(taskExecution)) {
+                log.debug(
+                    "Job id={} was stopped while the completion of task id={} was handled, dropping it: {}",
+                    taskExecution.getJobId(), taskExecutionId, e.getMessage());
+
+                return;
+            }
+
             taskExecution.setError(new ExecutionError(e.getMessage(), Arrays.asList(ExceptionUtils.getStackFrames(e))));
 
             eventPublisher.publishEvent(new TaskExecutionErrorEvent(taskExecution));
@@ -307,6 +323,22 @@ public class TaskCoordinator {
 
             eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.FAILED));
         }
+    }
+
+    /**
+     * A stop can land after a task completed but before its completion is handled. The stop wins: the completion must
+     * neither advance, suspend nor fail the stopped job.
+     */
+    private boolean isJobStoppedByUser(TaskExecution taskExecution) {
+        Long jobId = taskExecution.getJobId();
+
+        if (jobId == null) {
+            return false;
+        }
+
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+        return jobOptional.isPresent() && SuspendedJobs.isStoppedByUser(jobOptional.get());
     }
 
     private void publishPaymentRequired(Job job) {
