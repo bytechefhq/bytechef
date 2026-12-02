@@ -78,27 +78,15 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
     public EnvironmentPromotionPreview preview(
         String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId) {
 
-        EnvironmentPromotionContributor contributor = contributor(resourceType);
-        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
-        Environment targetEnvironment = availableEnvironment(targetEnvironmentId);
+        return previewResource(resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId, Map.of());
+    }
 
-        checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
+    @Override
+    public EnvironmentPromotionPreview preview(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<String, String> parameters) {
 
-        EnvironmentPromotionPreview rootPreview = contributor.preview(sourceId, sourceEnvironment, targetEnvironment);
-        PromotionDependencies dependencies = contributor.dependencies(sourceId, sourceEnvironment, targetEnvironment);
-        List<PromotionDependency> promotableDependencies = promotableDependencies(dependencies.dependencies());
-        List<String> extraWarnings = new ArrayList<>(dependencies.unresolvedWarnings());
-
-        extraWarnings.addAll(skippedDependencyWarnings(dependencies.dependencies()));
-
-        if (promotableDependencies.isEmpty()) {
-            return withExtraWarnings(rootPreview, extraWarnings);
-        }
-
-        List<DependencyPreview> dependencyPreviews = dependencyPreviews(
-            promotableDependencies, sourceEnvironment, targetEnvironment, extraWarnings, true);
-
-        return mergedPreview(rootPreview, dependencyPreviews, extraWarnings);
+        return previewResource(resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId, parameters);
     }
 
     @Override
@@ -118,81 +106,32 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
         String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash) {
 
-        EnvironmentPromotionContributor contributor = contributor(resourceType);
-        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
-        Environment targetEnvironment = availableEnvironment(targetEnvironmentId);
+        return promoteResource(
+            resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId, connectionMappings,
+            expectedDestructiveChangesHash, Map.of());
+    }
 
-        checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
+    @Override
+    @Audited(
+        event = EnvironmentPromotionAuditEvents.ENVIRONMENT_PROMOTED, mapper = EnvironmentPromotionAuditMapper.class,
+        data = {
+            @AuditData(key = "resourceType", value = "#resourceType"),
+            @AuditData(key = "sourceId", value = "#sourceId"),
+            @AuditData(key = "sourceEnvironmentId", value = "#sourceEnvironmentId"),
+            @AuditData(key = "targetEnvironmentId", value = "#targetEnvironmentId"),
+            @AuditData(key = "targetId", value = "#result?.targetId"),
+            @AuditData(key = "created", value = "#result?.created"),
+            @AuditData(key = "dependencies", value = "#result?.promotedDependencies")
+        })
+    @Transactional
+    public EnvironmentPromotionResult promote(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+        Map<String, String> parameters) {
 
-        try {
-            PromotionDependencies dependencies = contributor.dependencies(
-                sourceId, sourceEnvironment, targetEnvironment);
-            List<PromotionDependency> promotableDependencies = promotableDependencies(dependencies.dependencies());
-            List<String> extraWarnings = new ArrayList<>(dependencies.unresolvedWarnings());
-
-            extraWarnings.addAll(skippedDependencyWarnings(dependencies.dependencies()));
-
-            DependencyPromotion dependencyPromotion = DependencyPromotion.NONE;
-            EnvironmentPromotionResult rootResult;
-
-            if (promotableDependencies.isEmpty()) {
-                rootResult = contributor.promote(
-                    sourceId, sourceEnvironment, targetEnvironment, connectionMappings,
-                    expectedDestructiveChangesHash);
-            } else {
-                EnvironmentPromotionPreview rootPreview = contributor.preview(
-                    sourceId, sourceEnvironment, targetEnvironment);
-                List<DependencyPreview> dependencyPreviews = dependencyPreviews(
-                    promotableDependencies, sourceEnvironment, targetEnvironment, extraWarnings, false);
-
-                EnvironmentPromotionPreview mergedPreview = mergedPreview(rootPreview, dependencyPreviews, List.of());
-
-                PromotionChangeHashes.checkNotStale(
-                    expectedDestructiveChangesHash, mergedPreview.destructiveChangesHash());
-
-                dependencyPromotion = promoteDependencies(dependencyPreviews, sourceEnvironment, targetEnvironment);
-
-                rootResult = contributor.promote(
-                    sourceId, sourceEnvironment, targetEnvironment, connectionMappings, null);
-            }
-
-            List<String> warnings = new ArrayList<>(dependencyPromotion.warnings());
-
-            warnings.addAll(extraWarnings);
-
-            EnvironmentPromotionResult result = rootResult;
-
-            if (!warnings.isEmpty() || !dependencyPromotion.promotedDependencies()
-                .isEmpty()) {
-
-                result = rootResult.withDependencies(dependencyPromotion.promotedDependencies(), warnings);
-            }
-
-            EnvironmentPromotionResult promotionResult = result;
-            List<DependencyResult> dependencyResults = dependencyPromotion.dependencyResults();
-
-            afterCompletion(
-                () -> {
-                    record(resourceType, promotionResult.created() ? "created" : "updated");
-                    recordDependencies(dependencyResults);
-
-                    List<Long> unresolvedConnectionIds = promotionResult.unresolvedConnectionIds();
-
-                    log.info(
-                        "Promoted {} id={} from {} to {} (targetId={}, created={}, unresolvedConnections={}, " +
-                            "dependencies={})",
-                        resourceType, sourceId, sourceEnvironment, targetEnvironment, promotionResult.targetId(),
-                        promotionResult.created(), unresolvedConnectionIds.size(),
-                        promotionResult.promotedDependencies());
-                },
-                () -> recordFailure(resourceType, sourceId, sourceEnvironment, targetEnvironment, null));
-
-            return result;
-        } catch (RuntimeException runtimeException) {
-            recordFailure(resourceType, sourceId, sourceEnvironment, targetEnvironment, runtimeException);
-
-            throw runtimeException;
-        }
+        return promoteResource(
+            resourceType, sourceId, sourceEnvironmentId, targetEnvironmentId, connectionMappings,
+            expectedDestructiveChangesHash, parameters);
     }
 
     @Override
@@ -517,6 +456,142 @@ public class EnvironmentPromotionFacadeImpl implements EnvironmentPromotionFacad
                 "Source and target environment are both %s".formatted(targetEnvironment),
                 EnvironmentPromotionErrorType.SAME_ENVIRONMENT);
         }
+    }
+
+    private EnvironmentPromotionPreview previewResource(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<String, String> parameters) {
+
+        EnvironmentPromotionContributor contributor = contributor(resourceType);
+        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
+        Environment targetEnvironment = availableEnvironment(targetEnvironmentId);
+
+        checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
+
+        EnvironmentPromotionPreview rootPreview = previewRoot(
+            contributor, sourceId, sourceEnvironment, targetEnvironment, parameters);
+        PromotionDependencies dependencies = contributor.dependencies(sourceId, sourceEnvironment, targetEnvironment);
+        List<PromotionDependency> promotableDependencies = promotableDependencies(dependencies.dependencies());
+        List<String> extraWarnings = new ArrayList<>(dependencies.unresolvedWarnings());
+
+        extraWarnings.addAll(skippedDependencyWarnings(dependencies.dependencies()));
+
+        if (promotableDependencies.isEmpty()) {
+            return withExtraWarnings(rootPreview, extraWarnings);
+        }
+
+        List<DependencyPreview> dependencyPreviews = dependencyPreviews(
+            promotableDependencies, sourceEnvironment, targetEnvironment, extraWarnings, true);
+
+        return mergedPreview(rootPreview, dependencyPreviews, extraWarnings);
+    }
+
+    private EnvironmentPromotionResult promoteResource(
+        String resourceType, long sourceId, long sourceEnvironmentId, long targetEnvironmentId,
+        Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+        Map<String, String> parameters) {
+
+        EnvironmentPromotionContributor contributor = contributor(resourceType);
+        Environment sourceEnvironment = availableEnvironment(sourceEnvironmentId);
+        Environment targetEnvironment = availableEnvironment(targetEnvironmentId);
+
+        checkDifferentEnvironments(sourceEnvironment, targetEnvironment);
+
+        try {
+            PromotionDependencies dependencies = contributor.dependencies(
+                sourceId, sourceEnvironment, targetEnvironment);
+            List<PromotionDependency> promotableDependencies = promotableDependencies(dependencies.dependencies());
+            List<String> extraWarnings = new ArrayList<>(dependencies.unresolvedWarnings());
+
+            extraWarnings.addAll(skippedDependencyWarnings(dependencies.dependencies()));
+
+            DependencyPromotion dependencyPromotion = DependencyPromotion.NONE;
+            EnvironmentPromotionResult rootResult;
+
+            if (promotableDependencies.isEmpty()) {
+                rootResult = promoteRoot(
+                    contributor, sourceId, sourceEnvironment, targetEnvironment, connectionMappings,
+                    expectedDestructiveChangesHash, parameters);
+            } else {
+                EnvironmentPromotionPreview rootPreview = previewRoot(
+                    contributor, sourceId, sourceEnvironment, targetEnvironment, parameters);
+                List<DependencyPreview> dependencyPreviews = dependencyPreviews(
+                    promotableDependencies, sourceEnvironment, targetEnvironment, extraWarnings, false);
+
+                EnvironmentPromotionPreview mergedPreview = mergedPreview(rootPreview, dependencyPreviews, List.of());
+
+                PromotionChangeHashes.checkNotStale(
+                    expectedDestructiveChangesHash, mergedPreview.destructiveChangesHash());
+
+                dependencyPromotion = promoteDependencies(dependencyPreviews, sourceEnvironment, targetEnvironment);
+
+                rootResult = promoteRoot(
+                    contributor, sourceId, sourceEnvironment, targetEnvironment, connectionMappings, null, parameters);
+            }
+
+            List<String> warnings = new ArrayList<>(dependencyPromotion.warnings());
+
+            warnings.addAll(extraWarnings);
+
+            EnvironmentPromotionResult result = rootResult;
+
+            if (!warnings.isEmpty() || !dependencyPromotion.promotedDependencies()
+                .isEmpty()) {
+
+                result = rootResult.withDependencies(dependencyPromotion.promotedDependencies(), warnings);
+            }
+
+            EnvironmentPromotionResult promotionResult = result;
+            List<DependencyResult> dependencyResults = dependencyPromotion.dependencyResults();
+
+            afterCompletion(
+                () -> {
+                    record(resourceType, promotionResult.created() ? "created" : "updated");
+                    recordDependencies(dependencyResults);
+
+                    List<Long> unresolvedConnectionIds = promotionResult.unresolvedConnectionIds();
+
+                    log.info(
+                        "Promoted {} id={} from {} to {} (targetId={}, created={}, unresolvedConnections={}, " +
+                            "dependencies={})",
+                        resourceType, sourceId, sourceEnvironment, targetEnvironment, promotionResult.targetId(),
+                        promotionResult.created(), unresolvedConnectionIds.size(),
+                        promotionResult.promotedDependencies());
+                },
+                () -> recordFailure(resourceType, sourceId, sourceEnvironment, targetEnvironment, null));
+
+            return result;
+        } catch (RuntimeException runtimeException) {
+            recordFailure(resourceType, sourceId, sourceEnvironment, targetEnvironment, runtimeException);
+
+            throw runtimeException;
+        }
+    }
+
+    private static EnvironmentPromotionPreview previewRoot(
+        EnvironmentPromotionContributor contributor, long sourceId, Environment sourceEnvironment,
+        Environment targetEnvironment, Map<String, String> parameters) {
+
+        if (parameters.isEmpty()) {
+            return contributor.preview(sourceId, sourceEnvironment, targetEnvironment);
+        }
+
+        return contributor.preview(sourceId, sourceEnvironment, targetEnvironment, parameters);
+    }
+
+    private static EnvironmentPromotionResult promoteRoot(
+        EnvironmentPromotionContributor contributor, long sourceId, Environment sourceEnvironment,
+        Environment targetEnvironment, Map<Long, Long> connectionMappings,
+        @Nullable String expectedDestructiveChangesHash, Map<String, String> parameters) {
+
+        if (parameters.isEmpty()) {
+            return contributor.promote(
+                sourceId, sourceEnvironment, targetEnvironment, connectionMappings, expectedDestructiveChangesHash);
+        }
+
+        return contributor.promote(
+            sourceId, sourceEnvironment, targetEnvironment, connectionMappings, expectedDestructiveChangesHash,
+            parameters);
     }
 
     private EnvironmentPromotionContributor contributor(String resourceType) {

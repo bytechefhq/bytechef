@@ -36,6 +36,31 @@ public interface EnvironmentPromotionContributor {
         long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
         Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash);
 
+    default EnvironmentPromotionPreview preview(
+        long sourceId, Environment sourceEnvironment, Environment targetEnvironment, Map<String, String> parameters) {
+
+        requireNoParameters(parameters);
+
+        return preview(sourceId, sourceEnvironment, targetEnvironment);
+    }
+
+    default EnvironmentPromotionResult promote(
+        long sourceId, Environment sourceEnvironment, Environment targetEnvironment,
+        Map<Long, Long> connectionMappings, @Nullable String expectedDestructiveChangesHash,
+        Map<String, String> parameters) {
+
+        requireNoParameters(parameters);
+
+        return promote(
+            sourceId, sourceEnvironment, targetEnvironment, connectionMappings, expectedDestructiveChangesHash);
+    }
+
+    private static void requireNoParameters(Map<String, String> parameters) {
+        if (!parameters.isEmpty()) {
+            throw new IllegalStateException("This contributor does not accept promotion parameters");
+        }
+    }
+
     /**
      * Returns the resources the source uses that are promoted together with it, such as the data tables and knowledge
      * bases a deployment's workflows use, and a warning for each resource it uses that exists in neither environment.
