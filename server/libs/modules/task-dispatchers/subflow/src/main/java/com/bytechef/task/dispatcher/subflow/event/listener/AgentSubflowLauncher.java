@@ -369,7 +369,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         subflowInputs.put(pendingSubflowRequest.inputsName(), pendingSubflowRequest.inputs());
         subflowInputs.put(JobInputConstants.TRIGGER_NAME_INPUT, pendingSubflowRequest.inputsName());
 
-        AgentSubflowLink agentSubflowLink = new AgentSubflowLink(agentJobId, agentJobResumeId);
+        AgentSubflowLink agentSubflowLink = new AgentSubflowLink(agentJobId, agentJobResumeId, null);
 
         Map<String, Object> subflowMetadata = new HashMap<>(agentSubflowLink.toMetadata());
 

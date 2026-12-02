@@ -1,0 +1,190 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.platform.workflow.execution;
+
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.platform.component.constant.MetadataConstants;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The sub-workflows an agent job's current suspend waits on, one entry per tool call request of the model round, keyed
+ * by request id. It is stored in the job's metadata as plain maps, so the job JSON stays readable without this class:
+ * {@code {jobResumeId, entries: {requestId: {state, childJobId, childStatus, error}}}}.
+ *
+ * @author Ivica Cardic
+ */
+public record SubflowBatch(String jobResumeId, Map<String, Entry> entries) {
+
+    private static final String CHILD_JOB_ID = "childJobId";
+    private static final String CHILD_STATUS = "childStatus";
+    private static final String ENTRIES = "entries";
+    private static final String ERROR = "error";
+    private static final String JOB_RESUME_ID = "jobResumeId";
+    private static final String STATE = "state";
+
+    public SubflowBatch {
+        Objects.requireNonNull(jobResumeId, "jobResumeId");
+
+        entries = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(entries, "entries")));
+    }
+
+    public enum State {
+        PENDING, DONE
+    }
+
+    public record Entry(State state, @Nullable Long childJobId, Job.@Nullable Status childStatus,
+        @Nullable String error) {
+    }
+
+    public static SubflowBatch pending(String jobResumeId, List<String> requestIds) {
+        Map<String, Entry> entries = new LinkedHashMap<>();
+
+        for (String requestId : requestIds) {
+            entries.put(requestId, new Entry(State.PENDING, null, null, null));
+        }
+
+        return new SubflowBatch(jobResumeId, entries);
+    }
+
+    /**
+     * The batch stored for the job's current suspend; empty when none was stored or it belongs to an earlier suspend.
+     */
+    public static Optional<SubflowBatch> fetch(Job job) {
+        if (!(job.getMetadata(MetadataConstants.SUBFLOW_BATCH) instanceof Map<?, ?> stored)) {
+            return Optional.empty();
+        }
+
+        Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+        if (jobResumeId == null || !Objects.equals(jobResumeId, stored.get(JOB_RESUME_ID)) ||
+            !(stored.get(ENTRIES) instanceof Map<?, ?> storedEntries)) {
+
+            return Optional.empty();
+        }
+
+        Map<String, Entry> entries = new LinkedHashMap<>();
+
+        for (Map.Entry<?, ?> storedEntry : storedEntries.entrySet()) {
+            if (!(storedEntry.getValue() instanceof Map<?, ?> entry)) {
+                return Optional.empty();
+            }
+
+            entries.put(String.valueOf(storedEntry.getKey()), toEntry(entry));
+        }
+
+        return Optional.of(new SubflowBatch(jobResumeId.toString(), entries));
+    }
+
+    public void writeTo(Job job) {
+        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+        jobMetadata.put(MetadataConstants.SUBFLOW_BATCH, toMap());
+
+        job.setMetadata(jobMetadata);
+    }
+
+    public SubflowBatch withChildJobId(String requestId, long childJobId) {
+        Entry entry = entries.get(requestId);
+
+        if (entry == null || entry.state() == State.DONE) {
+            return this;
+        }
+
+        return with(requestId, new Entry(State.PENDING, childJobId, entry.childStatus(), entry.error()));
+    }
+
+    public SubflowBatch withDone(
+        String requestId, @Nullable Long childJobId, Job.@Nullable Status childStatus, @Nullable String error) {
+
+        Entry entry = entries.get(requestId);
+
+        if (entry == null || entry.state() == State.DONE) {
+            return this;
+        }
+
+        return with(requestId, new Entry(State.DONE, childJobId, childStatus, error));
+    }
+
+    public boolean isComplete() {
+        return entries.values()
+            .stream()
+            .allMatch(entry -> entry.state() == State.DONE);
+    }
+
+    /**
+     * The child jobs of the entries that are still pending.
+     */
+    public List<Long> runningChildJobIds() {
+        return entries.values()
+            .stream()
+            .filter(entry -> entry.state() == State.PENDING && entry.childJobId() != null)
+            .map(Entry::childJobId)
+            .toList();
+    }
+
+    private SubflowBatch with(String requestId, Entry entry) {
+        Map<String, Entry> updatedEntries = new LinkedHashMap<>(entries);
+
+        updatedEntries.put(requestId, entry);
+
+        return new SubflowBatch(jobResumeId, updatedEntries);
+    }
+
+    private Map<String, Object> toMap() {
+        Map<String, Object> storedEntries = new LinkedHashMap<>();
+
+        for (Map.Entry<String, Entry> batchEntry : entries.entrySet()) {
+            Entry entry = batchEntry.getValue();
+            Map<String, Object> storedEntry = new HashMap<>();
+
+            storedEntry.put(STATE, entry.state()
+                .name());
+            storedEntry.put(CHILD_JOB_ID, entry.childJobId());
+            storedEntry.put(CHILD_STATUS, entry.childStatus() == null ? null : entry.childStatus()
+                .name());
+            storedEntry.put(ERROR, entry.error());
+
+            storedEntries.put(batchEntry.getKey(), storedEntry);
+        }
+
+        Map<String, Object> stored = new HashMap<>();
+
+        stored.put(JOB_RESUME_ID, jobResumeId);
+        stored.put(ENTRIES, storedEntries);
+
+        return stored;
+    }
+
+    private static Entry toEntry(Map<?, ?> entry) {
+        Object childJobId = entry.get(CHILD_JOB_ID);
+        Object childStatus = entry.get(CHILD_STATUS);
+        Object error = entry.get(ERROR);
+
+        return new Entry(
+            State.valueOf(String.valueOf(entry.get(STATE))),
+            childJobId instanceof Number number ? number.longValue() : null,
+            childStatus == null ? null : Job.Status.valueOf(childStatus.toString()),
+            error == null ? null : error.toString());
+    }
+}

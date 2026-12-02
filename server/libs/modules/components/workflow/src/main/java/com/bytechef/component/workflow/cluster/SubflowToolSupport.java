@@ -134,7 +134,8 @@ final class SubflowToolSupport {
     }
 
     static Object suspendForSubflow(ActionContextAware actionContextAware, Subflow subflow, Map<String, ?> inputs) {
-        PendingSubflowRequest request = new PendingSubflowRequest(subflow.workflowId(), subflow.inputsName(), inputs);
+        PendingSubflowRequest request =
+            new PendingSubflowRequest(null, subflow.workflowId(), subflow.inputsName(), inputs);
 
         Map<String, Object> continueParameters = new HashMap<>();
 

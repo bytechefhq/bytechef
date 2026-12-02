@@ -670,7 +670,7 @@ class AgentSubflowLauncherIntTest {
         return new ActionContext.Suspend(
             Map.of(
                 MetadataConstants.SUBFLOW_RESUME, true, SubflowRequestConstants.PENDING_SUBFLOW,
-                new PendingSubflowRequest(encodeWorkflowId(subflowName), "newWorkflowCall", Map.of("amount", 5))),
+                new PendingSubflowRequest(null, encodeWorkflowId(subflowName), "newWorkflowCall", Map.of("amount", 5))),
             null);
     }
 

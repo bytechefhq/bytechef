@@ -32,7 +32,7 @@ class AgentSubflowLinkTest {
 
     @Test
     void testMetadataRoundTrip() {
-        AgentSubflowLink agentSubflowLink = new AgentSubflowLink(7L, "resume-id");
+        AgentSubflowLink agentSubflowLink = new AgentSubflowLink(7L, "resume-id", "request-1");
 
         assertThat(AgentSubflowLink.fromMetadata(agentSubflowLink.toMetadata())).contains(agentSubflowLink);
     }
@@ -47,7 +47,24 @@ class AgentSubflowLinkTest {
 
     @Test
     void testRejectsABlankResumeId() {
-        assertThatThrownBy(() -> new AgentSubflowLink(7L, " "))
+        assertThatThrownBy(() -> new AgentSubflowLink(7L, " ", "request-1"))
             .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void testFromMetadataReadsALinkWithoutRequestIdAsLegacy() {
+        Map<String, Object> metadata = Map.of(
+            SubflowRequestConstants.AGENT_JOB_ID, 7L, SubflowRequestConstants.AGENT_JOB_RESUME_ID, "resume-id");
+
+        assertThat(AgentSubflowLink.fromMetadata(metadata)).contains(new AgentSubflowLink(7L, "resume-id", null));
+    }
+
+    @Test
+    void testToMetadataWritesTheRequestId() {
+        Map<String, Object> metadata = new AgentSubflowLink(7L, "resume-id", "request-1").toMetadata();
+
+        assertThat(metadata).containsEntry(SubflowRequestConstants.AGENT_REQUEST_ID, "request-1");
+        assertThat(new AgentSubflowLink(7L, "resume-id", null).toMetadata())
+            .doesNotContainKey(SubflowRequestConstants.AGENT_REQUEST_ID);
     }
 }

@@ -42,6 +42,8 @@ public class MetadataConstants {
     public static final String STREAMING_RESUME = "__BYTECHEF_STREAMING_RESUME__";
 
     public static final String STREAMED_EXECUTION = "__BYTECHEF_STREAMED_EXECUTION__";
+    public static final String SUBFLOW_BATCH = "__BYTECHEF_SUBFLOW_BATCH__";
+    public static final String SUBFLOW_OUTCOMES = "__BYTECHEF_SUBFLOW_OUTCOMES__";
     public static final String SUBFLOW_RESUME = "__BYTECHEF_SUBFLOW_RESUME__";
 
     /**

@@ -17,14 +17,16 @@
 package com.bytechef.platform.workflow.task.dispatcher.subflow;
 
 import com.bytechef.commons.util.MapUtils;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
-public record AgentSubflowLink(long agentJobId, String agentJobResumeId) {
+public record AgentSubflowLink(long agentJobId, String agentJobResumeId, @Nullable String requestId) {
 
     public AgentSubflowLink {
         Validate.notBlank(agentJobResumeId, "agentJobResumeId");
@@ -38,12 +40,21 @@ public record AgentSubflowLink(long agentJobId, String agentJobResumeId) {
             return Optional.empty();
         }
 
-        return Optional.of(new AgentSubflowLink(agentJobId, agentJobResumeId));
+        return Optional.of(
+            new AgentSubflowLink(
+                agentJobId, agentJobResumeId, MapUtils.getString(metadata, SubflowRequestConstants.AGENT_REQUEST_ID)));
     }
 
     public Map<String, Object> toMetadata() {
-        return Map.of(
-            SubflowRequestConstants.AGENT_JOB_ID, agentJobId, SubflowRequestConstants.AGENT_JOB_RESUME_ID,
-            agentJobResumeId);
+        Map<String, Object> metadata = new HashMap<>();
+
+        metadata.put(SubflowRequestConstants.AGENT_JOB_ID, agentJobId);
+        metadata.put(SubflowRequestConstants.AGENT_JOB_RESUME_ID, agentJobResumeId);
+
+        if (requestId != null) {
+            metadata.put(SubflowRequestConstants.AGENT_REQUEST_ID, requestId);
+        }
+
+        return metadata;
     }
 }
