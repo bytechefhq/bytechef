@@ -106,6 +106,9 @@ abstract class AbstractEmbeddedMcpServerToolIntTest {
 
         when(permissionService.isTenantAdmin()).thenReturn(true);
         when(permissionService.hasResourceScope(any(), anyString(), anyString())).thenReturn(true);
+        when(permissionService.hasEmbeddedScope(anyString())).thenReturn(true);
+        when(permissionService.hasEmbeddedScope(anyString(), any(Environment.class))).thenReturn(true);
+        when(permissionService.hasEmbeddedScopeInEveryEnvironment(anyString())).thenReturn(true);
     }
 
     @AfterEach

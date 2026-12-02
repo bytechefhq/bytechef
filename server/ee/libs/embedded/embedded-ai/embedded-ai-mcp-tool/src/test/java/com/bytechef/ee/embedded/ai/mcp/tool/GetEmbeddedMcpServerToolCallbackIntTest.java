@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.ai.mcp.tool;
 import static com.bytechef.ee.embedded.ai.mcp.tool.EmbeddedMcpServerToolTestUtils.readResult;
 import static com.bytechef.ee.embedded.ai.mcp.tool.EmbeddedMcpServerToolTestUtils.toolContext;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.configuration.domain.Environment;
@@ -82,6 +83,7 @@ class GetEmbeddedMcpServerToolCallbackIntTest extends AbstractEmbeddedMcpServerT
         McpServer mcpServer = createMcpServer(Environment.DEVELOPMENT);
 
         when(permissionService.isTenantAdmin()).thenReturn(false);
+        when(permissionService.hasEmbeddedScope(anyString())).thenReturn(false);
 
         String result = getEmbeddedMcpServerToolCallback.call(
             "{\"mcpServerId\": " + mcpServer.getId() + "}", toolContext(Environment.DEVELOPMENT));

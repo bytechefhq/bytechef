@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.platform.ai.agent.eval.config;
 
-import com.bytechef.automation.configuration.security.ResourceOwnershipResolver;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
@@ -15,15 +14,13 @@ import com.bytechef.ee.platform.ai.agent.eval.file.storage.AiAgentEvalFileStorag
 import com.bytechef.ee.platform.ai.agent.eval.file.storage.AiAgentEvalFileStorageImpl;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
-import java.io.Serializable;
 import java.util.List;
-import java.util.Map;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.function.Supplier;
+import org.aopalliance.intercept.MethodInvocation;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -33,7 +30,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
-import org.springframework.security.access.PermissionEvaluator;
+import org.springframework.expression.EvaluationContext;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -66,22 +64,15 @@ public class AiAgentEvalIntTestConfiguration {
     }
 
     @Bean
-    static WorkspacePermissionEvaluator workspacePermissionEvaluator(
-        ObjectProvider<PermissionService> permissionServiceProvider,
-        ObjectProvider<ResourceOwnershipResolver> resourceOwnershipResolverProvider) {
+    static MethodSecurityExpressionHandler methodSecurityExpressionHandler(
+        ObjectProvider<PermissionService> permissionServiceProvider) {
 
-        return new WorkspacePermissionEvaluator(permissionServiceProvider, resourceOwnershipResolverProvider);
+        return new WorkflowScopeExpressionHandler(permissionServiceProvider);
     }
 
     @Bean
-    static MethodSecurityExpressionHandler methodSecurityExpressionHandler(
-        WorkspacePermissionEvaluator workspacePermissionEvaluator) {
-
-        DefaultMethodSecurityExpressionHandler expressionHandler = new DefaultMethodSecurityExpressionHandler();
-
-        expressionHandler.setPermissionEvaluator(workspacePermissionEvaluator);
-
-        return expressionHandler;
+    WorkspaceGrants workspaceGrants() {
+        return new WorkspaceGrants();
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")
@@ -97,19 +88,48 @@ public class AiAgentEvalIntTestConfiguration {
         }
     }
 
-    public static class WorkspacePermissionEvaluator implements PermissionEvaluator {
+    private static class WorkflowScopeExpressionHandler extends DefaultMethodSecurityExpressionHandler {
+
+        private final ObjectProvider<PermissionService> permissionServiceProvider;
+
+        WorkflowScopeExpressionHandler(ObjectProvider<PermissionService> permissionServiceProvider) {
+            this.permissionServiceProvider = permissionServiceProvider;
+        }
+
+        @Override
+        public EvaluationContext createEvaluationContext(
+            Supplier<? extends Authentication> authentication, MethodInvocation methodInvocation) {
+
+            StandardEvaluationContext evaluationContext = (StandardEvaluationContext) super.createEvaluationContext(
+                authentication, methodInvocation);
+
+            evaluationContext.setRootObject(new WorkflowScopeExpressionRoot(permissionServiceProvider.getObject()));
+
+            return evaluationContext;
+        }
+    }
+
+    public record WorkflowScopeExpressionRoot(PermissionService permissionService) {
+
+        public boolean hasWorkflowScopeIfProjectWorkflowInEnvironment(
+            String workflowId, String scope, Environment environment) {
+
+            return permissionService.hasWorkflowScopeIfProjectWorkflow(workflowId, scope, environment);
+        }
+
+        public boolean hasWorkflowScopeIfProjectWorkflowInEnvironmentId(
+            String workflowId, String scope, Long environmentId) {
+
+            Environment environment = environmentId == null
+                ? Environment.DEVELOPMENT : Environment.values()[environmentId.intValue()];
+
+            return permissionService.hasWorkflowScopeIfProjectWorkflow(workflowId, scope, environment);
+        }
+    }
+
+    public static class WorkspaceGrants {
 
         private final Set<String> grantedScopes = ConcurrentHashMap.newKeySet();
-        private final ObjectProvider<PermissionService> permissionServiceProvider;
-        private final ObjectProvider<ResourceOwnershipResolver> resourceOwnershipResolverProvider;
-
-        WorkspacePermissionEvaluator(
-            ObjectProvider<PermissionService> permissionServiceProvider,
-            ObjectProvider<ResourceOwnershipResolver> resourceOwnershipResolverProvider) {
-
-            this.permissionServiceProvider = permissionServiceProvider;
-            this.resourceOwnershipResolverProvider = resourceOwnershipResolverProvider;
-        }
 
         public void grant(long workspaceId, String... scopes) {
             for (String scope : scopes) {
@@ -117,40 +137,12 @@ public class AiAgentEvalIntTestConfiguration {
             }
         }
 
+        public boolean isGranted(long workspaceId, String scope) {
+            return grantedScopes.contains(workspaceId + ":" + scope);
+        }
+
         public void revokeAll() {
             grantedScopes.clear();
-        }
-
-        @Override
-        public boolean hasPermission(Authentication authentication, Object targetDomainObject, Object permission) {
-            return false;
-        }
-
-        @Override
-        public boolean hasPermission(
-            Authentication authentication, Serializable targetId, String targetType, Object permission) {
-
-            OptionalLong workspaceId = fetchWorkspaceId(targetId, targetType);
-
-            return workspaceId.isPresent() && grantedScopes.contains(workspaceId.getAsLong() + ":" + permission);
-        }
-
-        private OptionalLong fetchWorkspaceId(Serializable targetId, String targetType) {
-            Map<String, ResourceOwnershipResolver> resourceOwnershipResolvers = resourceOwnershipResolverProvider
-                .stream()
-                .collect(Collectors.toMap(ResourceOwnershipResolver::resourceType, Function.identity()));
-
-            ResourceOwnershipResolver resourceOwnershipResolver = resourceOwnershipResolvers.get(targetType);
-
-            if (resourceOwnershipResolver == null) {
-                PermissionService permissionService = permissionServiceProvider.getObject();
-
-                return permissionService.fetchResourceWorkspaceId(targetId, targetType);
-            }
-
-            ResourceOwnershipResolver.ResourceOwner resourceOwner = resourceOwnershipResolver.resolveOwner(targetId);
-
-            return resourceOwner.workspaceId();
         }
     }
 }

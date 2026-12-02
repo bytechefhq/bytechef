@@ -31,7 +31,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -45,14 +44,6 @@ class OpenApiSpecContractTest {
 
     private static final Set<String> HTTP_METHODS = Set.of(
         "delete", "get", "head", "options", "patch", "post", "put", "trace");
-
-    private static final Set<String> OPERATIONS_WITHOUT_PUBLIC_ENDPOINT = Set.of(
-        "POST /api/automation/v1/projects",
-        "POST /api/automation/v1/projects/{projectId}/publish",
-        "GET /api/automation/v1/projects/{projectId}/workflows",
-        "POST /api/automation/v1/projects/{projectId}/workflows",
-        "GET /api/automation/v1/projects/{projectId}/workflows/{workflowUuid}",
-        "PUT /api/automation/v1/projects/{projectId}/workflows/{workflowUuid}/definition");
 
     private static final String SERVER_LIBRARIES_DIRECTORY = "server/ee/libs";
 
@@ -72,10 +63,6 @@ class OpenApiSpecContractTest {
             String operation = cliOperation.getKey();
             String cliOperationId = cliOperation.getValue();
 
-            if (OPERATIONS_WITHOUT_PUBLIC_ENDPOINT.contains(operation)) {
-                continue;
-            }
-
             String serverOperationId = serverOperations.get(operation);
 
             if (!cliOperationId.equals(serverOperationId)) {
@@ -85,21 +72,6 @@ class OpenApiSpecContractTest {
 
         assertFalse(cliOperations.isEmpty(), cliSpecification + " has no operations");
         assertEquals(List.of(), mismatches, cliSpecification + " drifted from the server public specs");
-    }
-
-    @Test
-    void testOperationsWithoutPublicEndpointStillHaveNone() throws IOException {
-        Map<String, String> serverOperations = serverOperations(rootDirectory());
-
-        List<String> operationsWithEndpoint = new ArrayList<>();
-
-        for (String operation : OPERATIONS_WITHOUT_PUBLIC_ENDPOINT) {
-            if (serverOperations.containsKey(operation)) {
-                operationsWithEndpoint.add(operation);
-            }
-        }
-
-        assertEquals(List.of(), operationsWithEndpoint);
     }
 
     private static Map<String, String> serverOperations(Path rootDirectory) throws IOException {
