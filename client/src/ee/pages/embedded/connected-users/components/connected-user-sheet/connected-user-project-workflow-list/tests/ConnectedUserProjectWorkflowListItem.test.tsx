@@ -18,6 +18,14 @@ vi.mock('@uidotdev/usehooks', () => ({
     useCopyToClipboard: () => [null, hoisted.copyToClipboard],
 }));
 
+vi.mock('@/shared/util/clipboard-utils', () => ({
+    copyTextToClipboard: (value: string) => {
+        hoisted.copyToClipboard(value);
+
+        return Promise.resolve(true);
+    },
+}));
+
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useDeleteConnectedUserProjectWorkflowMutation: () => ({isPending: false, mutate: vi.fn()}),

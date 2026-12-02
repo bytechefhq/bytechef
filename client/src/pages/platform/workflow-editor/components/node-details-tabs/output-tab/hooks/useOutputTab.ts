@@ -19,7 +19,6 @@ import {useCheckWorkflowNodeTestOutputExistsQuery} from '@/shared/queries/platfo
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {NodeDataType, PropertyAllType} from '@/shared/types';
 import {useQueryClient} from '@tanstack/react-query';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
 export interface TestOutputErrorI {
@@ -71,7 +70,6 @@ export default function useOutputTab({
     const startWebhookTestRef = useRef(false);
     const testOutputErrorGenerationRef = useRef(0);
 
-    const [copiedValue, copyToClipboard] = useCopyToClipboard();
     const queryClient = useQueryClient();
 
     const {webhookTriggerTestApi} = useWorkflowEditor();
@@ -401,8 +399,6 @@ export default function useOutputTab({
 
     return {
         clearTestOutputError,
-        copiedValue,
-        copyToClipboard,
         handleClusterElementTestSubmit,
         handleNoOutputNoticeDismiss,
         handlePredefinedOutputSchemaClick,

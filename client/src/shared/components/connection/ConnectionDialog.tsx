@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
 import {ComboBoxItemType} from '@/components/ComboBox/ComboBox';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import CreatableSelect from '@/components/CreatableSelect/CreatableSelect';
 import {
     Dialog,
@@ -45,8 +46,7 @@ import {
 } from '@/shared/queries/platform/oauth2.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {QueryKey, UseMutationResult, UseQueryResult, useQueryClient} from '@tanstack/react-query';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ChevronDownIcon, CopyIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RocketIcon} from 'lucide-react';
+import {ChevronDownIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RocketIcon} from 'lucide-react';
 import {ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useForm} from 'react-hook-form';
 import {Link} from 'react-router-dom';
@@ -1383,25 +1383,20 @@ const Errors = ({errors}: {errors: string[]}) => (
     </ul>
 );
 
-const RedirectUriInput = ({redirectUri}: {redirectUri?: string}) => {
-    /* eslint-disable @typescript-eslint/no-unused-vars */
-    const [_, copyToClipboard] = useCopyToClipboard();
-
-    return (
-        <div className="flex">
-            <div className="relative flex grow items-stretch focus-within:z-10">
-                <Input className="rounded-r-none" name="redirectUri" readOnly value={redirectUri} />
-            </div>
-
-            <Button
-                className="-ml-px rounded-l-none rounded-r-md border border-stroke-neutral-secondary bg-surface-neutral-primary shadow-xs hover:bg-surface-neutral-primary-hover"
-                icon={<CopyIcon aria-hidden="true" className="size-4 text-content-neutral-tertiary" />}
-                onClick={() => copyToClipboard(redirectUri ?? '')}
-                size="icon"
-                variant="ghost"
-            />
+const RedirectUriInput = ({redirectUri}: {redirectUri?: string}) => (
+    <div className="flex">
+        <div className="relative flex grow items-stretch focus-within:z-10">
+            <Input className="rounded-r-none" name="redirectUri" readOnly value={redirectUri} />
         </div>
-    );
-};
+
+        <CopyButton
+            aria-label="Copy redirect URI"
+            className="-ml-px rounded-l-none rounded-r-md border border-stroke-neutral-secondary bg-surface-neutral-primary shadow-xs hover:bg-surface-neutral-primary-hover"
+            iconClassName="text-content-neutral-tertiary"
+            value={redirectUri ?? ''}
+            variant="ghost"
+        />
+    </div>
+);
 
 export default ConnectionDialog;

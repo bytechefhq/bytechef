@@ -99,7 +99,7 @@ describe('McpServerConfigurationCode', () => {
             vi.useFakeTimers();
         });
 
-        it('copies the server URL and shows the copied state for two seconds', () => {
+        it('copies the server URL and shows the copied state for two seconds', async () => {
             const {container} = render(
                 <TooltipProvider>
                     <McpServerConfigurationCode codeSnippet={SERVER_URL} onRefresh={vi.fn()} />
@@ -107,6 +107,8 @@ describe('McpServerConfigurationCode', () => {
             );
 
             fireEvent.click(screen.getByRole('button', {name: 'Copy server URL'}));
+
+            await act(async () => {});
 
             expect(writeText).toHaveBeenCalledWith(SERVER_URL);
             expect(container.querySelector('.lucide-check')).toBeInTheDocument();
@@ -118,7 +120,7 @@ describe('McpServerConfigurationCode', () => {
             expect(container.querySelector('.lucide-check')).not.toBeInTheDocument();
         });
 
-        it('clears its pending timers when it unmounts', () => {
+        it('clears its pending timers when it unmounts', async () => {
             const {unmount} = render(
                 <TooltipProvider>
                     <McpServerConfigurationCode codeSnippet={SERVER_URL} onRefresh={vi.fn()} />
@@ -126,6 +128,8 @@ describe('McpServerConfigurationCode', () => {
             );
 
             fireEvent.click(screen.getByRole('button', {name: 'Copy server URL'}));
+
+            await act(async () => {});
 
             expect(vi.getTimerCount()).toBeGreaterThan(0);
 

@@ -1,9 +1,9 @@
-import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {Alert, AlertTitle} from '@/components/ui/alert';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {InfoCircledIcon} from '@radix-ui/react-icons';
-import {ArrowUpRightIcon, CheckIcon, CopyIcon} from 'lucide-react';
-import {useEffect, useMemo, useRef, useState} from 'react';
+import {ArrowUpRightIcon} from 'lucide-react';
+import {useMemo} from 'react';
 
 import McpConnectStep from './McpConnectStep';
 import {McpConnectAuthModeType} from './mcpConnectAuthMode';
@@ -69,31 +69,12 @@ const McpConnectClientDetail = ({
     onRefresh,
     sensitive = true,
 }: McpConnectClientDetailPropsI) => {
-    const [promptCopied, setPromptCopied] = useState(false);
-
-    const promptCopiedTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-
     const tabs = useMemo(
         () => client.getTabs({apiKeyAlternative, apiKeySource, mode, url: mcpServerUrl}),
         [apiKeyAlternative, apiKeySource, client, mcpServerUrl, mode]
     );
 
     const Logo = client.logo;
-
-    const handleCopyPrompt = () => {
-        navigator.clipboard.writeText(THEN_TRY_PROMPT).then(
-            () => {
-                setPromptCopied(true);
-
-                clearTimeout(promptCopiedTimeoutRef.current);
-
-                promptCopiedTimeoutRef.current = setTimeout(() => setPromptCopied(false), 2000);
-            },
-            () => setPromptCopied(false)
-        );
-    };
-
-    useEffect(() => () => clearTimeout(promptCopiedTimeoutRef.current), []);
 
     return (
         <div className="space-y-6">
@@ -155,13 +136,7 @@ const McpConnectClientDetail = ({
                     <p className="text-sm text-foreground">{THEN_TRY_PROMPT}</p>
                 </div>
 
-                <Button
-                    aria-label={promptCopied ? 'Prompt copied' : 'Copy prompt'}
-                    icon={promptCopied ? <CheckIcon /> : <CopyIcon />}
-                    onClick={handleCopyPrompt}
-                    size="iconSm"
-                    variant="outline"
-                />
+                <CopyButton aria-label="Copy prompt" size="iconSm" value={THEN_TRY_PROMPT} variant="outline" />
             </div>
         </div>
     );

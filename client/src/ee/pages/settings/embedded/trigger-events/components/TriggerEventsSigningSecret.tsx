@@ -1,5 +1,6 @@
 import AlertDialog from '@/components/AlertDialog';
 import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Label} from '@/components/ui/label';
 import {
@@ -8,8 +9,7 @@ import {
     useSendTriggerSubscriptionTestEventMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {CopyIcon, EyeIcon, EyeOffIcon, RefreshCwIcon, SendIcon} from 'lucide-react';
+import {EyeIcon, EyeOffIcon, RefreshCwIcon, SendIcon} from 'lucide-react';
 import {type ReactElement, useState} from 'react';
 import {toast} from 'sonner';
 import {twMerge} from 'tailwind-merge';
@@ -53,7 +53,6 @@ const TriggerEventsSigningSecret = ({environmentId, signingSecret}: TriggerEvent
     const [signingSecretRevealed, setSigningSecretRevealed] = useState(false);
     const [testEventResult, setTestEventResult] = useState<TestEventResultType | undefined>();
 
-    const [, copyToClipboard] = useCopyToClipboard();
     const queryClient = useQueryClient();
 
     const rotateSigningSecretMutation = useRotateTriggerSubscriptionWebhookSecretMutation({
@@ -69,14 +68,6 @@ const TriggerEventsSigningSecret = ({environmentId, signingSecret}: TriggerEvent
     const sendTestEventMutation = useSendTriggerSubscriptionTestEventMutation({
         onSuccess: (data) => setTestEventResult(data.sendTriggerSubscriptionTestEvent),
     });
-
-    const handleCopyClick = async () => {
-        if (signingSecret) {
-            await copyToClipboard(signingSecret);
-
-            toast('Signing secret copied to clipboard.');
-        }
-    };
 
     const handleSendTestEventClick = () => {
         setTestEventResult(undefined);
@@ -101,11 +92,12 @@ const TriggerEventsSigningSecret = ({environmentId, signingSecret}: TriggerEvent
                         onClick={() => setSigningSecretRevealed(!signingSecretRevealed)}
                     />
 
-                    <SigningSecretActionButton
+                    <CopyButton
+                        copiedMessage="Signing secret copied to clipboard."
                         disabled={!signingSecret}
-                        icon={<CopyIcon />}
-                        label="Copy signing secret"
-                        onClick={handleCopyClick}
+                        tooltip="Copy signing secret"
+                        value={signingSecret ?? ''}
+                        variant="outline"
                     />
 
                     <SigningSecretActionButton

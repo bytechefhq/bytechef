@@ -2,7 +2,7 @@ import {NodeDataType, PropertyAllType} from '@/shared/types';
 import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import OutputSchemaDisplay from './OutputSchemaDisplay';
+import OutputSchemaDisplay from '../OutputSchemaDisplay';
 
 vi.mock('@/pages/platform/workflow-editor/components/PropertyField', () => ({
     default: () => <div data-testid="property-field" />,
@@ -12,7 +12,7 @@ vi.mock('@/pages/platform/workflow-editor/components/SchemaProperties', () => ({
     default: () => <div data-testid="schema-properties" />,
 }));
 
-vi.mock('./ClusterElementTestButton', () => ({
+vi.mock('../ClusterElementTestButton', () => ({
     default: () => <div data-testid="cluster-element-test-button" />,
 }));
 
@@ -39,8 +39,6 @@ const renderOutputSchemaDisplay = (props: Partial<Parameters<typeof OutputSchema
     render(
         <OutputSchemaDisplay
             connectionMissing={false}
-            copiedValue={null}
-            copyToClipboard={vi.fn()}
             currentNode={currentNode}
             handlePredefinedOutputSchemaClick={vi.fn()}
             handleTestOperationClick={vi.fn()}

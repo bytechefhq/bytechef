@@ -1,8 +1,9 @@
 import AlertDialog from '@/components/AlertDialog';
 import Badge from '@/components/Badge/Badge';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Card} from '@/components/ui/card';
-import {AlertTriangleIcon, CheckIcon, CopyIcon, RefreshCwIcon} from 'lucide-react';
+import {AlertTriangleIcon, RefreshCwIcon} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -13,22 +14,10 @@ interface McpServerConfigurationCodePropsI {
 }
 
 const McpServerConfigurationCode = ({codeSnippet, onRefresh, sensitive = true}: McpServerConfigurationCodePropsI) => {
-    const [copied, setCopied] = useState(false);
     const [refreshed, setRefreshed] = useState(false);
     const [showRefreshDialog, setShowRefreshDialog] = useState(false);
 
-    const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
     const refreshedTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-    const handleCopy = () => {
-        void navigator.clipboard.writeText(codeSnippet);
-
-        setCopied(true);
-
-        clearTimeout(copiedTimeoutRef.current);
-
-        copiedTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
-    };
 
     const handleRefreshConfirm = () => {
         setShowRefreshDialog(false);
@@ -41,13 +30,7 @@ const McpServerConfigurationCode = ({codeSnippet, onRefresh, sensitive = true}: 
         onRefresh?.();
     };
 
-    useEffect(
-        () => () => {
-            clearTimeout(copiedTimeoutRef.current);
-            clearTimeout(refreshedTimeoutRef.current);
-        },
-        []
-    );
+    useEffect(() => () => clearTimeout(refreshedTimeoutRef.current), []);
 
     return (
         <Card className="relative gap-0 overflow-hidden border-border bg-card py-0">
@@ -85,18 +68,14 @@ const McpServerConfigurationCode = ({codeSnippet, onRefresh, sensitive = true}: 
                         </button>
                     )}
 
-                    <button
+                    <CopyButton
                         aria-label="Copy server URL"
-                        className="rounded p-1 hover:bg-muted"
                         disabled={refreshed}
-                        onClick={handleCopy}
-                    >
-                        {copied ? (
-                            <CheckIcon className="size-4" />
-                        ) : (
-                            <CopyIcon className="size-4 text-muted-foreground" />
-                        )}
-                    </button>
+                        iconClassName="text-muted-foreground"
+                        size="iconXs"
+                        value={codeSnippet}
+                        variant="ghost"
+                    />
                 </div>
             </div>
 

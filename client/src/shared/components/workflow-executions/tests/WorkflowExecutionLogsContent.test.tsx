@@ -32,8 +32,12 @@ vi.mock('@/shared/middleware/graphql', () => ({
     useTriggerExecutionFileLogsQuery: triggerExecutionFileLogsQueryMock,
 }));
 
-vi.mock('@uidotdev/usehooks', () => ({
-    useCopyToClipboard: () => [null, copyToClipboardMock],
+vi.mock('@/shared/util/clipboard-utils', () => ({
+    copyTextToClipboard: (value: string) => {
+        copyToClipboardMock(value);
+
+        return Promise.resolve(true);
+    },
 }));
 
 vi.mock('@/shared/components/JsonView', () => ({

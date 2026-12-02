@@ -1,8 +1,5 @@
-import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {A2aServer} from '@/shared/middleware/graphql';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {CheckIcon, CopyIcon} from 'lucide-react';
-import {useState} from 'react';
 
 interface A2aServerConnectUrlProps {
     description: string;
@@ -10,39 +7,19 @@ interface A2aServerConnectUrlProps {
     url: string;
 }
 
-const A2aServerConnectUrl = ({description, label, url}: A2aServerConnectUrlProps) => {
-    const [copied, setCopied] = useState(false);
+const A2aServerConnectUrl = ({description, label, url}: A2aServerConnectUrlProps) => (
+    <fieldset className="space-y-2 border-0">
+        <h3 className="font-semibold text-foreground">{label}</h3>
 
-    const [, copyToClipboard] = useCopyToClipboard();
+        <p className="text-sm text-muted-foreground">{description}</p>
 
-    const handleCopy = () => {
-        void copyToClipboard(url);
+        <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
+            <code className="flex-1 font-mono text-sm break-all text-foreground">{url}</code>
 
-        setCopied(true);
-
-        setTimeout(() => setCopied(false), 2000);
-    };
-
-    return (
-        <fieldset className="space-y-2 border-0">
-            <h3 className="font-semibold text-foreground">{label}</h3>
-
-            <p className="text-sm text-muted-foreground">{description}</p>
-
-            <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
-                <code className="flex-1 font-mono text-sm break-all text-foreground">{url}</code>
-
-                <Button
-                    aria-label={`Copy ${label}`}
-                    icon={copied ? <CheckIcon /> : <CopyIcon />}
-                    onClick={handleCopy}
-                    size="icon"
-                    variant="ghost"
-                />
-            </div>
-        </fieldset>
-    );
-};
+            <CopyButton aria-label={`Copy ${label}`} value={url} variant="ghost" />
+        </div>
+    </fieldset>
+);
 
 interface A2aServerConnectProps {
     a2aServer: A2aServer;
