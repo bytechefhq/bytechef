@@ -1,15 +1,35 @@
 plugins {
     id("com.bytechef.java-application-conventions")
-    alias(libs.plugins.org.graalvm.buildtools.native)
+    id("org.graalvm.buildtools.native")
+    id("org.springframework.boot")
+}
+
+version = property("bytechefVersion").toString()
+
+springBoot {
+    mainClass.set("com.bytechef.cli.CliApplication")
+
+    buildInfo {
+        properties {
+            time = null
+        }
+    }
 }
 
 graalvmNative {
+    binaries {
+        named("main") {
+            imageName.set("bytechef")
+        }
+    }
+
     metadataRepository {
         enabled = true
     }
 }
 
 application {
+    applicationName = "bytechef"
     mainClass.set("com.bytechef.cli.CliApplication")
 }
 
@@ -18,7 +38,11 @@ tasks.compileJava {
 }
 
 dependencies {
+    implementation(project(":cli:cli-core"))
+    implementation(project(":cli:commands:automation"))
     implementation(project(":cli:commands:component"))
+    implementation(project(":cli:commands:config"))
+    implementation(project(":cli:commands:embedded"))
 
     implementation("org.springframework.boot:spring-boot-starter")
     implementation("org.springframework.boot:spring-boot-starter-validation")

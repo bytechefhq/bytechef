@@ -17,6 +17,7 @@
 package com.bytechef.cli.command.component;
 
 import com.bytechef.cli.command.component.init.openapi.ComponentInitOpenApiGenerator;
+import com.bytechef.cli.core.error.CliException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.File;
 import org.springframework.shell.core.command.annotation.Command;
@@ -25,9 +26,15 @@ import org.springframework.shell.core.command.annotation.Option;
 @org.springframework.stereotype.Component
 public class ComponentCommand {
 
-    private static final String COMMAND_PREFIX = "component";
+    private static final String NATIVE_IMAGE_CODE_PROPERTY = "org.graalvm.nativeimage.imagecode";
 
-    @Command(name = COMMAND_PREFIX + " init", description = "Generates project for a new component.")
+    private static final String NATIVE_REFUSAL =
+        "'component init' is not available in the native build yet. Run it from the JVM build: build it with "
+            + "'./gradlew :cli:cli-app:installDist' and run 'cli/cli-app/build/install/bytechef/bin/bytechef "
+            + "component init ...', or run './gradlew :cli:cli-app:run --args=\"component init ...\"' with "
+            + "absolute paths.";
+
+    @Command(name = "component init", description = "Generates project for a new component.")
     public void init(
         @Option(
             longName = "base-package-name", description = "package for generated classes",
@@ -46,6 +53,10 @@ public class ComponentCommand {
             longName = "version", shortName = 'v', description = "the component version",
             defaultValue = "1") int version)
         throws Exception {
+
+        if (System.getProperty(NATIVE_IMAGE_CODE_PROPERTY) != null) {
+            throw new CliException(1, NATIVE_REFUSAL);
+        }
 
         if (openApiPath != null && !openApiPath.isEmpty()) {
             generateOpenApiComponent(basePackageName, internalComponent, name, openApiPath, outputPath, version);
