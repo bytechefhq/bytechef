@@ -42,6 +42,7 @@ const findOptionLabel = (options: Array<{label: unknown; value: unknown}> | unde
 
 const ExternalInvocations2 = ({
     a2aServerOptions,
+    appOptions,
     environmentId,
     firstRunEmptyState,
     mcpServerOptions,
@@ -63,6 +64,7 @@ const ExternalInvocations2 = ({
         externalInvocationLogsIsFetching,
         externalInvocationLogsIsLoading,
         filterA2aServerId,
+        filterAppId,
         filterEndDate,
         filterMcpServerId,
         filterPageNumber,
@@ -70,6 +72,7 @@ const ExternalInvocations2 = ({
         filterStartDate,
         filterStatus,
         handleA2aServerChange,
+        handleAppChange,
         handleEndDateChange,
         handleMcpServerChange,
         handlePaginationClick,
@@ -122,6 +125,11 @@ const ExternalInvocations2 = ({
             id: 'a2aServer',
             label: `A2A server: ${findOptionLabel(a2aServerOptions, filterA2aServerId)}`,
             onClear: () => handleA2aServerChange(undefined),
+        },
+        filterAppId && {
+            id: 'app',
+            label: `App: ${findOptionLabel(appOptions, filterAppId)}`,
+            onClear: () => handleAppChange(undefined),
         },
         filterStartDate && {
             id: 'startDate',
@@ -269,6 +277,7 @@ const ExternalInvocations2 = ({
                 <div className="space-y-4 px-2">
                     <ExternalInvocationsFilterFields
                         a2aServerOptions={a2aServerOptions}
+                        appOptions={appOptions}
                         externalInvocations={externalInvocationsState}
                         mcpServerOptions={mcpServerOptions}
                         type={type}

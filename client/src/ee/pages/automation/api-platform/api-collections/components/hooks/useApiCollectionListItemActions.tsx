@@ -2,6 +2,7 @@ import AlertDialog from '@/components/AlertDialog';
 import ApiCollectionDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionDialog';
 import ApiCollectionEndpointDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionEndpointDialog';
 import ApiCollectionListItemDropDownMenu from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionListItemDropDownMenu';
+import ApiCollectionProjectVersionDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionProjectVersionDialog';
 import {useApiCollectionsEnabledStore} from '@/ee/pages/automation/api-platform/api-collections/stores/useApiCollectionsEnabledStore';
 import EnvironmentPromotionDialog from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog';
 import {ApiCollection} from '@/ee/shared/middleware/automation/api-platform';
@@ -9,25 +10,21 @@ import {useUpdateApiCollectionTagsMutation} from '@/ee/shared/mutations/automati
 import {ApiCollectionTagKeys} from '@/ee/shared/mutations/automation/apiCollectionTags.queries';
 import {useDeleteApiCollectionMutation} from '@/ee/shared/mutations/automation/apiCollections.mutations';
 import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
-import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
 import {PromotionResourceType} from '@/shared/middleware/graphql';
 import {useEnableProjectDeploymentMutation} from '@/shared/mutations/automation/projectDeployments.mutations';
-import {useGetProjectDeploymentQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useQueryClient} from '@tanstack/react-query';
-import {useMemo, useState} from 'react';
+import {useState} from 'react';
 
 const useApiCollectionListItemActions = (apiCollection: ApiCollection, targetListPath: string) => {
     const [showApiEndpointDialog, setShowApiEndpointDialog] = useState(false);
-    const [showChangeProjectVersionDialog, setShowChangeProjectVersionDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
+    const [showProjectVersionDialog, setShowProjectVersionDialog] = useState(false);
     const [showPromotionDialog, setShowPromotionDialog] = useState(false);
 
     const setApiCollectionEnabled = useApiCollectionsEnabledStore(
         ({setApiCollectionEnabled}) => setApiCollectionEnabled
     );
-
-    const {data: projectDeployment} = useGetProjectDeploymentQuery(apiCollection.projectDeploymentId!);
 
     const queryClient = useQueryClient();
 
@@ -62,11 +59,6 @@ const useApiCollectionListItemActions = (apiCollection: ApiCollection, targetLis
 
     const apiCollectionTagIds = apiCollection.tags?.map((tag) => tag.id);
 
-    const endpointWorkflowUuids = useMemo(
-        () => [...new Set(apiCollection.endpoints?.map((endpoint) => endpoint.workflowUuid) || [])],
-        [apiCollection.endpoints]
-    );
-
     const handleEnabledChange = (value: boolean) => {
         enableProjectDeploymentMutation.mutate(
             {
@@ -82,22 +74,14 @@ const useApiCollectionListItemActions = (apiCollection: ApiCollection, targetLis
         );
     };
 
-    const handleProjectDeploymentDialogClose = () => {
-        void queryClient
-            .invalidateQueries({
-                queryKey: ApiCollectionKeys.apiCollections,
-            })
-            .then(() => setShowChangeProjectVersionDialog(false));
-    };
-
     const menu = (
         <ApiCollectionListItemDropDownMenu
             apiCollectionId={apiCollection.id!}
-            onChangeProjectVersionClick={() => setShowChangeProjectVersionDialog(true)}
             onDeleteClick={() => setShowDeleteDialog(true)}
             onEditClick={() => setShowEditDialog(true)}
             onNewEndpoint={() => setShowApiEndpointDialog(true)}
             onPromoteClick={() => setShowPromotionDialog(true)}
+            onUpdateProjectVersionClick={() => setShowProjectVersionDialog(true)}
         />
     );
 
@@ -127,13 +111,10 @@ const useApiCollectionListItemActions = (apiCollection: ApiCollection, targetLis
                 />
             )}
 
-            {showChangeProjectVersionDialog && (
-                <ProjectDeploymentDialog
-                    changeProjectVersion={true}
-                    filterWorkflowUuids={endpointWorkflowUuids}
-                    onClose={handleProjectDeploymentDialogClose}
-                    projectDeployment={projectDeployment}
-                    redirectOnSubmit={false}
+            {showProjectVersionDialog && (
+                <ApiCollectionProjectVersionDialog
+                    apiCollection={apiCollection}
+                    onClose={() => setShowProjectVersionDialog(false)}
                 />
             )}
 
