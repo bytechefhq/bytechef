@@ -19,6 +19,7 @@ import com.bytechef.ee.automation.app.domain.AppDeploymentStatus;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppVersion;
+import com.bytechef.ee.automation.app.event.AppDeploymentFinishedEvent;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.repository.AppRepository;
 import com.bytechef.exception.ConfigurationException;
@@ -26,6 +27,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +41,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 /**
  * @version ee
@@ -46,7 +50,11 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppIntTestConfiguration.class)
 @Import(PostgreSQLContainerConfiguration.class)
+@RecordApplicationEvents
 class AppDeploymentServiceIntTest {
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     @Autowired
     private AppDeploymentService appDeploymentService;
@@ -441,6 +449,69 @@ class AppDeploymentServiceIntTest {
 
         assertThat(appInstanceService.getAppInstance(appInstanceId)
             .getCurrentAppDeploymentId()).isNull();
+    }
+
+    @Test
+    void testCreatingATerminalDeploymentPublishesOneFinishedEvent() {
+        AppDeployment created = appDeploymentService.create(
+            newAppDeployment(AppDeploymentStatus.READY, "https://crm.example.com"));
+
+        assertThat(finishedEvents()).containsExactly(
+            new AppDeploymentFinishedEvent(
+                appInstanceId, created.getId(), appVersionId, AppDeploymentStatus.READY));
+    }
+
+    @Test
+    void testUpdatingToATerminalStatusPublishesOneFinishedEvent() {
+        AppDeployment created = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+
+        appDeploymentService.updateStatus(created.getId(), AppDeploymentStatus.BUILDING, null, null);
+
+        assertThat(finishedEvents()).isEmpty();
+
+        appDeploymentService.updateStatus(created.getId(), AppDeploymentStatus.FAILED, null, "Build failed");
+
+        assertThat(finishedEvents()).containsExactly(
+            new AppDeploymentFinishedEvent(
+                appInstanceId, created.getId(), appVersionId, AppDeploymentStatus.FAILED));
+    }
+
+    @Test
+    void testCancelPublishesCanceled() {
+        AppDeployment queued = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+
+        appDeploymentService.cancel(queued.getId(), null);
+
+        assertThat(finishedEvents()).containsExactly(
+            new AppDeploymentFinishedEvent(
+                appInstanceId, queued.getId(), appVersionId, AppDeploymentStatus.CANCELED));
+    }
+
+    @Test
+    void testRefusedCancelPublishesNothing() {
+        AppDeployment queued = appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+
+        jdbcTemplate.update(
+            "UPDATE app_deployment SET provider_deployment_id = 'dpl_1', status = ?, version = version + 1 " +
+                "WHERE id = ?",
+            AppDeploymentStatus.BUILDING.ordinal(), queued.getId());
+
+        Optional<AppDeployment> canceled = appDeploymentService.cancel(queued.getId(), null);
+
+        assertThat(canceled).isEmpty();
+        assertThat(finishedEvents()).isEmpty();
+    }
+
+    @Test
+    void testNonTerminalCreatePublishesNothing() {
+        appDeploymentService.create(newAppDeployment(AppDeploymentStatus.QUEUED, null));
+
+        assertThat(finishedEvents()).isEmpty();
+    }
+
+    private List<AppDeploymentFinishedEvent> finishedEvents() {
+        return applicationEvents.stream(AppDeploymentFinishedEvent.class)
+            .toList();
     }
 
     private long countDeployments() {
