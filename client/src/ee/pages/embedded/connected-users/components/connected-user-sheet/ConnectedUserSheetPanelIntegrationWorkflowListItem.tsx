@@ -19,6 +19,7 @@ import {ConnectedUserKeys} from '@/ee/shared/queries/embedded/connectedUsers.que
 import {IntegrationInstanceKeys} from '@/ee/shared/queries/embedded/integrationInstances.queries';
 import isCollapsibleRowClick from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
 import WorkflowTriggerAndComponentsRow from '@/shared/components/workflow/WorkflowTriggerAndComponentsRow';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import useWorkflowComponentDefinitions, {
     getWorkflowComponentNames,
 } from '@/shared/hooks/useWorkflowComponentDefinitions';
@@ -44,6 +45,8 @@ const ConnectedUserSheetPanelIntegrationWorkflowListItem = ({
     provisioned?: boolean;
     workflow: Workflow;
 }) => {
+    const canManageConnectedUser = useHasEmbeddedScope('CONNECTED_USER_MANAGE');
+
     const {workflowComponentDefinitions, workflowTaskDispatcherDefinitions} = useWorkflowComponentDefinitions(
         useGetComponentDefinitionsQuery
     );
@@ -158,7 +161,7 @@ const ConnectedUserSheetPanelIntegrationWorkflowListItem = ({
 
                             <Switch
                                 checked={integrationInstanceWorkflow?.enabled}
-                                disabled={!integrationInstanceConfigurationWorkflow?.enabled}
+                                disabled={!canManageConnectedUser || !integrationInstanceConfigurationWorkflow?.enabled}
                                 onCheckedChange={(value) => {
                                     enableIntegrationInstanceWorkflowMutation.mutate({
                                         enable: value,

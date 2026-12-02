@@ -4,11 +4,7 @@ import WorkflowBuilderHeader from '@/ee/pages/embedded/workflow-builder/componen
 import {useWorkflowBuilder} from '@/ee/pages/embedded/workflow-builder/hooks/useWorkflowBuilder';
 import {getCreateConnectedUserConnection} from '@/ee/shared/mutations/embedded/connections.mutations';
 import {ConnectedUserProjectWorkflowKeys} from '@/ee/shared/queries/embedded/connectedUserProjectWorkflows.queries';
-import {
-    ConnectionKeys,
-    getConnectedUserConnectionsQuery,
-    useGetConnectionTagsQuery,
-} from '@/ee/shared/queries/embedded/connections.queries';
+import {ConnectionKeys, getConnectedUserConnectionsQuery} from '@/ee/shared/queries/embedded/connections.queries';
 import WorkflowEditorLayout from '@/pages/platform/workflow-editor/WorkflowEditorLayout';
 import WorkflowExecutionsTestOutput from '@/pages/platform/workflow-editor/components/WorkflowExecutionsTestOutput';
 import {useRun} from '@/pages/platform/workflow-editor/hooks/useRun';
@@ -144,7 +140,6 @@ const WorkflowBuilder = () => {
                                     connectedUserProjectWorkflow.connectedUserId!
                                 ),
                                 useGetComponentDefinitionsQuery: useGetComponentDefinitionsQuery,
-                                useGetConnectionTagsQuery: useGetConnectionTagsQuery,
                                 useGetConnectionsQuery: getConnectedUserConnectionsQuery(
                                     connectedUserProjectWorkflow.connectedUserId!
                                 ),

@@ -7,11 +7,13 @@ import McpIntegrationInstanceConfigurationListItem from './McpIntegrationInstanc
 import useMcpIntegrationInstanceConfigurationList from './hooks/useMcpIntegrationInstanceConfigurationList';
 
 interface McpIntegrationInstanceConfigurationListProps {
+    canAddIntegrations?: boolean;
     mcpServer: McpServer;
     onAddIntegrationsClick: () => void;
 }
 
 const McpIntegrationInstanceConfigurationList = ({
+    canAddIntegrations = true,
     mcpServer,
     onAddIntegrationsClick,
 }: McpIntegrationInstanceConfigurationListProps) => {
@@ -20,13 +22,15 @@ const McpIntegrationInstanceConfigurationList = ({
     return (
         <McpWorkflowToolsSection
             action={
-                <Button
-                    icon={<PlusIcon />}
-                    label="Add Integrations"
-                    onClick={onAddIntegrationsClick}
-                    size="sm"
-                    variant="secondary"
-                />
+                canAddIntegrations && (
+                    <Button
+                        icon={<PlusIcon />}
+                        label="Add Integrations"
+                        onClick={onAddIntegrationsClick}
+                        size="sm"
+                        variant="secondary"
+                    />
+                )
             }
             emptyMessage="No integrations added to this server."
             isEmpty={!mcpIntegrationInstanceConfigurations?.length}

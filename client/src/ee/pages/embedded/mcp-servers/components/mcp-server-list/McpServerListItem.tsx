@@ -6,6 +6,7 @@ import McpServerDialog from '@/ee/pages/embedded/mcp-servers/components/McpServe
 import TagList from '@/shared/components/TagList';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerToolCounts from '@/shared/components/mcp-server/McpServerToolCounts';
+import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {McpServer, Tag} from '@/shared/middleware/graphql';
 import {twMerge} from 'tailwind-merge';
 
@@ -20,6 +21,9 @@ interface McpServerListItemProps {
 }
 
 const McpServerListItem = ({mcpServer, onSelect, selected, tags, workflowToolCount}: McpServerListItemProps) => {
+    const canDeleteMcpServer = useHasEmbeddedScope('MCP_DELETE');
+    const canEditMcpServer = useHasEmbeddedScope('MCP_EDIT');
+
     const {
         handleDeleteClick,
         handleMcpServerListItemClick,
@@ -70,6 +74,7 @@ const McpServerListItem = ({mcpServer, onSelect, selected, tags, workflowToolCou
                                             tags: tags || [],
                                         })}
                                         id={parseInt(mcpServer.id!)}
+                                        readOnly={!canEditMcpServer}
                                         remainingTags={tags
                                             ?.filter((tag) => !mcpServerTagIds?.includes(tag.id))
                                             .map((tag) => {
@@ -92,7 +97,7 @@ const McpServerListItem = ({mcpServer, onSelect, selected, tags, workflowToolCou
 
                                 <Switch
                                     checked={mcpServer.enabled}
-                                    disabled={isEnablePending}
+                                    disabled={isEnablePending || !canEditMcpServer}
                                     onCheckedChange={handleOnCheckedChange}
                                 />
                             </div>
@@ -113,6 +118,8 @@ const McpServerListItem = ({mcpServer, onSelect, selected, tags, workflowToolCou
                         </div>
 
                         <McpServerListItemDropdownMenu
+                            canDelete={canDeleteMcpServer}
+                            canEdit={canEditMcpServer}
                             mcpServer={mcpServer}
                             onDeleteClick={() => setShowDeleteDialog(true)}
                             onEditClick={() => setShowEditDialog(true)}

@@ -5,6 +5,11 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ConnectionListItem from '../ConnectionListItem';
 
+vi.mock('@/shared/hooks/useHasEmbeddedScope', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/hooks/useHasEmbeddedScope')>()),
+    useHasEmbeddedScope: () => true,
+}));
+
 const hoisted = vi.hoisted(() => ({
     deleteConnectionMutate: vi.fn(),
     integrationConnectionWorkflows: [
@@ -109,7 +114,7 @@ const renderConnectionListItem = (renderedConnection: Connection = connection) =
     );
 
 const openMenu = async () => {
-    await userEvent.click(screen.getByRole('button', {name: ''}));
+    await userEvent.click(screen.getByRole('button', {name: 'Connection actions'}));
 };
 
 beforeEach(() => {
