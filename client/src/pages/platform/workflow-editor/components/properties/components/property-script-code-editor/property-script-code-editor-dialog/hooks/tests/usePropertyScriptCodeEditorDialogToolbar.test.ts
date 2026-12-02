@@ -1,4 +1,5 @@
 import {act, renderHook, waitFor} from '@testing-library/react';
+import {type ReactNode, createElement} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => {
@@ -182,6 +183,22 @@ describe('usePropertyScriptCodeEditorDialogToolbar', () => {
             const {usePropertyScriptCodeEditorDialogToolbar} =
                 await import('../usePropertyScriptCodeEditorDialogToolbar');
             const {result} = renderHook(() => usePropertyScriptCodeEditorDialogToolbar(defaultProps));
+
+            expect(result.current.copilotEnabled).toBe(false);
+        });
+
+        it('should be false when the workflow editor runs with the copilot disabled', async () => {
+            hoisted.storeState.ai = {copilot: {enabled: true}};
+
+            const {WorkflowEditorCopilotContext} =
+                await import('@/pages/platform/workflow-editor/providers/workflowEditorCopilotContext');
+            const {usePropertyScriptCodeEditorDialogToolbar} =
+                await import('../usePropertyScriptCodeEditorDialogToolbar');
+
+            const wrapper = ({children}: {children: ReactNode}) =>
+                createElement(WorkflowEditorCopilotContext.Provider, {value: false}, children);
+
+            const {result} = renderHook(() => usePropertyScriptCodeEditorDialogToolbar(defaultProps), {wrapper});
 
             expect(result.current.copilotEnabled).toBe(false);
         });

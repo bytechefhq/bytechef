@@ -8,9 +8,14 @@ const hoisted = vi.hoisted(() => ({
     currentType: 0 as number | undefined,
     currentWorkspaceId: 1 as number | undefined,
     edition: 'EE',
+    isTenantAdmin: true,
     setCurrentTypeMock: vi.fn(),
     setCurrentWorkspaceIdMock: vi.fn(),
     workspaces: [] as {id: number; name: string}[],
+}));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({
+    useIsTenantAdmin: () => hoisted.isTenantAdmin,
 }));
 
 vi.mock('@/shared/queries/automation/workspaces.queries', () => ({
@@ -18,6 +23,7 @@ vi.mock('@/shared/queries/automation/workspaces.queries', () => ({
 }));
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+    EditionType: {CE: 'CE', EE: 'EE'},
     useApplicationInfoStore: vi.fn((selector: (state: {application: {edition: string} | null}) => unknown) =>
         selector({application: {edition: hoisted.edition}})
     ),
@@ -61,6 +67,8 @@ const renderWorkspaceSelect = (pathname = '/automation/projects') =>
 
                 <Route element={<div>Approval tasks page</div>} path="/automation/approval-tasks" />
 
+                <Route element={<div>App Portal page</div>} path="/automation/portal" />
+
                 <Route element={<div>Workspaces settings page</div>} path="/automation/settings/workspaces" />
 
                 <Route element={<div>Embedded integrations page</div>} path="/embedded/integrations" />
@@ -75,6 +83,7 @@ describe('AppSidebarWorkspaceSelect', () => {
         hoisted.currentType = 0;
         hoisted.currentWorkspaceId = 1;
         hoisted.edition = 'EE';
+        hoisted.isTenantAdmin = true;
         hoisted.workspaces = [
             {id: 1, name: 'Default'},
             {id: 2, name: 'Marketing'},
@@ -166,6 +175,19 @@ describe('AppSidebarWorkspaceSelect', () => {
         expect(await screen.findByText('Workspaces settings page')).toBeInTheDocument();
     });
 
+    it('hides Manage Workspaces from a user who is not a tenant admin', async () => {
+        hoisted.isTenantAdmin = false;
+
+        const user = userEvent.setup();
+
+        renderWorkspaceSelect();
+
+        await user.click(screen.getByRole('button', {name: 'Workspace menu'}));
+
+        expect(await screen.findByRole('menuitemradio', {name: 'Marketing'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Manage Workspaces'})).not.toBeInTheDocument();
+    });
+
     it('keeps the current workspace when it is still available', () => {
         renderWorkspaceSelect();
 
@@ -219,6 +241,33 @@ describe('AppSidebarWorkspaceSelect', () => {
         expect(screen.queryByRole('menuitem', {name: 'Approval Tasks'})).not.toBeInTheDocument();
     });
 
+    it('opens the App Portal from below Approval Tasks in the mode menu in automation mode', async () => {
+        const user = userEvent.setup();
+
+        renderWorkspaceSelect();
+
+        await user.click(screen.getByRole('button', {name: 'Switch mode'}));
+
+        const menuItemNames = (await screen.findAllByRole('menuitem')).map((menuItem) => menuItem.textContent);
+
+        expect(menuItemNames.slice(-2)).toEqual(['Approval Tasks', 'App Portal']);
+
+        await user.click(screen.getByRole('menuitem', {name: 'App Portal'}));
+
+        expect(await screen.findByText('App Portal page')).toBeInTheDocument();
+    });
+
+    it('hides the App Portal from the mode menu in embedded mode', async () => {
+        const user = userEvent.setup();
+
+        renderWorkspaceSelect('/embedded/integrations');
+
+        await user.click(screen.getByRole('button', {name: 'Switch mode'}));
+
+        expect(await screen.findByRole('menuitem', {name: /Embedded/})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'App Portal'})).not.toBeInTheDocument();
+    });
+
     it('offers Approval Tasks on an Organization settings page when no mode is remembered', async () => {
         hoisted.currentType = undefined;
 
@@ -242,6 +291,7 @@ describe('AppSidebarWorkspaceSelect', () => {
         await user.click(await screen.findByRole('menuitem', {name: 'Approval Tasks'}));
 
         expect(screen.queryByText('Mode')).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'App Portal'})).not.toBeInTheDocument();
         expect(await screen.findByText('Approval tasks page')).toBeInTheDocument();
     });
 });

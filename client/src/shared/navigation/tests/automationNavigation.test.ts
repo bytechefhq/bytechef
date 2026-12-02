@@ -69,4 +69,13 @@ describe('filterAutomationNavigation', () => {
         expect(hrefs(EditionType.EE, false)).not.toContain('/automation/chats');
         expect(hrefs(undefined, false)).not.toContain('/automation/chats');
     });
+
+    it('shows the Apps entry only on the EE edition', () => {
+        const hrefs = (edition: EditionType | undefined) =>
+            filterAutomationNavigation({...baseFilter, edition}).map((navItem) => navItem.href);
+
+        expect(hrefs(EditionType.EE)).toContain('/automation/apps');
+        expect(hrefs(EditionType.CE)).not.toContain('/automation/apps');
+        expect(hrefs(undefined)).not.toContain('/automation/apps');
+    });
 });

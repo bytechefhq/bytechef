@@ -3,6 +3,8 @@ import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {EditionType} from '@/shared/stores/useApplicationInfoStore';
 import {
     ActivityIcon,
+    AppWindowIcon,
+    FileTextIcon,
     FolderIcon,
     HammerIcon,
     HistoryIcon,
@@ -77,6 +79,11 @@ export const automationNavigation: NavigationType[] = [
         name: 'API Collections',
     },
     {
+        href: '/automation/apps',
+        icon: AppWindowIcon,
+        name: 'Apps',
+    },
+    {
         group: executionsNavigationGroup,
         href: '/automation/workflow-executions',
         icon: HistoryIcon,
@@ -99,6 +106,7 @@ export const automationNavigation: NavigationType[] = [
         icon: VectorSquareIcon,
         name: 'Knowledge Base',
     },
+    {href: '/automation/asset-files', icon: FileTextIcon, name: 'Files'},
     {href: '/automation/chats', icon: MessageSquareIcon, name: 'Chats'},
 ];
 
@@ -146,6 +154,10 @@ export const filterAutomationNavigation = ({
 
         if (navItem.href === '/automation/api-platform') {
             return apiPlatformEnabled;
+        }
+
+        if (navItem.href === '/automation/apps') {
+            return edition === EditionType.EE;
         }
 
         if (navItem.href === '/automation/knowledge-bases') {

@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import './styles/index.css';
 
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {shouldRetryQuery} from '@/config/queryRetry';
 import I18n from '@/i18n';
 import {buildLoginPath} from '@/shared/auth/login-redirect-utils';
 import {registerEnvironmentHistoryRestore} from '@/shared/navigation/environmentHistory';
@@ -54,7 +55,7 @@ const publicRoutes = [
 async function renderApp() {
     const container = document.getElementById('root') as HTMLDivElement;
     const root = createRoot(container);
-    const queryClient = new QueryClient();
+    const queryClient = new QueryClient({defaultOptions: {queries: {retry: shouldRetryQuery}}});
 
     const router = getMainRouter(queryClient);
 
