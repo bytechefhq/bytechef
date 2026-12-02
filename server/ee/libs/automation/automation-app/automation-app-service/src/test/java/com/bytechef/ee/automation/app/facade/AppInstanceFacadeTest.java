@@ -585,7 +585,7 @@ class AppInstanceFacadeTest {
 
     @Test
     void testGetPendingPromotionIsEmptyWithoutAVisiblePromotion() throws NoSuchMethodException {
-        when(appInstancePromotionService.fetchLatestVisiblePromotion(APP_INSTANCE_ID)).thenReturn(Optional.empty());
+        when(appInstancePromotionService.fetchPendingPromotion(APP_INSTANCE_ID)).thenReturn(Optional.empty());
 
         assertThat(appInstanceFacade.getPendingPromotion(APP_INSTANCE_ID)).isEmpty();
         assertThat(preAuthorize("getPendingPromotion", long.class))
@@ -616,7 +616,7 @@ class AppInstanceFacadeTest {
         appVersion.setAppId(APP_ID);
         appVersion.setName("1.0");
 
-        when(appInstancePromotionService.fetchLatestVisiblePromotion(APP_INSTANCE_ID))
+        when(appInstancePromotionService.fetchPendingPromotion(APP_INSTANCE_ID))
             .thenReturn(Optional.of(appInstancePromotion));
         when(appInstanceService.getAppInstance(APP_INSTANCE_ID)).thenReturn(appInstance);
         when(appDeploymentService.getAppDeployment(31L)).thenReturn(appDeployment);

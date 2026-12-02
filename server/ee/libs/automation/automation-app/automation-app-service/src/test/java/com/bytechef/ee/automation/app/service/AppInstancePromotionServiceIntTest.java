@@ -22,6 +22,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -136,22 +137,55 @@ class AppInstancePromotionServiceIntTest {
     }
 
     @Test
-    void testLatestVisiblePromotionSkipsDismissedFailuresAndCompletedOnes() {
-        AppInstancePromotion failed = newPromotion(targetAppInstanceId, AppInstancePromotionStatus.FAILED);
+    void testGetPendingPromotionReturnsTheOpenOne() {
+        appInstancePromotionService.create(failedWithSkippedChanges());
 
+        AppInstancePromotion open = appInstancePromotionService.create(
+            newPromotion(targetAppInstanceId, AppInstancePromotionStatus.BINDINGS_ONLY));
+
+        assertThat(appInstancePromotionService.fetchPendingPromotion(targetAppInstanceId)).get()
+            .extracting(AppInstancePromotion::getId)
+            .isEqualTo(open.getId());
+    }
+
+    @Test
+    void testGetPendingPromotionReturnsAFailedOneWithSkippedChanges() {
+        AppInstancePromotion failed = appInstancePromotionService.create(failedWithSkippedChanges());
+
+        assertThat(appInstancePromotionService.fetchPendingPromotion(targetAppInstanceId)).get()
+            .extracting(AppInstancePromotion::getId)
+            .isEqualTo(failed.getId());
+    }
+
+    @Test
+    void testGetPendingPromotionHidesACleanlyRevertedFailure() {
+        appInstancePromotionService.create(newPromotion(targetAppInstanceId, AppInstancePromotionStatus.FAILED));
+
+        assertThat(appInstancePromotionService.fetchPendingPromotion(targetAppInstanceId)).isEmpty();
+    }
+
+    @Test
+    void testGetPendingPromotionHidesADismissedFailure() {
+        AppInstancePromotion failed = appInstancePromotionService.create(failedWithSkippedChanges());
+
+        failed.setDismissed(true);
+
+        appInstancePromotionService.update(failed);
+
+        assertThat(appInstancePromotionService.fetchPendingPromotion(targetAppInstanceId)).isEmpty();
+    }
+
+    @Test
+    void testANewerRowHidesAnOlderFailure() {
+        appInstancePromotionService.create(failedWithSkippedChanges());
         appInstancePromotionService.create(newPromotion(targetAppInstanceId, AppInstancePromotionStatus.COMPLETED));
 
-        AppInstancePromotion visibleFailure = appInstancePromotionService.create(failed);
+        assertThat(appInstancePromotionService.fetchPendingPromotion(targetAppInstanceId)).isEmpty();
 
-        assertThat(appInstancePromotionService.fetchLatestVisiblePromotion(targetAppInstanceId)).get()
-            .extracting(AppInstancePromotion::getId)
-            .isEqualTo(visibleFailure.getId());
+        appInstancePromotionService.create(failedWithSkippedChanges());
+        appInstancePromotionService.create(newPromotion(targetAppInstanceId, AppInstancePromotionStatus.FAILED));
 
-        visibleFailure.setDismissed(true);
-
-        appInstancePromotionService.update(visibleFailure);
-
-        assertThat(appInstancePromotionService.fetchLatestVisiblePromotion(targetAppInstanceId)).isEmpty();
+        assertThat(appInstancePromotionService.fetchPendingPromotion(targetAppInstanceId)).isEmpty();
     }
 
     @Test
@@ -191,6 +225,15 @@ class AppInstancePromotionServiceIntTest {
         return appInstanceService.create(appInstance)
             .appInstance()
             .getId();
+    }
+
+    private AppInstancePromotion failedWithSkippedChanges() {
+        AppInstancePromotion appInstancePromotion = newPromotion(
+            targetAppInstanceId, AppInstancePromotionStatus.FAILED);
+
+        appInstancePromotion.setChanges(Map.of("skippedChanges", List.of(Map.of("changeClass", "WIDENING"))));
+
+        return appInstancePromotion;
     }
 
     private AppInstancePromotion newPromotion(long targetId, AppInstancePromotionStatus status) {

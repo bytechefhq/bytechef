@@ -41,6 +41,7 @@ import com.bytechef.ee.automation.app.domain.AppInstanceStatus;
 import com.bytechef.ee.automation.app.domain.AppOperationType;
 import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppDeploymentDTO;
+import com.bytechef.ee.automation.app.dto.AppInstancePromotionDTO;
 import com.bytechef.ee.automation.app.facade.AppDeploymentFacade;
 import com.bytechef.ee.automation.app.facade.AppInstanceFacade;
 import com.bytechef.ee.automation.app.promotion.config.AppInstancePromotionIntTestConfiguration;
@@ -396,6 +397,68 @@ class AppInstancePromotionStagesIntTest {
         assertThat(auditData(AppAuditEvent.APP_PROMOTION_FAILED)).containsEntry("appliedCount", 1)
             .containsEntry("skippedCount", 1)
             .containsEntry("revertedCount", 0);
+    }
+
+    @Test
+    void testPendingPromotionCountsMatchAnAppliedRow() {
+        AppInstance target = createTargetWithLegacyBinding(true);
+
+        AppInstancePromotion deployingPromotion = promoteSingle(target);
+
+        List<String> widenedLines = changeLines(deployingPromotion, APPLIED_CHANGES);
+
+        assertThat(widenedLines).isNotEmpty();
+
+        AppInstancePromotionDTO openPromotionDTO = appInstanceFacade.getPendingPromotion(target.getId())
+            .orElseThrow();
+
+        assertThat(openPromotionDTO.status()).isEqualTo(AppInstancePromotionStatus.DEPLOYING);
+        assertThat(openPromotionDTO.widenings()).isEqualTo(widenedLines.size());
+        assertThat(openPromotionDTO.narrowings()).isEqualTo(1);
+        assertThat(openPromotionDTO.retargets()).isZero();
+        assertThat(openPromotionDTO.skipped()).isZero();
+        assertThat(openPromotionDTO.reverted()).isZero();
+
+        appInstanceFacade.dropPendingPromotion(target.getId());
+
+        assertThat(appInstanceFacade.getPendingPromotion(target.getId())).isEmpty();
+
+        AppInstancePromotion failedPromotion = getPromotion(deployingPromotion);
+
+        assertThat(failedPromotion.getStatus()).isEqualTo(AppInstancePromotionStatus.FAILED);
+
+        AppInstancePromotionDTO failedPromotionDTO = AppInstancePromotionDTO.of(
+            failedPromotion, openPromotionDTO.version(), null);
+
+        assertThat(failedPromotionDTO.widenings()).isZero();
+        assertThat(failedPromotionDTO.narrowings()).isZero();
+        assertThat(failedPromotionDTO.skipped()).isZero();
+        assertThat(failedPromotionDTO.reverted()).isEqualTo(widenedLines.size());
+    }
+
+    @Test
+    void testPendingPromotionCountsMatchAFailedRowWithSkippedChanges() {
+        AppInstance target = createLinkedTarget(true);
+
+        appConnectionService.bind(target, BINDING_KEY, productionConnectionId, List.of(), List.of(), false, List.of());
+
+        AppInstancePromotion deployingPromotion = promoteSingle(target);
+
+        appInstanceFacade.bindConnection(
+            target.getId(), BINDING_KEY, productionConnectionId, List.of(ACTION_NAME, OTHER_ACTION_NAME), List.of(),
+            false, List.of());
+
+        failDeployment(Objects.requireNonNull(deployingPromotion.getAppDeploymentId()));
+
+        AppInstancePromotionDTO appInstancePromotionDTO = appInstanceFacade.getPendingPromotion(target.getId())
+            .orElseThrow();
+
+        assertThat(appInstancePromotionDTO.status()).isEqualTo(AppInstancePromotionStatus.FAILED);
+        assertThat(appInstancePromotionDTO.widenings()).isEqualTo(1);
+        assertThat(appInstancePromotionDTO.skipped()).isEqualTo(1);
+        assertThat(appInstancePromotionDTO.narrowings()).isZero();
+        assertThat(appInstancePromotionDTO.retargets()).isZero();
+        assertThat(appInstancePromotionDTO.reverted()).isZero();
     }
 
     @Test
