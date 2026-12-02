@@ -25,6 +25,8 @@ Name | Type
 `parameters` | { [key: string]: any; }
 `tags` | [Array&lt;Tag&gt;](Tag.md)
 `workflowCount` | number
+`status` | string
+`visibility` | string
 `version` | number
 `workspaceId` | number
 
@@ -53,6 +55,8 @@ const example = {
   "parameters": null,
   "tags": null,
   "workflowCount": null,
+  "status": null,
+  "visibility": null,
   "version": null,
   "workspaceId": null,
 } satisfies Connection

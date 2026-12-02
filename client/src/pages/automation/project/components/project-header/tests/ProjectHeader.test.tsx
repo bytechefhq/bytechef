@@ -1,12 +1,19 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import ProjectHeader from '@/pages/automation/project/components/project-header/ProjectHeader';
 import useProjectHeaderDialogsStore from '@/pages/automation/project/stores/useProjectHeaderDialogsStore';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {WorkflowEditorReadOnlyContext} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
+import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
+import {WorkspaceScopePermissionStateType, permissionStore} from '@/shared/stores/usePermissionStore';
 import {UpdateWorkflowMutationType} from '@/shared/types';
-import {act, fireEvent, render, screen} from '@/shared/util/test-utils';
+import {act, fireEvent, render, resetAll, screen} from '@/shared/util/test-utils';
 import {onlineManager} from '@tanstack/react-query';
-import {afterEach, beforeEach, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
     isMutating: vi.fn(() => 0),
@@ -21,6 +28,10 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 vi.mock('@tanstack/react-query', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@tanstack/react-query')>()),
     useIsMutating: () => hoisted.isMutating(),
+}));
+
+vi.mock('@/pages/automation/agents/hooks/useAgents', () => ({
+    default: () => ({agents: []}),
 }));
 
 vi.mock('@/pages/automation/project/components/project-header/hooks/useProjectHeader', () => ({
@@ -46,7 +57,7 @@ vi.mock('@/pages/automation/project/components/project-header/components/Project
 }));
 
 vi.mock('@/pages/platform/workflow-editor/components/WorkflowActionsButton', () => ({
-    default: () => <button>Test</button>,
+    default: ({readOnly}: {readOnly?: boolean}) => (readOnly ? null : <button>Test</button>),
 }));
 
 vi.mock('@/shared/components/PublishPopover', () => ({
@@ -67,6 +78,18 @@ vi.mock('@/pages/automation/project/components/project-header/components/DeployB
             <button onClick={() => onDeploymentSaved(43, 2)}>Save production deployment</button>
         </>
     ),
+}));
+
+vi.mock('@/pages/automation/project/components/project-header/components/OutputButton', () => ({
+    default: () => <button>Output</button>,
+}));
+
+vi.mock('@/pages/automation/project/components/project-header/components/settings-menu/SettingsMenu', () => ({
+    default: () => <button>Settings</button>,
+}));
+
+vi.mock('@/shared/components/copilot/hooks/useCopilotLayoutShifted', () => ({
+    default: () => false,
 }));
 
 vi.mock('@/pages/automation/project/components/project-header/components/ProjectDeploymentsButton', () => ({
@@ -120,6 +143,7 @@ const renderProjectHeader = (
     );
 
 beforeEach(() => {
+    applicationInfoStore.setState({application: {edition: EditionType.CE}});
     hoisted.isMutating.mockReturnValue(0);
 
     onlineManager.setOnline(true);
@@ -270,4 +294,98 @@ it('hides the sidebar toggle, breadcrumb, workflow select and Settings but keeps
     expect(screen.getByRole('button', {name: 'Deploy'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Test'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Output'})).toBeInTheDocument();
+});
+
+const renderHeader = (readOnly: boolean) =>
+    render(
+        <WorkflowEditorReadOnlyContext.Provider value={readOnly}>
+            <TooltipProvider>
+                <ProjectHeader
+                    bottomResizablePanelRef={{current: null}}
+                    projectId={5}
+                    projectWorkflowId={11}
+                    runDisabled={false}
+                    updateWorkflowMutation={{isPending: false, mutate: vi.fn()} as never}
+                />
+            </TooltipProvider>
+        </WorkflowEditorReadOnlyContext.Provider>
+    );
+
+const WORKSPACE_ID = 1049;
+
+const setWorkflowEditScopeState = (workspaceScopeState: WorkspaceScopePermissionStateType) =>
+    permissionStore.setState({
+        workspaceScopeStates: {[WORKSPACE_ID]: {[DEVELOPMENT_ENVIRONMENT]: workspaceScopeState}},
+    });
+
+describe('ProjectHeader', () => {
+    beforeEach(() => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}});
+        authenticationStore.setState({
+            account: {authorities: ['ROLE_USER'], login: 'viewer'} as never,
+            authenticated: true,
+        });
+        environmentStore.setState({currentEnvironmentId: DEVELOPMENT_ENVIRONMENT});
+        setWorkflowEditScopeState({scopes: ['WORKFLOW_VIEW'], status: 'loaded'});
+        useWorkflowEditorStore.setState({workflowIsRunning: false});
+        useWorkspaceStore.setState({currentWorkspaceId: WORKSPACE_ID});
+    });
+
+    afterEach(() => {
+        resetAll();
+    });
+
+    it('offers Test and no View only badge when the workflow is editable', () => {
+        renderHeader(false);
+
+        expect(screen.getByRole('button', {name: 'Test'})).toBeInTheDocument();
+        expect(screen.queryByRole('status', {name: 'View only'})).not.toBeInTheDocument();
+    });
+
+    it('shows the View only badge and no Test button in read-only mode', () => {
+        renderHeader(true);
+
+        expect(screen.getByRole('status', {name: 'View only'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Test'})).not.toBeInTheDocument();
+    });
+
+    it('shows no View only badge while the scopes load, and still no Test button', () => {
+        setWorkflowEditScopeState({status: 'loading'});
+
+        renderHeader(true);
+
+        expect(screen.queryByRole('status', {name: 'View only'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Test'})).not.toBeInTheDocument();
+    });
+
+    it('shows the View only badge when the scopes failed to load', () => {
+        setWorkflowEditScopeState({status: 'error'});
+
+        renderHeader(true);
+
+        expect(screen.getByRole('status', {name: 'View only'})).toBeInTheDocument();
+    });
+
+    it('hides the project deployments button without DEPLOYMENT_VIEW', () => {
+        renderHeader(false);
+
+        expect(screen.queryByText('Project Deployments')).not.toBeInTheDocument();
+    });
+
+    it('shows the project deployments button with DEPLOYMENT_VIEW', () => {
+        setWorkflowEditScopeState({scopes: ['DEPLOYMENT_VIEW', 'WORKFLOW_VIEW'], status: 'loaded'});
+
+        renderHeader(false);
+
+        expect(screen.getByText('Project Deployments')).toBeInTheDocument();
+    });
+
+    it('never shows the View only badge on Community', () => {
+        applicationInfoStore.setState({application: {edition: EditionType.CE}});
+        setWorkflowEditScopeState({status: 'error'});
+
+        renderHeader(true);
+
+        expect(screen.queryByRole('status', {name: 'View only'})).not.toBeInTheDocument();
+    });
 });

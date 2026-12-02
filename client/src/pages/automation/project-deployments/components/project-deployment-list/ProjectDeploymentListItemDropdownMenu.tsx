@@ -6,8 +6,10 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import BetaBadge from '@/shared/components/BetaBadge';
 import EEVersion from '@/shared/edition/EEVersion';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {EditIcon, EllipsisVerticalIcon, RefreshCcwIcon, RocketIcon, Trash2Icon} from 'lucide-react';
 
 interface ProjectDeploymentListItemDropdownMenuProps {
@@ -25,22 +27,40 @@ const ProjectDeploymentListItemDropdownMenu = ({
     onPromoteClick,
     showPromoteToEnvironment = false,
 }: ProjectDeploymentListItemDropdownMenuProps) => {
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    // Delete is ADMIN-tier on the server (ProjectDeploymentFacadeImpl.deleteProjectDeployment), so offering it to a member without DEPLOYMENT_DELETE means a confirm dialog
+    // that ends in a 403.
+    const canDelete = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_DELETE');
+    const canUpdate = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_CREATE');
+
+    if (!canUpdate && !canDelete) {
+        return null;
+    }
+
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
+                <Button
+                    aria-label="More Deployment Actions"
+                    icon={<EllipsisVerticalIcon />}
+                    size="icon"
+                    variant="ghost"
+                />
             </DropdownMenuTrigger>
 
             <DropdownMenuContent align="end">
-                <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />
+                {canUpdate && <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />}
 
-                <DropdownMenuItem
-                    icon={<RefreshCcwIcon />}
-                    label="Change Project Version"
-                    onClick={onChangeProjectVersionClick}
-                />
+                {canUpdate && (
+                    <DropdownMenuItem
+                        icon={<RefreshCcwIcon />}
+                        label="Change Project Version"
+                        onClick={onChangeProjectVersionClick}
+                    />
+                )}
 
-                {showPromoteToEnvironment && onPromoteClick && (
+                {canUpdate && showPromoteToEnvironment && onPromoteClick && (
                     <EEVersion hidden={true}>
                         <DropdownMenuItem onClick={onPromoteClick}>
                             <RocketIcon />
@@ -52,9 +72,18 @@ const ProjectDeploymentListItemDropdownMenu = ({
                     </EEVersion>
                 )}
 
-                <DropdownMenuSeparator />
+                {canDelete && (
+                    <>
+                        {canUpdate && <DropdownMenuSeparator />}
 
-                <DropdownMenuItem icon={<Trash2Icon />} label="Delete" onClick={onDeleteClick} variant="destructive" />
+                        <DropdownMenuItem
+                            icon={<Trash2Icon />}
+                            label="Delete"
+                            onClick={onDeleteClick}
+                            variant="destructive"
+                        />
+                    </>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );

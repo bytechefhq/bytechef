@@ -10,6 +10,11 @@ import EmptyState from '@/components/EmptyState/EmptyState';
 import JourneySteps from '@/components/JourneySteps/JourneySteps';
 import PageLoader from '@/components/PageLoader';
 import {ButtonGroup} from '@/components/ui/button-group';
+import AgentsFilterLeftSidebarNav, {
+    getAgentsFilter,
+} from '@/pages/automation/agents/components/AgentsFilterLeftSidebarNav';
+import useAgents from '@/pages/automation/agents/hooks/useAgents';
+import isScheduledAgent from '@/pages/automation/agents/utils/isScheduledAgent';
 import {PROJECTS_DOCUMENTATION_URL, getAutomationJourneySteps} from '@/pages/automation/journey/automationJourneySteps';
 import {getAutomationJourney} from '@/pages/automation/journey/getAutomationJourney';
 import loadProject from '@/pages/automation/project/loadProject';
@@ -17,9 +22,13 @@ import handleImportProject from '@/pages/automation/project/utils/handleImportPr
 import ProjectsFilterTitle from '@/pages/automation/projects/components/ProjectsFilterTitle';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ImportCodeWorkflowDialog from '@/pages/platform/code-workflow/components/ImportCodeWorkflowDialog';
+import CopilotButton from '@/shared/components/copilot/CopilotButton';
+import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import useButtonGroupDropdownAlign from '@/shared/hooks/useButtonGroupDropdownAlign';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
 import CategoryTagLeftSidebarNav from '@/shared/layout/CategoryTagLeftSidebarNav';
 import Header from '@/shared/layout/Header';
@@ -28,6 +37,7 @@ import {useImportProjectMutation} from '@/shared/mutations/automation/projects.m
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetProjectCategoriesQuery} from '@/shared/queries/automation/projectCategories.queries';
 import {useGetProjectTagsQuery} from '@/shared/queries/automation/projectTags.queries';
+import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {ProjectKeys, useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useGetTaskDispatcherDefinitionsQuery} from '@/shared/queries/platform/taskDispatcherDefinitions.queries';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -43,7 +53,7 @@ import {
     PlusIcon,
     UploadIcon,
 } from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation, useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
 
@@ -68,6 +78,8 @@ const Projects = () => {
     const isEnterpriseEdition = useApplicationInfoStore((state) => state.application?.edition === EditionType.EE);
     const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
+    const canCreateProject = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');
+
     const [searchParams] = useSearchParams();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const {pathname, search, state: locationState} = useLocation();
@@ -77,6 +89,7 @@ const Projects = () => {
     const {alignOffset, buttonGroupRef, dropdownMenuTriggerRef, handleOpenChange} = useButtonGroupDropdownAlign();
 
     const queryClient = useQueryClient();
+    const registerPostTurn = useCopilotPostTurnRegistry((state) => state.register);
 
     const importProjectMutation = useImportProjectMutation({
         onSuccess: () => {
@@ -101,7 +114,9 @@ const Projects = () => {
         type: tagId ? Type.Tag : Type.Category,
     };
 
-    const isFiltered = filterData.id !== undefined;
+    const agentsFilter = getAgentsFilter(searchParams);
+
+    const isFiltered = filterData.id !== undefined || agentsFilter !== undefined;
 
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery({
         actionDefinitions: true,
@@ -147,6 +162,21 @@ const Projects = () => {
     const initialLoadComplete = useInitialLoadComplete(projectsIsLoading);
 
     const isFirstRun = !isFiltered && projects?.length === 0;
+
+    const {agents, agentsError, agentsIsLoading} = useAgents();
+
+    const filteredProjects = useMemo(() => {
+        if (!projects || !agentsFilter) {
+            return projects;
+        }
+
+        const matchingAgents =
+            agentsFilter === 'scheduled' ? agents.filter((agent) => isScheduledAgent(agent)) : agents;
+
+        const agentProjectIds = new Set(matchingAgents.map((agent) => +agent.projectId));
+
+        return projects.filter((project) => agentProjectIds.has(project.id!));
+    }, [agents, agentsFilter, projects]);
 
     const createMenuItems = (
         <>
@@ -214,6 +244,13 @@ const Projects = () => {
         void loadProject();
     }, []);
 
+    useEffect(() => {
+        return registerPostTurn(Source.PROJECT, () => {
+            void queryClient.invalidateQueries({queryKey: ProjectKeys.projects});
+            void queryClient.invalidateQueries({queryKey: ProjectWorkflowKeys.workflows});
+        });
+    }, [queryClient, registerPostTurn]);
+
     return (
         <LayoutContainer
             header={
@@ -226,33 +263,42 @@ const Projects = () => {
                             centerTitle={true}
                             position="main"
                             right={
-                                <ButtonGroup>
-                                    <ProjectDialog
-                                        onSuccess={(projectId) => projectId && setNewlyCreatedProjectId(projectId)}
-                                        project={undefined}
-                                        triggerNode={
-                                            <Button
-                                                aria-label="Create Project"
-                                                onSelect={(event) => event.preventDefault()}
-                                            >
-                                                New Project
-                                            </Button>
-                                        }
-                                    />
+                                <div className="flex items-center gap-1">
+                                    <CopilotButton source={Source.PROJECT} />
 
-                                    <DropdownMenu>
-                                        <DropdownMenuTrigger asChild>
-                                            <Button aria-label="More create options">
-                                                <ChevronDownIcon />
-                                            </Button>
-                                        </DropdownMenuTrigger>
+                                    {canCreateProject && (
+                                        <ButtonGroup>
+                                            <ProjectDialog
+                                                onSuccess={(projectId) =>
+                                                    projectId && setNewlyCreatedProjectId(projectId)
+                                                }
+                                                project={undefined}
+                                                triggerNode={
+                                                    <Button
+                                                        aria-label="Create Project"
+                                                        onSelect={(event) => event.preventDefault()}
+                                                    >
+                                                        New Project
+                                                    </Button>
+                                                }
+                                            />
 
-                                        <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
-                                    </DropdownMenu>
-                                </ButtonGroup>
+                                            <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                    <Button aria-label="More create options">
+                                                        <ChevronDownIcon />
+                                                    </Button>
+                                                </DropdownMenuTrigger>
+
+                                                <DropdownMenuContent align="end">{createMenuItems}</DropdownMenuContent>
+                                            </DropdownMenu>
+                                        </ButtonGroup>
+                                    )}
+                                </div>
                             }
                             title={
                                 <ProjectsFilterTitle
+                                    agentsFilter={agentsFilter}
                                     categories={categories}
                                     filterByTag={filterData.type === Type.Tag}
                                     filterId={filterData.id}
@@ -269,6 +315,9 @@ const Projects = () => {
                     categoriesIsLoading={categoriesIsLoading}
                     currentCategoryId={currentCategoryId}
                     currentTagId={currentTagId}
+                    middleGroups={<AgentsFilterLeftSidebarNav currentAgentsFilter={agentsFilter} />}
+                    otherFilterActive={agentsFilter !== undefined}
+                    preservedSearchParams={agentsFilter ? `agents=${agentsFilter}` : undefined}
                     tags={tags}
                     tagsClassName="mb-0"
                     tagsEmptyMessage="No defined tags."
@@ -280,16 +329,29 @@ const Projects = () => {
             leftSidebarWidth="64"
         >
             <PageLoader
-                errors={[categoriesError, projectGitConfigurationsError, projectsError, tagsError]}
-                loading={categoriesIsLoading || projectGitConfigurationsIsLoading || projectsIsLoading || tagsIsLoading}
+                errors={[
+                    categoriesError,
+                    projectGitConfigurationsError,
+                    projectsError,
+                    tagsError,
+                    agentsFilter ? agentsError : null,
+                ]}
+                loading={
+                    categoriesIsLoading ||
+                    projectGitConfigurationsIsLoading ||
+                    projectsIsLoading ||
+                    tagsIsLoading ||
+                    (!!agentsFilter && agentsIsLoading)
+                }
             >
-                {projects && projects?.length > 0 && tags ? (
+                {filteredProjects && filteredProjects.length > 0 && tags ? (
                     <ProjectList
                         componentDefinitions={componentDefinitions}
+                        defaultActiveTab={agentsFilter ? 'agents' : 'workflows'}
                         isRefetchingProjects={isRefetchingProjects}
                         newlyCreatedProjectId={newlyCreatedProjectId}
                         projectGitConfigurations={projectGitConfigurations ?? []}
-                        projects={projects}
+                        projects={filteredProjects}
                         tags={tags}
                         taskDispatcherDefinitions={taskDispatcherDefinitions}
                     />
@@ -302,37 +364,39 @@ const Projects = () => {
                 ) : (
                     <EmptyState
                         actions={
-                            <ButtonGroup className="mx-auto" ref={buttonGroupRef}>
-                                <ProjectDialog
-                                    onSuccess={(projectId) => projectId && setNewlyCreatedProjectId(projectId)}
-                                    project={undefined}
-                                    triggerNode={
-                                        <Button
-                                            aria-label="Create Project"
-                                            label="Create Project"
-                                            onClick={() =>
-                                                captureEmptyStateAction(
-                                                    'projects',
-                                                    'create_project',
-                                                    FIRST_RUN_JOURNEY.stage
-                                                )
-                                            }
-                                        />
-                                    }
-                                />
+                            canCreateProject && (
+                                <ButtonGroup className="mx-auto" ref={buttonGroupRef}>
+                                    <ProjectDialog
+                                        onSuccess={(projectId) => projectId && setNewlyCreatedProjectId(projectId)}
+                                        project={undefined}
+                                        triggerNode={
+                                            <Button
+                                                aria-label="Create Project"
+                                                label="Create Project"
+                                                onClick={() =>
+                                                    captureEmptyStateAction(
+                                                        'projects',
+                                                        'create_project',
+                                                        FIRST_RUN_JOURNEY.stage
+                                                    )
+                                                }
+                                            />
+                                        }
+                                    />
 
-                                <DropdownMenu onOpenChange={handleOpenChange}>
-                                    <DropdownMenuTrigger asChild>
-                                        <Button aria-label="More create options" ref={dropdownMenuTriggerRef}>
-                                            <ChevronDownIcon />
-                                        </Button>
-                                    </DropdownMenuTrigger>
+                                    <DropdownMenu onOpenChange={handleOpenChange}>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button aria-label="More create options" ref={dropdownMenuTriggerRef}>
+                                                <ChevronDownIcon />
+                                            </Button>
+                                        </DropdownMenuTrigger>
 
-                                    <DropdownMenuContent align="start" alignOffset={alignOffset}>
-                                        {createMenuItems}
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
-                            </ButtonGroup>
+                                        <DropdownMenuContent align="start" alignOffset={alignOffset}>
+                                            {createMenuItems}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </ButtonGroup>
+                            )
                         }
                         description="A project groups related workflows. Build and test a workflow inside it, then publish and deploy it so it runs on its own."
                         docsLink={{href: PROJECTS_DOCUMENTATION_URL, label: 'How projects work'}}

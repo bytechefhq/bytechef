@@ -5,18 +5,46 @@ import {ProjectListItemTabType} from '@/pages/automation/projects/components/pro
 import {Project, ProjectStatus} from '@/shared/middleware/automation/configuration';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
-import {fireEvent, render, screen} from '@/shared/util/test-utils';
+import {fireEvent, render, screen, windowResizeObserver} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, expect, it, vi} from 'vitest';
+
+const ALL_SCOPES = [
+    'DEPLOYMENT_CREATE',
+    'PROJECT_CREATE',
+    'PROJECT_DELETE',
+    'PROJECT_PUBLISH',
+    'PROJECT_PULL',
+    'PROJECT_SETTINGS',
+    'WORKFLOW_CREATE',
+    'WORKFLOW_EDIT',
+    'WORKSPACE_MANAGE',
+];
 
 const hoisted = vi.hoisted(() => ({
     navigate: vi.fn(),
 }));
 
+const hoistedQueries = vi.hoisted(() => ({
+    useGetWorkspaceProjectDeploymentsQuery: vi.fn(() => ({data: [], isFetching: false, refetch: vi.fn()})),
+}));
+
+const hoistedScope = vi.hoisted(() => ({grantedScopes: [] as string[]}));
+
 vi.mock('react-router-dom', async (importOriginal) => ({
     ...(await importOriginal<typeof import('react-router-dom')>()),
     useNavigate: () => hoisted.navigate,
+}));
+
+vi.mock('@/shared/queries/automation/projectDeployments.queries', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/queries/automation/projectDeployments.queries')>()),
+    useGetWorkspaceProjectDeploymentsQuery: hoistedQueries.useGetWorkspaceProjectDeploymentsQuery,
+}));
+
+vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
+    useHasWorkspaceScope: (_workspaceId: number | undefined, scope: string) =>
+        hoistedScope.grantedScopes.includes(scope),
 }));
 
 vi.mock('@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog', () => ({
@@ -54,13 +82,20 @@ const project = {
 
 const onTabChange = vi.fn();
 
-const renderProjectListItem = (activeTab?: ProjectListItemTabType, projectOverrides: Partial<Project> = {}) =>
+const renderProjectListItem = (
+    activeTab?: ProjectListItemTabType,
+    projectOverrides: Partial<Project> = {},
+    {agentCount = 0, defaultTab}: {agentCount?: number; defaultTab?: ProjectListItemTabType} = {}
+) =>
     render(
         <MemoryRouter>
             <TooltipProvider>
                 <Collapsible open={!!activeTab}>
                     <ProjectListItem
                         activeTab={activeTab}
+                        agentCount={agentCount}
+                        agentsContent={<div>Agents content</div>}
+                        defaultTab={defaultTab}
                         deploymentsContent={<div>Deployments content</div>}
                         onTabChange={onTabChange}
                         project={{...project, ...projectOverrides}}
@@ -72,10 +107,17 @@ const renderProjectListItem = (activeTab?: ProjectListItemTabType, projectOverri
         </MemoryRouter>
     );
 
+const openProjectActionsMenu = async () => {
+    await userEvent.click(screen.getByRole('button', {name: 'More Project Actions'}));
+};
+
 beforeEach(() => {
     applicationInfoStore.setState({workflowTemplates: {enabled: true}});
     hoisted.navigate.mockReset();
+    hoistedScope.grantedScopes = [...ALL_SCOPES];
     onTabChange.mockReset();
+
+    windowResizeObserver();
 });
 
 it('summarizes workflows and deployments and hides the tabs while collapsed', () => {
@@ -132,6 +174,22 @@ it('offers to expand a project without workflows that still has deployments', ()
     renderProjectListItem(undefined, {projectWorkflowIds: []});
 
     expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
+});
+
+it('offers to expand a project that only has agents', () => {
+    renderProjectListItem(undefined, {developmentDeploymentCount: 0, projectWorkflowIds: []}, {agentCount: 1});
+
+    expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
+});
+
+it('offers to expand an empty project in the agents view so an agent can be created', () => {
+    renderProjectListItem(undefined, {developmentDeploymentCount: 0, projectWorkflowIds: []}, {defaultTab: 'agents'});
+
+    expect(screen.getByRole('button', {name: 'Toggle project'})).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Orders_container'));
+
+    expect(onTabChange).toHaveBeenCalledWith('agents');
 });
 
 it('collapses an open row when it is clicked', () => {
@@ -318,4 +376,68 @@ it('shows the draft version when the draft has unpublished changes', () => {
 
     expect(screen.getByText('DRAFT').parentElement).toHaveTextContent('V3DRAFT');
     expect(screen.queryByText('PUBLISHED')).not.toBeInTheDocument();
+});
+
+it('shows every gated project action when all scopes are granted', async () => {
+    renderProjectListItem();
+
+    await openProjectActionsMenu();
+
+    for (const name of ['Publish Project', 'Edit Project', 'Duplicate Project', 'Share Project', 'Delete Project']) {
+        expect(screen.getByRole('menuitem', {name})).toBeInTheDocument();
+    }
+});
+
+it('hides every gated project action when no scope is granted, leaving Export', async () => {
+    hoistedScope.grantedScopes = [];
+
+    renderProjectListItem();
+
+    await openProjectActionsMenu();
+
+    expect(screen.getByRole('menuitem', {name: 'Export Project'})).toBeInTheDocument();
+
+    for (const name of ['Publish Project', 'Edit Project', 'Duplicate Project', 'Share Project', 'Delete Project']) {
+        expect(screen.queryByRole('menuitem', {name})).not.toBeInTheDocument();
+    }
+});
+
+it('hides Publish and Edit when WORKFLOW_EDIT is missing even with PROJECT_PUBLISH', async () => {
+    hoistedScope.grantedScopes = ALL_SCOPES.filter((scope) => scope !== 'WORKFLOW_EDIT');
+
+    renderProjectListItem();
+
+    await openProjectActionsMenu();
+
+    expect(screen.queryByRole('menuitem', {name: 'Publish Project'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', {name: 'Edit Project'})).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', {name: 'Delete Project'})).toBeInTheDocument();
+});
+
+it('hides New Workflow without WORKFLOW_CREATE', () => {
+    hoistedScope.grantedScopes = ALL_SCOPES.filter((scope) => scope !== 'WORKFLOW_CREATE');
+
+    renderProjectListItem('workflows');
+
+    expect(screen.queryByLabelText('Create Workflow')).not.toBeInTheDocument();
+});
+
+it('hides deploying without DEPLOYMENT_CREATE', () => {
+    hoistedScope.grantedScopes = ALL_SCOPES.filter((scope) => scope !== 'DEPLOYMENT_CREATE');
+
+    renderProjectListItem('deployments');
+
+    expect(screen.queryByLabelText('Create Deployment')).not.toBeInTheDocument();
+    expect(screen.queryByText('Save deployment false')).not.toBeInTheDocument();
+});
+
+it('looks up the project deployments of the current environment', () => {
+    environmentStore.setState({currentEnvironmentId: 2});
+
+    renderProjectListItem();
+
+    expect(hoistedQueries.useGetWorkspaceProjectDeploymentsQuery).toHaveBeenCalledWith(
+        expect.objectContaining({environmentId: 2, projectId: 7}),
+        false
+    );
 });

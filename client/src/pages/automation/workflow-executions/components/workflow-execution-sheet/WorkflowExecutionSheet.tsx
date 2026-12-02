@@ -4,7 +4,6 @@ import {Sheet, SheetCloseButton, SheetContent, SheetTitle} from '@/components/ui
 import {Skeleton} from '@/components/ui/skeleton';
 import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {SparklesIcon, WorkflowIcon} from 'lucide-react';
 import {VisuallyHidden} from 'radix-ui';
 
@@ -12,7 +11,11 @@ import {getProjectVersion} from '../../utils/workflowExecutionsTable';
 import WorkflowExecutionDetail from './WorkflowExecutionDetail';
 import useWorkflowExecutionSheet from './hooks/useWorkflowExecutionSheet';
 
-const WorkflowExecutionSheet = () => {
+interface WorkflowExecutionSheetProps {
+    embedded?: boolean;
+}
+
+const WorkflowExecutionSheet = ({embedded = false}: WorkflowExecutionSheetProps) => {
     const {
         copilotEnabled,
         copilotPanelOpen,
@@ -24,8 +27,6 @@ const WorkflowExecutionSheet = () => {
         workflowExecutionLoading,
         workflowExecutionSheetOpen,
     } = useWorkflowExecutionSheet();
-
-    const ff_4077 = useFeatureFlagsStore()('ff-4077');
 
     const projectVersion = workflowExecution ? getProjectVersion(workflowExecution) : undefined;
 
@@ -61,7 +62,7 @@ const WorkflowExecutionSheet = () => {
                         </div>
 
                         <div className="flex items-center gap-1">
-                            {ff_4077 && copilotEnabled && (
+                            {copilotEnabled && (
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
@@ -89,6 +90,7 @@ const WorkflowExecutionSheet = () => {
                     </header>
 
                     <WorkflowExecutionDetail
+                        embedded={embedded}
                         enabled={workflowExecutionSheetOpen}
                         workflowExecutionId={workflowExecutionId}
                     />

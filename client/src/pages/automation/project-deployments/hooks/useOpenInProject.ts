@@ -1,4 +1,6 @@
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import useNavigateInEnvironment from '@/shared/hooks/useNavigateInEnvironment';
 import {ProjectApi, WorkflowApi} from '@/shared/middleware/automation/configuration';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
@@ -10,6 +12,15 @@ import {toast} from 'sonner';
 const PROJECTS_HREF = '/automation/projects';
 
 export default function useOpenInProject({onBeforeNavigate}: {onBeforeNavigate?: () => void} = {}) {
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canViewWorkflow = useHasWorkspaceScope(currentWorkspaceId, 'WORKFLOW_VIEW');
+    const canViewDevelopmentWorkflow = useHasWorkspaceScope(
+        currentWorkspaceId,
+        'WORKFLOW_VIEW',
+        DEVELOPMENT_ENVIRONMENT
+    );
+
     const navigateInEnvironment = useNavigateInEnvironment();
     const queryClient = useQueryClient();
 
@@ -74,5 +85,5 @@ export default function useOpenInProject({onBeforeNavigate}: {onBeforeNavigate?:
         [navigateInDevelopment, queryClient]
     );
 
-    return {openProject, openProjectWorkflow};
+    return {canOpenInProject: canViewWorkflow && canViewDevelopmentWorkflow, openProject, openProjectWorkflow};
 }

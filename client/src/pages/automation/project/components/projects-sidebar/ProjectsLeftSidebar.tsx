@@ -4,6 +4,7 @@ import {ButtonGroup} from '@/components/ui/button-group';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Skeleton} from '@/components/ui/skeleton';
+import ProjectAgentsList from '@/pages/automation/project/components/projects-sidebar/components/ProjectAgentsList';
 import ProjectSelect from '@/pages/automation/project/components/projects-sidebar/components/ProjectSelect';
 import ProjectWorkflowsList from '@/pages/automation/project/components/projects-sidebar/components/ProjectWorkflowsList';
 import WorkflowsListItem from '@/pages/automation/project/components/projects-sidebar/components/WorkflowsListItem';
@@ -20,7 +21,10 @@ import {CODE_WORKFLOW_SORT_OPTIONS, SORT_OPTIONS, SOURCE_ORDER_SORT_OPTION} from
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useCodeWorkflowSourceQuery} from '@/shared/middleware/graphql';
 import {useImportProjectMutation} from '@/shared/mutations/automation/projects.mutations';
-import {useGetProjectWorkflowsQuery, useGetWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
+import {
+    useGetProjectWorkflowsQuery,
+    useGetWorkspaceWorkflowsQuery,
+} from '@/shared/queries/automation/projectWorkflows.queries';
 import {ProjectKeys, useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -33,6 +37,7 @@ import {toast} from 'sonner';
 
 interface ProjectsLeftSidebarProps {
     bottomResizablePanelRef?: RefObject<PanelImperativeHandle | null>;
+    currentAgentId?: string;
     onProjectClick: (projectId: number, projectWorkflowId: number) => void;
     projectId: number;
     currentWorkflowId: string;
@@ -40,6 +45,7 @@ interface ProjectsLeftSidebarProps {
 
 const ProjectsLeftSidebar = ({
     bottomResizablePanelRef,
+    currentAgentId,
     currentWorkflowId,
     onProjectClick,
     projectId,
@@ -54,18 +60,20 @@ const ProjectsLeftSidebar = ({
     const projectFileInputRef = useRef<HTMLInputElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
     const {data: eachProjectWorkflows, isLoading: projectWorkflowsLoading} = useGetProjectWorkflowsQuery(
         selectedProjectId,
         selectedProjectId !== 0
     );
-    const {data: allProjectsWorkflows, isLoading: allProjectsWorkflowsLoading} = useGetWorkflowsQuery(
-        selectedProjectId === 0
+    const {data: allProjectsWorkflows, isLoading: allProjectsWorkflowsLoading} = useGetWorkspaceWorkflowsQuery(
+        currentWorkspaceId!,
+        selectedProjectId === 0 && !!currentWorkspaceId
     );
     const workflows = eachProjectWorkflows || allProjectsWorkflows;
 
     const {calculateTimeDifference, getFilteredWorkflows, getWorkflowsProjectId} = useProjectsLeftSidebar();
 
-    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const workflowTemplatesEnabled = useApplicationInfoStore((state) => state.workflowTemplates.enabled);
 
     const {
@@ -338,6 +346,19 @@ const ProjectsLeftSidebar = ({
                             <span className="w-full py-2 text-sm text-muted-foreground">No workflows found</span>
                         )}
                     </ul>
+                )}
+
+                {!isLoading && (
+                    <div className="mt-4 flex flex-col gap-2">
+                        <h3 className="text-xs font-semibold text-muted-foreground uppercase">Agents</h3>
+
+                        <ProjectAgentsList
+                            calculateTimeDifference={calculateTimeDifference}
+                            currentAgentId={currentAgentId}
+                            emptyMessage="No agents yet."
+                            projectId={selectedProjectId}
+                        />
+                    </div>
                 )}
             </ScrollArea>
 

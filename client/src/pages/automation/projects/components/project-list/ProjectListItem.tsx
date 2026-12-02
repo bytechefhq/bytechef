@@ -24,14 +24,18 @@ import ProjectListItemPublishMenuItem from '@/pages/automation/projects/componen
 import ProjectListItemTabs, {
     ProjectListItemTabType,
 } from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
+import {useProjectListItemScopes} from '@/pages/automation/projects/hooks/useProjectListItemScopes';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
+import ResourceVisibilityBadge from '@/shared/components/visibility/ResourceVisibilityBadge';
+import ResourceVisibilityPicker from '@/shared/components/visibility/ResourceVisibilityPicker';
 import WorkflowDialog from '@/shared/components/workflow/WorkflowDialog';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import EEVersion from '@/shared/edition/EEVersion';
 import {ProjectGitConfigurationI, getProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useHasEnabledAiProvider} from '@/shared/hooks/useHasEnabledAiProvider';
+import {useProjectVisibility} from '@/shared/hooks/useProjectVisibility';
 import {Project, Tag} from '@/shared/middleware/automation/configuration';
 import {useUpdateProjectTagsMutation} from '@/shared/mutations/automation/projectTags.mutations';
 import {useDeleteProjectMutation, useDuplicateProjectMutation} from '@/shared/mutations/automation/projects.mutations';
@@ -42,6 +46,7 @@ import {ProjectTagKeys} from '@/shared/queries/automation/projectTags.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {useGetWorkflowQuery} from '@/shared/queries/automation/workflows.queries';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import getCodeWorkflowLanguageLabel, {isJavaCodeWorkflow} from '@/shared/util/codeWorkflowLanguage-utils';
 import {useQueryClient} from '@tanstack/react-query';
@@ -71,6 +76,10 @@ import ProjectDialog from '../ProjectDialog';
 
 interface ProjectItemProps {
     activeTab?: ProjectListItemTabType;
+    agentCount: number;
+    agentsActions?: ReactNode;
+    agentsContent: ReactNode;
+    defaultTab?: ProjectListItemTabType;
     deploymentsContent: ReactNode;
     onTabChange: (tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => void;
     project: Project;
@@ -85,6 +94,10 @@ const ProjectGitConfigurationDialog = lazy(
 
 const ProjectListItem = ({
     activeTab,
+    agentCount,
+    agentsActions,
+    agentsContent,
+    defaultTab = 'workflows',
     deploymentsContent,
     onTabChange,
     project,
@@ -117,10 +130,31 @@ const ProjectListItem = ({
     });
     const [searchParams] = useSearchParams();
 
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const {
+        canConfigureProjectGit,
+        canCreateProject,
+        canCreateWorkflow,
+        canDeleteProject,
+        canDeployProject,
+        canEditProject,
+        canManageProjectGit,
+        canManageProjectSettings,
+        canPublishProject,
+        canPullProjectFromGit,
+    } = useProjectListItemScopes(currentWorkspaceId);
+
+    const projectVisibility = useProjectVisibility({
+        createdBy: project.createdBy,
+        projectId: project.id,
+        visibility: project.visibility,
+    });
 
     const projectDeploymentsQuery = useGetWorkspaceProjectDeploymentsQuery(
         {
+            environmentId: currentEnvironmentId,
             id: currentWorkspaceId ?? 0,
             projectId: project.id ?? 0,
         },
@@ -138,7 +172,7 @@ const ProjectListItem = ({
     const deploymentCount = project.developmentDeploymentCount;
     const workflowCount = project.projectWorkflowIds?.length ?? 0;
     const hasWorkflows = workflowCount > 0;
-    const expandable = hasWorkflows || deploymentCount !== 0;
+    const expandable = hasWorkflows || agentCount > 0 || deploymentCount !== 0 || defaultTab === 'agents';
     const isPublished = !!(project.lastPublishedDate && project.lastProjectVersion);
     const showPublishedBadge = isPublished && !project.unpublishedChanges;
     const [isImportingN8nWorkflow, setIsImportingN8nWorkflow] = useState(false);
@@ -270,10 +304,28 @@ const ProjectListItem = ({
                 return;
             }
 
-            onTabChange(activeTab ? undefined : 'workflows');
+            onTabChange(activeTab ? undefined : defaultTab);
         },
-        [activeTab, expandable, onTabChange, showProjectDeploymentDialog]
+        [activeTab, defaultTab, expandable, onTabChange, showProjectDeploymentDialog]
     );
+
+    const renderVisibilityPicker = () => {
+        if (!projectVisibility.canManage) {
+            return null;
+        }
+
+        return (
+            <div className="min-w-64 p-3">
+                <ResourceVisibilityPicker
+                    grantedUserIds={projectVisibility.grantedUserIds}
+                    onGrantedUserIdsChange={projectVisibility.onGrantedUserIdsChange}
+                    onVisibilityChange={projectVisibility.onVisibilityChange}
+                    visibility={project.visibility || 'WORKSPACE'}
+                    workspaceMembers={projectVisibility.workspaceMembers}
+                />
+            </div>
+        );
+    };
 
     return (
         <>
@@ -337,6 +389,33 @@ const ProjectListItem = ({
                                     weight="semibold"
                                 />
                             )}
+
+                            {projectVisibility.enabled && !projectVisibility.canManage && (
+                                <ResourceVisibilityBadge visibility={project.visibility || 'WORKSPACE'} />
+                            )}
+
+                            {projectVisibility.canManage && (
+                                <div onClick={(event) => event.stopPropagation()}>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <button
+                                                aria-label="Change visibility"
+                                                className="cursor-pointer rounded-sm hover:bg-surface-neutral-primary-hover"
+                                                type="button"
+                                            >
+                                                <ResourceVisibilityBadge
+                                                    grantedUserCount={projectVisibility.grantedUserIds.length}
+                                                    visibility={project.visibility || 'WORKSPACE'}
+                                                />
+                                            </button>
+                                        </DropdownMenuTrigger>
+
+                                        <DropdownMenuContent align="start" className="p-0">
+                                            {renderVisibilityPicker()}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </div>
+                            )}
                         </div>
 
                         <div className="relative mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
@@ -370,6 +449,7 @@ const ProjectListItem = ({
                                                 },
                                             })}
                                             id={project.id!}
+                                            readOnly={!canEditProject}
                                             remainingTags={remainingTags}
                                             tags={project.tags}
                                             updateTagsMutation={updateProjectTagsMutation}
@@ -432,31 +512,39 @@ const ProjectListItem = ({
 
                             <DropdownMenuContent align="end">
                                 <DropdownMenuGroup aria-label="Project Actions">
-                                    <DropdownMenuItem
-                                        aria-label="Edit Project"
-                                        icon={<EditIcon />}
-                                        label="Edit"
-                                        onClick={() => setShowEditDialog(true)}
-                                    />
+                                    {canEditProject && (
+                                        <DropdownMenuItem
+                                            aria-label="Edit Project"
+                                            icon={<EditIcon />}
+                                            label="Edit"
+                                            onClick={() => setShowEditDialog(true)}
+                                        />
+                                    )}
 
-                                    <ProjectListItemPublishMenuItem
-                                        hasWorkflows={hasWorkflows}
-                                        onClick={() => setShowPublishProjectDialog(true)}
-                                    />
+                                    {canPublishProject && (
+                                        <ProjectListItemPublishMenuItem
+                                            hasWorkflows={hasWorkflows}
+                                            onClick={() => setShowPublishProjectDialog(true)}
+                                        />
+                                    )}
 
-                                    <DropdownMenuItem
-                                        aria-label="Duplicate Project"
-                                        icon={<CopyPlusIcon />}
-                                        label="Duplicate"
-                                        onClick={() => duplicateProjectMutation.mutate(project.id!)}
-                                    />
+                                    {canCreateProject && (
+                                        <DropdownMenuItem
+                                            aria-label="Duplicate Project"
+                                            icon={<CopyPlusIcon />}
+                                            label="Duplicate"
+                                            onClick={() => duplicateProjectMutation.mutate(project.id!)}
+                                        />
+                                    )}
 
-                                    <DropdownMenuItem
-                                        aria-label="Share Project"
-                                        icon={<Share2Icon />}
-                                        label="Share"
-                                        onClick={() => setShowProjectShareDialog(true)}
-                                    />
+                                    {canManageProjectSettings && (
+                                        <DropdownMenuItem
+                                            aria-label="Share Project"
+                                            icon={<Share2Icon />}
+                                            label="Share"
+                                            onClick={() => setShowProjectShareDialog(true)}
+                                        />
+                                    )}
 
                                     {templatesSubmissionForm && (
                                         <DropdownMenuItem
@@ -480,19 +568,23 @@ const ProjectListItem = ({
                                 <DropdownMenuSeparator />
 
                                 <DropdownMenuGroup aria-label="Workflow Actions">
-                                    <DropdownMenuItem
-                                        aria-label="New Workflow"
-                                        icon={<PlusIcon />}
-                                        label="New Workflow"
-                                        onSelect={() => setShowWorkflowDialog(true)}
-                                    />
+                                    {canCreateWorkflow && (
+                                        <>
+                                            <DropdownMenuItem
+                                                aria-label="New Workflow"
+                                                icon={<PlusIcon />}
+                                                label="New Workflow"
+                                                onSelect={() => setShowWorkflowDialog(true)}
+                                            />
 
-                                    <DropdownMenuItem
-                                        aria-label="Import Workflow"
-                                        icon={<UploadIcon />}
-                                        label="Import Workflow"
-                                        onSelect={() => hiddenFileInputRef.current?.click()}
-                                    />
+                                            <DropdownMenuItem
+                                                aria-label="Import Workflow"
+                                                icon={<UploadIcon />}
+                                                label="Import Workflow"
+                                                onSelect={() => hiddenFileInputRef.current?.click()}
+                                            />
+                                        </>
+                                    )}
 
                                     {hasWorkflows && (
                                         <DropdownMenuItem
@@ -508,50 +600,62 @@ const ProjectListItem = ({
                                     )}
                                 </DropdownMenuGroup>
 
-                                <DropdownMenuSeparator />
-
-                                <DropdownMenuGroup aria-label="Deployment Actions">
-                                    <ProjectListItemNewDeploymentMenuItem
-                                        hasWorkflows={hasWorkflows}
-                                        isPublished={isPublished}
-                                        onClick={handleNewDeploymentClick}
-                                    />
-                                </DropdownMenuGroup>
-
-                                <DropdownMenuSeparator />
-
-                                {ff_1039 && (
-                                    <EEVersion hidden={true}>
-                                        <DropdownMenuItem
-                                            aria-label="Pull Project from Git"
-                                            disabled={!projectGitConfiguration?.enabled}
-                                            icon={<GitPullRequestArrowIcon />}
-                                            label="Pull Project from Git"
-                                            onClick={handlePullProjectFromGitClick}
-                                        />
-
-                                        <DropdownMenuItem
-                                            aria-label="Git Configuration"
-                                            icon={<GitBranchIcon />}
-                                            label="Git Configuration"
-                                            onClick={() => setShowProjectGitConfigurationDialog(true)}
-                                        />
-
+                                {canDeployProject && (
+                                    <>
                                         <DropdownMenuSeparator />
+
+                                        <DropdownMenuGroup aria-label="Deployment Actions">
+                                            <ProjectListItemNewDeploymentMenuItem
+                                                hasWorkflows={hasWorkflows}
+                                                isPublished={isPublished}
+                                                onClick={handleNewDeploymentClick}
+                                            />
+                                        </DropdownMenuGroup>
+                                    </>
+                                )}
+
+                                {ff_1039 && canManageProjectGit && (
+                                    <EEVersion hidden={true}>
+                                        <DropdownMenuSeparator />
+
+                                        {canPullProjectFromGit && (
+                                            <DropdownMenuItem
+                                                aria-label="Pull Project from Git"
+                                                disabled={!projectGitConfiguration?.enabled}
+                                                icon={<GitPullRequestArrowIcon />}
+                                                label="Pull Project from Git"
+                                                onClick={handlePullProjectFromGitClick}
+                                            />
+                                        )}
+
+                                        {canConfigureProjectGit && (
+                                            <DropdownMenuItem
+                                                aria-label="Git Configuration"
+                                                icon={<GitBranchIcon />}
+                                                label="Git Configuration"
+                                                onClick={() => setShowProjectGitConfigurationDialog(true)}
+                                            />
+                                        )}
                                     </EEVersion>
                                 )}
 
-                                <DropdownMenuItem
-                                    aria-label="Delete Project"
-                                    icon={<Trash2Icon />}
-                                    label="Delete"
-                                    onClick={(event: MouseEvent) => {
-                                        setShowDeleteDialog(true);
+                                {canDeleteProject && (
+                                    <>
+                                        <DropdownMenuSeparator />
 
-                                        event.stopPropagation();
-                                    }}
-                                    variant="destructive"
-                                />
+                                        <DropdownMenuItem
+                                            aria-label="Delete Project"
+                                            icon={<Trash2Icon />}
+                                            label="Delete"
+                                            onClick={(event: MouseEvent) => {
+                                                setShowDeleteDialog(true);
+
+                                                event.stopPropagation();
+                                            }}
+                                            variant="destructive"
+                                        />
+                                    </>
+                                )}
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
@@ -561,7 +665,7 @@ const ProjectListItem = ({
             <CollapsibleContent className="mt-1 mr-3 mb-3 ml-11">
                 <ProjectListItemTabs
                     actions={
-                        activeTab === 'workflows' && hasWorkflows && !project.codeWorkflow ? (
+                        activeTab === 'workflows' && hasWorkflows && !project.codeWorkflow && canCreateWorkflow ? (
                             <ButtonGroup aria-label="Workflow Creation Actions">
                                 <Button
                                     aria-label="Create Workflow"
@@ -648,7 +752,7 @@ const ProjectListItem = ({
                                     </DropdownMenuContent>
                                 </DropdownMenu>
                             </ButtonGroup>
-                        ) : activeTab === 'deployments' && isPublished && deploymentCount !== 0 ? (
+                        ) : activeTab === 'deployments' && canDeployProject && isPublished && deploymentCount !== 0 ? (
                             <ProjectDeploymentDialog
                                 onSuccess={(projectDeploymentId) => onTabChange('deployments', projectDeploymentId)}
                                 projectDeployment={{
@@ -664,11 +768,16 @@ const ProjectListItem = ({
                                     </Button>
                                 }
                             />
+                        ) : activeTab === 'agents' ? (
+                            <div onClick={(event) => event.stopPropagation()}>{agentsActions}</div>
                         ) : undefined
                     }
-                    activeTab={activeTab ?? 'workflows'}
+                    activeTab={activeTab ?? defaultTab}
+                    agentCount={agentCount}
+                    agentsContent={agentsContent}
                     deploymentsContent={deploymentsContent}
                     onTabChange={(tab) => onTabChange(tab)}
+                    workflowCount={workflowCount}
                     workflowsContent={workflowsContent}
                 />
             </CollapsibleContent>

@@ -134,12 +134,12 @@ vi.mock('@/shared/queries/automation/workflows.queries', () => ({
 }));
 
 const mockGetProjectWorkflowsQuery = vi.fn();
-const mockGetWorkflowsQuery = vi.fn();
+const mockGetWorkspaceWorkflowsQuery = vi.fn();
 vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     useGetProjectWorkflowsQuery: (...args: any[]) => mockGetProjectWorkflowsQuery(...args),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    useGetWorkflowsQuery: (...args: any[]) => mockGetWorkflowsQuery(...args),
+    useGetWorkspaceWorkflowsQuery: (...args: any[]) => mockGetWorkspaceWorkflowsQuery(...args),
 }));
 
 const mockGetWorkspaceProjectsQuery = vi.fn();
@@ -208,10 +208,10 @@ const setupQueries = ({
 
     if (selectedProjectId !== 0) {
         mockGetProjectWorkflowsQuery.mockReturnValue({data: workflows, isLoading: loading});
-        mockGetWorkflowsQuery.mockReturnValue({data: undefined, isLoading: false});
+        mockGetWorkspaceWorkflowsQuery.mockReturnValue({data: undefined, isLoading: false});
     } else {
         mockGetProjectWorkflowsQuery.mockReturnValue({data: undefined, isLoading: false});
-        mockGetWorkflowsQuery.mockReturnValue({data: workflows, isLoading: loading});
+        mockGetWorkspaceWorkflowsQuery.mockReturnValue({data: workflows, isLoading: loading});
     }
 };
 
@@ -262,6 +262,16 @@ describe('ProjectsLeftSidebar', () => {
         // Lists per project
         const items = await screen.findAllByTestId('project-workflows-list');
         expect(items).toHaveLength(projects.length);
+    });
+
+    it('renders the agents list without wrapping it in another list', async () => {
+        setupQueries({selectedProjectId: 7, workflows: []});
+
+        renderWithProviders(<ProjectsLeftSidebar {...baseProps} projectId={7} />);
+
+        const emptyMessage = await screen.findByText('No agents yet.');
+
+        expect(emptyMessage.closest('ul')).toBeNull();
     });
 
     it('renders WorkflowsListItem for each workflow when a specific project is selected', async () => {
@@ -480,7 +490,7 @@ describe('ProjectsLeftSidebar', () => {
         expect(items).toHaveLength(projects.length);
 
         // Verify the "all workflows" query was called with enabled=true
-        expect(mockGetWorkflowsQuery).toHaveBeenCalledWith(true);
+        expect(mockGetWorkspaceWorkflowsQuery).toHaveBeenCalledWith(10, true);
         // And the project-specific query was disabled (NaN is converted to 0)
         expect(mockGetProjectWorkflowsQuery).toHaveBeenCalledWith(0, false);
     });

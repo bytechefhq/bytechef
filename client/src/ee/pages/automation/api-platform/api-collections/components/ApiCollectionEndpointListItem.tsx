@@ -13,26 +13,21 @@ import {
 } from '@/components/ui/dropdown-menu';
 import ApiCollectionEndpointDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionEndpointDialog';
 import {getApiCollectionEndpointPath} from '@/ee/pages/automation/api-platform/api-collections/utils/getApiCollectionEndpointPath';
+import {getHttpMethodBadgeStyles} from '@/ee/pages/automation/api-platform/api-collections/utils/getHttpMethodBadgeStyles';
 import {ApiCollectionEndpoint} from '@/ee/shared/middleware/automation/api-platform';
 import {useDeleteApiCollectionEndpointMutation} from '@/ee/shared/mutations/automation/apiCollectionEndpoints.mutations';
 import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
 import ProjectDeploymentEditWorkflowDialog from '@/pages/automation/project-deployments/components/ProjectDeploymentEditWorkflowDialog';
 import useOpenInProject from '@/pages/automation/project-deployments/hooks/useOpenInProject';
 import useProjectDeploymentWorkflowSheetStore from '@/pages/automation/project-deployments/stores/useProjectDeploymentWorkflowSheetStore';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import OpenInButton from '@/shared/components/OpenInButton';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {ProjectDeploymentWorkflow, Workflow} from '@/shared/middleware/automation/configuration';
 import {useEnableProjectDeploymentWorkflowMutation} from '@/shared/mutations/automation/projectDeploymentWorkflows.mutations';
 import {handleActivationKeyDown} from '@/shared/util/keyboard-utils';
 import {useQueryClient} from '@tanstack/react-query';
-import {
-    CloudDownloadIcon,
-    EditIcon,
-    EllipsisVerticalIcon,
-    FolderSyncIcon,
-    SendToBackIcon,
-    Trash2Icon,
-    UploadIcon,
-} from 'lucide-react';
+import {EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
 import {useMemo, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -58,6 +53,11 @@ const ApiCollectionEndpointListItem = ({
     const [showEditApiCollectionEndpointDialog, setShowEditApiCollectionEndpointDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditWorkflowDialog, setShowEditWorkflowDialog] = useState(false);
+
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const canEditApiCollection = useHasWorkspaceScope(currentWorkspaceId, 'API_PLATFORM_EDIT');
+    const canEditDeployment = useHasWorkspaceScope(currentWorkspaceId, 'DEPLOYMENT_EDIT');
 
     const {openProjectWorkflow} = useOpenInProject();
 
@@ -117,40 +117,7 @@ const ApiCollectionEndpointListItem = ({
 
     const method = apiCollectionEndpoint.httpMethod;
 
-    const httpMethodStyles = useMemo(() => {
-        switch (method) {
-            case 'GET':
-                return {
-                    icon: <CloudDownloadIcon className="size-3" />,
-                    textColor: 'text-content-brand-primary',
-                };
-            case 'POST':
-                return {
-                    icon: <UploadIcon className="size-3" />,
-                    textColor: 'text-content-success-primary',
-                };
-            case 'PUT':
-                return {
-                    icon: <SendToBackIcon className="size-3" />,
-                    textColor: 'text-content-warning-primary',
-                };
-            case 'PATCH':
-                return {
-                    icon: <FolderSyncIcon className="size-3" />,
-                    textColor: 'text-orange-700 dark:text-orange-400',
-                };
-            case 'DELETE':
-                return {
-                    icon: <Trash2Icon className="size-3" />,
-                    textColor: 'text-content-destructive-primary',
-                };
-            default:
-                return {
-                    icon: undefined,
-                    textColor: '',
-                };
-        }
-    }, [method]);
+    const httpMethodStyles = useMemo(() => getHttpMethodBadgeStyles(method), [method]);
 
     const {icon, textColor} = httpMethodStyles;
 
@@ -199,39 +166,59 @@ const ApiCollectionEndpointListItem = ({
                     <span className="text-xs">No executions</span>
                 )}
 
-                <Switch checked={apiCollectionEndpoint.enabled} onCheckedChange={handleApiCollectionEndpointEnable} />
+                <Switch
+                    aria-label="Enable API Endpoint"
+                    checked={apiCollectionEndpoint.enabled}
+                    disabled={!canEditDeployment}
+                    onCheckedChange={handleApiCollectionEndpointEnable}
+                />
 
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button icon={<EllipsisVerticalIcon />} size="icon" variant="ghost" />
-                    </DropdownMenuTrigger>
+                {(canEditApiCollection || canEditDeployment) && (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                aria-label="API Endpoint actions"
+                                icon={<EllipsisVerticalIcon />}
+                                size="icon"
+                                variant="ghost"
+                            />
+                        </DropdownMenuTrigger>
 
-                    <DropdownMenuContent align="end" className="p-0">
-                        <DropdownMenuItem
-                            className="dropdown-menu-item"
-                            onClick={() => setShowEditApiCollectionEndpointDialog(true)}
-                        >
-                            <EditIcon /> Edit Endpoint
-                        </DropdownMenuItem>
+                        <DropdownMenuContent align="end" className="p-0">
+                            {canEditApiCollection && (
+                                <DropdownMenuItem
+                                    className="dropdown-menu-item"
+                                    onClick={() => setShowEditApiCollectionEndpointDialog(true)}
+                                >
+                                    <EditIcon /> Edit Endpoint
+                                </DropdownMenuItem>
+                            )}
 
-                        <DropdownMenuItem
-                            className="dropdown-menu-item"
-                            onClick={() => setShowEditWorkflowDialog(true)}
-                        >
-                            <EditIcon /> Edit Workflow
-                        </DropdownMenuItem>
+                            {canEditDeployment && (
+                                <DropdownMenuItem
+                                    className="dropdown-menu-item"
+                                    onClick={() => setShowEditWorkflowDialog(true)}
+                                >
+                                    <EditIcon /> Edit Workflow
+                                </DropdownMenuItem>
+                            )}
 
-                        <DropdownMenuSeparator className="m-0" />
+                            {canEditApiCollection && (
+                                <>
+                                    <DropdownMenuSeparator className="m-0" />
 
-                        <DropdownMenuItem
-                            className="dropdown-menu-item-destructive"
-                            onClick={() => setShowDeleteDialog(true)}
-                            variant="destructive"
-                        >
-                            <Trash2Icon /> Delete
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                                    <DropdownMenuItem
+                                        className="dropdown-menu-item-destructive"
+                                        onClick={() => setShowDeleteDialog(true)}
+                                        variant="destructive"
+                                    >
+                                        <Trash2Icon /> Delete
+                                    </DropdownMenuItem>
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                )}
             </div>
 
             {showDeleteDialog && (
