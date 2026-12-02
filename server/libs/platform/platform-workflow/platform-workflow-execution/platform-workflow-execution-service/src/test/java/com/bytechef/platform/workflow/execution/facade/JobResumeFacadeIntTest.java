@@ -1056,7 +1056,8 @@ class JobResumeFacadeIntTest {
         ILoggingEvent gaveUpLoggingEvent = findLoggingEvent(listAppender, "gave up");
 
         assertThat(gaveUpLoggingEvent.getLevel()).isEqualTo(Level.WARN);
-        assertThat(gaveUpLoggingEvent.getFormattedMessage()).contains("after 5 attempts");
+        assertThat(gaveUpLoggingEvent.getFormattedMessage())
+            .contains("after " + JobResumeFacadeImpl.MAX_STOP_SUBFLOW_ATTEMPTS + " attempts");
 
         IThrowableProxy throwableProxy = gaveUpLoggingEvent.getThrowableProxy();
 
