@@ -1026,6 +1026,30 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testCancelSuspendedJobCancelsAJobOnAPlainSuspend() {
+        long jobId = saveJob(Job.Status.STOPPED, true, null);
+
+        String jobResumeId = getStoredJobResumeId(jobId);
+
+        taskStateFacade.save(JobResumeId.parse(jobResumeId), new Suspend(Map.of(), null));
+
+        assertThat(jobResumeFacade.cancelSuspendedJob(jobId)).isTrue();
+
+        Job job = jobService.getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(job.getEndDate()).isNotNull();
+        assertThat(job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
+        assertThat(job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
+        assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
+        assertThat(getJobApprovalClosedEvents()).isEmpty();
+        assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.CANCELLED);
+        assertThat(jobResumeFacade.resumeJob(jobResumeId, Map.of())).isEqualTo(JobResumeOutcome.GONE);
+
+        assertNothingResumed();
+    }
+
+    @Test
     void testCancelSuspendedJobLeavesAJobThatIsNotSuspended() {
         long runningJobId = saveJob(Job.Status.STARTED, true, null);
         long stoppedJobId = saveJob(Job.Status.STOPPED, false, null);

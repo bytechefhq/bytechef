@@ -96,7 +96,7 @@ public class JobApiController implements JobApi {
 
     @Override
     public ResponseEntity<Void> stopJob(Long id) {
-        if (!jobResumeFacade.cancelApproval(id) && !jobResumeFacade.cancelSubflowWait(id)) {
+        if (!jobResumeFacade.cancelSuspendedJob(id)) {
             jobFacade.stopJob(id);
         }
 
