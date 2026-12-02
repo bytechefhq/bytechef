@@ -46,6 +46,7 @@ public class GoogleCalendarConstants {
     public static final String END = "end";
     public static final String EVENT_ID = "eventId";
     public static final String EVENT_TYPE = "eventType";
+    public static final String EXCLUDE_EVENT_IDS = "excludeEventIds";
     public static final String GUEST_CAN_INVITE_OTHERS = "guestsCanInviteOthers";
     public static final String GUEST_CAN_MODIFY = "guestsCanModify";
     public static final String GUEST_CAN_SEE_OTHER_GUESTS = "guestsCanSeeOtherGuests";

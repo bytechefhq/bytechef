@@ -224,6 +224,48 @@ public class GoogleCalendarUtils {
         return convertToCustomEvents(filterEvents(from, to, items, calendarTimezone), calendarTimezone);
     }
 
+    /**
+     * The events that make the calendar busy between {@code from} and {@code to}: every page, recurring events
+     * expanded, without cancelled events, events marked free (transparent) and the given excluded ids.
+     */
+    public static List<CustomEvent> getBusyEvents(
+        Calendar calendar, String calendarId, LocalDateTime from, LocalDateTime to, String timezone,
+        List<String> excludeEventIds) {
+
+        List<Event> items = new ArrayList<>();
+        String pageToken = null;
+
+        try {
+            do {
+                Events events = calendar.events()
+                    .list(calendarId)
+                    .setSingleEvents(true)
+                    .setShowDeleted(false)
+                    .setOrderBy("startTime")
+                    .setTimeMin(new DateTime(convertLocalDateTimeToDateInTimezone(from, timezone)))
+                    .setTimeMax(new DateTime(convertLocalDateTimeToDateInTimezone(to, timezone)))
+                    .setPageToken(pageToken)
+                    .execute();
+
+                if (events.getItems() != null) {
+                    items.addAll(events.getItems());
+                }
+
+                pageToken = events.getNextPageToken();
+            } while (pageToken != null);
+        } catch (IOException e) {
+            throw translateGoogleIOException(e);
+        }
+
+        List<Event> busyItems = items.stream()
+            .filter(event -> !"cancelled".equals(event.getStatus()))
+            .filter(event -> !"transparent".equals(event.getTransparency()))
+            .filter(event -> !excludeEventIds.contains(event.getId()))
+            .toList();
+
+        return convertToCustomEvents(filterEvents(from, to, busyItems, timezone), timezone);
+    }
+
     private static List<Event> filterEvents(LocalDateTime from, LocalDateTime to, List<Event> items, String timezone) {
         if (from == null && to == null) {
             return items;
