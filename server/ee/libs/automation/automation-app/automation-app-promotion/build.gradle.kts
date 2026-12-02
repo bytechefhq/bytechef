@@ -1,6 +1,7 @@
 dependencies {
     api(project(":server:ee:libs:automation:automation-promotion:automation-promotion-api"))
 
+    implementation(libs.net.javacrumbs.shedlock.shedlock.spring)
     implementation("org.apache.commons:commons-lang3")
     implementation("org.jspecify:jspecify")
     implementation("org.slf4j:slf4j-api")
@@ -10,6 +11,7 @@ dependencies {
     implementation("org.springframework.security:spring-security-core")
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     implementation(project(":server:libs:core:exception:exception-api"))
+    implementation(project(":server:libs:core:tenant:tenant-api"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
