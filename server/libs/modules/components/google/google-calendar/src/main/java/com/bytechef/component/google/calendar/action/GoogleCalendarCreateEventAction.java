@@ -34,6 +34,7 @@ import static com.bytechef.component.google.calendar.constant.GoogleCalendarCons
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.CALENDAR_ID_PROPERTY;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.DESCRIPTION;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.END;
+import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.EVENT_ID;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.EVENT_OUTPUT_PROPERTY;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.GUEST_CAN_INVITE_OTHERS;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.GUEST_CAN_MODIFY;
@@ -58,6 +59,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils.CustomEvent;
 import com.bytechef.google.commons.GoogleServices;
 import com.bytechef.google.commons.GoogleUtils;
+import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.services.calendar.Calendar;
 import com.google.api.services.calendar.model.Event;
 import com.google.api.services.calendar.model.EventAttachment;
@@ -78,6 +80,12 @@ public class GoogleCalendarCreateEventAction {
         .help("", "https://docs.bytechef.io/reference/components/google-calendar_v1#create-event")
         .properties(
             CALENDAR_ID_PROPERTY,
+            string(EVENT_ID)
+                .label("Event ID")
+                .description(
+                    "Your own id for the event: 5–1024 characters, lowercase a–v and digits 0–9 (base32hex). " +
+                        "Creating again with the same id returns the existing event.")
+                .required(false),
             string(SUMMARY)
                 .label("Title")
                 .description("Title of the event.")
@@ -200,7 +208,10 @@ public class GoogleCalendarCreateEventAction {
         Calendar calendar = GoogleServices.getCalendar(connectionParameters);
         String timezone = GoogleUtils.getCalendarTimezone(calendar);
 
+        String eventId = inputParameters.getString(EVENT_ID);
+
         Event event = new Event()
+            .setId(eventId)
             .setAttachments(eventAttachments)
             .setAttendees(eventAttendees)
             .setDescription(inputParameters.getString(DESCRIPTION))
@@ -216,16 +227,34 @@ public class GoogleCalendarCreateEventAction {
             .setStart(createEventDateTime(inputParameters, START, timezone))
             .setSummary(inputParameters.getString(SUMMARY));
 
+        String calendarId = inputParameters.getRequiredString(CALENDAR_ID);
         Event newEvent;
+
         try {
             newEvent = calendar.events()
-                .insert(inputParameters.getRequiredString(CALENDAR_ID), event)
+                .insert(calendarId, event)
                 .setSendUpdates(inputParameters.getString(SEND_UPDATES))
                 .execute();
+        } catch (GoogleJsonResponseException e) {
+            if (eventId == null || e.getStatusCode() != 409) {
+                throw translateGoogleIOException(e);
+            }
+
+            newEvent = getExistingEvent(calendar, calendarId, eventId);
         } catch (IOException e) {
             throw translateGoogleIOException(e);
         }
 
         return createCustomEvent(newEvent, timezone);
+    }
+
+    private static Event getExistingEvent(Calendar calendar, String calendarId, String eventId) {
+        try {
+            return calendar.events()
+                .get(calendarId, eventId)
+                .execute();
+        } catch (IOException e) {
+            throw translateGoogleIOException(e);
+        }
     }
 }
