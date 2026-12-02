@@ -26,6 +26,11 @@ public class MetadataConstants {
     public static final String APPROVAL_RESUME = "__BYTECHEF_APPROVAL_RESUME__";
     public static final String CALLABLE_RESPONSE = "__callableResponse";
     public static final String CANCELLED_JOB_RESUME_ID = "cancelledJobResumeId";
+
+    /**
+     * The resume id whose resume of an agent's sub-workflow batch was claimed, so a later event never re-drives it.
+     */
+    public static final String CLAIMED_JOB_RESUME_ID = "__BYTECHEF_CLAIMED_JOB_RESUME_ID__";
     public static final String CONNECTION_IDS = "connectionIds";
     public static final String CONSUMED_APPROVAL_IDS = "consumedApprovalIds";
     public static final String CONSUMED_JOB_RESUME_ID = "consumedJobResumeId";

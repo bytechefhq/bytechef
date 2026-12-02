@@ -140,7 +140,7 @@ class AgentJobResumer {
         Map<String, Map<String, Object>> subflowOutcomes = null;
 
         if (isConsumed(agentJob, agentJobResumeId)) {
-            if (!subflowBatch.isComplete()) {
+            if (!subflowBatch.isComplete() || isClaimed(agentJob, agentJobResumeId)) {
                 log.warn(
                     "Agent job {} no longer waits on suspend {}; not recording request {}", agentJobId,
                     agentJobResumeId, requestId);
@@ -149,7 +149,8 @@ class AgentJobResumer {
             }
 
             // Re-drive: the batch was closed but the agent was never claimed (a crash or a failed claim). The
-            // versioned write below makes sure the agent is still in the state read here when it is claimed.
+            // versioned write below makes sure the agent is still in the state read here when it is claimed. A
+            // claimed resume is never re-driven: a STOPPED agent that carries the marker was stopped after it resumed.
 
             log.warn(
                 "Agent job {} closed its sub-workflow batch for suspend {} but was not resumed; resuming it now",
@@ -319,6 +320,8 @@ class AgentJobResumer {
             return false;
         }
 
+        markClaimed(agentJobId, agentJobResumeId);
+
         try {
             jobFacade.resumeClaimedJob(agentJobId, taskExecutionResumeId, resumeData);
         } catch (RuntimeException exception) {
@@ -330,6 +333,46 @@ class AgentJobResumer {
         }
 
         return true;
+    }
+
+    /**
+     * Records that the resume of {@code agentJobResumeId} was claimed. The claim is an atomic status update that cannot
+     * carry metadata, so the marker follows it in a versioned write, before the resume is dispatched and the agent
+     * starts writing the job itself. If the marker cannot be written the resume is still dispatched: stranding a
+     * claimed agent is worse than the narrow chance of a later re-drive.
+     */
+    private void markClaimed(long agentJobId, String agentJobResumeId) {
+        for (int attempt = 1; attempt <= MAX_RECORD_ATTEMPTS; attempt++) {
+            try {
+                Job agentJob = jobService.getJob(agentJobId);
+
+                Map<String, Object> agentJobMetadata = new HashMap<>(agentJob.getMetadata());
+
+                agentJobMetadata.put(MetadataConstants.CLAIMED_JOB_RESUME_ID, agentJobResumeId);
+
+                agentJob.setMetadata(agentJobMetadata);
+
+                jobService.update(agentJob);
+
+                return;
+            } catch (OptimisticLockingFailureException exception) {
+                log.debug(
+                    "Marking the claimed resume of agent job {} lost to a concurrent update; retrying", agentJobId,
+                    exception);
+
+                if (attempt < MAX_RECORD_ATTEMPTS && !sleepBeforeRetry()) {
+                    break;
+                }
+            } catch (RuntimeException exception) {
+                log.warn("Failed to mark the claimed resume of agent job {}", agentJobId, exception);
+
+                return;
+            }
+        }
+
+        log.warn(
+            "Could not mark the claimed resume of agent job {} for suspend {}; dispatching it anyway", agentJobId,
+            agentJobResumeId);
     }
 
     private SubflowBatch healEndedEntries(SubflowBatch subflowBatch) {
@@ -418,6 +461,10 @@ class AgentJobResumer {
         agentJobMetadata.remove(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID);
 
         agentJob.setMetadata(agentJobMetadata);
+    }
+
+    private static boolean isClaimed(Job agentJob, String agentJobResumeId) {
+        return Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CLAIMED_JOB_RESUME_ID));
     }
 
     private static boolean isConsumed(Job agentJob, String agentJobResumeId) {

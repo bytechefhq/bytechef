@@ -504,6 +504,7 @@ class AgentJobResumerIntTest {
         assertThat(crashedAgentJob.getStatus()).isEqualTo(Job.Status.STOPPED);
         assertThat(new HashMap<String, Object>(crashedAgentJob.getMetadata())).containsEntry(
             MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
+        assertThat(crashedAgentJob.getMetadata()).doesNotContainKey(MetadataConstants.CLAIMED_JOB_RESUME_ID);
         assertThat(getStoredBatch(agentJob).isComplete()).isTrue();
 
         verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
@@ -516,6 +517,38 @@ class AgentJobResumerIntTest {
         assertThat(captureSubflowOutcomes(agentJob)).containsOnlyKeys("first", "second");
 
         assertResumedAndConsumed(agentJob);
+    }
+
+    @Test
+    void testUserStopAfterTheResumeIsNotUndoneByALateDuplicate() {
+        Job firstChildJob = saveChildJob(Job.Status.STARTED, "first");
+        Job secondChildJob = saveChildJob(Job.Status.STARTED, "second");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(),
+            pendingBatch(List.of("first", "second"), List.of(firstChildJob, secondChildJob)));
+
+        assertThat(record(agentJob, "first", getJobId(firstChildJob), Job.Status.COMPLETED, null)).isTrue();
+        assertThat(record(agentJob, "second", getJobId(secondChildJob), Job.Status.COMPLETED, null)).isTrue();
+
+        verify(jobFacade, times(1)).resumeClaimedJob(anyLong(), any(), any());
+
+        Job userStoppedAgentJob = getStoredJob(agentJob);
+
+        assertThat(userStoppedAgentJob.getStatus()).isEqualTo(Job.Status.STARTED);
+
+        userStoppedAgentJob.setStatus(Job.Status.STOPPED);
+
+        jobRepository.save(userStoppedAgentJob);
+
+        assertThat(new HashMap<String, Object>(getStoredJob(agentJob).getMetadata())).containsEntry(
+            MetadataConstants.JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
+
+        assertThat(record(agentJob, "second", getJobId(secondChildJob), Job.Status.COMPLETED, null)).isFalse();
+
+        verify(jobFacade, times(1)).resumeClaimedJob(anyLong(), any(), any());
+
+        assertThat(getStoredJob(agentJob).getStatus()).isEqualTo(Job.Status.STOPPED);
     }
 
     @Test
@@ -609,6 +642,7 @@ class AgentJobResumerIntTest {
         assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.STARTED);
         assertThat(new HashMap<String, Object>(storedAgentJob.getMetadata())).containsEntry(
             MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID)
+            .containsEntry(MetadataConstants.CLAIMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID)
             .doesNotContainKey(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID);
         assertThat(getStoredBatch(agentJob).isComplete()).isTrue();
 
