@@ -15,8 +15,8 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.ProjectVersionWorkflowChangeFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
-import com.bytechef.automation.configuration.security.SkipAutomationAuthorization;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowCreator;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.configuration.domain.ProjectCodeWorkflow;
@@ -60,6 +60,7 @@ import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -92,6 +93,10 @@ import tools.jackson.core.type.TypeReference;
 @Transactional
 @ConditionalOnEEVersion
 public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
+    private static final String DEVELOPMENT = "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT";
+    private static final String PERMISSION_EXPRESSION_UNSET =
+        "#permissionExpression == null or #permissionExpression.isBlank()";
+
     private static final String DEFAULT_DEFINITION = """
         {
             "label": "New Workflow",
@@ -116,6 +121,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     private final ProjectCodeWorkflowService projectCodeWorkflowService;
     private final ProjectService projectService;
     private final ProjectVersionWorkflowChangeFacade projectVersionWorkflowChangeFacade;
+    private final ProjectWorkflowCreator projectWorkflowCreator;
     private final ProjectWorkflowFacade projectWorkflowFacade;
     private final ProjectWorkflowService projectWorkflowService;
     private final TagService tagService;
@@ -124,6 +130,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
+    private final List<WorkflowUpdateGuard> workflowUpdateGuards;
 
     @SuppressFBWarnings("EI")
     public AutomationProjectFacadeImpl(
@@ -137,11 +144,13 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
         IntegrationService integrationService, ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
         ProjectCodeWorkflowService projectCodeWorkflowService,
         ProjectService projectService, ProjectVersionWorkflowChangeFacade projectVersionWorkflowChangeFacade,
-        ProjectWorkflowFacade projectWorkflowFacade, ProjectWorkflowService projectWorkflowService,
+        ProjectWorkflowCreator projectWorkflowCreator, ProjectWorkflowFacade projectWorkflowFacade,
+        ProjectWorkflowService projectWorkflowService,
         TagService tagService, WorkflowComponentResolver workflowComponentResolver,
         WorkflowNodeTestOutputService workflowNodeTestOutputService, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
-        List<WorkflowPreDeleteListener> workflowPreDeleteListeners) {
+        List<WorkflowPreDeleteListener> workflowPreDeleteListeners, List<WorkflowUpdateGuard> workflowUpdateGuards) {
+
         this.automationProjectConfigurationResolver = automationProjectConfigurationResolver;
         this.automationProjectConfigurationService = automationProjectConfigurationService;
         this.automationProjectService = automationProjectService;
@@ -156,6 +165,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
         this.projectCodeWorkflowService = projectCodeWorkflowService;
         this.projectService = projectService;
         this.projectVersionWorkflowChangeFacade = projectVersionWorkflowChangeFacade;
+        this.projectWorkflowCreator = projectWorkflowCreator;
         this.projectWorkflowFacade = projectWorkflowFacade;
         this.projectWorkflowService = projectWorkflowService;
         this.tagService = tagService;
@@ -164,10 +174,12 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
         this.workflowService = workflowService;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
+        this.workflowUpdateGuards = workflowUpdateGuards;
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScope('INTEGRATION_CREATE') and (" + PERMISSION_EXPRESSION_UNSET
+        + " or hasEmbeddedScope('INTEGRATION_SETTINGS'))")
     @Audited(event = AutomationProjectAuditEvents.AUTOMATION_PROJECT_CREATED, data = {
         @AuditData(key = "projectId", value = "#result"),
         @AuditData(key = "name", value = "#name"),
@@ -193,7 +205,9 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasResourceScopeInEnvironment(#projectId, 'AutomationProject', 'WORKFLOW_CREATE', "
+        + DEVELOPMENT + ") and (" + PERMISSION_EXPRESSION_UNSET
+        + " or hasPermission(#projectId, 'AutomationProject', 'INTEGRATION_SETTINGS'))")
     @Audited(event = AutomationProjectAuditEvents.AUTOMATION_CREATED, data = {
         @AuditData(key = "projectId", value = "#projectId"),
         @AuditData(key = "workflowUuid", value = "#result"),
@@ -202,7 +216,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     public String createProjectWorkflow(long projectId, String definition, String permissionExpression) {
         getProjectOfAutomationProject(projectId);
 
-        ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
+        ProjectWorkflow projectWorkflow = projectWorkflowCreator.addWorkflow(
             projectId, StringUtils.isEmpty(definition) ? DEFAULT_DEFINITION : definition);
 
         String normalized = normalizePermissionExpression(permissionExpression);
@@ -216,7 +230,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'INTEGRATION_DELETE')")
     @Audited(event = AutomationProjectAuditEvents.AUTOMATION_PROJECT_DELETED, data = {
         @AuditData(key = "projectId", value = "#projectId")
     })
@@ -254,7 +268,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasResourceScopeInEnvironment(#workflowUuid, 'AutomationProjectWorkflow', "
+        + "'WORKFLOW_DELETE', " + DEVELOPMENT + ")")
     @Audited(event = AutomationProjectAuditEvents.AUTOMATION_DELETED, data = {
         @AuditData(key = "workflowUuid", value = "#workflowUuid")
     })
@@ -279,7 +294,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasResourceScopeInEnvironment(#workflowUuid, 'AutomationProjectWorkflow', "
+        + "'WORKFLOW_CREATE', " + DEVELOPMENT + ")")
     @Audited(event = AutomationProjectAuditEvents.AUTOMATION_DUPLICATED, data = {
         @AuditData(key = "sourceWorkflowUuid", value = "#workflowUuid"),
         @AuditData(key = "workflowUuid", value = "#result")
@@ -303,7 +319,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
 
         String newDefinition = JsonUtils.writeWithDefaultPrettyPrinter(definitionMap);
 
-        ProjectWorkflow newProjectWorkflow = projectWorkflowFacade.addWorkflow(projectId, newDefinition);
+        ProjectWorkflow newProjectWorkflow = projectWorkflowCreator.addWorkflow(projectId, newDefinition);
 
         workflowTestConfigurationService.copyWorkflowTestConfigurations(
             workflowId, newProjectWorkflow.getWorkflowId());
@@ -315,7 +331,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'WORKFLOW_VIEW') "
+        + "and hasEmbeddedScope('INTEGRATION_CREATE')")
     @Audited(event = AutomationProjectAuditEvents.AUTOMATION_PROJECT_DUPLICATED, data = {
         @AuditData(key = "sourceProjectId", value = "#projectId"),
         @AuditData(key = "projectId", value = "#result")
@@ -352,7 +369,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
         for (ProjectWorkflow sourceProjectWorkflow : sourceProjectWorkflows) {
             Workflow sourceWorkflow = workflowService.getWorkflow(sourceProjectWorkflow.getWorkflowId());
 
-            ProjectWorkflow newProjectWorkflow = projectWorkflowFacade.addWorkflow(
+            ProjectWorkflow newProjectWorkflow = projectWorkflowCreator.addWorkflow(
                 newProject.getId(), sourceWorkflow.getDefinition());
 
             copyWorkflowTemplateSettings(
@@ -363,7 +380,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScope('WORKFLOW_VIEW')")
     public Optional<Long> fetchProjectIdByName(String name) {
         List<Long> projectIds = automationProjectService.getAutomationProjects()
             .stream()
@@ -382,7 +399,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'WORKFLOW_VIEW')")
     public List<AutomationProjectVersionDTO> getProjectVersions(long projectId) {
         Project project = getProjectOfAutomationProject(projectId);
 
@@ -398,7 +415,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasWorkflowScope(#workflowId, 'WORKFLOW_VIEW')")
     public long getProjectWorkflowProjectId(String workflowId) {
         ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
 
@@ -408,7 +425,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'WORKFLOW_VIEW')")
     public VersionWorkflowChange getProjectVersionWorkflowChange(
         long projectId, int projectVersion, String workflowUuid) {
 
@@ -418,7 +435,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'WORKFLOW_VIEW')")
     public VersionWorkflowChanges getProjectVersionWorkflowChanges(long projectId, int projectVersion) {
         getProjectOfAutomationProject(projectId);
 
@@ -426,7 +443,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'WORKFLOW_VIEW')")
     public List<AutomationProjectVersionWorkflowDTO> getProjectVersionWorkflows(long projectId, int projectVersion) {
         getProjectOfAutomationProject(projectId);
 
@@ -441,7 +458,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'WORKFLOW_VIEW')")
     public AutomationProjectDTO getProject(long projectId) {
         Project project = getProjectOfAutomationProject(projectId);
 
@@ -455,13 +472,13 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScope('WORKFLOW_VIEW')")
     public List<AutomationProjectDTO> getProjects() {
         return getProjectsWithConfigurationCounts(null);
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScope('WORKFLOW_VIEW')")
     public List<AutomationProjectDTO> getProjects(long environmentId) {
         return getProjectsWithConfigurationCounts(environmentId);
     }
@@ -481,7 +498,6 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @SkipAutomationAuthorization
     public List<AutomationProjectDTO> getPublishedProjects() {
         Map<Long, AutomationProject> automationProjects = getAutomationProjects();
         Set<Long> codeWorkflowProjectIds = Set.copyOf(projectCodeWorkflowService.getCodeWorkflowProjectIds());
@@ -494,7 +510,6 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @SkipAutomationAuthorization
     public List<AutomationProjectDTO> getPublishedProjects(String externalUserId, Environment environment) {
         ConnectedUser connectedUser = connectedUserService.getConnectedUser(externalUserId, environment);
 
@@ -535,7 +550,6 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @SkipAutomationAuthorization
     public List<AutomationProjectConfigurationReleaseDTO> getPublishedProjectConfigurations(
         String externalUserId, Environment environment) {
 
@@ -585,7 +599,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'WORKFLOW_EDIT') "
+        + "and hasPermission(#projectId, 'AutomationProject', 'INTEGRATION_PUBLISH')")
     @Audited(event = AutomationProjectAuditEvents.AUTOMATION_PROJECT_PUBLISHED, data = {
         @AuditData(key = "projectId", value = "#projectId"),
         @AuditData(key = "projectVersion", value = "#result")
@@ -631,7 +646,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'WORKFLOW_EDIT')")
     @Audited(event = AutomationProjectAuditEvents.AUTOMATION_PROJECT_VERSION_RESTORED, data = {
         @AuditData(key = "projectId", value = "#projectId"),
         @AuditData(key = "projectVersion", value = "#projectVersion")
@@ -670,7 +685,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
 
             if (draftProjectWorkflow == null) {
                 projectWorkflowService.addWorkflow(
-                    projectId, draftProjectVersion, duplicatedWorkflow.getId(), publishedProjectWorkflow.getUuid());
+                    projectId, draftProjectVersion, duplicatedWorkflow.getId(), publishedProjectWorkflow.getUuid(),
+                    publishedProjectWorkflow.getType());
 
                 continue;
             }
@@ -697,7 +713,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#projectId, 'AutomationProject', 'INTEGRATION_SETTINGS')")
     @Audited(event = AutomationProjectAuditEvents.AUTOMATION_PROJECT_UPDATED, data = {
         @AuditData(key = "projectId", value = "#projectId"),
         @AuditData(key = "name", value = "#name"),
@@ -734,13 +750,18 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasResourceScopeInEnvironment(#workflowUuid, 'AutomationProjectWorkflow', "
+        + "'WORKFLOW_EDIT', " + DEVELOPMENT + ")")
     public void updateProjectWorkflow(String workflowUuid, String label, String description) {
         String workflowId = projectWorkflowService.getLastWorkflowId(workflowUuid);
 
         ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
 
         getProjectOfAutomationProject(projectWorkflow.getProjectId());
+
+        for (WorkflowUpdateGuard workflowUpdateGuard : workflowUpdateGuards) {
+            workflowUpdateGuard.checkUpdatable(workflowId);
+        }
 
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
@@ -762,7 +783,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#workflowUuid, 'AutomationProjectWorkflow', "
+        + "'INTEGRATION_SETTINGS')")
     @Audited(event = WorkflowAuditEvents.AUTOMATION_MULTIPLE_COPIES_ALLOWED_UPDATED, data = {
         @AuditData(key = "workflowUuid", value = "#workflowUuid"),
         @AuditData(key = "multipleCopiesAllowed", value = "#multipleCopiesAllowed")
@@ -787,7 +809,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#workflowUuid, 'AutomationProjectWorkflow', "
+        + "'INTEGRATION_SETTINGS')")
     @Audited(event = WorkflowAuditEvents.AUTOMATION_REFERENCES_ALLOWED_UPDATED, data = {
         @AuditData(key = "workflowUuid", value = "#workflowUuid"),
         @AuditData(key = "referencesAllowed", value = "#referencesAllowed")
@@ -822,7 +845,8 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasPermission(#workflowUuid, 'AutomationProjectWorkflow', "
+        + "'INTEGRATION_SETTINGS')")
     @Audited(event = WorkflowAuditEvents.AUTOMATION_PERMISSION_EXPRESSION_UPDATED, data = {
         @AuditData(key = "workflowUuid", value = "#workflowUuid"),
         @AuditData(key = "permissionExpression", value = "#permissionExpression")
@@ -840,7 +864,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScope('WORKFLOW_VIEW')")
     public List<AutomationProjectCategoryDTO> getCategories() {
         Set<Long> categoryIds = getProjects().stream()
             .map(AutomationProjectDTO::categoryId)
@@ -856,7 +880,7 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
     }
 
     @Override
-    @PreAuthorize("isTenantAdmin()")
+    @PreAuthorize("hasEmbeddedScope('WORKFLOW_VIEW')")
     public List<AutomationProjectTagDTO> getTags() {
         Set<Long> tagIds = getProjects().stream()
             .flatMap(project -> project.tagIds()

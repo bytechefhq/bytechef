@@ -11,14 +11,19 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ai.tool.advisor.ToolCallBudget;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.tool.agent.WorkflowEditorSpringAIAgent;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAgentType;
+import com.bytechef.ee.embedded.configuration.tool.IntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationWorkflowTools;
+import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationWorkflowTools;
+import com.bytechef.ee.embedded.configuration.tool.agent.EmbeddedCodeWorkflowSpringAIAgent;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
@@ -34,6 +39,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
@@ -59,6 +65,8 @@ public class EmbeddedCopilotConfiguration {
     private final State state = new State();
     private final WorkflowInstructionTools workflowInstructionTools;
     private final WorkflowValidatorTools workflowValidatorTools;
+    private final String codeWorkflowEmbeddedAskSystemPrompt;
+    private final String codeWorkflowEmbeddedBuildSystemPrompt;
     private final String workflowEditorEmbeddedAskSystemPrompt;
     private final String workflowEditorEmbeddedBuildSystemPrompt;
 
@@ -68,11 +76,15 @@ public class EmbeddedCopilotConfiguration {
     public EmbeddedCopilotConfiguration(
         @Value("classpath:prompt_workflow_editor_embedded_ask.txt") Resource promptWorkflowEditorEmbeddedAskResource,
         @Value("classpath:prompt_workflow_editor_embedded_build.txt") Resource promptWorkflowEditorEmbeddedBuildResource,
+        @Value("classpath:prompt_code_workflow_embedded_ask.txt") Resource promptCodeWorkflowEmbeddedAskResource,
+        @Value("classpath:prompt_code_workflow_embedded_build.txt") Resource promptCodeWorkflowEmbeddedBuildResource,
         WorkflowInstructionTools workflowInstructionTools, WorkflowValidatorTools workflowValidatorTools) {
 
         this.workflowInstructionTools = workflowInstructionTools;
         this.workflowValidatorTools = workflowValidatorTools;
 
+        this.codeWorkflowEmbeddedAskSystemPrompt = getSystemPrompt(promptCodeWorkflowEmbeddedAskResource);
+        this.codeWorkflowEmbeddedBuildSystemPrompt = getSystemPrompt(promptCodeWorkflowEmbeddedBuildResource);
         this.workflowEditorEmbeddedAskSystemPrompt = getSystemPrompt(promptWorkflowEditorEmbeddedAskResource);
         this.workflowEditorEmbeddedBuildSystemPrompt = getSystemPrompt(promptWorkflowEditorEmbeddedBuildResource);
     }
@@ -133,6 +145,74 @@ public class EmbeddedCopilotConfiguration {
             .state(state)
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
+            .build();
+    }
+
+    @Bean
+    EmbeddedCodeWorkflowSpringAIAgent codeWorkflowEmbeddedAskSpringAIAgent(
+        ChatMemory chatMemory, ChatModel chatModel, ReadIntegrationCodeWorkflowTools readIntegrationCodeWorkflowTools,
+        SecurityContextRehydrator securityContextRehydrator) throws AGUIException {
+
+        return EmbeddedCodeWorkflowSpringAIAgent.builder()
+            .agentId(EmbeddedAgentType.CODE_WORKFLOW_EMBEDDED_ASK.key())
+            .chatMemory(chatMemory)
+            .chatModel(chatModel)
+            .systemMessage(codeWorkflowEmbeddedAskSystemPrompt)
+            .state(state)
+            .toolCallbacks(wrapTools(securityContextRehydrator, List.of(readIntegrationCodeWorkflowTools)))
+            .build();
+    }
+
+    @Bean
+    EmbeddedCodeWorkflowSpringAIAgent codeWorkflowEmbeddedBuildSpringAIAgent(
+        ChatMemory chatMemory, ChatModel chatModel, IntegrationCodeWorkflowTools integrationCodeWorkflowTools,
+        ReadIntegrationCodeWorkflowTools readIntegrationCodeWorkflowTools,
+        SecurityContextRehydrator securityContextRehydrator) throws AGUIException {
+
+        return EmbeddedCodeWorkflowSpringAIAgent.builder()
+            .agentId(EmbeddedAgentType.CODE_WORKFLOW_EMBEDDED_BUILD.key())
+            .chatMemory(chatMemory)
+            .chatModel(chatModel)
+            .systemMessage(codeWorkflowEmbeddedBuildSystemPrompt)
+            .state(state)
+            .toolCallbacks(
+                wrapTools(
+                    securityContextRehydrator,
+                    List.of(integrationCodeWorkflowTools, readIntegrationCodeWorkflowTools)))
+            .build();
+    }
+
+    @Bean
+    ChatClient workflowEditorEmbeddedBuildSubAgentChatClient(
+        ChatModel chatModel, IntegrationTools integrationTools, IntegrationWorkflowTools integrationWorkflowTools,
+        ComponentTools componentTools, TaskTools taskTools) {
+
+        return buildWorkflowEditorEmbeddedBuildSubAgentChatClient(
+            chatModel, integrationTools, integrationWorkflowTools, componentTools, taskTools);
+    }
+
+    @Bean
+    AgentToolChatClientFactory workflowEditorEmbeddedBuildSubAgentChatClientFactory(
+        @Qualifier("workflowEditorEmbeddedBuildSubAgentChatClient") //
+        ChatClient workflowEditorEmbeddedBuildSubAgentChatClient,
+        IntegrationTools integrationTools, IntegrationWorkflowTools integrationWorkflowTools,
+        ComponentTools componentTools, TaskTools taskTools) {
+
+        return candidateChatModel -> candidateChatModel == null
+            ? workflowEditorEmbeddedBuildSubAgentChatClient
+            : buildWorkflowEditorEmbeddedBuildSubAgentChatClient(
+                candidateChatModel, integrationTools, integrationWorkflowTools, componentTools, taskTools);
+    }
+
+    private ChatClient buildWorkflowEditorEmbeddedBuildSubAgentChatClient(
+        ChatModel chatModel, IntegrationTools integrationTools, IntegrationWorkflowTools integrationWorkflowTools,
+        ComponentTools componentTools, TaskTools taskTools) {
+
+        return ToolCallBudget.chatClientBuilder(chatModel)
+            .defaultSystem(workflowEditorEmbeddedBuildSystemPrompt)
+            .defaultTools(
+                integrationTools, integrationWorkflowTools, componentTools, taskTools, workflowValidatorTools,
+                workflowInstructionTools)
             .build();
     }
 

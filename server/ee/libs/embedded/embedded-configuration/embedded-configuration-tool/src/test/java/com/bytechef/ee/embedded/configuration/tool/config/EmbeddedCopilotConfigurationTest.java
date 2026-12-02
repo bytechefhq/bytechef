@@ -12,15 +12,20 @@ import static org.mockito.Mockito.mock;
 
 import com.agui.core.exception.AGUIException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.tool.agent.WorkflowEditorSpringAIAgent;
+import com.bytechef.ee.embedded.configuration.facade.IntegrationCodeWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.tool.IntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationWorkflowTools;
+import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationWorkflowTools;
+import com.bytechef.ee.embedded.configuration.tool.agent.EmbeddedCodeWorkflowSpringAIAgent;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.WebSearchToolCallbackProvider;
 import com.bytechef.platform.component.tool.ComponentTools;
@@ -31,6 +36,7 @@ import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
@@ -50,10 +56,30 @@ class EmbeddedCopilotConfigurationTest {
     private static final Resource PROMPT_RESOURCE = new ByteArrayResource("prompt".getBytes(StandardCharsets.UTF_8));
 
     private final EmbeddedCopilotConfiguration embeddedCopilotConfiguration = new EmbeddedCopilotConfiguration(
-        PROMPT_RESOURCE, PROMPT_RESOURCE, mock(WorkflowInstructionTools.class), mock(WorkflowValidatorTools.class));
+        PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, mock(WorkflowInstructionTools.class),
+        mock(WorkflowValidatorTools.class));
     private final IntegrationTools integrationTools = new IntegrationTools(mock(IntegrationFacade.class));
     private final IntegrationWorkflowTools integrationWorkflowTools =
         new IntegrationWorkflowTools(mock(IntegrationWorkflowFacade.class), mock(ObjectProvider.class));
+
+    @Test
+    void testCodeWorkflowEmbeddedAgentsAreRegisteredUnderTheirAgentIds() throws AGUIException {
+        IntegrationCodeWorkflowFacade integrationCodeWorkflowFacade = mock(IntegrationCodeWorkflowFacade.class);
+
+        EmbeddedCodeWorkflowSpringAIAgent askAgent = embeddedCopilotConfiguration.codeWorkflowEmbeddedAskSpringAIAgent(
+            mock(ChatMemory.class), mock(ChatModel.class),
+            new ReadIntegrationCodeWorkflowTools(integrationCodeWorkflowFacade), mock(SecurityContextRehydrator.class));
+
+        EmbeddedCodeWorkflowSpringAIAgent buildAgent =
+            embeddedCopilotConfiguration.codeWorkflowEmbeddedBuildSpringAIAgent(
+                mock(ChatMemory.class), mock(ChatModel.class),
+                new IntegrationCodeWorkflowTools(integrationCodeWorkflowFacade),
+                new ReadIntegrationCodeWorkflowTools(integrationCodeWorkflowFacade),
+                mock(SecurityContextRehydrator.class));
+
+        assertThat(askAgent.getAgentId()).isEqualTo("code_workflow_embedded_ask");
+        assertThat(buildAgent.getAgentId()).isEqualTo("code_workflow_embedded_build");
+    }
 
     @Test
     void testWorkflowEditorEmbeddedAskAgentIsRegisteredUnderTheAskAgentId() throws AGUIException {
@@ -106,6 +132,33 @@ class EmbeddedCopilotConfigurationTest {
                 mock(SecurityContextRehydrator.class), emptyProvider());
 
         assertThat(workflowEditorSpringAIAgent.getAgentId()).isEqualTo("workflow_editor_embedded_build");
+    }
+
+    @Test
+    void testBuildSubAgentChatClientFactoryReturnsTheDefaultChatClientWithoutACandidateModel() {
+        ChatClient defaultChatClient = mock(ChatClient.class);
+
+        AgentToolChatClientFactory chatClientFactory =
+            embeddedCopilotConfiguration.workflowEditorEmbeddedBuildSubAgentChatClientFactory(
+                defaultChatClient, integrationTools, integrationWorkflowTools, mock(ComponentTools.class),
+                mock(TaskTools.class));
+
+        assertThat(chatClientFactory.get(null)).isSameAs(defaultChatClient);
+    }
+
+    @Test
+    void testBuildSubAgentChatClientFactoryRebuildsTheChatClientForACandidateModel() {
+        ChatClient defaultChatClient = mock(ChatClient.class);
+
+        AgentToolChatClientFactory chatClientFactory =
+            embeddedCopilotConfiguration.workflowEditorEmbeddedBuildSubAgentChatClientFactory(
+                defaultChatClient, integrationTools, integrationWorkflowTools, mock(ComponentTools.class),
+                mock(TaskTools.class));
+
+        ChatClient candidateChatClient = chatClientFactory.get(mock(ChatModel.class));
+
+        assertThat(candidateChatClient).isNotNull()
+            .isNotSameAs(defaultChatClient);
     }
 
     private static boolean isWriteToolName(String toolName) {
