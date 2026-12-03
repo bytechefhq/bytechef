@@ -18,12 +18,20 @@ package com.bytechef.component.ai.vectorstore.knowledgebase.util;
 
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_DOCUMENT_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_ID;
+import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_NAME;
+import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.option;
+import static com.bytechef.component.definition.ComponentDsl.string;
 
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ClusterElementDefinition;
+import com.bytechef.component.definition.ComponentDsl.ModifiableIntegerProperty;
+import com.bytechef.component.definition.ComponentDsl.ModifiableStringProperty;
 import com.bytechef.component.definition.Option;
+import com.bytechef.component.definition.OptionsDataSource.BaseOptionsFunction;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.definition.BaseProperty.ResourceType;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBaseDocument;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBaseDocumentChunk;
@@ -45,7 +53,26 @@ public final class KnowledgeBaseOptionsUtils {
     private KnowledgeBaseOptionsUtils() {
     }
 
-    public static ClusterElementDefinition.OptionsFunction<Long> knowledgeBaseOptions(
+    public static ModifiableStringProperty knowledgeBaseProperty(
+        String description, BaseOptionsFunction optionsFunction) {
+
+        return string(KNOWLEDGE_BASE_NAME)
+            .label("Knowledge Base")
+            .resourceReference(ResourceType.KNOWLEDGE_BASE)
+            .description(description)
+            .options(optionsFunction)
+            .required(false);
+    }
+
+    public static ModifiableIntegerProperty legacyKnowledgeBaseIdProperty() {
+        return integer(KNOWLEDGE_BASE_ID)
+            .label("Knowledge Base ID")
+            .description("Deprecated. The id of the knowledge base, used by steps saved before the name was stored.")
+            .hidden(true)
+            .required(false);
+    }
+
+    public static ClusterElementDefinition.OptionsFunction<String> knowledgeBaseOptions(
         KnowledgeBaseService knowledgeBaseService) {
 
         return (
@@ -53,7 +80,7 @@ public final class KnowledgeBaseOptionsUtils {
             context) -> buildKnowledgeBaseOptions(searchText, knowledgeBaseService);
     }
 
-    public static ActionDefinition.OptionsFunction<Long> knowledgeBaseActionOptions(
+    public static ActionDefinition.OptionsFunction<String> knowledgeBaseActionOptions(
         KnowledgeBaseService knowledgeBaseService) {
 
         return (
@@ -62,25 +89,33 @@ public final class KnowledgeBaseOptionsUtils {
     }
 
     public static ClusterElementDefinition.OptionsFunction<String> tagOptions(
-        KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService) {
+        KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService, KnowledgeBaseService knowledgeBaseService) {
 
         return (inputParameters, connectionParameters, lookupDependsOnPaths, searchText, context) -> buildTagOptions(
-            inputParameters, searchText, knowledgeBaseDocumentTagService);
+            inputParameters, searchText, knowledgeBaseDocumentTagService, knowledgeBaseService);
+    }
+
+    public static ActionDefinition.OptionsFunction<String> tagActionOptions(
+        KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService, KnowledgeBaseService knowledgeBaseService) {
+
+        return (inputParameters, connectionParameters, dependencyPaths, searchText, context) -> buildTagOptions(
+            inputParameters, searchText, knowledgeBaseDocumentTagService, knowledgeBaseService);
     }
 
     public static ClusterElementDefinition.OptionsFunction<Long> documentOptions(
-        KnowledgeBaseDocumentService knowledgeBaseDocumentService) {
+        KnowledgeBaseDocumentService knowledgeBaseDocumentService, KnowledgeBaseService knowledgeBaseService) {
 
         return (
             inputParameters, connectionParameters, lookupDependsOnPaths, searchText,
-            context) -> buildDocumentOptions(inputParameters, searchText, knowledgeBaseDocumentService);
+            context) -> buildDocumentOptions(
+                inputParameters, searchText, knowledgeBaseDocumentService, knowledgeBaseService);
     }
 
     public static ActionDefinition.OptionsFunction<Long> documentActionOptions(
-        KnowledgeBaseDocumentService knowledgeBaseDocumentService) {
+        KnowledgeBaseDocumentService knowledgeBaseDocumentService, KnowledgeBaseService knowledgeBaseService) {
 
         return (inputParameters, connectionParameters, dependencyPaths, searchText, context) -> buildDocumentOptions(
-            inputParameters, searchText, knowledgeBaseDocumentService);
+            inputParameters, searchText, knowledgeBaseDocumentService, knowledgeBaseService);
     }
 
     public static ClusterElementDefinition.OptionsFunction<Long> documentChunkOptions(
@@ -99,17 +134,18 @@ public final class KnowledgeBaseOptionsUtils {
             context) -> buildDocumentChunkOptions(inputParameters, knowledgeBaseDocumentChunkFacade);
     }
 
-    private static List<Option<Long>> buildKnowledgeBaseOptions(
+    private static List<Option<String>> buildKnowledgeBaseOptions(
         String searchText, KnowledgeBaseService knowledgeBaseService) {
 
-        List<Option<Long>> options = new ArrayList<>();
+        List<Option<String>> options = new ArrayList<>();
 
-        for (KnowledgeBase knowledgeBase : knowledgeBaseService.getKnowledgeBases()) {
+        for (KnowledgeBase knowledgeBase : knowledgeBaseService.getKnowledgeBases(
+            Environment.DEVELOPMENT.ordinal())) {
+
             String name = knowledgeBase.getName();
 
             if (matchesSearchText(name, searchText)) {
-                options.add(option(name, knowledgeBase.getId()
-                    .longValue()));
+                options.add(option(name, name));
             }
         }
 
@@ -118,9 +154,10 @@ public final class KnowledgeBaseOptionsUtils {
 
     private static List<Option<String>> buildTagOptions(
         Parameters inputParameters, String searchText,
-        KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService) {
+        KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService, KnowledgeBaseService knowledgeBaseService) {
 
-        Long knowledgeBaseId = inputParameters.getLong(KNOWLEDGE_BASE_ID);
+        Long knowledgeBaseId = KnowledgeBaseResolver.findKnowledgeBaseIdInDevelopment(
+            inputParameters, knowledgeBaseService);
 
         List<String> tagNames = knowledgeBaseId == null
             ? knowledgeBaseDocumentTagService.getAllTagNames()
@@ -138,9 +175,11 @@ public final class KnowledgeBaseOptionsUtils {
     }
 
     private static List<Option<Long>> buildDocumentOptions(
-        Parameters inputParameters, String searchText, KnowledgeBaseDocumentService knowledgeBaseDocumentService) {
+        Parameters inputParameters, String searchText, KnowledgeBaseDocumentService knowledgeBaseDocumentService,
+        KnowledgeBaseService knowledgeBaseService) {
 
-        Long knowledgeBaseId = inputParameters.getLong(KNOWLEDGE_BASE_ID);
+        Long knowledgeBaseId = KnowledgeBaseResolver.findKnowledgeBaseIdInDevelopment(
+            inputParameters, knowledgeBaseService);
 
         if (knowledgeBaseId == null) {
             return List.of();

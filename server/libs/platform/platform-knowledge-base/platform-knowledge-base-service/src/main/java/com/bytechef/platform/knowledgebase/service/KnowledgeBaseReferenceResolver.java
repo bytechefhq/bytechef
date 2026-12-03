@@ -17,9 +17,10 @@
 package com.bytechef.platform.knowledgebase.service;
 
 import com.bytechef.definition.BaseProperty.ResourceType;
+import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import com.bytechef.platform.workflow.validator.ResourceReferenceResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -47,23 +48,13 @@ public class KnowledgeBaseReferenceResolver implements ResourceReferenceResolver
     @Nullable
     @SuppressWarnings("PMD.UnusedFormalParameter")
     public String findProblem(String reference, long environmentId, @Nullable String workflowId) {
-        long knowledgeBaseId;
+        Optional<KnowledgeBase> knowledgeBaseOptional = knowledgeBaseService.fetchKnowledgeBase(
+            reference, (int) environmentId);
 
-        try {
-            knowledgeBaseId = Long.parseLong(reference);
-        } catch (NumberFormatException e) {
-            return "Knowledge base reference '" + reference + "' is not a valid id";
-        }
-
-        boolean exists = knowledgeBaseService.getKnowledgeBases()
-            .stream()
-            .anyMatch(knowledgeBase -> Objects.equals(knowledgeBase.getId(), knowledgeBaseId) &&
-                knowledgeBase.getEnvironmentId() == environmentId);
-
-        if (exists) {
+        if (knowledgeBaseOptional.isPresent()) {
             return null;
         }
 
-        return "Knowledge base with id " + knowledgeBaseId + " does not exist in this environment";
+        return "Knowledge base '" + reference + "' does not exist in this environment";
     }
 }
