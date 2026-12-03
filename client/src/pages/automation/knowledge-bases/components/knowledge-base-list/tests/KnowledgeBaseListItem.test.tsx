@@ -5,6 +5,15 @@ import KnowledgeBaseListItem from '../KnowledgeBaseListItem';
 
 const hoisted = vi.hoisted(() => {
     return {
+        edition: 'EE',
+        environmentsResult: {
+            data: {
+                environments: [
+                    {id: '0', name: 'Development'},
+                    {id: '2', name: 'Production'},
+                ],
+            },
+        } as {data: {environments: {id: string; name: string}[]} | undefined},
         handleCloseDeleteDialog: vi.fn(),
         handleEditClick: vi.fn(),
         handleEditDialogOpenChange: vi.fn(),
@@ -12,8 +21,35 @@ const hoisted = vi.hoisted(() => {
         handleShowDeleteDialog: vi.fn(),
         handleTagListClick: vi.fn(),
         mockUseKnowledgeBaseListItem: vi.fn(),
+        promotionDialogProps: [] as Record<string, unknown>[],
     };
 });
+
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@/shared/middleware/graphql')>();
+
+    return {
+        ...actual,
+        useEnvironmentsQuery: () => hoisted.environmentsResult,
+    };
+});
+
+vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+    useApplicationInfoStore: (selector: (state: Record<string, unknown>) => unknown) =>
+        selector({application: {edition: hoisted.edition}}),
+}));
+
+vi.mock('@/shared/stores/useEnvironmentStore', () => ({
+    useEnvironmentStore: (selector: (state: Record<string, unknown>) => unknown) => selector({currentEnvironmentId: 0}),
+}));
+
+vi.mock('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog', () => ({
+    default: (props: Record<string, unknown>) => {
+        hoisted.promotionDialogProps.push(props);
+
+        return <div data-testid="environment-promotion-dialog" />;
+    },
+}));
 
 vi.mock('../hooks/useKnowledgeBaseListItem', () => ({
     default: hoisted.mockUseKnowledgeBaseListItem,
@@ -123,6 +159,16 @@ const defaultMockReturn = {
 
 beforeEach(() => {
     windowResizeObserver();
+    hoisted.edition = 'EE';
+    hoisted.promotionDialogProps = [];
+    hoisted.environmentsResult = {
+        data: {
+            environments: [
+                {id: '0', name: 'Development'},
+                {id: '2', name: 'Production'},
+            ],
+        },
+    };
     hoisted.mockUseKnowledgeBaseListItem.mockReturnValue({...defaultMockReturn});
 });
 
@@ -302,6 +348,70 @@ describe('KnowledgeBaseListItem', () => {
         );
 
         expect(screen.getByTestId('delete-dialog')).toBeInTheDocument();
+    });
+
+    it('shows Promote to environment when there are two or more environments', () => {
+        render(
+            <KnowledgeBaseListItem
+                knowledgeBase={mockKnowledgeBase}
+                remainingTags={mockRemainingTags}
+                tags={mockTags}
+            />
+        );
+
+        expect(screen.getByRole('button', {name: /^Promote to environment/})).toBeInTheDocument();
+    });
+
+    it('hides Promote to environment when there is only one environment', () => {
+        hoisted.environmentsResult = {data: {environments: [{id: '0', name: 'Development'}]}};
+
+        render(
+            <KnowledgeBaseListItem
+                knowledgeBase={mockKnowledgeBase}
+                remainingTags={mockRemainingTags}
+                tags={mockTags}
+            />
+        );
+
+        expect(screen.queryByRole('button', {name: /^Promote to environment/})).not.toBeInTheDocument();
+    });
+
+    it('hides Promote to environment outside the enterprise edition', () => {
+        hoisted.edition = 'CE';
+
+        render(
+            <KnowledgeBaseListItem
+                knowledgeBase={mockKnowledgeBase}
+                remainingTags={mockRemainingTags}
+                tags={mockTags}
+            />
+        );
+
+        expect(screen.queryByRole('button', {name: /^Promote to environment/})).not.toBeInTheDocument();
+    });
+
+    it('opens the promotion dialog for the knowledge base without opening the knowledge base', async () => {
+        render(
+            <KnowledgeBaseListItem
+                knowledgeBase={mockKnowledgeBase}
+                remainingTags={mockRemainingTags}
+                tags={mockTags}
+            />
+        );
+
+        expect(screen.queryByTestId('environment-promotion-dialog')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: /^Promote to environment/}));
+
+        expect(await screen.findByTestId('environment-promotion-dialog')).toBeInTheDocument();
+        expect(hoisted.handleKnowledgeBaseClick).not.toHaveBeenCalled();
+        expect(hoisted.promotionDialogProps[0]).toMatchObject({
+            resourceType: 'KNOWLEDGE_BASE',
+            sourceEnvironmentId: 0,
+            sourceId: 'kb-1',
+            sourceName: 'Test KB',
+            targetListPath: '/automation/knowledge-bases',
+        });
     });
 
     it('passes correct props to hook', () => {

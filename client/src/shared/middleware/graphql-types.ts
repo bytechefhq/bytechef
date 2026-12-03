@@ -3966,6 +3966,7 @@ export enum PromotionResourceType {
   AutomationConfiguration = 'AUTOMATION_CONFIGURATION',
   DataTable = 'DATA_TABLE',
   IntegrationInstanceConfiguration = 'INTEGRATION_INSTANCE_CONFIGURATION',
+  KnowledgeBase = 'KNOWLEDGE_BASE',
   McpServer = 'MCP_SERVER',
   ProjectDeployment = 'PROJECT_DEPLOYMENT'
 }
@@ -4209,8 +4210,8 @@ export type Query = {
   embeddedMcpToolsByComponentId?: Maybe<Array<Maybe<McpTool>>>;
   endpointDiscoveryStatus?: Maybe<EndpointDiscoveryResult>;
   /**
-   * Preview what promoting a resource into another environment will do (create vs. update, version moves,
-   * suggested connection re-bindings, schema changes, warnings).
+   * Preview what promoting a resource into another environment will do (create vs. update, the changes to its assets,
+   * suggested connection re-bindings, warnings).
    */
   environmentPromotionPreview: EnvironmentPromotionPreview;
   environments?: Maybe<Array<Maybe<Environment>>>;

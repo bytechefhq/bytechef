@@ -631,6 +631,7 @@ include("server:ee:libs:automation:automation-configuration:automation-configura
 include("server:ee:libs:automation:automation-data-table:automation-data-table-promotion")
 include("server:ee:libs:automation:automation-data-table:automation-data-table-public-rest")
 include("server:ee:libs:automation:automation-data-table:automation-data-table-remote-client")
+include("server:ee:libs:automation:automation-knowledge-base:automation-knowledge-base-promotion")
 include("server:ee:libs:automation:automation-promotion:automation-promotion-api")
 include("server:ee:libs:automation:automation-promotion:automation-promotion-graphql")
 include("server:ee:libs:automation:automation-promotion:automation-promotion-service")

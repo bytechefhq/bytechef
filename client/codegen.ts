@@ -77,6 +77,7 @@ const config: CodegenConfig = {
         '../server/ee/libs/automation/automation-ai/automation-ai-a2a/automation-ai-a2a-promotion/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/automation/automation-ai/automation-ai-mcp/automation-ai-mcp-promotion/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/automation/automation-data-table/automation-data-table-promotion/src/main/resources/graphql/*.graphqls',
+        '../server/ee/libs/automation/automation-knowledge-base/automation-knowledge-base-promotion/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/embedded/embedded-configuration/embedded-configuration-promotion/src/main/resources/graphql/*.graphqls',
         '../server/libs/automation/automation-configuration/automation-configuration-graphql/src/main/resources/graphql/*.graphqls',
         '../server/ee/libs/automation/automation-configuration/automation-configuration-graphql/src/main/resources/graphql/*.graphqls',

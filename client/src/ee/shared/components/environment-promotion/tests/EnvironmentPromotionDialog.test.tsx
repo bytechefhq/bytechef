@@ -479,6 +479,28 @@ describe('EnvironmentPromotionDialog', () => {
         expect((toastOptions as any).description).toContain('was created disabled in STAGING');
     });
 
+    it('does not tell the user to enable a created knowledge base, which has no enabled state', async () => {
+        const user = userEvent.setup();
+
+        mockPreview(makePreview({resourceType: PromotionResourceType.KnowledgeBase}));
+
+        render(<EnvironmentPromotionDialog {...defaultProps} resourceType={PromotionResourceType.KnowledgeBase} />);
+
+        await advanceToStep(user, 'Confirm');
+
+        await user.click(screen.getByRole('button', {name: 'Promote'}));
+
+        await waitFor(() => expect(mockToast.success).toHaveBeenCalledTimes(1));
+
+        const [, toastOptions] = vi.mocked(mockToast.success).mock.calls[0];
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const description = (toastOptions as any).description;
+
+        expect(description).toContain('was created in STAGING.');
+        expect(description).not.toContain('disabled');
+    });
+
     it('shows the new URL in the success toast when promoting an MCP server creates a counterpart', async () => {
         const user = userEvent.setup();
 
