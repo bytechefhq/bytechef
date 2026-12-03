@@ -19,11 +19,14 @@ package com.bytechef.automation.ai.tool;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -130,7 +133,8 @@ public class WorkspaceScopedSubAgentToolCallback implements ToolCallback {
             Map<String, Object> forwardedContext = AutomationToolInvocationContext.toForwardedContext(
                 toolContext, workspaceId, environmentId);
 
-            return delegate.call(JsonUtils.write(delegateInput), new ToolContext(forwardedContext));
+            return callInEnvironment(
+                environmentId, () -> delegate.call(JsonUtils.write(delegateInput), new ToolContext(forwardedContext)));
         } catch (JacksonException exception) {
             return ToolErrors.toolError("Invalid tool input: " + exception.getMessage());
         } catch (RuntimeException exception) {
@@ -138,6 +142,22 @@ public class WorkspaceScopedSubAgentToolCallback implements ToolCallback {
 
             return ToolErrors.runtimeFailure(WorkspaceScopedSubAgentToolCallback.class, toolDefinition.name(),
                 exception);
+        }
+    }
+
+    private static String callInEnvironment(long environmentId, Supplier<String> call) {
+        Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
+
+        EnvironmentContext.set((int) environmentId);
+
+        try {
+            return call.get();
+        } finally {
+            if (previousEnvironment == null) {
+                EnvironmentContext.clear();
+            } else {
+                EnvironmentContext.set(previousEnvironment);
+            }
         }
     }
 
