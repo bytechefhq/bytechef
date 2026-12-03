@@ -618,6 +618,43 @@ class AgentJobResumerIntTest {
         assertResumedAndConsumed(agentJob);
     }
 
+    @Test
+    void testRetriesTheBatchRecordFromAFreshCopyWhenAConcurrentUpdateWins() {
+        Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        CONCURRENTLY_UPDATED_JOB_ID.set(getAgentJobId(agentJob));
+        CONCURRENT_UPDATES_ON_GETS_OF_JOB.set(1);
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
+
+        assertThat(CONCURRENT_UPDATES_ON_GETS_OF_JOB.get()).isZero();
+        assertThat(getStoredJob(agentJob).getLabel()).isEqualTo("concurrently updated");
+        assertThat(captureSubflowOutcomes(agentJob)).containsOnlyKeys("only");
+
+        assertResumedAndConsumed(agentJob);
+    }
+
+    @Test
+    void testRetriesTheBatchClaimFromAFreshCopyWhenAConcurrentUpdateWins() {
+        Job childJob = saveChildJob(Job.Status.COMPLETED, "only");
+
+        Job agentJob = saveAgentJob(
+            Job.Status.STOPPED, waitingMetadata(), pendingBatch(List.of("only"), List.of(childJob)));
+
+        AFTER_NEXT_CONSUMING_UPDATE.set(() -> updateConcurrently(agentJob));
+
+        assertThat(record(agentJob, "only", getJobId(childJob), Job.Status.COMPLETED, null)).isTrue();
+
+        assertThat(AFTER_NEXT_CONSUMING_UPDATE.get()).isNull();
+        assertThat(getStoredJob(agentJob).getLabel()).isEqualTo("concurrently updated");
+        assertThat(captureSubflowOutcomes(agentJob)).containsOnlyKeys("only");
+
+        assertResumedAndConsumed(agentJob);
+    }
+
     @RepeatedTest(20)
     void testCrashBetweenConsumeAndClaimIsReDrivenExactlyOnce() throws Exception {
         Job firstChildJob = saveChildJob(Job.Status.COMPLETED, "first");
