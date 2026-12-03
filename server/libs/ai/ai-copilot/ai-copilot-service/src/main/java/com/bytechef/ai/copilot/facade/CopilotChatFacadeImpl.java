@@ -109,6 +109,7 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
         authorizeWorkspaceAccess(stateMap, build);
 
         stateMap.remove(CopilotConstants.STATE_AUTHENTICATED_USER_ID);
+        stateMap.remove(CopilotConstants.STATE_SCOPED_PROJECT_ID);
 
         injectAuthenticatedUserId(stateMap);
         stateMap.put(CopilotConstants.STATE_TENANT_ID, TenantContext.getCurrentTenantId());
