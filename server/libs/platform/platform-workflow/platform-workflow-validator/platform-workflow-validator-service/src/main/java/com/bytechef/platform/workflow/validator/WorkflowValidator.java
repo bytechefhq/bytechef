@@ -1304,17 +1304,17 @@ public class WorkflowValidator {
      */
     private static void validateWorkflowTriggerFields(JsonNode workflowJsonNode, StringBuilder errors) {
         if (!workflowJsonNode.has("triggers")) {
-            StringUtils.appendWithNewline("Missing required field: triggers", errors);
-        } else {
-            JsonNode triggersJsonNode = workflowJsonNode.get("triggers");
+            return;
+        }
 
-            if (!triggersJsonNode.isArray()) {
-                StringUtils.appendWithNewline("Field 'triggers' must be an array", errors);
-            } else {
-                for (JsonNode triggerJsonNode : triggersJsonNode) {
-                    if (!triggerJsonNode.isObject()) {
-                        StringUtils.appendWithNewline("Trigger must be an object", errors);
-                    }
+        JsonNode triggersJsonNode = workflowJsonNode.get("triggers");
+
+        if (!triggersJsonNode.isArray()) {
+            StringUtils.appendWithNewline("Field 'triggers' must be an array", errors);
+        } else {
+            for (JsonNode triggerJsonNode : triggersJsonNode) {
+                if (!triggerJsonNode.isObject()) {
+                    StringUtils.appendWithNewline("Trigger must be an object", errors);
                 }
             }
         }

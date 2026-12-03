@@ -2743,7 +2743,7 @@ class WorkflowValidatorTest {
     }
 
     @Test
-    void validateWorkflowStructureMissingTriggersAddsError() {
+    void validateWorkflowStructureMissingTriggersIsValid() {
         String invalidWorkflow = """
             {
                 "label": "workflowName",
@@ -2757,7 +2757,7 @@ class WorkflowValidatorTest {
 
         WorkflowValidator.validateWorkflowStructure(invalidWorkflow, errors, new StringBuilder());
 
-        assertEquals("Missing required field: triggers", errors.toString());
+        assertEquals("", errors.toString());
     }
 
     @Test
