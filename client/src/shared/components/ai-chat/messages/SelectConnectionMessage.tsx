@@ -1,3 +1,4 @@
+import Button from '@/components/Button/Button';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import EnvironmentBadge from '@/shared/components/EnvironmentBadge';
@@ -28,12 +29,14 @@ const SelectConnectionMessage = ({data}: DataMessagePartProps<SelectConnectionDa
 
     const aui = useAui();
 
-    const {data: connectionDefinition} = useGetConnectionDefinitionQuery(
+    const connectionDefinitionQuery = useGetConnectionDefinitionQuery(
         {componentName: data.componentName, componentVersion: 1},
         Boolean(data.componentName)
     );
 
-    const {data: existingConnections} = useGetWorkspaceConnectionsQuery(
+    const connectionDefinition = connectionDefinitionQuery.data;
+
+    const connectionsQuery = useGetWorkspaceConnectionsQuery(
         {
             componentName: data.componentName,
             connectionVersion: connectionDefinition?.version,
@@ -41,6 +44,8 @@ const SelectConnectionMessage = ({data}: DataMessagePartProps<SelectConnectionDa
         },
         Boolean(connectionDefinition?.version) && currentWorkspaceId != null
     );
+
+    const existingConnections = connectionsQuery.data;
 
     const selectableConnections = useMemo(
         () => (existingConnections ?? []).filter((connection) => connection.id != null && connection.id > 0),
@@ -89,7 +94,27 @@ const SelectConnectionMessage = ({data}: DataMessagePartProps<SelectConnectionDa
         );
     }
 
-    if (existingConnections === undefined) {
+    if (connectionDefinitionQuery.isError || connectionsQuery.isError) {
+        const handleRetry = () => {
+            if (connectionDefinitionQuery.isError) {
+                connectionDefinitionQuery.refetch();
+            }
+
+            if (connectionsQuery.isError) {
+                connectionsQuery.refetch();
+            }
+        };
+
+        return (
+            <div className="mt-2 flex items-center gap-2">
+                <span className="text-sm text-destructive">Could not load {data.componentLabel} connections.</span>
+
+                <Button label="Retry" onClick={handleRetry} variant="outline" />
+            </div>
+        );
+    }
+
+    if (connectionDefinitionQuery.isLoading || connectionsQuery.isLoading) {
         return <div className="mt-2 text-sm text-muted-foreground">Loading {data.componentLabel} connections...</div>;
     }
 
