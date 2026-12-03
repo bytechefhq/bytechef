@@ -145,29 +145,29 @@ test.describe('@live Copilot cards', () => {
     }) => {
         const liveCopilot = await openLiveCopilot(page, workflow);
         const {copilotPanel, environmentId, workspaceId} = liveCopilot;
-        const connectionName = shortName('mistral_copilot_card');
+        const connectionName = shortName('deepseek_copilot_card');
 
         expect(
-            await listConnections(page, {componentName: 'mistral', environmentId, workspaceId}),
-            'the Connect card only appears when no Mistral connection exists yet'
+            await listConnections(page, {componentName: 'deepseek', environmentId, workspaceId}),
+            'the Connect card only appears when no DeepSeek connection exists yet'
         ).toHaveLength(0);
 
         try {
             await liveTurn(
                 liveCopilot,
-                'Build a chat agent workflow that answers questions with a Mistral model (mistral-large-latest). ' +
-                    'Then help me connect Mistral.'
+                'Build a chat agent workflow that answers questions with a DeepSeek model (deepseek-chat). ' +
+                    'Then help me connect DeepSeek.'
             );
 
             await answerCards(page, liveCopilot);
 
             await test.step('Create the connection from the Connect card', async () => {
-                await copilotPanel.root.getByRole('button', {name: 'Connect Mistral'}).last().click();
+                await copilotPanel.root.getByRole('button', {name: 'Connect DeepSeek'}).last().click();
 
                 const dialog = page.getByRole('dialog', {name: 'Create Connection'});
 
                 await dialog.getByRole('textbox', {name: 'Name'}).fill(connectionName);
-                await dialog.getByRole('textbox', {name: 'Token *'}).fill(`mistral-playwright-${getRandomString()}`);
+                await dialog.getByRole('textbox', {name: 'Token *'}).fill(`deepseek-playwright-${getRandomString()}`);
                 await dialog.getByRole('button', {name: 'Save'}).click();
 
                 await expect(copilotPanel.root.getByText(/Connection ready/).last()).toBeVisible({timeout: 60000});
@@ -177,7 +177,7 @@ test.describe('@live Copilot cards', () => {
                 await liveTurn(liveCopilot, `I created the ${connectionName} connection. Bind it to the workflow.`);
 
                 const connection = (
-                    await listConnections(page, {componentName: 'mistral', environmentId, workspaceId})
+                    await listConnections(page, {componentName: 'deepseek', environmentId, workspaceId})
                 ).find((candidate) => candidate.name === connectionName);
 
                 expect(connection, 'the card created the connection').toBeDefined();
@@ -196,7 +196,7 @@ test.describe('@live Copilot cards', () => {
             await deleteProjectThroughApi(page, Number(workflow.projectId));
 
             for (const connection of await listConnections(page, {
-                componentName: 'mistral',
+                componentName: 'deepseek',
                 environmentId,
                 workspaceId,
             })) {
