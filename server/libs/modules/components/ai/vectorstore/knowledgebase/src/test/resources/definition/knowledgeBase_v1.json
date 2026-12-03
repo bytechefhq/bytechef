@@ -1,9 +1,9 @@
 {
   "actionClusterElementTypes": {
+    "search": [ ],
     "update": [ "DOCUMENT_READER", "DOCUMENT_TRANSFORMER" ],
     "delete": [ ],
-    "load": [ "DOCUMENT_READER", "DOCUMENT_TRANSFORMER" ],
-    "search": [ ]
+    "load": [ "DOCUMENT_READER", "DOCUMENT_TRANSFORMER" ]
   },
   "actions": [ {
     "batch": false,
@@ -31,19 +31,41 @@
       "expressionEnabled": true,
       "hidden": false,
       "label": "Knowledge Base",
-      "maxValue": null,
+      "languageId": null,
+      "maxLength": null,
       "metadata": {
         "resourceReference": "KNOWLEDGE_BASE"
       },
-      "minValue": null,
-      "name": "knowledgeBaseId",
+      "minLength": null,
+      "name": "knowledgeBase",
       "options": [ ],
       "optionsDataSource": {
         "options": { },
         "optionsLookupDependsOn": [ ]
       },
+      "optionsLoadedDynamically": false,
       "placeholder": null,
-      "required": true,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Deprecated. The id of the knowledge base, used by steps saved before the name was stored.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Knowledge Base ID",
+      "maxValue": null,
+      "metadata": { },
+      "minValue": null,
+      "name": "knowledgeBaseId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
       "type": "INTEGER"
     }, {
       "advancedOption": false,
@@ -254,19 +276,41 @@
       "expressionEnabled": true,
       "hidden": false,
       "label": "Knowledge Base",
-      "maxValue": null,
+      "languageId": null,
+      "maxLength": null,
       "metadata": {
         "resourceReference": "KNOWLEDGE_BASE"
       },
-      "minValue": null,
-      "name": "knowledgeBaseId",
+      "minLength": null,
+      "name": "knowledgeBase",
       "options": [ ],
       "optionsDataSource": {
         "options": { },
         "optionsLookupDependsOn": [ ]
       },
+      "optionsLoadedDynamically": false,
       "placeholder": null,
-      "required": true,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Deprecated. The id of the knowledge base, used by steps saved before the name was stored.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Knowledge Base ID",
+      "maxValue": null,
+      "metadata": { },
+      "minValue": null,
+      "name": "knowledgeBaseId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
       "type": "INTEGER"
     }, {
       "additionalProperties": [ {
@@ -461,19 +505,41 @@
       "expressionEnabled": true,
       "hidden": false,
       "label": "Knowledge Base",
-      "maxValue": null,
+      "languageId": null,
+      "maxLength": null,
       "metadata": {
         "resourceReference": "KNOWLEDGE_BASE"
       },
-      "minValue": null,
-      "name": "knowledgeBaseId",
+      "minLength": null,
+      "name": "knowledgeBase",
       "options": [ ],
       "optionsDataSource": {
         "options": { },
         "optionsLookupDependsOn": [ ]
       },
+      "optionsLoadedDynamically": false,
       "placeholder": null,
-      "required": true,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Deprecated. The id of the knowledge base, used by steps saved before the name was stored.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Knowledge Base ID",
+      "maxValue": null,
+      "metadata": { },
+      "minValue": null,
+      "name": "knowledgeBaseId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
       "type": "INTEGER"
     }, {
       "advancedOption": false,
@@ -817,19 +883,41 @@
       "expressionEnabled": true,
       "hidden": false,
       "label": "Knowledge Base",
-      "maxValue": null,
+      "languageId": null,
+      "maxLength": null,
       "metadata": {
         "resourceReference": "KNOWLEDGE_BASE"
       },
-      "minValue": null,
-      "name": "knowledgeBaseId",
+      "minLength": null,
+      "name": "knowledgeBase",
       "options": [ ],
       "optionsDataSource": {
         "options": { },
         "optionsLookupDependsOn": [ ]
       },
+      "optionsLoadedDynamically": false,
       "placeholder": null,
-      "required": true,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Deprecated. The id of the knowledge base, used by steps saved before the name was stored.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Knowledge Base ID",
+      "maxValue": null,
+      "metadata": { },
+      "minValue": null,
+      "name": "knowledgeBaseId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
       "type": "INTEGER"
     }, {
       "advancedOption": false,
@@ -848,7 +936,7 @@
       "options": [ ],
       "optionsDataSource": {
         "options": { },
-        "optionsLookupDependsOn": [ "knowledgeBaseId" ]
+        "optionsLookupDependsOn": [ "knowledgeBase" ]
       },
       "placeholder": null,
       "required": false,
@@ -1240,8 +1328,8 @@
     "workflowNodeDescription": null
   } ],
   "clusterElementClusterElementTypes": {
-    "vectorStore": [ ],
-    "search": [ ]
+    "search": [ ],
+    "vectorStore": [ ]
   },
   "clusterElementTypes": [ {
     "name": "DOCUMENT_READER",
@@ -1273,19 +1361,41 @@
       "expressionEnabled": true,
       "hidden": false,
       "label": "Knowledge Base",
-      "maxValue": null,
+      "languageId": null,
+      "maxLength": null,
       "metadata": {
         "resourceReference": "KNOWLEDGE_BASE"
       },
-      "minValue": null,
-      "name": "knowledgeBaseId",
+      "minLength": null,
+      "name": "knowledgeBase",
       "options": [ ],
       "optionsDataSource": {
         "options": { },
         "optionsLookupDependsOn": [ ]
       },
+      "optionsLoadedDynamically": false,
       "placeholder": null,
-      "required": true,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Deprecated. The id of the knowledge base, used by steps saved before the name was stored.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Knowledge Base ID",
+      "maxValue": null,
+      "metadata": { },
+      "minValue": null,
+      "name": "knowledgeBaseId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
       "type": "INTEGER"
     }, {
       "additionalProperties": [ {
@@ -1494,19 +1604,41 @@
       "expressionEnabled": true,
       "hidden": false,
       "label": "Knowledge Base",
-      "maxValue": null,
+      "languageId": null,
+      "maxLength": null,
       "metadata": {
         "resourceReference": "KNOWLEDGE_BASE"
       },
-      "minValue": null,
-      "name": "knowledgeBaseId",
+      "minLength": null,
+      "name": "knowledgeBase",
       "options": [ ],
       "optionsDataSource": {
         "options": { },
         "optionsLookupDependsOn": [ ]
       },
+      "optionsLoadedDynamically": false,
       "placeholder": null,
-      "required": true,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Deprecated. The id of the knowledge base, used by steps saved before the name was stored.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Knowledge Base ID",
+      "maxValue": null,
+      "metadata": { },
+      "minValue": null,
+      "name": "knowledgeBaseId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
       "type": "INTEGER"
     }, {
       "advancedOption": false,
@@ -1549,7 +1681,7 @@
       "options": [ ],
       "optionsDataSource": {
         "options": { },
-        "optionsLookupDependsOn": [ "knowledgeBaseId" ]
+        "optionsLookupDependsOn": [ "knowledgeBase" ]
       },
       "placeholder": null,
       "required": false,
@@ -1668,19 +1800,41 @@
       "expressionEnabled": true,
       "hidden": false,
       "label": "Knowledge Base",
-      "maxValue": null,
+      "languageId": null,
+      "maxLength": null,
       "metadata": {
         "resourceReference": "KNOWLEDGE_BASE"
       },
-      "minValue": null,
-      "name": "knowledgeBaseId",
+      "minLength": null,
+      "name": "knowledgeBase",
       "options": [ ],
       "optionsDataSource": {
         "options": { },
         "optionsLookupDependsOn": [ ]
       },
+      "optionsLoadedDynamically": false,
       "placeholder": null,
-      "required": true,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Deprecated. The id of the knowledge base, used by steps saved before the name was stored.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Knowledge Base ID",
+      "maxValue": null,
+      "metadata": { },
+      "minValue": null,
+      "name": "knowledgeBaseId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
       "type": "INTEGER"
     }, {
       "advancedOption": false,
@@ -1699,7 +1853,7 @@
       "options": [ ],
       "optionsDataSource": {
         "options": { },
-        "optionsLookupDependsOn": [ "knowledgeBaseId" ]
+        "optionsLookupDependsOn": [ "knowledgeBase" ]
       },
       "placeholder": null,
       "required": false,
@@ -2112,19 +2266,41 @@
       "expressionEnabled": true,
       "hidden": false,
       "label": "Knowledge Base",
-      "maxValue": null,
+      "languageId": null,
+      "maxLength": null,
       "metadata": {
         "resourceReference": "KNOWLEDGE_BASE"
       },
-      "minValue": null,
-      "name": "knowledgeBaseId",
+      "minLength": null,
+      "name": "knowledgeBase",
       "options": [ ],
       "optionsDataSource": {
         "options": { },
         "optionsLookupDependsOn": [ ]
       },
+      "optionsLoadedDynamically": false,
       "placeholder": null,
-      "required": true,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": false,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Deprecated. The id of the knowledge base, used by steps saved before the name was stored.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": true,
+      "label": "Knowledge Base ID",
+      "maxValue": null,
+      "metadata": { },
+      "minValue": null,
+      "name": "knowledgeBaseId",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
       "type": "INTEGER"
     }, {
       "advancedOption": false,
@@ -2167,7 +2343,7 @@
       "options": [ ],
       "optionsDataSource": {
         "options": { },
-        "optionsLookupDependsOn": [ "knowledgeBaseId" ]
+        "optionsLookupDependsOn": [ "knowledgeBase" ]
       },
       "placeholder": null,
       "required": false,
