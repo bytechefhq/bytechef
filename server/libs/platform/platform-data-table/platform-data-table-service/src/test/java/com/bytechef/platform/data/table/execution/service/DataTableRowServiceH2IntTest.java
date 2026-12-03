@@ -133,6 +133,21 @@ class DataTableRowServiceH2IntTest {
     }
 
     @Test
+    void testInsertRowStoresTextLongerThan255Characters() {
+        String longTitle = "a".repeat(5000);
+
+        DataTableRow dataTableRow = dataTableRowService.insertRow(
+            itemsId, Map.of("title", longTitle), DEV_ENVIRONMENT_ID);
+
+        DataTableRow storedDataTableRow = Objects.requireNonNull(
+            dataTableRowService.getRow(itemsId, dataTableRow.id(), DEV_ENVIRONMENT_ID));
+
+        Map<String, Object> values = storedDataTableRow.values();
+
+        assertEquals(longTitle, values.get("title"));
+    }
+
+    @Test
     void testHostileColumnNamesAreRejected() {
         long appleId = insertItem("Apple", 5);
 
@@ -181,7 +196,7 @@ class DataTableRowServiceH2IntTest {
         DataIntegrityViolationException dataIntegrityViolationException = assertThrows(
             DataIntegrityViolationException.class,
             () -> dataTableRowService.insertRows(
-                itemsId, List.of(Map.of("title", "Pear"), Map.of("title", "x".repeat(300))), DEV_ENVIRONMENT_ID));
+                itemsId, List.of(Map.of("title", "Pear"), Map.of("amount", 3_000_000_000L)), DEV_ENVIRONMENT_ID));
 
         String message = dataIntegrityViolationException.getMessage();
 
@@ -832,7 +847,7 @@ class DataTableRowServiceH2IntTest {
         DataIntegrityViolationException dataIntegrityViolationException = assertThrows(
             DataIntegrityViolationException.class,
             () -> dataTableRowService.importCsv(
-                itemsId, "title,amount\nPear,1\n" + "x".repeat(300) + ",2\n", DEV_ENVIRONMENT_ID));
+                itemsId, "title,amount\nPear,1\nPlum,3000000000\n", DEV_ENVIRONMENT_ID));
 
         String message = dataIntegrityViolationException.getMessage();
 

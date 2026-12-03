@@ -390,6 +390,40 @@ class DataTableServiceIntTest {
     }
 
     @Test
+    void testAddedStringColumnStoresTextLongerThan255Characters() {
+        long tableId = dataTableService.createTable(
+            WORKSPACE_ID, "notes", null, List.of(new ColumnSpec("title", ColumnType.STRING)), DEV_ENVIRONMENT_ID);
+
+        dataTableService.addColumn(tableId, new ColumnSpec("summary", ColumnType.STRING), DEV_ENVIRONMENT_ID);
+
+        String longSummary = "a".repeat(5000);
+
+        dataTableRowService.insertRow(tableId, Map.of("summary", longSummary), DEV_ENVIRONMENT_ID);
+
+        assertThat(dataTableRowService.listRows(tableId, 10, 0, DEV_ENVIRONMENT_ID))
+            .extracting(dataTableRow -> dataTableRow.values()
+                .get("summary"))
+            .containsExactly(longSummary);
+    }
+
+    @Test
+    void testColumnChangedToStringStoresTextLongerThan255Characters() {
+        long tableId = dataTableService.createTable(
+            WORKSPACE_ID, "typed", null, List.of(new ColumnSpec("amount", ColumnType.INTEGER)), DEV_ENVIRONMENT_ID);
+
+        dataTableService.changeColumnType(tableId, "amount", ColumnType.STRING, DEV_ENVIRONMENT_ID);
+
+        String longAmount = "1".repeat(5000);
+
+        dataTableRowService.insertRow(tableId, Map.of("amount", longAmount), DEV_ENVIRONMENT_ID);
+
+        assertThat(dataTableRowService.listRows(tableId, 10, 0, DEV_ENVIRONMENT_ID))
+            .extracting(dataTableRow -> dataTableRow.values()
+                .get("amount"))
+            .containsExactly(longAmount);
+    }
+
+    @Test
     void testChangeColumnTypeStringToIntegerConvertsNumericText() {
         long tableId = dataTableService.createTable(
             WORKSPACE_ID, "typed", null, List.of(new ColumnSpec("amount", ColumnType.STRING)), DEV_ENVIRONMENT_ID);
