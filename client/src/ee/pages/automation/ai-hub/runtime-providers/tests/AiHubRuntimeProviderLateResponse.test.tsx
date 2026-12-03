@@ -1,4 +1,4 @@
-import {createAiHubChat} from '@/ee/pages/automation/ai-hub/chats/api/chats.api';
+import {createAiHubChat, patchChat} from '@/ee/pages/automation/ai-hub/chats/api/chats.api';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
@@ -112,6 +112,38 @@ describe('AiHubRuntimeProvider when a response arrives after the user switched c
     afterEach(() => {
         vi.restoreAllMocks();
         vi.clearAllMocks();
+    });
+
+    it('does not save the finished turn preview on the chat the user switched to', async () => {
+        aiHubChatsStore.getState().setCurrentChatId(5);
+        aiHubStore.setState({chatId: 'thread-1', messages: [], mode: MODE.ASK});
+
+        fetchSpy.mockImplementation(async (input) => {
+            if (String(input).includes('/ai_hub')) {
+                aiHubChatsStore.getState().setCurrentChatId(9);
+                aiHubStore.setState((state) => ({
+                    chatId: 'thread-2',
+                    messages: OTHER_CHAT_MESSAGES,
+                    transcriptGeneration: state.transcriptGeneration + 1,
+                }));
+            }
+
+            throw new TypeError('offline');
+        });
+
+        renderProvider();
+
+        const runtimeOptions = vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
+            onNew: (message: AppendMessage) => Promise<void>;
+        };
+
+        await act(async () => {
+            await runtimeOptions.onNew({
+                content: [{text: 'Build me a workflow', type: 'text'}],
+            } as unknown as AppendMessage);
+        });
+
+        expect(patchChat).not.toHaveBeenCalled();
     });
 
     it('does not focus the created chat or start the turn when the first message create resolves late', async () => {

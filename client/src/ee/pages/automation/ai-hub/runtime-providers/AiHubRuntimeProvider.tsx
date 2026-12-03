@@ -1107,6 +1107,8 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
         aiHubComposerStore.getState().clear();
 
+        const turnChatId = aiHubChatsStore.getState().currentChatId;
+
         const {turnInFlight} = await runTurn({
             composerTextOnRollback: input,
             input,
@@ -1118,11 +1120,11 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             runId,
         });
 
-        const persistedChatId = aiHubChatsStore.getState().currentChatId;
+        const stillOnTurnChat = useAiHubStore.getState().chatId === chatId;
 
-        if (!turnInFlight && persistedChatId != null) {
+        if (!turnInFlight && turnChatId != null && stillOnTurnChat) {
             runPostTurnTelemetry({
-                chatId: persistedChatId,
+                chatId: turnChatId,
                 input,
                 invalidateChats: () => queryClient.invalidateQueries({queryKey: AiHubChatsKeys.all}),
                 messageCount: useAiHubStore.getState().messages.length,
