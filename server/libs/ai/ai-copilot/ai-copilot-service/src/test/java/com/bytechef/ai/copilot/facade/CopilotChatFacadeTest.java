@@ -463,6 +463,23 @@ class CopilotChatFacadeTest {
     }
 
     @Test
+    void testChatDropsClientSuppliedScopedProjectId() {
+        LocalAgent agent = localAgent("workflow_editor_ask");
+        CopilotChatFacadeImpl facade = facadeWith(agent);
+
+        AgUiParameters parameters = parameters(
+            Map.<String, Object>of(CopilotConstants.STATE_SCOPED_PROJECT_ID, 42L, "mode", "ASK"));
+
+        when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
+
+        facade.chat("workflow_editor", parameters);
+
+        State state = parameters.getState();
+
+        assertThat(state.getState()).doesNotContainKey(CopilotConstants.STATE_SCOPED_PROJECT_ID);
+    }
+
+    @Test
     void testChatRejectsUnknownModeWithClientError() {
         AgUiParameters parameters = parameters(Map.<String, Object>of("mode", "EDIT"));
 
