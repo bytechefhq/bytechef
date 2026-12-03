@@ -705,6 +705,7 @@ class WorkflowValidatorFacadeTaskDispatcherOutputTest {
         };
 
         when(componentDefinition.getClusterElements()).thenReturn(clusterElementDefinitions);
+        when(componentDefinition.isClusterRoot()).thenReturn("aiAgent".equals(name));
         when(componentDefinition.getTitle()).thenReturn(title);
         when(componentDefinition.isConnectionRequired()).thenReturn(connectionRequired);
         when(componentDefinitionService.getComponentDefinition(name, 1)).thenReturn(componentDefinition);

@@ -39,6 +39,7 @@ class WorkflowValidatorClusterElementTypeTest {
             new PropertyInfo("userPrompt", "STRING", null, false, true, null, null)),
         "anthropic/v1/model", List.of(
             new PropertyInfo("model", "STRING", null, true, true, null, null)),
+        "logger/v1/info", List.of(),
         "mathHelper/v1/addition", List.of());
 
     private static final Map<String, Set<String>> SLOT_KEYS = Map.of(
@@ -52,6 +53,10 @@ class WorkflowValidatorClusterElementTypeTest {
             @Override
             @Nullable
             public List<String> getClusterElementTypes(String taskType) {
+                if ("logger/v1/info".equals(taskType)) {
+                    return List.of();
+                }
+
                 return "aiAgent/v1/chat".equals(taskType)
                     ? List.of("model", "chatMemory", "rag", "guardrails", "tools") : null;
             }
@@ -128,6 +133,19 @@ class WorkflowValidatorClusterElementTypeTest {
                 "mathHelper/v1/addition cannot be placed under 'vectorStore'; it belongs under tools",
             errors.toString());
         assertEquals("", warnings.toString());
+    }
+
+    @Test
+    void validateWorkflowReportsClusterElementsUnderATaskThatTakesNone() {
+        StringBuilder errors = new StringBuilder();
+
+        validate(
+            agentWorkflow(model("anthropic/v1/model")).replace("aiAgent/v1/chat", "logger/v1/info"), errors,
+            new StringBuilder());
+
+        assertEquals(
+            "[aiAgent_1] Cluster element 'model' is not allowed: logger/v1/info takes no cluster elements",
+            errors.toString());
     }
 
     private static void validate(String workflow, StringBuilder errors, StringBuilder warnings) {
