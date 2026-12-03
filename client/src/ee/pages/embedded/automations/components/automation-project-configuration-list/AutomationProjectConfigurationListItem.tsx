@@ -15,9 +15,9 @@ import {
     NO_CONNECTED_USERS_REASON,
     NO_OTHER_CONFIGURATION_REASON,
 } from '@/ee/pages/embedded/connected-users/components/move-connected-users-dialog/moveConnectedUsersReasons';
-import BetaBadge from '@/shared/components/BetaBadge';
+import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
+import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
-import EEVersion from '@/shared/edition/EEVersion';
 import {
     AutomationProjectConfigurationsQuery,
     AutomationProjectsQuery,
@@ -25,26 +25,13 @@ import {
     useAutomationProjectConfigurationDeleteImpactQuery,
     useDeleteAutomationProjectConfigurationMutation,
     useEnableAutomationProjectConfigurationMutation,
-    useEnvironmentsQuery,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {
-    EditIcon,
-    EllipsisVerticalIcon,
-    FolderIcon,
-    RefreshCcwIcon,
-    RocketIcon,
-    Trash2Icon,
-    UsersIcon,
-} from 'lucide-react';
-import {MouseEvent, Suspense, lazy, useCallback, useRef, useState} from 'react';
+import {EditIcon, EllipsisVerticalIcon, FolderIcon, RefreshCcwIcon, Trash2Icon, UsersIcon} from 'lucide-react';
+import {MouseEvent, useCallback, useRef, useState} from 'react';
 
 import AutomationProjectConfigurationMoveUsersDialog from './AutomationProjectConfigurationMoveUsersDialog';
 import AutomationProjectConfigurationWorkflowList from './AutomationProjectConfigurationWorkflowList';
-
-const EnvironmentPromotionDialog = lazy(
-    () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
-);
 
 type AutomationProjectConfigurationType =
     AutomationProjectConfigurationsQuery['automationProjectConfigurations'][number];
@@ -80,10 +67,6 @@ const AutomationProjectConfigurationListItem = ({
     const workflowsCollapsibleTriggerRef = useRef<HTMLButtonElement | null>(null);
 
     const queryClient = useQueryClient();
-
-    const environmentsQuery = useEnvironmentsQuery();
-
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
 
     const deleteConfigurationMutation = useDeleteAutomationProjectConfigurationMutation({
         onSuccess: () => {
@@ -290,17 +273,7 @@ const AutomationProjectConfigurationListItem = ({
                                     )}
                                 </Tooltip>
 
-                                {showPromoteToEnvironment && (
-                                    <EEVersion hidden={true}>
-                                        <DropdownMenuItem onClick={() => setShowPromotionDialog(true)}>
-                                            <RocketIcon />
-
-                                            <span>Promote to environment…</span>
-
-                                            <BetaBadge className="ml-auto" />
-                                        </DropdownMenuItem>
-                                    </EEVersion>
-                                )}
+                                <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />
 
                                 <DropdownMenuSeparator />
 
@@ -343,22 +316,18 @@ const AutomationProjectConfigurationListItem = ({
             )}
 
             {showPromotionDialog && (
-                <EEVersion hidden={true}>
-                    <Suspense fallback={null}>
-                        <EnvironmentPromotionDialog
-                            onClose={() => setShowPromotionDialog(false)}
-                            onPromoted={() => {
-                                void queryClient.invalidateQueries({queryKey: ['automationProjectConfigurations']});
-                                void queryClient.invalidateQueries({queryKey: ['automationProjects']});
-                            }}
-                            resourceType={PromotionResourceType.AutomationConfiguration}
-                            sourceEnvironmentId={Number(configuration.environmentId)}
-                            sourceId={configuration.id}
-                            sourceName={configuration.name}
-                            targetListPath="/embedded/automation-configurations"
-                        />
-                    </Suspense>
-                </EEVersion>
+                <EnvironmentPromotionDialogLoader
+                    onClose={() => setShowPromotionDialog(false)}
+                    onPromoted={() => {
+                        void queryClient.invalidateQueries({queryKey: ['automationProjectConfigurations']});
+                        void queryClient.invalidateQueries({queryKey: ['automationProjects']});
+                    }}
+                    resourceType={PromotionResourceType.AutomationConfiguration}
+                    sourceEnvironmentId={Number(configuration.environmentId)}
+                    sourceId={configuration.id}
+                    sourceName={configuration.name}
+                    targetListPath="/embedded/automation-configurations"
+                />
             )}
         </Collapsible>
     );

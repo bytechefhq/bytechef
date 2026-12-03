@@ -69,17 +69,27 @@ vi.mock('@/components/Tooltip/Tooltip', () => ({
     TooltipTrigger: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
 }));
 
-vi.mock('@/components/ui/dropdown-menu', () => ({
-    DropdownMenu: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
-    DropdownMenuContent: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
-    DropdownMenuItem: ({children, onClick}: {children: React.ReactNode; onClick?: () => void}) => (
-        <button onClick={onClick} type="button">
-            {children}
-        </button>
-    ),
-    DropdownMenuSeparator: () => <hr />,
-    DropdownMenuTrigger: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
+vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
+    useApplicationInfoStore: (selector: (state: Record<string, unknown>) => unknown) =>
+        selector({application: {edition: 'EE'}}),
 }));
+
+vi.mock('@/components/ui/dropdown-menu', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@/components/ui/dropdown-menu')>();
+
+    return {
+        ...actual,
+        DropdownMenu: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
+        DropdownMenuContent: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
+        DropdownMenuItem: ({children, onClick}: {children: React.ReactNode; onClick?: () => void}) => (
+            <button onClick={onClick} type="button">
+                {children}
+            </button>
+        ),
+        DropdownMenuSeparator: () => <hr />,
+        DropdownMenuTrigger: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
+    };
+});
 
 vi.mock('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog', () => ({
     default: (props: Record<string, unknown>) => {
