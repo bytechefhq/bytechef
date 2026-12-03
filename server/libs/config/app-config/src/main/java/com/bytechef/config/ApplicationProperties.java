@@ -5679,11 +5679,7 @@ public class ApplicationProperties {
              */
             private Dashboard dashboard = new Dashboard();
 
-            /**
-             * How often the background job server looks for jobs that are due, in seconds. JobRunr's default is 15 and
-             * its minimum on a SQL database is 5. A scheduled run starts at most this long after its moment.
-             */
-            private int pollIntervalInSeconds = 15;
+            private int pollIntervalInSeconds;
 
             public Dashboard getDashboard() {
                 return dashboard;
@@ -5719,7 +5715,7 @@ public class ApplicationProperties {
                 /**
                  * Port the dashboard listens on
                  */
-                private int port = 8000;
+                private int port;
 
                 /**
                  * Username for basic authentication on the dashboard; no authentication when empty
