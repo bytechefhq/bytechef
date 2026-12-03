@@ -922,7 +922,7 @@ public class DataTableServiceImpl implements DataTableService {
 
     private String sqlType(ColumnType type) {
         return switch (type) {
-            case STRING -> "VARCHAR(255)";
+            case STRING -> "VARCHAR";
             case NUMBER -> "DECIMAL(38,9)";
             case INTEGER -> "INTEGER";
             case DATE -> "DATE";

@@ -176,6 +176,21 @@ class DataTableRowServiceIntTest {
     }
 
     @Test
+    void testInsertRowStoresTextLongerThan255Characters() {
+        String longTitle = "a".repeat(5000);
+
+        DataTableRow dataTableRow = dataTableRowService.insertRow(
+            rowsId, Map.of("title", longTitle), DEV_ENVIRONMENT_ID);
+
+        DataTableRow storedDataTableRow = Objects.requireNonNull(
+            dataTableRowService.getRow(rowsId, dataTableRow.id(), DEV_ENVIRONMENT_ID));
+
+        Map<String, Object> values = storedDataTableRow.values();
+
+        assertEquals(longTitle, values.get("title"));
+    }
+
+    @Test
     void testInsertRowInsertsAndReadsInASingleStatement() {
         DataTableRow insertedDataTableRow = dataTableRowService.insertRow(
             rowsId, Map.of("title", "first"), DEV_ENVIRONMENT_ID);
@@ -1401,10 +1416,10 @@ class DataTableRowServiceIntTest {
         DataIntegrityViolationException dataIntegrityViolationException = assertThrows(
             DataIntegrityViolationException.class,
             () -> dataTableRowService.insertRows(
-                itemsId, List.of(Map.of("title", "Pear"), Map.of("title", "x".repeat(300))), DEV_ENVIRONMENT_ID));
+                itemsId, List.of(Map.of("title", "Pear"), Map.of("amount", 3_000_000_000L)), DEV_ENVIRONMENT_ID));
 
         assertEquals(
-            "Record 2: ERROR: value too long for type character varying(255); no record was inserted",
+            "Record 2: ERROR: integer out of range; no record was inserted",
             ExceptionUtils.getRootCause(dataIntegrityViolationException)
                 .getMessage());
         assertEquals(itemIds, findItemIds(List.of(), null));
