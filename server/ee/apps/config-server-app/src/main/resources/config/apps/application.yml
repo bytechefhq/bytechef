@@ -319,6 +319,15 @@ bytechef:
   # Edition (CE - Community Edition | EE - Enterprise Edition) default: EE
   edition: EE
   embedded:
+    chat-workflow:
+      # How long a confirmation token sent with a chat built workflow's summary stays valid
+      confirmation-ttl: PT30M
+      # Active chat built workflows a connected user may have
+      max-active-workflows-per-user: 20
+      # Chat built workflows that may be generated at the same time
+      max-concurrent-generations: 3
+      # Workflow generations a connected user may start per day
+      max-generations-per-user-per-day: 30
     trigger-subscription:
       # Trigger subscriptions a connected user may have, 0 for no limit
       max-per-connected-user: 100

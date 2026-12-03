@@ -4242,12 +4242,21 @@ public class ApplicationProperties {
         private List<String> allowedParentOrigins = List.of();
 
         /**
+         * Workflows a connected user's agent builds from chat
+         */
+        private ChatWorkflow chatWorkflow = new ChatWorkflow();
+
+        /**
          * Delivery of connected user trigger subscription events to the developer's webhook endpoint
          */
         private TriggerSubscription triggerSubscription = new TriggerSubscription();
 
         public List<String> getAllowedParentOrigins() {
             return allowedParentOrigins;
+        }
+
+        public ChatWorkflow getChatWorkflow() {
+            return chatWorkflow;
         }
 
         public TriggerSubscription getTriggerSubscription() {
@@ -4258,8 +4267,67 @@ public class ApplicationProperties {
             this.allowedParentOrigins = allowedParentOrigins;
         }
 
+        public void setChatWorkflow(ChatWorkflow chatWorkflow) {
+            this.chatWorkflow = chatWorkflow;
+        }
+
         public void setTriggerSubscription(TriggerSubscription triggerSubscription) {
             this.triggerSubscription = triggerSubscription;
+        }
+
+        public static class ChatWorkflow {
+
+            /**
+             * How long a confirmation token sent with a chat built workflow's summary stays valid
+             */
+            private Duration confirmationTtl;
+
+            /**
+             * Active chat built workflows a connected user may have
+             */
+            private int maxActiveWorkflowsPerUser;
+
+            /**
+             * Chat built workflows that may be generated at the same time
+             */
+            private int maxConcurrentGenerations;
+
+            /**
+             * Workflow generations a connected user may start per day
+             */
+            private int maxGenerationsPerUserPerDay;
+
+            public Duration getConfirmationTtl() {
+                return confirmationTtl;
+            }
+
+            public int getMaxActiveWorkflowsPerUser() {
+                return maxActiveWorkflowsPerUser;
+            }
+
+            public int getMaxConcurrentGenerations() {
+                return maxConcurrentGenerations;
+            }
+
+            public int getMaxGenerationsPerUserPerDay() {
+                return maxGenerationsPerUserPerDay;
+            }
+
+            public void setConfirmationTtl(Duration confirmationTtl) {
+                this.confirmationTtl = confirmationTtl;
+            }
+
+            public void setMaxActiveWorkflowsPerUser(int maxActiveWorkflowsPerUser) {
+                this.maxActiveWorkflowsPerUser = maxActiveWorkflowsPerUser;
+            }
+
+            public void setMaxConcurrentGenerations(int maxConcurrentGenerations) {
+                this.maxConcurrentGenerations = maxConcurrentGenerations;
+            }
+
+            public void setMaxGenerationsPerUserPerDay(int maxGenerationsPerUserPerDay) {
+                this.maxGenerationsPerUserPerDay = maxGenerationsPerUserPerDay;
+            }
         }
 
         public static class TriggerSubscription {
