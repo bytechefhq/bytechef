@@ -54,6 +54,10 @@ public class QuartzSchedulerConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(QuartzSchedulerConfiguration.class);
 
+    QuartzSchedulerConfiguration() {
+        log.info("Scheduler provider type enabled: quartz");
+    }
+
     @Bean
     JobFactory jobFactory() {
         return new AutowiringSpringBeanJobFactory();
