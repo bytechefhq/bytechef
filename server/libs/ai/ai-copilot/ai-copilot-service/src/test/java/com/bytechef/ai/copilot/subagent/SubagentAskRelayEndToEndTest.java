@@ -59,7 +59,7 @@ class SubagentAskRelayEndToEndTest {
 
         assertThat(result).contains("\"kind\":\"ask-user-question\"");
         assertThat(result).contains("Which agent did you mean?");
-        assertThat(result).doesNotContain(SPECIALIST_SUMMARY);
+        assertThat(result).contains("\"delegateContext\":\"" + SPECIALIST_SUMMARY + "\"");
     }
 
     @Test

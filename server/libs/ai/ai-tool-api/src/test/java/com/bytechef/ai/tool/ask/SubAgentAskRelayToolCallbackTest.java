@@ -18,6 +18,7 @@ package com.bytechef.ai.tool.ask;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import tools.jackson.databind.JsonNode;
 
 /**
  * @author Ivica Cardic
@@ -65,13 +67,34 @@ class SubAgentAskRelayToolCallbackTest {
     }
 
     @Test
-    void testJsonRendererReturnsTheRawEnvelopeAndDiscardsTheSpecialistSummary() {
-        FakeDelegate delegate = new FakeDelegate("buildWorkflow", "I asked the user something");
+    void testJsonRendererKeepsTheEnvelopeAndAddsTheSpecialistSummaryAsDelegateContext() {
+        FakeDelegate delegate = new FakeDelegate(
+            "buildWorkflow", "Created the draft. [saved workflow id=wf-1 projectId=7]");
 
         SubAgentAskRelayToolCallback toolCallback = new SubAgentAskRelayToolCallback(
             delegate, new FakeRelay(QUESTION_ENVELOPE), SubAgentQuestionRenderer.JSON);
 
-        assertThat(toolCallback.call("{\"request\":\"go\"}")).isEqualTo(QUESTION_ENVELOPE);
+        JsonNode resultJsonNode = JsonUtils.readTree(toolCallback.call("{\"request\":\"go\"}"));
+        JsonNode envelopeJsonNode = JsonUtils.readTree(QUESTION_ENVELOPE);
+
+        assertThat(resultJsonNode.get("kind")).isEqualTo(envelopeJsonNode.get("kind"));
+        assertThat(resultJsonNode.get("questions")).isEqualTo(envelopeJsonNode.get("questions"));
+        assertThat(resultJsonNode.get(SubAgentAskRelayToolCallback.DELEGATE_CONTEXT_KEY)
+            .asString()).isEqualTo("Created the draft. [saved workflow id=wf-1 projectId=7]");
+    }
+
+    @Test
+    void testPlainTextRendererKeepsTheSpecialistSummaryForTheFollowUpCall() {
+        FakeDelegate delegate = new FakeDelegate(
+            "buildWorkflow", "Created the draft. [saved workflow id=wf-1 projectId=7]");
+
+        SubAgentAskRelayToolCallback toolCallback = new SubAgentAskRelayToolCallback(
+            delegate, new FakeRelay(QUESTION_ENVELOPE), SubAgentQuestionRenderer.PLAIN_TEXT);
+
+        assertThat(toolCallback.call("{\"request\":\"go\"}"))
+            .contains("Which project?")
+            .contains("What buildWorkflow established before asking (pass it back on the follow-up call): "
+                + "Created the draft. [saved workflow id=wf-1 projectId=7]");
     }
 
     @Test
