@@ -9,6 +9,8 @@ package com.bytechef.ee.ai.hub.agent;
 
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -54,6 +56,9 @@ public class WebhookResumeRegistry {
     public static final String CACHE_NAME =
         "com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry.resumeUrls";
 
+    private static final String JOB_ID_KEY = "jobId";
+    private static final String RESUME_URL_KEY = "resumeUrl";
+
     private final CacheManager cacheManager;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
@@ -62,23 +67,57 @@ public class WebhookResumeRegistry {
     }
 
     public void register(String threadId, String resumeUrl) {
-        getCache().put(threadId, resumeUrl);
+        register(threadId, resumeUrl, null);
+    }
+
+    public void register(String threadId, String resumeUrl, @Nullable Long jobId) {
+        Map<String, Object> entry = new HashMap<>();
+
+        entry.put(RESUME_URL_KEY, resumeUrl);
+
+        if (jobId != null) {
+            entry.put(JOB_ID_KEY, jobId);
+        }
+
+        getCache().put(threadId, entry);
     }
 
     public @Nullable String consume(String threadId) {
+        PendingResume pendingResume = consumePending(threadId);
+
+        return pendingResume == null ? null : pendingResume.resumeUrl();
+    }
+
+    public @Nullable PendingResume consumePending(String threadId) {
         Cache cache = getCache();
 
-        String resumeUrl = cache.get(threadId, String.class);
+        Cache.ValueWrapper valueWrapper = cache.get(threadId);
 
-        if (resumeUrl != null) {
-            cache.evictIfPresent(threadId);
+        if (valueWrapper == null) {
+            return null;
         }
 
-        return resumeUrl;
+        cache.evictIfPresent(threadId);
+
+        return toPendingResume(valueWrapper.get());
     }
 
     public void clear(String threadId) {
         getCache().evictIfPresent(threadId);
+    }
+
+    private static @Nullable PendingResume toPendingResume(@Nullable Object value) {
+        if (value instanceof String resumeUrl) {
+            return new PendingResume(resumeUrl, null);
+        }
+
+        if (!(value instanceof Map<?, ?> entry) || !(entry.get(RESUME_URL_KEY) instanceof String resumeUrl)) {
+            return null;
+        }
+
+        Long jobId = entry.get(JOB_ID_KEY) instanceof Number jobIdNumber ? jobIdNumber.longValue() : null;
+
+        return new PendingResume(resumeUrl, jobId);
     }
 
     private Cache getCache() {
@@ -92,5 +131,8 @@ public class WebhookResumeRegistry {
         }
 
         return cache;
+    }
+
+    public record PendingResume(String resumeUrl, @Nullable Long jobId) {
     }
 }

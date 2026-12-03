@@ -40,6 +40,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,6 +76,12 @@ public class WebhookBridgeAgent extends LocalAgent {
      * the hub's session id, because both memories can live in the same session store.
      */
     private static final String CONVERSATION_ID_PREFIX = "workflow-chat:";
+
+    private static final String RESUME_ERROR_EVENT = "error";
+
+    private static final String RESUME_START_EVENT = "start";
+
+    private static final String RESUME_SUSPENDED_EVENT = "suspended";
 
     private static final String WORKFLOW_QUESTION_TOOL_CALL_ID_PREFIX = "workflow-question-";
 
@@ -188,13 +195,13 @@ public class WebhookBridgeAgent extends LocalAgent {
         WorkflowChatTurnStopper streamedJobStopper = new WorkflowChatTurnStopper(
             chat.getId(), tenantId, streamedJobStopAction());
 
-        String pendingResumeUrl = resumeRegistry.consume(chat.getThreadId());
+        WebhookResumeRegistry.PendingResume pendingResume = resumeRegistry.consumePending(chat.getThreadId());
 
-        if (pendingResumeUrl != null) {
+        if (pendingResume != null) {
             recordTurn("resume", chat);
 
             handleResume(
-                input, pendingResumeUrl, userMessage, userMessageId, chat, subscriber, messageId, streamedJobStopper);
+                input, pendingResume, userMessage, userMessageId, chat, subscriber, messageId, streamedJobStopper);
 
             return;
         }
@@ -368,8 +375,12 @@ public class WebhookBridgeAgent extends LocalAgent {
      * </p>
      */
     private void handleResume(
-        RunAgentInput input, String resumeUrl, String userMessage, @Nullable String userMessageId, AiHubChat chat,
-        AgentSubscriber subscriber, String messageId, WorkflowChatTurnStopper stopper) {
+        RunAgentInput input, WebhookResumeRegistry.PendingResume pendingResume, String userMessage,
+        @Nullable String userMessageId, AiHubChat chat, AgentSubscriber subscriber, String messageId,
+        WorkflowChatTurnStopper stopper) {
+
+        String resumeUrl = pendingResume.resumeUrl();
+        Long resumedJobId = pendingResume.jobId();
 
         Disposable stopSubscription = subscribeToStop(input.threadId(), stopper);
 
@@ -382,6 +393,12 @@ public class WebhookBridgeAgent extends LocalAgent {
                     finalizeRun(input, subscriber);
                 }
             });
+
+        if (resumedJobId != null) {
+            bridge.resumeJob(resumedJobId);
+
+            stopper.onJobId(resumedJobId);
+        }
 
         try {
             String requestBody = jsonMapper.writeValueAsString(
@@ -423,7 +440,9 @@ public class WebhookBridgeAgent extends LocalAgent {
             String contentType = contentTypeOptional.orElse("");
 
             if (contentType.startsWith("text/event-stream")) {
-                streamResumeBody(response.body(), bridge);
+                if (!streamResumeBody(response.body(), bridge)) {
+                    return;
+                }
 
                 persistTurnToChatMemory(
                     chat.getThreadId(), userMessage, userMessageId, bridge.getAccumulatedAssistantText(),
@@ -471,24 +490,58 @@ public class WebhookBridgeAgent extends LocalAgent {
         return builder.toString();
     }
 
-    private void streamResumeBody(Stream<String> lines, AgUiStreamBridge bridge) {
+    private boolean streamResumeBody(Stream<String> lines, AgUiStreamBridge bridge) {
+        String eventName = null;
+
         try (Stream<String> stream = lines) {
-            stream.forEach(line -> {
-                if (!line.startsWith("data:")) {
-                    return;
+            Iterator<String> iterator = stream.iterator();
+
+            while (iterator.hasNext()) {
+                String line = iterator.next();
+
+                if (line.isEmpty()) {
+                    eventName = null;
+                } else if (line.startsWith("event:")) {
+                    String name = line.substring("event:".length());
+
+                    eventName = name.strip();
+                } else if (line.startsWith("data:")) {
+                    String data = line.substring("data:".length());
+
+                    String payload = data.stripLeading();
+
+                    if (!payload.isEmpty() && !dispatchResumeFrame(eventName, payload, bridge)) {
+                        return false;
+                    }
                 }
-
-                String data = line.substring("data:".length());
-
-                String payload = data.stripLeading();
-
-                if (payload.isEmpty()) {
-                    return;
-                }
-
-                bridge.onEvent(parseResumeData(payload));
-            });
+            }
         }
+
+        return true;
+    }
+
+    private boolean dispatchResumeFrame(@Nullable String eventName, String payload, AgUiStreamBridge bridge) {
+        if (RESUME_ERROR_EVENT.equals(eventName)) {
+            bridge.onError(new IllegalStateException(String.valueOf(parseResumeData(payload))));
+
+            return false;
+        }
+
+        if (RESUME_SUSPENDED_EVENT.equals(eventName)) {
+            return true;
+        }
+
+        Object data = parseResumeData(payload);
+
+        if (RESUME_START_EVENT.equals(eventName) && data instanceof Map<?, ?>) {
+            bridge.onEvent(Map.of("event", RESUME_START_EVENT, "payload", data));
+
+            return true;
+        }
+
+        bridge.onEvent(data);
+
+        return true;
     }
 
     private Object parseResumeData(String payload) {

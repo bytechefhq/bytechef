@@ -461,6 +461,122 @@ class WebhookBridgeAgentResumeTest {
         verify(jobFacade, times(1)).stopJob(77L);
     }
 
+    @Test
+    void testStopOnAResumedTurnStopsTheJobTheEarlierTurnReported() throws AGUIException {
+        Sinks.Empty<Void> stopSink = givenStopSink();
+        CountDownLatch streamReleaseLatch = new CountDownLatch(1);
+
+        createStreamingResumeContext(streamReleaseLatch, "data: First chunk\n\n");
+
+        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(newWorkflowChat()));
+
+        resumeRegistry.register(THREAD_ID, baseUrl + "/resume", 81L);
+
+        newAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
+
+        verify(subscriber, timeout(5000)).onTextMessageContentEvent(any(TextMessageContentEvent.class));
+
+        stopSink.tryEmitEmpty();
+
+        verify(jobFacade).stopJob(81L);
+
+        streamReleaseLatch.countDown();
+
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
+        verify(jobFacade, times(1)).stopJob(81L);
+    }
+
+    @Test
+    void testStopOnAResumedTurnStopsTheJobOfAStartFrame() throws AGUIException {
+        Sinks.Empty<Void> stopSink = givenStopSink();
+        CountDownLatch streamReleaseLatch = new CountDownLatch(1);
+
+        createStreamingResumeContext(streamReleaseLatch, "event: start\ndata: {\"jobId\":82}\n\ndata: First chunk\n\n");
+
+        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(newWorkflowChat()));
+
+        resumeRegistry.register(THREAD_ID, baseUrl + "/resume");
+
+        newAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
+
+        verify(subscriber, timeout(5000)).onTextMessageContentEvent(any(TextMessageContentEvent.class));
+
+        stopSink.tryEmitEmpty();
+
+        verify(jobFacade).stopJob(82L);
+
+        streamReleaseLatch.countDown();
+
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
+    }
+
+    @Test
+    void testAQuestionAskedOnAResumedTurnKeepsTheJobForTheNextResume() throws AGUIException {
+        httpServer.createContext("/resume", exchange -> {
+            byte[] response = ("data: {\"ask_user_question\":true,\"questions\":[{\"question\":\"Which account?\"}],"
+                + "\"resumeUrl\":\"" + baseUrl + "/resume-again\"}\n\nevent: suspended\ndata: \"\"\n\n")
+                    .getBytes(StandardCharsets.UTF_8);
+
+            exchange.getResponseHeaders()
+                .set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody()
+                .write(response);
+            exchange.close();
+        });
+
+        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(newWorkflowChat()));
+
+        resumeRegistry.register(THREAD_ID, baseUrl + "/resume", 83L);
+
+        newAgent().runAgent(parametersOf(buildInput("ping")), subscriber);
+
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
+        verify(subscriber, never()).onTextMessageContentEvent(any(TextMessageContentEvent.class));
+
+        assertThat(resumeRegistry.consumePending(THREAD_ID))
+            .isEqualTo(new WebhookResumeRegistry.PendingResume(baseUrl + "/resume-again", 83L));
+    }
+
+    @Test
+    void testResumedJobFailureEmitsRunErrorAndPersistsNoReply() throws AGUIException {
+        httpServer.createContext("/resume", exchange -> {
+            byte[] response = "data: Partial\n\nevent: error\ndata: \"Job failed: boom\"\n\ndata: After\n\n"
+                .getBytes(StandardCharsets.UTF_8);
+
+            exchange.getResponseHeaders()
+                .set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody()
+                .write(response);
+            exchange.close();
+        });
+
+        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(newWorkflowChat()));
+
+        resumeRegistry.register(THREAD_ID, baseUrl + "/resume");
+
+        newAgent().runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
+
+        ArgumentCaptor<RunErrorEvent> errorCaptor = ArgumentCaptor.forClass(RunErrorEvent.class);
+
+        verify(subscriber, timeout(5000)).onRunErrorEvent(errorCaptor.capture());
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
+
+        assertThat(errorCaptor.getValue()
+            .getError()).contains("Job failed: boom");
+
+        verify(subscriber, never()).onRunFinishedEvent(any());
+
+        List<Message> sessionMessages = sessionRepository.findEvents(THREAD_ID, EventFilter.all())
+            .stream()
+            .map(SessionEvent::getMessage)
+            .toList();
+
+        assertThat(sessionMessages).extracting(Message::getMessageType)
+            .doesNotContain(MessageType.ASSISTANT);
+    }
+
     private Sinks.Empty<Void> givenStopSink() {
         Sinks.Empty<Void> stopSink = Sinks.empty();
 
@@ -472,15 +588,18 @@ class WebhookBridgeAgentResumeTest {
     }
 
     private void createStreamingResumeContext(CountDownLatch streamReleaseLatch) {
+        createStreamingResumeContext(
+            streamReleaseLatch, "data: {\"event\":\"start\",\"payload\":{\"jobId\":77}}\n\ndata: First chunk\n\n");
+    }
+
+    private void createStreamingResumeContext(CountDownLatch streamReleaseLatch, String firstFrames) {
         httpServer.createContext("/resume", exchange -> {
             exchange.getResponseHeaders()
                 .set("Content-Type", "text/event-stream");
             exchange.sendResponseHeaders(200, 0);
 
             try (OutputStream outputStream = exchange.getResponseBody()) {
-                outputStream.write(
-                    "data: {\"event\":\"start\",\"payload\":{\"jobId\":77}}\n\ndata: First chunk\n\n"
-                        .getBytes(StandardCharsets.UTF_8));
+                outputStream.write(firstFrames.getBytes(StandardCharsets.UTF_8));
                 outputStream.flush();
 
                 if (!streamReleaseLatch.await(5, TimeUnit.SECONDS)) {

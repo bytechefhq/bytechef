@@ -80,6 +80,20 @@ class WebhookResumeRegistryTest {
     }
 
     @Test
+    void testConsumePendingReturnsTheJobIdRegisteredWithTheUrl() {
+        WebhookResumeRegistry registry = newRegistry();
+
+        registry.register("thread-7", "https://example.com/resume/seven", 70L);
+        registry.register("thread-8", "https://example.com/resume/eight");
+
+        assertThat(registry.consumePending("thread-7"))
+            .isEqualTo(new WebhookResumeRegistry.PendingResume("https://example.com/resume/seven", 70L));
+        assertThat(registry.consumePending("thread-8"))
+            .isEqualTo(new WebhookResumeRegistry.PendingResume("https://example.com/resume/eight", null));
+        assertThat(registry.consumePending("thread-7")).isNull();
+    }
+
+    @Test
     void testClearDropsThePendingResumeUrl() {
         WebhookResumeRegistry registry = newRegistry();
 

@@ -59,6 +59,7 @@ public class AgUiStreamBridge implements SseStreamBridge {
     private Long pendingJobId;
     private final StringBuilder assistantTextBuilder = new StringBuilder();
     private volatile @Nullable Map<?, ?> askedQuestion;
+    private volatile @Nullable Long jobId;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AgUiStreamBridge(
@@ -73,6 +74,12 @@ public class AgUiStreamBridge implements SseStreamBridge {
         this.onJobId = onJobId;
         this.onStreamError = onStreamError;
         this.onFinalize = onFinalize;
+    }
+
+    public void resumeJob(long jobId) {
+        this.jobId = jobId;
+
+        jobIdReported.set(true);
     }
 
     public boolean hasStarted() {
@@ -234,7 +241,7 @@ public class AgUiStreamBridge implements SseStreamBridge {
         askedQuestion = map;
 
         if (map.get("resumeUrl") instanceof String resumeUrl && !resumeUrl.isBlank()) {
-            resumeRegistry.register(threadId, resumeUrl);
+            resumeRegistry.register(threadId, resumeUrl, jobId);
         } else {
             log.warn("ask_user_question event without a resumeUrl for thread {}; the answer cannot resume the run",
                 threadId);
@@ -290,6 +297,8 @@ public class AgUiStreamBridge implements SseStreamBridge {
         if (!jobIdReported.compareAndSet(false, true)) {
             return true;
         }
+
+        this.jobId = jobId;
 
         pendingJobId = jobId;
 
