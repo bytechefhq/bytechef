@@ -49,6 +49,7 @@ import com.google.api.services.calendar.Calendar.Events.Get;
 import com.google.api.services.calendar.Calendar.Events.Insert;
 import com.google.api.services.calendar.model.Event;
 import com.google.api.services.calendar.model.EventDateTime;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -157,6 +158,7 @@ class GoogleCalendarCreateEventActionEventIdTest {
             new HttpResponseException.Builder(statusCode, "Error", new HttpHeaders()), null);
     }
 
+    @SuppressFBWarnings("RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT")
     private CustomEvent perform() throws IOException {
         when(mockedCalendar.events()).thenReturn(mockedEvents);
         when(mockedEvents.insert(anyString(), eventArgumentCaptor.capture())).thenReturn(mockedInsert);

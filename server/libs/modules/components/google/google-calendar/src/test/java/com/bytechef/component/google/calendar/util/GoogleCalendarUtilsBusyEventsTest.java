@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -92,8 +93,15 @@ class GoogleCalendarUtilsBusyEventsTest {
 
         verify(mockedEventsList).setSingleEvents(true);
         verify(mockedEventsList).setShowDeleted(false);
-        verify(mockedEventsList).setTimeMin(new DateTime("2026-12-07T08:00:00+01:00"));
-        verify(mockedEventsList).setTimeMax(new DateTime("2026-12-07T20:00:00+01:00"));
+        verify(mockedEventsList).setTimeMin(sameInstant("2026-12-07T08:00:00+01:00"));
+        verify(mockedEventsList).setTimeMax(sameInstant("2026-12-07T20:00:00+01:00"));
+    }
+
+    private static DateTime sameInstant(String rfc3339) {
+        long expected = DateTime.parseRfc3339(rfc3339)
+            .getValue();
+
+        return argThat(dateTime -> dateTime != null && dateTime.getValue() == expected);
     }
 
     @Test
