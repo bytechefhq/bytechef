@@ -6,17 +6,15 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Workflow} from '@/shared/middleware/automation/configuration';
-import {EditIcon, EllipsisVerticalIcon, SquareArrowOutUpRightIcon} from 'lucide-react';
+import {EditIcon, EllipsisVerticalIcon} from 'lucide-react';
 
 interface ProjectDeploymentWorkflowListItemDropDownProps {
     onEditClick: () => void;
-    onOpenInProjectClick?: () => void;
     workflow: Workflow;
 }
 
 const ProjectDeploymentWorkflowListItemDropdownMenu = ({
     onEditClick,
-    onOpenInProjectClick,
     workflow,
 }: ProjectDeploymentWorkflowListItemDropDownProps) => {
     return (
@@ -32,14 +30,6 @@ const ProjectDeploymentWorkflowListItemDropdownMenu = ({
                     label="Edit"
                     onClick={onEditClick}
                 />
-
-                {onOpenInProjectClick && (
-                    <DropdownMenuItem
-                        icon={<SquareArrowOutUpRightIcon />}
-                        label="Open in Project"
-                        onClick={onOpenInProjectClick}
-                    />
-                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
