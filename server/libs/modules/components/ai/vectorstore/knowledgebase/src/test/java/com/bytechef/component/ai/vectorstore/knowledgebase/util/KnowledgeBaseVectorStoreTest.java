@@ -141,12 +141,13 @@ class KnowledgeBaseVectorStoreTest {
 
         Parameters inputParameters = ParametersFactory.create(
             Map.of(KNOWLEDGE_BASE_ID, 2L, KNOWLEDGE_BASE_DOCUMENT_ID, 5L));
+        Parameters connectionParameters = ParametersFactory.create(Map.of());
+        DocumentReader documentReader = reader("hello");
 
         assertThatThrownBy(
-            () -> vectorStore.update(
-                inputParameters, ParametersFactory.create(Map.of()), null, reader("hello"), List.of()))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("Document 5 does not belong to the selected knowledge base");
+            () -> vectorStore.update(inputParameters, connectionParameters, null, documentReader, List.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Document 5 does not belong to the selected knowledge base");
 
         verify(knowledgeBaseDocumentChunkService, never()).deleteKnowledgeBaseDocumentChunks(any());
         verify(springVectorStore, never()).delete(any(Filter.Expression.class));
@@ -159,12 +160,13 @@ class KnowledgeBaseVectorStoreTest {
 
         Parameters inputParameters = ParametersFactory.create(
             Map.of(KNOWLEDGE_BASE_ID, 2L, KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID, 7L));
+        Parameters connectionParameters = ParametersFactory.create(Map.of());
+        DocumentReader documentReader = reader("hello");
 
         assertThatThrownBy(
-            () -> vectorStore.update(
-                inputParameters, ParametersFactory.create(Map.of()), null, reader("hello"), List.of()))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("Document 5 does not belong to the selected knowledge base");
+            () -> vectorStore.update(inputParameters, connectionParameters, null, documentReader, List.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Document 5 does not belong to the selected knowledge base");
 
         verify(knowledgeBaseDocumentChunkService, never()).deleteKnowledgeBaseDocumentChunk(anyLong());
     }
