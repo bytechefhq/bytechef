@@ -27,6 +27,7 @@ import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowRunTarget;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
 import com.bytechef.ee.embedded.configuration.hostapp.WorkflowNextRunCalculator;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
+import com.bytechef.ee.embedded.configuration.util.InternalOnlyInputUtils;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -36,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -153,6 +155,10 @@ public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResol
                 continue;
             }
 
+            if (!isChatInputInternalOnly(workflowId)) {
+                continue;
+            }
+
             chatWorkflowReferences.add(
                 new ChatWorkflowReference(
                     workflowUuid, workflowId, projectId, projectDeploymentId, chatId,
@@ -161,6 +167,14 @@ public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResol
         }
 
         return chatWorkflowReferences;
+    }
+
+    private boolean isChatInputInternalOnly(String workflowId) {
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        Set<String> internalOnlyInputNames = InternalOnlyInputUtils.getInternalOnlyInputNames(workflow);
+
+        return internalOnlyInputNames.contains(ChatWorkflowPostProcessor.CHAT_ID_INPUT);
     }
 
     @Override

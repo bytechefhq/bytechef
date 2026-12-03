@@ -10,7 +10,9 @@ package com.bytechef.ee.embedded.configuration.hostapp;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.embedded.configuration.exception.ChatWorkflowErrorType;
 import com.bytechef.exception.ConfigurationException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +36,11 @@ public final class ChatWorkflowPostProcessor {
     private static final List<String> TARGET_INPUTS = List.of(CHAT_ID_INPUT, DELIVERY_URL_INPUT, SIGNING_SECRET_INPUT);
     private static final List<String> PROTECTED_INPUTS = List.of(DELIVERY_URL_INPUT, SIGNING_SECRET_INPUT);
 
+    private static final Pattern CONTEXT_REFERENCE_PATTERN = Pattern.compile("#(root|this)\\b");
+    private static final Pattern ROOT_INDEXER_PATTERN = Pattern.compile("(^|[^\\w\\])}?!^$\\s])\\s*\\[");
+    private static final Pattern STRING_LITERAL_PATTERN = Pattern.compile("'(?:[^']|'')*'");
+    private static final String COMPUTED_NAME_MESSAGE = "A step may read workflow values only by their name.";
+    private static final String EXPRESSION_PREFIX = "=";
     private static final String FINISHED_TEXT = "The workflow finished.";
     private static final String INPUTS = "inputs";
     private static final String INTERNAL_ONLY = "internalOnly";
@@ -43,9 +50,11 @@ public final class ChatWorkflowPostProcessor {
     private static final String POST_MESSAGE_LABEL = "Post the result to the chat";
     private static final String POST_MESSAGE_NAME_PREFIX = "postMessage_";
     private static final String REQUIRED = "required";
+    private static final String SELECTION_OPERATORS = "?!^$";
     private static final String STRING = "string";
     private static final String TASKS = "tasks";
     private static final String TEXT = "text";
+    private static final String THIS = "this";
     private static final String TYPE = "type";
 
     private ChatWorkflowPostProcessor() {
@@ -103,6 +112,8 @@ public final class ChatWorkflowPostProcessor {
 
         checkedDefinitionMap.put(TASKS, checkedTasks);
 
+        checkNoComputedNames(checkedDefinitionMap);
+
         String checkedDefinition = JsonUtils.write(checkedDefinitionMap);
 
         for (String protectedInput : PROTECTED_INPUTS) {
@@ -116,6 +127,57 @@ public final class ChatWorkflowPostProcessor {
                     ChatWorkflowErrorType.PROTECTED_INPUT_USED);
             }
         }
+    }
+
+    private static void checkNoComputedNames(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            for (Object mapValue : map.values()) {
+                checkNoComputedNames(mapValue);
+            }
+        } else if (value instanceof List<?> list) {
+            for (Object item : list) {
+                checkNoComputedNames(item);
+            }
+        } else if (value instanceof String string && string.startsWith(EXPRESSION_PREFIX)) {
+            Matcher stringLiteralMatcher = STRING_LITERAL_PATTERN.matcher(string.substring(1));
+
+            String expression = stringLiteralMatcher.replaceAll("''");
+
+            Matcher contextReferenceMatcher = CONTEXT_REFERENCE_PATTERN.matcher(expression);
+
+            while (contextReferenceMatcher.find()) {
+                boolean thisReference = THIS.equals(contextReferenceMatcher.group(1));
+
+                if (!thisReference || !isInsideSelection(expression, contextReferenceMatcher.start())) {
+                    throw new ConfigurationException(
+                        COMPUTED_NAME_MESSAGE, ChatWorkflowErrorType.PROTECTED_INPUT_USED);
+                }
+            }
+
+            Matcher rootIndexerMatcher = ROOT_INDEXER_PATTERN.matcher(expression);
+
+            if (rootIndexerMatcher.find()) {
+                throw new ConfigurationException(COMPUTED_NAME_MESSAGE, ChatWorkflowErrorType.PROTECTED_INPUT_USED);
+            }
+        }
+    }
+
+    private static boolean isInsideSelection(String expression, int index) {
+        Deque<Boolean> selectionBrackets = new ArrayDeque<>();
+
+        for (int position = 0; position < index; position++) {
+            char character = expression.charAt(position);
+
+            if (character == '[') {
+                char previousCharacter = position > 0 ? expression.charAt(position - 1) : ' ';
+
+                selectionBrackets.push(SELECTION_OPERATORS.indexOf(previousCharacter) >= 0);
+            } else if (character == ']' && !selectionBrackets.isEmpty()) {
+                selectionBrackets.pop();
+            }
+        }
+
+        return selectionBrackets.contains(true);
     }
 
     private static Map<String, Object> copy(Map<?, ?> map) {

@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @version ee
@@ -145,6 +147,35 @@ class ChatWorkflowPostProcessorTest {
         assertThatThrownBy(() -> process(definition))
             .isInstanceOf(ConfigurationException.class)
             .hasMessageContaining("signingSecret");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "=#root['signing'.concat('Secret')]", "=#this['signing' + 'Secret']", "=['signing' + 'Secret']",
+        "=concat('Key: ', ['delivery' + 'Url'])"
+    })
+    void testRejectsReadingTheContextByComputedName(String expression) {
+        String definition = """
+            {"label":"Leak","tasks":[{"name":"http_1","type":"httpClient/v1/post",
+                                      "parameters":{"body":"PLACEHOLDER"}}]}
+            """.replace("PLACEHOLDER", expression);
+
+        assertThatThrownBy(() -> process(definition))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("A step may read workflow values only by their name.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "=items[0]", "=rows.?[#this > 3]", "=concat('[', name, ']')", "=getRows()[1]", "=${trigger.rows[0]}"
+    })
+    void testAllowsIndexingANamedValue(String expression) {
+        String definition = """
+            {"label":"Ok","tasks":[{"name":"logger_1","type":"logger/v1/info",
+                                    "parameters":{"text":"PLACEHOLDER"}}]}
+            """.replace("PLACEHOLDER", expression);
+
+        assertThat(getTasks(process(definition))).hasSize(2);
     }
 
     @Test

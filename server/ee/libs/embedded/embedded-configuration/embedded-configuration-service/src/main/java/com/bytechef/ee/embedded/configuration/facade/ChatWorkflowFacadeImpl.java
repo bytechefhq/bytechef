@@ -149,19 +149,17 @@ public class ChatWorkflowFacadeImpl implements ChatWorkflowFacade {
 
         requireText(prompt, "prompt");
 
-        return runAsConnectedUser(connectedUserRun, () -> {
+        return runAsConnectedUser(connectedUserRun, () -> runExclusively(connectedUserRun, () -> {
             checkDailyLimit(connectedUserRun);
 
-            return runExclusively(connectedUserRun, () -> {
-                acquireGeneration();
+            acquireGeneration();
 
-                try {
-                    return doBuild(connectedUserRun, chatWorkflowTarget, prompt);
-                } finally {
-                    generationSemaphore.release();
-                }
-            });
-        });
+            try {
+                return doBuild(connectedUserRun, chatWorkflowTarget, prompt);
+            } finally {
+                generationSemaphore.release();
+            }
+        }));
     }
 
     @Override
@@ -421,7 +419,7 @@ public class ChatWorkflowFacadeImpl implements ChatWorkflowFacade {
             checkActiveLimit(connectedUserRun);
         }
 
-        publishWithInputs(connectedUserRun, chatWorkflowTarget, workflowUuid);
+        publishWithInputs(connectedUserRun, chatWorkflowTarget, workflowUuid, false);
 
         connectedUserProjectFacade.enableProjectWorkflow(
             connectedUserRun.externalUserId(), workflowUuid, true, getEnvironmentId(connectedUserRun));
@@ -440,7 +438,7 @@ public class ChatWorkflowFacadeImpl implements ChatWorkflowFacade {
         try {
             finishGeneration(connectedUserRun, chatWorkflowTarget, workflowUuid);
 
-            publishWithInputs(connectedUserRun, chatWorkflowTarget, workflowUuid);
+            publishWithInputs(connectedUserRun, chatWorkflowTarget, workflowUuid, true);
 
             return summarize(connectedUserRun, chatWorkflowTarget, workflowUuid);
         } catch (RuntimeException runtimeException) {
@@ -480,7 +478,7 @@ public class ChatWorkflowFacadeImpl implements ChatWorkflowFacade {
 
             finishGeneration(connectedUserRun, chatWorkflowTarget, workflowUuid);
 
-            publishWithInputs(connectedUserRun, chatWorkflowTarget, workflowUuid);
+            publishWithInputs(connectedUserRun, chatWorkflowTarget, workflowUuid, false);
 
             published = true;
 
@@ -615,7 +613,8 @@ public class ChatWorkflowFacadeImpl implements ChatWorkflowFacade {
     }
 
     private void publishWithInputs(
-        ConnectedUserRun connectedUserRun, ChatWorkflowTarget chatWorkflowTarget, String workflowUuid) {
+        ConnectedUserRun connectedUserRun, ChatWorkflowTarget chatWorkflowTarget, String workflowUuid,
+        boolean newWorkflow) {
 
         Map<String, Object> inputs = new LinkedHashMap<>();
 
@@ -626,6 +625,13 @@ public class ChatWorkflowFacadeImpl implements ChatWorkflowFacade {
         long environmentId = getEnvironmentId(connectedUserRun);
 
         transactionTemplate.executeWithoutResult(transactionStatus -> {
+            if (newWorkflow) {
+                connectedUserProjectService.lockConnectedUser(
+                    connectedUserRun.externalUserId(), connectedUserRun.environment());
+
+                checkDailyLimit(connectedUserRun);
+            }
+
             connectedUserProjectFacade.publishProjectWorkflow(
                 connectedUserRun.externalUserId(), workflowUuid, PUBLISH_DESCRIPTION, environmentId);
 

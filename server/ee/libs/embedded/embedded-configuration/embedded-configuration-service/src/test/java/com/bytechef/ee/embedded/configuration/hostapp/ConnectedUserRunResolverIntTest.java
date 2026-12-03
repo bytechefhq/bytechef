@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.configuration.hostapp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -49,6 +50,7 @@ import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionSer
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
@@ -143,6 +145,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class ConnectedUserRunResolverIntTest {
 
     private static final AtomicLong NEXT_CONNECTION_ID = new AtomicLong(5000L);
+
+    private static final String UNFIXED_TOOL_WORKFLOW_DEFINITION = """
+        {"label":"Agent","triggers":[],"tasks":[{"name":"aiAgent1","type":"aiAgent/v1/chat","parameters":{},
+         "clusterElements":{"tools":[{"name":"createWorkflow1","type":"connectedUserWorkflow/v1/createWorkflow",
+                                      "parameters":{"chatId":"chat-1"}}]}}]}
+        """;
 
     private static final String SLACK_WORKFLOW_DEFINITION = """
         {"label":"Post","triggers":[],"tasks":[{"name":"postMessage1","type":"slack/v1/postMessage","parameters":{}}]}
@@ -344,6 +352,27 @@ class ConnectedUserRunResolverIntTest {
             new ConnectedUserRun(
                 Objects.requireNonNull(connectedUser.getId()), connectedUser.getExternalId(), Environment.PRODUCTION,
                 copyWorkflowUuid));
+    }
+
+    @Test
+    void testAgentWorkflowThatLetsTheModelChooseTheTargetIsRefused() {
+        long automationProjectId = createAutomationProject("Unfixed Target");
+
+        String templateWorkflowUuid = automationProjectFacade.createProjectWorkflow(
+            automationProjectId, UNFIXED_TOOL_WORKFLOW_DEFINITION, null);
+
+        publishAndPinProject(automationProjectId);
+
+        ConnectedUser connectedUser = createConnectedUser();
+
+        String copyWorkflowUuid = connectedUserProjectFacade.copyWorkflowTemplate(
+            connectedUser.getExternalId(), templateWorkflowUuid, Environment.PRODUCTION);
+
+        String workflowId = projectWorkflowService.getLastWorkflowId(copyWorkflowUuid);
+
+        assertThatThrownBy(() -> connectedUserRunResolver.resolve(mockEditorRun(workflowId)))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Set deliveryUrl of createWorkflow1 in the agent workflow. The model must not choose it.");
     }
 
     @Test

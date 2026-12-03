@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.embedded.configuration.hostapp;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -36,17 +37,19 @@ public class ConnectedUserRunResolverImpl implements ConnectedUserRunResolver {
     private final ConnectedUserProjectService connectedUserProjectService;
     private final ConnectedUserService connectedUserService;
     private final ProjectWorkflowService projectWorkflowService;
+    private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     public ConnectedUserRunResolverImpl(
         ConnectedUserProjectDeploymentResolver connectedUserProjectDeploymentResolver,
         ConnectedUserProjectService connectedUserProjectService, ConnectedUserService connectedUserService,
-        ProjectWorkflowService projectWorkflowService) {
+        ProjectWorkflowService projectWorkflowService, WorkflowService workflowService) {
 
         this.connectedUserProjectDeploymentResolver = connectedUserProjectDeploymentResolver;
         this.connectedUserProjectService = connectedUserProjectService;
         this.connectedUserService = connectedUserService;
         this.projectWorkflowService = projectWorkflowService;
+        this.workflowService = workflowService;
     }
 
     @Override
@@ -57,6 +60,16 @@ public class ConnectedUserRunResolverImpl implements ConnectedUserRunResolver {
             return Optional.empty();
         }
 
+        Optional<ConnectedUserRun> connectedUserRunOptional = resolveRun(actionContext, workflowId);
+
+        if (connectedUserRunOptional.isPresent()) {
+            ChatWorkflowToolParameters.checkTargetIsFixed(workflowService.getWorkflow(workflowId));
+        }
+
+        return connectedUserRunOptional;
+    }
+
+    private Optional<ConnectedUserRun> resolveRun(ActionContextAware actionContext, String workflowId) {
         if (actionContext.isEditorEnvironment()) {
             return resolveEditorRun(workflowId);
         }

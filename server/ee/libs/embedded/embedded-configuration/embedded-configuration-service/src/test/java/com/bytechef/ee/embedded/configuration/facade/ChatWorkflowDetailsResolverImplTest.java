@@ -141,6 +141,8 @@ class ChatWorkflowDetailsResolverImplTest {
         ProjectDeploymentWorkflow blankChatDeploymentWorkflow = givenDeploymentWorkflow(
             "blank-workflow-id", "blank-workflow-uuid", Map.of("chatId", " "), true);
 
+        givenChatInputDefinition(WORKFLOW_ID, true);
+
         when(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(PROJECT_DEPLOYMENT_ID))
             .thenReturn(List.of(chatDeploymentWorkflow, plainDeploymentWorkflow, blankChatDeploymentWorkflow));
 
@@ -148,6 +150,21 @@ class ChatWorkflowDetailsResolverImplTest {
             .containsExactly(
                 new ChatWorkflowReference(
                     WORKFLOW_UUID, WORKFLOW_ID, PROJECT_ID, PROJECT_DEPLOYMENT_ID, CHAT_ID, true, null));
+    }
+
+    @Test
+    void testChatIdInputThatIsNotInternalOnlyIsNotAChatWorkflow() {
+        givenDeployment(true);
+
+        ProjectDeploymentWorkflow userDeploymentWorkflow = givenDeploymentWorkflow(
+            WORKFLOW_ID, WORKFLOW_UUID, Map.of("chatId", CHAT_ID), true);
+
+        givenChatInputDefinition(WORKFLOW_ID, false);
+
+        when(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(PROJECT_DEPLOYMENT_ID))
+            .thenReturn(List.of(userDeploymentWorkflow));
+
+        assertThat(chatWorkflowDetailsResolver.getChatWorkflows(connectedUserRun)).isEmpty();
     }
 
     @Test
@@ -169,6 +186,8 @@ class ChatWorkflowDetailsResolverImplTest {
 
         ProjectDeploymentWorkflow chatDeploymentWorkflow = givenDeploymentWorkflow(
             WORKFLOW_ID, WORKFLOW_UUID, Map.of("chatId", CHAT_ID), true);
+
+        givenChatInputDefinition(WORKFLOW_ID, true);
 
         when(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(PROJECT_DEPLOYMENT_ID))
             .thenReturn(List.of(chatDeploymentWorkflow));
@@ -204,6 +223,13 @@ class ChatWorkflowDetailsResolverImplTest {
     private static ChatWorkflowReference createReference(boolean enabled) {
         return new ChatWorkflowReference(
             WORKFLOW_UUID, WORKFLOW_ID, PROJECT_ID, PROJECT_DEPLOYMENT_ID, CHAT_ID, enabled, null);
+    }
+
+    private void givenChatInputDefinition(String workflowId, boolean internalOnly) {
+        String definition = "{\"inputs\":[{\"name\":\"chatId\",\"type\":\"string\",\"internalOnly\":" +
+            internalOnly + "}],\"tasks\":[]}";
+
+        when(workflowService.getWorkflow(workflowId)).thenReturn(new Workflow(definition, Workflow.Format.JSON));
     }
 
     private void givenDeployment(boolean enabled) {
