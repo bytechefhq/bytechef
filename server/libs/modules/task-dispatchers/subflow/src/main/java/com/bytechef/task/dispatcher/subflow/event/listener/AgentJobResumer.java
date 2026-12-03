@@ -37,6 +37,8 @@ class AgentJobResumer {
 
     private static final Logger log = LoggerFactory.getLogger(AgentJobResumer.class);
 
+    private static final int MAX_CLAIM_ATTEMPTS = 3;
+
     private final JobFacade jobFacade;
     private final JobService jobService;
 
@@ -47,6 +49,26 @@ class AgentJobResumer {
     }
 
     boolean resume(long agentJobId, String agentJobResumeId, SubflowOutcome subflowOutcome) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                return tryResume(agentJobId, agentJobResumeId, subflowOutcome);
+            } catch (OptimisticLockingFailureException exception) {
+                if (attempt == MAX_CLAIM_ATTEMPTS) {
+                    log.warn(
+                        "Lost the resume of agent job {} for suspend {} to concurrent updates {} times; giving up",
+                        agentJobId, agentJobResumeId, attempt, exception);
+
+                    return false;
+                }
+
+                log.debug(
+                    "Agent job {} changed while claiming suspend {}; retrying from a fresh copy", agentJobId,
+                    agentJobResumeId);
+            }
+        }
+    }
+
+    private boolean tryResume(long agentJobId, String agentJobResumeId, SubflowOutcome subflowOutcome) {
         Job agentJob = jobService.getJob(agentJobId);
 
         if (agentJob.getStatus() != Job.Status.STOPPED) {
@@ -88,11 +110,7 @@ class AgentJobResumer {
         try {
             jobService.update(agentJob);
         } catch (OptimisticLockingFailureException exception) {
-            log.warn(
-                "Lost the resume of agent job {} for suspend {} to a concurrent update", agentJobId, agentJobResumeId,
-                exception);
-
-            return false;
+            throw exception;
         } catch (RuntimeException exception) {
             log.error("Failed to claim the resume of agent job {} for suspend {}", agentJobId, agentJobResumeId,
                 exception);
