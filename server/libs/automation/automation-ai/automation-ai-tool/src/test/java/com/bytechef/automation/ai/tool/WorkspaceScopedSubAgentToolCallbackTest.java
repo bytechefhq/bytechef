@@ -25,6 +25,8 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
 import java.util.List;
@@ -172,6 +174,28 @@ class WorkspaceScopedSubAgentToolCallbackTest {
     }
 
     @Test
+    void testDelegateRunsInTheResolvedEnvironmentAndThePreviousOneIsRestored() {
+        EnvironmentContext.set(Environment.DEVELOPMENT);
+
+        try {
+            toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"STAGING\"}");
+
+            assertThat(delegate.capturedEnvironment).isEqualTo(Environment.STAGING);
+            assertThat(EnvironmentContext.fetchCurrentEnvironment()).isEqualTo(Environment.DEVELOPMENT);
+        } finally {
+            EnvironmentContext.clear();
+        }
+    }
+
+    @Test
+    void testDelegateRunsInTheResolvedEnvironmentWhenNoneWasBound() {
+        toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"PRODUCTION\"}");
+
+        assertThat(delegate.capturedEnvironment).isEqualTo(Environment.PRODUCTION);
+        assertThat(EnvironmentContext.fetchCurrentEnvironment()).isNull();
+    }
+
+    @Test
     void testDefaultsEnvironmentToDevelopmentWhenOmitted() {
         toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42}");
 
@@ -298,6 +322,7 @@ class WorkspaceScopedSubAgentToolCallbackTest {
     private static final class ContextCapturingDelegate implements ToolCallback {
 
         private Map<String, Object> capturedContext;
+        private Environment capturedEnvironment;
         private String capturedInput;
 
         @Override
@@ -319,6 +344,7 @@ class WorkspaceScopedSubAgentToolCallbackTest {
         public String call(String toolInput, ToolContext toolContext) {
             capturedInput = toolInput;
             capturedContext = toolContext == null ? null : toolContext.getContext();
+            capturedEnvironment = EnvironmentContext.fetchCurrentEnvironment();
 
             return "done";
         }
