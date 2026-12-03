@@ -6394,6 +6394,20 @@ public class ApplicationProperties {
                  */
                 private int maxSubflowDepth;
 
+                /**
+                 * Max parallel sub-workflow calls per model round; values below 1 count as 1. Keep 1 while older nodes
+                 * run.
+                 */
+                private int maxParallelAgentSubflows = 10;
+
+                public int getMaxParallelAgentSubflows() {
+                    return maxParallelAgentSubflows;
+                }
+
+                public void setMaxParallelAgentSubflows(int maxParallelAgentSubflows) {
+                    this.maxParallelAgentSubflows = maxParallelAgentSubflows;
+                }
+
                 public int getMaxSubflowDepth() {
                     return maxSubflowDepth;
                 }

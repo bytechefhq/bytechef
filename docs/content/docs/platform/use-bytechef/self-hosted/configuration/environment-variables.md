@@ -642,6 +642,7 @@ Outbound webhook calls: job status and task started webhooks, notification webho
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_WORKFLOW_EXECUTION_AGENT_MAX_SUBFLOW_DEPTH` | How deep sub-workflows may nest below a run whose AI agent calls a sub-workflow tool. Plain Subflow steps count toward the same depth. A call past the limit is not started; the agent gets an error back instead, so an agent that calls an agent that calls the first one again cannot loop forever. Must be at least `1` | `10` |
+| `BYTECHEF_WORKFLOW_EXECUTION_AGENT_MAX_PARALLEL_AGENT_SUBFLOWS` | How many sub-workflow tool calls of one model round an AI agent runs in parallel. `1` runs them one at a time. Set it to 1 until every node runs this version. An older node either answers every call of a batch of 2 or more with a lost-request error or fails the agent step, because an old worker cannot read a suspension with several pending calls. Values below 1 are treated as 1. | `10` |
 
 ### Code Workflow
 

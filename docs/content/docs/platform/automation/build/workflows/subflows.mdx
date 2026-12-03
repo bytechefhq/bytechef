@@ -84,7 +84,9 @@ When an [AI agent](/platform/automation/build/workflows/ai/agent) calls a callab
 
 - **The agent pauses and the subflow runs as its own job.** It runs as the same user as the agent's run. When it finishes, the agent continues with the subflow's response as the tool result. If the subflow fails, the agent gets the failed step's error message instead, so it can react to it.
 - **The agent keeps waiting while the subflow pauses.** A subflow that stops for an approval or a wait step keeps the agent paused until the subflow resumes and finishes.
-- **One agent run can call several subflows,** one after another. Only one tool call that pauses the agent is allowed per turn; a second one in the same turn gets an error back.
+- **One agent run can call several subflows.** Subflow calls the agent makes in the same turn run in parallel, up to 10 by default (`BYTECHEF_WORKFLOW_EXECUTION_AGENT_MAX_PARALLEL_AGENT_SUBFLOWS`); a call past the limit gets an error back. The agent continues once all of them are done.
+- **Human-in-the-loop calls and subflows take turns.** An approval or question the agent asks after a subflow call of the same turn is sent once that turn's subflows are done. If the approval or question came first, the subflows start after the human answers.
+- **A limit of 1 keeps the earlier behavior.** The first call that pauses the agent runs; the other pausing calls of the turn are not run and are issued again after it finishes.
 - **A synchronous run calls the subflow in place.** When the agent's own run cannot pause (see above), the tool runs the subflow synchronously and waits for its response.
 - **Nesting is bounded.** An agent can call a subflow whose agent calls another subflow, and so on, up to 10 levels by default (`BYTECHEF_WORKFLOW_EXECUTION_AGENT_MAX_SUBFLOW_DEPTH`; Subflow steps count toward the same depth). A call past the limit is not started and the agent gets an error back, so agents that call each other in a cycle stop instead of looping forever.
 

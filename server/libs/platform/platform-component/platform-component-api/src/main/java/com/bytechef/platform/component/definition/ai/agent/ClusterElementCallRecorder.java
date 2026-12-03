@@ -26,6 +26,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -34,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -121,6 +123,22 @@ public final class ClusterElementCallRecorder {
         record(jobId, taskExecutionId, Type.FAILED, ref, null, null, null, null, null, error, false);
     }
 
+    /**
+     * Forgets a started call whose tool did not run; listeners are not notified.
+     */
+    public void callDiscarded(long taskExecutionId, ClusterElementCallRef ref) {
+        TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.getIfPresent(
+            TenantCacheKeyUtils.getKey(taskExecutionId));
+
+        if (taskExecutionCalls == null) {
+            return;
+        }
+
+        synchronized (taskExecutionCalls) {
+            taskExecutionCalls.discard(ref);
+        }
+    }
+
     public void callApproved(long jobId, long taskExecutionId, ClusterElementCallRef ref, @Nullable String details) {
         record(jobId, taskExecutionId, Type.COMPLETED, ref, null, null, null, null, details, null, true);
     }
@@ -186,16 +204,21 @@ public final class ClusterElementCallRecorder {
         }
     }
 
-    public void callSuspended(long jobId, long taskExecutionId, ClusterElementCallRef ref) {
+    /**
+     * Keyed by the suspended tool result marker the tool returned.
+     */
+    public void callSuspended(
+        long jobId, long taskExecutionId, String suspendedToolResult, ClusterElementCallRef ref) {
+
         TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.get(
             TenantCacheKeyUtils.getKey(taskExecutionId), key -> new TaskExecutionCalls());
 
         synchronized (taskExecutionCalls) {
-            taskExecutionCalls.suspend(ref);
+            taskExecutionCalls.suspend(suspendedToolResult, ref);
         }
     }
 
-    public Optional<ClusterElementCallRef> findSuspendedCall(long taskExecutionId) {
+    public Optional<ClusterElementCallRef> findSuspendedCall(long taskExecutionId, String suspendedToolResult) {
         TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.getIfPresent(
             TenantCacheKeyUtils.getKey(taskExecutionId));
 
@@ -204,7 +227,7 @@ public final class ClusterElementCallRecorder {
         }
 
         synchronized (taskExecutionCalls) {
-            return Optional.ofNullable(taskExecutionCalls.suspendedRef);
+            return Optional.ofNullable(taskExecutionCalls.suspendedRefs.get(suspendedToolResult));
         }
     }
 
@@ -286,9 +309,45 @@ public final class ClusterElementCallRecorder {
         private final Map<String, Integer> inFlightCounts = new HashMap<>();
         private final Map<String, ClusterElementCallRecord> records = new LinkedHashMap<>();
         private final Set<Throwable> claimedFailures = Collections.newSetFromMap(new IdentityHashMap<>());
-        private @Nullable ClusterElementCallRef suspendedRef;
+        private final SequencedMap<String, ClusterElementCallRef> suspendedRefs = new LinkedHashMap<>();
 
-        private void suspend(ClusterElementCallRef ref) {
+        private void discard(ClusterElementCallRef ref) {
+            if (records.remove(ref.id()) == null) {
+                return;
+            }
+
+            String workflowNodeName = ref.workflowNodeName();
+
+            int inFlightCount = Math.max(inFlightCounts.getOrDefault(workflowNodeName, 0) - 1, 0);
+
+            inFlightCounts.put(workflowNodeName, inFlightCount);
+
+            Collection<ClusterElementCallRef> suspendedRefValues = suspendedRefs.values();
+
+            suspendedRefValues.removeIf(suspendedRef -> Objects.equals(suspendedRef.id(), ref.id()));
+
+            ClusterElementCall call = calls.get(workflowNodeName);
+
+            if (call == null || call.status() != Status.STARTED || inFlightCount > 0) {
+                return;
+            }
+
+            Collection<ClusterElementCallRecord> recordValues = records.values();
+
+            boolean nodeHasOtherCalls = recordValues.stream()
+                .anyMatch(callRecord -> Objects.equals(callRecord.workflowNodeName(), workflowNodeName));
+
+            if (nodeHasOtherCalls) {
+                calls.put(
+                    workflowNodeName,
+                    new ClusterElementCall(
+                        workflowNodeName, Status.COMPLETED, call.startDate(), call.endDate(), call.error()));
+            } else {
+                calls.remove(workflowNodeName);
+            }
+        }
+
+        private void suspend(String suspendedToolResult, ClusterElementCallRef ref) {
             ClusterElementCallRecord existing = records.get(ref.id());
 
             if (existing != null) {
@@ -306,7 +365,8 @@ public final class ClusterElementCallRecorder {
                         null, null, null, null, null));
             }
 
-            suspendedRef = ref;
+            suspendedRefs.remove(suspendedToolResult);
+            suspendedRefs.put(suspendedToolResult, ref);
         }
 
         private ClusterElementCallRecord recordCall(
@@ -350,9 +410,10 @@ public final class ClusterElementCallRecorder {
 
             records.put(ref.id(), stored);
 
-            if (type != Type.STARTED && suspendedRef != null && Objects.equals(suspendedRef.id(), ref.id())) {
+            if (type != Type.STARTED) {
+                Collection<ClusterElementCallRef> suspendedRefValues = suspendedRefs.values();
 
-                suspendedRef = null;
+                suspendedRefValues.removeIf(suspendedRef -> Objects.equals(suspendedRef.id(), ref.id()));
             }
 
             return stored;

@@ -57,6 +57,8 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
+import com.bytechef.platform.workflow.execution.SubflowBatch;
+import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionIntTestConfiguration;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
@@ -1057,7 +1059,7 @@ class JobResumeFacadeIntTest {
 
         assertThat(gaveUpLoggingEvent.getLevel()).isEqualTo(Level.WARN);
         assertThat(gaveUpLoggingEvent.getFormattedMessage())
-            .contains("after " + JobResumeFacadeImpl.MAX_STOP_SUBFLOW_ATTEMPTS + " attempts");
+            .contains("after " + VersionedWriteRetries.MAX_ATTEMPTS + " attempts");
 
         IThrowableProxy throwableProxy = gaveUpLoggingEvent.getThrowableProxy();
 
@@ -1179,6 +1181,81 @@ class JobResumeFacadeIntTest {
         assertThat(getJobVersion(approvalJobId)).isEqualTo(approvalJobVersion);
         assertThat(getJobStatus(runningJobId)).isEqualTo(Job.Status.STARTED);
         assertThat(getJobStatusApplicationEventStatuses()).isEmpty();
+    }
+
+    @Test
+    void testCancelSubflowWaitStopsEveryRunningChildOfABatch() {
+        long doneChildJobId = saveJob(Job.Status.COMPLETED, false, null);
+        long firstChildJobId = saveJob(Job.Status.STARTED, false, null);
+        long secondChildJobId = saveJob(Job.Status.STARTED, false, null);
+
+        long jobId = saveSubflowBatchWaitJob(doneChildJobId, List.of(firstChildJobId, secondChildJobId));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getStopJobEventJobIds()).containsExactlyInAnyOrder(firstChildJobId, secondChildJobId);
+        assertThat(getJobStatus(doneChildJobId)).isEqualTo(Job.Status.COMPLETED);
+
+        assertNothingResumed();
+    }
+
+    @Test
+    void testCancelSubflowWaitCascadesThroughAChildAgentWithItsOwnBatch() {
+        long firstGrandchildJobId = saveJob(Job.Status.STARTED, false, null);
+        long secondGrandchildJobId = saveJob(Job.Status.STARTED, false, null);
+
+        long childAgentJobId = saveSubflowBatchWaitJob(
+            null, List.of(firstGrandchildJobId, secondGrandchildJobId));
+        long siblingJobId = saveJob(Job.Status.STARTED, false, null);
+
+        long jobId = saveSubflowBatchWaitJob(null, List.of(childAgentJobId, siblingJobId));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(childAgentJobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getStopJobEventJobIds()).containsExactlyInAnyOrder(
+            firstGrandchildJobId, secondGrandchildJobId, siblingJobId);
+
+        assertNothingResumed();
+    }
+
+    @Test
+    void testCancelSubflowWaitWithACorruptBatchEntryFallsBackToTheSingleChild() {
+        long subflowJobId = saveJob(Job.Status.STARTED, false, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        putJobMetadata(
+            jobId,
+            Map.of(
+                MetadataConstants.SUBFLOW_BATCH, Map.of(
+                    "jobResumeId", getStoredJobResumeId(jobId),
+                    "entries", Map.of("request-0", Map.of("state", "BOGUS", "childJobId", 999L)))));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getStopJobEventJobIds()).containsExactly(subflowJobId);
+
+        assertNothingResumed();
+    }
+
+    @Test
+    void testOneChildFailingToStopDoesNotKeepTheOthersRunning() {
+        long failingChildJobId = saveJob(Job.Status.STARTED, false, null);
+        long runningChildJobId = saveJob(Job.Status.STARTED, false, null);
+
+        long jobId = saveSubflowBatchWaitJob(null, List.of(failingChildJobId, runningChildJobId));
+
+        doThrow(new IllegalStateException("Cannot read the child job"))
+            .when(jobService)
+            .getJob(failingChildJobId);
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getStopJobEventJobIds()).containsExactly(runningChildJobId);
     }
 
     @Test
@@ -1668,21 +1745,25 @@ class JobResumeFacadeIntTest {
     }
 
     private static ListAppender<ILoggingEvent> attachJobResumeFacadeLogAppender() {
-        Logger logger = (Logger) LoggerFactory.getLogger(JobResumeFacadeImpl.class);
-
         ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
 
         listAppender.start();
 
-        logger.addAppender(listAppender);
+        for (Class<?> loggerClass : List.of(JobResumeFacadeImpl.class, VersionedWriteRetries.class)) {
+            Logger logger = (Logger) LoggerFactory.getLogger(loggerClass);
+
+            logger.addAppender(listAppender);
+        }
 
         return listAppender;
     }
 
     private static void detachJobResumeFacadeLogAppender(ListAppender<ILoggingEvent> listAppender) {
-        Logger logger = (Logger) LoggerFactory.getLogger(JobResumeFacadeImpl.class);
+        for (Class<?> loggerClass : List.of(JobResumeFacadeImpl.class, VersionedWriteRetries.class)) {
+            Logger logger = (Logger) LoggerFactory.getLogger(loggerClass);
 
-        logger.detachAppender(listAppender);
+            logger.detachAppender(listAppender);
+        }
 
         listAppender.stop();
     }
@@ -1789,6 +1870,35 @@ class JobResumeFacadeIntTest {
 
             jobService.update(job);
         }
+
+        return jobId;
+    }
+
+    private long saveSubflowBatchWaitJob(Long doneChildJobId, List<Long> runningChildJobIds) {
+        long jobId = saveSubflowWaitJob(null);
+
+        Job job = jobService.getJob(jobId);
+
+        List<String> requestIds = new ArrayList<>();
+
+        requestIds.add("request-done");
+
+        for (int index = 0; index < runningChildJobIds.size(); index++) {
+            requestIds.add("request-" + index);
+        }
+
+        SubflowBatch subflowBatch = SubflowBatch.pending(getStoredJobResumeId(jobId), requestIds)
+            .withDone(
+                "request-done", doneChildJobId, doneChildJobId == null ? null : Job.Status.COMPLETED,
+                doneChildJobId == null ? "Error: could not start sub-workflow 'missing'" : null);
+
+        for (int index = 0; index < runningChildJobIds.size(); index++) {
+            subflowBatch = subflowBatch.withChildJobId("request-" + index, runningChildJobIds.get(index));
+        }
+
+        subflowBatch.writeTo(job);
+
+        jobService.update(job);
 
         return jobId;
     }

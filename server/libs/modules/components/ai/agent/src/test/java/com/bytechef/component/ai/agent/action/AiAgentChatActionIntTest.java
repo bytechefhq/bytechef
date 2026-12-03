@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.TaskCoordinator;
 import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
+import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
 import com.bytechef.atlas.coordinator.job.JobExecutor;
 import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerChain;
@@ -39,6 +40,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.facade.JobFacadeImpl;
 import com.bytechef.atlas.execution.repository.memory.InMemoryContextRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryJobRepository;
@@ -57,11 +59,16 @@ import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.ai.agent.AiAgentComponentHandler;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspensionStorage;
+import com.bytechef.component.ai.agent.tool.DeferredToolCallReplay;
+import com.bytechef.component.ai.agent.tool.SuspendableToolCallingManager;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.component.workflow.WorkflowComponentHandler;
+import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
+import com.bytechef.definition.BaseProperty;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
@@ -88,6 +95,14 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResume
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.domain.SubflowEntry;
+import com.bytechef.task.dispatcher.subflow.event.listener.AgentBatchFailureListener;
+import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
+import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowResumeListener;
 import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
 import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
 import com.bytechef.tenant.TenantContext;
@@ -103,8 +118,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import org.awaitility.core.ConditionTimeoutException;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.invocation.InvocationOnMock;
@@ -119,6 +137,7 @@ import org.springframework.ai.model.tool.DefaultToolCallingManager;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.resolution.DelegatingToolCallbackResolver;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -150,11 +169,22 @@ class AiAgentChatActionIntTest {
     private static final String APPROVAL_TOOL_NAME = "requestApproval";
     private static final long ENVIRONMENT_ID = 0L;
     private static final String FINAL_ANSWER = "The refund was approved and issued.";
+    private static final String LONG_SUBFLOW_TOOL_CALL_ID = "call_long";
+    private static final String LONG_SUBFLOW_WORKFLOW_ID = encodeWorkflowId("aiagent_v1_subflow_long");
+    private static final int MAX_PARALLEL_AGENT_SUBFLOWS = 10;
+    private static final AtomicInteger MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST = new AtomicInteger(
+        MAX_PARALLEL_AGENT_SUBFLOWS);
+    private static final int MAX_SUBFLOW_DEPTH = 3;
     private static final long MODEL_CONNECTION_ID = 1L;
-    private static final String QUESTION_WORKFLOW_ID = Base64.getEncoder()
-        .encodeToString("aiagent_v1_question".getBytes(StandardCharsets.UTF_8));
-    private static final String WORKFLOW_ID = Base64.getEncoder()
-        .encodeToString("aiagent_v1_approval".getBytes(StandardCharsets.UTF_8));
+    private static final String PARALLEL_SUBFLOWS_WORKFLOW_ID = encodeWorkflowId("aiagent_v1_parallel_subflows");
+    private static final String QUESTION_WORKFLOW_ID = encodeWorkflowId("aiagent_v1_question");
+    private static final String SHORT_SUBFLOW_TOOL_CALL_ID = "call_short";
+    private static final String SHORT_SUBFLOW_WORKFLOW_ID = encodeWorkflowId("aiagent_v1_subflow_short");
+    private static final Map<String, TaskHandler<?>> SUBFLOW_STEP_TASK_HANDLERS = Map.of(
+        "testSubflowStep/v1/complete", taskExecution -> taskExecution.getParameters()
+            .get("value"),
+        "testSubflowStep/v1/suspend", AiAgentChatActionIntTest::suspendUntilResumed);
+    private static final String WORKFLOW_ID = encodeWorkflowId("aiagent_v1_approval");
 
     @Autowired
     private ConnectionService connectionService;
@@ -182,8 +212,11 @@ class AiAgentChatActionIntTest {
 
     private final ApprovalTokens approvalTokens = new SigningApprovalTokens();
     private final Map<String, Object> dataStorageValues = new ConcurrentHashMap<>();
+    private final Map<String, Long> launchedSubflowJobIds = new ConcurrentHashMap<>();
+    private final List<Long> resumedJobIds = new CopyOnWriteArrayList<>();
 
     private ApplicationEventPublisher eventPublisher;
+    private JobFacade jobFacade;
     private JobService jobService;
     private JobSyncExecutor jobSyncExecutor;
     private JobResumeFacade jobResumeFacade;
@@ -193,6 +226,8 @@ class AiAgentChatActionIntTest {
 
     @BeforeEach
     void beforeEach() {
+        MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.set(MAX_PARALLEL_AGENT_SUBFLOWS);
+
         scriptedChatModel.reset();
 
         Connection connection = new Connection();
@@ -233,14 +268,49 @@ class AiAgentChatActionIntTest {
             new SuspendTaskDispatcherPreSendProcessor(eventPublisher, jobService, taskStateFacade, null),
             new ModelConnectionTaskDispatcherPreSendProcessor());
 
+        jobFacade = new JobFacadeImpl(
+            eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService);
+
+        StaticListableBeanFactory approvalTokensBeanFactory = new StaticListableBeanFactory();
+
+        approvalTokensBeanFactory.addBean("approvalTokens", approvalTokens);
+
+        StaticListableBeanFactory meterRegistryBeanFactory = new StaticListableBeanFactory();
+
+        jobResumeFacade = new JobResumeFacadeImpl(
+            event -> {}, approvalTokensBeanFactory.getBeanProvider(ApprovalTokens.class), jobFacade, jobService,
+            meterRegistryBeanFactory.getBeanProvider(MeterRegistry.class), TransactionOperations.withoutTransaction(),
+            taskExecutionService, taskStateFacade);
+
+        StaticListableBeanFactory jobResumeFacadeBeanFactory = new StaticListableBeanFactory();
+
+        jobResumeFacadeBeanFactory.addBean("jobResumeFacade", jobResumeFacade);
+
+        ObjectProvider<JobResumeFacade> jobResumeFacadeProvider = jobResumeFacadeBeanFactory.getBeanProvider(
+            JobResumeFacade.class);
+
+        ChildJobPrincipalFactory childJobPrincipalFactory = new LaunchRecordingChildJobPrincipalFactory(
+            jobFacade, launchedSubflowJobIds);
+
+        // The coordinator listeners that launch an agent's sub-workflows and resume the agent once they all ended.
+
+        List<ApplicationEventListener> agentSubflowListeners = List.of(
+            new AgentSubflowLauncher(
+                eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
+                MAX_SUBFLOW_DEPTH, taskExecutionService, taskFileStorage, taskStateFacade),
+            new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
+            new AgentSubflowResumeListener(eventPublisher, jobFacade, jobService, taskExecutionService,
+                taskFileStorage));
+
         jobSyncExecutor = new JobSyncExecutor(
-            contextService, evaluator, event -> {}, jobService, -1, asyncMessageBroker, List.of(),
+            contextService, evaluator, event -> {}, jobService, -1, asyncMessageBroker, agentSubflowListeners,
             List.of(
                 (taskCompletionHandler, taskDispatcher) -> new SuspendTaskCompletionHandler(
                     contextService, eventPublisher, jobService, taskExecutionService, taskFileStorage,
                     taskStateFacade)),
             List.of(), taskDispatcherPreSendProcessors, List.of(), taskExecutionService, taskExecutor,
-            taskHandlerMap::get, taskFileStorage, -1, workflowService);
+            type -> SUBFLOW_STEP_TASK_HANDLERS.getOrDefault(type, taskHandlerMap.get(type)), taskFileStorage, -1,
+            workflowService);
 
         TaskDispatcherChain taskDispatcherChain = new TaskDispatcherChain();
 
@@ -258,6 +328,8 @@ class AiAgentChatActionIntTest {
             TaskCoordinatorMessageRoute.JOB_RESUME_EVENTS, message -> {
                 ResumeJobEvent resumeJobEvent = (ResumeJobEvent) message;
 
+                resumedJobIds.add(resumeJobEvent.getJobId());
+
                 Long taskExecutionId = resumeJobEvent.getTaskExecutionId();
 
                 if (taskExecutionId == null) {
@@ -271,19 +343,6 @@ class AiAgentChatActionIntTest {
 
                 taskCoordinator.onResumeJobEvent(resumeJobEvent);
             });
-
-        StaticListableBeanFactory approvalTokensBeanFactory = new StaticListableBeanFactory();
-
-        approvalTokensBeanFactory.addBean("approvalTokens", approvalTokens);
-
-        StaticListableBeanFactory meterRegistryBeanFactory = new StaticListableBeanFactory();
-
-        jobResumeFacade = new JobResumeFacadeImpl(
-            event -> {}, approvalTokensBeanFactory.getBeanProvider(ApprovalTokens.class),
-            new JobFacadeImpl(
-                eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService),
-            jobService, meterRegistryBeanFactory.getBeanProvider(MeterRegistry.class),
-            TransactionOperations.withoutTransaction(), taskExecutionService, taskStateFacade);
     }
 
     @Test
@@ -508,6 +567,208 @@ class AiAgentChatActionIntTest {
         assertThat(getApprovalToolResponse(prompts.get(1))).isEqualTo("{\"approved\":true}");
     }
 
+    @Test
+    void testShortAndLongSubflowInOneRoundResumeOnceWithBothResults() {
+        scriptedChatModel.setToolCalls(
+            List.of(
+                new AssistantMessage.ToolCall(SHORT_SUBFLOW_TOOL_CALL_ID, "function", "callShortSubflow", "{}"),
+                new AssistantMessage.ToolCall(LONG_SUBFLOW_TOOL_CALL_ID, "function", "callLongSubflow", "{}")));
+
+        long agentJobId = jobFacade.createJob(new JobParametersDTO(PARALLEL_SUBFLOWS_WORKFLOW_ID, Map.of()));
+
+        long shortSubflowJobId = awaitLaunchedSubflowJobId(SHORT_SUBFLOW_WORKFLOW_ID);
+        long longSubflowJobId = awaitLaunchedSubflowJobId(LONG_SUBFLOW_WORKFLOW_ID);
+
+        awaitJobStatus(shortSubflowJobId, Job.Status.COMPLETED);
+
+        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.STOPPED);
+
+        // The short sub-workflow has ended, but the agent waits for the whole batch of its round.
+
+        assertThat(jobService.getJob(agentJobId)
+            .getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(scriptedChatModel.getPrompts()).hasSize(1);
+        assertThat(resumedJobIds).doesNotContain(agentJobId);
+
+        jobFacade.resumeJob(
+            longSubflowJobId,
+            MapUtils.getRequiredLong(suspendedLongSubflowJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
+            Map.of("approved", true));
+
+        Job completedAgentJob = awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> outputs = taskFileStorage.readJobOutputs(
+            Objects.requireNonNull(completedAgentJob.getOutputs()));
+
+        assertThat(outputs)
+            .extractingByKey("answer")
+            .isEqualTo(FINAL_ANSWER);
+
+        List<Prompt> prompts = scriptedChatModel.getPrompts();
+
+        assertThat(prompts).hasSize(2);
+
+        List<Message> resumedConversation = prompts.get(1)
+            .getInstructions();
+
+        List<String> toolCallIds = resumedConversation.stream()
+            .filter(AssistantMessage.class::isInstance)
+            .map(AssistantMessage.class::cast)
+            .flatMap(assistantMessage -> assistantMessage.getToolCalls()
+                .stream())
+            .map(AssistantMessage.ToolCall::id)
+            .toList();
+
+        Map<String, String> toolResponsesById = resumedConversation.stream()
+            .filter(ToolResponseMessage.class::isInstance)
+            .map(ToolResponseMessage.class::cast)
+            .flatMap(toolResponseMessage -> toolResponseMessage.getResponses()
+                .stream())
+            .collect(
+                Collectors.toMap(
+                    ToolResponseMessage.ToolResponse::id, ToolResponseMessage.ToolResponse::responseData));
+
+        assertThat(toolCallIds).containsExactly(SHORT_SUBFLOW_TOOL_CALL_ID, LONG_SUBFLOW_TOOL_CALL_ID);
+        assertThat(toolResponsesById).containsOnlyKeys(SHORT_SUBFLOW_TOOL_CALL_ID, LONG_SUBFLOW_TOOL_CALL_ID);
+        assertThat(toolResponsesById.get(SHORT_SUBFLOW_TOOL_CALL_ID))
+            .contains("\"status\":\"completed\"")
+            .contains("order 42 is paid");
+        assertThat(toolResponsesById.get(LONG_SUBFLOW_TOOL_CALL_ID))
+            .contains("\"status\":\"completed\"")
+            .contains("order 42 is refunded");
+        assertThat(toolResponsesById.values()).noneMatch(ToolSuspension::isDeferredToolResult);
+
+        assertThat(resumedJobIds)
+            .as("the agent is resumed once for its whole batch")
+            .containsOnlyOnce(agentJobId);
+        assertThat(resumedJobIds).containsOnlyOnce(longSubflowJobId);
+        assertThat(launchedSubflowJobIds).hasSize(2);
+    }
+
+    @Test
+    void testAtACapOfOneTheSecondSubflowCallOfTheRoundIsReplayedAfterTheFirstFinishes() {
+        MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.set(1);
+
+        scriptedChatModel.setToolCalls(
+            List.of(
+                new AssistantMessage.ToolCall(SHORT_SUBFLOW_TOOL_CALL_ID, "function", "callShortSubflow", "{}"),
+                new AssistantMessage.ToolCall(LONG_SUBFLOW_TOOL_CALL_ID, "function", "callLongSubflow", "{}")));
+
+        long agentJobId = jobFacade.createJob(new JobParametersDTO(PARALLEL_SUBFLOWS_WORKFLOW_ID, Map.of()));
+
+        long shortSubflowJobId = awaitLaunchedSubflowJobId(SHORT_SUBFLOW_WORKFLOW_ID);
+
+        awaitJobStatus(shortSubflowJobId, Job.Status.COMPLETED);
+
+        // The long call was not executed in the first round; the agent issues it again once the short one finished.
+
+        long longSubflowJobId = awaitLaunchedSubflowJobId(LONG_SUBFLOW_WORKFLOW_ID);
+
+        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.STOPPED);
+
+        assertThat(resumedJobIds).containsOnlyOnce(agentJobId);
+        assertThat(jobService.getJob(agentJobId)
+            .getStatus()).isEqualTo(Job.Status.STOPPED);
+
+        jobFacade.resumeJob(
+            longSubflowJobId,
+            MapUtils.getRequiredLong(suspendedLongSubflowJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
+            Map.of("approved", true));
+
+        Job completedAgentJob = awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        assertThat(taskFileStorage.readJobOutputs(Objects.requireNonNull(completedAgentJob.getOutputs())))
+            .extractingByKey("answer")
+            .isEqualTo(FINAL_ANSWER);
+
+        List<Prompt> prompts = scriptedChatModel.getPrompts();
+
+        Map<String, String> toolResponsesById = getToolResponsesById(prompts.getLast());
+
+        assertThat(toolResponsesById.get(SHORT_SUBFLOW_TOOL_CALL_ID))
+            .contains("\"status\":\"completed\"")
+            .contains("order 42 is paid");
+        assertThat(toolResponsesById.get(LONG_SUBFLOW_TOOL_CALL_ID))
+            .isEqualTo(DeferredToolCallReplay.DEFERRED_TOOL_RESULT);
+        assertThat(toolResponsesById.values())
+            .filteredOn(toolResponse -> toolResponse.contains("order 42 is refunded"))
+            .singleElement()
+            .asString()
+            .contains("\"status\":\"completed\"");
+        assertThat(toolResponsesById.values()).noneMatch(
+            toolResponse -> toolResponse.equals(SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT));
+        assertThat(resumedJobIds)
+            .filteredOn(resumedJobId -> resumedJobId == agentJobId)
+            .hasSize(2);
+        assertThat(launchedSubflowJobIds).hasSize(2);
+    }
+
+    @Test
+    void testAtACapOfTwoTheThirdSubflowCallOfTheRoundGetsTheOverCapError() {
+        MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.set(2);
+
+        String overCapToolCallId = "call_short_again";
+
+        scriptedChatModel.setToolCalls(
+            List.of(
+                new AssistantMessage.ToolCall(SHORT_SUBFLOW_TOOL_CALL_ID, "function", "callShortSubflow", "{}"),
+                new AssistantMessage.ToolCall(LONG_SUBFLOW_TOOL_CALL_ID, "function", "callLongSubflow", "{}"),
+                new AssistantMessage.ToolCall(overCapToolCallId, "function", "callShortSubflow", "{}")));
+
+        long agentJobId = jobFacade.createJob(new JobParametersDTO(PARALLEL_SUBFLOWS_WORKFLOW_ID, Map.of()));
+
+        long shortSubflowJobId = awaitLaunchedSubflowJobId(SHORT_SUBFLOW_WORKFLOW_ID);
+        long longSubflowJobId = awaitLaunchedSubflowJobId(LONG_SUBFLOW_WORKFLOW_ID);
+
+        awaitJobStatus(shortSubflowJobId, Job.Status.COMPLETED);
+
+        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.STOPPED);
+
+        jobFacade.resumeJob(
+            longSubflowJobId,
+            MapUtils.getRequiredLong(suspendedLongSubflowJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
+            Map.of("approved", true));
+
+        awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        List<Prompt> prompts = scriptedChatModel.getPrompts();
+
+        assertThat(prompts).hasSize(2);
+
+        Map<String, String> toolResponsesById = getToolResponsesById(prompts.get(1));
+
+        assertThat(toolResponsesById).containsOnlyKeys(
+            SHORT_SUBFLOW_TOOL_CALL_ID, LONG_SUBFLOW_TOOL_CALL_ID, overCapToolCallId);
+        assertThat(toolResponsesById.get(SHORT_SUBFLOW_TOOL_CALL_ID)).contains("order 42 is paid");
+        assertThat(toolResponsesById.get(LONG_SUBFLOW_TOOL_CALL_ID)).contains("order 42 is refunded");
+        assertThat(toolResponsesById.get(overCapToolCallId))
+            .contains("Error: at most 2 sub-workflow calls can run in parallel in one turn");
+        assertThat(resumedJobIds).containsOnlyOnce(agentJobId);
+        assertThat(launchedSubflowJobIds).hasSize(2);
+    }
+
+    private static Map<String, String> getToolResponsesById(Prompt prompt) {
+        return prompt.getInstructions()
+            .stream()
+            .filter(ToolResponseMessage.class::isInstance)
+            .map(ToolResponseMessage.class::cast)
+            .flatMap(toolResponseMessage -> toolResponseMessage.getResponses()
+                .stream())
+            .collect(
+                Collectors.toMap(
+                    ToolResponseMessage.ToolResponse::id, ToolResponseMessage.ToolResponse::responseData));
+    }
+
+    private long awaitLaunchedSubflowJobId(String workflowId) {
+        await()
+            .atMost(Duration.ofSeconds(20))
+            .pollInterval(Duration.ofMillis(50))
+            .pollInSameThread()
+            .until(() -> launchedSubflowJobIds.containsKey(workflowId));
+
+        return launchedSubflowJobIds.get(workflowId);
+    }
+
     private Job awaitJobStatus(long jobId, Job.Status status) {
         AtomicReference<Job> jobReference = new AtomicReference<>();
 
@@ -604,6 +865,24 @@ class AiAgentChatActionIntTest {
             invocation.getArgument(3);
     }
 
+    private static String encodeWorkflowId(String workflowName) {
+        return Base64.getEncoder()
+            .encodeToString(workflowName.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Object suspendUntilResumed(TaskExecution taskExecution) {
+        Object resumeData = taskExecution.getMetadata()
+            .get(MetadataConstants.RESUME_DATA);
+
+        if (resumeData != null) {
+            return resumeData;
+        }
+
+        return new ActionContext.Suspend(
+            Map.of(), Instant.now()
+                .plus(Duration.ofDays(1)));
+    }
+
     private static ApplicationEventPublisher createEventPublisher(AsyncMessageBroker asyncMessageBroker) {
         return event -> {
             MessageEvent<?> messageEvent = (MessageEvent<?>) event;
@@ -612,6 +891,35 @@ class AiAgentChatActionIntTest {
 
             asyncMessageBroker.send(messageEvent.getRoute(), messageEvent);
         };
+    }
+
+    /**
+     * Starts each sub-workflow of an agent as its own job, as the principal-linked jobs of production are, and records
+     * the job id by the sub-workflow's workflow id.
+     */
+    private static final class LaunchRecordingChildJobPrincipalFactory implements ChildJobPrincipalFactory {
+
+        private final JobFacade jobFacade;
+        private final Map<String, Long> launchedSubflowJobIds;
+
+        private LaunchRecordingChildJobPrincipalFactory(JobFacade jobFacade, Map<String, Long> launchedSubflowJobIds) {
+            this.jobFacade = jobFacade;
+            this.launchedSubflowJobIds = launchedSubflowJobIds;
+        }
+
+        @Override
+        public long createChildJob(long parentJobId, JobParametersDTO jobParametersDTO) {
+            return jobFacade.createJob(jobParametersDTO);
+        }
+
+        @Override
+        public long createPrincipalLinkedJob(long referenceJobId, JobParametersDTO jobParametersDTO) {
+            long subflowJobId = jobFacade.createJob(jobParametersDTO);
+
+            launchedSubflowJobIds.put(jobParametersDTO.getWorkflowId(), subflowJobId);
+
+            return subflowJobId;
+        }
     }
 
     private static class ModelConnectionTaskDispatcherPreSendProcessor implements TaskDispatcherPreSendProcessor {
@@ -682,7 +990,12 @@ class AiAgentChatActionIntTest {
 
     static class ScriptedChatModel implements ChatModel {
 
+        private static final List<AssistantMessage.ToolCall> APPROVAL_TOOL_CALLS = List.of(
+            new AssistantMessage.ToolCall("call_1", "function", APPROVAL_TOOL_NAME, "{}"));
+
         private final List<Prompt> prompts = new CopyOnWriteArrayList<>();
+        private final AtomicReference<List<AssistantMessage.ToolCall>> toolCalls = new AtomicReference<>(
+            APPROVAL_TOOL_CALLS);
 
         @Override
         public ChatResponse call(Prompt prompt) {
@@ -696,7 +1009,7 @@ class AiAgentChatActionIntTest {
 
             AssistantMessage assistantMessage = AssistantMessage.builder()
                 .content("")
-                .toolCalls(List.of(new AssistantMessage.ToolCall("call_1", "function", APPROVAL_TOOL_NAME, "{}")))
+                .toolCalls(toolCalls.get())
                 .build();
 
             return new ChatResponse(List.of(new Generation(assistantMessage)));
@@ -719,6 +1032,14 @@ class AiAgentChatActionIntTest {
 
         void reset() {
             prompts.clear();
+            toolCalls.set(APPROVAL_TOOL_CALLS);
+        }
+
+        /**
+         * Sets the tool calls the model asks for in its first round.
+         */
+        void setToolCalls(List<AssistantMessage.ToolCall> toolCalls) {
+            this.toolCalls.set(List.copyOf(toolCalls));
         }
     }
 
@@ -791,6 +1112,59 @@ class AiAgentChatActionIntTest {
                         }));
 
             return () -> componentDefinition;
+        }
+
+        /**
+         * The workflow component, whose Call Workflow tool suspends the agent for a sub-workflow; a tool's workflow
+         * uuid names the {@code aiagent_v1_subflow_<uuid>} test workflow.
+         */
+        @Bean
+        ComponentHandler workflowComponentHandler() {
+            SubflowDataSource subflowDataSource = new SubflowDataSource() {
+
+                @Override
+                public BaseProperty.@Nullable BaseValueProperty<?> getSubWorkflowInputSchema(String workflowUuid) {
+                    return null;
+                }
+
+                @Override
+                public BaseProperty.@Nullable BaseValueProperty<?> getSubWorkflowOutputSchema(String workflowUuid) {
+                    return null;
+                }
+
+                @Override
+                public List<SubflowEntry> getSubWorkflows(
+                    PlatformType platformType, String triggerName, String search) {
+
+                    return List.of();
+                }
+            };
+
+            SubflowResolver subflowResolver = (workflowUuid, triggerName, editorEnvironment) -> new Subflow(
+                encodeWorkflowId("aiagent_v1_subflow_" + workflowUuid), triggerName);
+
+            SubflowSyncExecutor subflowSyncExecutor = new SubflowSyncExecutor() {
+
+                @Override
+                public @Nullable Object execute(
+                    String workflowUuid, String triggerName, Map<String, ?> inputs, boolean editorEnvironment,
+                    @Nullable Long callerJobId) {
+
+                    throw new UnsupportedOperationException("The agent's sub-workflows run as their own jobs");
+                }
+
+                @Override
+                public boolean isSyncJob(long jobId) {
+                    return false;
+                }
+
+                @Override
+                public int getMaxParallelAgentSubflows() {
+                    return MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.get();
+                }
+            };
+
+            return new WorkflowComponentHandler(subflowDataSource, subflowResolver, subflowSyncExecutor);
         }
 
         @Bean

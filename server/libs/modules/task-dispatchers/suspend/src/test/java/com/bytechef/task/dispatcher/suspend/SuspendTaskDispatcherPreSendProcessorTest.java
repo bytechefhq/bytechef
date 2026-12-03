@@ -201,7 +201,7 @@ class SuspendTaskDispatcherPreSendProcessorTest {
 
         verify(taskStateFacade).delete(JobResumeId.parse(firstJobResumeIdString));
         verify(taskStateFacade, never()).delete(JobResumeId.parse(secondJobResumeIdString));
-        verify(jobService).setStatusToStopped(100L);
+        assertEquals(Job.Status.STOPPED, job.getStatus());
 
         ArgumentCaptor<JobStatusApplicationEvent> eventCaptor = ArgumentCaptor.forClass(
             JobStatusApplicationEvent.class);

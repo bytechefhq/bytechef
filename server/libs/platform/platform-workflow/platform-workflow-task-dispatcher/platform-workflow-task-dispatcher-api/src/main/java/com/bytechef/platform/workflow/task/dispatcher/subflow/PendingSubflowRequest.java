@@ -21,11 +21,13 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
-public record PendingSubflowRequest(String workflowId, String inputsName, Map<String, ?> inputs) {
+public record PendingSubflowRequest(
+    @Nullable String requestId, String workflowId, String inputsName, Map<String, ?> inputs) {
 
     public PendingSubflowRequest {
         Validate.notBlank(workflowId, "workflowId");
