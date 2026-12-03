@@ -6,14 +6,12 @@ import ProjectDeploymentWorkflowListItemDropdownMenu from '../ProjectDeploymentW
 
 const handlers = {
     onEditClick: vi.fn(),
-    onOpenInProjectClick: vi.fn(),
 };
 
-const openMenu = async (workflow: Partial<Workflow> = {connectionsCount: 1}, onOpenInProjectClick?: () => void) => {
+const openMenu = async (workflow: Partial<Workflow> = {connectionsCount: 1}) => {
     render(
         <ProjectDeploymentWorkflowListItemDropdownMenu
             onEditClick={handlers.onEditClick}
-            onOpenInProjectClick={onOpenInProjectClick}
             workflow={workflow as Workflow}
         />
     );
@@ -32,17 +30,15 @@ describe('ProjectDeploymentWorkflowListItemDropdownMenu', () => {
     });
 
     it('should render with the design-system DropdownMenu', async () => {
-        await openMenu(undefined, handlers.onOpenInProjectClick);
+        await openMenu();
 
         expect(screen.getByRole('menu')).toHaveClass('bg-surface-neutral-primary');
         expect(screen.getByRole('menuitem', {name: 'Edit'})).toHaveClass('text-content-neutral-primary');
-        expect(screen.getByRole('menuitem', {name: 'Open in Project'})).toBeInTheDocument();
     });
 
-    it('should omit Open in Project when the workflow cannot be opened', async () => {
+    it('should not offer Open in Project, which the row shows next to the workflow name', async () => {
         await openMenu();
 
-        expect(screen.getByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', {name: 'Open in Project'})).not.toBeInTheDocument();
     });
 
@@ -52,14 +48,6 @@ describe('ProjectDeploymentWorkflowListItemDropdownMenu', () => {
         await userEvent.click(screen.getByRole('menuitem', {name: 'Edit'}));
 
         expect(handlers.onEditClick).toHaveBeenCalledTimes(1);
-    });
-
-    it('should call onOpenInProjectClick when Open in Project is clicked', async () => {
-        await openMenu(undefined, handlers.onOpenInProjectClick);
-
-        await userEvent.click(screen.getByRole('menuitem', {name: 'Open in Project'}));
-
-        expect(handlers.onOpenInProjectClick).toHaveBeenCalledTimes(1);
     });
 
     it('should disable Edit when the workflow has no connections and no inputs', async () => {

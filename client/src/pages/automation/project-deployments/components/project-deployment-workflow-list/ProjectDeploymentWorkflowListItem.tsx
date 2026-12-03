@@ -367,7 +367,6 @@ const ProjectDeploymentWorkflowListItem = ({
 
                 <ProjectDeploymentWorkflowListItemDropdownMenu
                     onEditClick={() => setShowEditWorkflowDialog(true)}
-                    onOpenInProjectClick={showOpenInProject ? handleOpenInProjectClick : undefined}
                     workflow={workflow}
                 />
             </div>
