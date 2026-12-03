@@ -164,6 +164,7 @@ const WebSearchProviderList = ({environment, webSearchProviders}: WebSearchProvi
                                                 disabled={testWebSearchProviderMutation.isPending}
                                                 onClick={() =>
                                                     testWebSearchProviderMutation.mutate({
+                                                        baseUrl: webSearchProvider.baseUrl,
                                                         environment: String(environment),
                                                         name: webSearchProvider.name,
                                                     })
