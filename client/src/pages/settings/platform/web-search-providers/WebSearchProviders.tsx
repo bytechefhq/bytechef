@@ -26,6 +26,7 @@ const WebSearchProviders = () => {
                 {data && (
                     <WebSearchProviderList
                         environment={currentEnvironmentId}
+                        key={currentEnvironmentId}
                         webSearchProviders={data.webSearchProviders}
                     />
                 )}

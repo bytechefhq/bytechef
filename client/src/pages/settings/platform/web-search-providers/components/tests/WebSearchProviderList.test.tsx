@@ -142,8 +142,25 @@ describe('WebSearchProviderList', () => {
         fireEvent.click(screen.getByText('Brave Search'));
         fireEvent.click(screen.getByRole('button', {name: 'Test'}));
 
-        expect(hoisted.testMutate).toHaveBeenCalledWith({environment: '1', name: 'brave'});
+        expect(hoisted.testMutate).toHaveBeenCalledWith({
+            baseUrl: 'https://api.search.brave.com/res/v1',
+            environment: '1',
+            name: 'brave',
+        });
         expect(screen.getByRole('status')).toHaveTextContent('401 Unauthorized');
+    });
+
+    it('tests a saved provider against its saved base URL', () => {
+        renderList([{...brave, baseUrl: 'https://search.example.com/v1'}]);
+
+        fireEvent.click(screen.getByText('Brave Search'));
+        fireEvent.click(screen.getByRole('button', {name: 'Test'}));
+
+        expect(hoisted.testMutate).toHaveBeenCalledWith({
+            baseUrl: 'https://search.example.com/v1',
+            environment: '1',
+            name: 'brave',
+        });
     });
 
     it('clears a shown test result when the provider is edited or the typed values change', () => {
