@@ -812,7 +812,7 @@ describe('buildAiHubSubscriber', () => {
     });
 
     describe('openWorkflowChatTab', () => {
-        it('switches to the chat named by an openWorkflowChatTab result', () => {
+        it('hands the chat named by an openWorkflowChatTab result to onChatOpened to switch to', () => {
             const onChatOpened = vi.fn();
             const subscriber = createSubscriber({onChatOpened});
 
@@ -825,10 +825,8 @@ describe('buildAiHubSubscriber', () => {
                 JSON.stringify({chatId: 77, opened: true, threadId: 'thread-77', title: 'Acme — Support'})
             );
 
-            expect(aiHubStore.getState().chatId).toBe('thread-77');
-            expect(aiHubStore.getState().messages).toEqual([]);
-            expect(aiHubChatsStore.getState().currentChatId).toBe(77);
-            expect(onChatOpened).toHaveBeenCalledOnce();
+            expect(onChatOpened).toHaveBeenCalledExactlyOnceWith({chatId: 77, threadId: 'thread-77'});
+            expect(aiHubStore.getState().chatId).toBe('thread-1');
         });
 
         it('switches to the chat named by the exact JSON the server tool returns', () => {

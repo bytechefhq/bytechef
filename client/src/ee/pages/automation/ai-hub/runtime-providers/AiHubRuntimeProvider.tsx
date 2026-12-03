@@ -6,6 +6,7 @@ import {
     patchChat,
 } from '@/ee/pages/automation/ai-hub/chats/api/chats.api';
 import {AiHubChatsKeys} from '@/ee/pages/automation/ai-hub/chats/hooks/useChats';
+import {showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {useTruncateAiHubChatMessagesMutation} from '@/ee/pages/automation/ai-hub/chats/hooks/useTruncateChatMessages';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {toToolApprovalConflictResolution} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
@@ -321,7 +322,7 @@ interface BuildSubscriberDepsI {
     chatId?: string;
     getLastUserMessage: () => string;
     /** Fires after an {@code openWorkflowChatTab} result switched the hub to another chat. */
-    onChatOpened?: () => void;
+    onChatOpened?: (chat: {chatId: number; threadId: string}) => void;
     onRunStarted?: () => void;
     onTurnInFlight?: (threadId: string) => void;
     onWorkflowMutated?: (toolResultContent: string) => void;
@@ -524,11 +525,15 @@ export const buildAiHubSubscriber = ({
             return;
         }
 
+        if (onChatOpened) {
+            onChatOpened({chatId: parsed.chatId, threadId: parsed.threadId});
+
+            return;
+        }
+
         useAiHubStore.setState({chatId: parsed.threadId, messages: []});
 
         aiHubChatsStore.getState().setCurrentChatId(parsed.chatId);
-
-        onChatOpened?.();
     };
 
     const addInteractiveDataPart = (toolCallId: string, toolCallName: string | undefined, content: string) => {
@@ -972,6 +977,25 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         [queryClient]
     );
 
+    const handleChatOpened = useCallback(
+        (chat: {chatId: number; threadId: string}) => {
+            queryClient.invalidateQueries({queryKey: AiHubChatsKeys.all});
+
+            const workspaceId = useWorkspaceStore.getState().currentWorkspaceId;
+
+            if (!isWorkspaceIdKnown(workspaceId)) {
+                useAiHubStore.setState({chatId: chat.threadId, messages: []});
+
+                aiHubChatsStore.getState().setCurrentChatId(chat.chatId);
+
+                return;
+            }
+
+            void showChat({id: chat.chatId, threadId: chat.threadId}, workspaceId);
+        },
+        [queryClient]
+    );
+
     const attachToContinuation = useCallback(
         (threadId: string, onNothingReceived?: () => void) => {
             continuationDisposerRef.current?.();
@@ -1174,7 +1198,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             assistantMessageIndex: useAiHubStore.getState().messages.length - 1,
             chatId,
             getLastUserMessage: () => input,
-            onChatOpened: () => queryClient.invalidateQueries({queryKey: AiHubChatsKeys.all}),
+            onChatOpened: handleChatOpened,
             onRunStarted: () => useAiHubStore.getState().markPendingToolApprovalsSuperseded(),
             onTurnInFlight: handleTurnInFlight,
             onWorkflowMutated: handleWorkflowMutated,

@@ -625,6 +625,46 @@ async function loadChatTranscript({
     return placeArtifactLinkCards(linkedMessages, messages, artifacts, restoredKeys);
 }
 
+export async function showChat(
+    chat: Pick<AiHubChatI, 'id' | 'threadId'>,
+    workspaceId: number,
+    onFocused?: () => void
+): Promise<boolean> {
+    aiHubStore.setState((state) => ({
+        chatId: chat.threadId,
+        messages: [],
+        messagesLoading: true,
+        transcriptGeneration: state.transcriptGeneration + 1,
+    }));
+
+    aiHubChatsStore.getState().setCurrentChatId(chat.id);
+
+    onFocused?.();
+
+    try {
+        const loadedMessages = await loadChatTranscript({chatId: chat.id, workspaceId});
+
+        if (aiHubStore.getState().chatId === chat.threadId) {
+            aiHubStore.setState((state) => ({
+                messages: [...loadedMessages, ...state.messages],
+                messagesLoading: false,
+            }));
+
+            aiChatToolCallStore.getState().shiftMessageIndexes(chat.threadId, loadedMessages.length);
+        }
+
+        return true;
+    } catch (error) {
+        if (aiHubStore.getState().chatId === chat.threadId) {
+            aiHubStore.setState({messagesLoading: false});
+        }
+
+        reportMutationError('Switch chat', error instanceof Error ? error : new Error(String(error)));
+
+        return false;
+    }
+}
+
 export function useSwitchChat() {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
@@ -643,39 +683,7 @@ export function useSwitchChat() {
                 return true;
             }
 
-            aiHubStore.setState((state) => ({
-                chatId: chat.threadId,
-                messages: [],
-                messagesLoading: true,
-                transcriptGeneration: state.transcriptGeneration + 1,
-            }));
-
-            aiHubChatsStore.getState().setCurrentChatId(chat.id);
-
-            navigate(`/automation/ai-hub/chats/${chat.id}`);
-
-            try {
-                const loadedMessages = await loadChatTranscript({chatId: chat.id, workspaceId: currentWorkspaceId});
-
-                if (aiHubStore.getState().chatId === chat.threadId) {
-                    aiHubStore.setState((state) => ({
-                        messages: [...loadedMessages, ...state.messages],
-                        messagesLoading: false,
-                    }));
-
-                    aiChatToolCallStore.getState().shiftMessageIndexes(chat.threadId, loadedMessages.length);
-                }
-
-                return true;
-            } catch (error) {
-                if (aiHubStore.getState().chatId === chat.threadId) {
-                    aiHubStore.setState({messagesLoading: false});
-                }
-
-                reportMutationError('Switch chat', error instanceof Error ? error : new Error(String(error)));
-
-                return false;
-            }
+            return showChat(chat, currentWorkspaceId, () => navigate(`/automation/ai-hub/chats/${chat.id}`));
         },
         [currentWorkspaceId, navigate]
     );

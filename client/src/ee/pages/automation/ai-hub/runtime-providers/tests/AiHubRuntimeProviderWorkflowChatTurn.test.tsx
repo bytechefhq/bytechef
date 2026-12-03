@@ -1,4 +1,4 @@
-import {generateAiHubChatTitle, patchChat} from '@/ee/pages/automation/ai-hub/chats/api/chats.api';
+import {generateAiHubChatTitle, getChatMessages, patchChat} from '@/ee/pages/automation/ai-hub/chats/api/chats.api';
 import {AiHubChatsKeys} from '@/ee/pages/automation/ai-hub/chats/hooks/useChats';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
@@ -23,6 +23,9 @@ vi.mock('@/ee/pages/automation/ai-hub/chats/api/chats.api', async (importOrigina
     ...(await importOriginal<typeof import('@/ee/pages/automation/ai-hub/chats/api/chats.api')>()),
     createAiHubChat: vi.fn(),
     generateAiHubChatTitle: vi.fn(() => Promise.resolve()),
+    getChatArtifacts: vi.fn(() => Promise.resolve([])),
+    getChatMessages: vi.fn(() => Promise.resolve([])),
+    getToolApprovals: vi.fn(() => Promise.resolve([])),
     patchChat: vi.fn(() => Promise.resolve()),
 }));
 
@@ -108,6 +111,16 @@ describe('AiHubRuntimeProvider turns around workflow chats', () => {
     it('switches to the opened workflow chat without filing the turn under it', async () => {
         const queryClient = new QueryClient();
 
+        vi.mocked(getChatMessages).mockResolvedValue([
+            {
+                content: 'Which account should I use?',
+                id: 'row-1',
+                role: 'assistant',
+                timestamp: '2026-10-18T00:00:00Z',
+                toolEventsJson: null,
+            },
+        ]);
+
         vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
             streamResponse([
                 RUN_STARTED,
@@ -128,6 +141,14 @@ describe('AiHubRuntimeProvider turns around workflow chats', () => {
 
         expect(aiHubChatsStore.getState().currentChatId).toBe(77);
         expect(aiHubStore.getState().chatId).toBe('thread-77');
+        expect(getChatMessages).toHaveBeenCalledWith({chatId: 77, workspaceId: 1});
+
+        await vi.waitFor(() =>
+            expect(aiHubStore.getState().messages).toMatchObject([
+                {content: 'Which account should I use?', role: 'assistant'},
+            ])
+        );
+        expect(aiHubStore.getState().messagesLoading).toBe(false);
         expect(patchChat).not.toHaveBeenCalled();
         expect(generateAiHubChatTitle).not.toHaveBeenCalled();
     });
