@@ -2,22 +2,17 @@ import AlertDialog from '@/components/AlertDialog';
 import LoadingIcon from '@/components/LoadingIcon';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
 import McpServerDialog from '@/pages/automation/mcp-servers/components/McpServerDialog';
 import TagList from '@/shared/components/TagList';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerToolCounts from '@/shared/components/mcp-server/McpServerToolCounts';
-import EEVersion from '@/shared/edition/EEVersion';
 import {McpServer, PromotionResourceType, Tag} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {Suspense, lazy} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 import {McpProjectWorkflowItemType} from '../mcp-project-workflow-list/hooks/useMcpProjectList';
 import useMcpServerListItem from './hooks/useMcpServerListItem';
-
-const EnvironmentPromotionDialog = lazy(
-    () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
-);
 
 interface McpServerListItemProps {
     mcpServer: McpServer;
@@ -40,7 +35,6 @@ const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, 
         setShowPromotionDialog,
         showDeleteDialog,
         showEditDialog,
-        showPromoteToEnvironment,
         showPromotionDialog,
         updateMcpServerTagsMutation,
     } = useMcpServerListItem(mcpServer, onSelect);
@@ -133,7 +127,6 @@ const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, 
                             onDeleteClick={() => setShowDeleteDialog(true)}
                             onEditClick={() => setShowEditDialog(true)}
                             onPromoteClick={() => setShowPromotionDialog(true)}
-                            showPromoteToEnvironment={showPromoteToEnvironment}
                         />
                     </div>
                 </div>
@@ -156,21 +149,17 @@ const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, 
             )}
 
             {showPromotionDialog && (
-                <EEVersion hidden={true}>
-                    <Suspense fallback={null}>
-                        <EnvironmentPromotionDialog
-                            onClose={() => setShowPromotionDialog(false)}
-                            onPromoted={() => {
-                                void queryClient.invalidateQueries({queryKey: ['workspaceMcpServers']});
-                            }}
-                            resourceType={PromotionResourceType.McpServer}
-                            sourceEnvironmentId={+mcpServer.environmentId}
-                            sourceId={mcpServer.id}
-                            sourceName={mcpServer.name}
-                            targetListPath="/automation/mcp-servers"
-                        />
-                    </Suspense>
-                </EEVersion>
+                <EnvironmentPromotionDialogLoader
+                    onClose={() => setShowPromotionDialog(false)}
+                    onPromoted={() => {
+                        void queryClient.invalidateQueries({queryKey: ['workspaceMcpServers']});
+                    }}
+                    resourceType={PromotionResourceType.McpServer}
+                    sourceEnvironmentId={+mcpServer.environmentId}
+                    sourceId={mcpServer.id}
+                    sourceName={mcpServer.name}
+                    targetListPath="/automation/mcp-servers"
+                />
             )}
         </>
     );

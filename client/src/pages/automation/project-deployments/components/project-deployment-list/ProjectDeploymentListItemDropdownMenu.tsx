@@ -6,16 +6,14 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
-import BetaBadge from '@/shared/components/BetaBadge';
-import EEVersion from '@/shared/edition/EEVersion';
-import {EditIcon, EllipsisVerticalIcon, RefreshCcwIcon, RocketIcon, Trash2Icon} from 'lucide-react';
+import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
+import {EditIcon, EllipsisVerticalIcon, RefreshCcwIcon, Trash2Icon} from 'lucide-react';
 
 interface ProjectDeploymentListItemDropdownMenuProps {
     onChangeProjectVersionClick: () => void;
     onDeleteClick: () => void;
     onEditClick: () => void;
     onPromoteClick?: () => void;
-    showPromoteToEnvironment?: boolean;
 }
 
 const ProjectDeploymentListItemDropdownMenu = ({
@@ -23,7 +21,6 @@ const ProjectDeploymentListItemDropdownMenu = ({
     onDeleteClick,
     onEditClick,
     onPromoteClick,
-    showPromoteToEnvironment = false,
 }: ProjectDeploymentListItemDropdownMenuProps) => {
     return (
         <DropdownMenu>
@@ -40,17 +37,7 @@ const ProjectDeploymentListItemDropdownMenu = ({
                     onClick={onChangeProjectVersionClick}
                 />
 
-                {showPromoteToEnvironment && onPromoteClick && (
-                    <EEVersion hidden={true}>
-                        <DropdownMenuItem onClick={onPromoteClick}>
-                            <RocketIcon />
-
-                            <span>Promote to environment…</span>
-
-                            <BetaBadge className="ml-auto" />
-                        </DropdownMenuItem>
-                    </EEVersion>
-                )}
+                {onPromoteClick && <PromoteToEnvironmentMenuItem onClick={onPromoteClick} />}
 
                 <DropdownMenuSeparator />
 

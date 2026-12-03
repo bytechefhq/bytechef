@@ -1,4 +1,5 @@
 import AlertDialog from '@/components/AlertDialog';
+import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
 import McpProjectWorkflowDialog from '@/pages/automation/mcp-servers/components/McpProjectWorkflowDialog';
 import McpServerDialog from '@/pages/automation/mcp-servers/components/McpServerDialog';
 import McpComponentDialog from '@/pages/automation/mcp-servers/components/mcp-component-dialog/McpComponentDialog';
@@ -9,16 +10,11 @@ import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerSheet from '@/shared/components/mcp-server/McpServerSheet';
 import McpConnectPanel from '@/shared/components/mcp-server/connect/McpConnectPanel';
-import EEVersion from '@/shared/edition/EEVersion';
 import {McpServer, PromotionResourceType, Tag} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {Suspense, lazy, useState} from 'react';
+import {useState} from 'react';
 
 import McpServerTagList from './McpServerTagList';
-
-const EnvironmentPromotionDialog = lazy(
-    () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
-);
 
 interface McpServerRow2Props {
     mcpServer: McpServer;
@@ -51,7 +47,6 @@ const McpServerRow2 = ({
         setShowPromotionDialog,
         showDeleteDialog,
         showEditDialog,
-        showPromoteToEnvironment,
         showPromotionDialog,
         updateMcpServerTagsMutation,
     } = useMcpServerListItem(mcpServer, () => setSheetOpen(true));
@@ -71,7 +66,6 @@ const McpServerRow2 = ({
                         onDeleteClick={() => setShowDeleteDialog(true)}
                         onEditClick={() => setShowEditDialog(true)}
                         onPromoteClick={() => setShowPromotionDialog(true)}
-                        showPromoteToEnvironment={showPromoteToEnvironment}
                     />
                 }
                 name={mcpServer.name}
@@ -130,21 +124,17 @@ const McpServerRow2 = ({
             )}
 
             {showPromotionDialog && (
-                <EEVersion hidden={true}>
-                    <Suspense fallback={null}>
-                        <EnvironmentPromotionDialog
-                            onClose={() => setShowPromotionDialog(false)}
-                            onPromoted={() => {
-                                void queryClient.invalidateQueries({queryKey: ['workspaceMcpServers']});
-                            }}
-                            resourceType={PromotionResourceType.McpServer}
-                            sourceEnvironmentId={+mcpServer.environmentId}
-                            sourceId={mcpServer.id}
-                            sourceName={mcpServer.name}
-                            targetListPath="/automation/mcp-servers2"
-                        />
-                    </Suspense>
-                </EEVersion>
+                <EnvironmentPromotionDialogLoader
+                    onClose={() => setShowPromotionDialog(false)}
+                    onPromoted={() => {
+                        void queryClient.invalidateQueries({queryKey: ['workspaceMcpServers']});
+                    }}
+                    resourceType={PromotionResourceType.McpServer}
+                    sourceEnvironmentId={+mcpServer.environmentId}
+                    sourceId={mcpServer.id}
+                    sourceName={mcpServer.name}
+                    targetListPath="/automation/mcp-servers2"
+                />
             )}
         </>
     );

@@ -7,16 +7,8 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import BetaBadge from '@/shared/components/BetaBadge';
-import {
-    DownloadIcon,
-    EditIcon,
-    EllipsisVerticalIcon,
-    PlusIcon,
-    RefreshCcwIcon,
-    RocketIcon,
-    Trash2Icon,
-} from 'lucide-react';
+import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
+import {DownloadIcon, EditIcon, EllipsisVerticalIcon, PlusIcon, RefreshCcwIcon, Trash2Icon} from 'lucide-react';
 
 interface ApiCollectionListItemDropdownMenuProps {
     apiCollectionId: number;
@@ -25,7 +17,6 @@ interface ApiCollectionListItemDropdownMenuProps {
     onEditClick: () => void;
     onNewEndpoint: () => void;
     onPromoteClick: () => void;
-    showPromoteToEnvironment: boolean;
 }
 
 const ApiCollectionListItemDropDownMenu = ({
@@ -35,7 +26,6 @@ const ApiCollectionListItemDropDownMenu = ({
     onEditClick,
     onNewEndpoint,
     onPromoteClick,
-    showPromoteToEnvironment,
 }: ApiCollectionListItemDropdownMenuProps) => {
     return (
         <DropdownMenu>
@@ -52,15 +42,7 @@ const ApiCollectionListItemDropDownMenu = ({
                     <RefreshCcwIcon /> Change Project Version
                 </DropdownMenuItem>
 
-                {showPromoteToEnvironment && (
-                    <DropdownMenuItem className="dropdown-menu-item" onClick={onPromoteClick}>
-                        <RocketIcon />
-
-                        <span>Promote to environment…</span>
-
-                        <BetaBadge className="ml-auto" />
-                    </DropdownMenuItem>
-                )}
+                <PromoteToEnvironmentMenuItem className="dropdown-menu-item" onClick={onPromoteClick} />
 
                 <DropdownMenuItem
                     className="dropdown-menu-item"

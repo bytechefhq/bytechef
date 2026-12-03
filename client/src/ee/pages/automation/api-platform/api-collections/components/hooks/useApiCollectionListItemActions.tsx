@@ -10,7 +10,7 @@ import {ApiCollectionTagKeys} from '@/ee/shared/mutations/automation/apiCollecti
 import {useDeleteApiCollectionMutation} from '@/ee/shared/mutations/automation/apiCollections.mutations';
 import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
 import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
-import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
+import {PromotionResourceType} from '@/shared/middleware/graphql';
 import {useEnableProjectDeploymentMutation} from '@/shared/mutations/automation/projectDeployments.mutations';
 import {useGetProjectDeploymentQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useQueryClient} from '@tanstack/react-query';
@@ -28,8 +28,6 @@ const useApiCollectionListItemActions = (apiCollection: ApiCollection, targetLis
     );
 
     const {data: projectDeployment} = useGetProjectDeploymentQuery(apiCollection.projectDeploymentId!);
-
-    const environmentsQuery = useEnvironmentsQuery();
 
     const queryClient = useQueryClient();
 
@@ -69,8 +67,6 @@ const useApiCollectionListItemActions = (apiCollection: ApiCollection, targetLis
         [apiCollection.endpoints]
     );
 
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
-
     const handleEnabledChange = (value: boolean) => {
         enableProjectDeploymentMutation.mutate(
             {
@@ -102,7 +98,6 @@ const useApiCollectionListItemActions = (apiCollection: ApiCollection, targetLis
             onEditClick={() => setShowEditDialog(true)}
             onNewEndpoint={() => setShowApiEndpointDialog(true)}
             onPromoteClick={() => setShowPromotionDialog(true)}
-            showPromoteToEnvironment={showPromoteToEnvironment}
         />
     );
 

@@ -2,7 +2,6 @@ import useMcpServerListItemClick from '@/shared/components/mcp-server/hooks/useM
 import {
     McpServer,
     useDeleteWorkspaceMcpServerMutation,
-    useEnvironmentsQuery,
     useUpdateMcpServerMutation,
     useUpdateMcpServerTagsMutation,
 } from '@/shared/middleware/graphql';
@@ -21,10 +20,6 @@ const useMcpServerListItem = (mcpServer: McpServer, onSelect: () => void) => {
     const queryClient = useQueryClient();
 
     const {handleMcpServerListItemClick} = useMcpServerListItemClick(onSelect);
-
-    const environmentsQuery = useEnvironmentsQuery();
-
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
 
     const updateMcpServerMutation = useUpdateMcpServerMutation();
     const deleteWorkspaceMcpServerMutation = useDeleteWorkspaceMcpServerMutation();
@@ -91,7 +86,6 @@ const useMcpServerListItem = (mcpServer: McpServer, onSelect: () => void) => {
         setShowPromotionDialog,
         showDeleteDialog,
         showEditDialog,
-        showPromoteToEnvironment,
         showPromotionDialog,
         updateMcpServerTagsMutation,
     };
