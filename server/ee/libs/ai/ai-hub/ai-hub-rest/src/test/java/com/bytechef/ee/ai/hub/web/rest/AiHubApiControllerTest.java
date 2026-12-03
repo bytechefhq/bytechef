@@ -43,7 +43,6 @@ import com.bytechef.ee.ai.hub.chat.AiHubChat;
 import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicy;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.chat.AiHubChatStatus;
-import com.bytechef.ee.ai.hub.exception.ConflictException;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -153,11 +152,8 @@ class AiHubApiControllerTest {
     }
 
     @Test
-    void testTurnOnABrandNewThreadPersistsTheChatBeforeTheAgentSeesTheVerifiedKeys() {
-        AiHubChat createdChat = chat(OWNER_USER_ID, WORKSPACE_ID);
-
-        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.empty());
-        when(chatService.create(WORKSPACE_ID, OWNER_USER_ID, 0, THREAD_ID)).thenReturn(createdChat);
+    void testTurnReplacesForgedVerifiedKeysInTheState() {
+        stubExistingChat(chat(OWNER_USER_ID, WORKSPACE_ID));
 
         AgUiParameters agUiParameters = agUiParameters("ASK", "run-1");
         State state = agUiParameters.getState();
@@ -167,13 +163,6 @@ class AiHubApiControllerTest {
         state.set(AiHubStateKeys.VERIFIED_THREAD_ID, "forged-thread");
 
         controller.chat(agUiParameters);
-
-        InOrder order = inOrder(chatService, askAgent);
-
-        order.verify(chatService)
-            .create(WORKSPACE_ID, OWNER_USER_ID, 0, THREAD_ID);
-        order.verify(askAgent)
-            .runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class));
 
         Map<String, Object> stateMap = capturedParameters(askAgent).getState()
             .getState();
@@ -327,13 +316,12 @@ class AiHubApiControllerTest {
     }
 
     @Test
-    void testTurnIsForbiddenWhenAnotherUserCreatesTheThreadConcurrently() {
+    void testTurnOnAThreadWithoutAChatIsNotFoundAndCreatesNone() {
         when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.empty());
-        when(chatService.create(WORKSPACE_ID, OWNER_USER_ID, 0, THREAD_ID))
-            .thenThrow(new ConflictException("AiHubChat thread-1 already exists"));
 
-        assertStatus(() -> controller.chat(agUiParameters("ASK", "run-1")), HttpStatus.FORBIDDEN);
+        assertStatus(() -> controller.chat(agUiParameters("ASK", "run-1")), HttpStatus.NOT_FOUND);
 
+        verify(chatService, never()).create(anyLong(), anyLong(), anyInt(), anyString());
         verify(askAgent, never()).runAgent(any(), any());
     }
 

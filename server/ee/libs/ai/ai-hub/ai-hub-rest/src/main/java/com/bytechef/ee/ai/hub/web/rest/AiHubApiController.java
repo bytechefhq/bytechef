@@ -24,7 +24,6 @@ import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicy;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.chat.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
-import com.bytechef.ee.ai.hub.exception.ConflictException;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.ee.ai.hub.util.Mode;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -34,7 +33,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -125,7 +123,7 @@ public class AiHubApiController {
 
         long environmentId = AiHubRunState.clampEnvironmentId(readLong(agUiParameters, AiHubStateKeys.ENVIRONMENT_ID));
 
-        AiHubChat chat = resolveChat(threadId, userId, workspaceId, environmentId);
+        AiHubChat chat = resolveChat(threadId, userId, workspaceId);
 
         InFlightRun run = inFlightRunRegistry.tryStart(threadId, agUiParameters.getRunId())
             .orElseThrow(TurnInFlightException::new);
@@ -284,32 +282,22 @@ public class AiHubApiController {
         return threadId;
     }
 
-    private AiHubChat resolveChat(String threadId, long userId, long workspaceId, long environmentId) {
+    private AiHubChat resolveChat(String threadId, long userId, long workspaceId) {
         if (inFlightRunRegistry.isRetired(threadId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, AiHubTurnErrorCode.CHAT_NOT_FOUND.name());
         }
 
-        Optional<AiHubChat> chatOptional = chatService.findByThreadId(threadId);
+        AiHubChat chat = chatService.findByThreadId(threadId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, AiHubTurnErrorCode.CHAT_NOT_FOUND.name()));
 
-        if (chatOptional.isPresent()) {
-            AiHubChat chat = chatOptional.get();
+        if (chat.getStatus() == AiHubChatStatus.DELETED || !accessPolicy.canParticipate(chat, userId)
+            || !Objects.equals(chat.getWorkspaceId(), workspaceId)) {
 
-            if (chat.getStatus() == AiHubChatStatus.DELETED || !accessPolicy.canParticipate(chat, userId)
-                || !Objects.equals(chat.getWorkspaceId(), workspaceId)) {
-
-                throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "AiHubChat is not accessible to the current user");
-            }
-
-            return chat;
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "AiHubChat is not accessible to the current user");
         }
 
-        try {
-            return chatService.create(workspaceId, userId, Math.toIntExact(environmentId), threadId);
-        } catch (ConflictException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN, "AiHubChat is not accessible to the current user", exception);
-        }
+        return chat;
     }
 
     private static void prepareParameters(
