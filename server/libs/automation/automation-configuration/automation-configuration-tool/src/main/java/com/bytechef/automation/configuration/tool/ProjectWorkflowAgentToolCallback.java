@@ -57,6 +57,8 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
             instead — the subagent creates the workflow itself, carrying the complete definition in one
             call. It cannot create a project, so create or choose that first.""";
 
+    private static final String FIX_ATTEMPT_FAILED_NOTE =
+        "\nAn automatic attempt to fix these errors failed, so they are still in the saved workflow.";
     private static final String FIX_REQUEST =
         """
             The workflow you saved (workflowId=%s) still fails the workflow editor's validation with these errors:
@@ -221,20 +223,35 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
             .filter(issue -> !issue.userAction())
             .toList();
 
+        boolean fixAttemptFailed = false;
+
         if (!fixableIssues.isEmpty()) {
             String fixRequest = FIX_REQUEST.formatted(workflowId, formatIssues(fixableIssues));
 
-            CurrentAgentContext.callWith(
-                agentType, parentAgent,
-                () -> workflowEditorChatClient.prompt(fixRequest)
-                    .toolContext(forwardedContext)
-                    .call()
-                    .content());
+            try {
+                CurrentAgentContext.callWith(
+                    agentType, parentAgent,
+                    () -> workflowEditorChatClient.prompt(fixRequest)
+                        .toolContext(forwardedContext)
+                        .call()
+                        .content());
+            } catch (RuntimeException exception) {
+                log.warn("The attempt to fix the errors in the workflow {} buildWorkflow saved failed", workflowId,
+                    exception);
+
+                fixAttemptFailed = true;
+            }
 
             issues = checkQuietly(workflowId);
         }
 
-        return issues == null ? "" : renderCheckReport(issues);
+        if (issues == null) {
+            return "";
+        }
+
+        String checkReport = renderCheckReport(issues);
+
+        return fixAttemptFailed ? checkReport + FIX_ATTEMPT_FAILED_NOTE : checkReport;
     }
 
     private @Nullable List<PersistedWorkflowChecker.Issue> checkQuietly(String workflowId) {
