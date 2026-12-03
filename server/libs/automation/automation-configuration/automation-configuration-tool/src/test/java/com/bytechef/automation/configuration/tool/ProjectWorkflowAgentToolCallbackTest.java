@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -277,6 +278,31 @@ class ProjectWorkflowAgentToolCallbackTest {
     }
 
     @Test
+    void testCallKeepsTheSavedWorkflowWhenTheFixAttemptFails() {
+        ChatClient chatClient = savingChatClient("built", new IllegalStateException("model timed out"));
+
+        PersistedWorkflowChecker.Issue brokenReference = new PersistedWorkflowChecker.Issue(
+            "createRecords_1", "Property 'getEmail_1.subject' does not exist", false);
+
+        PersistedWorkflowChecker persistedWorkflowChecker = mock(PersistedWorkflowChecker.class);
+
+        when(persistedWorkflowChecker.check("wf-1")).thenReturn(List.of(brokenReference), List.of(brokenReference));
+
+        ProjectWorkflowAgentToolCallback callback = new ProjectWorkflowAgentToolCallback(
+            chatModel -> chatClient, null, persistedWorkflowChecker);
+
+        String result = callback.call("{\"request\":\"build it\"}");
+
+        verify(chatClient, times(2)).prompt(anyString());
+
+        assertThat(result).startsWith("built")
+            .contains("workflowId=\"wf-1\"")
+            .contains("[WORKFLOW CHECK]", "- createRecords_1: Property 'getEmail_1.subject' does not exist")
+            .contains("An automatic attempt to fix these errors failed")
+            .doesNotContain("\"error\"");
+    }
+
+    @Test
     void testCallAsksForConnectionsWithoutSendingTheSpecialistBack() {
         ChatClient chatClient = savingChatClient("built");
 
@@ -308,8 +334,12 @@ class ProjectWorkflowAgentToolCallbackTest {
             .doesNotContain("[WORKFLOW CHECK]");
     }
 
-    @SuppressWarnings("unchecked")
     private static ChatClient savingChatClient(String reply) {
+        return savingChatClient(reply, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ChatClient savingChatClient(String reply, @Nullable RuntimeException fixAttemptFailure) {
         ChatClient chatClient = mock(ChatClient.class);
         ChatClientRequestSpec requestSpec = mock(ChatClientRequestSpec.class);
         CallResponseSpec responseSpec = mock(CallResponseSpec.class);
@@ -331,7 +361,13 @@ class ProjectWorkflowAgentToolCallbackTest {
             return requestSpec;
         });
         when(requestSpec.call()).thenReturn(responseSpec);
-        when(responseSpec.content()).thenReturn(reply);
+
+        if (fixAttemptFailure == null) {
+            when(responseSpec.content()).thenReturn(reply);
+        } else {
+            when(responseSpec.content()).thenReturn(reply)
+                .thenThrow(fixAttemptFailure);
+        }
 
         return chatClient;
     }
