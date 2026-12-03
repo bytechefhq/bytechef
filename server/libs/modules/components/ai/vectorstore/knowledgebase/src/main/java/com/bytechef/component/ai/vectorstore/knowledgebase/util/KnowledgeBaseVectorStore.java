@@ -22,6 +22,7 @@ import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.Knowl
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_DOCUMENT_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_ID;
+import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_NAME;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.QUERY;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.TAG_NAMES;
 import static com.bytechef.component.definition.ComponentDsl.array;
@@ -37,7 +38,6 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
-import com.bytechef.definition.BaseProperty.ResourceType;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.VectorStoreFunction;
@@ -92,24 +92,25 @@ public final class KnowledgeBaseVectorStore {
             .description("Knowledge Base VectorStore.")
             .type(VectorStoreFunction.VECTOR_STORE)
             .properties(
-                ComponentDsl.integer(KNOWLEDGE_BASE_ID)
-                    .label("Knowledge Base")
-                    .resourceReference(ResourceType.KNOWLEDGE_BASE)
-                    .description("The knowledge base to retrieve documents from.")
-                    .options(KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseService))
-                    .required(true),
+                KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
+                    "The knowledge base to retrieve documents from.",
+                    KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseService)),
+                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
                 array(TAG_NAMES)
                     .label("Tags")
                     .description(
                         "Filter results by tags. Documents with ANY of the selected tags will be returned (OR logic).")
                     .items(string())
-                    .options(KnowledgeBaseOptionsUtils.tagOptions(knowledgeBaseDocumentTagService))
-                    .optionsLookupDependsOn(KNOWLEDGE_BASE_ID)
+                    .options(
+                        KnowledgeBaseOptionsUtils.tagOptions(knowledgeBaseDocumentTagService, knowledgeBaseService))
+                    .optionsLookupDependsOn(KNOWLEDGE_BASE_NAME)
                     .required(false))
             .object(() -> (
                 inputParameters, connectionParameters, extensions,
                 componentConnections) -> kbVectorStore.createVectorStore(
-                    inputParameters, ParametersFactory.create(connectionParameters), null));
+                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
+                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(null), knowledgeBaseService),
+                    ParametersFactory.create(connectionParameters), null));
     }
 
     public static VectorStore createVectorStore(org.springframework.ai.vectorstore.VectorStore vectorStore) {
@@ -363,6 +364,9 @@ public final class KnowledgeBaseVectorStore {
             Long knowledgeBaseDocumentId = inputParameters.getLong(KNOWLEDGE_BASE_DOCUMENT_ID);
             Long knowledgeBaseDocumentChunkId = inputParameters.getLong(KNOWLEDGE_BASE_DOCUMENT_CHUNK_ID);
 
+            validateDocumentBelongsToKnowledgeBase(
+                knowledgeBaseId, knowledgeBaseDocumentId, knowledgeBaseDocumentChunkId);
+
             Map<String, Object> loadMetadata = new HashMap<>();
 
             Long replacedChunkBytes = null;
@@ -439,6 +443,31 @@ public final class KnowledgeBaseVectorStore {
             }
 
             load(ParametersFactory.create(loadParametersMap), documentReader, documentTransformers, replacedChunkBytes);
+        }
+
+        private void validateDocumentBelongsToKnowledgeBase(
+            long knowledgeBaseId, @Nullable Long knowledgeBaseDocumentId, @Nullable Long knowledgeBaseDocumentChunkId) {
+
+            if (knowledgeBaseDocumentId != null) {
+                validateDocumentId(knowledgeBaseId, knowledgeBaseDocumentId);
+            }
+
+            if (knowledgeBaseDocumentChunkId != null) {
+                KnowledgeBaseDocumentChunk knowledgeBaseDocumentChunk =
+                    knowledgeBaseDocumentChunkService.getKnowledgeBaseDocumentChunk(knowledgeBaseDocumentChunkId);
+
+                validateDocumentId(knowledgeBaseId, knowledgeBaseDocumentChunk.getKnowledgeBaseDocumentId());
+            }
+        }
+
+        private void validateDocumentId(long knowledgeBaseId, long knowledgeBaseDocumentId) {
+            KnowledgeBaseDocument knowledgeBaseDocument = knowledgeBaseDocumentService.getKnowledgeBaseDocument(
+                knowledgeBaseDocumentId);
+
+            if (!Objects.equals(knowledgeBaseDocument.getKnowledgeBaseId(), knowledgeBaseId)) {
+                throw new IllegalArgumentException(
+                    "Document " + knowledgeBaseDocumentId + " does not belong to the selected knowledge base");
+            }
         }
 
         @Override

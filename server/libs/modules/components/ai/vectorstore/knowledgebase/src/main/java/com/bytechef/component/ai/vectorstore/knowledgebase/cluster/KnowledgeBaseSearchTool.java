@@ -19,19 +19,18 @@ package com.bytechef.component.ai.vectorstore.knowledgebase.cluster;
 import static com.bytechef.component.ai.vectorstore.constant.VectorStoreConstants.QUERY_PROPERTY;
 import static com.bytechef.component.ai.vectorstore.constant.VectorStoreConstants.SEARCH_PROPERTIES;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE;
-import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_ID;
+import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_NAME;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.TAG_NAMES;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseVectorStore.createVectorStore;
 import static com.bytechef.component.definition.ComponentDsl.array;
-import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 
 import com.bytechef.component.ai.vectorstore.VectorStore;
 import com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseOptionsUtils;
+import com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseResolver;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
-import com.bytechef.definition.BaseProperty.ResourceType;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
@@ -58,20 +57,19 @@ public class KnowledgeBaseSearchTool {
                 Stream
                     .of(
                         Stream.of(
-                            integer(KNOWLEDGE_BASE_ID)
-                                .label("Knowledge Base")
-                                .resourceReference(ResourceType.KNOWLEDGE_BASE)
-                                .description("The knowledge base to search.")
-                                .options(KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseService))
-                                .required(true),
+                            KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
+                                "The knowledge base to search.",
+                                KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseService)),
+                            KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
                             array(TAG_NAMES)
                                 .label("Tags")
                                 .description(
                                     "Filter results by tags. Documents with ANY of the selected tags will be " +
                                         "returned (OR logic).")
                                 .items(string())
-                                .options(KnowledgeBaseOptionsUtils.tagOptions(knowledgeBaseDocumentTagService))
-                                .optionsLookupDependsOn(KNOWLEDGE_BASE_ID)
+                                .options(KnowledgeBaseOptionsUtils.tagOptions(knowledgeBaseDocumentTagService,
+                                    knowledgeBaseService))
+                                .optionsLookupDependsOn(KNOWLEDGE_BASE_NAME)
                                 .required(false),
                             QUERY_PROPERTY),
                         SEARCH_PROPERTIES.stream())
@@ -82,7 +80,9 @@ public class KnowledgeBaseSearchTool {
                 ComponentConnection vectorStoreComponentConnection = componentConnections.get(KNOWLEDGE_BASE);
 
                 return kbVectorStore.search(
-                    inputParameters, ParametersFactory.create(vectorStoreComponentConnection), null);
+                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
+                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
+                    ParametersFactory.create(vectorStoreComponentConnection), null);
             });
     }
 }

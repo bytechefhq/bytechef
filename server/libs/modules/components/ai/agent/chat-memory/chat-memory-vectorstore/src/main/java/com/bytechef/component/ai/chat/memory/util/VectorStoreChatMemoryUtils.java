@@ -30,8 +30,10 @@ import com.bytechef.platform.component.definition.MultipleConnectionsOptionsFunc
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.VectorStoreFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
+import com.bytechef.platform.configuration.domain.Environment;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -77,6 +79,12 @@ public class VectorStoreChatMemoryUtils {
                 (
                     vectorStoreFn, elementInputParams, elementConnectionParams, elementExtensions,
                     elementComponentConnections, ctx) -> {
+                    Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
+
+                    if (previousEnvironment == null) {
+                        EnvironmentContext.set(Environment.DEVELOPMENT);
+                    }
+
                     try {
                         return ((VectorStoreFunction) vectorStoreFn).apply(
                             elementInputParams, elementConnectionParams,
@@ -86,6 +94,10 @@ public class VectorStoreChatMemoryUtils {
                             log -> log.error("Failed to resolve VectorStore for conversation ID options", exception));
 
                         return null;
+                    } finally {
+                        if (previousEnvironment == null) {
+                            EnvironmentContext.clear();
+                        }
                     }
                 });
 

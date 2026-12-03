@@ -18,6 +18,7 @@ package com.bytechef.platform.knowledgebase.repository;
 
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.repository.ListCrudRepository;
 import org.springframework.data.repository.PagingAndSortingRepository;
 import org.springframework.stereotype.Repository;
@@ -27,4 +28,6 @@ public interface KnowledgeBaseRepository
     extends PagingAndSortingRepository<KnowledgeBase, Long>, ListCrudRepository<KnowledgeBase, Long> {
 
     List<KnowledgeBase> findAllByEnvironment(int environment);
+
+    Optional<KnowledgeBase> findByNameAndEnvironment(String name, int environment);
 }
