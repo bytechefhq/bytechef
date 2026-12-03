@@ -57,6 +57,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 
 class ComponentToolsTest {
@@ -513,6 +515,32 @@ class ComponentToolsTest {
 
         assertEquals("slack", allowedComponentInfo.name());
         assertEquals("slack", unrestrictedComponentInfo.name());
+    }
+
+    @Test
+    void testGetComponentReturnsTheComponentWithoutAReadmeWhenTheReadmeLookupFails() {
+        ComponentDefinition slackComponentDefinition = mockComponentDefinition("slack", "sendMessage");
+
+        when(componentDefinitionFacade.getComponentDefinition("slack", null)).thenReturn(slackComponentDefinition);
+        when(vectorStore.similaritySearch(any(SearchRequest.class)))
+            .thenThrow(new IllegalStateException("No embedding provider is activated"));
+
+        ComponentInfo componentInfo = componentTools.getComponent("slack", null, null);
+
+        assertEquals("slack", componentInfo.name());
+        assertNull(componentInfo.readme());
+    }
+
+    @Test
+    void testGetComponentReturnsTheReadmeFoundForTheComponent() {
+        ComponentDefinition slackComponentDefinition = mockComponentDefinition("slack", "sendMessage");
+
+        when(componentDefinitionFacade.getComponentDefinition("slack", null)).thenReturn(slackComponentDefinition);
+        when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(new Document("Slack readme")));
+
+        ComponentInfo componentInfo = componentTools.getComponent("slack", null, null);
+
+        assertEquals("Slack readme", componentInfo.readme());
     }
 
     private static ToolContext allowListToolContext(String... componentNames) {

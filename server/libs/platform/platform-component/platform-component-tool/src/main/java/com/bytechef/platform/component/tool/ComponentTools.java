@@ -135,29 +135,7 @@ public class ComponentTools {
                 log.debug("getComponent({}, {}): Retrieved component {}", componentName, version, componentName);
             }
 
-            String extraInstructions = null;
-
-            if (vectorStore != null) {
-                Filter.Expression filterExpression = new Filter.Expression(
-                    Filter.ExpressionType.AND,
-                    new Filter.Expression(
-                        Filter.ExpressionType.EQ, new Filter.Key("category"), new Filter.Value("readme")),
-                    new Filter.Expression(
-                        Filter.ExpressionType.EQ, new Filter.Key("name"), new Filter.Value(componentName)));
-
-                List<Document> documents = vectorStore.similaritySearch(
-                    SearchRequest.builder()
-                        .query(componentName)
-                        .filterExpression(filterExpression)
-                        .topK(1)
-                        .build());
-
-                if (!documents.isEmpty()) {
-                    Document document = documents.getFirst();
-
-                    extraInstructions = document.getText();
-                }
-            }
+            String extraInstructions = findReadme(componentName);
 
             return new ComponentInfo(
                 componentDefinition.getName(),
@@ -181,6 +159,43 @@ public class ComponentTools {
 
             throw new ExecutionException(FAILED_TO_GET_COMPONENT, e, ComponentErrorType.GET_COMPONENT);
         }
+    }
+
+    private @Nullable String findReadme(String componentName) {
+        if (vectorStore == null) {
+            return null;
+        }
+
+        Filter.Expression filterExpression = new Filter.Expression(
+            Filter.ExpressionType.AND,
+            new Filter.Expression(Filter.ExpressionType.EQ, new Filter.Key("category"), new Filter.Value("readme")),
+            new Filter.Expression(Filter.ExpressionType.EQ, new Filter.Key("name"), new Filter.Value(componentName)));
+
+        List<Document> documents;
+
+        try {
+            documents = vectorStore.similaritySearch(
+                SearchRequest.builder()
+                    .query(componentName)
+                    .filterExpression(filterExpression)
+                    .topK(1)
+                    .build());
+        } catch (RuntimeException exception) {
+            if (log.isDebugEnabled()) {
+                log.debug("getComponent({}): readme lookup failed; returning the component without it", componentName,
+                    exception);
+            }
+
+            return null;
+        }
+
+        if (documents.isEmpty()) {
+            return null;
+        }
+
+        Document document = documents.getFirst();
+
+        return document.getText();
     }
 
     @Tool(
