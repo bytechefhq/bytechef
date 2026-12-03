@@ -143,6 +143,22 @@ describe('AiHubRuntimeProvider switching back to a running chat', () => {
         expect(aiHubStore.getState().messages).toEqual([{content: 'build a workflow', role: 'user'}]);
     });
 
+    it('keeps the chat running when it reattaches after a visit to another chat', () => {
+        aiHubRunStateStore.getState().setChatRunning('thread-1', true);
+
+        renderProvider();
+
+        switchTo('thread-1');
+        switchTo('thread-2');
+        switchTo('thread-1');
+
+        const [firstSource, secondSource] = attachSources('thread-1');
+
+        expect(firstSource.closed).toBe(true);
+        expect(secondSource.closed).toBe(false);
+        expect(aiHubRunStateStore.getState().runningByChat['thread-1']).toBe(true);
+    });
+
     it('does not attach when the chat switched to is not running', () => {
         renderProvider();
 

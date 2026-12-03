@@ -778,6 +778,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
     const attachToContinuation = useCallback(
         (threadId: string, onNothingReceived?: () => void) => {
+            continuationDisposerRef.current?.();
+            continuationDisposerRef.current = null;
+
             aiHubRunStateStore.getState().setChatRunning(threadId, true);
 
             const subscriber = buildAiHubSubscriber({
@@ -789,8 +792,6 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 onWorkflowMutated: handleWorkflowMutated,
                 runLifecycle: {onSettle: () => aiHubRunStateStore.getState().setChatRunning(threadId, false)},
             });
-
-            continuationDisposerRef.current?.();
 
             continuationDisposerRef.current = attachToInFlightRun({
                 onClose: (eventsReceived) => {
