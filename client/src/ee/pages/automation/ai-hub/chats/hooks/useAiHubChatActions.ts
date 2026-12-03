@@ -62,6 +62,18 @@ export function useAiHubChatActions(): AiHubChatActionsI {
     const deleteChatMutation = useDeleteAiHubChatMutation();
     const patchChatMutation = usePatchAiHubChatMutation();
 
+    const leaveIfCurrent = (chat: AiHubChatI) => {
+        if (aiHubChatsStore.getState().currentChatId !== chat.id) {
+            return;
+        }
+
+        aiHubChatsStore.getState().setCurrentChatId(undefined);
+        aiHubStore.getState().resetMessages();
+        aiHubStore.getState().generateChatId();
+
+        navigate('/automation/ai-hub');
+    };
+
     const archiveChat = (chat: AiHubChatI) => {
         if (!isWorkspaceIdKnown(currentWorkspaceId)) {
             return;
@@ -73,9 +85,7 @@ export function useAiHubChatActions(): AiHubChatActionsI {
             workspaceId: currentWorkspaceId,
         });
 
-        if (aiHubChatsStore.getState().currentChatId === chat.id) {
-            aiHubChatsStore.getState().setCurrentChatId(undefined);
-        }
+        leaveIfCurrent(chat);
     };
 
     const unarchiveChat = (chat: AiHubChatI) => {
@@ -122,13 +132,7 @@ export function useAiHubChatActions(): AiHubChatActionsI {
             workspaceId: currentWorkspaceId,
         });
 
-        if (aiHubChatsStore.getState().currentChatId === chat.id) {
-            aiHubChatsStore.getState().setCurrentChatId(undefined);
-            aiHubStore.getState().resetMessages();
-            aiHubStore.getState().generateChatId();
-
-            navigate('/automation/ai-hub');
-        }
+        leaveIfCurrent(chat);
 
         setDeleteTarget(null);
     };

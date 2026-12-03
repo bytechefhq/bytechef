@@ -71,6 +71,25 @@ describe('useAiHubChatActions', () => {
 
         expect(patchChatMock).toHaveBeenCalledWith({chatId: 7, patch: {status: 'ARCHIVED'}, workspaceId: 3});
         expect(aiHubChatsStore.getState().currentChatId).toBeUndefined();
+        expect(aiHubStore.getState().messages).toEqual([]);
+        expect(aiHubStore.getState().chatId).not.toBe('thread-7');
+        expect(navigateMock).toHaveBeenCalledWith('/automation/ai-hub');
+    });
+
+    it('archives another chat without leaving the current one', () => {
+        aiHubChatsStore.setState({currentChatId: 9});
+
+        const {result} = renderHook(() => useAiHubChatActions());
+
+        act(() => {
+            result.current.archiveChat(CHAT);
+        });
+
+        expect(patchChatMock).toHaveBeenCalledWith({chatId: 7, patch: {status: 'ARCHIVED'}, workspaceId: 3});
+        expect(aiHubChatsStore.getState().currentChatId).toBe(9);
+        expect(aiHubStore.getState().messages).toEqual([{content: 'hi', role: 'user'}]);
+        expect(aiHubStore.getState().chatId).toBe('thread-7');
+        expect(navigateMock).not.toHaveBeenCalled();
     });
 
     it('sends no chat mutation while the workspace id is unset', () => {
