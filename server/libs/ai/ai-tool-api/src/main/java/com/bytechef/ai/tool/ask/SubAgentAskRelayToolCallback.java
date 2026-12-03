@@ -27,11 +27,14 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * @author Ivica Cardic
  */
 public final class SubAgentAskRelayToolCallback implements ToolCallback {
+
+    public static final String DELEGATE_CONTEXT_KEY = "delegateContext";
 
     private static final Logger log = LoggerFactory.getLogger(SubAgentAskRelayToolCallback.class);
 
@@ -92,11 +95,18 @@ public final class SubAgentAskRelayToolCallback implements ToolCallback {
                 errorResult);
         }
 
+        String delegateContext = errorResult == null ? contextOrNull(result) : null;
+
         if (questionRenderer != SubAgentQuestionRenderer.PLAIN_TEXT) {
-            return pendingQuestion;
+            return delegateContext == null ? pendingQuestion : withDelegateContext(pendingQuestion, delegateContext);
         }
 
         String formattedQuestion = SubAgentQuestionFormatter.format(toolName, pendingQuestion);
+
+        if (delegateContext != null) {
+            return formattedQuestion + "\n\nWhat " + toolName
+                + " established before asking (pass it back on the follow-up call): " + delegateContext;
+        }
 
         if (errorResult == null) {
             return formattedQuestion;
@@ -105,6 +115,30 @@ public final class SubAgentAskRelayToolCallback implements ToolCallback {
         return formattedQuestion + "\n\nNote: " + toolName
             + " also reported an error on the call that asked; it may fail again for the same reason once answered: "
             + errorResult;
+    }
+
+    private static @Nullable String contextOrNull(@Nullable String result) {
+        if (result == null || result.isBlank()) {
+            return null;
+        }
+
+        return result.strip();
+    }
+
+    private static String withDelegateContext(String pendingQuestion, String delegateContext) {
+        try {
+            JsonNode pendingQuestionJsonNode = JsonUtils.readTree(pendingQuestion);
+
+            if (!(pendingQuestionJsonNode instanceof ObjectNode pendingQuestionObjectNode)) {
+                return pendingQuestion;
+            }
+
+            pendingQuestionObjectNode.put(DELEGATE_CONTEXT_KEY, delegateContext);
+
+            return JsonUtils.write(pendingQuestionObjectNode);
+        } catch (JacksonException exception) {
+            return pendingQuestion;
+        }
     }
 
     private static @Nullable String errorResultOrNull(@Nullable String result) {
