@@ -124,9 +124,18 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
 
         expireIfPastDeadline(approval);
 
-        AiHubToolApproval decided = persistDecision(approval, currentUserId, approved, comment);
+        Optional<Runnable> threadReleaseOptional = holdThread(chat);
 
-        String toolResult = approved ? executeAndPersistOutcome(decided, chat, workspaceId) : null;
+        AiHubToolApproval decided;
+        String toolResult;
+
+        try {
+            decided = persistDecision(approval, currentUserId, approved, comment);
+
+            toolResult = approved ? executeAndPersistOutcome(decided, chat, workspaceId) : null;
+        } finally {
+            threadReleaseOptional.ifPresent(Runnable::run);
+        }
 
         String runId = startContinuation(decided, chat, workspaceId, toolResult);
 
@@ -145,6 +154,16 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         } catch (NotFoundException exception) {
             throw new NotFoundException("AiHubToolApproval", approval.getId());
         }
+    }
+
+    private Optional<Runnable> holdThread(AiHubChat chat) {
+        AiHubContinuationStarter continuationStarter = continuationStarterProvider.getIfAvailable();
+
+        if (continuationStarter == null) {
+            return Optional.empty();
+        }
+
+        return continuationStarter.holdThread(chat.getThreadId());
     }
 
     private void supersedeIfToolCallDropped(AiHubToolApproval approval, AiHubChat chat) {

@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -293,6 +294,45 @@ class AiHubToolApprovalFacadeTest {
 
         assertThat(continuationMessage()).contains("approved and executed")
             .contains("{\"deleted\":true}");
+    }
+
+    @Test
+    void testApproveHoldsTheThreadWhileTheToolRunsAndReleasesItBeforeTheContinuation() {
+        AiHubToolApproval approval = pendingApproval(TOOL_NAME, "BUILD");
+        AtomicBoolean released = new AtomicBoolean();
+        List<Boolean> releasedWhen = new ArrayList<>();
+
+        when(continuationStarter.holdThread(THREAD_ID)).thenReturn(Optional.of(() -> released.set(true)));
+        when(gatedDelegate.call(eq(approval.getArguments()), any())).thenAnswer(invocation -> {
+            releasedWhen.add(released.get());
+
+            return "{\"deleted\":true}";
+        });
+        when(continuationStarter.startContinuation(any(), any(), anyLong(), anyString())).thenAnswer(invocation -> {
+            releasedWhen.add(released.get());
+
+            return Optional.of(RUN_ID);
+        });
+
+        facade.resolve(WORKSPACE_ID, 99L, true, null);
+
+        assertThat(releasedWhen).containsExactly(false, true);
+    }
+
+    @Test
+    void testApproveReleasesTheThreadWhenTheDecisionCannotBeSaved() {
+        pendingApproval(TOOL_NAME, "BUILD");
+        AtomicBoolean released = new AtomicBoolean();
+
+        when(continuationStarter.holdThread(THREAD_ID)).thenReturn(Optional.of(() -> released.set(true)));
+        when(approvalService.save(any(AiHubToolApproval.class)))
+            .thenThrow(new OptimisticLockingFailureException("stale"));
+
+        assertThatThrownBy(() -> facade.resolve(WORKSPACE_ID, 99L, true, null))
+            .isInstanceOf(NotFoundException.class);
+
+        assertThat(released).isTrue();
+        verify(gatedDelegate, never()).call(anyString(), any());
     }
 
     @Test

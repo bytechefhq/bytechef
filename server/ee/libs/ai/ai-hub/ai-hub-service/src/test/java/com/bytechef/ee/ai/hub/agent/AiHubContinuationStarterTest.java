@@ -109,6 +109,26 @@ class AiHubContinuationStarterTest {
         assertThat(registry.isInFlight(THREAD_ID)).isFalse();
     }
 
+    @Test
+    void testHoldThreadKeepsNewTurnsOffTheThreadUntilReleased() {
+        InFlightAiHubRunRegistry registry = new InFlightAiHubRunRegistry();
+
+        AiHubContinuationStarter continuationStarter = new AiHubContinuationStarterImpl(
+            new AiHubChatStreamer(registry, new JsonMapper()), registry, List.of(agent("ai_hub_ask")));
+
+        Runnable release = continuationStarter.holdThread(THREAD_ID)
+            .orElseThrow();
+
+        assertThat(registry.isInFlight(THREAD_ID)).isTrue();
+        assertThat(registry.tryStart(THREAD_ID, "run-new")).isEmpty();
+        assertThat(continuationStarter.holdThread(THREAD_ID)).isEmpty();
+
+        release.run();
+
+        assertThat(registry.isInFlight(THREAD_ID)).isFalse();
+        assertThat(registry.tryStart(THREAD_ID, "run-new")).isPresent();
+    }
+
     private static LocalAgent agent(String agentId) {
         LocalAgent agent = mock(LocalAgent.class);
 

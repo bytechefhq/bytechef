@@ -52,6 +52,13 @@ public class AiHubContinuationStarterImpl implements AiHubContinuationStarter {
     }
 
     @Override
+    public Optional<Runnable> holdThread(String threadId) {
+        Optional<InFlightRun> runOptional = inFlightRunRegistry.tryStart(threadId, null);
+
+        return runOptional.map(run -> run::complete);
+    }
+
+    @Override
     public Optional<String> startContinuation(
         AiHubToolApproval approval, AiHubChat chat, long workspaceId, String message) {
 

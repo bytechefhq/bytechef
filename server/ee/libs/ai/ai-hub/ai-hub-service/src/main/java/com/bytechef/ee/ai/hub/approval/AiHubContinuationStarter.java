@@ -34,4 +34,8 @@ public interface AiHubContinuationStarter {
      * for the thread, or no agent is registered for the mode).
      */
     Optional<String> startContinuation(AiHubToolApproval approval, AiHubChat chat, long workspaceId, String message);
+
+    default Optional<Runnable> holdThread(String threadId) {
+        return Optional.empty();
+    }
 }
