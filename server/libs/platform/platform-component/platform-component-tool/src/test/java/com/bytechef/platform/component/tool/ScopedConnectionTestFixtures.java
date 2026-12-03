@@ -16,8 +16,11 @@
 
 package com.bytechef.platform.component.tool;
 
+import static org.mockito.Mockito.mock;
+
 import com.bytechef.ai.copilot.tool.context.ScopedProjectToolContext;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
+import com.bytechef.ai.tool.connection.WorkspaceConnectionLister;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import java.util.HashMap;
 import java.util.List;
@@ -37,13 +40,35 @@ final class ScopedConnectionTestFixtures {
     }
 
     static ScopedConnectionGuard newGuard(List<AgentConnectionLister> connectionListers) {
+        return newGuard(connectionListers, mock(WorkspaceConnectionLister.class));
+    }
+
+    static ScopedConnectionGuard newGuard(
+        List<AgentConnectionLister> connectionListers, WorkspaceConnectionLister workspaceConnectionLister) {
+
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
 
         for (int index = 0; index < connectionListers.size(); index++) {
             beanFactory.addBean("connectionLister" + index, connectionListers.get(index));
         }
 
-        return new ScopedConnectionGuard(beanFactory.getBeanProvider(AgentConnectionLister.class));
+        StaticListableBeanFactory workspaceBeanFactory = new StaticListableBeanFactory();
+
+        workspaceBeanFactory.addBean("workspaceConnectionLister", workspaceConnectionLister);
+
+        return new ScopedConnectionGuard(
+            beanFactory.getBeanProvider(AgentConnectionLister.class),
+            workspaceBeanFactory.getBeanProvider(WorkspaceConnectionLister.class));
+    }
+
+    static ToolContext workspaceToolContext(long workspaceId) {
+        return new ToolContext(
+            AgentToolInvocationContext.builder()
+                .workspaceId(workspaceId)
+                .userId(7L)
+                .environmentId(0L)
+                .build()
+                .toToolContext());
     }
 
     static ScopedConnectionGuard newGuardEntitledTo(List<Long> connectionIds) {

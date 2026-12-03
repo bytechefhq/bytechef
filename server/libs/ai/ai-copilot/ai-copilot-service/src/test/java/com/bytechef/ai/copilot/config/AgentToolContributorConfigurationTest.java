@@ -490,7 +490,7 @@ final class AgentToolContributorConfigurationTest {
             workflowInstructionTools, connectionDefinitionService, workspaceConnectionFacade,
             componentDefinitionService, actionDefinitionService, actionDefinitionFacade, triggerDefinitionService,
             triggerDefinitionFacade, propertyOptionsResolver, connectionListerProvider,
-            new ScopedConnectionGuard(connectionListerProvider));
+            new ScopedConnectionGuard(connectionListerProvider, emptyProvider()));
     }
 
     private static List<AgentToolDefinition> contributedDefinitions(

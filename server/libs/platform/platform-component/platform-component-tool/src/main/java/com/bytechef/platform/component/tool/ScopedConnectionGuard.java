@@ -21,6 +21,7 @@ import com.bytechef.ai.copilot.tool.context.ScopedProjectToolContext;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.ai.tool.connection.AgentConnectionLister.AgentConnection;
 import com.bytechef.ai.tool.connection.AgentConnectionLister.AgentConnectionRequest;
+import com.bytechef.ai.tool.connection.WorkspaceConnectionLister;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -45,14 +46,21 @@ public class ScopedConnectionGuard {
     public static final String NOT_ENTITLED_MESSAGE = "This chat can only use connections its user is entitled to use.";
     public static final String UNVERIFIED_MESSAGE =
         "This chat could not verify that its user may use the connection. Try again later.";
+    public static final String NO_WORKSPACE_MESSAGE =
+        "This chat has no workspace and environment, so it cannot use a connection. Retry without connectionId.";
 
     private static final Logger log = LoggerFactory.getLogger(ScopedConnectionGuard.class);
 
     private final ObjectProvider<AgentConnectionLister> connectionListersProvider;
+    private final ObjectProvider<WorkspaceConnectionLister> workspaceConnectionListerProvider;
 
     @SuppressFBWarnings("EI")
-    public ScopedConnectionGuard(ObjectProvider<AgentConnectionLister> connectionListersProvider) {
+    public ScopedConnectionGuard(
+        ObjectProvider<AgentConnectionLister> connectionListersProvider,
+        ObjectProvider<WorkspaceConnectionLister> workspaceConnectionListerProvider) {
+
         this.connectionListersProvider = connectionListersProvider;
+        this.workspaceConnectionListerProvider = workspaceConnectionListerProvider;
     }
 
     public boolean isEntitled(
@@ -72,8 +80,13 @@ public class ScopedConnectionGuard {
     public @Nullable String fetchDenialMessage(
         @Nullable String componentName, @Nullable Long connectionId, @Nullable ToolContext toolContext) {
 
-        if (connectionId == null || !ScopedProjectToolContext.isConfined(toolContext)) {
+        if (connectionId == null) {
             return null;
+        }
+
+        if (!ScopedProjectToolContext.isConfined(toolContext)) {
+            return fetchWorkspaceDenialMessage(
+                componentName, connectionId, AgentToolInvocationContext.fromToolContext(toolContext));
         }
 
         if (ScopedProjectToolContext.fetchScopedProjectId(toolContext) == null) {
@@ -112,6 +125,41 @@ public class ScopedConnectionGuard {
         }
 
         AgentConnectionLister connectionLister = connectionListerOptional.get();
+
+        return fetchListedDenialMessage(componentName, connectionId, connectionLister::listConnections, request);
+    }
+
+    private @Nullable String fetchWorkspaceDenialMessage(
+        @Nullable String componentName, long connectionId, @Nullable AgentToolInvocationContext invocationContext) {
+
+        if (invocationContext == null || invocationContext.workspaceId() == null ||
+            invocationContext.environmentId() == null) {
+
+            log.warn(
+                "Rejected connection {} for component {}: the run carries no workspace and environment", connectionId,
+                componentName);
+
+            return NO_WORKSPACE_MESSAGE;
+        }
+
+        WorkspaceConnectionLister workspaceConnectionLister = workspaceConnectionListerProvider.getIfAvailable();
+
+        if (workspaceConnectionLister == null) {
+            log.warn(
+                "Rejected connection {} for component {}: no workspace connection lister is available", connectionId,
+                componentName);
+
+            return UNVERIFIED_MESSAGE;
+        }
+
+        AgentConnectionRequest request = invocationContext.toConnectionRequest(componentName, null);
+
+        return fetchListedDenialMessage(componentName, connectionId, workspaceConnectionLister, request);
+    }
+
+    private static @Nullable String fetchListedDenialMessage(
+        @Nullable String componentName, long connectionId, WorkspaceConnectionLister connectionLister,
+        AgentConnectionRequest request) {
 
         List<AgentConnection> connections;
 
