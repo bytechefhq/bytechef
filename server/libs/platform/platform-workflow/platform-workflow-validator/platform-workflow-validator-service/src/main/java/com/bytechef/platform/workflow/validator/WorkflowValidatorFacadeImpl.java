@@ -1024,6 +1024,10 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             if (componentDefinition.isClusterElement()) {
                 return toClusterElementTypeKeys(componentDefinition.getClusterElementTypes(), requiredOnly);
             }
+
+            if (!componentDefinition.isClusterRoot()) {
+                return List.of();
+            }
         }
 
         return null;

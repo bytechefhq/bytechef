@@ -130,6 +130,10 @@ class ValidationErrorUtils {
     public static String undefinedClusterElementSlot(
         String elementKey, String taskType, Collection<String> clusterElementKeys) {
 
+        if (clusterElementKeys.isEmpty()) {
+            return "Cluster element '" + elementKey + "' is not allowed: " + taskType + " takes no cluster elements";
+        }
+
         return "Cluster element '" + elementKey + "' is not a slot of " + taskType + "; its slots are " +
             String.join(", ", new TreeSet<>(clusterElementKeys));
     }

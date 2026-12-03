@@ -250,7 +250,7 @@ class TaskValidator {
 
         List<String> clusterElementKeys = clusterTypesProviderMap.get(taskType);
 
-        if (clusterElementKeys == null || clusterElementKeys.isEmpty()) {
+        if (clusterElementKeys == null) {
             return;
         }
 
