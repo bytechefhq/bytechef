@@ -33,6 +33,8 @@ import org.springframework.ai.session.advisor.SessionMemoryAdvisor;
  */
 public class AiHubSessionMemory implements AutoCloseable {
 
+    public static final String SESSION_NAMESPACE = "ai-hub:";
+
     public static final String SESSION_USER_ID = "ai-hub";
 
     public static final String USER_MESSAGE_ID_PARAM = "ai_hub_user_message_id";

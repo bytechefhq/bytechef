@@ -23,6 +23,7 @@ import com.bytechef.ee.ai.hub.agent.RunStopAdvisor;
 import com.bytechef.ee.ai.hub.approval.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.approval.AiHubPinnedToolCallbacks;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.memory.NamespacedSessionRepository;
 import com.bytechef.ee.ai.hub.tool.AiHubAgentType;
 import com.bytechef.ee.ai.hub.tool.AiHubChatArtifactRecorder;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
@@ -125,7 +126,10 @@ public class AiHubConfiguration {
 
         BuiltInSessionStore builtInSessionStore = BuiltInSessionRepositoryFactory.create(environment, jdbcTemplate);
 
-        return new AiHubSessionMemory(builtInSessionStore.sessionRepository(), builtInSessionStore.closeable());
+        return new AiHubSessionMemory(
+            new NamespacedSessionRepository(
+                builtInSessionStore.sessionRepository(), AiHubSessionMemory.SESSION_NAMESPACE),
+            builtInSessionStore.closeable());
     }
 
     @Bean
