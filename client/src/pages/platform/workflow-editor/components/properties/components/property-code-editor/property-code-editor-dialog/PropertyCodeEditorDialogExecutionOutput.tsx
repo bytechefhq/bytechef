@@ -1,7 +1,9 @@
+import CopyButton from '@/components/CopyButton/CopyButton';
 import LoadingDots from '@/components/LoadingDots';
 import {usePropertyCodeEditorDialogStore} from '@/pages/platform/workflow-editor/components/properties/components/property-code-editor/property-code-editor-dialog/stores/usePropertyCodeEditorDialogStore';
 import JsonView from '@/shared/components/JsonView';
 import {RefreshCwIcon} from 'lucide-react';
+import {useMemo} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 const PropertyCodeEditorDialogExecutionOutput = () => {
@@ -11,6 +13,32 @@ const PropertyCodeEditorDialogExecutionOutput = () => {
             scriptTestExecution: state.scriptTestExecution,
         }))
     );
+
+    const unwrappedOutput = useMemo(() => {
+        if (!scriptTestExecution?.output) {
+            return undefined;
+        }
+
+        const output = scriptTestExecution.output as Record<string, unknown>;
+
+        const keys = Object.keys(output);
+
+        return keys.length === 1 && keys[0] === 'value' ? output.value : output;
+    }, [scriptTestExecution]);
+
+    const copyValue = useMemo(() => {
+        if (scriptIsRunning || !scriptTestExecution) {
+            return undefined;
+        }
+
+        if (scriptTestExecution.output) {
+            return typeof unwrappedOutput === 'object' && unwrappedOutput !== null
+                ? JSON.stringify(unwrappedOutput, null, 2)
+                : String(unwrappedOutput);
+        }
+
+        return scriptTestExecution.error?.message;
+    }, [scriptIsRunning, scriptTestExecution, unwrappedOutput]);
 
     const renderContent = () => {
         if (scriptIsRunning) {
@@ -34,12 +62,6 @@ const PropertyCodeEditorDialogExecutionOutput = () => {
         }
 
         if (scriptTestExecution.output) {
-            const output = scriptTestExecution.output as Record<string, unknown>;
-
-            const keys = Object.keys(output);
-
-            const unwrappedOutput = keys.length === 1 && keys[0] === 'value' ? output.value : output;
-
             if (typeof unwrappedOutput === 'object' && unwrappedOutput !== null) {
                 return (
                     <JsonView
@@ -69,7 +91,21 @@ const PropertyCodeEditorDialogExecutionOutput = () => {
         return <span className="text-muted-foreground">No defined output.</span>;
     };
 
-    return <div className="relative size-full overflow-y-auto p-4 text-sm">{renderContent()}</div>;
+    return (
+        <div className="relative size-full">
+            <div className="size-full overflow-y-auto p-4 text-sm">{renderContent()}</div>
+
+            {copyValue && (
+                <CopyButton
+                    className="absolute top-2 right-5 bg-surface-neutral-primary"
+                    size="iconSm"
+                    tooltip="Copy output"
+                    value={copyValue}
+                    variant="ghost"
+                />
+            )}
+        </div>
+    );
 };
 
 export default PropertyCodeEditorDialogExecutionOutput;
