@@ -100,7 +100,7 @@ public final class PromotionContributorAssertions {
         MutablePropertySources propertySources = environment.getPropertySources();
 
         propertySources.addFirst(new MapPropertySource("promotionContributorAssertions", Map.of(
-            "bytechef.edition", "ee")));
+            "bytechef.ai.knowledge-base.enabled", "true", "bytechef.edition", "ee")));
 
         ClassPathScanningCandidateComponentProvider scanner =
             new ClassPathScanningCandidateComponentProvider(false, environment);
