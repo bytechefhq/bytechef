@@ -18,18 +18,16 @@ package com.bytechef.component.ai.vectorstore.knowledgebase.cluster;
 
 import static com.bytechef.component.ai.vectorstore.constant.VectorStoreConstants.ADDITIONAL_METADATA_PROPERTY;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.CONTENT;
-import static com.bytechef.component.ai.vectorstore.knowledgebase.constant.KnowledgeBaseVectorStoreConstants.KNOWLEDGE_BASE_ID;
 import static com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseVectorStore.createVectorStore;
-import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static com.bytechef.platform.component.definition.VectorStoreComponentDefinition.LOAD;
 
 import com.bytechef.component.ai.vectorstore.VectorStore;
 import com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseOptionsUtils;
+import com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseResolver;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
-import com.bytechef.definition.BaseProperty.ResourceType;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
@@ -66,12 +64,10 @@ public class KnowledgeBaseLoadTool {
             .description("Loads new text content as a document into the knowledge base.")
             .type(TOOLS)
             .properties(
-                integer(KNOWLEDGE_BASE_ID)
-                    .label("Knowledge Base")
-                    .resourceReference(ResourceType.KNOWLEDGE_BASE)
-                    .description("The knowledge base to load documents into.")
-                    .options(KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseService))
-                    .required(true),
+                KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
+                    "The knowledge base to load documents into.",
+                    KnowledgeBaseOptionsUtils.knowledgeBaseOptions(knowledgeBaseService)),
+                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
                 ADDITIONAL_METADATA_PROPERTY,
                 string(CONTENT)
                     .label("Content")
@@ -83,7 +79,8 @@ public class KnowledgeBaseLoadTool {
                 String content = inputParameters.getRequiredString(CONTENT);
 
                 kbVectorStore.load(
-                    inputParameters,
+                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
+                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
                     ParametersFactory.create(Map.of()),
                     null,
                     () -> List.of(new Document(content)),

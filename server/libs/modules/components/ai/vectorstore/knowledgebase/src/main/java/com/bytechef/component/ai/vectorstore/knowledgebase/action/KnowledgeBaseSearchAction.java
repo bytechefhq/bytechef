@@ -27,23 +27,19 @@ import static com.bytechef.component.definition.ComponentDsl.action;
 import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.integer;
 import static com.bytechef.component.definition.ComponentDsl.number;
-import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.platform.component.definition.VectorStoreComponentDefinition.SEARCH;
 
+import com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseOptionsUtils;
+import com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseResolver;
 import com.bytechef.component.ai.vectorstore.knowledgebase.util.KnowledgeBaseVectorStoreWrapper;
 import com.bytechef.component.definition.ActionDefinition;
-import com.bytechef.component.definition.Option;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
-import com.bytechef.definition.BaseProperty.ResourceType;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
-import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentTagService;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
@@ -77,12 +73,10 @@ public final class KnowledgeBaseSearchAction {
                 "Query data from the knowledge base. Supports three modes: tag-only search, vector search, " +
                     "or combined tag filtering with vector search.")
             .properties(
-                integer(KNOWLEDGE_BASE_ID)
-                    .label("Knowledge Base")
-                    .resourceReference(ResourceType.KNOWLEDGE_BASE)
-                    .description("The knowledge base to search.")
-                    .options(getKnowledgeBaseOptions(knowledgeBaseService))
-                    .required(true),
+                KnowledgeBaseOptionsUtils.knowledgeBaseProperty(
+                    "The knowledge base to search.",
+                    KnowledgeBaseOptionsUtils.knowledgeBaseActionOptions(knowledgeBaseService)),
+                KnowledgeBaseOptionsUtils.legacyKnowledgeBaseIdProperty(),
                 string(QUERY)
                     .label("Query")
                     .description(
@@ -93,7 +87,8 @@ public final class KnowledgeBaseSearchAction {
                     .description(
                         "Filter results by tags. Documents with ANY of the selected tags will be returned (OR logic).")
                     .items(string())
-                    .options(getTagOptions(knowledgeBaseDocumentTagService))
+                    .options(KnowledgeBaseOptionsUtils.tagActionOptions(knowledgeBaseDocumentTagService,
+                        knowledgeBaseService))
                     .required(false),
                 METADATA_FILTER_PROPERTY,
                 integer(TOP_K)
@@ -112,7 +107,9 @@ public final class KnowledgeBaseSearchAction {
             .help("", "https://docs.bytechef.io/reference/components/knowledgeBase_v1#search-data")
             .perform((MultipleConnectionsPerformFunction) (
                 inputParameters, componentConnections, extensions, context) -> perform(
-                    inputParameters, vectorStore));
+                    KnowledgeBaseResolver.withResolvedKnowledgeBaseId(
+                        inputParameters, KnowledgeBaseResolver.getEnvironmentId(context), knowledgeBaseService),
+                    vectorStore));
     }
 
     private static Object perform(Parameters inputParameters, VectorStore vectorStore) {
@@ -225,62 +222,4 @@ public final class KnowledgeBaseSearchAction {
         return result == null ? null : result.build();
     }
 
-    private static ActionDefinition.OptionsFunction<Long> getKnowledgeBaseOptions(
-        KnowledgeBaseService knowledgeBaseService) {
-
-        return (inputParameters, connectionParameters, dependencyPaths, searchText, context) -> {
-            List<Option<Long>> options = new ArrayList<>();
-
-            List<KnowledgeBase> knowledgeBases = knowledgeBaseService.getKnowledgeBases();
-
-            for (KnowledgeBase knowledgeBase : knowledgeBases) {
-                String knowledgeBaseName = knowledgeBase.getName();
-
-                String knowledgeBaseNameLowerCase = knowledgeBaseName.toLowerCase(Locale.ROOT);
-
-                if (searchText == null || knowledgeBaseNameLowerCase.contains(searchText.toLowerCase(Locale.ROOT))) {
-                    Long knowledgeBaseIdValue = knowledgeBase.getId();
-
-                    options.add(option(knowledgeBaseName, knowledgeBaseIdValue.longValue()));
-                }
-            }
-
-            return options;
-        };
-    }
-
-    private static ActionDefinition.OptionsFunction<String> getTagOptions(
-        KnowledgeBaseDocumentTagService knowledgeBaseDocumentTagService) {
-
-        return (inputParameters, connectionParameters, lookupDependsOnPaths, searchText, context) -> {
-            Long knowledgeBaseId = inputParameters.getLong(KNOWLEDGE_BASE_ID);
-
-            List<String> tagNames;
-
-            if (knowledgeBaseId == null) {
-                tagNames = knowledgeBaseDocumentTagService.getAllTagNames();
-            } else {
-                tagNames = knowledgeBaseDocumentTagService.getTagNamesByKnowledgeBaseId(knowledgeBaseId);
-            }
-
-            List<Option<String>> options = new ArrayList<>();
-
-            for (String tagName : tagNames) {
-                if (matchesSearchText(tagName, searchText)) {
-                    options.add(option(tagName, tagName));
-                }
-            }
-
-            return options;
-        };
-    }
-
-    private static boolean matchesSearchText(String value, String searchText) {
-        if (searchText == null) {
-            return true;
-        }
-
-        return value.toLowerCase(Locale.ROOT)
-            .contains(searchText.toLowerCase(Locale.ROOT));
-    }
 }

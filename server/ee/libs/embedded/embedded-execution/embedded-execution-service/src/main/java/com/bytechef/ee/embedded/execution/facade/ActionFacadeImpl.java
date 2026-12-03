@@ -76,7 +76,8 @@ public class ActionFacadeImpl implements ActionFacade {
 
         Supplier<Object> execution = () -> actionDefinitionFacade.executePerform(
             componentName, componentVersion, actionName, null, null, null, null, null, inputParameters,
-            connectionId == null ? Map.of() : Map.of(componentName, connectionId), Map.of(), null, null, false,
+            connectionId == null ? Map.of() : Map.of(componentName, connectionId), Map.of(),
+            (long) environment.ordinal(), null, false,
             null, null, null);
 
         if (connectionId == null && isConnectionRequired(componentName, componentVersion)) {

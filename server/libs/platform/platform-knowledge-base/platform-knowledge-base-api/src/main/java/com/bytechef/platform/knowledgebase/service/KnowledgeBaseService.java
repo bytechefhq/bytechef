@@ -18,6 +18,7 @@ package com.bytechef.platform.knowledgebase.service;
 
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import java.util.List;
+import java.util.Optional;
 
 public interface KnowledgeBaseService {
 
@@ -44,6 +45,8 @@ public interface KnowledgeBaseService {
      * @throws RuntimeException if no knowledge base exists with the given ID
      */
     KnowledgeBase getKnowledgeBase(Long id);
+
+    Optional<KnowledgeBase> fetchKnowledgeBase(String name, int environment);
 
     /**
      * Retrieves a list of all available knowledge bases.
