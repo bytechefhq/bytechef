@@ -224,7 +224,7 @@ export const hasLivePropertyOptionPicker = (
     componentName: unknown,
     propertyName: unknown
 ): boolean =>
-    messages.some(
+    messages.slice(messages.findLastIndex((message) => message.role === 'user') + 1).some(
         (message) =>
             Array.isArray(message.content) &&
             message.content.some((part) => {

@@ -770,6 +770,36 @@ describe('buildAiHubSubscriber', () => {
             expect(addMessage).not.toHaveBeenCalled();
         });
 
+        it('shows a selectPropertyOption picker again once the user answered the earlier one', () => {
+            const pickerPayload = {
+                componentName: 'slack',
+                kind: 'select-property-option',
+                options: [{label: '#general', value: 'C1'}],
+                propertyName: 'channel',
+            };
+
+            aiHubStore.setState({
+                messages: [
+                    {content: [{data: pickerPayload, type: 'data-select-property-option'}], role: 'assistant'},
+                    {content: 'Change the channel', role: 'user'},
+                ],
+            });
+
+            const addMessage = vi.fn();
+
+            deliverToolResult(
+                createSubscriber({addMessage}),
+                'call-spo-2',
+                'selectPropertyOption',
+                JSON.stringify(pickerPayload)
+            );
+
+            expect(addMessage.mock.calls[0]![0].content[0]).toMatchObject({
+                data: {componentName: 'slack', propertyName: 'channel'},
+                type: 'data-select-property-option',
+            });
+        });
+
         it('createConnection tool result calls addMessage with a data-create-connection part', () => {
             const addMessage = vi.fn();
 
