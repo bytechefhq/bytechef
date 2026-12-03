@@ -197,6 +197,27 @@ class ProjectWorkflowToolsTest {
         }
 
         @Test
+        void testUpdateWorkflowSavesADefinitionWhoseOnlyErrorIsAnInvalidConnection() {
+            String invalidConnection = "Invalid connection for slack";
+
+            when(projectWorkflowFacade.getProjectWorkflow("wf-uuid-2")).thenReturn(buildDto("wf-uuid-2", 88L, 3));
+            when(projectWorkflowFacade.updateWorkflow("wf-uuid-2", DEFINITION, 3))
+                .thenReturn(buildDto("wf-uuid-2", 88L, 4));
+            when(workflowValidatorFacade.validateWorkflow(eq(DEFINITION), eq("wf-uuid-2"), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[slack_1] " + invalidConnection), List.of(),
+                    List.of(
+                        new WorkflowValidatorFacade.NodeValidationIssue(
+                            "slack_1", null, WorkflowValidatorFacade.WorkflowIssueKind.INVALID_CONNECTION,
+                            WorkflowValidatorFacade.WorkflowIssueSeverity.ERROR, invalidConnection))));
+
+            WorkflowSaveInfo workflowSaveInfo = newTools(null, workflowValidatorFacade)
+                .updateWorkflow("wf-uuid-2", DEFINITION, 3, toolContext);
+
+            assertThat(workflowSaveInfo.version()).isEqualTo(4);
+        }
+
+        @Test
         void testCreateProjectWorkflowSavesADefinitionThatRefersToAResourceTheUserHasYetToCreate() {
             String missingResource = "Resource referenced by property 'knowledgeBaseId' is not available: 1";
 

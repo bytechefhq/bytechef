@@ -18,10 +18,13 @@ package com.bytechef.automation.configuration.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +40,8 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
+import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -44,6 +49,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -65,6 +71,9 @@ class ScriptToolsTest {
 
     @Mock
     private ScopedConnectionGuard scopedConnectionGuard;
+
+    @Mock
+    private WorkflowValidatorFacade workflowValidatorFacade;
 
     @Nested
     class ScopedProjectTest {
@@ -97,6 +106,8 @@ class ScriptToolsTest {
 
             when(projectWorkflowFacade.getProjectWorkflow("wf-uuid-1"))
                 .thenReturn(new ProjectWorkflowDTO(workflow, new ProjectWorkflow(55L), false));
+            when(projectWorkflowFacade.updateWorkflow(eq("wf-uuid-1"), anyString(), anyInt()))
+                .thenReturn(new ProjectWorkflowDTO(workflow, new ProjectWorkflow(55L), false));
 
             WorkflowInfo workflowInfo = newTools().updateScriptComponentCode(
                 "wf-uuid-1", "new code", "script_1", scopedToolContext());
@@ -106,13 +117,53 @@ class ScriptToolsTest {
             verify(projectWorkflowFacade).updateWorkflow(
                 eq("wf-uuid-1"), argThat(definition -> definition.contains("new code")), anyInt());
         }
+
+        @Test
+        void testUpdateScriptComponentCodeSavesNothingWhenTheDefinitionHasErrors() {
+            when(projectWorkflowService.getWorkflowProjectWorkflow("wf-uuid-1"))
+                .thenReturn(new ProjectWorkflow(OWN_PROJECT_ID, 1, "wf-uuid-1"));
+
+            Workflow workflow = new Workflow(
+                "wf-uuid-1",
+                "{\"tasks\": [{\"name\": \"script_1\", \"type\": \"script/v1/javascript\", " +
+                    "\"parameters\": {\"script\": \"old code\"}}]}",
+                Workflow.Format.JSON);
+
+            when(projectWorkflowFacade.getProjectWorkflow("wf-uuid-1"))
+                .thenReturn(new ProjectWorkflowDTO(workflow, new ProjectWorkflow(55L), false));
+            when(workflowValidatorFacade.validateWorkflow(anyString(), any(), anyLong())).thenReturn(
+                new WorkflowValidatorFacade.WorkflowValidationResult(
+                    List.of("[script_1] Field 'input' is required"), List.of()));
+
+            ScriptTools scriptTools = newTools(workflowValidatorFacade);
+
+            assertThatCode(
+                () -> scriptTools.updateScriptComponentCode("wf-uuid-1", "new code", "script_1", scopedToolContext()))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasMessageContaining("Nothing was saved")
+                    .hasMessageContaining("[script_1] Field 'input' is required");
+
+            verify(projectWorkflowFacade, never()).updateWorkflow(anyString(), anyString(), anyInt());
+        }
     }
 
     private ScriptTools newTools() {
+        return newTools(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private ScriptTools newTools(WorkflowValidatorFacade workflowValidatorFacade) {
+        ObjectProvider<WorkflowValidatorFacade> workflowValidatorFacadeProvider = mock(ObjectProvider.class);
+
+        if (workflowValidatorFacade != null) {
+            when(workflowValidatorFacadeProvider.getIfAvailable()).thenReturn(workflowValidatorFacade);
+        }
+
         return new ScriptTools(
             projectWorkflowFacade,
             new ScopedProjectGuard(new GrantingPermissionService(), projectOwnershipService, projectWorkflowService,
-                scopedConnectionGuard));
+                scopedConnectionGuard),
+            workflowValidatorFacadeProvider);
     }
 
     private static ToolContext scopedToolContext() {
