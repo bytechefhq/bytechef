@@ -328,6 +328,43 @@ class WebhookBridgeAgentResumeTest {
     }
 
     @Test
+    void testStreamingResumeResultEventIsShownAndPersistedAsTheReply() throws AGUIException {
+        httpServer.createContext("/resume", exchange -> {
+            byte[] response = "event: result\ndata: {\"message\":\"Final answer\"}\n\n"
+                .getBytes(StandardCharsets.UTF_8);
+
+            exchange.getResponseHeaders()
+                .set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody()
+                .write(response);
+            exchange.close();
+        });
+
+        AiHubChat chat = newWorkflowChat();
+
+        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
+
+        resumeRegistry.register(THREAD_ID, baseUrl + "/resume");
+
+        WebhookBridgeAgent agent = newAgent();
+
+        agent.runAgent(parametersOf(buildInput("My answer is 42")), subscriber);
+
+        verify(subscriber, timeout(5000)).onRunFinalized(any());
+
+        List<Message> sessionMessages = sessionRepository.findEvents(THREAD_ID, EventFilter.all())
+            .stream()
+            .map(SessionEvent::getMessage)
+            .toList();
+
+        assertThat(sessionMessages)
+            .extracting(Message::getMessageType, Message::getText)
+            .containsExactly(
+                tuple(MessageType.USER, "My answer is 42"), tuple(MessageType.ASSISTANT, "Final answer"));
+    }
+
+    @Test
     void testStreamingResumeWithJsonDataParsesAsMapEvent() throws AGUIException {
         httpServer.createContext("/resume", exchange -> {
             byte[] response = "data: {\"event-type\":\"thinking\",\"text\":\"hmm\"}\n\n"

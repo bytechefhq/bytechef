@@ -80,6 +80,7 @@ public class WebhookBridgeAgent extends LocalAgent {
     private static final String RESUME_ERROR_EVENT = "error";
 
     private static final String RESUME_START_EVENT = "start";
+    private static final String RESUME_RESULT_EVENT = "result";
 
     private static final String RESUME_SUSPENDED_EVENT = "suspended";
 
@@ -535,6 +536,12 @@ public class WebhookBridgeAgent extends LocalAgent {
 
         if (RESUME_START_EVENT.equals(eventName) && data instanceof Map<?, ?>) {
             bridge.onEvent(Map.of("event", RESUME_START_EVENT, "payload", data));
+
+            return true;
+        }
+
+        if (RESUME_RESULT_EVENT.equals(eventName) && data instanceof Map<?, ?>) {
+            bridge.onEvent(Map.of("event", RESUME_RESULT_EVENT, "result", data));
 
             return true;
         }
