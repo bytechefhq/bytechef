@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -46,6 +47,7 @@ import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
@@ -449,6 +451,22 @@ class ProjectWorkflowToolsTest {
             verify(scopedConnectionGuard).fetchDenialMessage(null, 42L, toolContext);
             verify(projectWorkflowFacade).saveWorkflowTestConnection(OWN_WORKFLOW_ID, "slack_1", "slack", 42L, 0L);
             verify(workspaceConnectionFacade, never()).getConnections(anyLong(), any(), any(), any(), any());
+        }
+
+        @Test
+        void testScopedRunBindsTheConnectionPastTheAutomationPermissionCheck() {
+            stubWorkflowProject(OWN_WORKFLOW_ID, OWN_PROJECT_ID);
+
+            List<Boolean> skipChecksDuringSave = new ArrayList<>();
+
+            doAnswer(invocation -> skipChecksDuringSave.add(AutomationAuthorizationContext.isSkipChecks()))
+                .when(projectWorkflowFacade)
+                .saveWorkflowTestConnection(OWN_WORKFLOW_ID, "slack_1", "slack", 42L, 0L);
+
+            newTools().saveWorkflowTestConnection(OWN_WORKFLOW_ID, "slack_1", "slack", 42L, scopedToolContext());
+
+            assertThat(skipChecksDuringSave).containsExactly(true);
+            assertThat(AutomationAuthorizationContext.isSkipChecks()).isFalse();
         }
 
         @Test

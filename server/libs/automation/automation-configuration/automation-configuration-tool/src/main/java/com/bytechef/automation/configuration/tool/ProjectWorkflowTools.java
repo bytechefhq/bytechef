@@ -29,6 +29,7 @@ import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.commons.util.JsonUtils;
@@ -415,13 +416,16 @@ public class ProjectWorkflowTools {
 
             if (scopedProjectGuard.fetchScopedProjectId(toolContext) == null) {
                 checkConnectionAccessible(connectionId, getWorkflowWorkspaceId(workflowId), environmentId);
+
+                projectWorkflowFacade.saveWorkflowTestConnection(
+                    workflowId, workflowNodeName, connectionKey, connectionId, environmentId);
             } else {
                 scopedProjectGuard.checkConnection(
                     connectionId, toolContext, ProjectWorkflowErrorType.SAVE_TEST_CONNECTION);
-            }
 
-            projectWorkflowFacade.saveWorkflowTestConnection(
-                workflowId, workflowNodeName, connectionKey, connectionId, environmentId);
+                saveWorkflowTestConnectionSkippingAutomationChecks(
+                    workflowId, workflowNodeName, connectionKey, connectionId, environmentId);
+            }
 
             if (log.isDebugEnabled()) {
                 log.debug(
@@ -594,6 +598,23 @@ public class ProjectWorkflowTools {
                 DEFAULT_WORKFLOW_NAME, exception);
 
             return DEFAULT_WORKFLOW_NAME;
+        }
+    }
+
+    private void saveWorkflowTestConnectionSkippingAutomationChecks(
+        String workflowId, String workflowNodeName, String connectionKey, long connectionId, long environmentId) {
+
+        try {
+            AutomationAuthorizationContext.callSkippingChecks(() -> {
+                projectWorkflowFacade.saveWorkflowTestConnection(
+                    workflowId, workflowNodeName, connectionKey, connectionId, environmentId);
+
+                return null;
+            });
+        } catch (RuntimeException | Error exception) {
+            throw exception;
+        } catch (Throwable throwable) {
+            throw new IllegalStateException(throwable);
         }
     }
 }
