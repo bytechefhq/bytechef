@@ -319,6 +319,18 @@ test.describe('AI Hub tool approvals', () => {
                 )
             ).aiHubToolApprovalRules;
 
+        const deleteRulesOfTools = async (page: Page, workspaceId: number, toolNames: string[]) => {
+            const rules = await readRules(page, workspaceId);
+
+            for (const rule of rules.filter((rule) => toolNames.includes(rule.toolName))) {
+                await postGraphQl(
+                    page,
+                    'mutation deleteAiHubToolApprovalRule($workspaceId: ID!, $ruleId: ID!) { deleteAiHubToolApprovalRule(workspaceId: $workspaceId, ruleId: $ruleId) }',
+                    {ruleId: rule.id, workspaceId: String(workspaceId)}
+                );
+            }
+        };
+
         const openToolApprovalsSettings = async (page: Page) => {
             const rulesRequest = page.waitForRequest(
                 (request) =>
@@ -355,55 +367,61 @@ test.describe('AI Hub tool approvals', () => {
                 .filter({has: page.getByText('deleteProject', {exact: true})});
             const workspaceRulesCard = page.locator('[data-slot="card"]').filter({hasText: 'Workspace rules'});
 
-            await test.step('Exempt the built-in deleteProject gate', async () => {
-                await deleteProjectRow.getByRole('switch', {name: 'Exempt'}).click();
+            try {
+                await test.step('Exempt the built-in deleteProject gate', async () => {
+                    await deleteProjectRow.getByRole('switch', {name: 'Exempt'}).click();
 
-                await expect(deleteProjectRow.getByRole('switch', {name: 'Exempt'})).toBeChecked();
+                    await expect(deleteProjectRow.getByRole('switch', {name: 'Exempt'})).toBeChecked();
 
-                await expect
-                    .poll(async () => (await readRules(page, workspaceId)).map((rule) => [rule.toolName, rule.mode]))
-                    .toContainEqual(['deleteProject', 'EXEMPT']);
-            });
-
-            await test.step('Require approval for publishProject', async () => {
-                await page.getByRole('button', {name: 'Add rule'}).click();
-
-                const addRuleDialog = page.getByRole('dialog', {name: 'Add rule'});
-
-                await addRuleDialog.getByLabel('Tool name').fill('publishProject');
-
-                await addRuleDialog.getByRole('combobox', {name: 'Mode'}).click();
-
-                await page.getByRole('option', {name: 'Require approval'}).click();
-
-                await addRuleDialog.getByRole('button', {name: 'Save'}).click();
-
-                const publishProjectRow = workspaceRulesCard
-                    .getByRole('row')
-                    .filter({has: page.getByText('publishProject', {exact: true})});
-
-                await expect(publishProjectRow).toContainText('Require');
-            });
-
-            await test.step('Remove both rules', async () => {
-                await workspaceRulesCard
-                    .getByRole('row')
-                    .filter({has: page.getByText('publishProject', {exact: true})})
-                    .getByRole('button', {name: 'Delete'})
-                    .click();
-
-                await deleteProjectRow.getByRole('switch', {name: 'Exempt'}).click();
-
-                await expect(deleteProjectRow.getByRole('switch', {name: 'Exempt'})).not.toBeChecked();
-
-                await expect
-                    .poll(async () =>
-                        (await readRules(page, workspaceId)).filter((rule) =>
-                            ['deleteProject', 'publishProject'].includes(rule.toolName)
+                    await expect
+                        .poll(async () =>
+                            (await readRules(page, workspaceId)).map((rule) => [rule.toolName, rule.mode])
                         )
-                    )
-                    .toEqual([]);
-            });
+                        .toContainEqual(['deleteProject', 'EXEMPT']);
+                });
+
+                await test.step('Require approval for publishProject', async () => {
+                    await page.getByRole('button', {name: 'Add rule'}).click();
+
+                    const addRuleDialog = page.getByRole('dialog', {name: 'Add rule'});
+
+                    await addRuleDialog.getByLabel('Tool name').fill('publishProject');
+
+                    await addRuleDialog.getByRole('combobox', {name: 'Mode'}).click();
+
+                    await page.getByRole('option', {name: 'Require approval'}).click();
+
+                    await addRuleDialog.getByRole('button', {name: 'Save'}).click();
+
+                    const publishProjectRow = workspaceRulesCard
+                        .getByRole('row')
+                        .filter({has: page.getByText('publishProject', {exact: true})});
+
+                    await expect(publishProjectRow).toContainText('Require');
+                });
+
+                await test.step('Remove both rules', async () => {
+                    await workspaceRulesCard
+                        .getByRole('row')
+                        .filter({has: page.getByText('publishProject', {exact: true})})
+                        .getByRole('button', {name: 'Delete'})
+                        .click();
+
+                    await deleteProjectRow.getByRole('switch', {name: 'Exempt'}).click();
+
+                    await expect(deleteProjectRow.getByRole('switch', {name: 'Exempt'})).not.toBeChecked();
+
+                    await expect
+                        .poll(async () =>
+                            (await readRules(page, workspaceId)).filter((rule) =>
+                                ['deleteProject', 'publishProject'].includes(rule.toolName)
+                            )
+                        )
+                        .toEqual([]);
+                });
+            } finally {
+                await deleteRulesOfTools(page, workspaceId, ['deleteProject', 'publishProject']);
+            }
         });
 
         test('a member who is not a tenant admin sees the rules read-only', async ({authenticatedPage: page}) => {
