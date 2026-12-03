@@ -39,8 +39,8 @@ const PropertyCodeEditorDialogRightPanelConnections = ({
     });
 
     return (
-        <Card className="gap-0 border-none py-0 shadow-none">
-            <CardContent className="px-4">
+        <Card className="min-h-full gap-0 border-none py-0 shadow-none">
+            <CardContent className="flex flex-1 flex-col px-4">
                 <CardHeader className="px-0 py-4">
                     <CardTitle>Connections</CardTitle>
                 </CardHeader>
@@ -83,8 +83,8 @@ const PropertyCodeEditorDialogRightPanelConnections = ({
                         </div>
                     </>
                 ) : (
-                    <div className="flex flex-1 flex-col items-center">
-                        <div className="mt-16 w-full place-self-center px-2 3xl:mx-auto 3xl:w-4/5">
+                    <div className="flex flex-1 flex-col items-center justify-center pb-4">
+                        <div className="w-full px-2 3xl:mx-auto 3xl:w-4/5">
                             <div className="text-center">
                                 <span className="mx-auto inline-block">
                                     <LinkIcon className="size-6 text-content-neutral-tertiary" />
