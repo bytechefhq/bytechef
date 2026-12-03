@@ -170,6 +170,8 @@ class AuditDataContractTest {
         Map.entry("IntegrationInstanceFacadeImpl.updateIntegrationInstanceWorkflow", WORKFLOW_INPUTS),
         Map.entry("IntegrationTagFacadeImpl.updateIntegrationTags", TAGS),
         Map.entry("IntegrationWorkflowFacadeImpl.updateWorkflow", DEFINITION_EDIT),
+        Map.entry("KnowledgeBasePromotionContributor.preview", PROMOTION_PREVIEW),
+        Map.entry("KnowledgeBasePromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry(
             "McpIntegrationInstanceConfigurationWorkflowFacadeImpl.updateMcpIntegrationInstanceConfigurationWorkflow",
             TOOL_SETTING),
