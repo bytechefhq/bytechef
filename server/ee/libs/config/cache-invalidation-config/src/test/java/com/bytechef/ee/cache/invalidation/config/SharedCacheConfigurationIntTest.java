@@ -26,6 +26,7 @@ import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.message.broker.config.MessageBrokerConfigurer;
 import com.bytechef.message.broker.config.MessageBrokerListenerRegistrar;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,8 @@ import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCache;
+import org.springframework.data.redis.cache.RedisCacheConfiguration;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -55,6 +58,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class SharedCacheConfigurationIntTest {
 
     private static final String LOCAL_CACHE = "local";
+    private static final String LONG_LIVED_SHARED_CACHE = "longLivedShared";
     private static final String REDIS_UNAVAILABLE_MESSAGE =
         "bytechef.cache.provider=redis needs a reachable Redis; check spring.data.redis.*";
     private static final String SHARED_CACHE = "shared";
@@ -139,6 +143,22 @@ class SharedCacheConfigurationIntTest {
 
                     assertThat(cache.get("count", Integer.class)).isEqualTo(count);
                 }
+            });
+    }
+
+    @Test
+    void testSharedCacheUsesTheTimeToLiveItsSharedCachesNames() {
+        redisContextRunner("bytechef.message-broker.provider=AMQP")
+            .withBean(
+                "longLivedSharedCaches", SharedCaches.class,
+                () -> SharedCaches.of(LONG_LIVED_SHARED_CACHE)
+                    .withTimeToLive(LONG_LIVED_SHARED_CACHE, Duration.ofMinutes(30)))
+            .run(context -> {
+                RedisCache longLivedCache = (RedisCache) getCache(context, LONG_LIVED_SHARED_CACHE);
+                RedisCache sharedCache = (RedisCache) getCache(context, SHARED_CACHE);
+
+                assertThat(timeToLiveOf(longLivedCache)).isEqualTo(Duration.ofMinutes(30));
+                assertThat(timeToLiveOf(sharedCache)).isEqualTo(Duration.ofMinutes(10));
             });
     }
 
@@ -234,6 +254,14 @@ class SharedCacheConfigurationIntTest {
             .withConfiguration(AutoConfigurations.of(DataRedisAutoConfiguration.class))
             .withPropertyValues(
                 "spring.data.redis.host=" + redis.getHost(), "spring.data.redis.port=" + redis.getMappedPort(6379));
+    }
+
+    private static Duration timeToLiveOf(RedisCache redisCache) {
+        RedisCacheConfiguration cacheConfiguration = redisCache.getCacheConfiguration();
+
+        RedisCacheWriter.TtlFunction ttlFunction = cacheConfiguration.getTtlFunction();
+
+        return ttlFunction.getTimeToLive("key", "value");
     }
 
     private static Cache getCache(AssertableApplicationContext context, String name) {
