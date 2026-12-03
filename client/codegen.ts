@@ -1,7 +1,7 @@
 import type {CodegenConfig} from '@graphql-codegen/cli';
 
 const config: CodegenConfig = {
-    documents: ['src/graphql/**/*.graphql'],
+    documents: ['src/graphql/**/*.graphql', 'src/ee/graphql/**/*.graphql'],
     generates: {
         // Operation types + React Query hooks. Re-exports the schema types so existing
         // imports from `graphql.ts` keep resolving.
