@@ -105,8 +105,16 @@ jobs:
             test/playwright/tests/ai-hub/aiHubLive.spec.ts \
             test/playwright/tests/copilot/copilotCardsLive.spec.ts \
             test/playwright/tests/copilot/copilotLive.spec.ts \
-            --grep-invert "configuration" \
+            --grep-invert "configuration|@workspace-rules" \
             --project=chromium --workers=3 --reporter=list,html
+      - name: Run the live AI specs that change workspace rules
+        if: ${{ !cancelled() }}
+        working-directory: client
+        run: |
+          npx playwright test \
+            test/playwright/tests/ai-hub/aiHubLive.spec.ts \
+            --grep "@workspace-rules" \
+            --project=chromium --workers=1 --reporter=list
       - name: Upload the Playwright report
         if: ${{ always() }}
         uses: actions/upload-artifact@v4

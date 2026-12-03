@@ -765,74 +765,75 @@ test.describe('@live AI Hub', () => {
             expect(await readProject(page, Number(project.id))).toBeDefined();
         });
 
-        test('an EXEMPT rule lifts the deleteProject gate and a REQUIRE rule gates createProject', async ({
-            authenticatedPage: page,
-            project,
-        }) => {
-            const {aiHubPage, workspaceId} = await openLiveHub(page);
+        test(
+            'an EXEMPT rule lifts the deleteProject gate and a REQUIRE rule gates createProject',
+            {tag: '@workspace-rules'},
+            async ({authenticatedPage: page, project}) => {
+                const {aiHubPage, workspaceId} = await openLiveHub(page);
 
-            await requireDeleteProjectGate(page, workspaceId);
+                await requireDeleteProjectGate(page, workspaceId);
 
-            const existingRules = await readToolApprovalRules(page, workspaceId);
+                const existingRules = await readToolApprovalRules(page, workspaceId);
 
-            test.skip(
-                existingRules.some((rule) => rule.toolName === 'createProject'),
-                'The workspace already holds a createProject rule'
-            );
-
-            const requiredProjectName = shortName('hub_live_required');
-
-            const ruleIds: string[] = [];
-
-            try {
-                ruleIds.push(
-                    await createToolApprovalRuleThroughApi(page, {
-                        mode: 'EXEMPT',
-                        toolName: 'deleteProject',
-                        workspaceId,
-                    })
-                );
-                ruleIds.push(
-                    await createToolApprovalRuleThroughApi(page, {
-                        mode: 'REQUIRE',
-                        toolName: 'createProject',
-                        workspaceId,
-                    })
+                test.skip(
+                    existingRules.some((rule) => rule.toolName === 'createProject'),
+                    'The workspace already holds a createProject rule'
                 );
 
-                await test.step('Delete runs without an approval', async () => {
-                    await askToDeleteProject(aiHubPage, project);
+                const requiredProjectName = shortName('hub_live_required');
 
-                    await expect(page.getByText('Tool approval required')).toHaveCount(0);
+                const ruleIds: string[] = [];
 
-                    await expect.poll(() => readProject(page, Number(project.id))).toBeUndefined();
-                });
+                try {
+                    ruleIds.push(
+                        await createToolApprovalRuleThroughApi(page, {
+                            mode: 'EXEMPT',
+                            toolName: 'deleteProject',
+                            workspaceId,
+                        })
+                    );
+                    ruleIds.push(
+                        await createToolApprovalRuleThroughApi(page, {
+                            mode: 'REQUIRE',
+                            toolName: 'createProject',
+                            workspaceId,
+                        })
+                    );
 
-                await test.step('Creating a project waits for an approval', async () => {
-                    await liveTurn(aiHubPage, `Create a project named ${requiredProjectName}.`);
+                    await test.step('Delete runs without an approval', async () => {
+                        await askToDeleteProject(aiHubPage, project);
 
-                    await expect(page.getByText('Tool approval required')).toBeVisible();
+                        await expect(page.getByText('Tool approval required')).toHaveCount(0);
 
-                    await expect(page.getByText('createProject', {exact: true})).toBeVisible();
+                        await expect.poll(() => readProject(page, Number(project.id))).toBeUndefined();
+                    });
 
-                    expect(await findProjectByName(page, workspaceId, requiredProjectName)).toBeUndefined();
+                    await test.step('Creating a project waits for an approval', async () => {
+                        await liveTurn(aiHubPage, `Create a project named ${requiredProjectName}.`);
 
-                    await page.getByRole('button', {name: 'Reject'}).click();
+                        await expect(page.getByText('Tool approval required')).toBeVisible();
 
-                    await aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT);
-                });
-            } finally {
-                for (const ruleId of ruleIds) {
-                    await deleteToolApprovalRuleThroughApi(page, {ruleId, workspaceId});
-                }
+                        await expect(page.getByText('createProject', {exact: true})).toBeVisible();
 
-                const requiredProject = await findProjectByName(page, workspaceId, requiredProjectName);
+                        expect(await findProjectByName(page, workspaceId, requiredProjectName)).toBeUndefined();
 
-                if (requiredProject) {
-                    await deleteProjectThroughApi(page, Number(requiredProject.id));
+                        await page.getByRole('button', {name: 'Reject'}).click();
+
+                        await aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT);
+                    });
+                } finally {
+                    for (const ruleId of ruleIds) {
+                        await deleteToolApprovalRuleThroughApi(page, {ruleId, workspaceId});
+                    }
+
+                    const requiredProject = await findProjectByName(page, workspaceId, requiredProjectName);
+
+                    if (requiredProject) {
+                        await deleteProjectThroughApi(page, Number(requiredProject.id));
+                    }
                 }
             }
-        });
+        );
     });
 
     test.describe('7. Modes and roles', () => {
