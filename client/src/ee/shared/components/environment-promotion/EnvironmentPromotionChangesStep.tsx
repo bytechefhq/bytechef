@@ -21,6 +21,7 @@ const ASSET_TYPE_LABELS: Record<string, string> = {
     ENDPOINT: 'Endpoints',
     EXPOSED_WORKFLOW: 'Exposed workflows',
     INTEGRATION_INSTANCE_CONFIGURATION: 'Integration instance configurations',
+    KNOWLEDGE_BASE: 'Knowledge bases',
     MCP_COMPONENT: 'MCP components',
     MCP_PROJECT: 'MCP projects',
     MCP_TOOL: 'MCP tools',
