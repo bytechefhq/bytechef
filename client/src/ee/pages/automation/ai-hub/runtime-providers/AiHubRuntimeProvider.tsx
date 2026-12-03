@@ -723,6 +723,9 @@ export const projectMessagesWithToolCalls = (
 
 const convertMessage = (message: ThreadMessageLike): ThreadMessageLike => message;
 
+export const isRequestTargetStillFocused = (threadId: string | undefined, workspaceId: number | undefined): boolean =>
+    useAiHubStore.getState().chatId === threadId && useWorkspaceStore.getState().currentWorkspaceId === workspaceId;
+
 const isAbortError = (error: unknown, signal: AbortSignal) =>
     (error instanceof DOMException && error.name === 'AbortError') ||
     (error instanceof Error && error.name === 'AbortError') ||
@@ -807,6 +810,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             aiHubChatsStore.getState().clearActivityState(currentChatId);
 
             const {approval, continuationStarted} = result.resolveAiHubToolApproval;
+
+            if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
+                return {executionError: approval.executionError, status: approval.status};
+            }
 
             useAiHubStore.getState().markToolApprovalResolved(approvalId, {
                 executionError: approval.executionError,
