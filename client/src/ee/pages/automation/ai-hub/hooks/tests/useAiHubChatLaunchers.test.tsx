@@ -7,15 +7,21 @@ import {act, renderHook} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const {chatWorkflowsQueryMock, createMutateAsyncMock, hasWorkspaceScopeMock, navigateMock, workspaceRef} = vi.hoisted(
-    () => ({
-        chatWorkflowsQueryMock: vi.fn(),
-        createMutateAsyncMock: vi.fn(),
-        hasWorkspaceScopeMock: vi.fn(),
-        navigateMock: vi.fn(),
-        workspaceRef: {currentWorkspaceId: 3 as number | null},
-    })
-);
+const {
+    chatWorkflowsQueryMock,
+    createMutateAsyncMock,
+    environmentRef,
+    hasWorkspaceScopeMock,
+    navigateMock,
+    workspaceRef,
+} = vi.hoisted(() => ({
+    chatWorkflowsQueryMock: vi.fn(),
+    createMutateAsyncMock: vi.fn(),
+    environmentRef: {currentEnvironmentId: 2},
+    hasWorkspaceScopeMock: vi.fn(),
+    navigateMock: vi.fn(),
+    workspaceRef: {currentWorkspaceId: 3 as number | null},
+}));
 
 const chatWorkflowsData = {
     workspaceChatWorkflows: [
@@ -36,13 +42,17 @@ vi.mock('react-router-dom', () => ({
 }));
 
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
-    useWorkspaceStore: (selector: (state: {currentWorkspaceId: number | null}) => unknown) =>
-        selector({currentWorkspaceId: workspaceRef.currentWorkspaceId}),
+    useWorkspaceStore: Object.assign(
+        (selector: (state: {currentWorkspaceId: number | null}) => unknown) =>
+            selector({currentWorkspaceId: workspaceRef.currentWorkspaceId}),
+        {getState: () => ({currentWorkspaceId: workspaceRef.currentWorkspaceId})}
+    ),
 }));
 
 vi.mock('@/shared/stores/useEnvironmentStore', () => ({
+    environmentStore: {getState: () => ({currentEnvironmentId: environmentRef.currentEnvironmentId})},
     useEnvironmentStore: (selector: (state: {currentEnvironmentId: number}) => unknown) =>
-        selector({currentEnvironmentId: 2}),
+        selector({currentEnvironmentId: environmentRef.currentEnvironmentId}),
 }));
 
 vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
@@ -77,6 +87,7 @@ describe('useAiHubChatLaunchers', () => {
         createMutateAsyncMock.mockReset();
         navigateMock.mockReset();
         workspaceRef.currentWorkspaceId = 3;
+        environmentRef.currentEnvironmentId = 2;
         queryClient = new QueryClient();
         aiHubChatsStore.getState().setCurrentChatId(undefined);
     });
@@ -137,6 +148,44 @@ describe('useAiHubChatLaunchers', () => {
         expect(navigateMock).not.toHaveBeenCalled();
         expect(aiHubChatsStore.getState().currentChatId).toBeUndefined();
         expect(aiHubStore.getState().chatId).toBe('thread-home');
+    });
+
+    it.each([
+        ['workspace', () => (workspaceRef.currentWorkspaceId = 4)],
+        ['environment', () => (environmentRef.currentEnvironmentId = 1)],
+    ])('keeps the current selection when the %s changes before the workflow chat is created', async (_, change) => {
+        let resolveCreate!: (value: unknown) => void;
+
+        createMutateAsyncMock.mockReturnValue(
+            new Promise((resolve) => {
+                resolveCreate = resolve;
+            })
+        );
+
+        aiHubStore.setState({chatId: 'thread-home'});
+
+        const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+        const {result} = renderHook(() => useAiHubChatLaunchers(), {wrapper});
+
+        let selectPromise: Promise<void> | undefined;
+
+        act(() => {
+            selectPromise = Promise.resolve(result.current.onSelectWorkflowChat('exec-1', '5', 'Acme — Support'));
+        });
+
+        change();
+
+        await act(async () => {
+            resolveCreate({createWorkflowChatAiHubChat: {id: '9', threadId: 'thread-9'}});
+
+            await selectPromise;
+        });
+
+        expect(navigateMock).not.toHaveBeenCalled();
+        expect(aiHubChatsStore.getState().currentChatId).toBeUndefined();
+        expect(aiHubStore.getState().chatId).toBe('thread-home');
+        expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: [...AiHubChatsKeys.all, 'list', 3]});
     });
 
     it('does nothing on select while no workspace is chosen', async () => {

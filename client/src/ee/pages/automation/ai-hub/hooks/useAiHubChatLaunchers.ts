@@ -7,7 +7,7 @@ import {ModelPickerWorkflowChatI} from '@/shared/components/ai/model-picker/Mode
 import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useLoadWorkspaceScopes} from '@/shared/hooks/useLoadWorkspaceScopes';
 import {useCreateWorkflowChatAiHubChatMutation, useWorkspaceChatWorkflowsQuery} from '@/shared/middleware/graphql';
-import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {environmentStore, useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useMemo} from 'react';
 import {useNavigate} from 'react-router-dom';
@@ -71,6 +71,17 @@ export const useAiHubChatLaunchers = (): AiHubChatLaunchersI => {
                 AiHubChatsKeys.list(currentWorkspaceId, currentEnvironmentId, 'ACTIVE'),
                 (cachedChats) => [chat, ...(cachedChats ?? []).filter((cachedChat) => cachedChat.id !== chat.id)]
             );
+
+            if (
+                useWorkspaceStore.getState().currentWorkspaceId !== currentWorkspaceId ||
+                environmentStore.getState().currentEnvironmentId !== currentEnvironmentId
+            ) {
+                queryClient.invalidateQueries({
+                    queryKey: [...AiHubChatsKeys.all, 'list', currentWorkspaceId],
+                });
+
+                return;
+            }
 
             aiHubStore.setState({
                 chatId: chat.threadId,
