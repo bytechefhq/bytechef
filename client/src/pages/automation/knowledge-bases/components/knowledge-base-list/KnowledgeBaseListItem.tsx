@@ -7,22 +7,18 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
+import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
 import EditKnowledgeBaseDialog from '@/pages/automation/knowledge-base/components/EditKnowledgeBaseDialog';
 import KnowledgeBaseListItemDeleteDialog from '@/pages/automation/knowledge-bases/components/knowledge-base-list/KnowledgeBaseListItemDeleteDialog';
 import KnowledgeBaseListItemTagList from '@/pages/automation/knowledge-bases/components/knowledge-base-list/KnowledgeBaseListItemTagList';
 import useKnowledgeBaseListItem from '@/pages/automation/knowledge-bases/components/knowledge-base-list/hooks/useKnowledgeBaseListItem';
-import BetaBadge from '@/shared/components/BetaBadge';
-import EEVersion from '@/shared/edition/EEVersion';
-import {KnowledgeBase, PromotionResourceType, Tag, useEnvironmentsQuery} from '@/shared/middleware/graphql';
+import {KnowledgeBase, PromotionResourceType, Tag} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {handleActivationKeyDown} from '@/shared/util/keyboard-utils';
 import {useQueryClient} from '@tanstack/react-query';
-import {DatabaseIcon, EditIcon, EllipsisVerticalIcon, RocketIcon, Trash2Icon} from 'lucide-react';
-import {Suspense, lazy, useState} from 'react';
-
-const EnvironmentPromotionDialog = lazy(
-    () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
-);
+import {DatabaseIcon, EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
+import {useState} from 'react';
 
 interface KnowledgeBaseListItemProps {
     knowledgeBase: KnowledgeBase;
@@ -47,10 +43,6 @@ const KnowledgeBaseListItem = ({knowledgeBase, remainingTags, tags}: KnowledgeBa
     } = useKnowledgeBaseListItem({knowledgeBase});
 
     const queryClient = useQueryClient();
-
-    const environmentsQuery = useEnvironmentsQuery();
-
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
 
     return (
         <>
@@ -136,23 +128,13 @@ const KnowledgeBaseListItem = ({knowledgeBase, remainingTags, tags}: KnowledgeBa
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={handleEditClick} />
 
-                                {showPromoteToEnvironment && (
-                                    <EEVersion hidden={true}>
-                                        <DropdownMenuItem
-                                            onClick={(event) => {
-                                                event.stopPropagation();
+                                <PromoteToEnvironmentMenuItem
+                                    onClick={(event) => {
+                                        event.stopPropagation();
 
-                                                setShowPromotionDialog(true);
-                                            }}
-                                        >
-                                            <RocketIcon />
-
-                                            <span>Promote to environment…</span>
-
-                                            <BetaBadge className="ml-auto" />
-                                        </DropdownMenuItem>
-                                    </EEVersion>
-                                )}
+                                        setShowPromotionDialog(true);
+                                    }}
+                                />
 
                                 <DropdownMenuSeparator />
 
@@ -185,21 +167,17 @@ const KnowledgeBaseListItem = ({knowledgeBase, remainingTags, tags}: KnowledgeBa
             />
 
             {showPromotionDialog && (
-                <EEVersion hidden={true}>
-                    <Suspense fallback={null}>
-                        <EnvironmentPromotionDialog
-                            onClose={() => setShowPromotionDialog(false)}
-                            onPromoted={() => {
-                                void queryClient.invalidateQueries({queryKey: ['knowledgeBases']});
-                            }}
-                            resourceType={PromotionResourceType.KnowledgeBase}
-                            sourceEnvironmentId={Number(currentEnvironmentId)}
-                            sourceId={knowledgeBase.id}
-                            sourceName={knowledgeBase.name}
-                            targetListPath="/automation/knowledge-bases"
-                        />
-                    </Suspense>
-                </EEVersion>
+                <EnvironmentPromotionDialogLoader
+                    onClose={() => setShowPromotionDialog(false)}
+                    onPromoted={() => {
+                        void queryClient.invalidateQueries({queryKey: ['knowledgeBases']});
+                    }}
+                    resourceType={PromotionResourceType.KnowledgeBase}
+                    sourceEnvironmentId={Number(currentEnvironmentId)}
+                    sourceId={knowledgeBase.id}
+                    sourceName={knowledgeBase.name}
+                    targetListPath="/automation/knowledge-bases"
+                />
             )}
         </>
     );

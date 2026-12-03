@@ -322,12 +322,18 @@ describe('ProjectDeploymentListItem', () => {
         expect(screen.queryByText('Promote to environment…')).not.toBeInTheDocument();
     });
 
-    it('hides the Promote to environment menu item on CE even with multiple environments', () => {
+    it('shows Promote to environment as an Enterprise Edition feature on CE', async () => {
         hoisted.edition = 'CE';
+
+        const user = userEvent.setup();
 
         render(<ProjectDeploymentListItem projectDeployment={projectDeployment} />);
 
-        expect(screen.queryByText('Promote to environment…')).not.toBeInTheDocument();
+        expect(screen.getByText('EE')).toBeInTheDocument();
+
+        await user.click(screen.getByText('Promote to environment…'));
+
+        expect(screen.queryByTestId('environment-promotion-dialog')).not.toBeInTheDocument();
     });
 
     it('mounts the promotion dialog on click and unmounts it on close', async () => {
