@@ -7,7 +7,7 @@
     "key": "model",
     "label": "Model",
     "multipleElements": false,
-    "required": true
+    "required": false
   }, {
     "name": "CHECK_FOR_VIOLATIONS",
     "key": "checkForViolations",
