@@ -70,10 +70,19 @@ class HostedChatTriggersTest {
     }
 
     @Test
-    void testChatTriggerBehindFirstTriggerWithModeTwoIsNotHostedChat() {
+    void testHostedChatTriggerBehindAnExternalChatTriggerIsHostedChat() {
         List<WorkflowTrigger> workflowTriggers = List.of(
             workflowTrigger("external", "chat/v1/newChatRequest", 2),
             workflowTrigger("hosted", "chat/v1/newChatRequest", 1));
+
+        assertTrue(HostedChatTriggers.hasHostedChatTrigger(workflowTriggers));
+    }
+
+    @Test
+    void testExternalChatTriggerBehindATriggerWithoutModeIsNotHostedChat() {
+        List<WorkflowTrigger> workflowTriggers = List.of(
+            workflowTrigger("webhook", "webhook/v1/newWebhook", null),
+            workflowTrigger("chat", "chat/v1/newChatRequest", 2));
 
         assertFalse(HostedChatTriggers.hasHostedChatTrigger(workflowTriggers));
     }

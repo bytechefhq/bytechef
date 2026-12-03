@@ -804,7 +804,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         Map<TriggerDefinitionKey, TriggerDefinition> triggerDefinitionCache) {
 
         for (WorkflowTrigger workflowTrigger : workflowTriggers) {
-            if (!HostedChatTriggers.isChatTriggerType(workflowTrigger.getType())) {
+            if (!HostedChatTriggers.isHostedChatTrigger(workflowTrigger)) {
                 continue;
             }
 

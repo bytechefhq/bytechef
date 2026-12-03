@@ -67,6 +67,16 @@ class ProjectDeploymentFacadeChatWorkflowTest {
             + "\"type\":\"webhook/v1/autoRespondingWithHTTP200\"},{\"name\":\"trigger_3\","
             + "\"type\":\"chat/v1/newChatRequest\",\"parameters\":{\"mode\":1}}],\"tasks\":[]}";
 
+    private static final String EXTERNAL_CHAT_BEFORE_HOSTED_CHAT_WORKFLOW_DEFINITION =
+        "{\"label\":\"External first\",\"triggers\":[{\"name\":\"trigger_1\","
+            + "\"type\":\"chat/v1/newChatRequest\",\"parameters\":{\"mode\":2}},{\"name\":\"trigger_2\","
+            + "\"type\":\"chat/v1/newChatRequest\",\"parameters\":{\"mode\":1}}],\"tasks\":[]}";
+
+    private static final String WEBHOOK_BEFORE_EXTERNAL_CHAT_WORKFLOW_DEFINITION =
+        "{\"label\":\"Webhook before external\",\"triggers\":[{\"name\":\"trigger_1\","
+            + "\"type\":\"webhook/v1/autoRespondingWithHTTP200\"},{\"name\":\"trigger_2\","
+            + "\"type\":\"chat/v1/newChatRequest\",\"parameters\":{\"mode\":2}}],\"tasks\":[]}";
+
     private static final String ONLY_DISABLED_CHAT_WORKFLOW_DEFINITION =
         "{\"label\":\"Disabled only\",\"triggers\":[{\"name\":\"trigger_1\","
             + "\"type\":\"chat/v1/newChatRequest\",\"disabled\":true},{\"name\":\"trigger_2\","
@@ -264,6 +274,41 @@ class ProjectDeploymentFacadeChatWorkflowTest {
                 .workflowExecutionId());
 
         assertThat(workflowExecutionId.getTriggerName()).isEqualTo("trigger_3");
+    }
+
+    @Test
+    void testListingTakesTheExecutionIdOfTheHostedChatTriggerBehindAnExternalOne() {
+        stubOneChatWorkflow();
+
+        Mockito.when(workflowService.getWorkflows(ArgumentMatchers.anyList()))
+            .thenReturn(
+                List.of(
+                    new Workflow(
+                        WORKFLOW_ID, EXTERNAL_CHAT_BEFORE_HOSTED_CHAT_WORKFLOW_DEFINITION, Workflow.Format.JSON)));
+
+        List<ChatWorkflow> chatWorkflows = createProjectDeploymentFacade()
+            .getWorkspaceChatWorkflows(WORKSPACE_ID, null);
+
+        assertThat(chatWorkflows).hasSize(1);
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.parse(
+            chatWorkflows.getFirst()
+                .workflowExecutionId());
+
+        assertThat(workflowExecutionId.getTriggerName()).isEqualTo("trigger_2");
+    }
+
+    @Test
+    void testListingSkipsAWorkflowWhoseOnlyChatTriggerIsExternal() {
+        stubOneChatWorkflow();
+
+        Mockito.when(workflowService.getWorkflows(ArgumentMatchers.anyList()))
+            .thenReturn(
+                List.of(
+                    new Workflow(
+                        WORKFLOW_ID, WEBHOOK_BEFORE_EXTERNAL_CHAT_WORKFLOW_DEFINITION, Workflow.Format.JSON)));
+
+        assertThat(createProjectDeploymentFacade().getWorkspaceChatWorkflows(WORKSPACE_ID, null)).isEmpty();
     }
 
     @Test
