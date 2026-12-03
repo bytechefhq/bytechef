@@ -1,3 +1,6 @@
+import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
+import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
+
 import '@/shared/styles/dropdownMenu.css';
 import AlertDialog from '@/components/AlertDialog';
 import Button from '@/components/Button/Button';
@@ -8,25 +11,18 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import BetaBadge from '@/shared/components/BetaBadge';
-import EEVersion from '@/shared/edition/EEVersion';
 import {
     A2aServer,
     PromotionResourceType,
     useDeleteA2aServerMutation,
-    useEnvironmentsQuery,
     useUpdateA2aServerMutation,
     useUpdateA2aServerTagsMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {EditIcon, EllipsisVerticalIcon, RocketIcon, Trash2Icon} from 'lucide-react';
-import {Suspense, lazy, useState} from 'react';
+import {EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
+import {useState} from 'react';
 
 import A2aServerDialog from '../A2aServerDialog';
-
-const EnvironmentPromotionDialog = lazy(
-    () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
-);
 
 const useA2aServerListItemActions = (a2aServer: A2aServer, targetListPath: string) => {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -36,7 +32,6 @@ const useA2aServerListItemActions = (a2aServer: A2aServer, targetListPath: strin
     const queryClient = useQueryClient();
 
     const deleteA2aServerMutation = useDeleteA2aServerMutation();
-    const environmentsQuery = useEnvironmentsQuery();
     const updateA2aServerMutation = useUpdateA2aServerMutation();
     const updateA2aServerTagsMutation = useUpdateA2aServerTagsMutation({
         onSuccess: () => {
@@ -46,8 +41,6 @@ const useA2aServerListItemActions = (a2aServer: A2aServer, targetListPath: strin
     });
 
     const a2aServerTagIds = a2aServer.tags?.map((tag) => tag?.id);
-
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
 
     const handleDelete = () => {
         deleteA2aServerMutation.mutate(
@@ -84,17 +77,10 @@ const useA2aServerListItemActions = (a2aServer: A2aServer, targetListPath: strin
                     <EditIcon /> Edit
                 </DropdownMenuItem>
 
-                {showPromoteToEnvironment && (
-                    <EEVersion hidden={true}>
-                        <DropdownMenuItem className="dropdown-menu-item" onClick={() => setShowPromotionDialog(true)}>
-                            <RocketIcon />
-
-                            <span>Promote to environment…</span>
-
-                            <BetaBadge className="ml-auto" />
-                        </DropdownMenuItem>
-                    </EEVersion>
-                )}
+                <PromoteToEnvironmentMenuItem
+                    className="dropdown-menu-item"
+                    onClick={() => setShowPromotionDialog(true)}
+                />
 
                 <DropdownMenuSeparator />
 
@@ -126,21 +112,17 @@ const useA2aServerListItemActions = (a2aServer: A2aServer, targetListPath: strin
             />
 
             {showPromotionDialog && (
-                <EEVersion hidden={true}>
-                    <Suspense fallback={null}>
-                        <EnvironmentPromotionDialog
-                            onClose={() => setShowPromotionDialog(false)}
-                            onPromoted={() => {
-                                void queryClient.invalidateQueries({queryKey: ['a2aServers']});
-                            }}
-                            resourceType={PromotionResourceType.A2AServer}
-                            sourceEnvironmentId={+a2aServer.environmentId}
-                            sourceId={a2aServer.id}
-                            sourceName={a2aServer.name}
-                            targetListPath={targetListPath}
-                        />
-                    </Suspense>
-                </EEVersion>
+                <EnvironmentPromotionDialogLoader
+                    onClose={() => setShowPromotionDialog(false)}
+                    onPromoted={() => {
+                        void queryClient.invalidateQueries({queryKey: ['a2aServers']});
+                    }}
+                    resourceType={PromotionResourceType.A2AServer}
+                    sourceEnvironmentId={+a2aServer.environmentId}
+                    sourceId={a2aServer.id}
+                    sourceName={a2aServer.name}
+                    targetListPath={targetListPath}
+                />
             )}
         </>
     );

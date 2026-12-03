@@ -6,18 +6,14 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
+import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
+import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
 import useDataTableListItemDropdownMenu from '@/pages/automation/datatables/components/hooks/useDataTableListItemDropdownMenu';
-import BetaBadge from '@/shared/components/BetaBadge';
-import EEVersion from '@/shared/edition/EEVersion';
-import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
+import {PromotionResourceType} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {CopyPlusIcon, DownloadIcon, EditIcon, EllipsisVerticalIcon, RocketIcon, Trash2Icon} from 'lucide-react';
-import {Suspense, lazy, useState} from 'react';
-
-const EnvironmentPromotionDialog = lazy(
-    () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
-);
+import {CopyPlusIcon, DownloadIcon, EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
+import {useState} from 'react';
 
 interface DataTableListItemDropdownMenuProps {
     baseName: string;
@@ -42,10 +38,6 @@ const DataTableListItemDropdownMenu = ({
 
     const queryClient = useQueryClient();
 
-    const environmentsQuery = useEnvironmentsQuery();
-
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
-
     return (
         <>
             <DropdownMenu>
@@ -60,17 +52,7 @@ const DataTableListItemDropdownMenu = ({
 
                     <DropdownMenuItem icon={<DownloadIcon />} label="Export CSV" onClick={handleExportCsvClick} />
 
-                    {showPromoteToEnvironment && (
-                        <EEVersion hidden={true}>
-                            <DropdownMenuItem onClick={() => setShowPromotionDialog(true)}>
-                                <RocketIcon />
-
-                                <span>Promote to environment…</span>
-
-                                <BetaBadge className="ml-auto" />
-                            </DropdownMenuItem>
-                        </EEVersion>
-                    )}
+                    <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />
 
                     <DropdownMenuSeparator />
 
@@ -84,22 +66,18 @@ const DataTableListItemDropdownMenu = ({
             </DropdownMenu>
 
             {showPromotionDialog && (
-                <EEVersion hidden={true}>
-                    <Suspense fallback={null}>
-                        <EnvironmentPromotionDialog
-                            onClose={() => setShowPromotionDialog(false)}
-                            onPromoted={() => {
-                                void queryClient.invalidateQueries({queryKey: ['dataTables']});
-                                void queryClient.invalidateQueries({queryKey: ['DataTableStorageUsage']});
-                            }}
-                            resourceType={PromotionResourceType.DataTable}
-                            sourceEnvironmentId={Number(currentEnvironmentId)}
-                            sourceId={dataTableId}
-                            sourceName={baseName}
-                            targetListPath={targetListPath}
-                        />
-                    </Suspense>
-                </EEVersion>
+                <EnvironmentPromotionDialogLoader
+                    onClose={() => setShowPromotionDialog(false)}
+                    onPromoted={() => {
+                        void queryClient.invalidateQueries({queryKey: ['dataTables']});
+                        void queryClient.invalidateQueries({queryKey: ['DataTableStorageUsage']});
+                    }}
+                    resourceType={PromotionResourceType.DataTable}
+                    sourceEnvironmentId={Number(currentEnvironmentId)}
+                    sourceId={dataTableId}
+                    sourceName={baseName}
+                    targetListPath={targetListPath}
+                />
             )}
         </>
     );

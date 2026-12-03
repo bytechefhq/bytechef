@@ -1,12 +1,12 @@
 import AlertDialog from '@/components/AlertDialog';
 import LoadingIcon from '@/components/LoadingIcon';
 import Switch from '@/components/Switch/Switch';
+import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
 import ProjectDeploymentListItemDropdownMenu from '@/pages/automation/project-deployments/components/project-deployment-list/ProjectDeploymentListItemDropdownMenu';
 import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
-import EEVersion from '@/shared/edition/EEVersion';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
-import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
+import {PromotionResourceType} from '@/shared/middleware/graphql';
 import {useUpdateProjectDeploymentTagsMutation} from '@/shared/mutations/automation/projectDeploymentTags.mutations';
 import {
     useDeleteProjectDeploymentMutation,
@@ -16,13 +16,9 @@ import {ProjectDeploymentTagKeys} from '@/shared/queries/automation/projectDeplo
 import {ProjectDeploymentKeys} from '@/shared/queries/automation/projectDeployments.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
 import {useQueryClient} from '@tanstack/react-query';
-import {ReactNode, Suspense, lazy, useState} from 'react';
+import {ReactNode, useState} from 'react';
 
 import ProjectDeploymentDialog from '../project-deployment-dialog/ProjectDeploymentDialog';
-
-const EnvironmentPromotionDialog = lazy(
-    () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
-);
 
 interface ProjectDeploymentListItemActionsI {
     dialogs: ReactNode;
@@ -49,8 +45,6 @@ export const useProjectDeploymentListItemActions = (
     const {captureProjectDeploymentEnabled} = useAnalytics();
 
     const queryClient = useQueryClient();
-
-    const environmentsQuery = useEnvironmentsQuery();
 
     const deleteProjectDeploymentMutation = useDeleteProjectDeploymentMutation({
         onSuccess: () => {
@@ -101,8 +95,6 @@ export const useProjectDeploymentListItemActions = (
     const isDeploymentSwitchDisabled =
         enableProjectDeploymentMutation.isPending || (enabledWorkflowCount < 1 && !projectDeployment.enabled);
 
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
-
     const enabledSwitch = (
         <div className="flex items-center">
             {enableProjectDeploymentMutation.isPending && <LoadingIcon />}
@@ -123,7 +115,6 @@ export const useProjectDeploymentListItemActions = (
             onDeleteClick={() => setShowDeleteDialog(true)}
             onEditClick={() => setShowEditDialog(true)}
             onPromoteClick={() => setShowPromotionDialog(true)}
-            showPromoteToEnvironment={showPromoteToEnvironment}
         />
     );
 
@@ -163,26 +154,22 @@ export const useProjectDeploymentListItemActions = (
             )}
 
             {showPromotionDialog && projectDeployment.id != null && projectDeployment.environmentId != null && (
-                <EEVersion hidden={true}>
-                    <Suspense fallback={null}>
-                        <EnvironmentPromotionDialog
-                            onClose={() => setShowPromotionDialog(false)}
-                            onPromoted={() => {
-                                void queryClient.invalidateQueries({
-                                    queryKey: ProjectDeploymentKeys.projectDeployments,
-                                });
-                                void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
+                <EnvironmentPromotionDialogLoader
+                    onClose={() => setShowPromotionDialog(false)}
+                    onPromoted={() => {
+                        void queryClient.invalidateQueries({
+                            queryKey: ProjectDeploymentKeys.projectDeployments,
+                        });
+                        void queryClient.invalidateQueries({queryKey: ['aiAgentDeployments']});
 
-                                onChanged?.();
-                            }}
-                            resourceType={PromotionResourceType.ProjectDeployment}
-                            sourceEnvironmentId={projectDeployment.environmentId}
-                            sourceId={String(projectDeployment.id)}
-                            sourceName={projectDeployment.name}
-                            targetListPath={`/automation/deployments?projectId=${projectDeployment.projectId}`}
-                        />
-                    </Suspense>
-                </EEVersion>
+                        onChanged?.();
+                    }}
+                    resourceType={PromotionResourceType.ProjectDeployment}
+                    sourceEnvironmentId={projectDeployment.environmentId}
+                    sourceId={String(projectDeployment.id)}
+                    sourceName={projectDeployment.name}
+                    targetListPath={`/automation/deployments?projectId=${projectDeployment.projectId}`}
+                />
             )}
         </>
     );
