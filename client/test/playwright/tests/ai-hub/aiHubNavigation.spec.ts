@@ -53,7 +53,7 @@ test.describe('AI Hub navigation', () => {
             page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Projects'})
         ).toBeVisible();
 
-        await page.goto('/automation/settings/ai-hub/tool-approvals');
+        await page.goto('/automation/settings/ai/hub');
 
         await expect(page.getByText('Tool Approvals', {exact: true}).first()).toBeVisible();
     });

@@ -18,7 +18,7 @@ import {readGraphQlOperationName, stubGraphQlOperation} from '../../utils/copilo
 
 export const test = mergeTests(loginTest(), aiHubChatsTest);
 
-const TOOL_APPROVALS_SETTINGS_PATH = '/automation/settings/ai-hub/tool-approvals';
+const TOOL_APPROVALS_SETTINGS_PATH = '/automation/settings/ai/hub';
 
 const DELETE_PROJECT_APPROVAL: ToolApprovalRequestI = {
     approvalId: 201,
