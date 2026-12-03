@@ -84,6 +84,29 @@ describe('AiHubRuntimeProvider failure reporting', () => {
         expect(toast.error).not.toHaveBeenCalled();
     });
 
+    it('raises no retry banner when the turn fails after the user switched chats', async () => {
+        vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+            if (String(input).includes('/ai_hub')) {
+                aiHubStore.setState((state) => ({
+                    chatId: 'thread-2',
+                    messages: [],
+                    transcriptGeneration: state.transcriptGeneration + 1,
+                }));
+            }
+
+            return new Response(JSON.stringify({error: 'An unexpected error occurred while dispatching the agent'}), {
+                headers: {'Content-Type': 'application/json'},
+                status: 500,
+            });
+        });
+
+        renderProvider();
+
+        await sendMessage('Build me a workflow');
+
+        expect(aiChatRetryableErrorStore.getState().currentError).toBeUndefined();
+    });
+
     it('reports a hub without a chat id only in a toast, since a retry cannot help', async () => {
         aiHubStore.setState({chatId: undefined, messages: []});
 

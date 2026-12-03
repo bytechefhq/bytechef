@@ -999,6 +999,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         optimisticTurnMarker: string;
         runId: string;
     }): Promise<{turnForbidden: boolean; turnInFlight: boolean}> => {
+        const turnTranscriptGeneration = useAiHubStore.getState().transcriptGeneration;
         const turnController = startTurnController();
         const {handleTurnInFlight, wasHandled} = createTurnInFlightHandler(
             optimisticTurnMarker,
@@ -1090,7 +1091,12 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
                 aiChatToolCallStore.getState().failAllRunning({error: errorMessage});
 
-                onFailure(errorMessage);
+                if (
+                    isRequestTargetStillFocused(chatId, currentWorkspaceId) &&
+                    useAiHubStore.getState().transcriptGeneration === turnTranscriptGeneration
+                ) {
+                    onFailure(errorMessage);
+                }
             }
         } finally {
             aiHubRunStateStore.getState().setChatRunning(chatId, false);
