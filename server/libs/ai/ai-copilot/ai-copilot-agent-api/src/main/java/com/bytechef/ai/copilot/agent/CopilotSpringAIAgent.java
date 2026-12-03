@@ -19,6 +19,7 @@ package com.bytechef.ai.copilot.agent;
 import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.RunAgentInput;
 import com.agui.core.exception.AGUIException;
+import com.agui.core.message.AssistantMessage;
 import com.agui.core.message.BaseMessage;
 import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
@@ -36,6 +37,7 @@ import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -44,6 +46,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 
 /**
@@ -203,17 +206,34 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
 
     @Override
     protected void prepareChatMemory(RunAgentInput input, ChatMemory chatMemory, String conversationId) {
-        List<String> userTexts = input.messages()
-            .stream()
-            .filter(message -> message instanceof UserMessage)
-            .map(BaseMessage::getContent)
-            .toList();
+        List<BaseMessage> inputMessages = input.messages();
 
-        if (userTexts.isEmpty()) {
+        int lastUserMessageIndex = -1;
+
+        for (int index = 0; index < inputMessages.size(); index++) {
+            if (inputMessages.get(index) instanceof UserMessage) {
+                lastUserMessageIndex = index;
+            }
+        }
+
+        if (lastUserMessageIndex < 0) {
             return;
         }
 
-        ChatMemoryRewinder.rewind(chatMemory, conversationId, userTexts.subList(0, userTexts.size() - 1));
+        List<Message> previousMessages = new ArrayList<>();
+
+        for (BaseMessage inputMessage : inputMessages.subList(0, lastUserMessageIndex)) {
+            String content = inputMessage.getContent();
+
+            if (inputMessage instanceof UserMessage) {
+                previousMessages
+                    .add(new org.springframework.ai.chat.messages.UserMessage(content == null ? "" : content));
+            } else if (inputMessage instanceof AssistantMessage && content != null && !content.isBlank()) {
+                previousMessages.add(new org.springframework.ai.chat.messages.AssistantMessage(content));
+            }
+        }
+
+        ChatMemoryRewinder.rewind(chatMemory, conversationId, previousMessages);
     }
 
     @Override

@@ -188,12 +188,14 @@ class CopilotSpringAIAgentTest {
         }
 
         @Test
-        void testKeepsTheMemoryWhenALongerHistoryDoesNotMatch() throws AGUIException {
+        void testReplacesTheMemoryWithTheClientHistoryWhenALongerHistoryDoesNotMatch() throws AGUIException {
             newPlainAgent().prepareChatMemory(
                 newInput(new State(), "Something the server never saw", "Use #random"), chatMemory,
                 CONVERSATION_ID);
 
-            assertThat(chatMemory.get(CONVERSATION_ID)).hasSize(4);
+            assertThat(chatMemory.get(CONVERSATION_ID))
+                .extracting(Message::getText)
+                .containsExactly("Something the server never saw");
         }
 
         @Test

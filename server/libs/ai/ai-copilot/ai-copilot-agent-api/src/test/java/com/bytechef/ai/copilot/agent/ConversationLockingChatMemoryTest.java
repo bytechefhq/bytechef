@@ -54,7 +54,7 @@ class ConversationLockingChatMemoryTest {
 
         try {
             Future<?> rewindFuture = executorService.submit(() -> ChatMemoryRewinder.rewind(
-                conversationLockingChatMemory, CONVERSATION_ID, List.of("Post a standup reminder")));
+                conversationLockingChatMemory, CONVERSATION_ID, List.of(new UserMessage("Post a standup reminder"))));
 
             Future<?> writeFuture = executorService.submit(() -> {
                 if (awaitQuietly(recordingChatMemory.rewindReadLatch)) {

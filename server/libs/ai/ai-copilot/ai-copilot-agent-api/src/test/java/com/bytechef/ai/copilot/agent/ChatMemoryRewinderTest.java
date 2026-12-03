@@ -18,6 +18,7 @@ package com.bytechef.ai.copilot.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -63,7 +64,7 @@ class ChatMemoryRewinderTest {
     void testKeepsTheMemoryWhenTheClientShowsEveryTurn() {
         ChatMemoryRewinder.rewind(
             chatMemory, CONVERSATION_ID,
-            List.of("Post a standup reminder", "User picked: #general", "Make it 10am"));
+            userTurns("Post a standup reminder", "User picked: #general", "Make it 10am"));
 
         assertThat(texts()).hasSize(6);
     }
@@ -71,7 +72,7 @@ class ChatMemoryRewinderTest {
     @Test
     void testDropsTheTurnsAfterAnEditedMessage() {
         ChatMemoryRewinder.rewind(
-            chatMemory, CONVERSATION_ID, List.of("Post a standup reminder"));
+            chatMemory, CONVERSATION_ID, userTurns("Post a standup reminder"));
 
         assertThat(texts()).containsExactly("Post a standup reminder", "Which channel?");
     }
@@ -79,7 +80,7 @@ class ChatMemoryRewinderTest {
     @Test
     void testDropsTheLastTurnWhenItIsRegenerated() {
         ChatMemoryRewinder.rewind(
-            chatMemory, CONVERSATION_ID, List.of("Post a standup reminder", "User picked: #general"));
+            chatMemory, CONVERSATION_ID, userTurns("Post a standup reminder", "User picked: #general"));
 
         assertThat(texts()).containsExactly(
             "Post a standup reminder", "Which channel?", "User picked: #general", "Done, posting to #general.");
@@ -87,26 +88,45 @@ class ChatMemoryRewinderTest {
 
     @Test
     void testResetsTheMemoryWhenTheHistoryRestartsAtTheFirstMessage() {
-        ChatMemoryRewinder.rewind(chatMemory, CONVERSATION_ID, List.of());
+        ChatMemoryRewinder.rewind(chatMemory, CONVERSATION_ID, userTurns());
 
         assertThat(texts()).isEmpty();
     }
 
     @Test
-    void testLeavesTheMemoryAloneWhenTheClientHistoryDoesNotMatch() {
+    void testReplacesTheMemoryWithTheClientHistoryWhenItMatchesNoTurn() {
         ChatMemoryRewinder.rewind(
-            chatMemory, CONVERSATION_ID, List.of("Something the server never saw"));
+            chatMemory, CONVERSATION_ID,
+            List.of(new UserMessage("Something the server never saw"), new AssistantMessage("Noted.")));
 
-        assertThat(texts()).hasSize(6);
+        assertThat(texts()).containsExactly("Something the server never saw", "Noted.");
     }
 
     @Test
-    void testNeverAddsMessages() {
+    void testReplacesTheMemoryWithTheClientHistoryWhenItShowsATurnTheMemoryNeverSaw() {
         ChatMemoryRewinder.rewind(
             chatMemory, CONVERSATION_ID,
-            List.of("Post a standup reminder", "User picked: #general", "Make it 10am", "An extra turn"));
+            userTurns("Post a standup reminder", "User picked: #general", "Make it 10am", "An extra turn"));
 
-        assertThat(texts()).hasSize(6);
+        assertThat(texts()).containsExactly(
+            "Post a standup reminder", "User picked: #general", "Make it 10am", "An extra turn");
+    }
+
+    @Test
+    void testReplacesAMemoryWhoseWindowDroppedTheEditedTurn() {
+        chatMemory.clear(CONVERSATION_ID);
+
+        chatMemory.add(
+            CONVERSATION_ID,
+            List.of(
+                new UserMessage("User picked: #general"), new AssistantMessage("Done, posting to #general."),
+                new UserMessage("Make it 10am"), new AssistantMessage("Moved it to 10am.")));
+
+        ChatMemoryRewinder.rewind(
+            chatMemory, CONVERSATION_ID,
+            List.of(new UserMessage("Post a standup reminder"), new AssistantMessage("Which channel?")));
+
+        assertThat(texts()).containsExactly("Post a standup reminder", "Which channel?");
     }
 
     @Test
@@ -119,7 +139,7 @@ class ChatMemoryRewinderTest {
                 new UserMessage("yes"), new AssistantMessage("Which channel?"), new UserMessage("no"),
                 new AssistantMessage("Which team?"), new UserMessage("yes"), new AssistantMessage("Done.")));
 
-        ChatMemoryRewinder.rewind(chatMemory, CONVERSATION_ID, List.of("yes"));
+        ChatMemoryRewinder.rewind(chatMemory, CONVERSATION_ID, userTurns("yes"));
 
         assertThat(texts()).containsExactly("yes", "Which channel?");
     }
@@ -135,7 +155,7 @@ class ChatMemoryRewinderTest {
                 new UserMessage("Make it 10am"), new AssistantMessage("Moved it to 10am.")));
 
         ChatMemoryRewinder.rewind(
-            chatMemory, CONVERSATION_ID, List.of("Post a standup reminder", "User picked: #general"));
+            chatMemory, CONVERSATION_ID, userTurns("Post a standup reminder", "User picked: #general"));
 
         assertThat(texts()).containsExactly("User picked: #general", "Done, posting to #general.");
     }
@@ -149,9 +169,9 @@ class ChatMemoryRewinderTest {
         try {
             List<Future<?>> rewindFutures = List.of(
                 executorService.submit(() -> ChatMemoryRewinder.rewind(
-                    interleavingChatMemory, CONVERSATION_ID, List.of("Post a standup reminder"))),
+                    interleavingChatMemory, CONVERSATION_ID, userTurns("Post a standup reminder"))),
                 executorService.submit(() -> ChatMemoryRewinder.rewind(
-                    interleavingChatMemory, CONVERSATION_ID, List.of("Post a standup reminder"))));
+                    interleavingChatMemory, CONVERSATION_ID, userTurns("Post a standup reminder"))));
 
             for (Future<?> rewindFuture : rewindFutures) {
                 rewindFuture.get(10, TimeUnit.SECONDS);
@@ -216,6 +236,12 @@ class ChatMemoryRewinderTest {
                 return false;
             }
         }
+    }
+
+    private static List<Message> userTurns(String... texts) {
+        return Arrays.stream(texts)
+            .<Message>map(UserMessage::new)
+            .toList();
     }
 
     private List<String> texts() {

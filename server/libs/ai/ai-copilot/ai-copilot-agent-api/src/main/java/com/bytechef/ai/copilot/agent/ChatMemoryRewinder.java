@@ -35,13 +35,18 @@ final class ChatMemoryRewinder {
     private ChatMemoryRewinder() {
     }
 
-    static void rewind(ChatMemory chatMemory, String conversationId, List<String> previousUserTexts) {
+    static void rewind(ChatMemory chatMemory, String conversationId, List<Message> previousMessages) {
         synchronized (ConversationLocks.get(conversationId)) {
-            rewindLocked(chatMemory, conversationId, previousUserTexts);
+            rewindLocked(chatMemory, conversationId, previousMessages);
         }
     }
 
-    private static void rewindLocked(ChatMemory chatMemory, String conversationId, List<String> previousUserTexts) {
+    private static void rewindLocked(ChatMemory chatMemory, String conversationId, List<Message> previousMessages) {
+        List<String> previousUserTexts = previousMessages.stream()
+            .filter(message -> message instanceof UserMessage)
+            .map(Message::getText)
+            .toList();
+
         List<Message> messages = chatMemory.get(conversationId);
 
         List<Integer> userMessageIndexes = new ArrayList<>();
@@ -66,9 +71,13 @@ final class ChatMemoryRewinder {
 
         if (keptUserMessageCount == 0) {
             log.warn(
-                "Chat memory of conversation {} matches none of the {} user turns the client shows; keeping its {} " +
-                    "user turns",
+                "Chat memory of conversation {} matches none of the {} user turns the client shows; replacing its {} " +
+                    "user turns with the client's history",
                 conversationId, previousUserTexts.size(), userMessageIndexes.size());
+
+            chatMemory.clear(conversationId);
+
+            chatMemory.add(conversationId, previousMessages);
 
             return;
         }
