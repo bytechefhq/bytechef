@@ -4554,6 +4554,7 @@ export enum PromotionResourceType {
   AutomationConfiguration = 'AUTOMATION_CONFIGURATION',
   DataTable = 'DATA_TABLE',
   IntegrationInstanceConfiguration = 'INTEGRATION_INSTANCE_CONFIGURATION',
+  KnowledgeBase = 'KNOWLEDGE_BASE',
   McpServer = 'MCP_SERVER',
   ProjectDeployment = 'PROJECT_DEPLOYMENT'
 }
