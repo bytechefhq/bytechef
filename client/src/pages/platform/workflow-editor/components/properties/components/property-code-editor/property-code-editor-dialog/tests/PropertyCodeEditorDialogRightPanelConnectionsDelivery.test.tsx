@@ -32,19 +32,18 @@ describe('PropertyCodeEditorDialogRightPanelConnectionsDelivery', () => {
         useWorkflowNodeDetailsPanelStore.setState({currentNode: undefined});
     });
 
-    it('points a shell script at the connections file', () => {
-        render(<PropertyCodeEditorDialogRightPanelConnectionsDelivery language="shell" />);
+    it('shows nothing for a shell script when the server passes connections', () => {
+        const {container} = render(<PropertyCodeEditorDialogRightPanelConnectionsDelivery language="shell" />);
 
-        expect(screen.getByText('$BYTECHEF_CONNECTIONS_FILE')).toBeInTheDocument();
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(container).toBeEmptyDOMElement();
     });
 
-    it('tells a JavaScript script in an external runner that perform receives the connections', () => {
+    it('shows nothing for a JavaScript script in an external runner when the server passes connections', () => {
         setTaskRunnerType('docker');
 
-        render(<PropertyCodeEditorDialogRightPanelConnectionsDelivery language="javascript" />);
+        const {container} = render(<PropertyCodeEditorDialogRightPanelConnectionsDelivery language="javascript" />);
 
-        expect(screen.getByText('perform(input, connection, context)')).toBeInTheDocument();
+        expect(container).toBeEmptyDOMElement();
     });
 
     it('shows nothing for a script in the GraalVM task runner', () => {
