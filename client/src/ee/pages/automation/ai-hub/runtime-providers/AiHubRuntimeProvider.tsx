@@ -733,16 +733,28 @@ const isAbortError = (error: unknown, signal: AbortSignal) =>
 
 export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>) {
     const continuationDisposerRef = useRef<(() => void) | null>(null);
+    const reattachedTranscriptGenerationRef = useRef<number | null>(null);
     const turnControllerRef = useRef<AbortController | null>(null);
 
-    const {addMessage, appendToLastAssistantMessage, chatId, editUserMessage, messages, mode} = useAiHubStore(
+    const {
+        addMessage,
+        appendToLastAssistantMessage,
+        chatId,
+        editUserMessage,
+        messages,
+        messagesLoading,
+        mode,
+        transcriptGeneration,
+    } = useAiHubStore(
         useShallow((state) => ({
             addMessage: state.addMessage,
             appendToLastAssistantMessage: state.appendToLastAssistantMessage,
             chatId: state.chatId,
             editUserMessage: state.editUserMessage,
             messages: state.messages,
+            messagesLoading: state.messagesLoading,
             mode: state.mode,
+            transcriptGeneration: state.transcriptGeneration,
         }))
     );
     const isRunning = useAiHubRunStateStore((state) => isChatRunning(state, chatId));
@@ -765,7 +777,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     );
 
     const attachToContinuation = useCallback(
-        (threadId: string) => {
+        (threadId: string, onNothingReceived?: () => void) => {
             aiHubRunStateStore.getState().setChatRunning(threadId, true);
 
             const subscriber = buildAiHubSubscriber({
@@ -781,9 +793,13 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             continuationDisposerRef.current?.();
 
             continuationDisposerRef.current = attachToInFlightRun({
-                onClose: () => {
+                onClose: (eventsReceived) => {
                     aiHubRunStateStore.getState().setChatRunning(threadId, false);
                     aiHubChatsStore.getState().clearActivityState(threadId);
+
+                    if (!eventsReceived) {
+                        onNothingReceived?.();
+                    }
                 },
                 subscriber,
                 threadId,
@@ -1320,6 +1336,29 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
         return () => cleanupForChatChange(previousChatId);
     }, [chatId]);
+
+    useEffect(() => {
+        if (
+            chatId == null ||
+            messagesLoading ||
+            reattachedTranscriptGenerationRef.current === transcriptGeneration ||
+            !isChatRunning(aiHubRunStateStore.getState(), chatId)
+        ) {
+            return;
+        }
+
+        reattachedTranscriptGenerationRef.current = transcriptGeneration;
+
+        const placeholderMessageId = generateMessageId();
+
+        addMessage({content: '', id: placeholderMessageId, role: 'assistant'});
+
+        attachToContinuation(chatId, () =>
+            useAiHubStore.setState((state) => ({
+                messages: state.messages.filter((message) => message.id !== placeholderMessageId),
+            }))
+        );
+    }, [addMessage, attachToContinuation, chatId, messagesLoading, transcriptGeneration]);
 
     useEffect(() => {
         return () => {
