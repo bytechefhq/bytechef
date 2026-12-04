@@ -29,8 +29,6 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Builds and launches the child job a parent task waits on.
- *
  * @author Ivica Cardic
  */
 public final class SubflowChildJobLauncher {
