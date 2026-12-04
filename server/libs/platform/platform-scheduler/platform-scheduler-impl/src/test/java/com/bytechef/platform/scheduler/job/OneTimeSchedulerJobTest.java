@@ -19,6 +19,7 @@ package com.bytechef.platform.scheduler.job;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -32,8 +33,11 @@ import com.bytechef.platform.scheduler.constant.QuartzTriggerSchedulerConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import org.jspecify.annotations.Nullable;
@@ -254,6 +258,84 @@ class OneTimeSchedulerJobTest {
         verify(scheduler).scheduleJob(triggerCaptor.capture());
 
         return triggerCaptor.getValue();
+    }
+
+    @Test
+    void testExecuteResumesTheExpiredSuspendInTheScheduledTenant() {
+        List<String> tenantIds = new ArrayList<>();
+
+        when(jobResumeFacade.resumeExpiredJob(JOB_RESUME_ID)).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return JobResumeOutcome.OK;
+        });
+
+        oneTimeSchedulerJob.setJobResumeFacade(jobResumeFacade);
+
+        JobExecutionContext context = createContext(Map.of(JobResumeId.TIMEOUT_TASK_PARAMETER, JOB_RESUME_ID));
+
+        context.getMergedJobDataMap()
+            .put(OneTimeSchedulerJob.TENANT_ID, "tenant1");
+
+        oneTimeSchedulerJob.execute(context);
+
+        assertEquals(List.of("tenant1"), tenantIds);
+        assertEquals(TenantContext.DEFAULT_TENANT_ID, TenantContext.getCurrentTenantId());
+    }
+
+    @Test
+    void testExecutePublishesTheResumeJobEventInTheScheduledTenant() {
+        List<String> tenantIds = recordPublishTenantIds();
+
+        JobExecutionContext context = createContext(Map.of());
+
+        context.getMergedJobDataMap()
+            .put(OneTimeSchedulerJob.TENANT_ID, "tenant1");
+
+        oneTimeSchedulerJob.execute(context);
+
+        verifyResumeJobEventPublished();
+
+        assertEquals(List.of("tenant1"), tenantIds);
+        assertEquals(TenantContext.DEFAULT_TENANT_ID, TenantContext.getCurrentTenantId());
+    }
+
+    @Test
+    void testExecuteTakesTheTenantFromTheResumeIdOfATaskScheduledWithoutATenant() {
+        List<String> tenantIds = recordPublishTenantIds();
+
+        JobResumeId jobResumeId = JobResumeId.of("tenant2", JOB_ID);
+
+        oneTimeSchedulerJob.execute(
+            createContext(Map.of(JobResumeId.TIMEOUT_TASK_PARAMETER, jobResumeId.toString())));
+
+        verifyResumeJobEventPublished();
+
+        assertEquals(List.of("tenant2"), tenantIds);
+    }
+
+    @Test
+    void testExecuteUsesTheDefaultTenantForATaskScheduledWithoutATenantOrAResumeId() {
+        List<String> tenantIds = recordPublishTenantIds();
+
+        TenantContext.runWithTenantId("tenant3", () -> oneTimeSchedulerJob.execute(createContext(Map.of())));
+
+        verifyResumeJobEventPublished();
+
+        assertEquals(List.of(TenantContext.DEFAULT_TENANT_ID), tenantIds);
+    }
+
+    private List<String> recordPublishTenantIds() {
+        List<String> tenantIds = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return null;
+        }).when(eventPublisher)
+            .publishEvent(any(Object.class));
+
+        return tenantIds;
     }
 
     private static JobExecutionContext createContext(
