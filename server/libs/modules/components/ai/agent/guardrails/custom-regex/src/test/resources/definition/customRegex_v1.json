@@ -5,7 +5,7 @@
   "clusterElementTypes": [ ],
   "clusterElements": [ {
     "name": "customRegexCheck",
-    "description": "User-defined regex — flags every match across all configured patterns.",
+    "description": "User-defined regex that flags every match across all configured patterns.",
     "element": { },
     "help": null,
     "outputDefinition": null,
@@ -155,7 +155,7 @@
     "workflowNodeDescription": null
   }, {
     "name": "customRegexSanitize",
-    "description": "User-defined regex — replaces matches with [name] placeholder.",
+    "description": "User-defined regex that replaces matches with [name] placeholder.",
     "element": { },
     "help": null,
     "outputDefinition": null,
@@ -311,7 +311,7 @@
   "connection": null,
   "customAction": false,
   "customActionHelp": null,
-  "description": "User-defined regex guardrail — flags or masks matches of a custom pattern.",
+  "description": "User-defined regex guardrail that flags or masks matches of a custom pattern.",
   "icon": "path:assets/custom-regex.svg",
   "inputs": [ ],
   "metadata": { },
