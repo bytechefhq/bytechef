@@ -20,7 +20,6 @@ import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.agui.server.spring.AgUiService;
-import com.bytechef.ai.agent.security.AgentAccessRestriction;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
@@ -30,6 +29,7 @@ import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
 import com.bytechef.ai.copilot.util.SourceRegistry;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
@@ -44,13 +44,9 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -67,7 +63,6 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
 
     private final Map<String, LocalAgent> localAgentMap;
     private final AgUiService agUiService;
-    private final ObjectProvider<AgentAccessRestriction> agentAccessRestrictions;
     private final WorkspaceAccessChecker workspaceAccessChecker;
     private final Map<WorkflowOwner, CopilotWorkflowAccessAuthorizer> workflowAccessAuthorizerMap;
     private final SourceRegistry sourceRegistry;
@@ -76,10 +71,9 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
     @SuppressFBWarnings("EI")
     CopilotChatFacadeImpl(
         AgUiService agUiService, List<LocalAgent> localAgents, Optional<WorkspaceAccessChecker> workspaceAccessChecker,
-        Optional<UserService> userService, ObjectProvider<AgentAccessRestriction> agentAccessRestrictions,
-        List<CopilotWorkflowAccessAuthorizer> workflowAccessAuthorizers, SourceRegistry sourceRegistry) {
+        Optional<UserService> userService, List<CopilotWorkflowAccessAuthorizer> workflowAccessAuthorizers,
+        SourceRegistry sourceRegistry) {
 
-        this.agentAccessRestrictions = agentAccessRestrictions;
         this.agUiService = agUiService;
         this.localAgentMap = localAgents.stream()
             .collect(Collectors.toMap(LocalAgent::getAgentId, localAgent -> localAgent));
@@ -95,9 +89,7 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
 
     @Override
     public SseEmitter chat(String agentId, AgUiParameters agUiParameters) {
-        SecurityContext securityContext = SecurityContextHolder.getContext();
-
-        if (isRestricted(securityContext.getAuthentication())) {
+        if (NonPlatformUserAuthentication.isCurrent()) {
             throw new AccessDeniedException("The current user cannot use the Copilot");
         }
 
@@ -232,8 +224,4 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
         }
     }
 
-    private boolean isRestricted(@Nullable Authentication authentication) {
-        return agentAccessRestrictions.stream()
-            .anyMatch(agentAccessRestriction -> agentAccessRestriction.isRestricted(authentication));
-    }
 }
