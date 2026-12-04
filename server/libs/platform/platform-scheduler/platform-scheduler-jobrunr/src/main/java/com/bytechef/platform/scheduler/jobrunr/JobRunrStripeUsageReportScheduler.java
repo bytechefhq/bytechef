@@ -25,25 +25,29 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 
 /**
- * Registers the hourly Stripe usage report when billing is enabled, the JobRunr counterpart of
- * {@code BillingSchedulingConfiguration}. The id is fixed and the schedule never changes, so registering it on every
- * start updates the same recurring job.
- *
  * @author Nicholas D'hondt
  */
 public class JobRunrStripeUsageReportScheduler {
 
     static final String STRIPE_USAGE_REPORT = "stripe-usage-report";
 
+    private final boolean billingEnabled;
     private final JobScheduler jobScheduler;
 
     @SuppressFBWarnings("EI")
-    public JobRunrStripeUsageReportScheduler(JobScheduler jobScheduler) {
+    public JobRunrStripeUsageReportScheduler(boolean billingEnabled, JobScheduler jobScheduler) {
+        this.billingEnabled = billingEnabled;
         this.jobScheduler = jobScheduler;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void scheduleStripeUsageReport() {
+        if (!billingEnabled) {
+            jobScheduler.deleteRecurringJob(STRIPE_USAGE_REPORT);
+
+            return;
+        }
+
         jobScheduler.createRecurrently(
             RecurringJobBuilder.aRecurringJob()
                 .withId(STRIPE_USAGE_REPORT)
