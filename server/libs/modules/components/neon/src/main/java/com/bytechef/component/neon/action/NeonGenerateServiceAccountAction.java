@@ -48,7 +48,7 @@ public class NeonGenerateServiceAccountAction {
     public static final ModifiableActionDefinition ACTION_DEFINITION = action("generateServiceAccount")
         .title("Generate Service Account")
         .description(
-            "Generates an RSA key pair, a JWKS document for the public key, and a random subject — everything " +
+            "Generates an RSA key pair, a JWKS document for the public key, and a random subject: everything " +
                 "needed to configure the connection's Self-Signed JWT authorization method, without running " +
                 "external tools.")
         .properties(

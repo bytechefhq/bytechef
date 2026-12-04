@@ -25,20 +25,20 @@ There is no external token endpoint involved, so this works even if you don't al
 similar provider for the project. This is the verified, working setup:
 
 1. Run this component's **Generate Service Account** action once (e.g. from the component's test panel, or as
-   a throwaway step in a workflow). It returns `privateKey`, `keyId`, `subject` and a `jwks` object — no
-   `openssl` or Python needed.
+   a throwaway step in a workflow). It returns `privateKey`, `keyId`, `subject` and a `jwks` object, so no
+   `openssl` or Python is needed.
 2. Copy the `jwks` output value (the whole `{"keys": [...]}` object) into a **public** GitHub Gist named
    `jwks.json` (create one at [gist.github.com](https://gist.github.com/)).
 3. Click **Raw** on that file, then swap the host in the URL: use
    `https://gist.githubusercontent.com/<user>/<gist-id>/raw/jwks.json` (**not**
-   `https://gist.github.com/<user>/<gist-id>/raw/jwks.json`). Verify with `curl -s <url>` before moving on
-   — it must print the JSON, not nothing.
+   `https://gist.github.com/<user>/<gist-id>/raw/jwks.json`). Verify with `curl -s <url>` before moving on:
+   it must print the JSON, not nothing.
 4. In the [Neon Console](https://console.neon.tech), go to **Postgres database** → **Data API** → **Configure Data API**,
    choose **Add Provider**, and enter that `https://gist.githubusercontent.com/<user>/<gist-id>/raw/jwks.json` URL as the
    JWKS URL.
 5. Create the ByteChef connection: choose **Self-Signed JWT** and enter the `privateKey`, `subject` and `keyId`
    from step 1.
-6. Grant the Postgres role your token executes as access to the tables you need — see
+6. Grant the Postgres role your token executes as access to the tables you need (see
    [Row-Level Security](#row-level-security) below. This step trips people up: a self-signed JWT with no
    explicit `role` claim runs as the **`anonymous`** Postgres role on Neon, not `authenticated`. Grants made to
    `authenticated` alone will not apply.
@@ -55,7 +55,7 @@ minutes, so it isn't suitable for scheduled workflows.
 
 RLS policies are enforced at the database level for every request made through the Data API. Postgres denies
 access to a table by default, regardless of a valid JWT, until you explicitly grant the executing role
-privileges on it — this is separate from and prior to RLS. For a self-signed JWT with no `role` claim, that
+privileges on it. This is separate from and prior to RLS. For a self-signed JWT with no `role` claim, that
 role is `anonymous`:
 
 ```sql

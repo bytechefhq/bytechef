@@ -40,7 +40,7 @@ public class SecretKeysComponentHandler implements ComponentHandler {
         this.componentDefinition = new SecretKeysComponentDefinitionImpl(
             component(SECRET_KEYS)
                 .title("Secret Keys")
-                .description("Detects — and optionally masks — API keys and credential-shaped secrets.")
+                .description("Detects, and optionally masks, API keys and credential-shaped secrets.")
                 .icon("path:assets/secret-keys.svg")
                 .categories(ComponentCategory.ARTIFICIAL_INTELLIGENCE)
                 .clusterElements(

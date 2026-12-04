@@ -40,7 +40,7 @@ public class PiiComponentHandler implements ComponentHandler {
         this.componentDefinition = new PiiComponentDefinitionImpl(
             component(PII)
                 .title("PII")
-                .description("Detects — and optionally masks — personally identifiable information.")
+                .description("Detects, and optionally masks, personally identifiable information.")
                 .icon("path:assets/pii.svg")
                 .categories(ComponentCategory.ARTIFICIAL_INTELLIGENCE)
                 .clusterElements(
