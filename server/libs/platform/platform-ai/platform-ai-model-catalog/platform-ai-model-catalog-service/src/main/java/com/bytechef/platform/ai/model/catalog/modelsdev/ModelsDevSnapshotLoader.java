@@ -20,18 +20,35 @@ import com.bytechef.platform.ai.model.catalog.CatalogProvider;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
  */
 public class ModelsDevSnapshotLoader {
 
+    private static final Logger log = LoggerFactory.getLogger(ModelsDevSnapshotLoader.class);
+
     static final String SNAPSHOT_RESOURCE = "/config/model-catalog/models-dev-api.json";
 
+    private final String resource;
+
+    public ModelsDevSnapshotLoader() {
+        this(SNAPSHOT_RESOURCE);
+    }
+
+    ModelsDevSnapshotLoader(String resource) {
+        this.resource = resource;
+    }
+
     public Map<String, CatalogProvider> load() {
-        try (InputStream inputStream = ModelsDevSnapshotLoader.class.getResourceAsStream(SNAPSHOT_RESOURCE)) {
+        try (InputStream inputStream = ModelsDevSnapshotLoader.class.getResourceAsStream(resource)) {
             if (inputStream == null) {
-                throw new IllegalStateException("Bundled models.dev snapshot not found at " + SNAPSHOT_RESOURCE);
+                log.warn("No bundled models.dev snapshot at {}; the catalog stays empty until the first refresh",
+                    resource);
+
+                return Map.of();
             }
 
             return parseAndValidate(inputStream);
@@ -51,7 +68,7 @@ public class ModelsDevSnapshotLoader {
 
         if (modelCount == 0) {
             throw new IllegalStateException(
-                "Bundled models.dev snapshot at " + SNAPSHOT_RESOURCE + " parsed to " + providers.size()
+                "Bundled models.dev snapshot parsed to " + providers.size()
                     + " providers but zero models in total");
         }
 
