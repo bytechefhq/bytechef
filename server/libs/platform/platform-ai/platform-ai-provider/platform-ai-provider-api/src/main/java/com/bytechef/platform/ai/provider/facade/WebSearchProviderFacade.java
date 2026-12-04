@@ -16,7 +16,7 @@
 
 package com.bytechef.platform.ai.provider.facade;
 
-import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnection;
+import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnectionDTO;
 import com.bytechef.platform.ai.provider.dto.WebSearchProviderDTO;
 import com.bytechef.platform.ai.provider.dto.WebSearchProviderTestResultDTO;
 import com.bytechef.platform.ai.websearch.WebSearchProvider;
@@ -31,7 +31,7 @@ public interface WebSearchProviderFacade {
     void deleteWebSearchProvider(String name, int environment);
 
     @Nullable
-    WebSearchProviderConnection fetchEnabledConnection(WebSearchProvider webSearchProvider, int environment);
+    WebSearchProviderConnectionDTO fetchEnabledConnection(WebSearchProvider webSearchProvider, int environment);
 
     List<WebSearchProviderDTO> getWebSearchProviders(int environment);
 

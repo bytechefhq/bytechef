@@ -16,7 +16,7 @@
 
 package com.bytechef.platform.ai.tool;
 
-import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnection;
+import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnectionDTO;
 import com.bytechef.platform.ai.provider.facade.WebSearchProviderConnectionTester;
 import com.bytechef.platform.ai.websearch.WebSearchProvider;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -39,7 +39,7 @@ class WebSearchProviderConnectionTesterImpl implements WebSearchProviderConnecti
     }
 
     @Override
-    public void test(WebSearchProvider webSearchProvider, WebSearchProviderConnection webSearchProviderConnection) {
+    public void test(WebSearchProvider webSearchProvider, WebSearchProviderConnectionDTO webSearchProviderConnection) {
         String apiKey = webSearchProviderConnection.apiKey();
         String baseUrl = webSearchProviderConnection.baseUrl();
 

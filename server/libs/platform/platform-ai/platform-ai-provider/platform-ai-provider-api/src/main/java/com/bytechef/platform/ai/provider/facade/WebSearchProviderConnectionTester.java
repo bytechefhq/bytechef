@@ -16,7 +16,7 @@
 
 package com.bytechef.platform.ai.provider.facade;
 
-import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnection;
+import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnectionDTO;
 import com.bytechef.platform.ai.websearch.WebSearchProvider;
 
 /**
@@ -24,5 +24,5 @@ import com.bytechef.platform.ai.websearch.WebSearchProvider;
  */
 public interface WebSearchProviderConnectionTester {
 
-    void test(WebSearchProvider webSearchProvider, WebSearchProviderConnection webSearchProviderConnection);
+    void test(WebSearchProvider webSearchProvider, WebSearchProviderConnectionDTO webSearchProviderConnection);
 }

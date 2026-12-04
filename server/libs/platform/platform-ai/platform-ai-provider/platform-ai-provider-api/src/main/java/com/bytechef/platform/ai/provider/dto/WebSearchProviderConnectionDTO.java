@@ -19,10 +19,10 @@ package com.bytechef.platform.ai.provider.dto;
 /**
  * @author Ivica Cardic
  */
-public record WebSearchProviderConnection(String apiKey, String baseUrl) {
+public record WebSearchProviderConnectionDTO(String apiKey, String baseUrl) {
 
     @Override
     public String toString() {
-        return "WebSearchProviderConnection[baseUrl=" + baseUrl + "]";
+        return "WebSearchProviderConnectionDTO[baseUrl=" + baseUrl + "]";
     }
 }
