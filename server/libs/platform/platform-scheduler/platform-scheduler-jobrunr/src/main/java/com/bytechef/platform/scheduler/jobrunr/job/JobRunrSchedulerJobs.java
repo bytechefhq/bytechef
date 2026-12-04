@@ -220,13 +220,23 @@ public class JobRunrSchedulerJobs {
      * Publishes a {@link TriggerPollEvent}, as {@code PollingTriggerJob} does.
      */
     public void executePollingTrigger(String workflowExecutionId) throws InterruptedException {
-        if (isStaleRun(workflowExecutionId)) {
+        String recurringJobId = ScheduledFireTimeFilter.getRecurringJobId();
+
+        if (Objects.isNull(recurringJobId)) {
+            log.warn(
+                "Unable to get scheduler recurring job ID in poll triggered workflowExecutionId={}",
+                workflowExecutionId);
+
+            return;
+        }
+
+        if (removeStaleRun(recurringJobId)) {
             return;
         }
 
         ScheduledFireTimeFilter.awaitScheduledTime();
 
-        if (isStaleRun(workflowExecutionId)) {
+        if (removeStaleRun(recurringJobId)) {
             return;
         }
 
@@ -239,13 +249,23 @@ public class JobRunrSchedulerJobs {
      * does with the Quartz fire time.
      */
     public void executeScheduleTrigger(String workflowExecutionId, String outputJson) throws InterruptedException {
-        if (isStaleRun(workflowExecutionId)) {
+        String recurringJobId = ScheduledFireTimeFilter.getRecurringJobId();
+
+        if (Objects.isNull(recurringJobId)) {
+            log.warn(
+                "Unable to get scheduler recurring job ID in schedule triggered workflowExecutionId={}",
+                workflowExecutionId);
+
+            return;
+        }
+
+        if (removeStaleRun(recurringJobId)) {
             return;
         }
 
         ScheduledFireTimeFilter.awaitScheduledTime();
 
-        if (isStaleRun(workflowExecutionId)) {
+        if (removeStaleRun(recurringJobId)) {
             return;
         }
 
@@ -339,14 +359,16 @@ public class JobRunrSchedulerJobs {
         return WorkflowNodeType.ofType(workflowTrigger.getType());
     }
 
-    private boolean isStaleRun(String workflowExecutionId) {
-        String recurringJobId = ScheduledFireTimeFilter.getRecurringJobId();
-
+    /**
+     * Checks if scheduled job is staled and removes it from schedule if it is
+     *
+     * @param recurringJobId jobId to check
+     * @return true if stale job removed, false otherwise
+     */
+    private boolean removeStaleRun(String recurringJobId) {
         if (jobRunrSchedules.isCurrentGeneration(recurringJobId)) {
             return false;
         }
-
-        log.debug("Skipping a run of a cancelled trigger for workflowExecutionId={}", workflowExecutionId);
 
         jobRunrSchedules.removeStaleGeneration(Objects.requireNonNull(recurringJobId));
 
