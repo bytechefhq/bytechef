@@ -67,7 +67,6 @@ const ThreadScrollToBottom: FC = () => (
 
 interface AiHubThreadProps {
     contentInsetRight?: boolean;
-    /** Shows the sample-question chips on an empty thread; off for a workflow chat, whose turns run a workflow. */
     showSuggestions?: boolean;
 }
 

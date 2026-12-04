@@ -321,7 +321,6 @@ interface BuildSubscriberDepsI {
     assistantMessageIndex?: number;
     chatId?: string;
     getLastUserMessage: () => string;
-    /** Fires after an {@code openWorkflowChatTab} result switched the hub to another chat. */
     onChatOpened?: (chat: {chatId: number; threadId: string}) => void;
     onRunStarted?: () => void;
     onTurnInFlight?: (threadId: string) => void;

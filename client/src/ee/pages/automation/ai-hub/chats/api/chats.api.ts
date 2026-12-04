@@ -73,10 +73,6 @@ export interface AiHubChatArtifactI {
 
 export type ChatKindType = 'STANDARD' | 'WORKFLOW_CHAT';
 
-/**
- * Whether a chat is served by a workflow's webhook rather than by the LLM. Use this instead of comparing kinds so
- * an LLM-only affordance is never offered in a chat with no LLM behind it.
- */
 export function isWebhookBridgedChat(kind: ChatKindType | undefined): boolean {
     return kind === 'WORKFLOW_CHAT';
 }
@@ -87,7 +83,6 @@ export interface AiHubChatI {
     environmentId: number;
     id: number;
     isOwner: boolean;
-    /** STANDARD talks to the LLM; WORKFLOW_CHAT is bound to a workflow execution and served by its webhook. */
     kind: ChatKindType;
     lastPreview: string | null;
     messageCount: number;

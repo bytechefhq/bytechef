@@ -13,10 +13,6 @@ export interface AskUserQuestionOptionDataI {
 }
 
 export interface AskUserQuestionDataI {
-    /**
-     * How the picked answers are sent: {@code 'plain'} sends the bare answer (one per line for several questions), for
-     * a reader that branches on the answer itself, such as a workflow. By default the message says what was picked.
-     */
     answerFormat?: 'plain';
     awaitingAnswer?: boolean;
     kind: 'ask-user-question';
