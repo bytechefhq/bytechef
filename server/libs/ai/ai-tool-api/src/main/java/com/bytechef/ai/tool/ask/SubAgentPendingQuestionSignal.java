@@ -23,12 +23,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 
 /**
- * Tells a callback that wraps an intelligent delegate whether the call it forwarded ended in a specialist question
- * rather than a finished answer. {@link SubAgentAskRelayToolCallback} renders such a question as the delegate's
- * ordinary result, so the result alone cannot say which it was. The wrapper installs a signal in the context it
- * forwards; the relay marks it when a question is pending. A {@link ToolContext}'s map is read-only, so the signal is a
- * mutable holder placed in it.
- *
  * @author Ivica Cardic
  */
 public final class SubAgentPendingQuestionSignal {

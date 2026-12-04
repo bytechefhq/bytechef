@@ -20,23 +20,6 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Thread-local channel carrying a question a specialist subagent raised during one delegation back out to the delegate
- * {@code ToolCallback}, which returns it as its own tool result so the parent agent's stream carries it to the client.
- *
- * <p>
- * Mirrors {@code SubagentProgressChannel}'s binding discipline (a {@link ThreadLocal} restored rather than cleared on
- * exit, so nesting is LIFO-safe) and differs in holding <b>at most one</b> payload. {@link #offer(String)} returns
- * {@code false} when one is already pending, letting the ask tool turn a second question in a single delegation into a
- * tool error: two simultaneous questions have no sensible rendering, and the specialist should ask one thing, stop, and
- * continue once answered.
- * </p>
- *
- * <p>
- * Read {@link #pending()} from <b>inside</b> the {@link #runWithChannel(Supplier)} scope. Stashing the payload
- * somewhere that outlives the binding so it can be read afterwards would put shared mutable state on a singleton
- * serving every concurrent delegation, where one conversation's question could surface in another's.
- * </p>
- *
  * @author Ivica Cardic
  */
 public final class SubagentAskChannel {
