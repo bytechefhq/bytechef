@@ -10,7 +10,6 @@ package com.bytechef.ee.ai.hub.web.rest;
 import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
-import com.bytechef.ai.agent.security.AgentAccessRestriction;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
@@ -27,6 +26,7 @@ import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.ee.ai.hub.util.Mode;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -45,8 +45,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -76,7 +74,6 @@ public class AiHubApiController {
     private static final String UNKNOWN_THREAD_REASON = "Unknown thread";
 
     private final AiHubChatAccessPolicy accessPolicy;
-    private final ObjectProvider<AgentAccessRestriction> agentAccessRestrictions;
     private final AiHubChatService chatService;
     private final AiHubChatStreamer chatStreamer;
     private final InFlightAiHubRunRegistry inFlightRunRegistry;
@@ -90,11 +87,9 @@ public class AiHubApiController {
         AiHubChatStreamer chatStreamer, InFlightAiHubRunRegistry inFlightRunRegistry, List<LocalAgent> localAgents,
         AiHubChatService chatService, AiHubChatAccessPolicy accessPolicy, UserService userService,
         ObjectProvider<WorkspaceAccessChecker> workspaceAccessCheckerProvider,
-        ObjectProvider<AgentAccessRestriction> agentAccessRestrictions,
         AiHubToolApprovalService toolApprovalService) {
 
         this.accessPolicy = accessPolicy;
-        this.agentAccessRestrictions = agentAccessRestrictions;
         this.chatService = chatService;
         this.chatStreamer = chatStreamer;
         this.inFlightRunRegistry = inFlightRunRegistry;
@@ -203,13 +198,7 @@ public class AiHubApiController {
     }
 
     private void rejectRestrictedUser() {
-        SecurityContext securityContext = SecurityContextHolder.getContext();
-
-        boolean restricted = agentAccessRestrictions.stream()
-            .anyMatch(agentAccessRestriction -> agentAccessRestriction.isRestricted(
-                securityContext.getAuthentication()));
-
-        if (restricted) {
+        if (NonPlatformUserAuthentication.isCurrent()) {
             throw new AccessDeniedException("The current user cannot use the AI Hub");
         }
     }

@@ -45,8 +45,8 @@ lists (never a sweep of every `ToolCallback` bean). ASK is read only: `ReadProje
 `ReadProjectWorkflowTools`, deployment reads, read pickers, `openWorkflowTab`. BUILD adds `ProjectTools`,
 `ProjectWorkflowLifecycleTools`, deployment writes, write pickers, and `buildWorkflow` / `importWorkflow`.
 The controller needs workspace role VIEWER for ASK and EDITOR for BUILD, checked through `WorkspaceAccessChecker`
-(`ai-agent-api`). A caller that any `AgentAccessRestriction` restricts is refused on the REST entry points and in
-`AiHubWorkspaceAccess` for GraphQL; Embedded registers one for its connected users.
+(`ai-agent-api`). A caller whose authentication is a `NonPlatformUserAuthentication`, such as an Embedded connected user, is
+refused on the REST entry points and in `AiHubWorkspaceAccess` for GraphQL.
 
 The hub has no main-scope dependency on automation or Embedded modules. Domain lookups go through SPIs that the
 domains implement: `AiHubWorkspaceResources` (`ai-hub-api`; workflow visibility, artifact workflow existence) and

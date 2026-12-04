@@ -10,6 +10,7 @@ package com.bytechef.ee.ai.hub.web.graphql;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApproval;
@@ -36,8 +37,12 @@ class AiHubRestrictedUserRejectionTest {
     void authenticateRestrictedUser() {
         SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
 
-        securityContext.setAuthentication(
-            mock(AiHubWorkspaceAccessTestSupport.RestrictedAuthentication.class));
+        AiHubWorkspaceAccessTestSupport.RestrictedAuthentication authentication =
+            mock(AiHubWorkspaceAccessTestSupport.RestrictedAuthentication.class);
+
+        when(authentication.isAuthenticated()).thenReturn(true);
+
+        securityContext.setAuthentication(authentication);
 
         SecurityContextHolder.setContext(securityContext);
     }

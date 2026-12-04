@@ -34,7 +34,6 @@ import com.agui.core.tool.Tool;
 import com.agui.json.ObjectMapperFactory;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
-import com.bytechef.ai.agent.security.AgentAccessRestriction;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
@@ -44,6 +43,7 @@ import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicy;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.chat.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
@@ -55,7 +55,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -127,8 +126,7 @@ class AiHubApiControllerTest {
         controller = new AiHubApiController(
             new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()), inFlightRunRegistry,
             List.of(askAgent, buildAgent), chatService,
-            accessPolicy, userService, permissionServiceProvider,
-            agentAccessRestrictions(), toolApprovalService);
+            accessPolicy, userService, permissionServiceProvider, toolApprovalService);
     }
 
     @Test
@@ -385,8 +383,7 @@ class AiHubApiControllerTest {
         AiHubApiController askOnlyController = new AiHubApiController(
             new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()), inFlightRunRegistry, List.of(askAgent),
             chatService,
-            accessPolicy, userService, permissionServiceProvider,
-            agentAccessRestrictions(), toolApprovalService);
+            accessPolicy, userService, permissionServiceProvider, toolApprovalService);
 
         stubExistingChat(chat(OWNER_USER_ID, WORKSPACE_ID));
 
@@ -601,8 +598,11 @@ class AiHubApiControllerTest {
     private static void authenticateRestrictedUser() {
         SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
 
-        securityContext.setAuthentication(
-            mock(RestrictedAuthentication.class));
+        RestrictedAuthentication authentication = mock(RestrictedAuthentication.class);
+
+        when(authentication.isAuthenticated()).thenReturn(true);
+
+        securityContext.setAuthentication(authentication);
 
         SecurityContextHolder.setContext(securityContext);
     }
@@ -627,15 +627,6 @@ class AiHubApiControllerTest {
             .thenReturn(Optional.of(chat));
         lenient().when(accessPolicy.canParticipate(chat, OWNER_USER_ID))
             .thenReturn(true);
-    }
-
-    private static ObjectProvider<AgentAccessRestriction> agentAccessRestrictions() {
-        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
-        AgentAccessRestriction agentAccessRestriction = RestrictedAuthentication.class::isInstance;
-
-        beanFactory.addBean("agentAccessRestriction", agentAccessRestriction);
-
-        return beanFactory.getBeanProvider(AgentAccessRestriction.class);
     }
 
     @SuppressWarnings("unchecked")
@@ -693,6 +684,6 @@ class AiHubApiControllerTest {
         throw new AssertionError("Expected a ResponseStatusException, but none was thrown");
     }
 
-    interface RestrictedAuthentication extends Authentication {
+    interface RestrictedAuthentication extends Authentication, NonPlatformUserAuthentication {
     }
 }

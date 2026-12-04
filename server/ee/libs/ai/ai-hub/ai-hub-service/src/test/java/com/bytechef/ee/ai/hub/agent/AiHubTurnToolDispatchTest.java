@@ -26,7 +26,6 @@ import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
-import com.bytechef.ai.agent.security.AgentAccessRestriction;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.ai.copilot.agent.CopilotChatClientResolver;
 import com.bytechef.config.ApplicationProperties;
@@ -70,7 +69,6 @@ import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 import tools.jackson.databind.json.JsonMapper;
@@ -148,7 +146,6 @@ class AiHubTurnToolDispatchTest {
         controller = new AiHubApiController(
             new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()), inFlightRunRegistry, agents, chatService,
             accessPolicy, userService, workspaceAccessCheckerProvider,
-            new StaticListableBeanFactory().getBeanProvider(AgentAccessRestriction.class),
             mock(AiHubToolApprovalService.class));
     }
 
