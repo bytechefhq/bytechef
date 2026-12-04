@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacksImpl;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ask.SubAgentAskRelay;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
