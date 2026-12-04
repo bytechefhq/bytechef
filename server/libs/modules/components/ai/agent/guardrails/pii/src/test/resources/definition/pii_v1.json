@@ -575,7 +575,7 @@
   "connection": null,
   "customAction": false,
   "customActionHelp": null,
-  "description": "Detects — and optionally masks — personally identifiable information.",
+  "description": "Detects, and optionally masks, personally identifiable information.",
   "icon": "path:assets/pii.svg",
   "inputs": [ ],
   "metadata": { },

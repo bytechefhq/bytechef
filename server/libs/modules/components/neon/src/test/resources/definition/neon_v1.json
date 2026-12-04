@@ -5,7 +5,7 @@
     "beforeSuspend": null,
     "beforeTimeoutResume": null,
     "deprecated": false,
-    "description": "Generates an RSA key pair, a JWKS document for the public key, and a random subject — everything needed to configure the connection's Self-Signed JWT authorization method, without running external tools.",
+    "description": "Generates an RSA key pair, a JWKS document for the public key, and a random subject: everything needed to configure the connection's Self-Signed JWT authorization method, without running external tools.",
     "help": null,
     "metadata": { },
     "name": "generateServiceAccount",
@@ -1101,7 +1101,7 @@
   } ],
   "clusterElements": [ {
     "name": "generateServiceAccount",
-    "description": "Generates an RSA key pair, a JWKS document for the public key, and a random subject — everything needed to configure the connection's Self-Signed JWT authorization method, without running external tools.",
+    "description": "Generates an RSA key pair, a JWKS document for the public key, and a random subject: everything needed to configure the connection's Self-Signed JWT authorization method, without running external tools.",
     "element": { },
     "help": null,
     "outputDefinition": {
