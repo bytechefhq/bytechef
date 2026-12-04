@@ -98,7 +98,7 @@ class ConnectedUserProjectFacadeTest {
     @Test
     void testAllowedComponentsExcludeWorkflowManagement() {
         List<ComponentDefinition> componentDefinitions = List.of(
-            newComponentDefinition("connectedUserWorkflow"), newComponentDefinition("crewline"),
+            newComponentDefinition("connectedUserWorkflow"), newComponentDefinition("acme"),
             newComponentDefinition("logger"));
 
         when(integrationInstanceConfigurationService.getIntegrationInstanceConfigurations(Environment.PRODUCTION, true))
@@ -110,7 +110,7 @@ class ConnectedUserProjectFacadeTest {
             Environment.PRODUCTION);
 
         assertThat(allowedComponentNames)
-            .contains("crewline", "logger")
+            .contains("acme", "logger")
             .doesNotContain("connectedUserWorkflow");
     }
 

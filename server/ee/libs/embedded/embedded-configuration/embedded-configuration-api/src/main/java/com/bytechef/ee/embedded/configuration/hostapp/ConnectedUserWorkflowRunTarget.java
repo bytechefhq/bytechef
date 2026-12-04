@@ -15,11 +15,11 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-public record ChatWorkflowRunTarget(
+public record ConnectedUserWorkflowRunTarget(
     String workflowId, long projectDeploymentId, @Nullable String missingConnectionComponentName,
     Map<String, ?> inputs) {
 
-    public ChatWorkflowRunTarget {
+    public ConnectedUserWorkflowRunTarget {
         inputs = Map.copyOf(inputs);
     }
 }

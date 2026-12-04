@@ -11,7 +11,7 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableStringProperty;
 import com.bytechef.component.definition.Parameters;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowTarget;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowTarget;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -25,11 +25,9 @@ import java.util.Locale;
  */
 public final class ConnectedUserWorkflowProperties {
 
-    public static final String CHAT_ID = "chatId";
     public static final String CONFIRMATION_TOKEN = "confirmationToken";
-    public static final String DELIVERY_URL = "deliveryUrl";
-    public static final String POST_MESSAGE_TYPE = "postMessageType";
-    public static final String SIGNING_SECRET = "signingSecret";
+    public static final String FINAL_STEP_TYPE = "finalStepType";
+    public static final String GROUP = "group";
     public static final String WORKFLOW_UUID = "workflowUuid";
 
     private static final String FIXED_DESCRIPTION = " Set it in the agent workflow; the model must not choose it.";
@@ -41,15 +39,17 @@ public final class ConnectedUserWorkflowProperties {
     private ConnectedUserWorkflowProperties() {
     }
 
-    public static ModifiableStringProperty chatId() {
-        return string(CHAT_ID)
-            .label("Chat Id")
-            .description("The id of the chat the user is talking in." + FIXED_DESCRIPTION)
+    public static ModifiableStringProperty group() {
+        return string(GROUP)
+            .label("Group")
+            .description(
+                "The id the host app groups the user's workflows by. Every workflow built with it keeps it, and its " +
+                    "final step receives it." + FIXED_DESCRIPTION)
             .required(true);
     }
 
-    public static ModifiableStringProperty[] withChatWorkflowTarget(ModifiableStringProperty... properties) {
-        ModifiableStringProperty[] targetProperties = chatWorkflowTarget();
+    public static ModifiableStringProperty[] withConnectedUserWorkflowTarget(ModifiableStringProperty... properties) {
+        ModifiableStringProperty[] targetProperties = connectedUserWorkflowTarget();
 
         ModifiableStringProperty[] allProperties = Arrays.copyOf(
             targetProperties, targetProperties.length + properties.length);
@@ -59,22 +59,14 @@ public final class ConnectedUserWorkflowProperties {
         return allProperties;
     }
 
-    private static ModifiableStringProperty[] chatWorkflowTarget() {
+    private static ModifiableStringProperty[] connectedUserWorkflowTarget() {
         return new ModifiableStringProperty[] {
-            chatId(),
-            string(DELIVERY_URL)
-                .label("Delivery URL")
-                .description("Where the host app receives chat messages." + FIXED_DESCRIPTION)
-                .required(true),
-            string(SIGNING_SECRET)
-                .label("Signing Secret")
-                .description("The secret the host app checks chat messages with." + FIXED_DESCRIPTION)
-                .required(true),
-            string(POST_MESSAGE_TYPE)
-                .label("Post Message Type")
+            group(),
+            string(FINAL_STEP_TYPE)
+                .label("Final Step Type")
                 .description(
-                    "The component action that posts a result to the chat, for example " +
-                        "crewline/v1/postMessage." + FIXED_DESCRIPTION)
+                    "The component action every built workflow ends with, as component/vN/action. It receives the " +
+                        "group and the result parameters." + FIXED_DESCRIPTION)
                 .required(true)
         };
     }
@@ -83,10 +75,9 @@ public final class ConnectedUserWorkflowProperties {
         return NEXT_RUN_FORMATTER.format(instant);
     }
 
-    public static ChatWorkflowTarget getChatWorkflowTarget(Parameters inputParameters) {
-        return new ChatWorkflowTarget(
-            inputParameters.getRequiredString(CHAT_ID), inputParameters.getRequiredString(DELIVERY_URL),
-            inputParameters.getRequiredString(SIGNING_SECRET), inputParameters.getRequiredString(POST_MESSAGE_TYPE));
+    public static ConnectedUserWorkflowTarget getConnectedUserWorkflowTarget(Parameters inputParameters) {
+        return new ConnectedUserWorkflowTarget(
+            inputParameters.getRequiredString(GROUP), inputParameters.getRequiredString(FINAL_STEP_TYPE));
     }
 
     public static ModifiableStringProperty workflowUuid() {

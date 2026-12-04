@@ -23,10 +23,10 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.embedded.configuration.domain.ConnectedUserProject;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowDetails;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowReference;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowRunTarget;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowDetails;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowReference;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowRunTarget;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -44,13 +44,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class ChatWorkflowDetailsResolverImplTest {
+class ConnectedUserWorkflowDetailsResolverImplTest {
 
     private static final long CONNECTED_USER_ID = 42;
     private static final long PROJECT_DEPLOYMENT_ID = 11;
     private static final long PROJECT_ID = 5;
     private static final String WORKFLOW_ID = "workflow-id";
-    private static final String CHAT_ID = "chat-1";
+    private static final String GROUP = "group-1";
     private static final String SCHEDULED_DEFINITION =
         "{\"label\":\"Monday digest\",\"triggers\":[{\"name\":\"trigger_1\",\"type\":\"schedule/v1/cron\"," +
             "\"parameters\":{\"expression\":\"0 9 * * *\",\"timezone\":\"UTC\"}}],\"tasks\":[]}";
@@ -68,7 +68,7 @@ class ChatWorkflowDetailsResolverImplTest {
     private final ConnectedUserRun connectedUserRun = new ConnectedUserRun(
         CONNECTED_USER_ID, "user-1", Environment.DEVELOPMENT, "agent-uuid");
 
-    private ChatWorkflowDetailsResolverImpl chatWorkflowDetailsResolver;
+    private ConnectedUserWorkflowDetailsResolverImpl connectedUserWorkflowDetailsResolver;
 
     @BeforeEach
     void beforeEach() {
@@ -80,7 +80,7 @@ class ChatWorkflowDetailsResolverImplTest {
         when(projectWorkflowService.getProjectWorkflows(eq(PROJECT_ID), anyString())).thenReturn(List.of());
         when(jobService.fetchLastWorkflowJob(any(List.class))).thenReturn(Optional.empty());
 
-        chatWorkflowDetailsResolver = new ChatWorkflowDetailsResolverImpl(
+        connectedUserWorkflowDetailsResolver = new ConnectedUserWorkflowDetailsResolverImpl(
             connectedUserProjectService, jobService, projectDeploymentService,
             projectDeploymentWorkflowService, projectWorkflowService, workflowConnectionSlot, workflowService);
     }
@@ -89,10 +89,11 @@ class ChatWorkflowDetailsResolverImplTest {
     void testEnabledScheduledWorkflowHasNextRun() {
         givenWorkflow(SCHEDULED_DEFINITION);
 
-        ChatWorkflowDetails chatWorkflowDetails = chatWorkflowDetailsResolver.getDetails(createReference(true));
+        ConnectedUserWorkflowDetails connectedUserWorkflowDetails =
+            connectedUserWorkflowDetailsResolver.getDetails(createReference(true));
 
-        assertThat(chatWorkflowDetails.name()).isEqualTo("Monday digest");
-        assertThat(chatWorkflowDetails.nextRun()).isNotNull()
+        assertThat(connectedUserWorkflowDetails.name()).isEqualTo("Monday digest");
+        assertThat(connectedUserWorkflowDetails.nextRun()).isNotNull()
             .isAfter(Instant.now());
     }
 
@@ -100,100 +101,103 @@ class ChatWorkflowDetailsResolverImplTest {
     void testDisabledWorkflowHasNoNextRun() {
         givenWorkflow(SCHEDULED_DEFINITION);
 
-        ChatWorkflowDetails chatWorkflowDetails = chatWorkflowDetailsResolver.getDetails(createReference(false));
+        ConnectedUserWorkflowDetails connectedUserWorkflowDetails =
+            connectedUserWorkflowDetailsResolver.getDetails(createReference(false));
 
-        assertThat(chatWorkflowDetails.nextRun()).isNull();
+        assertThat(connectedUserWorkflowDetails.nextRun()).isNull();
     }
 
     @Test
     void testBlankLabelFallsBackToDefaultName() {
         givenWorkflow("{\"triggers\":[],\"tasks\":[]}");
 
-        ChatWorkflowDetails chatWorkflowDetails = chatWorkflowDetailsResolver.getDetails(createReference(false));
+        ConnectedUserWorkflowDetails connectedUserWorkflowDetails =
+            connectedUserWorkflowDetailsResolver.getDetails(createReference(false));
 
-        assertThat(chatWorkflowDetails.name()).isEqualTo("Untitled workflow");
+        assertThat(connectedUserWorkflowDetails.name()).isEqualTo("Untitled workflow");
     }
 
     @Test
-    void testUserWithoutProjectHasNoChatWorkflows() {
+    void testUserWithoutProjectHasNoConnectedUserWorkflows() {
         when(connectedUserProjectService.fetchConnectUserProject("user-1", Environment.DEVELOPMENT))
             .thenReturn(Optional.empty());
 
-        assertThat(chatWorkflowDetailsResolver.getChatWorkflows(connectedUserRun)).isEmpty();
+        assertThat(connectedUserWorkflowDetailsResolver.getConnectedUserWorkflows(connectedUserRun)).isEmpty();
     }
 
     @Test
-    void testNoDeploymentHasNoChatWorkflows() {
+    void testNoDeploymentHasNoConnectedUserWorkflows() {
         when(projectDeploymentService.fetchProjectDeployment(PROJECT_ID, Environment.DEVELOPMENT))
             .thenReturn(Optional.empty());
 
-        assertThat(chatWorkflowDetailsResolver.getChatWorkflows(connectedUserRun)).isEmpty();
+        assertThat(connectedUserWorkflowDetailsResolver.getConnectedUserWorkflows(connectedUserRun)).isEmpty();
     }
 
     @Test
-    void testOnlyWorkflowsWithAChatIdAreChatWorkflows() {
+    void testOnlyWorkflowsWithAGroupAreConnectedUserWorkflows() {
         givenDeployment(true);
 
-        ProjectDeploymentWorkflow chatDeploymentWorkflow = givenDeploymentWorkflow(
-            WORKFLOW_ID, WORKFLOW_UUID, Map.of("chatId", CHAT_ID), true);
+        ProjectDeploymentWorkflow groupDeploymentWorkflow = givenDeploymentWorkflow(
+            WORKFLOW_ID, WORKFLOW_UUID, Map.of("connectedUserWorkflowGroup", GROUP), true);
         ProjectDeploymentWorkflow plainDeploymentWorkflow = givenDeploymentWorkflow(
             "plain-workflow-id", "plain-workflow-uuid", Map.of(), true);
-        ProjectDeploymentWorkflow blankChatDeploymentWorkflow = givenDeploymentWorkflow(
-            "blank-workflow-id", "blank-workflow-uuid", Map.of("chatId", " "), true);
+        ProjectDeploymentWorkflow blankGroupDeploymentWorkflow = givenDeploymentWorkflow(
+            "blank-workflow-id", "blank-workflow-uuid", Map.of("connectedUserWorkflowGroup", " "), true);
 
-        givenChatInputDefinition(WORKFLOW_ID, true);
+        givenGroupInputDefinition(WORKFLOW_ID, true);
 
         when(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(PROJECT_DEPLOYMENT_ID))
-            .thenReturn(List.of(chatDeploymentWorkflow, plainDeploymentWorkflow, blankChatDeploymentWorkflow));
+            .thenReturn(List.of(groupDeploymentWorkflow, plainDeploymentWorkflow, blankGroupDeploymentWorkflow));
 
-        assertThat(chatWorkflowDetailsResolver.getChatWorkflows(connectedUserRun))
+        assertThat(connectedUserWorkflowDetailsResolver.getConnectedUserWorkflows(connectedUserRun))
             .containsExactly(
-                new ChatWorkflowReference(
-                    WORKFLOW_UUID, WORKFLOW_ID, PROJECT_ID, PROJECT_DEPLOYMENT_ID, CHAT_ID, true, null));
+                new ConnectedUserWorkflowReference(
+                    WORKFLOW_UUID, WORKFLOW_ID, PROJECT_ID, PROJECT_DEPLOYMENT_ID, GROUP, true, null));
     }
 
     @Test
-    void testChatIdInputThatIsNotInternalOnlyIsNotAChatWorkflow() {
+    void testGroupInputThatIsNotInternalOnlyIsNotAConnectedUserWorkflow() {
         givenDeployment(true);
 
         ProjectDeploymentWorkflow userDeploymentWorkflow = givenDeploymentWorkflow(
-            WORKFLOW_ID, WORKFLOW_UUID, Map.of("chatId", CHAT_ID), true);
+            WORKFLOW_ID, WORKFLOW_UUID, Map.of("connectedUserWorkflowGroup", GROUP), true);
 
-        givenChatInputDefinition(WORKFLOW_ID, false);
+        givenGroupInputDefinition(WORKFLOW_ID, false);
 
         when(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(PROJECT_DEPLOYMENT_ID))
             .thenReturn(List.of(userDeploymentWorkflow));
 
-        assertThat(chatWorkflowDetailsResolver.getChatWorkflows(connectedUserRun)).isEmpty();
+        assertThat(connectedUserWorkflowDetailsResolver.getConnectedUserWorkflows(connectedUserRun)).isEmpty();
     }
 
     @Test
-    void testAgentWorkflowIsNotAChatWorkflow() {
+    void testAgentWorkflowIsNotAConnectedUserWorkflow() {
         givenDeployment(true);
 
         ProjectDeploymentWorkflow agentDeploymentWorkflow = givenDeploymentWorkflow(
-            "agent-workflow-id", connectedUserRun.agentWorkflowUuid(), Map.of("chatId", CHAT_ID), true);
+            "agent-workflow-id", connectedUserRun.agentWorkflowUuid(), Map.of("connectedUserWorkflowGroup", GROUP),
+            true);
 
         when(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(PROJECT_DEPLOYMENT_ID))
             .thenReturn(List.of(agentDeploymentWorkflow));
 
-        assertThat(chatWorkflowDetailsResolver.getChatWorkflows(connectedUserRun)).isEmpty();
+        assertThat(connectedUserWorkflowDetailsResolver.getConnectedUserWorkflows(connectedUserRun)).isEmpty();
     }
 
     @Test
     void testDisabledDeploymentMakesItsWorkflowsDisabled() {
         givenDeployment(false);
 
-        ProjectDeploymentWorkflow chatDeploymentWorkflow = givenDeploymentWorkflow(
-            WORKFLOW_ID, WORKFLOW_UUID, Map.of("chatId", CHAT_ID), true);
+        ProjectDeploymentWorkflow groupDeploymentWorkflow = givenDeploymentWorkflow(
+            WORKFLOW_ID, WORKFLOW_UUID, Map.of("connectedUserWorkflowGroup", GROUP), true);
 
-        givenChatInputDefinition(WORKFLOW_ID, true);
+        givenGroupInputDefinition(WORKFLOW_ID, true);
 
         when(projectDeploymentWorkflowService.getProjectDeploymentWorkflows(PROJECT_DEPLOYMENT_ID))
-            .thenReturn(List.of(chatDeploymentWorkflow));
+            .thenReturn(List.of(groupDeploymentWorkflow));
 
-        assertThat(chatWorkflowDetailsResolver.getChatWorkflows(connectedUserRun))
-            .extracting(ChatWorkflowReference::enabled)
+        assertThat(connectedUserWorkflowDetailsResolver.getConnectedUserWorkflows(connectedUserRun))
+            .extracting(ConnectedUserWorkflowReference::enabled)
             .containsExactly(false);
     }
 
@@ -202,32 +206,34 @@ class ChatWorkflowDetailsResolverImplTest {
         when(projectDeploymentWorkflowService.fetchProjectDeploymentWorkflow(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID))
             .thenReturn(Optional.empty());
 
-        assertThat(chatWorkflowDetailsResolver.fetchRunTarget(createReference(true))).isEmpty();
+        assertThat(connectedUserWorkflowDetailsResolver.fetchRunTarget(createReference(true))).isEmpty();
     }
 
     @Test
     void testRunTargetPassesMissingConnectionAndInputsThrough() {
-        Map<String, Object> inputs = Map.of("chatId", CHAT_ID, "deliveryUrl", "https://example.com/chat");
+        Map<String, Object> inputs = Map.of("connectedUserWorkflowGroup", GROUP, "city", "Zagreb");
 
         givenDeploymentWorkflow(WORKFLOW_ID, WORKFLOW_UUID, inputs, true);
 
         when(workflowConnectionSlot.findMissingRequiredComponentName(anyString(), any())).thenReturn("zendesk");
 
-        Optional<ChatWorkflowRunTarget> chatWorkflowRunTargetOptional = chatWorkflowDetailsResolver.fetchRunTarget(
-            createReference(true));
+        Optional<ConnectedUserWorkflowRunTarget> connectedUserWorkflowRunTargetOptional =
+            connectedUserWorkflowDetailsResolver.fetchRunTarget(
+                createReference(true));
 
-        assertThat(chatWorkflowRunTargetOptional)
-            .contains(new ChatWorkflowRunTarget(WORKFLOW_ID, PROJECT_DEPLOYMENT_ID, "zendesk", inputs));
+        assertThat(connectedUserWorkflowRunTargetOptional)
+            .contains(new ConnectedUserWorkflowRunTarget(WORKFLOW_ID, PROJECT_DEPLOYMENT_ID, "zendesk", inputs));
     }
 
-    private static ChatWorkflowReference createReference(boolean enabled) {
-        return new ChatWorkflowReference(
-            WORKFLOW_UUID, WORKFLOW_ID, PROJECT_ID, PROJECT_DEPLOYMENT_ID, CHAT_ID, enabled, null);
+    private static ConnectedUserWorkflowReference createReference(boolean enabled) {
+        return new ConnectedUserWorkflowReference(
+            WORKFLOW_UUID, WORKFLOW_ID, PROJECT_ID, PROJECT_DEPLOYMENT_ID, GROUP, enabled, null);
     }
 
-    private void givenChatInputDefinition(String workflowId, boolean internalOnly) {
-        String definition = "{\"inputs\":[{\"name\":\"chatId\",\"type\":\"string\",\"internalOnly\":" +
-            internalOnly + "}],\"tasks\":[]}";
+    private void givenGroupInputDefinition(String workflowId, boolean internalOnly) {
+        String definition =
+            "{\"inputs\":[{\"name\":\"connectedUserWorkflowGroup\",\"type\":\"string\",\"internalOnly\":" +
+                internalOnly + "}],\"tasks\":[]}";
 
         when(workflowService.getWorkflow(workflowId)).thenReturn(new Workflow(definition, Workflow.Format.JSON));
     }

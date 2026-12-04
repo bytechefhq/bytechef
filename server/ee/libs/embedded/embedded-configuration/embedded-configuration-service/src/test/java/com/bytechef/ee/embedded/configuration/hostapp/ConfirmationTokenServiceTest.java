@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.ee.embedded.configuration.exception.ChatWorkflowErrorType;
+import com.bytechef.ee.embedded.configuration.exception.ConnectedUserWorkflowErrorType;
 import com.bytechef.ee.embedded.configuration.hostapp.ConfirmationTokenService.Action;
 import com.bytechef.ee.embedded.configuration.hostapp.ConfirmationTokenService.Subject;
 import com.bytechef.exception.ConfigurationException;
@@ -36,11 +36,11 @@ import org.junit.jupiter.api.Test;
  */
 class ConfirmationTokenServiceTest {
 
-    private static final String CHAT_ID = "chat-1";
     private static final long CONNECTED_USER_ID = 7L;
+    private static final String ENCRYPTION_KEY = "test-encryption-key";
+    private static final String GROUP = "group-1";
     private static final Instant NOW = Instant.parse("2026-12-02T10:00:00Z");
     private static final String REVISION = "workflow-1:workflow-1:1";
-    private static final String SIGNING_SECRET = "whsec_secret";
     private static final String WORKFLOW_UUID = "uuid-1";
     private static final Duration TTL = Duration.ofMinutes(30);
 
@@ -49,74 +49,68 @@ class ConfirmationTokenServiceTest {
 
     @BeforeEach
     void beforeEach() {
-        ApplicationProperties applicationProperties = new ApplicationProperties();
-
-        ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
-
-        ApplicationProperties.Embedded.ChatWorkflow chatWorkflow = embedded.getChatWorkflow();
-
-        chatWorkflow.setConfirmationTtl(TTL);
+        ApplicationProperties applicationProperties = createApplicationProperties();
 
         clock = new MutableClock(NOW);
 
-        confirmationTokenService = new ConfirmationTokenServiceImpl(applicationProperties, clock);
+        confirmationTokenService = new ConfirmationTokenServiceImpl(applicationProperties, () -> ENCRYPTION_KEY, clock);
     }
 
     @Test
     void testVerifyAcceptsIssuedToken() {
         Subject subject = createSubject();
 
-        String token = confirmationTokenService.issue(subject, Action.ENABLE, SIGNING_SECRET);
+        String token = confirmationTokenService.issue(subject, Action.ENABLE);
 
-        assertThatCode(() -> confirmationTokenService.verify(token, subject, Action.ENABLE, SIGNING_SECRET))
+        assertThatCode(() -> confirmationTokenService.verify(token, subject, Action.ENABLE))
             .doesNotThrowAnyException();
     }
 
     @Test
     void testVerifyRefusesTokenFromEarlierRevision() {
-        String token = confirmationTokenService.issue(createSubject(), Action.ENABLE, SIGNING_SECRET);
+        String token = confirmationTokenService.issue(createSubject(), Action.ENABLE);
 
-        Subject updatedSubject = new Subject(WORKFLOW_UUID, CONNECTED_USER_ID, CHAT_ID, "workflow-1:workflow-2:1");
+        Subject updatedSubject = new Subject(WORKFLOW_UUID, CONNECTED_USER_ID, GROUP, "workflow-1:workflow-2:1");
 
-        assertConfirmationInvalid(token, updatedSubject, Action.ENABLE, SIGNING_SECRET);
+        assertConfirmationInvalid(token, updatedSubject, Action.ENABLE);
     }
 
     @Test
     void testVerifyRefusesOtherWorkflow() {
-        String token = confirmationTokenService.issue(createSubject(), Action.ENABLE, SIGNING_SECRET);
+        String token = confirmationTokenService.issue(createSubject(), Action.ENABLE);
 
-        Subject otherSubject = new Subject("uuid-2", CONNECTED_USER_ID, CHAT_ID, REVISION);
+        Subject otherSubject = new Subject("uuid-2", CONNECTED_USER_ID, GROUP, REVISION);
 
-        assertConfirmationInvalid(token, otherSubject, Action.ENABLE, SIGNING_SECRET);
+        assertConfirmationInvalid(token, otherSubject, Action.ENABLE);
     }
 
     @Test
     void testVerifyRefusesOtherAction() {
         Subject subject = createSubject();
 
-        String token = confirmationTokenService.issue(subject, Action.ENABLE, SIGNING_SECRET);
+        String token = confirmationTokenService.issue(subject, Action.ENABLE);
 
-        assertConfirmationInvalid(token, subject, Action.DELETE, SIGNING_SECRET);
+        assertConfirmationInvalid(token, subject, Action.DELETE);
     }
 
     @Test
     void testVerifyRefusesExpiredToken() {
         Subject subject = createSubject();
 
-        String token = confirmationTokenService.issue(subject, Action.ENABLE, SIGNING_SECRET);
+        String token = confirmationTokenService.issue(subject, Action.ENABLE);
 
         Instant expiresAt = NOW.plus(TTL);
 
         clock.setInstant(expiresAt.plusSeconds(1));
 
-        assertConfirmationInvalid(token, subject, Action.ENABLE, SIGNING_SECRET);
+        assertConfirmationInvalid(token, subject, Action.ENABLE);
     }
 
     @Test
     void testVerifyRefusesTamperedSignature() {
         Subject subject = createSubject();
 
-        String token = confirmationTokenService.issue(subject, Action.ENABLE, SIGNING_SECRET);
+        String token = confirmationTokenService.issue(subject, Action.ENABLE);
 
         int separatorIndex = token.indexOf('.');
 
@@ -128,79 +122,88 @@ class ConfirmationTokenServiceTest {
 
         assertThat(tamperedToken).isNotEqualTo(token);
 
-        assertConfirmationInvalid(tamperedToken, subject, Action.ENABLE, SIGNING_SECRET);
+        assertConfirmationInvalid(tamperedToken, subject, Action.ENABLE);
     }
 
     @Test
     void testVerifyRefusesTokenForOtherUser() {
-        String token = confirmationTokenService.issue(createSubject(), Action.ENABLE, SIGNING_SECRET);
+        String token = confirmationTokenService.issue(createSubject(), Action.ENABLE);
 
-        Subject otherSubject = new Subject(WORKFLOW_UUID, 8L, CHAT_ID, REVISION);
+        Subject otherSubject = new Subject(WORKFLOW_UUID, 8L, GROUP, REVISION);
 
-        assertConfirmationInvalid(token, otherSubject, Action.ENABLE, SIGNING_SECRET);
+        assertConfirmationInvalid(token, otherSubject, Action.ENABLE);
     }
 
     @Test
-    void testVerifyRefusesTokenForOtherChat() {
-        String token = confirmationTokenService.issue(createSubject(), Action.ENABLE, SIGNING_SECRET);
+    void testVerifyRefusesTokenForOtherGroup() {
+        String token = confirmationTokenService.issue(createSubject(), Action.ENABLE);
 
-        Subject otherSubject = new Subject(WORKFLOW_UUID, CONNECTED_USER_ID, "chat-2", REVISION);
+        Subject otherSubject = new Subject(WORKFLOW_UUID, CONNECTED_USER_ID, "group-2", REVISION);
 
-        assertConfirmationInvalid(token, otherSubject, Action.ENABLE, SIGNING_SECRET);
-    }
-
-    @Test
-    void testVerifyRefusesTokenSignedForOtherSecret() {
-        Subject subject = createSubject();
-
-        String token = confirmationTokenService.issue(subject, Action.ENABLE, SIGNING_SECRET);
-
-        assertConfirmationInvalid(token, subject, Action.ENABLE, "whsec_other");
+        assertConfirmationInvalid(token, otherSubject, Action.ENABLE);
     }
 
     @Test
     void testVerifyRefusesMissingToken() {
-        assertConfirmationInvalid(null, createSubject(), Action.ENABLE, SIGNING_SECRET);
+        assertConfirmationInvalid(null, createSubject(), Action.ENABLE);
     }
 
     @Test
-    void testIssueRefusesBlankSecret() {
-        assertThatThrownBy(() -> confirmationTokenService.issue(createSubject(), Action.ENABLE, " "))
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                configurationException -> assertThat(configurationException.getErrorKey())
-                    .isEqualTo(ChatWorkflowErrorType.HOST_APP_NOT_CONFIGURED.getErrorKey()));
-    }
-
-    @Test
-    void testVerifyRefusesTokenSignedWithRawSecret() throws GeneralSecurityException {
+    void testVerifyRefusesTokenIssuedWithAnotherEncryptionKey() {
         Subject subject = createSubject();
 
-        String token = confirmationTokenService.issue(subject, Action.ENABLE, SIGNING_SECRET);
+        ApplicationProperties applicationProperties = createApplicationProperties();
+
+        ConfirmationTokenService otherConfirmationTokenService = new ConfirmationTokenServiceImpl(
+            applicationProperties, () -> "other-encryption-key", clock);
+
+        String token = otherConfirmationTokenService.issue(subject, Action.ENABLE);
+
+        assertConfirmationInvalid(token, subject, Action.ENABLE);
+    }
+
+    @Test
+    void testVerifyRefusesTokenSignedWithRawEncryptionKey() throws GeneralSecurityException {
+        Subject subject = createSubject();
+
+        String token = confirmationTokenService.issue(subject, Action.ENABLE);
 
         String encodedPayload = token.substring(0, token.indexOf('.'));
 
         Mac mac = Mac.getInstance("HmacSHA256");
 
-        mac.init(new SecretKeySpec(SIGNING_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        mac.init(new SecretKeySpec(ENCRYPTION_KEY.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
 
-        byte[] rawSecretSignature = mac.doFinal(encodedPayload.getBytes(StandardCharsets.UTF_8));
+        byte[] rawKeySignature = mac.doFinal(encodedPayload.getBytes(StandardCharsets.UTF_8));
 
-        String rawSecretToken = encodedPayload + "." + EncodingUtils.urlEncodeBase64ToString(rawSecretSignature);
+        String rawKeyToken = encodedPayload + "." + EncodingUtils.urlEncodeBase64ToString(rawKeySignature);
 
-        assertConfirmationInvalid(rawSecretToken, subject, Action.ENABLE, SIGNING_SECRET);
+        assertConfirmationInvalid(rawKeyToken, subject, Action.ENABLE);
     }
 
-    private void assertConfirmationInvalid(String token, Subject subject, Action action, String signingSecret) {
-        assertThatThrownBy(() -> confirmationTokenService.verify(token, subject, action, signingSecret))
+    private void assertConfirmationInvalid(String token, Subject subject, Action action) {
+        assertThatThrownBy(() -> confirmationTokenService.verify(token, subject, action))
             .isInstanceOfSatisfying(
                 ConfigurationException.class,
                 configurationException -> assertThat(configurationException.getErrorKey())
-                    .isEqualTo(ChatWorkflowErrorType.CONFIRMATION_INVALID.getErrorKey()));
+                    .isEqualTo(ConnectedUserWorkflowErrorType.CONFIRMATION_INVALID.getErrorKey()));
+    }
+
+    private static ApplicationProperties createApplicationProperties() {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
+
+        ApplicationProperties.Embedded.ConnectedUserWorkflow connectedUserWorkflow =
+            embedded.getConnectedUserWorkflow();
+
+        connectedUserWorkflow.setConfirmationTtl(TTL);
+
+        return applicationProperties;
     }
 
     private static Subject createSubject() {
-        return new Subject(WORKFLOW_UUID, CONNECTED_USER_ID, CHAT_ID, REVISION);
+        return new Subject(WORKFLOW_UUID, CONNECTED_USER_ID, GROUP, REVISION);
     }
 
     private static final class MutableClock extends Clock {

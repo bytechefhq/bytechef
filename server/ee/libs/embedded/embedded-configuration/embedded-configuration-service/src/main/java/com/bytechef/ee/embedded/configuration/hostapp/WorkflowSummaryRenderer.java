@@ -9,7 +9,7 @@ package com.bytechef.ee.embedded.configuration.hostapp;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowDTO;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowDTO;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import java.time.DayOfWeek;
 import java.time.format.TextStyle;
@@ -53,8 +53,8 @@ public final class WorkflowSummaryRenderer {
     }
 
     public static String render(
-        Workflow workflow, String postMessageType, List<String> missingConnectionComponents, List<String> omitted,
-        Set<String> connectionComponentNames, ChatWorkflowDTO.Status status) {
+        Workflow workflow, String finalStepType, List<String> missingConnectionComponents, List<String> omitted,
+        Set<String> connectionComponentNames, ConnectedUserWorkflowDTO.Status status) {
 
         List<String> lines = new ArrayList<>();
 
@@ -75,7 +75,7 @@ public final class WorkflowSummaryRenderer {
             }
         }
 
-        lines.add(describeDestination(workflow, postMessageType));
+        lines.add(describeFinalStep(workflow, finalStepType));
 
         Set<String> approvalSteps = getApprovalSteps(workflow);
 
@@ -194,24 +194,28 @@ public final class WorkflowSummaryRenderer {
         }
     }
 
-    private static String describeDestination(Workflow workflow, String postMessageType) {
-        for (WorkflowTask workflowTask : workflow.getTasks(true)) {
-            if (Objects.equals(workflowTask.getType(), postMessageType)) {
-                return "Results are posted in this chat.";
+    private static String describeFinalStep(Workflow workflow, String finalStepType) {
+        List<WorkflowTask> workflowTasks = workflow.getTasks();
+
+        if (!workflowTasks.isEmpty()) {
+            WorkflowTask lastWorkflowTask = workflowTasks.getLast();
+
+            if (Objects.equals(lastWorkflowTask.getType(), finalStepType)) {
+                return "Each run ends with the \"" + getTitle(lastWorkflowTask) + "\" step.";
             }
         }
 
-        return "Results are not posted to any chat.";
+        return "Each run ends without sending its result.";
     }
 
-    private static String describeNextStep(ChatWorkflowDTO.Status status) {
+    private static String describeNextStep(ConnectedUserWorkflowDTO.Status status) {
         return switch (status) {
             case ACTIVE -> "Say \"run it now\" to test it.";
             case PAUSED -> "Say \"run it now\" to test it, or \"turn it on\" to start it.";
         };
     }
 
-    private static String describeStatus(ChatWorkflowDTO.Status status) {
+    private static String describeStatus(ConnectedUserWorkflowDTO.Status status) {
         return switch (status) {
             case ACTIVE -> " is updated. It is on and runs this version.";
             case PAUSED -> " is ready. It is not turned on yet.";

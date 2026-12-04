@@ -15,8 +15,8 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowProperties;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowResolver;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowResultDTO;
-import com.bytechef.ee.embedded.configuration.facade.ChatWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowResultDTO;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -46,7 +46,7 @@ public class ConnectedUserWorkflowCreateWorkflowAction {
             .description(
                 "Builds a workflow for the user from a plain language request and returns its summary. Show the " +
                     "summary to the user and ask whether to turn it on.")
-            .properties(ConnectedUserWorkflowProperties.withChatWorkflowTarget(
+            .properties(ConnectedUserWorkflowProperties.withConnectedUserWorkflowTarget(
                 string(PROMPT)
                     .label("Prompt")
                     .description("What the user wants the workflow to do and when it should run.")
@@ -59,12 +59,13 @@ public class ConnectedUserWorkflowCreateWorkflowAction {
         ConnectedUserRun connectedUserRun = connectedUserWorkflowResolver.resolveRun(
             (ActionContextAware) actionContext);
 
-        ChatWorkflowFacade chatWorkflowFacade = connectedUserWorkflowResolver.getChatWorkflowFacade();
+        ConnectedUserWorkflowFacade connectedUserWorkflowFacade =
+            connectedUserWorkflowResolver.getConnectedUserWorkflowFacade();
 
-        ChatWorkflowResultDTO chatWorkflowResultDTO = chatWorkflowFacade.build(
-            connectedUserRun, ConnectedUserWorkflowProperties.getChatWorkflowTarget(inputParameters),
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = connectedUserWorkflowFacade.build(
+            connectedUserRun, ConnectedUserWorkflowProperties.getConnectedUserWorkflowTarget(inputParameters),
             inputParameters.getRequiredString(PROMPT));
 
-        return ConnectedUserWorkflowResults.toMap(chatWorkflowResultDTO);
+        return ConnectedUserWorkflowResults.toMap(connectedUserWorkflowResultDTO);
     }
 }

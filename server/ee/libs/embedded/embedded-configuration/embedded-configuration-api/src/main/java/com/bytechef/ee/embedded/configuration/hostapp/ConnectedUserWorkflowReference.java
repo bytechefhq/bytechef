@@ -16,13 +16,13 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-public record ChatWorkflowReference(
-    String workflowUuid, String workflowId, long projectId, long projectDeploymentId, String chatId,
+public record ConnectedUserWorkflowReference(
+    String workflowUuid, String workflowId, long projectId, long projectDeploymentId, String group,
     boolean enabled, @Nullable Instant createdDate) {
 
-    public ChatWorkflowReference {
+    public ConnectedUserWorkflowReference {
         Objects.requireNonNull(workflowUuid, "workflowUuid");
         Objects.requireNonNull(workflowId, "workflowId");
-        Objects.requireNonNull(chatId, "chatId");
+        Objects.requireNonNull(group, "group");
     }
 }

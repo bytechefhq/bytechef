@@ -9,7 +9,7 @@ package com.bytechef.ee.embedded.configuration.hostapp;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.commons.util.JsonUtils;
-import com.bytechef.ee.embedded.configuration.exception.ChatWorkflowErrorType;
+import com.bytechef.ee.embedded.configuration.exception.ConnectedUserWorkflowErrorType;
 import com.bytechef.exception.ConfigurationException;
 import java.util.List;
 import java.util.Map;
@@ -20,18 +20,18 @@ import org.apache.commons.lang3.StringUtils;
  *
  * @author Ivica Cardic
  */
-public final class ChatWorkflowToolParameters {
+public final class ConnectedUserWorkflowToolParameters {
 
     private static final String FROM_AI = "fromAi(";
     private static final String LIST_WORKFLOWS_TYPE = "connectedUserWorkflow/v1/listWorkflows";
     private static final String NAME = "name";
     private static final String PARAMETERS = "parameters";
-    private static final List<String> TARGET_PARAMETERS = List.of(
-        "chatId", "deliveryUrl", "signingSecret", "postMessageType");
+    private static final List<String> LIST_WORKFLOWS_PARAMETERS = List.of("group");
+    private static final List<String> TARGET_PARAMETERS = List.of("group", "finalStepType");
     private static final String TOOL_TYPE_PREFIX = "connectedUserWorkflow/v1/";
     private static final String TYPE = "type";
 
-    private ChatWorkflowToolParameters() {
+    private ConnectedUserWorkflowToolParameters() {
     }
 
     public static void checkTargetIsFixed(Workflow agentWorkflow) {
@@ -58,7 +58,7 @@ public final class ChatWorkflowToolParameters {
         Map<?, ?> parameters = tool.get(PARAMETERS) instanceof Map<?, ?> parameterMap ? parameterMap : Map.of();
 
         List<String> requiredParameters = LIST_WORKFLOWS_TYPE.equals(type)
-            ? TARGET_PARAMETERS.subList(0, 1) : TARGET_PARAMETERS;
+            ? LIST_WORKFLOWS_PARAMETERS : TARGET_PARAMETERS;
 
         for (String requiredParameter : requiredParameters) {
             if (!(parameters.get(requiredParameter) instanceof String parameterValue) ||
@@ -67,7 +67,7 @@ public final class ChatWorkflowToolParameters {
                 throw new ConfigurationException(
                     "Set " + requiredParameter + " of " + tool.get(NAME) +
                         " in the agent workflow. The model must not choose it.",
-                    ChatWorkflowErrorType.HOST_APP_NOT_CONFIGURED);
+                    ConnectedUserWorkflowErrorType.TOOL_NOT_CONFIGURED);
             }
         }
     }

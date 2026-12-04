@@ -27,13 +27,13 @@ import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.ee.component.connecteduserworkflow.ConnectedUserWorkflowComponentHandler;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowDTO;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowResultDTO;
-import com.bytechef.ee.embedded.configuration.facade.ChatWorkflowFacade;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowRunTarget;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowTarget;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowDTO;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowResultDTO;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRunResolver;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowRunTarget;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowTarget;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
@@ -55,21 +55,19 @@ import org.springframework.beans.factory.ObjectProvider;
 @SuppressWarnings("unchecked")
 class ConnectedUserWorkflowActionsTest {
 
-    private static final String CHAT_ID = "chat-1";
+    private static final String FINAL_STEP_TYPE = "acme/v1/notify";
+    private static final String GROUP = "group-1";
     private static final String CONFIRMATION_TOKEN = "token-1";
-    private static final String DELIVERY_URL = "https://example.com/chat";
-    private static final String POST_MESSAGE_TYPE = "crewline/v1/postMessage";
-    private static final String SIGNING_SECRET = "secret";
     private static final String WORKFLOW_UUID = "workflow-uuid";
 
-    private static final ChatWorkflowTarget CHAT_WORKFLOW_TARGET = new ChatWorkflowTarget(
-        CHAT_ID, DELIVERY_URL, SIGNING_SECRET, POST_MESSAGE_TYPE);
+    private static final ConnectedUserWorkflowTarget CONNECTED_USER_WORKFLOW_TARGET = new ConnectedUserWorkflowTarget(
+        GROUP, FINAL_STEP_TYPE);
     private static final ConnectedUserRun CONNECTED_USER_RUN = new ConnectedUserRun(
         42L, "user-1", Environment.DEVELOPMENT, "agent-uuid");
-    private static final ChatWorkflowResultDTO RESULT = new ChatWorkflowResultDTO(
+    private static final ConnectedUserWorkflowResultDTO RESULT = new ConnectedUserWorkflowResultDTO(
         "Digest is ready.", WORKFLOW_UUID, CONFIRMATION_TOKEN);
 
-    private final ChatWorkflowFacade chatWorkflowFacade = mock(ChatWorkflowFacade.class);
+    private final ConnectedUserWorkflowFacade connectedUserWorkflowFacade = mock(ConnectedUserWorkflowFacade.class);
     private final ConnectedUserRunResolver connectedUserRunResolver = mock(ConnectedUserRunResolver.class);
     private final PrincipalJobFacade principalJobFacade = mock(PrincipalJobFacade.class);
 
@@ -78,14 +76,15 @@ class ConnectedUserWorkflowActionsTest {
     @BeforeEach
     void beforeEach() {
         connectedUserWorkflowComponentHandler = new ConnectedUserWorkflowComponentHandler(
-            provider(chatWorkflowFacade), connectedUserRunResolver, provider(principalJobFacade));
+            provider(connectedUserWorkflowFacade), connectedUserRunResolver, provider(principalJobFacade));
 
         when(connectedUserRunResolver.resolve(any())).thenReturn(Optional.of(CONNECTED_USER_RUN));
     }
 
     @Test
     void testCreateWorkflowDelegatesWithTheFixedTarget() throws Exception {
-        when(chatWorkflowFacade.build(CONNECTED_USER_RUN, CHAT_WORKFLOW_TARGET, "Post a digest")).thenReturn(RESULT);
+        when(connectedUserWorkflowFacade.build(CONNECTED_USER_RUN, CONNECTED_USER_WORKFLOW_TARGET, "Post a digest"))
+            .thenReturn(RESULT);
 
         Object result = perform("createWorkflow", withTarget(Map.of("prompt", "Post a digest")));
 
@@ -97,8 +96,9 @@ class ConnectedUserWorkflowActionsTest {
 
     @Test
     void testUpdateWorkflowDelegates() throws Exception {
-        when(chatWorkflowFacade.update(CONNECTED_USER_RUN, CHAT_WORKFLOW_TARGET, WORKFLOW_UUID, "Make it Monday"))
-            .thenReturn(new ChatWorkflowResultDTO("Digest is updated.", WORKFLOW_UUID, null));
+        when(connectedUserWorkflowFacade.update(CONNECTED_USER_RUN, CONNECTED_USER_WORKFLOW_TARGET, WORKFLOW_UUID,
+            "Make it Monday"))
+                .thenReturn(new ConnectedUserWorkflowResultDTO("Digest is updated.", WORKFLOW_UUID, null));
 
         Object result = perform(
             "updateWorkflow", withTarget(Map.of("workflowUuid", WORKFLOW_UUID, "change", "Make it Monday")));
@@ -108,8 +108,9 @@ class ConnectedUserWorkflowActionsTest {
 
     @Test
     void testEnableWorkflowPassesTheConfirmationToken() throws Exception {
-        when(chatWorkflowFacade.enable(CONNECTED_USER_RUN, CHAT_WORKFLOW_TARGET, WORKFLOW_UUID, CONFIRMATION_TOKEN))
-            .thenReturn(new ChatWorkflowResultDTO("Digest is on.", WORKFLOW_UUID, null));
+        when(connectedUserWorkflowFacade.enable(CONNECTED_USER_RUN, CONNECTED_USER_WORKFLOW_TARGET, WORKFLOW_UUID,
+            CONFIRMATION_TOKEN))
+                .thenReturn(new ConnectedUserWorkflowResultDTO("Digest is on.", WORKFLOW_UUID, null));
 
         Object result = perform(
             "enableWorkflow",
@@ -120,8 +121,8 @@ class ConnectedUserWorkflowActionsTest {
 
     @Test
     void testDisableWorkflowDelegates() throws Exception {
-        when(chatWorkflowFacade.disable(CONNECTED_USER_RUN, CHAT_WORKFLOW_TARGET, WORKFLOW_UUID))
-            .thenReturn(new ChatWorkflowResultDTO("Digest is paused.", WORKFLOW_UUID, null));
+        when(connectedUserWorkflowFacade.disable(CONNECTED_USER_RUN, CONNECTED_USER_WORKFLOW_TARGET, WORKFLOW_UUID))
+            .thenReturn(new ConnectedUserWorkflowResultDTO("Digest is paused.", WORKFLOW_UUID, null));
 
         Object result = perform("disableWorkflow", withTarget(Map.of("workflowUuid", WORKFLOW_UUID)));
 
@@ -130,8 +131,9 @@ class ConnectedUserWorkflowActionsTest {
 
     @Test
     void testDeleteWorkflowWithoutTokenAsksForConfirmation() throws Exception {
-        when(chatWorkflowFacade.delete(CONNECTED_USER_RUN, CHAT_WORKFLOW_TARGET, WORKFLOW_UUID, null))
-            .thenReturn(RESULT);
+        when(
+            connectedUserWorkflowFacade.delete(CONNECTED_USER_RUN, CONNECTED_USER_WORKFLOW_TARGET, WORKFLOW_UUID, null))
+                .thenReturn(RESULT);
 
         Object result = perform("deleteWorkflow", withTarget(Map.of("workflowUuid", WORKFLOW_UUID)));
 
@@ -139,14 +141,14 @@ class ConnectedUserWorkflowActionsTest {
     }
 
     @Test
-    void testListWorkflowsOfThisChat() throws Exception {
-        when(chatWorkflowFacade.getWorkflows(CONNECTED_USER_RUN, CHAT_ID))
+    void testListWorkflowsOfThisGroup() throws Exception {
+        when(connectedUserWorkflowFacade.getWorkflows(CONNECTED_USER_RUN, GROUP))
             .thenReturn(
                 List.of(
-                    new ChatWorkflowDTO(
-                        WORKFLOW_UUID, "Digest", ChatWorkflowDTO.Status.PAUSED, CHAT_ID, null, null, null)));
+                    new ConnectedUserWorkflowDTO(
+                        WORKFLOW_UUID, "Digest", ConnectedUserWorkflowDTO.Status.PAUSED, GROUP, null, null, null)));
 
-        Object result = perform("listWorkflows", Map.of("chatId", CHAT_ID));
+        Object result = perform("listWorkflows", Map.of("group", GROUP));
 
         assertThat((List<Map<String, Object>>) result)
             .singleElement()
@@ -156,20 +158,21 @@ class ConnectedUserWorkflowActionsTest {
     }
 
     @Test
-    void testListWorkflowsOfAllChats() throws Exception {
-        when(chatWorkflowFacade.getWorkflows(CONNECTED_USER_RUN, null)).thenReturn(List.of());
+    void testListWorkflowsOfAllGroups() throws Exception {
+        when(connectedUserWorkflowFacade.getWorkflows(CONNECTED_USER_RUN, null)).thenReturn(List.of());
 
-        perform("listWorkflows", Map.of("chatId", CHAT_ID, "scope", "ALL"));
+        perform("listWorkflows", Map.of("group", GROUP, "scope", "ALL"));
 
-        verify(chatWorkflowFacade).getWorkflows(CONNECTED_USER_RUN, null);
+        verify(connectedUserWorkflowFacade).getWorkflows(CONNECTED_USER_RUN, null);
     }
 
     @Test
     void testRunWorkflowNowStartsAJobWithTheDeploymentInputs() throws Exception {
-        Map<String, Object> inputs = Map.of("chatId", CHAT_ID, "deliveryUrl", DELIVERY_URL);
+        Map<String, Object> inputs = Map.of("connectedUserWorkflowGroup", GROUP, "city", "Zagreb");
 
-        when(chatWorkflowFacade.getRunTarget(CONNECTED_USER_RUN, CHAT_WORKFLOW_TARGET, WORKFLOW_UUID))
-            .thenReturn(new ChatWorkflowRunTarget("workflow-id", 11L, null, inputs));
+        when(
+            connectedUserWorkflowFacade.getRunTarget(CONNECTED_USER_RUN, CONNECTED_USER_WORKFLOW_TARGET, WORKFLOW_UUID))
+                .thenReturn(new ConnectedUserWorkflowRunTarget("workflow-id", 11L, null, inputs));
 
         Object result = perform("runWorkflowNow", withTarget(Map.of("workflowUuid", WORKFLOW_UUID)));
 
@@ -181,13 +184,14 @@ class ConnectedUserWorkflowActionsTest {
 
         assertThat(jobParametersDTO.getWorkflowId()).isEqualTo("workflow-id");
         assertThat(jobParametersDTO.getInputs()).isEqualTo(inputs);
-        assertThat(result).isEqualTo(Map.of("message", "Running it now. The result will post here."));
+        assertThat(result).isEqualTo(Map.of("message", "Running it now. Its final step receives the result."));
     }
 
     @Test
     void testRunWorkflowNowNamesTheMissingConnection() throws Exception {
-        when(chatWorkflowFacade.getRunTarget(CONNECTED_USER_RUN, CHAT_WORKFLOW_TARGET, WORKFLOW_UUID))
-            .thenReturn(new ChatWorkflowRunTarget("workflow-id", 11L, "zendesk", Map.of()));
+        when(
+            connectedUserWorkflowFacade.getRunTarget(CONNECTED_USER_RUN, CONNECTED_USER_WORKFLOW_TARGET, WORKFLOW_UUID))
+                .thenReturn(new ConnectedUserWorkflowRunTarget("workflow-id", 11L, "zendesk", Map.of()));
 
         Object result = perform("runWorkflowNow", withTarget(Map.of("workflowUuid", WORKFLOW_UUID)));
 
@@ -206,7 +210,7 @@ class ConnectedUserWorkflowActionsTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("does not run for a connected user");
 
-        verifyNoInteractions(chatWorkflowFacade);
+        verifyNoInteractions(connectedUserWorkflowFacade);
     }
 
     private Object perform(String actionName, Map<String, Object> inputParameters) throws Exception {
@@ -246,10 +250,8 @@ class ConnectedUserWorkflowActionsTest {
     private static Map<String, Object> withTarget(Map<String, Object> parameters) {
         Map<String, Object> targetParameters = new HashMap<>(parameters);
 
-        targetParameters.put("chatId", CHAT_ID);
-        targetParameters.put("deliveryUrl", DELIVERY_URL);
-        targetParameters.put("postMessageType", POST_MESSAGE_TYPE);
-        targetParameters.put("signingSecret", SIGNING_SECRET);
+        targetParameters.put("finalStepType", FINAL_STEP_TYPE);
+        targetParameters.put("group", GROUP);
 
         return targetParameters;
     }

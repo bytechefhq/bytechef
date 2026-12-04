@@ -14,5 +14,6 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-public record ChatWorkflowResultDTO(String message, @Nullable String workflowUuid, @Nullable String confirmationToken) {
+public record ConnectedUserWorkflowResultDTO(String message, @Nullable String workflowUuid,
+    @Nullable String confirmationToken) {
 }

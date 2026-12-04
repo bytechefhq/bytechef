@@ -15,8 +15,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-public record ChatWorkflowDTO(
-    String workflowUuid, String name, Status status, String chatId, @Nullable Instant nextRun,
+public record ConnectedUserWorkflowDTO(
+    String workflowUuid, String name, Status status, String group, @Nullable Instant nextRun,
     @Nullable String lastRunStatus, @Nullable Instant lastRunDate) {
 
     public enum Status {

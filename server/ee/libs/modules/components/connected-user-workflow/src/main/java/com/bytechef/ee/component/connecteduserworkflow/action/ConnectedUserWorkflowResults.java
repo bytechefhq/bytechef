@@ -7,7 +7,7 @@
 
 package com.bytechef.ee.component.connecteduserworkflow.action;
 
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowResultDTO;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowResultDTO;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -21,17 +21,17 @@ final class ConnectedUserWorkflowResults {
     private ConnectedUserWorkflowResults() {
     }
 
-    static Map<String, Object> toMap(ChatWorkflowResultDTO chatWorkflowResultDTO) {
+    static Map<String, Object> toMap(ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO) {
         Map<String, Object> result = new LinkedHashMap<>();
 
-        result.put("message", chatWorkflowResultDTO.message());
+        result.put("message", connectedUserWorkflowResultDTO.message());
 
-        if (chatWorkflowResultDTO.workflowUuid() != null) {
-            result.put("workflowUuid", chatWorkflowResultDTO.workflowUuid());
+        if (connectedUserWorkflowResultDTO.workflowUuid() != null) {
+            result.put("workflowUuid", connectedUserWorkflowResultDTO.workflowUuid());
         }
 
-        if (chatWorkflowResultDTO.confirmationToken() != null) {
-            result.put("confirmationToken", chatWorkflowResultDTO.confirmationToken());
+        if (connectedUserWorkflowResultDTO.confirmationToken() != null) {
+            result.put("confirmationToken", connectedUserWorkflowResultDTO.confirmationToken());
         }
 
         return result;

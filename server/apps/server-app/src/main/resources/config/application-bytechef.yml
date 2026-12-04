@@ -220,12 +220,12 @@ bytechef:
     # Origins allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages (EE), e.g.
     # https://app.example.com,https://admin.example.com. Empty lets any origin embed them.
     allowed-parent-origins: []
-    chat-workflow:
-      # How long a confirmation token sent with a chat built workflow's summary stays valid
+    connected-user-workflow:
+      # How long a confirmation token sent with an agent-built workflow's summary stays valid
       confirmation-ttl: PT30M
-      # Active chat built workflows a connected user may have
+      # Active agent-built workflows a connected user may have
       max-active-workflows-per-user: 20
-      # Chat built workflows that may be generated at the same time
+      # Agent-built workflows that may be generated at the same time
       max-concurrent-generations: 3
       # Workflow generations a connected user may start per day
       max-generations-per-user-per-day: 30

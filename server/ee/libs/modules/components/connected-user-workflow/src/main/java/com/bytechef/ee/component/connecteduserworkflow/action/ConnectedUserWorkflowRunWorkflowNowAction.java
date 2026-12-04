@@ -16,9 +16,9 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowProperties;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowResolver;
-import com.bytechef.ee.embedded.configuration.facade.ChatWorkflowFacade;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowRunTarget;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowRunTarget;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -55,9 +55,10 @@ public class ConnectedUserWorkflowRunWorkflowNowAction {
 
         return action("runWorkflowNow")
             .title("Run Workflow Now")
-            .description("Runs one of the user's workflows once, right now. The result is posted to the chat.")
+            .description("Runs one of the user's workflows once, right now. Its final step receives the result.")
             .properties(
-                ConnectedUserWorkflowProperties.withChatWorkflowTarget(ConnectedUserWorkflowProperties.workflowUuid()))
+                ConnectedUserWorkflowProperties
+                    .withConnectedUserWorkflowTarget(ConnectedUserWorkflowProperties.workflowUuid()))
             .perform(runWorkflowNowAction::perform);
     }
 
@@ -79,13 +80,14 @@ public class ConnectedUserWorkflowRunWorkflowNowAction {
         ConnectedUserRun connectedUserRun = connectedUserWorkflowResolver.resolveRun(
             (ActionContextAware) actionContext);
 
-        ChatWorkflowFacade chatWorkflowFacade = connectedUserWorkflowResolver.getChatWorkflowFacade();
+        ConnectedUserWorkflowFacade connectedUserWorkflowFacade =
+            connectedUserWorkflowResolver.getConnectedUserWorkflowFacade();
 
-        ChatWorkflowRunTarget chatWorkflowRunTarget = chatWorkflowFacade.getRunTarget(
-            connectedUserRun, ConnectedUserWorkflowProperties.getChatWorkflowTarget(inputParameters),
+        ConnectedUserWorkflowRunTarget connectedUserWorkflowRunTarget = connectedUserWorkflowFacade.getRunTarget(
+            connectedUserRun, ConnectedUserWorkflowProperties.getConnectedUserWorkflowTarget(inputParameters),
             inputParameters.getRequiredString(ConnectedUserWorkflowProperties.WORKFLOW_UUID));
 
-        String missingConnectionComponentName = chatWorkflowRunTarget.missingConnectionComponentName();
+        String missingConnectionComponentName = connectedUserWorkflowRunTarget.missingConnectionComponentName();
 
         if (missingConnectionComponentName != null) {
             return Map.of(
@@ -97,10 +99,10 @@ public class ConnectedUserWorkflowRunWorkflowNowAction {
         PrincipalJobFacade principalJobFacade = principalJobFacadeProvider.getObject();
 
         JobParametersDTO jobParametersDTO = new JobParametersDTO(
-            chatWorkflowRunTarget.workflowId(), new HashMap<>(chatWorkflowRunTarget.inputs()));
+            connectedUserWorkflowRunTarget.workflowId(), new HashMap<>(connectedUserWorkflowRunTarget.inputs()));
 
-        createJob(principalJobFacade, jobParametersDTO, chatWorkflowRunTarget.projectDeploymentId());
+        createJob(principalJobFacade, jobParametersDTO, connectedUserWorkflowRunTarget.projectDeploymentId());
 
-        return Map.of("message", "Running it now. The result will post here.");
+        return Map.of("message", "Running it now. Its final step receives the result.");
     }
 }

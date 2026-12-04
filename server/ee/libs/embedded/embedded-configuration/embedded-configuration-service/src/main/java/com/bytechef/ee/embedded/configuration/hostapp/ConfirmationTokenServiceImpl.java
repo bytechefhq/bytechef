@@ -9,7 +9,8 @@ package com.bytechef.ee.embedded.configuration.hostapp;
 
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.ee.embedded.configuration.exception.ChatWorkflowErrorType;
+import com.bytechef.ee.embedded.configuration.exception.ConnectedUserWorkflowErrorType;
+import com.bytechef.encryption.EncryptionKey;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -35,43 +36,42 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class ConfirmationTokenServiceImpl implements ConfirmationTokenService {
 
-    private static final String CONFIRMATION_TTL_PROPERTY = "bytechef.embedded.chat-workflow.confirmation-ttl";
+    private static final String CONFIRMATION_TTL_PROPERTY =
+        "bytechef.embedded.connected-user-workflow.confirmation-ttl";
     private static final String HMAC_ALGORITHM = "HmacSHA256";
-    private static final String KEY_DERIVATION_LABEL = "bytechef.chat-workflow.confirmation.v1";
+    private static final String KEY_DERIVATION_LABEL = "bytechef.connected-user-workflow.confirmation.v1";
     private static final String INVALID_MESSAGE = "The confirmation token is invalid or has expired";
     private static final String PAYLOAD_SEPARATOR = "|";
     private static final char TOKEN_SEPARATOR = '.';
 
     private final Clock clock;
     private final @Nullable Duration confirmationTtl;
+    private final EncryptionKey encryptionKey;
 
     @Autowired
-    public ConfirmationTokenServiceImpl(ApplicationProperties applicationProperties) {
-        this(applicationProperties, Clock.systemUTC());
+    public ConfirmationTokenServiceImpl(ApplicationProperties applicationProperties, EncryptionKey encryptionKey) {
+        this(applicationProperties, encryptionKey, Clock.systemUTC());
     }
 
     @SuppressFBWarnings("EI")
-    ConfirmationTokenServiceImpl(ApplicationProperties applicationProperties, Clock clock) {
+    ConfirmationTokenServiceImpl(ApplicationProperties applicationProperties, EncryptionKey encryptionKey,
+        Clock clock) {
         ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
 
-        ApplicationProperties.Embedded.ChatWorkflow chatWorkflow = embedded.getChatWorkflow();
+        ApplicationProperties.Embedded.ConnectedUserWorkflow connectedUserWorkflow =
+            embedded.getConnectedUserWorkflow();
 
         this.clock = clock;
-        this.confirmationTtl = chatWorkflow.getConfirmationTtl();
+        this.confirmationTtl = connectedUserWorkflow.getConfirmationTtl();
+        this.encryptionKey = encryptionKey;
     }
 
     @Override
-    public String issue(Subject subject, Action action, String signingSecret) {
+    public String issue(Subject subject, Action action) {
         Duration ttl = Objects.requireNonNull(confirmationTtl, CONFIRMATION_TTL_PROPERTY + " must be set");
 
         if (ttl.isNegative() || ttl.isZero()) {
             throw new IllegalStateException(CONFIRMATION_TTL_PROPERTY + " must be greater than 0, but is " + ttl);
-        }
-
-        if (isBlank(signingSecret)) {
-            throw new ConfigurationException(
-                "The agent has no signing secret, so it cannot ask for a confirmation",
-                ChatWorkflowErrorType.HOST_APP_NOT_CONFIGURED);
         }
 
         Instant now = clock.instant();
@@ -83,18 +83,18 @@ public class ConfirmationTokenServiceImpl implements ConfirmationTokenService {
         String encodedPayload = EncodingUtils.urlEncodeBase64ToString(payload);
 
         return encodedPayload + TOKEN_SEPARATOR + EncodingUtils.urlEncodeBase64ToString(
-            sign(encodedPayload, signingSecret));
+            sign(encodedPayload));
     }
 
     @Override
-    public void verify(@Nullable String token, Subject subject, Action action, String signingSecret) {
-        if (!isValid(token, subject, action, signingSecret)) {
-            throw new ConfigurationException(INVALID_MESSAGE, ChatWorkflowErrorType.CONFIRMATION_INVALID);
+    public void verify(@Nullable String token, Subject subject, Action action) {
+        if (!isValid(token, subject, action)) {
+            throw new ConfigurationException(INVALID_MESSAGE, ConnectedUserWorkflowErrorType.CONFIRMATION_INVALID);
         }
     }
 
-    private boolean isValid(@Nullable String token, Subject subject, Action action, @Nullable String signingSecret) {
-        if (token == null || isBlank(signingSecret)) {
+    private boolean isValid(@Nullable String token, Subject subject, Action action) {
+        if (token == null) {
             return false;
         }
 
@@ -106,7 +106,7 @@ public class ConfirmationTokenServiceImpl implements ConfirmationTokenService {
 
         String encodedPayload = token.substring(0, separatorIndex);
 
-        byte[] expectedSignature = sign(encodedPayload, signingSecret);
+        byte[] expectedSignature = sign(encodedPayload);
         byte[] actualSignature;
         String payload;
 
@@ -145,19 +145,16 @@ public class ConfirmationTokenServiceImpl implements ConfirmationTokenService {
         return EncodingUtils.urlEncodeBase64ToString(value);
     }
 
-    private static boolean isBlank(@Nullable String value) {
-        return value == null || value.isBlank();
-    }
-
     private static String toPayload(Subject subject, Action action) {
         return encode(subject.workflowUuid()) + PAYLOAD_SEPARATOR + subject.connectedUserId() + PAYLOAD_SEPARATOR +
-            encode(subject.chatId()) + PAYLOAD_SEPARATOR + action.name() + PAYLOAD_SEPARATOR +
+            encode(subject.group()) + PAYLOAD_SEPARATOR + action.name() + PAYLOAD_SEPARATOR +
             encode(subject.revision());
     }
 
-    private static byte[] deriveKey(String signingSecret) {
-        return hmac(
-            signingSecret.getBytes(StandardCharsets.UTF_8), KEY_DERIVATION_LABEL.getBytes(StandardCharsets.UTF_8));
+    private byte[] deriveKey() {
+        String key = encryptionKey.getKey();
+
+        return hmac(key.getBytes(StandardCharsets.UTF_8), KEY_DERIVATION_LABEL.getBytes(StandardCharsets.UTF_8));
     }
 
     private static byte[] hmac(byte[] key, byte[] value) {
@@ -172,7 +169,7 @@ public class ConfirmationTokenServiceImpl implements ConfirmationTokenService {
         }
     }
 
-    private static byte[] sign(String value, String signingSecret) {
-        return hmac(deriveKey(signingSecret), value.getBytes(StandardCharsets.UTF_8));
+    private byte[] sign(String value) {
+        return hmac(deriveKey(), value.getBytes(StandardCharsets.UTF_8));
     }
 }

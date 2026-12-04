@@ -149,7 +149,7 @@ class ConnectedUserRunResolverIntTest {
     private static final String UNFIXED_TOOL_WORKFLOW_DEFINITION = """
         {"label":"Agent","triggers":[],"tasks":[{"name":"aiAgent1","type":"aiAgent/v1/chat","parameters":{},
          "clusterElements":{"tools":[{"name":"createWorkflow1","type":"connectedUserWorkflow/v1/createWorkflow",
-                                      "parameters":{"chatId":"chat-1"}}]}}]}
+                                      "parameters":{"group":"group-1"}}]}}]}
         """;
 
     private static final String SLACK_WORKFLOW_DEFINITION = """
@@ -372,7 +372,7 @@ class ConnectedUserRunResolverIntTest {
 
         assertThatThrownBy(() -> connectedUserRunResolver.resolve(mockEditorRun(workflowId)))
             .isInstanceOf(ConfigurationException.class)
-            .hasMessage("Set deliveryUrl of createWorkflow1 in the agent workflow. The model must not choose it.");
+            .hasMessage("Set finalStepType of createWorkflow1 in the agent workflow. The model must not choose it.");
     }
 
     @Test

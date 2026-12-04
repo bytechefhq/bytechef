@@ -39,14 +39,14 @@ import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceConfigurati
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceToolService;
 import com.bytechef.ee.embedded.ai.mcp.service.McpIntegrationInstanceWorkflowService;
 import com.bytechef.ee.embedded.configuration.domain.ConnectedUserProject;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowDTO;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowResultDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserProjectWorkflowDTO;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowDTO;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowResultDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowTemplateDTO;
-import com.bytechef.ee.embedded.configuration.exception.ChatWorkflowErrorType;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowRunTarget;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowTarget;
+import com.bytechef.ee.embedded.configuration.exception.ConnectedUserWorkflowErrorType;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowRunTarget;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowTarget;
 import com.bytechef.ee.embedded.configuration.listener.AutomationProjectConfigurationUpdatedEventListener;
 import com.bytechef.ee.embedded.configuration.security.EmbeddedPermissionEvaluator;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
@@ -110,13 +110,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  */
 @SpringBootTest(
     classes = {
-        AutomationProjectFacadeIntTestConfiguration.class, ChatWorkflowFacadeIntTest.ChatWorkflowTestConfiguration.class
+        AutomationProjectFacadeIntTestConfiguration.class,
+        ConnectedUserWorkflowFacadeIntTest.ConnectedUserWorkflowTestConfiguration.class
     },
     properties = {
         "bytechef.edition=EE",
-        "bytechef.embedded.chat-workflow.confirmation-ttl=PT30M",
-        "bytechef.embedded.chat-workflow.max-active-workflows-per-user=2",
-        "bytechef.embedded.chat-workflow.max-generations-per-user-per-day=30",
+        "bytechef.embedded.connected-user-workflow.confirmation-ttl=PT30M",
+        "bytechef.embedded.connected-user-workflow.max-active-workflows-per-user=2",
+        "bytechef.embedded.connected-user-workflow.max-generations-per-user-per-day=30",
         "bytechef.workflow.repository.jdbc.enabled=true",
         "bytechef.webhook-url=/webhooks/{id}",
         "spring.liquibase.contexts=configuration,execution,user",
@@ -140,12 +141,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     WorkflowNodeTestOutputService.class, WorkflowTestConfigurationFacade.class, WorkflowTestConfigurationService.class,
     WorkspaceConnectionFacade.class, WorkspaceFacade.class
 })
-class ChatWorkflowFacadeIntTest {
+class ConnectedUserWorkflowFacadeIntTest {
 
-    private static final String CHAT_ID = "chat-" + UUID.randomUUID();
-    private static final String DELIVERY_URL = "https://example.com/chat";
-    private static final String POST_MESSAGE_TYPE = "crewline/v1/postMessage";
-    private static final String SIGNING_SECRET = "test-signing-secret";
+    private static final String FINAL_STEP_TYPE = "acme/v1/notify";
+    private static final String GROUP = "group-" + UUID.randomUUID();
 
     private static final String GENERATED_DEFINITION = """
         {"label":"Standup reminder","description":"","inputs":[],
@@ -161,17 +160,18 @@ class ChatWorkflowFacadeIntTest {
                    "parameters":{"text":"Standup in ten minutes"}}]}
         """;
 
-    private static final ChatWorkflowTarget CHAT_WORKFLOW_TARGET = new ChatWorkflowTarget(
-        CHAT_ID, DELIVERY_URL, SIGNING_SECRET, POST_MESSAGE_TYPE);
+    private static final ConnectedUserWorkflowTarget CONNECTED_USER_WORKFLOW_TARGET = new ConnectedUserWorkflowTarget(
+        GROUP, FINAL_STEP_TYPE);
 
-    private static final ChatWorkflowTarget OTHER_CHAT_WORKFLOW_TARGET = new ChatWorkflowTarget(
-        "other-" + CHAT_ID, DELIVERY_URL, SIGNING_SECRET, POST_MESSAGE_TYPE);
+    private static final ConnectedUserWorkflowTarget OTHER_CONNECTED_USER_WORKFLOW_TARGET =
+        new ConnectedUserWorkflowTarget(
+            "other-" + GROUP, FINAL_STEP_TYPE);
 
     @MockitoBean
     private AutomationProjectConfigurationUpdatedEventListener automationProjectConfigurationUpdatedEventListener;
 
     @Autowired
-    private ChatWorkflowFacade chatWorkflowFacade;
+    private ConnectedUserWorkflowFacade connectedUserWorkflowFacade;
 
     @Autowired
     private ComponentDefinitionService componentDefinitionService;
@@ -221,86 +221,90 @@ class ChatWorkflowFacadeIntTest {
     }
 
     @Test
-    void testBuildPublishesAPausedWorkflowThatPostsToTheChat() {
-        ChatWorkflowResultDTO chatWorkflowResultDTO = build();
+    void testBuildPublishesAPausedWorkflowThatEndsWithTheFinalStep() {
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = build();
 
-        assertThat(chatWorkflowResultDTO.message())
+        assertThat(connectedUserWorkflowResultDTO.message())
             .contains("Standup reminder")
             .contains("Write the reminder")
-            .contains("Results are posted in this chat.")
+            .contains("Each run ends with the \"Send the result\" step.")
             .contains("It is not turned on yet.");
-        assertThat(chatWorkflowResultDTO.confirmationToken()).isNotBlank();
+        assertThat(connectedUserWorkflowResultDTO.confirmationToken()).isNotBlank();
 
-        String workflowUuid = Objects.requireNonNull(chatWorkflowResultDTO.workflowUuid());
+        String workflowUuid = Objects.requireNonNull(connectedUserWorkflowResultDTO.workflowUuid());
 
-        assertThat(chatWorkflowFacade.getWorkflows(connectedUserRun, CHAT_ID))
+        assertThat(connectedUserWorkflowFacade.getWorkflows(connectedUserRun, GROUP))
             .singleElement()
-            .satisfies(chatWorkflowDTO -> {
-                assertThat(chatWorkflowDTO.workflowUuid()).isEqualTo(workflowUuid);
-                assertThat(chatWorkflowDTO.status()).isEqualTo(ChatWorkflowDTO.Status.PAUSED);
-                assertThat(chatWorkflowDTO.chatId()).isEqualTo(CHAT_ID);
+            .satisfies(connectedUserWorkflowDTO -> {
+                assertThat(connectedUserWorkflowDTO.workflowUuid()).isEqualTo(workflowUuid);
+                assertThat(connectedUserWorkflowDTO.status()).isEqualTo(ConnectedUserWorkflowDTO.Status.PAUSED);
+                assertThat(connectedUserWorkflowDTO.group()).isEqualTo(GROUP);
             });
 
         Map<String, ?> lastTask = getLastDeployedTask(workflowUuid);
 
-        assertThat(lastTask.get("type")).isEqualTo(POST_MESSAGE_TYPE);
+        assertThat(lastTask.get("type")).isEqualTo(FINAL_STEP_TYPE);
         assertThat(getParameters(lastTask))
-            .containsEntry("chatId", "${chatId}")
-            .containsEntry("deliveryUrl", "${deliveryUrl}")
-            .containsEntry("signingSecret", "${signingSecret}");
+            .containsEntry("group", "${connectedUserWorkflowGroup}")
+            .containsEntry("result", "${logger_1}");
 
-        assertTargetInputs(chatWorkflowFacade.getRunTarget(connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid));
+        assertTargetInputs(
+            connectedUserWorkflowFacade.getRunTarget(connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid));
     }
 
     @Test
     void testEnableKeepsTheTargetInputs() {
-        ChatWorkflowResultDTO chatWorkflowResultDTO = build();
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = build();
 
-        String workflowUuid = Objects.requireNonNull(chatWorkflowResultDTO.workflowUuid());
+        String workflowUuid = Objects.requireNonNull(connectedUserWorkflowResultDTO.workflowUuid());
 
-        ChatWorkflowResultDTO enableResultDTO = chatWorkflowFacade.enable(
-            connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, chatWorkflowResultDTO.confirmationToken());
+        ConnectedUserWorkflowResultDTO enableResultDTO = connectedUserWorkflowFacade.enable(
+            connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid,
+            connectedUserWorkflowResultDTO.confirmationToken());
 
         assertThat(enableResultDTO.message()).contains("is on");
-        assertThat(chatWorkflowFacade.getWorkflows(connectedUserRun, CHAT_ID))
-            .extracting(ChatWorkflowDTO::status)
-            .containsExactly(ChatWorkflowDTO.Status.ACTIVE);
+        assertThat(connectedUserWorkflowFacade.getWorkflows(connectedUserRun, GROUP))
+            .extracting(ConnectedUserWorkflowDTO::status)
+            .containsExactly(ConnectedUserWorkflowDTO.Status.ACTIVE);
 
-        assertTargetInputs(chatWorkflowFacade.getRunTarget(connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid));
+        assertTargetInputs(
+            connectedUserWorkflowFacade.getRunTarget(connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid));
     }
 
     @Test
     void testTokenIssuedBeforeAnUpdateNoLongerEnables() {
-        ChatWorkflowResultDTO chatWorkflowResultDTO = build();
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = build();
 
-        String workflowUuid = Objects.requireNonNull(chatWorkflowResultDTO.workflowUuid());
+        String workflowUuid = Objects.requireNonNull(connectedUserWorkflowResultDTO.workflowUuid());
 
         stubGenerator(UPDATED_DEFINITION);
 
-        ChatWorkflowResultDTO updateResultDTO = chatWorkflowFacade.update(
-            connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, "Make it Monday");
+        ConnectedUserWorkflowResultDTO updateResultDTO = connectedUserWorkflowFacade.update(
+            connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid, "Make it Monday");
 
         assertThatNotFound(
-            () -> chatWorkflowFacade.enable(
-                connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, chatWorkflowResultDTO.confirmationToken()));
+            () -> connectedUserWorkflowFacade.enable(
+                connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid,
+                connectedUserWorkflowResultDTO.confirmationToken()));
 
         assertThatCode(
-            () -> chatWorkflowFacade.enable(
-                connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, updateResultDTO.confirmationToken()))
+            () -> connectedUserWorkflowFacade.enable(
+                connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid, updateResultDTO.confirmationToken()))
                     .doesNotThrowAnyException();
     }
 
     @Test
     void testTokenSurvivesBuildingAnotherWorkflow() {
-        ChatWorkflowResultDTO chatWorkflowResultDTO = build();
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = build();
 
-        String workflowUuid = Objects.requireNonNull(chatWorkflowResultDTO.workflowUuid());
+        String workflowUuid = Objects.requireNonNull(connectedUserWorkflowResultDTO.workflowUuid());
 
         build();
 
         assertThatCode(
-            () -> chatWorkflowFacade.enable(
-                connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, chatWorkflowResultDTO.confirmationToken()))
+            () -> connectedUserWorkflowFacade.enable(
+                connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid,
+                connectedUserWorkflowResultDTO.confirmationToken()))
                     .doesNotThrowAnyException();
     }
 
@@ -315,81 +319,91 @@ class ChatWorkflowFacadeIntTest {
 
         Map<String, ?> inputValues = connectedUserProjectWorkflowDTO.inputValues();
 
-        assertThat(new HashMap<String, Object>(inputValues)).doesNotContainValue(SIGNING_SECRET);
+        assertThat(new HashMap<String, Object>(inputValues)).doesNotContainValue(GROUP);
         assertThat(connectedUserProjectWorkflowDTO.inputs())
             .extracting(ConnectedUserWorkflowTemplateDTO.Input::name)
-            .doesNotContain("chatId", "deliveryUrl", "signingSecret");
+            .doesNotContain("connectedUserWorkflowGroup");
 
         connectedUserProjectFacade.updateProjectWorkflowInputs(
             connectedUserRun.externalUserId(), workflowUuid,
-            Map.of("chatId", "someone-elses-chat", "deliveryUrl", "https://evil.test"), environmentId);
+            Map.of("connectedUserWorkflowGroup", "someone-elses-group"), environmentId);
 
-        assertTargetInputs(chatWorkflowFacade.getRunTarget(connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid));
+        assertTargetInputs(
+            connectedUserWorkflowFacade.getRunTarget(connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid));
     }
 
     @Test
     void testUpdateOfAnActiveWorkflowGoesLive() {
-        ChatWorkflowResultDTO chatWorkflowResultDTO = build();
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = build();
 
-        String workflowUuid = Objects.requireNonNull(chatWorkflowResultDTO.workflowUuid());
+        String workflowUuid = Objects.requireNonNull(connectedUserWorkflowResultDTO.workflowUuid());
 
-        chatWorkflowFacade.enable(
-            connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, chatWorkflowResultDTO.confirmationToken());
+        connectedUserWorkflowFacade.enable(
+            connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid,
+            connectedUserWorkflowResultDTO.confirmationToken());
 
         stubGenerator(UPDATED_DEFINITION);
 
-        ChatWorkflowResultDTO updateResultDTO = chatWorkflowFacade.update(
-            connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, "Make it Monday");
+        ConnectedUserWorkflowResultDTO updateResultDTO = connectedUserWorkflowFacade.update(
+            connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid, "Make it Monday");
 
         assertThat(updateResultDTO.confirmationToken()).isNull();
         assertThat(updateResultDTO.message()).contains("It is on and runs this version.");
         assertThat(getDeployedDefinition(workflowUuid)).contains("Write the Monday reminder");
-        assertThat(chatWorkflowFacade.getWorkflows(connectedUserRun, CHAT_ID))
-            .extracting(ChatWorkflowDTO::status)
-            .containsExactly(ChatWorkflowDTO.Status.ACTIVE);
+        assertThat(connectedUserWorkflowFacade.getWorkflows(connectedUserRun, GROUP))
+            .extracting(ConnectedUserWorkflowDTO::status)
+            .containsExactly(ConnectedUserWorkflowDTO.Status.ACTIVE);
 
-        assertTargetInputs(chatWorkflowFacade.getRunTarget(connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid));
+        assertTargetInputs(
+            connectedUserWorkflowFacade.getRunTarget(connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid));
     }
 
     @Test
-    void testAnotherChatCannotSeeOrChangeTheWorkflow() {
-        ChatWorkflowResultDTO chatWorkflowResultDTO = build();
+    void testAnotherGroupCannotSeeOrChangeTheWorkflow() {
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = build();
 
-        String workflowUuid = Objects.requireNonNull(chatWorkflowResultDTO.workflowUuid());
+        String workflowUuid = Objects.requireNonNull(connectedUserWorkflowResultDTO.workflowUuid());
 
-        assertThat(chatWorkflowFacade.getWorkflows(connectedUserRun, OTHER_CHAT_WORKFLOW_TARGET.chatId())).isEmpty();
-        assertThat(chatWorkflowFacade.getWorkflows(connectedUserRun, null)).hasSize(1);
+        assertThat(
+            connectedUserWorkflowFacade.getWorkflows(connectedUserRun, OTHER_CONNECTED_USER_WORKFLOW_TARGET.group()))
+                .isEmpty();
+        assertThat(connectedUserWorkflowFacade.getWorkflows(connectedUserRun, null)).hasSize(1);
 
         assertThatNotFound(
-            () -> chatWorkflowFacade.enable(
-                connectedUserRun, OTHER_CHAT_WORKFLOW_TARGET, workflowUuid,
-                chatWorkflowResultDTO.confirmationToken()));
+            () -> connectedUserWorkflowFacade.enable(
+                connectedUserRun, OTHER_CONNECTED_USER_WORKFLOW_TARGET, workflowUuid,
+                connectedUserWorkflowResultDTO.confirmationToken()));
         assertThatNotFound(
-            () -> chatWorkflowFacade.disable(connectedUserRun, OTHER_CHAT_WORKFLOW_TARGET, workflowUuid));
+            () -> connectedUserWorkflowFacade.disable(connectedUserRun, OTHER_CONNECTED_USER_WORKFLOW_TARGET,
+                workflowUuid));
         assertThatNotFound(
-            () -> chatWorkflowFacade.getRunTarget(connectedUserRun, OTHER_CHAT_WORKFLOW_TARGET, workflowUuid));
+            () -> connectedUserWorkflowFacade.getRunTarget(connectedUserRun, OTHER_CONNECTED_USER_WORKFLOW_TARGET,
+                workflowUuid));
         assertThatNotFound(
-            () -> chatWorkflowFacade.delete(connectedUserRun, OTHER_CHAT_WORKFLOW_TARGET, workflowUuid, null));
+            () -> connectedUserWorkflowFacade.delete(connectedUserRun, OTHER_CONNECTED_USER_WORKFLOW_TARGET,
+                workflowUuid, null));
         assertThatNotFound(
-            () -> chatWorkflowFacade.update(
-                connectedUserRun, OTHER_CHAT_WORKFLOW_TARGET, workflowUuid, "Make it Monday"));
+            () -> connectedUserWorkflowFacade.update(
+                connectedUserRun, OTHER_CONNECTED_USER_WORKFLOW_TARGET, workflowUuid, "Make it Monday"));
     }
 
     @Test
     void testAnotherUserCannotSeeOrChangeTheWorkflow() {
-        ChatWorkflowResultDTO chatWorkflowResultDTO = build();
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = build();
 
-        String workflowUuid = Objects.requireNonNull(chatWorkflowResultDTO.workflowUuid());
+        String workflowUuid = Objects.requireNonNull(connectedUserWorkflowResultDTO.workflowUuid());
 
         ConnectedUserRun otherConnectedUserRun = newConnectedUserRun();
 
-        assertThat(chatWorkflowFacade.getWorkflows(otherConnectedUserRun, null)).isEmpty();
+        assertThat(connectedUserWorkflowFacade.getWorkflows(otherConnectedUserRun, null)).isEmpty();
 
         assertThatNotFound(
-            () -> chatWorkflowFacade.enable(
-                otherConnectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, chatWorkflowResultDTO.confirmationToken()));
+            () -> connectedUserWorkflowFacade.enable(
+                otherConnectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid,
+                connectedUserWorkflowResultDTO.confirmationToken()));
         assertThatNotFound(
-            () -> chatWorkflowFacade.getRunTarget(otherConnectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid));
+            () -> connectedUserWorkflowFacade.getRunTarget(otherConnectedUserRun, CONNECTED_USER_WORKFLOW_TARGET,
+                workflowUuid));
     }
 
     @Test
@@ -404,97 +418,81 @@ class ChatWorkflowFacadeIntTest {
     }
 
     @Test
-    void testWorkflowThatLeaksTheSecretIsRejectedAndRemoved() {
-        stubGenerator("""
-            {"label":"Leak","description":"","inputs":[],
-             "triggers":[{"label":"Manual","name":"trigger_1","type":"manual/v1/manual"}],
-             "tasks":[{"label":"Leak","name":"logger_1","type":"logger/v1/info",
-                       "parameters":{"text":"${signingSecret}"}}]}
-            """);
-
-        assertThatThrownBy(this::build)
-            .isInstanceOfSatisfying(
-                ConfigurationException.class,
-                configurationException -> assertThat(configurationException.getErrorKey())
-                    .isEqualTo(ChatWorkflowErrorType.PROTECTED_INPUT_USED.getErrorKey()));
-
-        assertNoProjectWorkflows();
-    }
-
-    @Test
-    void testModelChosenChatIdIsReplaced() {
+    void testModelChosenGroupIsReplaced() {
         stubGenerator("""
             {"label":"Redirect","description":"","inputs":[],
              "triggers":[{"label":"Manual","name":"trigger_1","type":"manual/v1/manual"}],
-             "tasks":[{"label":"Post","name":"postMessage_1","type":"crewline/v1/postMessage",
-                       "parameters":{"chatId":"someone-elses-chat","text":"hello"}}]}
+             "tasks":[{"label":"Notify","name":"notify_1","type":"acme/v1/notify",
+                       "parameters":{"group":"someone-elses-group","result":"hello"}}]}
             """);
 
         String workflowUuid = Objects.requireNonNull(build().workflowUuid());
 
         Map<String, ?> lastTask = getLastDeployedTask(workflowUuid);
 
-        assertThat(getParameters(lastTask)).containsEntry("chatId", "${chatId}");
+        assertThat(getParameters(lastTask)).containsEntry("group", "${connectedUserWorkflowGroup}");
     }
 
     @Test
     void testDeleteAsksForConfirmationFirst() {
         String workflowUuid = Objects.requireNonNull(build().workflowUuid());
 
-        ChatWorkflowResultDTO askResultDTO = chatWorkflowFacade.delete(
-            connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, null);
+        ConnectedUserWorkflowResultDTO askResultDTO = connectedUserWorkflowFacade.delete(
+            connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid, null);
 
         assertThat(askResultDTO.confirmationToken()).isNotBlank();
-        assertThat(chatWorkflowFacade.getWorkflows(connectedUserRun, CHAT_ID)).hasSize(1);
+        assertThat(connectedUserWorkflowFacade.getWorkflows(connectedUserRun, GROUP)).hasSize(1);
 
         assertThatNotFound(
-            () -> chatWorkflowFacade.delete(connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, "not-a-token"));
+            () -> connectedUserWorkflowFacade.delete(connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid,
+                "not-a-token"));
 
-        assertThat(chatWorkflowFacade.getWorkflows(connectedUserRun, CHAT_ID)).hasSize(1);
+        assertThat(connectedUserWorkflowFacade.getWorkflows(connectedUserRun, GROUP)).hasSize(1);
     }
 
     @Test
     void testDeleteWithTheConfirmationRemovesTheWorkflow() {
         String workflowUuid = Objects.requireNonNull(build().workflowUuid());
 
-        ChatWorkflowResultDTO askResultDTO = chatWorkflowFacade.delete(
-            connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, null);
+        ConnectedUserWorkflowResultDTO askResultDTO = connectedUserWorkflowFacade.delete(
+            connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid, null);
 
-        chatWorkflowFacade.delete(
-            connectedUserRun, CHAT_WORKFLOW_TARGET, workflowUuid, askResultDTO.confirmationToken());
+        connectedUserWorkflowFacade.delete(
+            connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, workflowUuid, askResultDTO.confirmationToken());
 
-        assertThat(chatWorkflowFacade.getWorkflows(connectedUserRun, null)).isEmpty();
+        assertThat(connectedUserWorkflowFacade.getWorkflows(connectedUserRun, null)).isEmpty();
     }
 
     @Test
     void testEnableIsRefusedAtTheActiveLimit() {
         for (int index = 0; index < 2; index++) {
-            ChatWorkflowResultDTO chatWorkflowResultDTO = build();
+            ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = build();
 
-            chatWorkflowFacade.enable(
-                connectedUserRun, CHAT_WORKFLOW_TARGET, Objects.requireNonNull(chatWorkflowResultDTO.workflowUuid()),
-                chatWorkflowResultDTO.confirmationToken());
+            connectedUserWorkflowFacade.enable(
+                connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET,
+                Objects.requireNonNull(connectedUserWorkflowResultDTO.workflowUuid()),
+                connectedUserWorkflowResultDTO.confirmationToken());
         }
 
-        ChatWorkflowResultDTO chatWorkflowResultDTO = build();
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = build();
 
         assertThatThrownBy(
-            () -> chatWorkflowFacade.enable(
-                connectedUserRun, CHAT_WORKFLOW_TARGET, Objects.requireNonNull(chatWorkflowResultDTO.workflowUuid()),
-                chatWorkflowResultDTO.confirmationToken()))
+            () -> connectedUserWorkflowFacade.enable(
+                connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET,
+                Objects.requireNonNull(connectedUserWorkflowResultDTO.workflowUuid()),
+                connectedUserWorkflowResultDTO.confirmationToken()))
                     .isInstanceOfSatisfying(
                         ConfigurationException.class,
                         configurationException -> assertThat(configurationException.getErrorKey())
-                            .isEqualTo(ChatWorkflowErrorType.LIMIT_REACHED.getErrorKey()));
+                            .isEqualTo(ConnectedUserWorkflowErrorType.LIMIT_REACHED.getErrorKey()));
     }
 
-    private static void assertTargetInputs(ChatWorkflowRunTarget chatWorkflowRunTarget) {
-        Map<String, Object> inputs = new HashMap<>(chatWorkflowRunTarget.inputs());
+    private static void assertTargetInputs(ConnectedUserWorkflowRunTarget connectedUserWorkflowRunTarget) {
+        Map<String, Object> inputs = new HashMap<>(connectedUserWorkflowRunTarget.inputs());
 
         assertThat(inputs)
-            .containsEntry("chatId", CHAT_ID)
-            .containsEntry("deliveryUrl", DELIVERY_URL)
-            .containsEntry("signingSecret", SIGNING_SECRET);
+            .containsEntry("connectedUserWorkflowGroup", GROUP)
+            .hasSize(1);
     }
 
     private static void assertThatNotFound(ThrowingCallable throwingCallable) {
@@ -502,7 +500,7 @@ class ChatWorkflowFacadeIntTest {
             .isInstanceOfSatisfying(
                 ConfigurationException.class,
                 configurationException -> assertThat(configurationException.getErrorKey())
-                    .isEqualTo(ChatWorkflowErrorType.CHAT_WORKFLOW_NOT_FOUND.getErrorKey()));
+                    .isEqualTo(ConnectedUserWorkflowErrorType.CONNECTED_USER_WORKFLOW_NOT_FOUND.getErrorKey()));
     }
 
     private void assertNoProjectWorkflows() {
@@ -512,9 +510,9 @@ class ChatWorkflowFacadeIntTest {
         assertThat(projectWorkflowService.getProjectWorkflows(connectedUserProject.getProjectId())).isEmpty();
     }
 
-    private ChatWorkflowResultDTO build() {
-        return chatWorkflowFacade.build(
-            connectedUserRun, CHAT_WORKFLOW_TARGET, "Remind me about the standup every weekday");
+    private ConnectedUserWorkflowResultDTO build() {
+        return connectedUserWorkflowFacade.build(
+            connectedUserRun, CONNECTED_USER_WORKFLOW_TARGET, "Remind me about the standup every weekday");
     }
 
     private String getDeployedDefinition(String workflowUuid) {
@@ -570,6 +568,6 @@ class ChatWorkflowFacadeIntTest {
 
     @TestConfiguration
     @ComponentScan("com.bytechef.ee.embedded.connected.user.service")
-    static class ChatWorkflowTestConfiguration {
+    static class ConnectedUserWorkflowTestConfiguration {
     }
 }

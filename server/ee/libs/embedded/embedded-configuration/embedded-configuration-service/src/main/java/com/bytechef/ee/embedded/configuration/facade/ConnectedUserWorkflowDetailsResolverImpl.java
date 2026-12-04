@@ -19,12 +19,12 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.embedded.configuration.domain.ConnectedUserProject;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowDetails;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowDetailsResolver;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowPostProcessor;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowReference;
-import com.bytechef.ee.embedded.configuration.hostapp.ChatWorkflowRunTarget;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowDetails;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowDetailsResolver;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowPostProcessor;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowReference;
+import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserWorkflowRunTarget;
 import com.bytechef.ee.embedded.configuration.hostapp.WorkflowNextRunCalculator;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.configuration.util.InternalOnlyInputUtils;
@@ -52,7 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 @ConditionalOnEEVersion
 @SkipAutomationAuthorization
-public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResolver {
+public class ConnectedUserWorkflowDetailsResolverImpl implements ConnectedUserWorkflowDetailsResolver {
 
     private static final String DEFAULT_NAME = "Untitled workflow";
 
@@ -65,7 +65,7 @@ public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResol
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
-    public ChatWorkflowDetailsResolverImpl(
+    public ConnectedUserWorkflowDetailsResolverImpl(
         ConnectedUserProjectService connectedUserProjectService, JobService jobService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
@@ -82,17 +82,20 @@ public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResol
     }
 
     @Override
-    public Optional<ChatWorkflowReference> fetchChatWorkflow(ConnectedUserRun connectedUserRun, String workflowUuid) {
-        return getChatWorkflows(connectedUserRun).stream()
-            .filter(chatWorkflowReference -> Objects.equals(chatWorkflowReference.workflowUuid(), workflowUuid))
+    public Optional<ConnectedUserWorkflowReference>
+        fetchConnectedUserWorkflow(ConnectedUserRun connectedUserRun, String workflowUuid) {
+        return getConnectedUserWorkflows(connectedUserRun).stream()
+            .filter(connectedUserWorkflowReference -> Objects.equals(connectedUserWorkflowReference.workflowUuid(),
+                workflowUuid))
             .findFirst();
     }
 
     @Override
-    public Optional<ChatWorkflowRunTarget> fetchRunTarget(ChatWorkflowReference chatWorkflowReference) {
+    public Optional<ConnectedUserWorkflowRunTarget>
+        fetchRunTarget(ConnectedUserWorkflowReference connectedUserWorkflowReference) {
         Optional<ProjectDeploymentWorkflow> projectDeploymentWorkflowOptional = projectDeploymentWorkflowService
             .fetchProjectDeploymentWorkflow(
-                chatWorkflowReference.projectDeploymentId(), chatWorkflowReference.workflowId());
+                connectedUserWorkflowReference.projectDeploymentId(), connectedUserWorkflowReference.workflowId());
 
         if (projectDeploymentWorkflowOptional.isEmpty()) {
             return Optional.empty();
@@ -101,16 +104,16 @@ public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResol
         ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowOptional.get();
 
         String missingConnectionComponentName = workflowConnectionSlot.findMissingRequiredComponentName(
-            chatWorkflowReference.workflowId(), projectDeploymentWorkflow.getConnections());
+            connectedUserWorkflowReference.workflowId(), projectDeploymentWorkflow.getConnections());
 
         return Optional.of(
-            new ChatWorkflowRunTarget(
-                chatWorkflowReference.workflowId(), chatWorkflowReference.projectDeploymentId(),
+            new ConnectedUserWorkflowRunTarget(
+                connectedUserWorkflowReference.workflowId(), connectedUserWorkflowReference.projectDeploymentId(),
                 missingConnectionComponentName, projectDeploymentWorkflow.getInputs()));
     }
 
     @Override
-    public List<ChatWorkflowReference> getChatWorkflows(ConnectedUserRun connectedUserRun) {
+    public List<ConnectedUserWorkflowReference> getConnectedUserWorkflows(ConnectedUserRun connectedUserRun) {
         Optional<ConnectedUserProject> connectedUserProjectOptional =
             connectedUserProjectService.fetchConnectUserProject(
                 connectedUserRun.externalUserId(), connectedUserRun.environment());
@@ -134,15 +137,15 @@ public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResol
 
         long projectDeploymentId = projectDeployment.getId();
 
-        List<ChatWorkflowReference> chatWorkflowReferences = new ArrayList<>();
+        List<ConnectedUserWorkflowReference> connectedUserWorkflowReferences = new ArrayList<>();
 
         for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflowService
             .getProjectDeploymentWorkflows(projectDeploymentId)) {
 
             Map<String, ?> inputs = projectDeploymentWorkflow.getInputs();
 
-            if (!(inputs.get(ChatWorkflowPostProcessor.CHAT_ID_INPUT) instanceof String chatId) ||
-                StringUtils.isBlank(chatId)) {
+            if (!(inputs.get(ConnectedUserWorkflowPostProcessor.GROUP_INPUT) instanceof String group) ||
+                StringUtils.isBlank(group)) {
 
                 continue;
             }
@@ -155,31 +158,31 @@ public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResol
                 continue;
             }
 
-            if (!isChatInputInternalOnly(workflowId)) {
+            if (!isGroupInputInternalOnly(workflowId)) {
                 continue;
             }
 
-            chatWorkflowReferences.add(
-                new ChatWorkflowReference(
-                    workflowUuid, workflowId, projectId, projectDeploymentId, chatId,
+            connectedUserWorkflowReferences.add(
+                new ConnectedUserWorkflowReference(
+                    workflowUuid, workflowId, projectId, projectDeploymentId, group,
                     projectDeployment.isEnabled() && projectDeploymentWorkflow.isEnabled(),
                     getCreatedDate(projectId, workflowUuid)));
         }
 
-        return chatWorkflowReferences;
+        return connectedUserWorkflowReferences;
     }
 
-    private boolean isChatInputInternalOnly(String workflowId) {
+    private boolean isGroupInputInternalOnly(String workflowId) {
         Workflow workflow = workflowService.getWorkflow(workflowId);
 
         Set<String> internalOnlyInputNames = InternalOnlyInputUtils.getInternalOnlyInputNames(workflow);
 
-        return internalOnlyInputNames.contains(ChatWorkflowPostProcessor.CHAT_ID_INPUT);
+        return internalOnlyInputNames.contains(ConnectedUserWorkflowPostProcessor.GROUP_INPUT);
     }
 
     @Override
-    public ChatWorkflowDetails getDetails(ChatWorkflowReference chatWorkflowReference) {
-        Workflow workflow = workflowService.getWorkflow(chatWorkflowReference.workflowId());
+    public ConnectedUserWorkflowDetails getDetails(ConnectedUserWorkflowReference connectedUserWorkflowReference) {
+        Workflow workflow = workflowService.getWorkflow(connectedUserWorkflowReference.workflowId());
 
         String label = workflow.getLabel();
 
@@ -187,12 +190,12 @@ public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResol
 
         Instant nextRun = null;
 
-        if (chatWorkflowReference.enabled()) {
+        if (connectedUserWorkflowReference.enabled()) {
             nextRun = WorkflowNextRunCalculator.calculate(workflow, Instant.now());
         }
 
         Optional<Job> lastJobOptional = fetchLastJob(
-            chatWorkflowReference.projectId(), chatWorkflowReference.workflowUuid());
+            connectedUserWorkflowReference.projectId(), connectedUserWorkflowReference.workflowUuid());
 
         @Nullable
         String lastRunStatus = null;
@@ -208,7 +211,7 @@ public class ChatWorkflowDetailsResolverImpl implements ChatWorkflowDetailsResol
             lastRunDate = lastJob.getStartDate();
         }
 
-        return new ChatWorkflowDetails(name, nextRun, lastRunStatus, lastRunDate);
+        return new ConnectedUserWorkflowDetails(name, nextRun, lastRunStatus, lastRunDate);
     }
 
     private @Nullable Instant getCreatedDate(long projectId, String workflowUuid) {

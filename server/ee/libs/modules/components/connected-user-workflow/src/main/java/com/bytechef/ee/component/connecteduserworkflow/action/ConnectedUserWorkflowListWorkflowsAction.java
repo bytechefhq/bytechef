@@ -16,8 +16,8 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowProperties;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowResolver;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowDTO;
-import com.bytechef.ee.embedded.configuration.facade.ChatWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowDTO;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -35,7 +35,7 @@ import java.util.Map;
 public class ConnectedUserWorkflowListWorkflowsAction {
 
     static final String ALL = "ALL";
-    static final String CHAT = "CHAT";
+    static final String GROUP = "GROUP";
     static final String SCOPE = "scope";
 
     private final ConnectedUserWorkflowResolver connectedUserWorkflowResolver;
@@ -51,14 +51,14 @@ public class ConnectedUserWorkflowListWorkflowsAction {
 
         return action("listWorkflows")
             .title("List Workflows")
-            .description("Lists the user's workflows built in this chat, or all of the user's chat-built workflows.")
+            .description("Lists the user's workflows of this group, or every workflow an agent built for the user.")
             .properties(
-                ConnectedUserWorkflowProperties.chatId(),
+                ConnectedUserWorkflowProperties.group(),
                 string(SCOPE)
                     .label("Scope")
-                    .description("CHAT lists the workflows of this chat, ALL lists the workflows of every chat.")
-                    .options(option("Chat", CHAT), option("All", ALL))
-                    .defaultValue(CHAT))
+                    .description("GROUP lists the workflows of this group, ALL lists the workflows of every group.")
+                    .options(option("Group", GROUP), option("All", ALL))
+                    .defaultValue(GROUP))
             .perform(listWorkflowsAction::perform);
     }
 
@@ -67,33 +67,35 @@ public class ConnectedUserWorkflowListWorkflowsAction {
         ConnectedUserRun connectedUserRun = connectedUserWorkflowResolver.resolveRun(
             (ActionContextAware) actionContext);
 
-        String chatId = null;
+        String group = null;
 
-        if (!ALL.equals(inputParameters.getString(SCOPE, CHAT))) {
-            chatId = inputParameters.getRequiredString(ConnectedUserWorkflowProperties.CHAT_ID);
+        if (!ALL.equals(inputParameters.getString(SCOPE, GROUP))) {
+            group = inputParameters.getRequiredString(ConnectedUserWorkflowProperties.GROUP);
         }
 
-        ChatWorkflowFacade chatWorkflowFacade = connectedUserWorkflowResolver.getChatWorkflowFacade();
+        ConnectedUserWorkflowFacade connectedUserWorkflowFacade =
+            connectedUserWorkflowResolver.getConnectedUserWorkflowFacade();
 
         List<Map<String, Object>> workflows = new ArrayList<>();
 
-        for (ChatWorkflowDTO chatWorkflowDTO : chatWorkflowFacade.getWorkflows(connectedUserRun, chatId)) {
-            workflows.add(toMap(chatWorkflowDTO));
+        for (ConnectedUserWorkflowDTO connectedUserWorkflowDTO : connectedUserWorkflowFacade
+            .getWorkflows(connectedUserRun, group)) {
+            workflows.add(toMap(connectedUserWorkflowDTO));
         }
 
         return workflows;
     }
 
-    private static Map<String, Object> toMap(ChatWorkflowDTO chatWorkflowDTO) {
+    private static Map<String, Object> toMap(ConnectedUserWorkflowDTO connectedUserWorkflowDTO) {
         Map<String, Object> workflow = new LinkedHashMap<>();
 
-        Instant nextRun = chatWorkflowDTO.nextRun();
+        Instant nextRun = connectedUserWorkflowDTO.nextRun();
 
-        workflow.put("workflowUuid", chatWorkflowDTO.workflowUuid());
-        workflow.put("name", chatWorkflowDTO.name());
-        workflow.put("status", String.valueOf(chatWorkflowDTO.status()));
+        workflow.put("workflowUuid", connectedUserWorkflowDTO.workflowUuid());
+        workflow.put("name", connectedUserWorkflowDTO.name());
+        workflow.put("status", String.valueOf(connectedUserWorkflowDTO.status()));
         workflow.put("nextRun", nextRun == null ? null : ConnectedUserWorkflowProperties.formatTime(nextRun));
-        workflow.put("lastRunStatus", chatWorkflowDTO.lastRunStatus());
+        workflow.put("lastRunStatus", connectedUserWorkflowDTO.lastRunStatus());
 
         return workflow;
     }

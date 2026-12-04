@@ -16,14 +16,14 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ConfirmationTokenService {
 
-    String issue(Subject subject, Action action, String signingSecret);
+    String issue(Subject subject, Action action);
 
-    void verify(@Nullable String token, Subject subject, Action action, String signingSecret);
+    void verify(@Nullable String token, Subject subject, Action action);
 
     enum Action {
         DELETE, ENABLE
     }
 
-    record Subject(String workflowUuid, long connectedUserId, String chatId, String revision) {
+    record Subject(String workflowUuid, long connectedUserId, String group, String revision) {
     }
 }

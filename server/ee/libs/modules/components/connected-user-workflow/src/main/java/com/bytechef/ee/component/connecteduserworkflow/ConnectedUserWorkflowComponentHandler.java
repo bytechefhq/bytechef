@@ -20,7 +20,7 @@ import com.bytechef.ee.component.connecteduserworkflow.action.ConnectedUserWorkf
 import com.bytechef.ee.component.connecteduserworkflow.action.ConnectedUserWorkflowRunWorkflowNowAction;
 import com.bytechef.ee.component.connecteduserworkflow.action.ConnectedUserWorkflowUpdateWorkflowAction;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowResolver;
-import com.bytechef.ee.embedded.configuration.facade.ChatWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRunResolver;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -39,12 +39,12 @@ public class ConnectedUserWorkflowComponentHandler implements ComponentHandler {
     private final ComponentDefinition componentDefinition;
 
     public ConnectedUserWorkflowComponentHandler(
-        ObjectProvider<ChatWorkflowFacade> chatWorkflowFacadeProvider,
+        ObjectProvider<ConnectedUserWorkflowFacade> connectedUserWorkflowFacadeProvider,
         ConnectedUserRunResolver connectedUserRunResolver,
         ObjectProvider<PrincipalJobFacade> principalJobFacadeProvider) {
 
         ConnectedUserWorkflowResolver connectedUserWorkflowResolver = new ConnectedUserWorkflowResolver(
-            connectedUserRunResolver, chatWorkflowFacadeProvider);
+            connectedUserRunResolver, connectedUserWorkflowFacadeProvider);
 
         this.componentDefinition = component("connectedUserWorkflow")
             .title("Connected User Workflow")

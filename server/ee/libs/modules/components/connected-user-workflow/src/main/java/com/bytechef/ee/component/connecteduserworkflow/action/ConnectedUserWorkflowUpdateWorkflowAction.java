@@ -15,8 +15,8 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowProperties;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowResolver;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowResultDTO;
-import com.bytechef.ee.embedded.configuration.facade.ChatWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowResultDTO;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -46,7 +46,7 @@ public class ConnectedUserWorkflowUpdateWorkflowAction {
             .description(
                 "Changes one of the user's workflows from a plain language request and returns the new summary. A " +
                     "workflow that is on keeps running with the change.")
-            .properties(ConnectedUserWorkflowProperties.withChatWorkflowTarget(
+            .properties(ConnectedUserWorkflowProperties.withConnectedUserWorkflowTarget(
                 ConnectedUserWorkflowProperties.workflowUuid(), string(CHANGE)
                     .label("Change")
                     .description("What the user wants to change.")
@@ -59,13 +59,14 @@ public class ConnectedUserWorkflowUpdateWorkflowAction {
         ConnectedUserRun connectedUserRun = connectedUserWorkflowResolver.resolveRun(
             (ActionContextAware) actionContext);
 
-        ChatWorkflowFacade chatWorkflowFacade = connectedUserWorkflowResolver.getChatWorkflowFacade();
+        ConnectedUserWorkflowFacade connectedUserWorkflowFacade =
+            connectedUserWorkflowResolver.getConnectedUserWorkflowFacade();
 
-        ChatWorkflowResultDTO chatWorkflowResultDTO = chatWorkflowFacade.update(
-            connectedUserRun, ConnectedUserWorkflowProperties.getChatWorkflowTarget(inputParameters),
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = connectedUserWorkflowFacade.update(
+            connectedUserRun, ConnectedUserWorkflowProperties.getConnectedUserWorkflowTarget(inputParameters),
             inputParameters.getRequiredString(ConnectedUserWorkflowProperties.WORKFLOW_UUID),
             inputParameters.getRequiredString(CHANGE));
 
-        return ConnectedUserWorkflowResults.toMap(chatWorkflowResultDTO);
+        return ConnectedUserWorkflowResults.toMap(connectedUserWorkflowResultDTO);
     }
 }

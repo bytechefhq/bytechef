@@ -63,7 +63,7 @@ public class ConnectedUserRunResolverImpl implements ConnectedUserRunResolver {
         Optional<ConnectedUserRun> connectedUserRunOptional = resolveRun(actionContext, workflowId);
 
         if (connectedUserRunOptional.isPresent()) {
-            ChatWorkflowToolParameters.checkTargetIsFixed(workflowService.getWorkflow(workflowId));
+            ConnectedUserWorkflowToolParameters.checkTargetIsFixed(workflowService.getWorkflow(workflowId));
         }
 
         return connectedUserRunOptional;

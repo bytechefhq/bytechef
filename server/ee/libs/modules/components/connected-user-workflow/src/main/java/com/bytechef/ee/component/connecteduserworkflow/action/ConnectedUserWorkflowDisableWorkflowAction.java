@@ -14,8 +14,8 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowProperties;
 import com.bytechef.ee.component.connecteduserworkflow.util.ConnectedUserWorkflowResolver;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowResultDTO;
-import com.bytechef.ee.embedded.configuration.facade.ChatWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowResultDTO;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -42,7 +42,7 @@ public class ConnectedUserWorkflowDisableWorkflowAction {
             .title("Disable Workflow")
             .description(
                 "Pauses one of the user's workflows. It stays saved and can be turned on again.")
-            .properties(ConnectedUserWorkflowProperties.withChatWorkflowTarget(
+            .properties(ConnectedUserWorkflowProperties.withConnectedUserWorkflowTarget(
                 ConnectedUserWorkflowProperties.workflowUuid()))
             .perform(workflowAction::perform);
     }
@@ -52,12 +52,13 @@ public class ConnectedUserWorkflowDisableWorkflowAction {
         ConnectedUserRun connectedUserRun = connectedUserWorkflowResolver.resolveRun(
             (ActionContextAware) actionContext);
 
-        ChatWorkflowFacade chatWorkflowFacade = connectedUserWorkflowResolver.getChatWorkflowFacade();
+        ConnectedUserWorkflowFacade connectedUserWorkflowFacade =
+            connectedUserWorkflowResolver.getConnectedUserWorkflowFacade();
 
-        ChatWorkflowResultDTO chatWorkflowResultDTO = chatWorkflowFacade.disable(
-            connectedUserRun, ConnectedUserWorkflowProperties.getChatWorkflowTarget(inputParameters),
+        ConnectedUserWorkflowResultDTO connectedUserWorkflowResultDTO = connectedUserWorkflowFacade.disable(
+            connectedUserRun, ConnectedUserWorkflowProperties.getConnectedUserWorkflowTarget(inputParameters),
             inputParameters.getRequiredString(ConnectedUserWorkflowProperties.WORKFLOW_UUID));
 
-        return ConnectedUserWorkflowResults.toMap(chatWorkflowResultDTO);
+        return ConnectedUserWorkflowResults.toMap(connectedUserWorkflowResultDTO);
     }
 }

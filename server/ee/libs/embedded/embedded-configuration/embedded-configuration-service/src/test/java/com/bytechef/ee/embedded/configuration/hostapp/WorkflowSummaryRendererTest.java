@@ -10,7 +10,7 @@ package com.bytechef.ee.embedded.configuration.hostapp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
-import com.bytechef.ee.embedded.configuration.dto.ChatWorkflowDTO;
+import com.bytechef.ee.embedded.configuration.dto.ConnectedUserWorkflowDTO;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Set;
@@ -25,7 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class WorkflowSummaryRendererTest {
 
-    private static final String POST_MESSAGE_TYPE = "crewline/v1/postMessage";
+    private static final String FINAL_STEP_TYPE = "acme/v1/notify";
 
     @Test
     void testRendersScheduleStepsAndDestination() {
@@ -36,13 +36,13 @@ class WorkflowSummaryRendererTest {
                               "parameters":{"hour":9,"minute":0,"dayOfWeek":6,"timezone":"Europe/Zagreb"}}],
                  "tasks":[{"name":"zendesk_1","label":"Get Zendesk tickets","type":"zendesk/v1/getTickets"},
                           {"name":"llm_1","label":"Group feedback by theme","type":"openAi/v1/ask"},
-                          {"name":"postMessage_1","label":"Post the digest","type":"crewline/v1/postMessage",
-                           "parameters":{"chatId":"chat-42","text":"${llm_1}"}}]}
+                          {"name":"notify_1","label":"Post the digest","type":"acme/v1/notify",
+                           "parameters":{"group":"group-42","result":"${llm_1}"}}]}
                 """,
             Workflow.Format.JSON);
 
-        String summary = WorkflowSummaryRenderer.render(workflow, POST_MESSAGE_TYPE, List.of(), List.of(), Set.of(),
-            ChatWorkflowDTO.Status.PAUSED);
+        String summary = WorkflowSummaryRenderer.render(workflow, FINAL_STEP_TYPE, List.of(), List.of(), Set.of(),
+            ConnectedUserWorkflowDTO.Status.PAUSED);
 
         assertThat(summary)
             .contains("Weekly Feedback Digest")
@@ -50,7 +50,7 @@ class WorkflowSummaryRendererTest {
             .contains("1. Get Zendesk tickets")
             .contains("2. Group feedback by theme")
             .contains("3. Post the digest")
-            .contains("Results are posted in this chat.")
+            .contains("Each run ends with the \"Post the digest\" step.")
             .doesNotContain("approval")
             .doesNotContain("Connect")
             .doesNotContain("#")
@@ -60,7 +60,8 @@ class WorkflowSummaryRendererTest {
     @Test
     void testActiveWorkflowSaysItRunsThisVersion() {
         String summary = WorkflowSummaryRenderer.render(
-            newDigestWorkflow(), POST_MESSAGE_TYPE, List.of(), List.of(), Set.of(), ChatWorkflowDTO.Status.ACTIVE);
+            newDigestWorkflow(), FINAL_STEP_TYPE, List.of(), List.of(), Set.of(),
+            ConnectedUserWorkflowDTO.Status.ACTIVE);
 
         assertThat(summary)
             .contains("Digest is updated. It is on and runs this version.")
@@ -72,7 +73,8 @@ class WorkflowSummaryRendererTest {
     @Test
     void testPausedWorkflowSaysItIsNotTurnedOnYet() {
         String summary = WorkflowSummaryRenderer.render(
-            newDigestWorkflow(), POST_MESSAGE_TYPE, List.of(), List.of(), Set.of(), ChatWorkflowDTO.Status.PAUSED);
+            newDigestWorkflow(), FINAL_STEP_TYPE, List.of(), List.of(), Set.of(),
+            ConnectedUserWorkflowDTO.Status.PAUSED);
 
         assertThat(summary)
             .contains("Digest is ready. It is not turned on yet.")
@@ -97,14 +99,14 @@ class WorkflowSummaryRendererTest {
                 """,
             Workflow.Format.JSON);
 
-        String summary = WorkflowSummaryRenderer.render(workflow, POST_MESSAGE_TYPE, List.of(), List.of(), Set.of(),
-            ChatWorkflowDTO.Status.PAUSED);
+        String summary = WorkflowSummaryRenderer.render(workflow, FINAL_STEP_TYPE, List.of(), List.of(), Set.of(),
+            ConnectedUserWorkflowDTO.Status.PAUSED);
 
         assertThat(summary)
             .contains("Runs when you start it.")
             .contains("Waits for your approval: Confirm the refund, Update ticket.")
             .doesNotContain("Get ticket,")
-            .contains("Results are not posted to any chat.");
+            .contains("Each run ends without sending its result.");
     }
 
     @Test
@@ -127,14 +129,14 @@ class WorkflowSummaryRendererTest {
                            "parameters":{"items":[],
                              "iteratee":[{"name":"slack_1","label":"Notify Slack","type":"slack/v1/sendMessage"}]}},
                           {"name":"logger_1","label":"Log it","type":"logger/v1/info"},
-                          {"name":"postMessage_1","label":"Post","type":"crewline/v1/postMessage",
-                           "parameters":{"chatId":"chat-42","text":"done"}}]}
+                          {"name":"notify_1","label":"Post","type":"acme/v1/notify",
+                           "parameters":{"group":"group-42","result":"done"}}]}
                 """,
             Workflow.Format.JSON);
 
         String summary = WorkflowSummaryRenderer.render(
-            workflow, POST_MESSAGE_TYPE, List.of(), List.of(), Set.of("zendesk", "slack", "openAi"),
-            ChatWorkflowDTO.Status.PAUSED);
+            workflow, FINAL_STEP_TYPE, List.of(), List.of(), Set.of("zendesk", "slack", "openAi"),
+            ConnectedUserWorkflowDTO.Status.PAUSED);
 
         assertThat(summary)
             .contains("Runs without approval: Close stale tickets, Notify Slack, Get ticket.")
@@ -160,8 +162,8 @@ class WorkflowSummaryRendererTest {
             Workflow.Format.JSON);
 
         String summary =
-            WorkflowSummaryRenderer.render(workflow, POST_MESSAGE_TYPE, List.of(), List.of(), Set.of("zendesk"),
-                ChatWorkflowDTO.Status.PAUSED);
+            WorkflowSummaryRenderer.render(workflow, FINAL_STEP_TYPE, List.of(), List.of(), Set.of("zendesk"),
+                ConnectedUserWorkflowDTO.Status.PAUSED);
 
         assertThat(summary).doesNotContain("Runs without approval");
     }
@@ -171,14 +173,14 @@ class WorkflowSummaryRendererTest {
         Workflow workflow = new Workflow(
             """
                 {"label":"Digest","triggers":[{"name":"trigger_1","type":"manual/v1/manual"}],
-                 "tasks":[{"name":"postMessage_1","label":"Post","type":"crewline/v1/postMessage",
-                           "parameters":{"chatId":"chat-42","text":"done"}}]}
+                 "tasks":[{"name":"notify_1","label":"Post","type":"acme/v1/notify",
+                           "parameters":{"group":"group-42","result":"done"}}]}
                 """,
             Workflow.Format.JSON);
 
         String summary = WorkflowSummaryRenderer.render(
-            workflow, POST_MESSAGE_TYPE, List.of("Zendesk", "Intercom"), List.of("Gong"), Set.of(),
-            ChatWorkflowDTO.Status.PAUSED);
+            workflow, FINAL_STEP_TYPE, List.of("Zendesk", "Intercom"), List.of("Gong"), Set.of(),
+            ConnectedUserWorkflowDTO.Status.PAUSED);
 
         assertThat(summary)
             .contains("Connect Zendesk, Intercom before turning it on.")
@@ -189,8 +191,8 @@ class WorkflowSummaryRendererTest {
         return new Workflow(
             """
                 {"label":"Digest","triggers":[{"name":"trigger_1","type":"manual/v1/manual"}],
-                 "tasks":[{"name":"postMessage_1","label":"Post","type":"crewline/v1/postMessage",
-                           "parameters":{"chatId":"chat-42","text":"done"}}]}
+                 "tasks":[{"name":"notify_1","label":"Post","type":"acme/v1/notify",
+                           "parameters":{"group":"group-42","result":"done"}}]}
                 """,
             Workflow.Format.JSON);
     }

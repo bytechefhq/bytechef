@@ -4242,9 +4242,9 @@ public class ApplicationProperties {
         private List<String> allowedParentOrigins = List.of();
 
         /**
-         * Workflows a connected user's agent builds from chat
+         * Workflows an AI agent builds for a connected user
          */
-        private ChatWorkflow chatWorkflow = new ChatWorkflow();
+        private ConnectedUserWorkflow connectedUserWorkflow = new ConnectedUserWorkflow();
 
         /**
          * Delivery of connected user trigger subscription events to the developer's webhook endpoint
@@ -4255,8 +4255,8 @@ public class ApplicationProperties {
             return allowedParentOrigins;
         }
 
-        public ChatWorkflow getChatWorkflow() {
-            return chatWorkflow;
+        public ConnectedUserWorkflow getConnectedUserWorkflow() {
+            return connectedUserWorkflow;
         }
 
         public TriggerSubscription getTriggerSubscription() {
@@ -4267,28 +4267,28 @@ public class ApplicationProperties {
             this.allowedParentOrigins = allowedParentOrigins;
         }
 
-        public void setChatWorkflow(ChatWorkflow chatWorkflow) {
-            this.chatWorkflow = chatWorkflow;
+        public void setConnectedUserWorkflow(ConnectedUserWorkflow connectedUserWorkflow) {
+            this.connectedUserWorkflow = connectedUserWorkflow;
         }
 
         public void setTriggerSubscription(TriggerSubscription triggerSubscription) {
             this.triggerSubscription = triggerSubscription;
         }
 
-        public static class ChatWorkflow {
+        public static class ConnectedUserWorkflow {
 
             /**
-             * How long a confirmation token sent with a chat built workflow's summary stays valid
+             * How long a confirmation token sent with an agent-built workflow's summary stays valid
              */
             private Duration confirmationTtl;
 
             /**
-             * Active chat built workflows a connected user may have
+             * Active agent-built workflows a connected user may have
              */
             private int maxActiveWorkflowsPerUser;
 
             /**
-             * Chat built workflows that may be generated at the same time
+             * Agent-built workflows that may be generated at the same time
              */
             private int maxConcurrentGenerations;
 

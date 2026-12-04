@@ -7,7 +7,7 @@
 
 package com.bytechef.ee.component.connecteduserworkflow.util;
 
-import com.bytechef.ee.embedded.configuration.facade.ChatWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRun;
 import com.bytechef.ee.embedded.configuration.hostapp.ConnectedUserRunResolver;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -22,20 +22,20 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 public class ConnectedUserWorkflowResolver {
 
-    private final ObjectProvider<ChatWorkflowFacade> chatWorkflowFacadeProvider;
+    private final ObjectProvider<ConnectedUserWorkflowFacade> connectedUserWorkflowFacadeProvider;
     private final ConnectedUserRunResolver connectedUserRunResolver;
 
     @SuppressFBWarnings("EI")
     public ConnectedUserWorkflowResolver(
         ConnectedUserRunResolver connectedUserRunResolver,
-        ObjectProvider<ChatWorkflowFacade> chatWorkflowFacadeProvider) {
+        ObjectProvider<ConnectedUserWorkflowFacade> connectedUserWorkflowFacadeProvider) {
 
-        this.chatWorkflowFacadeProvider = chatWorkflowFacadeProvider;
+        this.connectedUserWorkflowFacadeProvider = connectedUserWorkflowFacadeProvider;
         this.connectedUserRunResolver = connectedUserRunResolver;
     }
 
-    public ChatWorkflowFacade getChatWorkflowFacade() {
-        return chatWorkflowFacadeProvider.getObject();
+    public ConnectedUserWorkflowFacade getConnectedUserWorkflowFacade() {
+        return connectedUserWorkflowFacadeProvider.getObject();
     }
 
     public ConnectedUserRun resolveRun(ActionContextAware actionContext) {

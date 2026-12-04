@@ -15,10 +15,10 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-public record ChatWorkflowDetails(
+public record ConnectedUserWorkflowDetails(
     String name, @Nullable Instant nextRun, @Nullable String lastRunStatus, @Nullable Instant lastRunDate) {
 
-    public ChatWorkflowDetails(String name, @Nullable Instant nextRun, @Nullable String lastRunStatus) {
+    public ConnectedUserWorkflowDetails(String name, @Nullable Instant nextRun, @Nullable String lastRunStatus) {
         this(name, nextRun, lastRunStatus, null);
     }
 }
