@@ -22,7 +22,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.bytechef.platform.ai.model.catalog.CatalogProvider;
-import com.bytechef.platform.ai.model.catalog.service.ModelCatalogImpl;
+import com.bytechef.platform.ai.model.catalog.ModelCatalog;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
@@ -42,7 +42,7 @@ class ModelsDevRefresherTest {
         """;
 
     @Mock
-    private ModelCatalogImpl modelCatalog;
+    private ModelCatalog modelCatalog;
 
     @Test
     void testRefreshInstallsFetchedCatalog() {

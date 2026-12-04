@@ -17,7 +17,7 @@
 package com.bytechef.platform.ai.model.catalog.modelsdev;
 
 import com.bytechef.platform.ai.model.catalog.CatalogProvider;
-import com.bytechef.platform.ai.model.catalog.service.ModelCatalogImpl;
+import com.bytechef.platform.ai.model.catalog.ModelCatalog;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
@@ -35,9 +35,9 @@ public class ModelsDevRefresher {
     private static final Logger log = LoggerFactory.getLogger(ModelsDevRefresher.class);
 
     private final BodySupplier bodySupplier;
-    private final ModelCatalogImpl modelCatalog;
+    private final ModelCatalog modelCatalog;
 
-    public ModelsDevRefresher(ModelCatalogImpl modelCatalog, BodySupplier bodySupplier) {
+    public ModelsDevRefresher(ModelCatalog modelCatalog, BodySupplier bodySupplier) {
         this.bodySupplier = bodySupplier;
         this.modelCatalog = modelCatalog;
     }

@@ -17,6 +17,7 @@
 package com.bytechef.platform.ai.model.catalog.config;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.ai.model.catalog.ModelCatalog;
 import com.bytechef.platform.ai.model.catalog.modelsdev.ModelsDevRefresher;
 import com.bytechef.platform.ai.model.catalog.modelsdev.ModelsDevSnapshotLoader;
 import com.bytechef.platform.ai.model.catalog.service.ModelCatalogImpl;
@@ -38,7 +39,7 @@ public class ModelCatalogConfiguration {
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
 
     @Bean
-    ModelCatalogImpl modelCatalog(ModelsDevSnapshotLoader modelsDevSnapshotLoader) {
+    ModelCatalog modelCatalog(ModelsDevSnapshotLoader modelsDevSnapshotLoader) {
         return new ModelCatalogImpl(modelsDevSnapshotLoader);
     }
 
@@ -52,7 +53,7 @@ public class ModelCatalogConfiguration {
         prefix = "bytechef.ai.model-catalog.refresh", name = "enabled", havingValue = "true",
         matchIfMissing = true)
     ModelsDevRefresher modelsDevRefresher(
-        ModelCatalogImpl modelCatalog, ApplicationProperties applicationProperties) {
+        ModelCatalog modelCatalog, ApplicationProperties applicationProperties) {
 
         ApplicationProperties.Ai ai = applicationProperties.getAi();
 
