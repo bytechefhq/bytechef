@@ -21,7 +21,6 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
-import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.platform.billing.facade.BillingUsageFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -155,7 +154,9 @@ public class JobRunrSchedulerJobs {
             TriggerStateFacade triggerStateFacade = triggerStateFacadeProvider.getObject();
             TriggerDefinitionFacade triggerDefinitionFacade = triggerDefinitionFacadeProvider.getObject();
 
-            WebhookEnableOutput output = OptionalUtils.get(triggerStateFacade.fetchValue(parsedWorkflowExecutionId));
+            WebhookEnableOutput output = (WebhookEnableOutput) triggerStateFacade.fetchValue(parsedWorkflowExecutionId)
+                .orElseThrow(() -> new IllegalStateException(
+                    "No WebhookEnableOutput found for workflowExecutionId " + parsedWorkflowExecutionId));
 
             output = triggerDefinitionFacade.executeDynamicWebhookRefresh(
                 workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation(),
