@@ -170,8 +170,6 @@ public class WorkflowNodeTestOutputServiceImpl implements WorkflowNodeTestOutput
         String workflowId, String workflowNodeName, WorkflowNodeType workflowNodeType, BaseProperty outputSchema,
         Object sampleOutput, boolean sampleOutputTruncated, long environmentId) {
 
-        // Serializes concurrent saves of the same node, for example a stopped script test that is still running while
-        // a new one starts. Without it both could find no row and both insert one.
         workflowNodeTestOutputRepository.lockByWorkflowIdAndWorkflowNodeNameAndEnvironmentId(
             workflowId, workflowNodeName, environmentId);
 

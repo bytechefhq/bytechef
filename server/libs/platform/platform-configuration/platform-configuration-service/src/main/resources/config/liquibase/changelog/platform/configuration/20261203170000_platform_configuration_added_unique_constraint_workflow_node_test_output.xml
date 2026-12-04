@@ -4,7 +4,6 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
     <changeSet id="20261203170000-1" author="Ivica Cardic">
-        <comment>Remove duplicate workflow node test outputs, keeping the most recent row of each node.</comment>
         <sql>
             DELETE FROM workflow_node_test_output a
             USING workflow_node_test_output b

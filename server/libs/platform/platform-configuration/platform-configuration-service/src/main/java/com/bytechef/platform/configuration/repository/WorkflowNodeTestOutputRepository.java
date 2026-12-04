@@ -43,10 +43,6 @@ public interface WorkflowNodeTestOutputRepository
     Optional<WorkflowNodeTestOutput> findByWorkflowIdAndWorkflowNodeNameAndEnvironmentId(
         String workflowId, String workflowNodeName, long environmentId);
 
-    /**
-     * Takes a transaction-scoped PostgreSQL advisory lock for one workflow node test output, so concurrent saves of the
-     * same node run one after another instead of each inserting its own row.
-     */
     @Query("""
         SELECT 1 FROM pg_advisory_xact_lock(
             hashtext(:workflowId || ':' || :workflowNodeName || ':' || CAST(:environmentId AS TEXT)))
