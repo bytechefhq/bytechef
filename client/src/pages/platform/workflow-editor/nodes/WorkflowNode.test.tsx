@@ -503,6 +503,32 @@ describe('WorkflowNode', () => {
         expect(screen.getByText('FALSE')).toBeInTheDocument();
     });
 
+    it('keeps TB condition labels on a renamed condition node', () => {
+        renderNode(
+            {
+                componentName: 'condition',
+                name: 'deleteLiferayEntries',
+                taskDispatcher: true,
+                workflowNodeName: 'deleteLiferayEntries',
+            } as unknown as NodeDataType,
+            'deleteLiferayEntries'
+        );
+
+        expect(screen.getByText('TRUE')).toBeInTheDocument();
+        expect(screen.getByText('FALSE')).toBeInTheDocument();
+    });
+
+    it('leaves TB condition labels off a non-condition node named like one', () => {
+        renderNode({
+            ...HTTP_CLIENT_TOOL_DATA,
+            name: 'conditionCheck',
+            workflowNodeName: 'conditionCheck',
+        } as NodeDataType);
+
+        expect(screen.queryByText('TRUE')).not.toBeInTheDocument();
+        expect(screen.queryByText('FALSE')).not.toBeInTheDocument();
+    });
+
     it('leaves LR condition labels to the arms past the split bar', () => {
         directionStoreState.layoutDirection = 'LR';
 

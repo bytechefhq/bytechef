@@ -558,7 +558,7 @@ const WorkflowNodeContent = forwardRef<HTMLDivElement, WorkflowNodeContentProps>
                 </>
             )}
 
-            {data.name.includes('condition') && effectiveDirection === 'TB' && (
+            {data.componentName === 'condition' && effectiveDirection === 'TB' && (
                 <div className="absolute bottom-0 left-0 font-bold text-muted-foreground">
                     <span className="absolute -bottom-7 -left-16 whitespace-nowrap">
                         TRUE
