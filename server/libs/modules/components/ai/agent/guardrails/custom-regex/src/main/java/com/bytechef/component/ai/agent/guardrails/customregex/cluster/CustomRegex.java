@@ -56,7 +56,7 @@ public final class CustomRegex {
     public static ClusterElementDefinition<GuardrailCheckFunction> ofCheck() {
         return ComponentDsl.<GuardrailCheckFunction>clusterElement("customRegexCheck")
             .title("Custom Regex")
-            .description("User-defined regex — flags every match across all configured patterns.")
+            .description("User-defined regex that flags every match across all configured patterns.")
             .type(GuardrailCheckFunction.CHECK_FOR_VIOLATIONS)
             .properties(sharedProperties())
             .object(() -> new PreflightCheckFunction() {
@@ -76,7 +76,7 @@ public final class CustomRegex {
     public static ClusterElementDefinition<GuardrailSanitizerFunction> ofSanitize() {
         return ComponentDsl.<GuardrailSanitizerFunction>clusterElement("customRegexSanitize")
             .title("Custom Regex")
-            .description("User-defined regex — replaces matches with [name] placeholder.")
+            .description("User-defined regex that replaces matches with [name] placeholder.")
             .type(GuardrailSanitizerFunction.SANITIZE_TEXT)
             .properties(sharedProperties())
             .object(() -> CustomRegex::applySanitize);
