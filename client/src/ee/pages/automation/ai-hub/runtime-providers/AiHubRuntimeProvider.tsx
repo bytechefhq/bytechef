@@ -341,7 +341,6 @@ interface BuildSubscriberDepsI {
     onChatOpened?: (chat: {chatId: number; threadId: string}) => void;
     onRunStarted?: () => void;
     onTurnInFlight?: (threadId: string) => void;
-    /** Fires after a successful tool call that changed an AI Agent. */
     onAiAgentMutated?: () => void;
     onWorkflowMutated?: (toolResultContent: string) => void;
     runLifecycle?: {onSettle: () => void};

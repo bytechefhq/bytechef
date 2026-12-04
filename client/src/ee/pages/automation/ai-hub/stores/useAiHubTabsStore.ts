@@ -44,7 +44,6 @@ interface AiHubTabsStateI {
     chatsSidebarCollapsed: boolean;
     chatsSidebarPeeking: boolean;
     closeTab: (tabId: string) => void;
-    /** Opens an AI Agent tab, or focuses and renames the existing tab of the same agent. */
     openAiAgentTab: (aiAgent: OpenAiAgentTabArgsI) => string;
     openTabs: AiHubTabType[];
     openWorkflowTab: (workflow: OpenWorkflowTabArgsI) => string;
