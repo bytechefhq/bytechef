@@ -33,7 +33,7 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class SubagentAskUserQuestionToolCallbackTest {
+class SubAgentAskUserQuestionToolCallbackTest {
 
     private static final String VALID_TOOL_INPUT = """
         {
@@ -52,12 +52,12 @@ class SubagentAskUserQuestionToolCallbackTest {
 
     @Test
     void testCallWritesTheEnvelopeToTheChannelAndReturnsTheStopInstruction() {
-        String result = SubagentAskChannel.runWithChannel(() -> {
-            SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        String result = SubAgentAskChannelRelay.runInChannel(() -> {
+            SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
 
             String returned = toolCallback.call(VALID_TOOL_INPUT, null);
 
-            assertThat(SubagentAskChannel.pending()).contains("\"kind\":\"ask-user-question\"");
+            assertThat(SubAgentAskChannelRelay.pending()).contains("\"kind\":\"ask-user-question\"");
 
             return returned;
         });
@@ -68,12 +68,12 @@ class SubagentAskUserQuestionToolCallbackTest {
 
     @Test
     void testTheOfferedEnvelopeCarriesEveryRenderedField() {
-        String pending = SubagentAskChannel.runWithChannel(() -> {
-            SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        String pending = SubAgentAskChannelRelay.runInChannel(() -> {
+            SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
 
             toolCallback.call(VALID_TOOL_INPUT, null);
 
-            return SubagentAskChannel.pending();
+            return SubAgentAskChannelRelay.pending();
         });
 
         assertThat(pending).contains("\"awaitingAnswer\":true");
@@ -84,8 +84,8 @@ class SubagentAskUserQuestionToolCallbackTest {
 
     @Test
     void testSecondQuestionInOneDelegationReturnsAToolError() {
-        String result = SubagentAskChannel.runWithChannel(() -> {
-            SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        String result = SubAgentAskChannelRelay.runInChannel(() -> {
+            SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
 
             toolCallback.call(VALID_TOOL_INPUT, null);
 
@@ -97,17 +97,17 @@ class SubagentAskUserQuestionToolCallbackTest {
 
     @Test
     void testSecondQuestionInOneDelegationIsRefusedAndKeepsTheFirst() {
-        SubagentAskChannel.runWithChannel(() -> {
-            SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        SubAgentAskChannelRelay.runInChannel(() -> {
+            SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
 
             toolCallback.call(VALID_TOOL_INPUT, null);
 
-            String first = SubagentAskChannel.pending();
+            String first = SubAgentAskChannelRelay.pending();
 
             String second = toolCallback.call(VALID_TOOL_INPUT, null);
 
             assertThat(second).contains("A question is already pending for this delegation");
-            assertThat(SubagentAskChannel.pending()).isEqualTo(first);
+            assertThat(SubAgentAskChannelRelay.pending()).isEqualTo(first);
 
             return null;
         });
@@ -115,14 +115,14 @@ class SubagentAskUserQuestionToolCallbackTest {
 
     @Test
     void testMalformedInputReturnsTheToolErrorAndOffersNothing() {
-        String pending = SubagentAskChannel.runWithChannel(() -> {
-            SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        String pending = SubAgentAskChannelRelay.runInChannel(() -> {
+            SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
 
             String returned = toolCallback.call("{not-json}", null);
 
             assertThat(returned).contains("error");
 
-            return SubagentAskChannel.pending();
+            return SubAgentAskChannelRelay.pending();
         });
 
         assertThat(pending).isNull();
@@ -130,7 +130,7 @@ class SubagentAskUserQuestionToolCallbackTest {
 
     @Test
     void testToolIsNamedAskUserQuestionSoPromptsMatchTheMainAgent() {
-        SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
 
         assertThat(
             toolCallback.getToolDefinition()
@@ -139,7 +139,7 @@ class SubagentAskUserQuestionToolCallbackTest {
 
     @Test
     void testInputSchemaIsTheMainAgentToolsVerbatimSoTheEnvelopeCannotDrift() {
-        SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
         AskUserQuestionToolCallback mainAgentToolCallback =
             new AskUserQuestionToolCallback(ToolStateVisibilityMetrics.NOOP);
 
@@ -156,7 +156,7 @@ class SubagentAskUserQuestionToolCallbackTest {
      */
     @Test
     void testDescriptionTellsTheSpecialistToStopAfterAsking() {
-        SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
         AskUserQuestionToolCallback mainAgentToolCallback =
             new AskUserQuestionToolCallback(ToolStateVisibilityMetrics.NOOP);
 
@@ -179,11 +179,11 @@ class SubagentAskUserQuestionToolCallbackTest {
      */
     @Test
     void testNeitherTextPromisesThatTheSpecialistsContextSurvivesTheFollowUpCall() {
-        SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
 
         ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
-        String stopInstruction = SubagentAskChannel.runWithChannel(
+        String stopInstruction = SubAgentAskChannelRelay.runInChannel(
             () -> toolCallback.call(VALID_TOOL_INPUT, null));
 
         assertThat(toolDefinition.description())
@@ -211,13 +211,13 @@ class SubagentAskUserQuestionToolCallbackTest {
     void testSpecialistAskIgnoresTheLookupPropertyTracker() {
         ToolContext toolContext = toolContextWithUnresolvedLookup("channel");
 
-        SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
 
-        SubagentAskChannel.runWithChannel(() -> {
+        SubAgentAskChannelRelay.runInChannel(() -> {
             String result = toolCallback.call(questionMentioning("channel"), toolContext);
 
             assertThat(result).doesNotContain("selectPropertyOption");
-            assertThat(SubagentAskChannel.pending()).isNotNull();
+            assertThat(SubAgentAskChannelRelay.pending()).isNotNull();
 
             return null;
         });
@@ -227,9 +227,9 @@ class SubagentAskUserQuestionToolCallbackTest {
     void testSpecialistAskLeavesTheCallersToolContextUntouched() {
         ToolContext toolContext = toolContextWithUnresolvedLookup("channel");
 
-        SubagentAskUserQuestionToolCallback toolCallback = new SubagentAskUserQuestionToolCallback();
+        SubAgentAskUserQuestionToolCallback toolCallback = new SubAgentAskUserQuestionToolCallback();
 
-        SubagentAskChannel.runWithChannel(() -> toolCallback.call(questionMentioning("channel"), toolContext));
+        SubAgentAskChannelRelay.runInChannel(() -> toolCallback.call(questionMentioning("channel"), toolContext));
 
         assertThat(toolContext.getContext()).containsKey(
             LookupPropertyTracker.TOOL_CONTEXT_LOOKUP_PROPERTY_TRACKER_KEY);

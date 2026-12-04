@@ -23,16 +23,16 @@ import org.junit.jupiter.api.Test;
 /**
  * @author Ivica Cardic
  */
-class SubagentAskChannelTest {
+class SubAgentAskChannelRelayTest {
 
     private static final String ASK_PAYLOAD = "{\"kind\":\"ask-user-question\"}";
 
     @Test
     void testOfferedPayloadIsVisibleWithinTheChannel() {
-        String result = SubagentAskChannel.runWithChannel(() -> {
-            SubagentAskChannel.offer(ASK_PAYLOAD);
+        String result = SubAgentAskChannelRelay.runInChannel(() -> {
+            SubAgentAskChannelRelay.offer(ASK_PAYLOAD);
 
-            return SubagentAskChannel.pending();
+            return SubAgentAskChannelRelay.pending();
         });
 
         assertThat(result).isEqualTo(ASK_PAYLOAD);
@@ -40,10 +40,10 @@ class SubagentAskChannelTest {
 
     @Test
     void testSecondOfferInOneDelegationIsRejected() {
-        Boolean secondOfferAccepted = SubagentAskChannel.runWithChannel(() -> {
-            SubagentAskChannel.offer(ASK_PAYLOAD);
+        Boolean secondOfferAccepted = SubAgentAskChannelRelay.runInChannel(() -> {
+            SubAgentAskChannelRelay.offer(ASK_PAYLOAD);
 
-            return SubagentAskChannel.offer(ASK_PAYLOAD);
+            return SubAgentAskChannelRelay.offer(ASK_PAYLOAD);
         });
 
         assertThat(secondOfferAccepted).isFalse();
@@ -51,11 +51,11 @@ class SubagentAskChannelTest {
 
     @Test
     void testFirstOfferSurvivesARejectedSecondOffer() {
-        String result = SubagentAskChannel.runWithChannel(() -> {
-            SubagentAskChannel.offer(ASK_PAYLOAD);
-            SubagentAskChannel.offer("{\"kind\":\"ask-user-question\",\"questions\":[\"second\"]}");
+        String result = SubAgentAskChannelRelay.runInChannel(() -> {
+            SubAgentAskChannelRelay.offer(ASK_PAYLOAD);
+            SubAgentAskChannelRelay.offer("{\"kind\":\"ask-user-question\",\"questions\":[\"second\"]}");
 
-            return SubagentAskChannel.pending();
+            return SubAgentAskChannelRelay.pending();
         });
 
         assertThat(result).isEqualTo(ASK_PAYLOAD);
@@ -63,22 +63,22 @@ class SubagentAskChannelTest {
 
     @Test
     void testOfferOutsideAChannelIsIgnored() {
-        assertThat(SubagentAskChannel.offer(ASK_PAYLOAD)).isFalse();
-        assertThat(SubagentAskChannel.pending()).isNull();
+        assertThat(SubAgentAskChannelRelay.offer(ASK_PAYLOAD)).isFalse();
+        assertThat(SubAgentAskChannelRelay.pending()).isNull();
     }
 
     @Test
     void testNestedChannelsRestoreTheOuterBinding() {
-        String outerPending = SubagentAskChannel.runWithChannel(() -> {
-            SubagentAskChannel.offer("outer");
+        String outerPending = SubAgentAskChannelRelay.runInChannel(() -> {
+            SubAgentAskChannelRelay.offer("outer");
 
-            SubagentAskChannel.runWithChannel(() -> {
-                SubagentAskChannel.offer("inner");
+            SubAgentAskChannelRelay.runInChannel(() -> {
+                SubAgentAskChannelRelay.offer("inner");
 
                 return null;
             });
 
-            return SubagentAskChannel.pending();
+            return SubAgentAskChannelRelay.pending();
         });
 
         assertThat(outerPending).isEqualTo("outer");
@@ -86,16 +86,16 @@ class SubagentAskChannelTest {
 
     @Test
     void testChannelIsUnboundAfterTheSupplierReturns() {
-        SubagentAskChannel.runWithChannel(() -> SubagentAskChannel.offer(ASK_PAYLOAD));
+        SubAgentAskChannelRelay.runInChannel(() -> SubAgentAskChannelRelay.offer(ASK_PAYLOAD));
 
-        assertThat(SubagentAskChannel.pending()).isNull();
+        assertThat(SubAgentAskChannelRelay.pending()).isNull();
     }
 
     @Test
     void testChannelIsUnboundAfterTheSupplierThrows() {
         try {
-            SubagentAskChannel.runWithChannel(() -> {
-                SubagentAskChannel.offer(ASK_PAYLOAD);
+            SubAgentAskChannelRelay.runInChannel(() -> {
+                SubAgentAskChannelRelay.offer(ASK_PAYLOAD);
 
                 throw new IllegalStateException("specialist blew up");
             });
@@ -103,6 +103,6 @@ class SubagentAskChannelTest {
             assertThat(exception).hasMessage("specialist blew up");
         }
 
-        assertThat(SubagentAskChannel.pending()).isNull();
+        assertThat(SubAgentAskChannelRelay.pending()).isNull();
     }
 }
