@@ -172,10 +172,6 @@ public interface WorkflowValidatorFacade {
         String nodeName, @Nullable String propertyPath, WorkflowIssueKind kind, WorkflowIssueSeverity severity,
         String message) {
 
-        /**
-         * Whether only the user can resolve the issue: bind a connection, reconnect an invalid one, or create a
-         * resource the node refers to.
-         */
         public boolean userAction() {
             return kind == WorkflowIssueKind.INVALID_CONNECTION || kind == WorkflowIssueKind.MISSING_CONNECTION ||
                 kind == WorkflowIssueKind.MISSING_RESOURCE;
@@ -259,10 +255,6 @@ public interface WorkflowValidatorFacade {
             this.nodeIssues = List.copyOf(nodeIssues);
         }
 
-        /**
-         * The errors that block saving a workflow: every error except those only the user can resolve after the save, a
-         * missing or invalid connection, or a missing resource such as a knowledge base the user has yet to create.
-         */
         public List<String> savingErrors() {
             List<String> userActionMessages = nodeIssues.stream()
                 .filter(NodeValidationIssue::userAction)

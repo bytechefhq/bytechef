@@ -116,19 +116,6 @@ public class InFlightAiHubRunRegistry {
         return cancel(threadId, null);
     }
 
-    /**
-     * Terminates the live run for {@code threadId}, completes its subscribers and signals its agent to stop (see
-     * {@link #stopRequested}). Returns {@code true} when a live run was cancelled, {@code false} when none existed. The
-     * run keeps holding the thread until its agent stops; events it emits meanwhile are dropped because the run's sink
-     * is terminal.
-     *
-     * <p>
-     * When {@code runId} is supplied it is recorded as a tombstone, so a Stop that reaches the server before the agent
-     * POST registers the run still terminates it (see {@link #tryStart}), and only a registered run with that id is
-     * cancelled, so a delayed Stop never ends the thread's next turn. Without a {@code runId} the thread's live run is
-     * cancelled whatever its id.
-     * </p>
-     */
     public boolean cancel(String threadId, @Nullable String runId) {
         boolean runIdSupplied = runId != null && !runId.isBlank();
 
