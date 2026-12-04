@@ -20,8 +20,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Validates a workflow the build specialist saved, with the same checks the workflow editor's issue panel runs.
- *
  * @author Ivica Cardic
  */
 @FunctionalInterface
@@ -29,10 +27,6 @@ public interface PersistedWorkflowChecker {
 
     List<Issue> check(String workflowId);
 
-    /**
-     * One validation error of the saved workflow. {@code userAction} marks an error only the user can resolve, such as
-     * a connection the workflow still needs.
-     */
     record Issue(@Nullable String nodeName, String message, boolean userAction) {
     }
 }

@@ -278,10 +278,6 @@ public class ProjectWorkflowTools {
         }
     }
 
-    /**
-     * Saves the definition into the still-empty workflow the build request named, when it belongs to the project the
-     * builder is creating a workflow in, so a build never leaves the caller's workflow empty next to a second one.
-     */
     private @Nullable ProjectWorkflowInfo fillEmptyTargetWorkflow(
         long projectId, String definition, @Nullable ToolContext toolContext) {
 
