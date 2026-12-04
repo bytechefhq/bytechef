@@ -157,11 +157,6 @@ public class AiHubConfiguration {
         return new AiHubModeToolCallbacks(toolCallbacks);
     }
 
-    /**
-     * The LLM delegate the {@code ai_hub_ask} {@link AiHubRoutingAgent} wraps. It shares the router's agent id, so it
-     * is not a default candidate: unqualified {@code List<LocalAgent>} injection sees only the router, while
-     * {@code @Qualifier("aiHubAskSpringAIAgent")} injection still resolves it.
-     */
     @Bean(defaultCandidate = false)
     AiHubSpringAIAgent aiHubAskSpringAIAgent(
         AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
