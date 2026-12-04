@@ -33,22 +33,6 @@ public class WorkflowChatMetrics {
         this.meterRegistryProvider = meterRegistryProvider;
     }
 
-    /**
-     * Records a per-turn invocation. Tag {@code outcome} discriminates the dispatch decision:
-     * <ul>
-     * <li>{@code sync}, workflow ran synchronously and returned a result.</li>
-     * <li>{@code streaming}, workflow ran with the streaming executor.</li>
-     * <li>{@code resume}, turn was a resume of a previously paused workflow.</li>
-     * <li>{@code rate_limited}, admission rejected because two turns landed within the cooldown window. A spike in this
-     * outcome usually points to a buggy client retrying on every keystroke or a user spamming Send.</li>
-     * </ul>
-     *
-     * <p>
-     * No workspace tag, workspace cardinality could explode the time-series for large multi-tenant deployments. Use
-     * {@link #recordTurnByWorkspace(String, long)} for per-workspace tracking when the deployment has bounded workspace
-     * counts (e.g. embedded iPaaS); the dual-counter setup lets ops choose the right granularity.
-     * </p>
-     */
     public void recordTurn(String outcome) {
         MeterRegistry meterRegistry = meterRegistryProvider.getIfAvailable();
 

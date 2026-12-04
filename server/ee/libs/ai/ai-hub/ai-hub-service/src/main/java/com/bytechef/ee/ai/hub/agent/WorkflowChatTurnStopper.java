@@ -17,15 +17,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Stops the workflow job of one workflow chat turn when the turn is stopped, either by the user (from
- * {@link InFlightAiHubRunRegistry#stopRequested}) or by a stream error. The two inputs arrive independently and in
- * either order: the stop and the job id (from the workflow's {@code start} event, or reported by a synchronous
- * execution as soon as its job exists). The stop action runs exactly once, as soon as both have happened, only for the
- * job id this turn was handed, and under the turn's tenant, because both inputs are delivered on threads that do not
- * carry it. The stop action depends on how the job runs: the job facade for a streamed job, the synchronous executor
- * for a synchronous one. Both methods are idempotent and never throw, so they are safe to call from the workflow's
- * event stream. Without a stop action both are no-ops.
- *
  * @version ee
  *
  * @author Ivica Cardic

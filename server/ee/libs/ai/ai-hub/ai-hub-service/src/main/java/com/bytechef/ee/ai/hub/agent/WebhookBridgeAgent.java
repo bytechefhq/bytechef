@@ -71,10 +71,6 @@ public class WebhookBridgeAgent extends LocalAgent {
 
     private static final Duration RESUME_REQUEST_TIMEOUT = Duration.ofSeconds(60);
 
-    /**
-     * Prefix of the conversation id the workflow's own chat memory sees. It must differ from the thread id, which is
-     * the hub's session id, because both memories can live in the same session store.
-     */
     private static final String CONVERSATION_ID_PREFIX = "workflow-chat:";
 
     private static final String RESUME_ERROR_EVENT = "error";
@@ -300,10 +296,6 @@ public class WebhookBridgeAgent extends LocalAgent {
         }
     }
 
-    /**
-     * Subscribes {@code stopper} to the run's Stop signal. Callers subscribe only after everything that can throw
-     * before the bridge exists, because the subscription is disposed by the bridge's finalize callback.
-     */
     private Disposable subscribeToStop(String threadId, WorkflowChatTurnStopper stopper) {
         Mono<Void> stopRequested = inFlightRunRegistry.stopRequested(threadId);
 
@@ -360,21 +352,6 @@ public class WebhookBridgeAgent extends LocalAgent {
             + "deployment removed. Archive this chat, or restore the workflow to resume.";
     }
 
-    /**
-     * Resume path: the previous turn paused the workflow at {@code ask_user_question} and {@link AgUiStreamBridge}
-     * captured its resume URL. POSTs the user's answer to that URL and streams the response through a fresh
-     * {@link AgUiStreamBridge}, so a nested {@code ask_user_question} registers a new resume URL in the same slot.
-     *
-     * <p>
-     * An SSE response is fed through the bridge event by event; any other response is read whole and handled like a
-     * synchronous result.
-     * </p>
-     *
-     * <p>
-     * <b>Tenant on the loopback:</b> the receiving webhook controller parses the workflow execution id out of the URL
-     * path and runs under that id's tenant, so the POST needs no auth headers or tenant cookies.
-     * </p>
-     */
     private void handleResume(
         RunAgentInput input, WebhookResumeRegistry.PendingResume pendingResume, String userMessage,
         @Nullable String userMessageId, AiHubChat chat, AgentSubscriber subscriber, String messageId,
@@ -677,12 +654,6 @@ public class WebhookBridgeAgent extends LocalAgent {
             envelopePreview);
     }
 
-    /**
-     * Persists a user/assistant exchange to the AI Hub session store, keyed by the chat's thread id, so the chat thread
-     * survives a page reload. The bridge bypasses the LLM agent's memory advisors, so without this a workflow chat
-     * would have no persisted history. A question the workflow asked is stored as a tool call and its result, the shape
-     * the chat history restores a question card from. Best-effort: a store failure is logged and the turn continues.
-     */
     private void persistTurnToChatMemory(
         String threadId, String userMessageText, @Nullable String userMessageId,
         @Nullable String assistantMessageText, @Nullable Map<?, ?> askedQuestion) {
@@ -772,17 +743,6 @@ public class WebhookBridgeAgent extends LocalAgent {
         return questionResult;
     }
 
-    /**
-     * Pulls the assistant reply out of the workflow's synchronous result. Recognised shapes:
-     * <ol>
-     * <li>The {@link MetadataConstants#WEBHOOK_RESPONSE} envelope that {@code chat/responseToRequest} produces:
-     * {@code body.message} for JSON bodies, the body itself for raw String bodies.</li>
-     * <li>A map with a top-level {@code message} field.</li>
-     * <li>A bare String.</li>
-     * </ol>
-     * Anything else returns {@code null}. The unwrap mirrors the webhook controller's {@code processWebhookResponse},
-     * so a workflow that renders through the HTTP transport renders the same here.
-     */
     private @Nullable String extractMessage(@Nullable Object outputs) {
         if (outputs instanceof Map<?, ?> outputMap) {
             String fromEnvelope = extractFromEnvelope(outputMap.get(MetadataConstants.WEBHOOK_RESPONSE));
@@ -973,12 +933,6 @@ public class WebhookBridgeAgent extends LocalAgent {
         return null;
     }
 
-    /**
-     * Verifies the workflow is reachable (enabled and not deleted) before the executor and bridge are set up. Returns
-     * the {@link WebhookTriggerFlags} on success; otherwise emits a friendly RUN_ERROR and returns {@code null}. Any
-     * {@link RuntimeException} from the lookup counts as deleted, because the lookup spans several services and a
-     * deleted project deployment, workflow or trigger each fail differently.
-     */
     private @Nullable WebhookTriggerFlags lookupTriggerFlagsOrEmitError(
         RunAgentInput input, WorkflowExecutionId workflowExecutionId, String workflowExecutionIdString,
         AiHubChat chat, AgentSubscriber subscriber) {
@@ -1022,10 +976,6 @@ public class WebhookBridgeAgent extends LocalAgent {
         return false;
     }
 
-    /**
-     * Emits {@code RUN_STARTED}, which must be the first event the client sees, through both {@code onEvent} (which
-     * writes it to the stream) and the typed dispatch.
-     */
     private static void emitRunStarted(RunAgentInput input, AgentSubscriber subscriber) {
         RunStartedEvent event = new RunStartedEvent();
 
@@ -1047,10 +997,6 @@ public class WebhookBridgeAgent extends LocalAgent {
         finalizeRun(input, subscriber);
     }
 
-    /**
-     * Fires {@code subscriber.onRunFinalized}, which completes the turn's run in {@link InFlightAiHubRunRegistry}: it
-     * closes the client stream and releases the chat for its next turn. Every completion path goes through here.
-     */
     private void finalizeRun(RunAgentInput input, AgentSubscriber subscriber) {
         try {
             subscriber.onRunFinalized(new AgentSubscriberParams(input.messages(), state, this, input));

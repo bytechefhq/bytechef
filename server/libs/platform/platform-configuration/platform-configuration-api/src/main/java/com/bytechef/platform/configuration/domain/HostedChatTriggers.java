@@ -21,24 +21,6 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The single definition of "this workflow is reachable as a hosted chat".
- *
- * <p>
- * A chat trigger (type prefixed with {@code chat/}) can run in more than one mode. Only <em>hosted</em> mode, the mode
- * in which ByteChef itself serves the chat UI and accepts messages on the workflow's static webhook, makes a workflow
- * openable from a chat surface. Hosted is encoded as the chat trigger's own {@code parameters.mode} being absent (the
- * legacy default, written before the parameter existed) or equal to {@code 1}. Any other value, including a non-numeric
- * one, means that trigger is driven by an external chat channel and must not be offered as a hosted chat.
- * </p>
- *
- * <p>
- * The two halves are exposed separately on purpose. {@link #hasHostedChatTrigger(List)} is the product-level question
- * and is what every surface that lists chats must ask, so those lists stay mutually consistent;
- * {@link #isHostedChatTrigger(WorkflowTrigger)} picks the trigger that question found.
- * {@link #isChatTriggerType(String)} is only the trigger-type prefix test, for callers that have a type string but no
- * {@link WorkflowTrigger} instances to inspect.
- * </p>
- *
  * @author Ivica Cardic
  */
 public class HostedChatTriggers {

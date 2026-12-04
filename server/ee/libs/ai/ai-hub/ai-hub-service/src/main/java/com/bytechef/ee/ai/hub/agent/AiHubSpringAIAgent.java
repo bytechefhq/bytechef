@@ -112,11 +112,6 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         return toolCallbacks;
     }
 
-    /**
-     * Adds the web search tools of the providers enabled in the turn's environment. They are read-only, so they pass
-     * the empty-result and context wrappers but not the approval gate, and they are not pinned: an approval never
-     * resumes one of them.
-     */
     @Override
     protected List<ToolCallback> additionalToolCallbacks(RunAgentInput input) {
         Integer environmentOrdinal = environmentOrdinal(input);

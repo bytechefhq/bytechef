@@ -18,17 +18,6 @@ public enum AiHubChatKind {
 
     WORKFLOW_CHAT;
 
-    /**
-     * Whether turns for this kind are served by {@code WebhookBridgeAgent} (the chat's messages are forwarded to a
-     * workflow's webhook trigger) instead of by the AI Hub's own LLM agent.
-     *
-     * <p>
-     * Both routing sites, {@code AiHubRoutingAgent} and {@code WebhookBridgeAgent}'s own misroute guard, ask this
-     * rather than comparing against constants, so a future bridged kind cannot be added while leaving one of them
-     * answering with the LLM. That failure mode is invisible in logs and reads to the user as the workflow ignoring
-     * them.
-     * </p>
-     */
     public boolean isWebhookBridged() {
         return this == WORKFLOW_CHAT;
     }

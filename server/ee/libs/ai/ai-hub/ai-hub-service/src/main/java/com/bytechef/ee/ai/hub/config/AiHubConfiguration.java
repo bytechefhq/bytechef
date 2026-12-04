@@ -87,11 +87,6 @@ public class AiHubConfiguration {
         this.promptAiHubBuildResource = promptAiHubBuildResource;
     }
 
-    /**
-     * The LLM delegate the {@code ai_hub_ask} {@link AiHubRoutingAgent} wraps. It shares the router's agent id, so it
-     * is not a default candidate: unqualified {@code List<LocalAgent>} injection sees only the router, while
-     * {@code @Qualifier("aiHubAskSpringAIAgent")} injection still resolves it.
-     */
     @Bean(defaultCandidate = false)
     AiHubSpringAIAgent aiHubAskSpringAIAgent(
         AiHubSessionMemory aiHubSessionMemory, ChatModel chatModel,
@@ -151,11 +146,6 @@ public class AiHubConfiguration {
             overrideChatClientResolverProvider, webSearchToolCallbackProviderProvider);
     }
 
-    /**
-     * The agent that serves workflow chat turns through the chat's webhook trigger. It is a
-     * {@link com.agui.server.LocalAgent} but not a default candidate: the unqualified {@code List<LocalAgent>} the chat
-     * controllers dispatch from holds only agents a URL may address, and only the routers reach this one, by name.
-     */
     @Bean(defaultCandidate = false)
     WebhookBridgeAgent webhookBridgeAgent(
         WebhookWorkflowExecutor webhookWorkflowExecutor, AiHubChatService chatService,
