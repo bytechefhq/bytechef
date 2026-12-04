@@ -43,44 +43,35 @@ public class ModelCatalogImpl implements ModelCatalog {
 
     @Override
     public Optional<CatalogModel> fetchModel(String providerId, String modelId) {
-        CatalogProvider provider = getCatalog().providers()
-            .get(providerId);
+        Map<String, CatalogModel> models = getProviderModels(providerId);
 
-        if (provider == null) {
-            return Optional.empty();
-        }
-
-        return Optional.ofNullable(
-            provider.models()
-                .get(modelId));
+        return Optional.ofNullable(models.get(modelId));
     }
 
     @Override
     public Instant getLoadedAt() {
-        return getCatalog().loadedAt();
+        Catalog currentCatalog = getCatalog();
+
+        return currentCatalog.loadedAt();
     }
 
     @Override
     public List<CatalogModel> getModels(String providerId) {
-        CatalogProvider provider = getCatalog().providers()
-            .get(providerId);
+        Map<String, CatalogModel> models = getProviderModels(providerId);
 
-        if (provider == null) {
-            return List.of();
-        }
-
-        return List.copyOf(
-            provider.models()
-                .values());
+        return List.copyOf(models.values());
     }
 
     @Override
     public List<CatalogProvider> getProviders() {
-        return List.copyOf(
-            getCatalog().providers()
-                .values());
+        Catalog currentCatalog = getCatalog();
+
+        Map<String, CatalogProvider> providers = currentCatalog.providers();
+
+        return List.copyOf(providers.values());
     }
 
+    @Override
     public synchronized void replaceCatalog(Map<String, CatalogProvider> providers, Instant loadedAt) {
         catalog = new Catalog(Map.copyOf(providers), loadedAt);
     }
@@ -101,6 +92,16 @@ public class ModelCatalogImpl implements ModelCatalog {
         }
 
         return currentCatalog;
+    }
+
+    private Map<String, CatalogModel> getProviderModels(String providerId) {
+        Catalog currentCatalog = getCatalog();
+
+        Map<String, CatalogProvider> providers = currentCatalog.providers();
+
+        CatalogProvider provider = providers.get(providerId);
+
+        return provider == null ? Map.of() : provider.models();
     }
 
     private record Catalog(Map<String, CatalogProvider> providers, Instant loadedAt) {

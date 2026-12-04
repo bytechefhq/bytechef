@@ -18,6 +18,7 @@ package com.bytechef.platform.ai.model.catalog;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -32,4 +33,6 @@ public interface ModelCatalog {
     List<CatalogModel> getModels(String providerId);
 
     List<CatalogProvider> getProviders();
+
+    void replaceCatalog(Map<String, CatalogProvider> providers, Instant loadedAt);
 }
