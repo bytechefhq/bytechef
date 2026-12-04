@@ -247,9 +247,6 @@ export const aiChatToolCallStore = create<ToolCallStateI>()(
         findRunningToolCallByName: (toolName, chatId) => {
             const {order, toolCalls} = get();
 
-            // Walk in reverse insertion order so the most recently started call wins. When chatId is
-            // supplied, skip entries belonging to other chats so a late event after a chat switch
-            // does not land on a card from the previous chat.
             for (let i = order.length - 1; i >= 0; i--) {
                 const entry = toolCalls[order[i]];
 

@@ -159,11 +159,6 @@ function toAskUserQuestionDataPart(eventContent: string, toolName: string): Tool
     };
 }
 
-/**
- * Reads a tool result's `kind` without logging. Deliberately not `parseJson`: this runs on *every* unmatched tool
- * result, and most of those are ordinary prose, so `parseJson`'s warning would fill the console with noise about
- * payloads that were never meant to be JSON. The cheap `{` guard skips the parse entirely for those.
- */
 function readPayloadKind(eventContent: string): string | undefined {
     if (!eventContent.trimStart().startsWith('{')) {
         return undefined;
