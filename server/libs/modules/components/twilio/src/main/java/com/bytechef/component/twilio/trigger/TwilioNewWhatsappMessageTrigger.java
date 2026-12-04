@@ -33,19 +33,6 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 
 /**
- * The request half of the {@code twilio} agent channel.
- * <p>
- * {@code number} is the WhatsApp-enabled Twilio number this channel listens on. It is the reply's sender too; the
- * paired {@code sendWhatsAppMessage} action takes it from the channel row through
- * {@code channelParameter(NUMBER, FROM)}, which is why it is declared here even though the webhook itself needs no
- * configuration. It is optional because the trigger already exists in saved workflows and requiring it would invalidate
- * them.
- * <p>
- * The request paths are Twilio's own capitalised form-field names. The trigger declares no output schema, returning the
- * form-encoded webhook body verbatim, so nothing validates them at construction time; they are pinned instead by
- * {@code TwilioNewWhatsappMessageTriggerAgentChannelTest}. No {@code attachments} path is bound: there is no declared
- * output to bind one in, and an absent path is how a channel states that it carries none.
- *
  * @author Monika Kušter
  */
 public class TwilioNewWhatsappMessageTrigger {

@@ -48,13 +48,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The reply half of the {@code twilio} agent channel.
- * <p>
- * The sender comes from the channel row's own {@code number} rather than from the inbound message's {@code To}, so two
- * channel rows on one Twilio account each answer as the number they were configured with. {@code useTemplate} is pinned
- * false because it defaults to true and hides {@code Body} behind {@code useTemplate == false}: without the pin the
- * agent's free text has no property to arrive in.
- *
  * @author Monika Kušter
  */
 public class TwilioSendWhatsAppMessageAction {

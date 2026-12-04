@@ -43,10 +43,6 @@ import com.bytechef.component.definition.TypeReference;
 import java.util.Map;
 
 /**
- * The reply half of the {@code whatsapp} agent channel. The constant that names the addressee property is called
- * {@code RECEIVE_USER}, but its value is {@code "to"}; that is the property name the descriptor binds and the one the
- * generated reply task fills.
- *
  * @author Luka Ljubić
  */
 public class WhatsAppSendMessageAction {

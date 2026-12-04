@@ -22,8 +22,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Agent configurations frozen per published project version.
- *
  * @author Ivica Cardic
  */
 public interface AiAgentVersionService {
