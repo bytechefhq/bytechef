@@ -17,18 +17,6 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * Persistent metadata record for a AI Hub chat. Message contents are stored separately in Spring AI's session store
- * (tables {@code AI_SESSION} / {@code AI_SESSION_EVENT} under the default jdbc backend) and keyed by {@link #threadId},
- * which is used verbatim as the session id.
- *
- * <p>
- * This is a Spring Data JDBC row-mapper entity. Setters are intentionally permissive; Spring Data JDBC reflects
- * directly on fields on load, so they exist for the application-side construct-then-save flow. Ownership and
- * authorization invariants (workspace ownership, user ownership, status transitions) are enforced in
- * {@code AiHubChatServiceImpl}, not on this type. Do not call {@link #setUserId(long)} or {@link #setWorkspaceId(Long)}
- * on a loaded row to "retarget" it; use a service.
- * </p>
- *
  * @version ee
  *
  * @author Ivica Cardic

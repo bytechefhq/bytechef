@@ -15,15 +15,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Binds {@link TenantContext} around an AI Hub agent run from the tenant id {@code AiHubApiController} captured on the
- * request thread into {@link AiHubStateKeys#VERIFIED_TENANT_ID}.
- *
- * <p>
- * {@code LocalAgent.runAgent} hands every agent body to a bare {@code CompletableFuture.runAsync} with no executor
- * argument, so it runs on a {@code ForkJoinPool.commonPool()} worker that inherits no thread-local.
- * {@code TenantContext} initialises to {@code DEFAULT_TENANT_ID}, so without this an agent body silently reads the
- * {@code public} schema.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -35,23 +26,6 @@ final class AiHubAgentTenantBinder {
     private AiHubAgentTenantBinder() {
     }
 
-    /**
-     * Runs {@code action} with the tenant carried in {@code state} bound, restoring the thread's previous tenant in a
-     * {@code finally}. The common pool is shared with unrelated work, so a leaked binding would contaminate whatever
-     * runs next on that thread; restoring the previous value rather than clearing also keeps this re-entrant with
-     * {@code RehydrateContextToolCallback}, which performs the same save/set/restore around each tool call further down
-     * the stack.
-     *
-     * <p>
-     * An absent key leaves the ambient tenant untouched and logs, rather than binding
-     * {@code TenantContext.DEFAULT_TENANT_ID} over it; that would fix nothing and would make a producer that failed to
-     * capture the tenant indistinguishable from one that captured it correctly.
-     *
-     * <p>
-     * Deliberately not {@link TenantContext#runWithTenantId}, whose shape is otherwise identical: that helper rethrows
-     * everything the body throws wrapped in a {@code RuntimeException}, which would replace each failure's
-     * client-visible RUN_ERROR text with "Unable to execute run with tenant ID …".
-     */
     static void runWithTenant(String agentId, @Nullable State state, Runnable action) {
         String tenantId = fetchTenantId(state);
 

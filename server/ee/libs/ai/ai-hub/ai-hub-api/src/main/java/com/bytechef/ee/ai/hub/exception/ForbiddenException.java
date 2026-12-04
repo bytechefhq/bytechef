@@ -31,10 +31,6 @@ public class ForbiddenException extends RuntimeException {
         this.resourceId = null;
     }
 
-    /**
-     * Structured constructor with an explicit message; controllers should pass an opaque user-facing string (do not
-     * leak whether the resource exists) while keeping the structured fields available for audit logging.
-     */
     public ForbiddenException(String resourceType, Object resourceId, String message) {
         super(message);
         this.resourceType = resourceType;

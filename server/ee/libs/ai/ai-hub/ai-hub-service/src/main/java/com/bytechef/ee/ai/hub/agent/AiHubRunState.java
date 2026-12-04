@@ -22,11 +22,6 @@ public final class AiHubRunState {
     private AiHubRunState() {
     }
 
-    /**
-     * Writes the verified identity values into {@code state}, overwriting whatever the client sent under the same keys.
-     * The plain key aliases are overwritten with the same verified values as their {@code VERIFIED_*} counterparts, so
-     * code reading {@code state.workspaceId} or {@code state.userId} directly still gets server-controlled data.
-     */
     public static void inject(
         State state, long userId, long workspaceId, String threadId, long environmentId, String tenantId,
         long ownerUserId) {

@@ -76,13 +76,6 @@ public record AiHubToolInvocationContext(
             threadId, ownerUserId);
     }
 
-    /**
-     * Resolves the environment ordinal as an {@code int}, defaulting to {@code 0} (DEVELOPMENT) when the context is
-     * absent or carries no {@code environmentId}. Mirrors how legacy callers behaved before environment was introduced
-     * (silent dev-bucketing rather than a hard error so existing flows do not break before the chat surface wires the
-     * environment selector through). Once every chat surface populates {@code environmentId}, this default can become a
-     * tool-error so a missing context surfaces immediately.
-     */
     public static int resolveEnvironmentOrDefault(AiHubToolInvocationContext context) {
         if (context == null || context.environmentId() == null) {
             return 0;

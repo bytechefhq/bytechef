@@ -16,35 +16,6 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * Persistent record of a single side-effect artifact produced during a AI Hub chat turn. Each row links to the parent
- * {@code ai_hub_chat} via {@link #chatId}.
- *
- * <p>
- * <b>Two write paths, by design.</b> This entity has two (and only two) legitimate ways to mutate the {@code status}
- * column:
- * </p>
- * <ol>
- * <li><b>Initial construction / hydration</b> via {@link #setStatus(AiHubChatArtifactStatus)}. The setter is
- * package-private and only callable from the {@code chat} package. {@code AiHubChatArtifactServiceImpl} uses it to set
- * {@code APPLIED} (or {@code IRREVERSIBLE}) on a fresh row before the first save, and the row-mapper uses it to bind
- * the column into a new instance during hydration. Neither use is a state <em>transition</em>.</li>
- * <li><b>Lifecycle transitions</b> ({@code APPLIED → EXPIRED} / {@code IRREVERSIBLE}) go exclusively through
- * {@code AiHubChatArtifactService#updateStatus}, which issues a raw {@code UPDATE} that deliberately bypasses the
- * setter. Co-locating the transition logic with the SQL keeps the audit-path single-source.</li>
- * </ol>
- * <p>
- * <b>Why not route transitions through the setter?</b> The transition path needs row-level locking semantics tied to
- * the SQL statement (the {@code UPDATE ... WHERE} predicate is the gate), and a load-then-save pattern would either
- * race or require an explicit {@code SELECT FOR UPDATE} that the raw {@code UPDATE} provides for free. A setter-side
- * guard would also create the misleading impression of defense-in-depth on a path that the transition layer does not
- * traverse.
- * </p>
- * <p>
- * <b>What this means for new code:</b> never call {@link #setStatus(AiHubChatArtifactStatus)} on a loaded row to try to
- * transition status; the call would silently appear to succeed in memory but never reach the database via the
- * raw-{@code UPDATE} contract. Use {@code AiHubChatArtifactService#updateStatus} instead.
- * </p>
- *
  * @version ee
  *
  * @author Ivica Cardic

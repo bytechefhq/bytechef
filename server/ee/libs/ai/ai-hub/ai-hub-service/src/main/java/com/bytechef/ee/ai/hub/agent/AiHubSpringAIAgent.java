@@ -74,19 +74,6 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     private static final String AWAITING_ANSWER_KEY = "awaitingAnswer";
     private static final String AWAITING_APPROVAL_KEY = "awaitingApproval";
 
-    /**
-     * Per-request resolver for the turn's {@link ChatClient}: the user's per-conversation model selection or the
-     * environment default.
-     *
-     * <p>
-     * Returning {@code null} means "use the agent's builder-time default ChatClient." A thrown exception fails the turn
-     * with a RUN_ERROR.
-     *
-     * <p>
-     * Deliberately hub-local rather than the Copilot's {@code OverrideChatClientResolver}: the Copilot resolves that
-     * one with {@code ObjectProvider.getIfAvailable()}, so a second implementation in the context would break every
-     * Copilot agent bean.
-     */
     @FunctionalInterface
     public interface OverrideChatClientResolver {
 
@@ -116,11 +103,6 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         return new Builder();
     }
 
-    /**
-     * Returns this agent's pinned static tool callbacks, UNWRAPPED: none of the approval-gate, context-rehydration, or
-     * empty-guard wrappers {@link Builder#build()} applies before registering them with the underlying
-     * {@code ChatClient}. The approval facade re-finds an approved call's tool here.
-     */
     public List<ToolCallback> pinnedToolCallbacks() {
         return pinnedToolCallbacks;
     }
@@ -135,11 +117,6 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             getAgentId(), input.state(), () -> runWithEnvironment(input, subscriber));
     }
 
-    /**
-     * Binds the verified environment to {@link EnvironmentContext} on the agent thread for the turn. Restores the
-     * thread's previous environment rather than clearing it: the common pool is shared, so a worker that arrives
-     * already bound must leave as it arrived.
-     */
     private void runWithEnvironment(RunAgentInput input, AgentSubscriber subscriber) {
         Integer environmentOrdinal = environmentOrdinal(input);
 
@@ -176,12 +153,6 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         return environmentId.intValue();
     }
 
-    /**
-     * Publishes the thread id as {@link ChatMemory#CONVERSATION_ID}, the key the session memory advisor resolves its
-     * session from, and the AG-UI id of the run's user message as {@link AiHubSessionMemory#USER_MESSAGE_ID_PARAM}, the
-     * id the advisor stores that message under. The parent agent only sets the conversation id on its own chat-memory
-     * branch, which the hub does not take.
-     */
     @Override
     protected Map<String, Object> advisorParams(RunAgentInput input) {
         Map<String, Object> advisorParams = new HashMap<>();
@@ -201,11 +172,6 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         return advisorParams;
     }
 
-    /**
-     * The {@code llmProvider}/{@code llmModel} keys populated here MUST stay consistent with
-     * {@link AiHubChatClientResolver}: a mismatch would run a delegate subagent on a different model than the one its
-     * caller resolved for this turn.
-     */
     @Override
     protected Map<String, Object> toolContext(RunAgentInput input) {
         AiHubToolInvocationContext aiHubContext = buildInvocationContext(input);
@@ -342,10 +308,6 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         return AiHubToolCallbackWrappers.wrap(callback, securityContextRehydrator, approvalGate);
     }
 
-    /**
-     * Workspace and user come from the controller-verified keys, never from raw request fields: the controller checks
-     * workspace membership and chat ownership before this runs and rewrites the verified values into reserved keys.
-     */
     AiHubToolInvocationContext buildInvocationContext(RunAgentInput input) {
         State state = input.state();
 

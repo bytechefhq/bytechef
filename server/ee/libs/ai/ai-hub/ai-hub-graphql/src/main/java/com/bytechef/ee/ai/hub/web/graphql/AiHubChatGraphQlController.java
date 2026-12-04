@@ -36,14 +36,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 
 /**
- * GraphQL surface for AI Hub chats.
- *
- * <p>
- * Every operation requires {@code isAuthenticated()} plus the workspace VIEWER role. Service-layer chat access checks
- * remain the authoritative defence: a chat the caller may not view is reported as not found, never as forbidden, so the
- * response does not reveal that the chat exists.
- * </p>
- *
  * @version ee
  *
  * @author Ivica Cardic

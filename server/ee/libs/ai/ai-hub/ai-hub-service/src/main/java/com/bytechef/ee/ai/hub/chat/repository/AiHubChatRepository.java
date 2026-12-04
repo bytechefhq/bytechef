@@ -15,13 +15,6 @@ import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.CrudRepository;
 
 /**
- * Spring Data JDBC repository for {@link AiHubChat} metadata rows. Workspace-aware queries filter on the nullable
- * {@code ai_hub_chat.workspace_id} column, which loaded rows carry directly. A chat with a null workspace matches no
- * workspace-scoped query.
- *
- * <p>
- * Message contents remain in Spring AI's session store, keyed by {@code thread_id}, and are not managed here.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -40,10 +33,6 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
     List<AiHubChat> findByWorkspaceIdAndUserIdAndEnvironmentAndStatusOrderByUpdatedAtDesc(
         long workspaceId, long userId, int environment, int status, int limit);
 
-    /**
-     * Same as {@link #findByWorkspaceIdAndUserIdAndEnvironmentAndStatusOrderByUpdatedAtDesc} but across ALL statuses —
-     * used when a caller (e.g. the tool-binding lookup) needs every chat regardless of active/archived state.
-     */
     @Query("""
         SELECT cct.* FROM ai_hub_chat cct
         WHERE cct.workspace_id = :workspaceId

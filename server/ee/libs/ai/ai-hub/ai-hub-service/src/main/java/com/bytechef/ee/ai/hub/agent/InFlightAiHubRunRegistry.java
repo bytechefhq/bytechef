@@ -27,18 +27,6 @@ import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 
 /**
- * Per-thread registry of AI Hub agent runs. Decouples the agent's reactive stream from any one HTTP {@code SseEmitter},
- * so a client refresh mid-stream does not kill the agent: the run keeps publishing into its {@link Sinks.Many replay
- * sink}, and a later attach sees both the buffered history and the live tail. It is also the one-turn-per-chat gate:
- * {@link #tryStart} refuses a second run while one is in flight for the thread. A cancelled run stays in flight while
- * its agent drains: until the agent reports that it stopped, or {@link #DRAIN_TIMEOUT} after the cancel, so a new turn
- * or a truncation never overlaps a stopped run that is still writing to the session.
- *
- * <p>
- * Backed by Caffeine directly: an entry holds a {@code Sinks.Many<BaseEvent>}, a stateful reactive primitive that
- * cannot be serialized or shared across JVMs, so the registry is single-instance.
- * </p>
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -171,10 +159,6 @@ public class InFlightAiHubRunRegistry {
             .build();
     }
 
-    /**
-     * One agent run on one thread: the replay sink producers push to and subscribers attach to. The producer holds the
-     * run itself, not the thread id, so events of a cancelled run can never land in a later run on the same thread.
-     */
     public static final class InFlightRun {
 
         private final String threadId;

@@ -10,8 +10,6 @@ package com.bytechef.ee.ai.hub.approval;
 import java.util.List;
 
 /**
- * CRUD over a workspace's {@link AiHubToolApprovalRule} rows.
- *
  * @version ee
  *
  * @author Ivica Cardic

@@ -10,11 +10,6 @@ package com.bytechef.ee.ai.hub.approval;
 import java.util.List;
 
 /**
- * Workspace-scoped CRUD over {@link AiHubToolApprovalRule} rows, plus the built-in default tool names a rule set can
- * override. Authorization is enforced here, not on the GraphQL controller: listing requires the workspace
- * {@code VIEWER} role, creating and deleting require the tenant {@code ADMIN} authority. Only CATALOG rules are
- * accepted.
- *
  * @version ee
  *
  * @author Ivica Cardic

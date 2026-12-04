@@ -12,11 +12,6 @@ import java.util.List;
 import org.springframework.ai.tool.ToolCallback;
 
 /**
- * Source of each agent mode's PINNED tool callbacks, the always-on tools registered on the agent's builder. The
- * approval facade re-finds an approved call's tool here by name, so an implementation must return the same tools the
- * agent of that mode was built with, unwrapped (neither gated nor rehydrated): the facade applies its own ungated wrap
- * before executing.
- *
  * @version ee
  *
  * @author Ivica Cardic

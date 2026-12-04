@@ -151,10 +151,6 @@ public class AiHubTurnEndingToolResultAdvisor implements CallAdvisor, StreamAdvi
         }
     }
 
-    /**
-     * Records the tool call an approval request came from. {@code threadId} is the session the result was stored in, so
-     * a recorder can ignore an approval of another chat.
-     */
     @FunctionalInterface
     public interface ApprovalToolCallRecorder {
 

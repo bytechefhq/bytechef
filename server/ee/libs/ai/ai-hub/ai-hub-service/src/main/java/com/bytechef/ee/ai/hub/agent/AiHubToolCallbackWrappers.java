@@ -14,12 +14,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
 
 /**
- * Shared wrapping for AI Hub tool callbacks: (1) {@link NonEmptyToolCallback} so an empty tool result does not trigger
- * an Anthropic "non-empty content" HTTP 400, then (2) the {@link AiHubApprovalGate} so a flagged tool call waits for a
- * person's approval instead of executing, then (3) the shared {@link RehydrateContextToolCallback} so tenant-scoped and
- * {@code @PreAuthorize}-protected service calls run under the invoking tenant + principal on Reactor scheduler threads.
- * When the gate (or the rehydrator) is absent, that layer is skipped.
- *
  * @version ee
  *
  * @author Ivica Cardic
