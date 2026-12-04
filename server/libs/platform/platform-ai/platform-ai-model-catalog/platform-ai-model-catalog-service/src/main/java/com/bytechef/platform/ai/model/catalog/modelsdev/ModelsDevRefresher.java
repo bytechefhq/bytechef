@@ -43,8 +43,8 @@ public class ModelsDevRefresher {
     }
 
     @Scheduled(
-        initialDelayString = "${bytechef.ai.model-catalog.refresh.interval:P1D}",
-        fixedDelayString = "${bytechef.ai.model-catalog.refresh.interval:P1D}")
+        initialDelayString = "${bytechef.ai.model-catalog.refresh.interval}",
+        fixedDelayString = "${bytechef.ai.model-catalog.refresh.interval}")
     public void refresh() {
         Map<String, CatalogProvider> providers;
 

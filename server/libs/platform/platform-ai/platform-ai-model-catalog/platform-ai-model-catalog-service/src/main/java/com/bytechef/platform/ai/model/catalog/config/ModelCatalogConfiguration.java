@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.ai.model.catalog.config;
 
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.model.catalog.modelsdev.ModelsDevRefresher;
 import com.bytechef.platform.ai.model.catalog.modelsdev.ModelsDevSnapshotLoader;
 import com.bytechef.platform.ai.model.catalog.service.ModelCatalogImpl;
@@ -23,7 +24,6 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -32,7 +32,6 @@ import org.springframework.web.client.RestClient;
  * @author Ivica Cardic
  */
 @AutoConfiguration
-@EnableConfigurationProperties(ModelCatalogProperties.class)
 public class ModelCatalogConfiguration {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
@@ -52,9 +51,15 @@ public class ModelCatalogConfiguration {
     @ConditionalOnProperty(
         prefix = "bytechef.ai.model-catalog.refresh", name = "enabled", havingValue = "true",
         matchIfMissing = true)
-    ModelsDevRefresher modelsDevRefresher(ModelCatalogImpl modelCatalog, ModelCatalogProperties properties) {
-        String url = properties.getRefresh()
-            .getUrl();
+    ModelsDevRefresher modelsDevRefresher(
+        ModelCatalogImpl modelCatalog, ApplicationProperties applicationProperties) {
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.ModelCatalog.Refresh refresh = ai.getModelCatalog()
+            .getRefresh();
+
+        String url = refresh.getUrl();
 
         RestClient restClient = RestClient.builder()
             .requestFactory(modelsDevRequestFactory())

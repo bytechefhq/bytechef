@@ -868,6 +868,7 @@ public class ApplicationProperties {
         private KnowledgeBase knowledgeBase = new KnowledgeBase();
         private Mcp mcp = new Mcp();
         private Memory memory = new Memory();
+        private ModelCatalog modelCatalog = new ModelCatalog();
         private Provider provider = new Provider();
         private Vectorstore vectorstore = new Vectorstore();
 
@@ -905,6 +906,10 @@ public class ApplicationProperties {
 
         public Memory getMemory() {
             return memory;
+        }
+
+        public ModelCatalog getModelCatalog() {
+            return modelCatalog;
         }
 
         public Provider getProvider() {
@@ -949,6 +954,10 @@ public class ApplicationProperties {
 
         public void setMemory(Memory memory) {
             this.memory = memory;
+        }
+
+        public void setModelCatalog(ModelCatalog modelCatalog) {
+            this.modelCatalog = modelCatalog;
         }
 
         public void setProvider(Provider provider) {
@@ -1770,6 +1779,50 @@ public class ApplicationProperties {
 
                 public void setEnabled(boolean enabled) {
                     this.enabled = enabled;
+                }
+            }
+        }
+
+        public static class ModelCatalog {
+
+            private Refresh refresh = new Refresh();
+
+            public Refresh getRefresh() {
+                return refresh;
+            }
+
+            public void setRefresh(Refresh refresh) {
+                this.refresh = refresh;
+            }
+
+            public static class Refresh {
+
+                private boolean enabled;
+                private Duration interval;
+                private String url;
+
+                public Duration getInterval() {
+                    return interval;
+                }
+
+                public String getUrl() {
+                    return url;
+                }
+
+                public boolean isEnabled() {
+                    return enabled;
+                }
+
+                public void setEnabled(boolean enabled) {
+                    this.enabled = enabled;
+                }
+
+                public void setInterval(Duration interval) {
+                    this.interval = interval;
+                }
+
+                public void setUrl(String url) {
+                    this.url = url;
                 }
             }
         }

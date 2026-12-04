@@ -69,6 +69,11 @@ bytechef:
         port: 6379
         session-key-prefix: "bytechef-session:"
       session-max-archived-events: 1000
+    model-catalog:
+      refresh:
+        enabled: true
+        interval: P1D
+        url: https://models.dev/api.json
     provider:
       chat:
         anthropic:

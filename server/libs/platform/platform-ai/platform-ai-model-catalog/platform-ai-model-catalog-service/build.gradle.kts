@@ -9,6 +9,8 @@ dependencies {
 
     api(project(":server:libs:platform:platform-ai:platform-ai-model-catalog:platform-ai-model-catalog-api"))
 
+    implementation(project(":server:libs:config:app-config"))
+
     testImplementation("org.assertj:assertj-core")
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.mockito:mockito-core")
