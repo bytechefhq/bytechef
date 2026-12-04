@@ -20,6 +20,7 @@ All URIs are relative to */api/embedded/v1*
 | [**enableProjectWorkflow**](ConnectedUserProjectWorkflowApi.md#enableprojectworkflow) | **POST** /{externalUserId}/automation/workflows/{workflowUuid}/enable | Enable a workflow |
 | [**getFrontendAutomationComponentInputOptions**](ConnectedUserProjectWorkflowApi.md#getfrontendautomationcomponentinputoptions) | **POST** /automation/component-input-options | Get component input options with a connection |
 | [**getFrontendProjectWorkflow**](ConnectedUserProjectWorkflowApi.md#getfrontendprojectworkflow) | **GET** /automation/workflows/{workflowUuid} | Get a workflow by workflow reference code |
+| [**getFrontendProjectWorkflowExecutions**](ConnectedUserProjectWorkflowApi.md#getfrontendprojectworkflowexecutions) | **GET** /automation/workflows/{workflowUuid}/executions | Get the runs of a workflow |
 | [**getFrontendProjectWorkflows**](ConnectedUserProjectWorkflowApi.md#getfrontendprojectworkflows) | **GET** /automation/workflows | Get automation workflows for particular external user |
 | [**getProjectWorkflow**](ConnectedUserProjectWorkflowApi.md#getprojectworkflow) | **GET** /{externalUserId}/automation/workflows/{workflowUuid} | Get a workflow by workflow reference code |
 | [**getProjectWorkflows**](ConnectedUserProjectWorkflowApi.md#getprojectworkflows) | **GET** /{externalUserId}/automation/workflows | Get automation workflows for particular external user |
@@ -1246,6 +1247,84 @@ example().catch(console.error);
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 | **200** | The workflow object. |  -  |
+
+[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
+
+
+## getFrontendProjectWorkflowExecutions
+
+> ConnectedUserWorkflowExecutionPage getFrontendProjectWorkflowExecutions(workflowUuid, xEnvironment, page)
+
+Get the runs of a workflow
+
+Get the runs of a workflow of the current connected user, newest first.
+
+### Example
+
+```ts
+import {
+  Configuration,
+  ConnectedUserProjectWorkflowApi,
+} from '';
+import type { GetFrontendProjectWorkflowExecutionsRequest } from '';
+
+async function example() {
+  console.log("🚀 Testing  SDK...");
+  const config = new Configuration({ 
+    // Configure HTTP bearer authorization: jwtBearerAuth
+    accessToken: "YOUR BEARER TOKEN",
+  });
+  const api = new ConnectedUserProjectWorkflowApi(config);
+
+  const body = {
+    // string | The workflow uuid.
+    workflowUuid: workflowUuid_example,
+    // Environment | The environment. (optional)
+    xEnvironment: ...,
+    // number | The zero-based page number. (optional)
+    page: 56,
+  } satisfies GetFrontendProjectWorkflowExecutionsRequest;
+
+  try {
+    const data = await api.getFrontendProjectWorkflowExecutions(body);
+    console.log(data);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+// Run the test
+example().catch(console.error);
+```
+
+### Parameters
+
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **workflowUuid** | `string` | The workflow uuid. | [Defaults to `undefined`] |
+| **xEnvironment** | `Environment` | The environment. | [Optional] [Defaults to `undefined`] [Enum: DEVELOPMENT, STAGING, PRODUCTION] |
+| **page** | `number` | The zero-based page number. | [Optional] [Defaults to `0`] |
+
+### Return type
+
+[**ConnectedUserWorkflowExecutionPage**](ConnectedUserWorkflowExecutionPage.md)
+
+### Authorization
+
+[jwtBearerAuth](../README.md#jwtBearerAuth)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: `application/json`
+
+
+### HTTP response details
+| Status code | Description | Response headers |
+|-------------|-------------|------------------|
+| **200** | A page of runs. |  -  |
+| **404** | The workflow does not exist or belongs to another user. |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
