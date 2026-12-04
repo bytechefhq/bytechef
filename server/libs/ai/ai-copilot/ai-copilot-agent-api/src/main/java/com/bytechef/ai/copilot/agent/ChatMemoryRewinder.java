@@ -36,12 +36,6 @@ final class ChatMemoryRewinder {
     }
 
     static void rewind(ChatMemory chatMemory, String conversationId, List<Message> previousMessages) {
-        synchronized (ConversationLocks.get(conversationId)) {
-            rewindLocked(chatMemory, conversationId, previousMessages);
-        }
-    }
-
-    private static void rewindLocked(ChatMemory chatMemory, String conversationId, List<Message> previousMessages) {
         List<String> previousUserTexts = previousMessages.stream()
             .filter(message -> message instanceof UserMessage)
             .map(Message::getText)

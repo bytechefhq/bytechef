@@ -200,11 +200,6 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
     }
 
     @Override
-    protected ChatMemory chatMemoryForRun(RunAgentInput input, ChatMemory chatMemory) {
-        return new ConversationLockingChatMemory(chatMemory);
-    }
-
-    @Override
     protected void prepareChatMemory(RunAgentInput input, ChatMemory chatMemory, String conversationId) {
         List<BaseMessage> inputMessages = input.messages();
 
