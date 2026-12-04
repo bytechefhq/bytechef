@@ -3,6 +3,7 @@ import {CONDITION_CASE_FALSE, CONDITION_CASE_TRUE} from '@/shared/constants';
 type ConditionCaseType = typeof CONDITION_CASE_TRUE | typeof CONDITION_CASE_FALSE;
 
 export interface ConditionCaseTaskExecutionI {
+    childCount?: number;
     children?: ConditionCaseTaskExecutionI[];
     iterations?: ConditionCaseTaskExecutionI[][];
     status?: string;
@@ -33,7 +34,8 @@ export default function collectTakenEmptyConditionCases(
                 parameters &&
                 type?.startsWith('condition/') &&
                 taskExecution.status === 'COMPLETED' &&
-                !taskExecution.children?.length
+                !taskExecution.children?.length &&
+                !taskExecution.childCount
             ) {
                 const emptyTrueCase = isEmptyCase(parameters, CONDITION_CASE_TRUE);
                 const emptyFalseCase = isEmptyCase(parameters, CONDITION_CASE_FALSE);

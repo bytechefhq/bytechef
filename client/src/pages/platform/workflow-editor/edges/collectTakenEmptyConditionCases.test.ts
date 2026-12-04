@@ -37,6 +37,22 @@ describe('collectTakenEmptyConditionCases', () => {
         expect(takenCases.size).toBe(0);
     });
 
+    it('records nothing for a lazily loaded visit whose children are counted but not yet fetched', () => {
+        const takenCases = collectTakenEmptyConditionCases([
+            conditionExecution('condition_1', [loggerTask], [], {childCount: 1}),
+        ]);
+
+        expect(takenCases.size).toBe(0);
+    });
+
+    it('records the empty case of a lazily loaded visit that counted no children', () => {
+        const takenCases = collectTakenEmptyConditionCases([
+            conditionExecution('condition_1', [loggerTask], [], {childCount: 0}),
+        ]);
+
+        expect([...takenCases]).toEqual([toConditionCaseKey('condition_1', 'caseFalse')]);
+    });
+
     it('records nothing when both cases are empty, because the visit cannot say which one it took', () => {
         const takenCases = collectTakenEmptyConditionCases([conditionExecution('condition_2', [], [])]);
 
