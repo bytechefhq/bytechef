@@ -94,17 +94,6 @@ const AiHubWorkspaceUnavailable = ({loadFailed}: AiHubWorkspaceUnavailableProps)
     </div>
 );
 
-/**
- * The AI Hub page: the chats sidebar, the home view or the active chat, and the collapsible workflow resource panel.
- * The runtime provider and its error boundary sit above the home / chat swap, so the first message's turn survives the
- * switch from the home view to the chat view.
- *
- * <p>The route's chat id and the chats store are kept in sync by one effect: a store change (row click, chat
- * creation, delete) pushes the URL first; otherwise a URL chat id switches the store once the active or archived chats
- * list holds it; a
- * URL with no chat id resets the store on a transition home or on mount. A URL chat id neither list holds (another
- * user's chat, a deleted one, a refused request) shows the not-found state.</p>
- */
 const AiHub = () => {
     const [resourcePanelMountedState, setResourcePanelMountedState] = useState(false);
 

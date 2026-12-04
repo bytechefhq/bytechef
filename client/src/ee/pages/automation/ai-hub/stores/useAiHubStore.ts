@@ -15,29 +15,21 @@ export enum MODE {
 }
 
 interface AiHubStateI {
-    /** The AG-UI thread id of the focused chat. */
     chatId: string | undefined;
     generateChatId: () => void;
 
     mode: MODE;
     setMode: (mode: MODE) => void;
 
-    /** The focused chat's thread. Every message carries an id; a message added without one gets a fresh one. */
     messages: ThreadMessageLike[];
     addMessage: (message: ThreadMessageLike) => void;
     appendToLastAssistantMessage: (text: string) => void;
-    /** Replaces the user message at `index` with `content` under `messageId` and drops every message after it. */
     editUserMessage: (index: number, content: string, messageId: string) => void;
     markToolApprovalResolved: (approvalId: number, resolution: ToolApprovalResolutionI) => void;
     resetMessages: () => void;
 
-    /**
-     * Counts the transcripts the thread has shown. A chat switch or reset starts a new one, so a turn subscriber built
-     * for an earlier transcript stops writing even when the user comes back to its chat.
-     */
     transcriptGeneration: number;
 
-    /** True while a chat switch is fetching that chat's history, so the thread shows a loading placeholder. */
     messagesLoading: boolean;
     setMessagesLoading: (loading: boolean) => void;
 }

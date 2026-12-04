@@ -26,10 +26,6 @@ import {
 import {AiHubChatStatus as GraphQlChatStatus} from '@/shared/middleware/graphql-types';
 import {fetcher} from '@/shared/middleware/graphqlFetcher';
 
-/**
- * Mirrors the server's {@code AiHubChatArtifactKind}, ported whole so ordinals match; only WORKFLOW_CREATED,
- * WORKFLOW_UPDATED and WORKFLOW_REFERENCED are produced on this line.
- */
 export type AiHubArtifactKindType =
     | 'AI_AGENT_REFERENCED'
     | 'API_COLLECTION_REFERENCED'
@@ -76,15 +72,10 @@ export interface AiHubChatArtifactI {
 }
 
 export interface AiHubChatI {
-    /**
-     * Whether the title was set automatically and is still eligible for LLM regeneration. Flips to false once the
-     * LLM regenerates a title or the user renames the chat.
-     */
     autoTitled: boolean;
     createdAt: string;
     environmentId: number;
     id: number;
-    /** Whether the current caller is this chat's owner. */
     isOwner: boolean;
     lastPreview: string | null;
     messageCount: number;
@@ -99,11 +90,9 @@ export interface AiHubChatI {
 
 export interface AiHubChatMessageI {
     content: string;
-    /** The id of the server row; a user row keeps the AG-UI message id it was sent with. */
     id: string;
     role: string;
     timestamp: string;
-    /** Nullable JSON array of tool activity attached to this row. */
     toolEventsJson: string | null;
 }
 

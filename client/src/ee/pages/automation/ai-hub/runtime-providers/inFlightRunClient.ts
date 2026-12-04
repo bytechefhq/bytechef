@@ -4,13 +4,7 @@ const ATTACH_ENDPOINT = (threadId: string) =>
     `/api/platform/internal/ai/chat/ai_hub/${encodeURIComponent(threadId)}/attach`;
 
 export interface AttachOptionsI {
-    /**
-     * Fires once when the attach EventSource closes for any reason: a terminal event (RUN_FINISHED / RUN_ERROR), a
-     * network error, or the caller's disposer. {@code eventsReceived} says whether at least one parsable AG-UI event
-     * arrived before the close.
-     */
     onClose?: (eventsReceived: boolean) => void;
-    /** The same subscriber shape the AG-UI HttpAgent dispatches into, so live and attached turns share one router. */
     subscriber: AgentSubscriber;
     threadId: string;
 }
@@ -24,11 +18,6 @@ const BASE_SUBSCRIBER_PARAMS = {
     state: {},
 } as unknown as SubscriberParamsType;
 
-/**
- * Opens an EventSource on the attach endpoint and forwards each event into the supplied AG-UI subscriber. The
- * HttpAgent keeps a text buffer and per-tool-call argument buffers that subscriber handlers read; they are rebuilt
- * here so handlers see the same params regardless of transport. Returns a disposer.
- */
 export function attachToInFlightRun({onClose, subscriber, threadId}: AttachOptionsI): () => void {
     const eventSource = new EventSource(ATTACH_ENDPOINT(threadId));
 

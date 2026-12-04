@@ -1,15 +1,9 @@
 import {create} from 'zustand';
 import {devtools} from 'zustand/middleware';
 
-/**
- * Per-chat run state for AI Hub, keyed by AG-UI thread id, so a turn streaming in one chat never shows another
- * chat's composer as running after a chat switch.
- */
 interface AiHubRunStateI {
     reset: () => void;
-    /** threadId -> the runId of that chat's current turn, sent with the cancelAiHubRun mutation. */
     runIdByChat: Record<string, string>;
-    /** threadId -> the AG-UI agent run for that chat is currently active. */
     runningByChat: Record<string, boolean>;
     setChatRunId: (threadId: string | undefined, runId: string) => void;
     setChatRunning: (threadId: string | undefined, running: boolean) => void;

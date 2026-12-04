@@ -26,14 +26,6 @@ const ARGUMENT_COLLAPSE_LENGTH = 200;
 
 const formatArgumentValue = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value));
 
-/**
- * Maps a settled approval to its status line. {@code resolvedStatus} (from the approvals-list reload lookup) wins
- * when present; it can be any terminal status, including ones this card's own buttons never produce (EXPIRED,
- * SUPERSEDED). Absent that, {@code localStatus}; the row's actual status as returned by this session's own
- * Approve/Reject click; covers the outcomes this card itself can cause, which is not only APPROVED/REJECTED: an
- * approved call can still come back FAILED if the tool itself throws, and the card must say so rather than claim
- * "Approved - the tool ran." for a call that never actually ran to completion.
- */
 const resolvedStatusMessage = (
     status: string | undefined,
     executionError: string | undefined | null
@@ -81,7 +73,6 @@ const ToolApprovalArgumentRow = ({label, value}: {label: string; value: string})
     );
 };
 
-/** This session's own Approve/Reject outcome, as actually returned by the resolve mutation. */
 interface LocalResolutionI {
     executionError?: string | null;
     status: string;

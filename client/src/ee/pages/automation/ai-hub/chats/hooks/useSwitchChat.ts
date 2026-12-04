@@ -199,12 +199,6 @@ function mapServerRoleToClient(role: string): 'user' | 'assistant' | 'system' | 
     return null;
 }
 
-/**
- * Maps the server transcript rows to thread messages, reattaching the persisted tool activity. Assistant rows get
- * their tool parts appended after the text; a user row's tool activity hoists into a synthetic assistant message right
- * after it, since tool-call parts only render on assistant messages. Each row keeps its server id, and the hoisted
- * message takes an id derived from it.
- */
 function mapServerMessages(messages: AiHubChatMessageI[]): ThreadMessageLike[] {
     const lastUserRowIndex = messages.reduce(
         (lastIndex, message, index) => (mapServerRoleToClient(message.role) === 'user' ? index : lastIndex),

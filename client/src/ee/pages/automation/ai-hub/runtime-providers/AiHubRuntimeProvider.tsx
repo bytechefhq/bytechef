@@ -88,12 +88,6 @@ const validateOpenWorkflowTabResult = (raw: unknown): OpenWorkflowTabResultType 
     return {error: typeof record.error === 'string' ? record.error : 'tool reported opened:false', opened: false};
 };
 
-/**
- * Recognizes the server's 409 {@code {"error":"TURN_IN_FLIGHT"}} response, which the hub returns when a turn is
- * already running on the thread. The HttpAgent's rejection carries the parsed body as {@code payload}; the
- * subscriber's RUN_ERROR only carries the SDK's {@code `HTTP 409: <body>`} message, so the body is recovered from the
- * first {@code {}.
- */
 export function isTurnInFlightError(source: {message?: string; payload?: unknown} | null | undefined): boolean {
     if (!source) {
         return false;
@@ -129,10 +123,6 @@ export function getOptimisticTurnMarker(message: ThreadMessageLike): string | un
     return typeof marker === 'string' ? marker : undefined;
 }
 
-/**
- * Tags a message as belonging to one optimistic-append attempt, so a TURN_IN_FLIGHT rollback removes exactly the
- * messages it added, by identity rather than by position.
- */
 export function stampOptimisticTurnMarker(message: ThreadMessageLike, marker: string): ThreadMessageLike {
     return {
         ...message,
@@ -172,31 +162,15 @@ export function findReloadedUserMessageIndex(messages: ThreadMessageLike[], pare
 interface BuildSubscriberDepsI {
     addMessage: (message: ThreadMessageLike) => void;
     appendToLastAssistantMessage: (text: string) => void;
-    /** Index of the assistant message that owns the tool calls of this turn. */
     assistantMessageIndex?: number;
-    /**
-     * AG-UI thread id this turn belongs to; events arriving after a switch to another chat are dropped, and so are
-     * events arriving after the transcript the subscriber was built for was replaced, even by the same chat's.
-     */
     chatId?: string;
     getLastUserMessage: () => string;
-    /** Fires instead of the red error bubble when the server rejects the turn with 409 TURN_IN_FLIGHT. */
     onTurnInFlight?: (threadId: string) => void;
-    /** Fires with the raw tool result after a successful {@code buildWorkflow} or {@code importWorkflow}. */
     onWorkflowMutated?: (toolResultContent: string) => void;
-    /**
-     * Fires on RUN_FINISHED and RUN_ERROR, releasing the running flag as soon as the server says the turn is done,
-     * without waiting for {@code agent.runAgent}'s promise.
-     */
     runLifecycle?: {onSettle: () => void};
-    /** The per-turn abort signal; an already aborted signal marks a RUN_ERROR as a user cancel. */
     turnAbortSignal?: AbortSignal;
 }
 
-/**
- * Starts a turn so the Stop button shows immediately on send: {@code markRunning} runs synchronously before the
- * awaited {@code createChatIfNeeded}. On create failure {@code revertOnFailure} rolls back and this returns false.
- */
 export async function bootstrapAiHubTurnRunState({
     createChatIfNeeded,
     markRunning,
@@ -1133,11 +1107,6 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         }
     };
 
-    /**
-     * Re-runs a turn for the user message {@code userMessage}, which is the only message the run sends: the server
-     * takes the history from its session memory. A user message the server already holds is not saved again, since
-     * the server keys a sent user row by its AG-UI message id.
-     */
     const reRunAgentTurn = async (userMessage: {content: string; id: string}) => {
         if (!agent) {
             return;
@@ -1157,13 +1126,6 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         });
     };
 
-    /**
-     * Truncates the saved chat at the user message at {@code messageIndex}: after it when {@code keepMessage}, from it
-     * otherwise. A chat not created yet has nothing saved. The server refuses while a turn runs, before deleting
-     * anything. When it holds no message with that id, because the run that sent it failed before saving it, nothing
-     * was saved after it either, so the last user message may go ahead; an earlier one no longer lines up with the
-     * server and is refused. Returns whether the edit or reload may go ahead.
-     */
     const truncateSavedChat = async ({
         keepMessage,
         messageIndex,

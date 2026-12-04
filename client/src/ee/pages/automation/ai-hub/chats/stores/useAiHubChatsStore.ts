@@ -12,31 +12,22 @@ interface LlmSelectionI {
 
 interface AiHubChatsStateI {
     activeFilter: AiHubChatStatusType;
-    /** Keyed by AG-UI thread id, the identifier the runtime provider's subscriber holds. */
     chatActivity: Record<string, ChatActivityStateType>;
-    /** Per-chat LLM picker selection keyed by numeric chat id. Both null means no override. */
     chatLlmSelections: Record<number, LlmSelectionI>;
     clearActivityState: (threadId: string) => void;
     clearTitleGenerationFailure: (chatId: number) => void;
-    /**
-     * Moves the home-view picker selection into the freshly created chat's slot, so the override applies to the
-     * first turn and shows in that chat's own picker. No-op without a draft.
-     */
     consumeDraftLlmSelection: (chatId: number) => void;
     currentChatId: number | undefined;
-    /** Picker selection chosen on the home view before a chat row exists. */
     draftLlmSelection: LlmSelectionI | null;
     markTitleGenerationFailed: (chatId: number, errorMessage: string) => void;
     reset: () => void;
     searchTerm: string;
     setActiveFilter: (filter: AiHubChatStatusType) => void;
-    /** Writes paused over running but never running over paused, so the actionable indicator survives. */
     setActivityState: (threadId: string, state: ChatActivityStateType) => void;
     setChatLlmSelection: (chatId: number, provider: string | null, model: string | null) => void;
     setCurrentChatId: (id: number | undefined) => void;
     setDraftLlmSelection: (provider: string | null, model: string | null) => void;
     setSearchTerm: (term: string) => void;
-    /** Chat id to error message; drives the sidebar's retry affordance for a failed title generation. */
     titleGenerationFailures: Record<number, string>;
 }
 

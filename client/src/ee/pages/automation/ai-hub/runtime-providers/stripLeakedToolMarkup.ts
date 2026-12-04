@@ -20,11 +20,6 @@ export const stripLeakedToolMarkup = (text: string): string => {
     return cleaned === text ? text : cleaned;
 };
 
-/**
- * Sanitizes leaked tool-call markup out of every assistant message with string content. Preserves reference equality
- * for the array and for each message when nothing changed, so downstream memoized projections don't re-render on clean
- * input.
- */
 export const sanitizeAssistantMessages = (messages: ThreadMessageLike[]): ThreadMessageLike[] => {
     let changed = false;
 

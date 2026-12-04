@@ -15,11 +15,6 @@ interface WorkspaceToolApprovalRulesCardProps {
     rules: AiHubToolApprovalRuleType[];
 }
 
-/**
- * "Workspace rules" card of the Tool Approvals settings page: every catalog tool rule authored on top of the
- * built-in defaults. (A default tool's own Exempt rule is surfaced by the Built-in card's switch instead, so it is
- * filtered out of `rules` before this component ever sees it.)
- */
 const WorkspaceToolApprovalRulesCard = ({
     canManage,
     loading,

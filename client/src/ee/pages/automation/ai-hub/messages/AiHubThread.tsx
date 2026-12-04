@@ -21,11 +21,6 @@ const ThreadLoadingState: FC = () => (
     </div>
 );
 
-/**
- * Decides what an empty thread shows. The assistant-ui runtime ingests store messages in an effect, so it still
- * reports "empty" for one commit after the store is populated; treating "the store already has messages" as loading
- * keeps the welcome copy from flashing at the tail of a chat switch, while {@code messagesLoading} covers its front.
- */
 export function shouldShowThreadLoadingState(messagesLoading: boolean, hasStoreMessages: boolean): boolean {
     return messagesLoading || hasStoreMessages;
 }
@@ -70,7 +65,6 @@ const ThreadScrollToBottom: FC = () => (
 );
 
 interface AiHubThreadProps {
-    /** Reserves room on the right for the floating artifacts card, inside the scroll viewport. */
     contentInsetRight?: boolean;
     showSuggestions?: boolean;
 }

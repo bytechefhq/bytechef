@@ -50,11 +50,9 @@ interface ToolCallStateI {
     failRunningInChat: (chatId: string, errorResult: unknown, status?: 'aborted' | 'error') => void;
     findRunningToolCallByName: (toolName: string, chatId?: string) => RunningToolCallEntryType | undefined;
     order: string[];
-    /** Drops the entries of `chatId` attached to the message at `fromMessageIndex` or any later one. */
     removeFromMessageIndex: (chatId: string, fromMessageIndex: number) => void;
     reset: () => void;
     resetForChat: (chatId: string | undefined) => void;
-    /** Moves the entries of `chatId` down by `offset` messages, after that many messages were inserted before them. */
     shiftMessageIndexes: (chatId: string, offset: number) => void;
     startToolCall: (toolCallId: string, toolName: string, messageIndex: number, chatId?: string) => void;
     toolCalls: Record<string, ToolCallEntryI>;

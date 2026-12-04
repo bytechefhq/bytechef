@@ -11,14 +11,6 @@ interface AiHubErrorBoundaryStateI {
 
 const KNOWN_UNMOUNT_ERROR = 'unmount a fiber that is already unmounted';
 
-/**
- * Error boundary that catches unmount errors from @assistant-ui/react's
- * AssistantRuntimeProviderImpl. The library throws "Tried to unmount a fiber
- * that is already unmounted" when conditionally rendered in React 19.
- *
- * Wraps the AI Hub runtime provider so the boundary stays mounted when
- * the inner runtime tree unmounts.
- */
 class AiHubErrorBoundary extends Component<AiHubErrorBoundaryProps, AiHubErrorBoundaryStateI> {
     state: AiHubErrorBoundaryStateI = {hasError: false, previousOpen: false};
 

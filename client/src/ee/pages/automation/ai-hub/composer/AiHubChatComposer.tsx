@@ -32,10 +32,6 @@ const KIND_BADGE_CLASSES: Record<ReferencedResourceKindType, string> = {
 };
 
 interface AiHubChatComposerPropsI {
-    /**
-     * Pre-built LLM provider/model picker rendered as the first control in the composer footer. The parent owns the
-     * selection state (per chat, or the home view's draft), so it passes the picker as a node.
-     */
     modelPicker?: ReactNode;
 }
 

@@ -54,16 +54,6 @@ export interface EmbeddableWorkflowEditorPropsI {
     showWorkflowSelect?: boolean;
 }
 
-/**
- * A self-contained workflow editor suitable for embedding inside panels such as the AI Hub resource panel.
- *
- * It reads the module-level singleton workflow stores shared with the full Project page, so only one editor
- * (embedded or not) may be mounted at a time.
- *
- * Differences from the full Project page editor:
- * - No project left sidebar (the project/workflow tree)
- * - No Copilot panel (the AI Hub chat is the copilot)
- */
 const EmbeddableWorkflowEditor = ({
     onWorkflowChange,
     projectId,

@@ -20,10 +20,6 @@ export interface OpenWorkflowTabArgsI {
     workflowId: string;
 }
 
-/**
- * Per-chat snapshot of the tabs view, keyed by chat id in {@link AiHubTabsStateI.snapshotsByChatId}, so returning
- * to a chat restores the tabs it had open and whether its resource panel was open.
- */
 interface ChatTabsSnapshotI {
     activeTabId: string | undefined;
     openTabs: AiHubTabType[];
@@ -31,21 +27,14 @@ interface ChatTabsSnapshotI {
 }
 
 interface AiHubTabsStateI {
-    /** The chat whose tabs are mirrored to {@link openTabs}; `undefined` is the home view. */
     activeChatId: number | undefined;
     activeTabId: string | undefined;
-    /** Whether the Chats sidebar is hidden. Page-level and transient: never persisted, untouched by chat switches. */
     chatsSidebarCollapsed: boolean;
     chatsSidebarPeeking: boolean;
     closeTab: (tabId: string) => void;
     openTabs: AiHubTabType[];
-    /**
-     * Opens a workflow tab, or focuses the existing one. A workflow tab is project-scoped: opening another workflow of
-     * a project that already has a tab re-points that tab instead of adding a second one.
-     */
     openWorkflowTab: (workflow: OpenWorkflowTabArgsI) => string;
     reset: () => void;
-    /** Whether the resource panel is shown for the active chat; snapshotted per chat. */
     rightPanelOpen: boolean;
     setActiveChatId: (chatId: number | undefined) => void;
     setActiveTab: (tabId: string) => void;

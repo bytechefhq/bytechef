@@ -1,8 +1,3 @@
-/**
- * Returns a random RFC 4122 version 4 UUID. Every AI Hub thread message carries one, and a sent user message keeps it as
- * its AG-UI message id, which the server stores as the id of the user row. Built on getRandomValues, which unlike
- * randomUUID also works outside a secure context.
- */
 export function generateMessageId(): string {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
 
