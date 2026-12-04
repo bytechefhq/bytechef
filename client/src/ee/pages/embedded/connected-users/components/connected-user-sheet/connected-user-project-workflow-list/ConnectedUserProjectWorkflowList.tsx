@@ -193,7 +193,7 @@ const ConnectedUserProjectWorkflowList = ({
                                     label={group.configuration ? 'Toggle configuration' : 'Toggle workflows'}
                                 />
 
-                                <div className="flex flex-1 flex-col items-start justify-center gap-y-1 py-3">
+                                <div className="flex flex-1 flex-col items-start justify-center gap-y-1 py-1">
                                     {group.configuration ? (
                                         <span className="flex min-h-6 items-center gap-x-2 text-base font-semibold">
                                             {group.configuration.configurationName}
