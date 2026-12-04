@@ -35,10 +35,6 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
     List<AiHubChat> findByWorkspaceIdAndUserIdAndEnvironmentAndStatusOrderByUpdatedAtDesc(
         long workspaceId, long userId, int environment, int status, int limit);
 
-    /**
-     * Same as {@link #findByWorkspaceIdAndUserIdAndEnvironmentAndStatusOrderByUpdatedAtDesc} but across every status
-     * except {@code excludedStatus}, for the chat list without a status filter.
-     */
     @Query("""
         SELECT cct.* FROM ai_hub_chat cct
         WHERE cct.workspace_id = :workspaceId
@@ -55,11 +51,6 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
 
     Optional<AiHubChat> findByThreadId(String threadId);
 
-    /**
-     * Batch counterpart of {@link #findByThreadId}: resolves many thread ids in one query. Rows the caller may not view
-     * are filtered afterwards, in the service, by the same access policy the single-row lookup applies.
-     * {@code thread_id} carries a global UNIQUE constraint, so this returns at most one row per id.
-     */
     List<AiHubChat> findAllByThreadIdIn(Collection<String> threadIds);
 
     @Modifying

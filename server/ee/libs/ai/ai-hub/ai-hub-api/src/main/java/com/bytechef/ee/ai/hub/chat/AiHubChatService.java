@@ -54,14 +54,8 @@ public interface AiHubChatService {
 
     String getThreadId(long chatId);
 
-    /**
-     * Loads the chat for a requester who may view it.
-     */
     AiHubChat getById(long chatId, long requesterWorkspaceId, long requesterUserId);
 
-    /**
-     * Loads the chat for a requester who may view it.
-     */
     AiHubChat getViewable(long chatId, long requesterWorkspaceId, long requesterUserId);
 
     AiHubChat getManageable(long chatId, long requesterWorkspaceId, long requesterUserId);
