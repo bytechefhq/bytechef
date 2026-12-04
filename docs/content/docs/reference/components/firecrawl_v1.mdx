@@ -340,6 +340,8 @@ Name: scrape
 | location | Location | OBJECT <details> <summary> Properties </summary> &#123;STRING\(country), [STRING]\(languages)&#125; </details> | Location settings for the request. Uses appropriate proxy and emulates language/timezone. | false |
 | parsers | Parsers | ARRAY <details> <summary> Items </summary> [&#123;STRING\(type), INTEGER\(maxPages)&#125;] </details> | Controls how files are processed. When 'pdf' is included (default), PDF content is extracted and converted to markdown (1 credit per page). Empty array returns PDF in base64 (1 credit flat). | false |
 | storeInCache | Store in Cache | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | If true, page will be stored in Firecrawl index and cache. Set to false for data protection concerns. | false |
+| includeProfile | Include Profile | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Enable persistent browser storage across scrape and interact sessions. | false |
+| profile | Profile | OBJECT <details> <summary> Properties </summary> &#123;STRING\(name), BOOLEAN\(saveChanges)&#125; </details> | Enable persistent browser storage across scrape and interact sessions. Pass a profile when scraping to preserve cookies, localStorage, and session data. Sessions with the same profile name share browser state. | false |
 | zeroDataRetention | Zero Data Retention | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Enable zero data retention for this scrape. Contact help@firecrawl.dev to enable this feature. | false |
 
 #### Example JSON Structure
@@ -373,6 +375,11 @@ Name: scrape
       "maxPages" : 1
     } ],
     "storeInCache" : false,
+    "includeProfile" : false,
+    "profile" : {
+      "name" : "",
+      "saveChanges" : false
+    },
     "zeroDataRetention" : false
   },
   "type" : "firecrawl/v1/scrape"

@@ -48,7 +48,7 @@ Name: ask
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| model | Model | STRING <details> <summary> Options </summary> <span>gemini-2.0-flash-001</span>, <span>gemini-2.0-flash-lite-001</span>, <span>gemini-2.5-flash</span>, <span>gemini-2.5-flash-lite</span>, <span>gemini-2.5-pro</span>, <span>gemini-3.1-flash-lite</span>, <span>gemini-3.1-pro-preview</span>, <span>gemini-3.5-flash</span> </details> | ID of the model to use. | true |
+| model | Model | STRING <details> <summary> Options </summary> <span>gemini-2.0-flash-001</span>, <span>gemini-2.0-flash-lite-001</span>, <span>gemini-2.5-flash</span>, <span>gemini-2.5-flash-lite</span>, <span>gemini-2.5-pro</span>, <span>gemini-3-flash-preview</span>, <span>gemini-3-pro-preview</span>, <span>gemini-3.1-flash-lite</span>, <span>gemini-3.1-flash-lite-image</span>, <span>gemini-3.1-pro-preview</span>, <span>gemini-3.5-flash</span>, <span>gemini-3.5-flash-lite</span>, <span>gemini-3.6-flash</span> </details> | ID of the model to use. | true |
 | format | Format | STRING <details> <summary> Options </summary> <span title="User prompt and optional system prompt.">SIMPLE</span>, <span title="Full control over the messages sent to the model.">ADVANCED</span> </details> | Format of providing the prompt to the model. | true |
 | userPrompt | Prompt | STRING | User prompt to the model. | true |
 | systemPrompt | System Prompt | STRING | System prompt to the model. | false |
@@ -61,6 +61,8 @@ Name: ask
 | topP | Top P | NUMBER | An alternative to sampling with temperature, called nucleus sampling,  where the model considers the results of the tokens with top_p probability mass. So 0.1 means only the tokens comprising the top 10% probability mass are considered. | false |
 | topK | Top K | INTEGER | Specify the number of token choices the generative uses to generate the next token. | false |
 | stop | Stop | ARRAY <details> <summary> Items </summary> [STRING] </details> | Up to 4 sequences where the API will stop generating further tokens. | false |
+| thinking | Thinking | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Let the model reason before responding. | false |
+| reasoningEffort | Reasoning effort | STRING <details> <summary> Options </summary> <span>low</span>, <span>medium</span>, <span>high</span> </details> | How much the model reasons before responding. Higher effort costs more tokens and takes longer. | false |
 
 #### Example JSON Structure
 ```json
@@ -97,7 +99,9 @@ Name: ask
     "temperature" : 0.0,
     "topP" : 0.0,
     "topK" : 1,
-    "stop" : [ "" ]
+    "stop" : [ "" ],
+    "thinking" : false,
+    "reasoningEffort" : ""
   },
   "type" : "gemini/v1/ask"
 }

@@ -86,7 +86,8 @@ Name: load
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| metadataFilter | Metadata Filter | ARRAY <details> <summary> Items </summary> [&#123;&#125;] </details> | List of metadata key-value pairs to filter by. Entries within a group are ANDed; groups are ORed. | false |
+| additionalMetadata | Additional Metadata | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Metadata key-value pairs to attach to the stored documents. | false |
+| additionalColumns | Additional Columns | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Column name/value pairs written to every inserted row, for extra columns in the vector table (e.g. required foreign keys). | false |
 
 #### Example JSON Structure
 ```json
@@ -94,7 +95,8 @@ Name: load
   "label" : "Load Documents",
   "name" : "load",
   "parameters" : {
-    "metadataFilter" : [ { } ]
+    "additionalMetadata" : { },
+    "additionalColumns" : { }
   },
   "type" : "oracleVectorStore/v1/load"
 }
@@ -157,6 +159,8 @@ Name: update
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | metadataFilter | Metadata Filter | ARRAY <details> <summary> Items </summary> [&#123;&#125;] </details> | List of metadata key-value pairs to filter by. Entries within a group are ANDed; groups are ORed. | false |
+| additionalMetadata | Additional Metadata | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Metadata key-value pairs to attach to the stored documents. | false |
+| additionalColumns | Additional Columns | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Column name/value pairs written to every inserted row, for extra columns in the vector table (e.g. required foreign keys). | false |
 
 #### Example JSON Structure
 ```json
@@ -164,7 +168,9 @@ Name: update
   "label" : "Update Documents",
   "name" : "update",
   "parameters" : {
-    "metadataFilter" : [ { } ]
+    "metadataFilter" : [ { } ],
+    "additionalMetadata" : { },
+    "additionalColumns" : { }
   },
   "type" : "oracleVectorStore/v1/update"
 }
