@@ -7,9 +7,8 @@
 
 package com.bytechef.ee.ai.hub.web.graphql;
 
-import com.bytechef.ai.agent.security.AgentAccessRestriction;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import org.springframework.security.core.Authentication;
 
 /**
@@ -23,15 +22,9 @@ final class AiHubWorkspaceAccessTestSupport {
     }
 
     static AiHubWorkspaceAccess workspaceAccess(WorkspaceAccessChecker workspaceAccessChecker) {
-        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
-        AgentAccessRestriction agentAccessRestriction = RestrictedAuthentication.class::isInstance;
-
-        beanFactory.addBean("agentAccessRestriction", agentAccessRestriction);
-
-        return new AiHubWorkspaceAccess(
-            workspaceAccessChecker, beanFactory.getBeanProvider(AgentAccessRestriction.class));
+        return new AiHubWorkspaceAccess(workspaceAccessChecker);
     }
 
-    interface RestrictedAuthentication extends Authentication {
+    interface RestrictedAuthentication extends Authentication, NonPlatformUserAuthentication {
     }
 }
