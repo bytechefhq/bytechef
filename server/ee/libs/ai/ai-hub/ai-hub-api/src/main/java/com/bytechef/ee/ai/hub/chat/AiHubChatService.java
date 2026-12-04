@@ -44,10 +44,6 @@ public interface AiHubChatService {
 
     Optional<AiHubChat> findByThreadId(String threadId);
 
-    /**
-     * Like {@link #findByThreadId}, but empty when the chat is in {@code DELETED} status or its thread is retired
-     * because the chat is being deleted. An ARCHIVED chat is returned.
-     */
     Optional<AiHubChat> findNotDeletedByThreadId(String threadId);
 
     Optional<AiHubChat> findByThreadIdViewable(String threadId, long requesterUserId);

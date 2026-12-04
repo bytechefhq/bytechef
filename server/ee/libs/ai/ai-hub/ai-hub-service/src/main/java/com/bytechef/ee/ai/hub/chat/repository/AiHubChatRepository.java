@@ -62,12 +62,6 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
      */
     List<AiHubChat> findAllByThreadIdIn(Collection<String> threadIds);
 
-    /**
-     * Sets the title and clears {@code auto_titled}, touching no other column, unless the row's current status is
-     * {@code deletedStatus}.
-     *
-     * @return the number of rows updated, {@code 0} when the chat is deleted
-     */
     @Modifying
     @Query("""
         UPDATE ai_hub_chat SET title = :title, auto_titled = false, updated_at = :updatedAt
@@ -75,11 +69,6 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
         """)
     int updateTitleUnlessDeleted(long id, String title, int deletedStatus, LocalDateTime updatedAt);
 
-    /**
-     * Sets the last preview, touching no other column, unless the row's current status is {@code deletedStatus}.
-     *
-     * @return the number of rows updated, {@code 0} when the chat is deleted
-     */
     @Modifying
     @Query("""
         UPDATE ai_hub_chat SET last_preview = :lastPreview, updated_at = :updatedAt
@@ -87,11 +76,6 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
         """)
     int updateLastPreviewUnlessDeleted(long id, String lastPreview, int deletedStatus, LocalDateTime updatedAt);
 
-    /**
-     * Sets the message count, touching no other column, unless the row's current status is {@code deletedStatus}.
-     *
-     * @return the number of rows updated, {@code 0} when the chat is deleted
-     */
     @Modifying
     @Query("""
         UPDATE ai_hub_chat SET message_count = :messageCount, updated_at = :updatedAt
@@ -99,11 +83,6 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
         """)
     int updateMessageCountUnlessDeleted(long id, int messageCount, int deletedStatus, LocalDateTime updatedAt);
 
-    /**
-     * Sets {@code updated_at}, touching no other column, unless the row's current status is {@code deletedStatus}.
-     *
-     * @return the number of rows updated, {@code 0} when the chat is deleted
-     */
     @Modifying
     @Query("""
         UPDATE ai_hub_chat SET updated_at = :updatedAt
@@ -111,11 +90,6 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
         """)
     int updateUpdatedAtUnlessDeleted(long id, int deletedStatus, LocalDateTime updatedAt);
 
-    /**
-     * Sets the status ordinal, touching no other column, unless the row's current status is {@code deletedStatus}.
-     *
-     * @return the number of rows updated, {@code 0} when the chat is already deleted
-     */
     @Modifying
     @Query("""
         UPDATE ai_hub_chat SET status = :status, updated_at = :updatedAt

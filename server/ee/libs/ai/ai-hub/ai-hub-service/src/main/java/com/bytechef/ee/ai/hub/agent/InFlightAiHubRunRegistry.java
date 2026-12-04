@@ -177,14 +177,6 @@ public class InFlightAiHubRunRegistry {
         action.run();
     }
 
-    /**
-     * Retires {@code threadId} because its chat is being deleted, then cancels its live run. Drops the actions queued
-     * with {@link #runWhenReleased} on the run holding it, refuses any later one, and refuses {@link #tryStart} for it.
-     * The discard runs in a {@code compute} on the thread's entry, so it serializes with {@link #tryStart}: either that
-     * {@code tryStart} sees the retirement, or the run it installed is the one cancelled here. Returns {@code true}
-     * when a live run was cancelled. The retirement expires like the run entries; {@link #reinstateThread} lifts it
-     * when the delete rolls back.
-     */
     public boolean retireThread(String threadId) {
         retiredThreadIds.put(tenantKey(threadId), Boolean.TRUE);
 
