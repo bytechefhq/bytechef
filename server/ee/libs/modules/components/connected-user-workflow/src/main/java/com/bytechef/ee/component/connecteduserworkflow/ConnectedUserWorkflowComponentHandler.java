@@ -8,8 +8,10 @@
 package com.bytechef.ee.component.connecteduserworkflow;
 
 import static com.bytechef.component.definition.ComponentDsl.component;
+import static com.bytechef.component.definition.ComponentDsl.tool;
 
 import com.bytechef.component.ComponentHandler;
+import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ComponentCategory;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.ee.component.connecteduserworkflow.action.ConnectedUserWorkflowCreateWorkflowAction;
@@ -46,19 +48,33 @@ public class ConnectedUserWorkflowComponentHandler implements ComponentHandler {
         ConnectedUserWorkflowResolver connectedUserWorkflowResolver = new ConnectedUserWorkflowResolver(
             connectedUserRunResolver, connectedUserWorkflowFacadeProvider);
 
+        ActionDefinition createWorkflowAction = ConnectedUserWorkflowCreateWorkflowAction.of(
+            connectedUserWorkflowResolver);
+        ActionDefinition updateWorkflowAction = ConnectedUserWorkflowUpdateWorkflowAction.of(
+            connectedUserWorkflowResolver);
+        ActionDefinition listWorkflowsAction = ConnectedUserWorkflowListWorkflowsAction.of(
+            connectedUserWorkflowResolver);
+        ActionDefinition enableWorkflowAction = ConnectedUserWorkflowEnableWorkflowAction.of(
+            connectedUserWorkflowResolver);
+        ActionDefinition disableWorkflowAction = ConnectedUserWorkflowDisableWorkflowAction.of(
+            connectedUserWorkflowResolver);
+        ActionDefinition runWorkflowNowAction = ConnectedUserWorkflowRunWorkflowNowAction.of(
+            connectedUserWorkflowResolver, principalJobFacadeProvider);
+        ActionDefinition deleteWorkflowAction = ConnectedUserWorkflowDeleteWorkflowAction.of(
+            connectedUserWorkflowResolver);
+
         this.componentDefinition = component("connectedUserWorkflow")
             .title("Connected User Workflow")
             .description("Lets an agent build and manage workflows for the connected user it is talking to.")
             .icon("path:assets/connected-user-workflow.svg")
             .categories(ComponentCategory.HELPERS)
             .actions(
-                ConnectedUserWorkflowCreateWorkflowAction.of(connectedUserWorkflowResolver),
-                ConnectedUserWorkflowUpdateWorkflowAction.of(connectedUserWorkflowResolver),
-                ConnectedUserWorkflowListWorkflowsAction.of(connectedUserWorkflowResolver),
-                ConnectedUserWorkflowEnableWorkflowAction.of(connectedUserWorkflowResolver),
-                ConnectedUserWorkflowDisableWorkflowAction.of(connectedUserWorkflowResolver),
-                ConnectedUserWorkflowRunWorkflowNowAction.of(connectedUserWorkflowResolver, principalJobFacadeProvider),
-                ConnectedUserWorkflowDeleteWorkflowAction.of(connectedUserWorkflowResolver));
+                createWorkflowAction, updateWorkflowAction, listWorkflowsAction, enableWorkflowAction,
+                disableWorkflowAction, runWorkflowNowAction, deleteWorkflowAction)
+            .clusterElements(
+                tool(createWorkflowAction), tool(updateWorkflowAction), tool(listWorkflowsAction),
+                tool(enableWorkflowAction), tool(disableWorkflowAction), tool(runWorkflowNowAction),
+                tool(deleteWorkflowAction));
     }
 
     @Override
