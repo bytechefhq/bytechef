@@ -156,7 +156,7 @@ describe('McpConnectClientDetail', () => {
         await user.click(screen.getByRole('button', {name: 'Copy prompt'}));
 
         expect(writeTextSpy).toHaveBeenCalledWith(THEN_TRY_PROMPT);
-        expect(await screen.findByRole('button', {name: 'Prompt copied'})).toBeInTheDocument();
+        expect(await screen.findByRole('button', {name: 'Copied'})).toBeInTheDocument();
     });
 
     it('does not confirm the copy when the clipboard write fails', async () => {
@@ -180,7 +180,7 @@ describe('McpConnectClientDetail', () => {
         await waitFor(() => expect(writeTextSpy).toHaveBeenCalled());
 
         expect(screen.getByRole('button', {name: 'Copy prompt'})).toBeInTheDocument();
-        expect(screen.queryByRole('button', {name: 'Prompt copied'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Copied'})).not.toBeInTheDocument();
     });
 
     it('rebuilds snippets when the URL changes', () => {

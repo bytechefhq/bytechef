@@ -59,6 +59,14 @@ vi.mock('@uidotdev/usehooks', async (importOriginal) => ({
     useCopyToClipboard: () => [null, hoisted.copyToClipboardMock],
 }));
 
+vi.mock('@/shared/util/clipboard-utils', () => ({
+    copyTextToClipboard: (value: string) => {
+        hoisted.copyToClipboardMock(value);
+
+        return Promise.resolve(true);
+    },
+}));
+
 vi.mock('sonner', async (importOriginal) => ({
     ...(await importOriginal<typeof import('sonner')>()),
     toast: hoisted.toastMock,

@@ -117,7 +117,10 @@ bytechef:
 A runner that has no entry, or whose entry has no `enabled: true`, is disabled. That includes GraalVM: it is on only
 because the shipped configuration says so, and a deployment that replaces that file must keep
 `graalvm.enabled: true`, or every Script step that names no runner fails. Turning a runner on does not
-by itself run anything: it only adds that runner to the **Type** select of the actions that can use it.
+by itself run anything: it only adds that runner to the **Type** select of the actions that can use it. Process and
+Docker also need something inside the server's container when ByteChef runs in Docker: the interpreters for Process
+(see [Process in the ByteChef image](#process-in-the-bytechef-image)) and a reachable Docker daemon for Docker (see
+[Docker from the ByteChef container](#docker-from-the-bytechef-container)).
 
 At startup the server logs a warning for every enabled runner other than GraalVM, and for GraalVM when its Trusted mode
 is enabled:
@@ -378,6 +381,23 @@ datasource password and cloud credentials. Enable this runner only where every w
 host.
 </Callout>
 
+### Process in the ByteChef image
+
+When ByteChef runs in Docker, the "server's host" is the ByteChef container, so the interpreters must be installed
+inside that container. The official `docker.bytechef.io/bytechef/bytechef` image ships only `bash` and `sh`, which
+is enough for Script Bash and Commands Shell. Script JavaScript, Script Python, Commands Node and Commands Python on
+the Process runner fail until `node` or `python3` is added. Build an image on top of the official one:
+
+```dockerfile
+FROM docker.bytechef.io/bytechef/bytechef:latest
+
+RUN microdnf install -y --nodocs --setopt=install_weak_deps=0 python3 nodejs jq \
+    && microdnf clean all
+```
+
+This adds Python 3.12, Node.js 22 and `jq`, about 130 MB. Install any packages your scripts import (`pip`, `npm`) in
+the same image. Alternatively, set a task's **Interpreter** to an executable you mount into the container.
+
 ## Docker
 
 The Docker runner runs each task in a new container, on the daemon the operator configured. It copies the working
@@ -428,6 +448,19 @@ A workflow author who can pick the Docker runner can choose any image, `user`, `
 not the one that runs ByteChef itself, and turn on `allow-task-host` and `allow-volume-mounts` only for authors you
 trust with the daemons and host paths they can reach.
 </Callout>
+
+### Docker from the ByteChef container
+
+ByteChef talks to Docker through the Docker Engine API, not the `docker` command, so nothing has to be installed in
+the ByteChef container. It only has to reach a daemon. It copies the working directory in and `output/` out through
+that API, so the daemon does not need to share any folder with ByteChef. Either:
+
+- point `host` at a daemon over TCP, such as a Docker-in-Docker service next to ByteChef (`tcp://docker:2375`), or
+- mount the host's socket into the ByteChef container (`-v /var/run/docker.sock:/var/run/docker.sock`) and leave
+  `host` empty.
+
+Mounting the host's socket gives every workflow author who can pick this runner root on the machine that runs
+ByteChef (see the security note above). Prefer a dedicated daemon.
 
 ## Shared remote runner properties
 

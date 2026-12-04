@@ -110,6 +110,12 @@ Thumbs.db
 Desktop.ini
 
 ######################
+# Claude Code (local settings and worktrees; .claude/skills and .claude/rules are tracked)
+######################
+.claude/settings.local.json
+.claude/worktrees/
+
+######################
 # Mac OSX
 ######################
 .DS_Store

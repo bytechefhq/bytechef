@@ -20,6 +20,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.config.Customizer.withDefaults;
 
+import com.bytechef.ai.mcp.server.security.web.TestMcpApiKeyWorkspaceResolver;
 import com.bytechef.ai.mcp.server.security.web.authentication.ManagementMcpEndpoint;
 import com.bytechef.ai.mcp.server.security.web.authentication.ManagementMcpServerSecretVerifier;
 import com.bytechef.ai.mcp.server.security.web.configurer.ManagementMcpServerSecurityConfigurer;
@@ -253,8 +254,9 @@ public class ManagementMcpOAuth2ResourceServerIntTestConfiguration {
                 .permitAll())
             .with(
                 new ManagementMcpServerSecurityConfigurer(
-                    apiKeyService, authorityService, environmentService,
-                    mock(PermissionService.class), propertyService, userService, mock(WorkspaceApiKeyService.class)),
+                    apiKeyService, authorityService, environmentService, propertyService, userService,
+                    new TestMcpApiKeyWorkspaceResolver(
+                        mock(PermissionService.class), mock(WorkspaceApiKeyService.class))),
                 withDefaults())
             .with(resourceServerContributor.getSecurityConfigurerAdapter(), withDefaults())
             .with(jwtContributor.getSecurityConfigurerAdapter(), withDefaults())

@@ -114,7 +114,7 @@ public final class SecretKeys {
                 .options(
                     option(
                         "Strict (most coverage, more false positives)", PERMISSIVENESS_STRICT,
-                        "Catches the most — well-known provider tokens, random-looking strings, and generic 'apikey=...' / 'secret=...' assignments — and produces more false positives."),
+                        "Catches the most (well-known provider tokens, random-looking strings, and generic 'apikey=...' / 'secret=...' assignments) and produces more false positives."),
                     option(
                         "Balanced (default)", PERMISSIVENESS_BALANCED,
                         "Catches well-known provider tokens plus random-looking strings."),

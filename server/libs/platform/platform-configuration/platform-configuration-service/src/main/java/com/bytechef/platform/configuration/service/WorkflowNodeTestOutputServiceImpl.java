@@ -170,6 +170,9 @@ public class WorkflowNodeTestOutputServiceImpl implements WorkflowNodeTestOutput
         String workflowId, String workflowNodeName, WorkflowNodeType workflowNodeType, BaseProperty outputSchema,
         Object sampleOutput, boolean sampleOutputTruncated, long environmentId) {
 
+        workflowNodeTestOutputRepository.lockByWorkflowIdAndWorkflowNodeNameAndEnvironmentId(
+            workflowId, workflowNodeName, environmentId);
+
         WorkflowNodeTestOutput workflowNodeTestOutput = workflowNodeTestOutputRepository
             .findByWorkflowIdAndWorkflowNodeNameAndEnvironmentId(workflowId, workflowNodeName, environmentId)
             .orElse(new WorkflowNodeTestOutput());

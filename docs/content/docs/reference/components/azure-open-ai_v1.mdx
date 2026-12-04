@@ -64,6 +64,8 @@ Name: ask
 | topP | Top P | NUMBER | An alternative to sampling with temperature, called nucleus sampling,  where the model considers the results of the tokens with top_p probability mass. So 0.1 means only the tokens comprising the top 10% probability mass are considered. | false |
 | stop | Stop | ARRAY <details> <summary> Items </summary> [STRING] </details> | Up to 4 sequences where the API will stop generating further tokens. | false |
 | user | User | STRING | A unique identifier representing your end-user, which can help admins to monitor and detect abuse. | false |
+| thinking | Thinking | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Let the model reason before responding. | false |
+| reasoningEffort | Reasoning effort | STRING <details> <summary> Options </summary> <span>low</span>, <span>medium</span>, <span>high</span> </details> | How much the model reasons before responding. Higher effort costs more tokens and takes longer. | false |
 
 #### Example JSON Structure
 ```json
@@ -103,7 +105,9 @@ Name: ask
     "logitBias" : { },
     "topP" : 0.0,
     "stop" : [ "" ],
-    "user" : ""
+    "user" : "",
+    "thinking" : false,
+    "reasoningEffort" : ""
   },
   "type" : "azureOpenAi/v1/ask"
 }

@@ -46,6 +46,7 @@ import com.agui.core.type.EventType;
 import com.agui.server.EventFactory;
 import com.agui.server.LocalAgent;
 import com.agui.spring.ai.SpringAIAgent;
+import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.util.CopilotToolContextUtils;
 import java.util.List;
 import java.util.Map;
@@ -116,8 +117,8 @@ public class ConverterSpringAIAgent extends CopilotSpringAIAgent {
     }
 
     @Override
-    protected void run(RunAgentInput input, AgentSubscriber subscriber) {
-        super.run(input, new JsonExtractingSubscriber(subscriber));
+    protected AgentSubscriber decorateSubscriber(AgentSubscriber subscriber) {
+        return new JsonExtractingSubscriber(subscriber);
     }
 
     @Override

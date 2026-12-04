@@ -40,7 +40,7 @@ public class CustomRegexComponentHandler implements ComponentHandler {
         this.componentDefinition = new CustomRegexComponentDefinitionImpl(
             component(CUSTOM_REGEX)
                 .title("Custom Regex")
-                .description("User-defined regex guardrail — flags or masks matches of a custom pattern.")
+                .description("User-defined regex guardrail that flags or masks matches of a custom pattern.")
                 .icon("path:assets/custom-regex.svg")
                 .categories(ComponentCategory.ARTIFICIAL_INTELLIGENCE)
                 .clusterElements(

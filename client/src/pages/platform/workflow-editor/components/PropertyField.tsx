@@ -1,15 +1,14 @@
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {TYPE_ICONS} from '@/shared/typeIcons';
 import {PropertyAllType} from '@/shared/types';
-import {ClipboardCheck, ClipboardIcon, InfoIcon} from 'lucide-react';
+import {InfoIcon} from 'lucide-react';
 import {twMerge} from 'tailwind-merge';
 
 import {resolveArrayIndexTemplate} from '../utils/dataPillArrayIndex';
 import getNestedObject from '../utils/getNestedObject';
 
 interface PropertyFieldProps {
-    copiedValue: string | null;
-    copyToClipboard: (text: string) => Promise<void>;
     label: string;
     property: PropertyAllType;
     parentPath?: string;
@@ -20,8 +19,6 @@ interface PropertyFieldProps {
 }
 
 const PropertyField = ({
-    copiedValue,
-    copyToClipboard,
     label = '[index]',
     parentPath,
     property,
@@ -63,15 +60,14 @@ const PropertyField = ({
             </div>
 
             <div className="flex items-center">
-                {copiedValue === valueToCopy ? (
-                    <ClipboardCheck className="mx-2 size-4 cursor-pointer text-success" />
-                ) : (
-                    <ClipboardIcon
-                        aria-hidden="true"
-                        className="invisible mx-2 size-4 cursor-pointer text-content-neutral-secondary group-hover:visible hover:text-content-neutral-primary"
-                        onClick={() => copyToClipboard(valueToCopy!)}
-                    />
-                )}
+                <CopyButton
+                    aria-label="Copy data pill"
+                    className="invisible mx-1 group-hover:visible"
+                    iconClassName="text-content-neutral-secondary"
+                    size="iconXs"
+                    value={valueToCopy}
+                    variant="ghost"
+                />
 
                 <Tooltip>
                     <TooltipTrigger>

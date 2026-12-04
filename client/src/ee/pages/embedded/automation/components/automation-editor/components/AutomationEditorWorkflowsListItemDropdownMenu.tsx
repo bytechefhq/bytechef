@@ -11,7 +11,7 @@ import {
     useUpdateAutomationProjectWorkflowMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {CopyIcon, DownloadIcon} from 'lucide-react';
+import {CopyPlusIcon, DownloadIcon} from 'lucide-react';
 import {useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 
@@ -107,7 +107,7 @@ const AutomationEditorWorkflowsListItemDropdownMenu = ({
             onEditClick={() => setShowEditWorkflowDialog(true)}
             workflowLabel={workflow.label ?? workflow.workflowUuid}
         >
-            <DropdownMenuItem icon={<CopyIcon />} label="Duplicate" onClick={handleDuplicateWorkflowClick} />
+            <DropdownMenuItem icon={<CopyPlusIcon />} label="Duplicate" onClick={handleDuplicateWorkflowClick} />
 
             <DropdownMenuItem icon={<DownloadIcon />} label="Export" onClick={handleExportWorkflowClick} />
         </WorkflowListItemDropdownMenu>

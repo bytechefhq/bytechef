@@ -12,7 +12,7 @@ import EEVersion from '@/shared/edition/EEVersion';
 import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {CopyIcon, DownloadIcon, EditIcon, EllipsisVerticalIcon, RocketIcon, Trash2Icon} from 'lucide-react';
+import {CopyPlusIcon, DownloadIcon, EditIcon, EllipsisVerticalIcon, RocketIcon, Trash2Icon} from 'lucide-react';
 import {Suspense, lazy, useState} from 'react';
 
 const EnvironmentPromotionDialog = lazy(
@@ -51,7 +51,7 @@ const DataTableListItemDropdownMenu = ({baseName, dataTableId}: DataTableListIte
                 <DropdownMenuContent align="end">
                     <DropdownMenuItem icon={<EditIcon />} label="Rename" onClick={handleRenameClick} />
 
-                    <DropdownMenuItem icon={<CopyIcon />} label="Duplicate" onClick={handleDuplicateClick} />
+                    <DropdownMenuItem icon={<CopyPlusIcon />} label="Duplicate" onClick={handleDuplicateClick} />
 
                     <DropdownMenuItem icon={<DownloadIcon />} label="Export CSV" onClick={handleExportCsvClick} />
 

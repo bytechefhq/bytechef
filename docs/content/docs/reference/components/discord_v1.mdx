@@ -26,6 +26,7 @@ Version: 1
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | token | Bot Token | STRING |  | true |
+| publicKey | Application Public Key | STRING | The Discord app's public key. When set, field-less approval requests use in-place Approve/Discard interaction buttons resolved through the app's Interactions Endpoint URL (&lt;public-url&gt;/discord/interactivity), verified by the Ed25519 request signature. Also set bytechef.webhook.discord.public-key to the same value. Leave empty to deliver approval links to the hosted form. | false |
 
 
 

@@ -50,10 +50,78 @@ Version: 1
 ## Actions
 
 
+### Create Run
+Name: createRun
+
+`Create a Browser Use V4 run.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| task | Task | STRING | The natural-language instruction for the agent to execute. | true |
+| model | Model | STRING <details> <summary> Options </summary> <span>glm-5.2</span>, <span>grok-4.5</span>, <span>kimi-k3</span>, <span>minimax-m3</span>, <span>claude-opus-4.7</span>, <span>claude-opus-4.8</span>, <span>claude-opus-5</span>, <span>claude-fable-5</span>, <span>claude-sonnet-5</span>, <span>gpt-5.5</span>, <span>gpt-5.6</span>, <span>gpt-5.6-sol</span>, <span>gpt-5.6-terra</span>, <span>gpt-5.6-luna</span>, <span>gemini-3.6-flash</span>, <span>gemini-3.5-flash</span>, <span>gemini-3.1-pro</span>, <span>gemini-3-flash</span> </details> | The V4 model to use. | true |
+| sessionId | Session ID | STRING | Optional V4 conversation session to continue. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Create Run",
+  "name" : "createRun",
+  "parameters" : {
+    "task" : "",
+    "model" : "",
+    "sessionId" : ""
+  },
+  "type" : "browserUse/v1/createRun"
+}
+```
+
+#### Output
+
+
+
+Type: OBJECT
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| id | STRING | Unique run identifier. |
+| status | STRING | Current run status. |
+| model | STRING | Model used for the run. |
+| sessionId | STRING | Conversation session used by the run. |
+| workspaceId | STRING | Workspace used by the run. |
+| eventsUrl | STRING | Relative URL for the run event stream. |
+| missingFileIds | ARRAY <details> <summary> Items </summary> [STRING] </details> | Attached file IDs that were not found. |
+
+
+
+
+#### Output Example
+```json
+{
+  "id" : "",
+  "status" : "",
+  "model" : "",
+  "sessionId" : "",
+  "workspaceId" : "",
+  "eventsUrl" : "",
+  "missingFileIds" : [ "" ]
+}
+```
+
+Create a Browser Use V4 run. The action returns immediately with a run ID and status.
+
+Use **Get Run** with the returned run ID to read the final result after the run completes.
+
+
+
 ### Create Session
 Name: createSession
 
-`Create a session and/or dispatch a task.`
+`Create a V3 session and/or dispatch a task.`
 
 #### Properties
 
@@ -167,10 +235,94 @@ To find the Session ID, click [here](/reference/components/browser-use_v1#how-to
 
 
 
+### Get Run
+Name: getRun
+
+`Get a Browser Use V4 run and its final result.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| runId | Run ID | STRING | ID returned by Create Run. | true |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Get Run",
+  "name" : "getRun",
+  "parameters" : {
+    "runId" : ""
+  },
+  "type" : "browserUse/v1/getRun"
+}
+```
+
+#### Output
+
+
+
+Type: OBJECT
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| id | STRING | Unique run identifier. |
+| task | STRING | Natural-language task sent to the agent. |
+| title | STRING | Auto-generated run title. |
+| model | STRING | Model used for the run. |
+| contextLimit | INTEGER | Maximum model context available to the run. |
+| status | STRING | Current run status. |
+| result | STRING | Final result after the run completes. |
+| error | STRING | Error message when the run fails. |
+| sessionId | STRING | Conversation session used by the run. |
+| workspaceId | STRING | Workspace used by the run. |
+| attachedFileIds | ARRAY <details> <summary> Items </summary> [STRING] </details> | File IDs attached to the run. |
+| judgement | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Optional judge result for the run. |
+| totalInputTokens | INTEGER | Total LLM input tokens consumed by the run. |
+| totalOutputTokens | INTEGER | Total LLM output tokens consumed by the run. |
+| totalCostUsd | STRING | Total run cost in USD. |
+| createdAt | DATE_TIME | When the run was created. |
+| updatedAt | DATE_TIME | When the run was last updated. |
+
+
+
+
+#### Output Example
+```json
+{
+  "id" : "",
+  "task" : "",
+  "title" : "",
+  "model" : "",
+  "contextLimit" : 1,
+  "status" : "",
+  "result" : "",
+  "error" : "",
+  "sessionId" : "",
+  "workspaceId" : "",
+  "attachedFileIds" : [ "" ],
+  "judgement" : { },
+  "totalInputTokens" : 1,
+  "totalOutputTokens" : 1,
+  "totalCostUsd" : "",
+  "createdAt" : "2021-01-01T00:00:00",
+  "updatedAt" : "2021-01-01T00:00:00"
+}
+```
+
+Get the current state of a Browser Use V4 run.
+
+When the status is `completed`, the `result` field contains the agent's final answer.
+
+
+
 ### Get Session
 Name: getSession
 
-`Get session details.`
+`Get V3 session details.`
 
 #### Properties
 
@@ -280,6 +432,12 @@ To create a Custom Action, simply specify the desired HTTP method, path, and any
 <hr />
 
 ## Additional Instructions
+
+#### V4 runs
+
+Use **Create Run** for new work on Browser Use V4. It returns a run ID immediately. Use **Get Run** with that ID to read the final result, error, token count, and cost.
+
+The existing **Create Session** and **Get Session** actions stay on V3 so current ByteChef workflows keep working.
 
 #### How to find the Session ID
 

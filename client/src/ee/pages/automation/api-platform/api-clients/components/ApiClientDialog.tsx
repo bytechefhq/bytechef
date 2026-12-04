@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {
     Dialog,
     DialogBody,
@@ -19,11 +20,8 @@ import {
 import {ApiClientKeys} from '@/ee/shared/queries/platform/apiClients.queries';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon} from 'lucide-react';
 import {ReactNode, useState} from 'react';
 import {useForm} from 'react-hook-form';
-import {toast} from 'sonner';
 import {z} from 'zod';
 
 const formSchema = z.object({
@@ -42,8 +40,6 @@ const ApiClientDialog = ({apiClient, onClose, triggerNode}: ApiClientDialogProps
     const [isOpen, setIsOpen] = useState(!triggerNode);
     const [secretApiKey, setSecretApiKey] = useState<string | undefined>();
 
-    /* eslint-disable @typescript-eslint/no-unused-vars */
-    const [_, copyToClipboard] = useCopyToClipboard();
     const form = useForm<z.infer<typeof formSchema>>({
         defaultValues: {
             name: apiClient?.name || '',
@@ -139,15 +135,11 @@ const ApiClientDialog = ({apiClient, onClose, triggerNode}: ApiClientDialogProps
                                         <div className="flex space-x-1">
                                             <Input readOnly={true} value={secretApiKey} />
 
-                                            <Button
-                                                onClick={() => {
-                                                    void copyToClipboard(secretApiKey);
-
-                                                    toast('The secret API key is copied.');
-                                                }}
-                                            >
-                                                <ClipboardIcon className="h-4" /> Copy
-                                            </Button>
+                                            <CopyButton
+                                                copiedMessage="The secret API key is copied."
+                                                label="Copy"
+                                                value={secretApiKey}
+                                            />
                                         </div>
                                     </div>
                                 ) : (

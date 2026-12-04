@@ -14,7 +14,7 @@ import {WorkflowKeys, useGetWorkflowQuery} from '@/shared/queries/automation/wor
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {CopyIcon, DownloadIcon, Share2Icon} from 'lucide-react';
+import {CopyPlusIcon, DownloadIcon, Share2Icon} from 'lucide-react';
 import {useState} from 'react';
 import {useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
@@ -136,7 +136,7 @@ const WorkflowsListItemDropdownMenu = ({currentWorkflowId, project, workflow}: W
             workflowLabel={workflow.label}
         >
             <DropdownMenuItem
-                icon={<CopyIcon />}
+                icon={<CopyPlusIcon />}
                 label="Duplicate"
                 onClick={() =>
                     duplicateWorkflowMutation.mutate({

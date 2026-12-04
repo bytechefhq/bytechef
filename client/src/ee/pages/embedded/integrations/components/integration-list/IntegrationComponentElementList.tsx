@@ -1,13 +1,11 @@
 import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import LoadingIcon from '@/components/LoadingIcon';
-import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Accordion, AccordionContent, AccordionItem, AccordionTrigger} from '@/components/ui/accordion';
 import {IntegrationComponentElementI} from '@/ee/pages/embedded/integrations/components/integration-list/integrationComponentElementUtils';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {AlertTriangleIcon, ClipboardIcon, WrenchIcon} from 'lucide-react';
+import {AlertTriangleIcon, WrenchIcon} from 'lucide-react';
 import {ReactNode} from 'react';
-import {toast} from 'sonner';
 
 interface IntegrationComponentElementListProps {
     elements: IntegrationComponentElementI[];
@@ -28,14 +26,6 @@ const IntegrationComponentElementList = ({
     noun,
     onRetry,
 }: IntegrationComponentElementListProps) => {
-    const [, copyToClipboard] = useCopyToClipboard();
-
-    const handleCopyIdClick = async (id: string) => {
-        await copyToClipboard(id);
-
-        toast(`${idLabel} copied to clipboard`);
-    };
-
     if (isLoading) {
         return (
             <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
@@ -84,19 +74,13 @@ const IntegrationComponentElementList = ({
                             <dd className="flex items-center gap-x-1">
                                 <span className="font-mono text-xs leading-5 break-all">{element.id}</span>
 
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button
-                                            aria-label={`Copy ${idLabel}`}
-                                            icon={<ClipboardIcon />}
-                                            onClick={() => handleCopyIdClick(element.id)}
-                                            size="iconXs"
-                                            variant="ghost"
-                                        />
-                                    </TooltipTrigger>
-
-                                    <TooltipContent>Copy {idLabel}</TooltipContent>
-                                </Tooltip>
+                                <CopyButton
+                                    copiedMessage={`${idLabel} copied to clipboard`}
+                                    size="iconXs"
+                                    tooltip={`Copy ${idLabel}`}
+                                    value={element.id}
+                                    variant="ghost"
+                                />
                             </dd>
                         </dl>
                     </AccordionContent>

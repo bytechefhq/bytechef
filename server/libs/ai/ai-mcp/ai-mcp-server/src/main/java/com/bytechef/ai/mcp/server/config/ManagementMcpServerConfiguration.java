@@ -17,13 +17,6 @@
 package com.bytechef.ai.mcp.server.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
-import com.bytechef.automation.ai.tool.ClusterElementTools;
-import com.bytechef.automation.ai.tool.ProjectTools;
-import com.bytechef.automation.ai.tool.ProjectWorkflowTools;
-import com.bytechef.automation.ai.tool.ScriptTools;
-import com.bytechef.platform.ai.tool.ComponentTools;
-import com.bytechef.platform.ai.tool.TaskDispatcherTools;
-import com.bytechef.platform.ai.tool.TaskTools;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpServer;
@@ -32,7 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.springframework.ai.mcp.McpToolUtils;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
-import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -42,11 +34,6 @@ import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 
 /**
- * Configuration for ByteChef MCP Server using Streamable HTTP transport.
- *
- * This configuration registers a set of deterministic CE automation/platform tools directly, and folds in any
- * {@link McpServerToolCallbackContributor} beans (EE deployments contribute the Copilot subagent agent-tools). The
- *
  * @author Ivica Cardic
  */
 @Configuration
@@ -56,7 +43,7 @@ public class ManagementMcpServerConfiguration {
     private static final String INSTRUCTIONS =
         """
             ByteChef management server. Two kinds of tools: ordinary tools are deterministic CRUD — call them \
-            directly; intelligent tools (buildWorkflow, importWorkflow, configureClusterElement, \
+            directly; agent tools (buildWorkflow, importWorkflow, configureClusterElement, \
             writeScript, authorSkill, debugWorkflowExecution, configureMcpServer) run an inner AI agent and \
             may take minutes — call them for judgment work, not for CRUD.
             To build a workflow: createProject (if needed) → createProjectWorkflow → buildWorkflow with \
@@ -94,29 +81,10 @@ public class ManagementMcpServerConfiguration {
             Most tools require workspace context: if a tool returns a workspace_required error, retry with one \
             of the workspaceId values listed in its 'workspaces' field.""";
 
-    private final ComponentTools componentTools;
-    private final ProjectTools projectTools;
-    private final ProjectWorkflowTools projectWorkflowTools;
-    private final TaskTools taskTools;
-    private final TaskDispatcherTools taskDispatcherTools;
-    private final ScriptTools scriptTools;
-    private final ClusterElementTools clusterElementTools;
     private final List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors;
 
     @SuppressFBWarnings("EI")
-    public ManagementMcpServerConfiguration(
-        ComponentTools componentTools, ProjectTools projectTools, ProjectWorkflowTools projectWorkflowTools,
-        TaskTools taskTools, TaskDispatcherTools taskDispatcherTools, ScriptTools scriptTools,
-        ClusterElementTools clusterElementTools,
-        List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors) {
-
-        this.componentTools = componentTools;
-        this.projectTools = projectTools;
-        this.projectWorkflowTools = projectWorkflowTools;
-        this.taskTools = taskTools;
-        this.taskDispatcherTools = taskDispatcherTools;
-        this.scriptTools = scriptTools;
-        this.clusterElementTools = clusterElementTools;
+    public ManagementMcpServerConfiguration(List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors) {
         this.mcpServerToolCallbackContributors = mcpServerToolCallbackContributors;
     }
 
@@ -155,11 +123,7 @@ public class ManagementMcpServerConfiguration {
     }
 
     ToolCallbackProvider toolCallbackProvider() {
-        List<Object> tools = List.of(
-            projectTools, projectWorkflowTools, componentTools, taskTools, taskDispatcherTools, scriptTools,
-            clusterElementTools);
-
-        List<ToolCallback> toolCallbacks = new ArrayList<>(List.of(ToolCallbacks.from(tools.toArray())));
+        List<ToolCallback> toolCallbacks = new ArrayList<>();
 
         for (McpServerToolCallbackContributor contributor : mcpServerToolCallbackContributors) {
             toolCallbacks.addAll(contributor.getToolCallbacks());

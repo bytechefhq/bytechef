@@ -1,0 +1,436 @@
+---
+title: "Neon"
+description: "Neon is a serverless Postgres platform. Query, insert, update and delete rows in your database through its Data API."
+---
+
+
+Categories: Developer Tools
+
+
+Type: neon/v1
+
+<hr />
+
+
+
+
+## Connections
+
+Version: 1
+
+
+### Self-Signed JWT
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| privateKey | Private Key | STRING | PKCS#8 PEM-encoded RSA private key, e.g. generated with "openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048". | true |
+| subject | Subject | STRING | Value for the JWT's "sub" claim. Row-Level Security policies typically use this via auth.user_id(), so it must match what your policies expect. | true |
+| keyId | Key Id | STRING | Value for the JWT header's "kid" claim. Must match the key id used in the JWKS document you publish for Neon to pick the right public key. | false |
+| audience | Audience | STRING | Optional value for the JWT's "aud" claim. | false |
+| expirationSeconds | Expiration (Seconds) | INTEGER | How long each freshly signed token is valid for. | false |
+
+
+
+### Bearer Token
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| token | JWT Token | STRING | A JWT bearer token issued by your Neon Auth provider. Session JWTs typically expire after about 15 minutes, so this option is best for quick testing rather than scheduled workflows. | true |
+
+
+
+## Connection Setup
+
+[Official documentation](https://neon.com/docs/data-api/get-started)
+
+ByteChef connects to Neon through its Data API, a REST interface built on PostgREST that lets you query,
+insert, update and delete rows in your database over HTTP.
+
+1. Open your project in the [Neon Console](https://console.neon.tech).
+2. Go to **Postgres database** → **Data API** and enable it for the branch you want to use.
+3. Copy the **Data API URL** shown there (for example,
+   `https://ep-example.apirest.us-east-1.aws.neon.tech/neondb/rest/v1`) and enter it when creating the
+   connection. This field is required for every authorization method below.
+
+The Data API only accepts a JWT, and JWTs issued by Neon's auth stack expire after about 15 minutes, so pick
+the authorization method that matches how the workflow runs:
+
+<div style={{ position: 'relative', height:0, width: '100%', overflow: 'hidden', zIndex: 49, boxSizing: 'border-box', paddingBottom: 'calc(56.25% + 32px)'}}>
+    <iframe src="https://www.guidejar.com/embed/be9e30c2-4893-4b5d-a393-c6fb44d6b3ae?theme=light&type=0&height=parent" width="100%" height="100%" style={{height:'100%', position:'absolute', inset:0, border: 'none'}} allowFullScreen frameBorder="0"></iframe>
+</div>
+
+### Self-Signed JWT (no third-party auth provider required)
+
+ByteChef signs a fresh RS256 JWT locally, using a private key you control, immediately before every request.
+There is no external token endpoint involved, so this works even if you don't already use Auth0, Clerk or a
+similar provider for the project. This is the verified, working setup:
+
+1. Run this component's **Generate Service Account** action once (e.g. from the component's test panel, or as
+   a throwaway step in a workflow). It returns `privateKey`, `keyId`, `subject` and a `jwks` object, so no
+   `openssl` or Python is needed.
+2. Copy the `jwks` output value (the whole `{"keys": [...]}` object) into a **public** GitHub Gist named
+   `jwks.json` (create one at [gist.github.com](https://gist.github.com/)).
+3. Click **Raw** on that file, then swap the host in the URL: use
+   `https://gist.githubusercontent.com/<user>/<gist-id>/raw/jwks.json` (**not**
+   `https://gist.github.com/<user>/<gist-id>/raw/jwks.json`). Verify with `curl -s <url>` before moving on:
+   it must print the JSON, not nothing.
+4. In the [Neon Console](https://console.neon.tech), go to **Postgres database** → **Data API** → **Configure Data API**,
+   choose **Add Provider**, and enter that `https://gist.githubusercontent.com/<user>/<gist-id>/raw/jwks.json` URL as the
+   JWKS URL.
+5. Create the ByteChef connection: choose **Self-Signed JWT** and enter the `privateKey`, `subject` and `keyId`
+   from step 1.
+6. Grant the Postgres role your token executes as access to the tables you need (see
+   [Row-Level Security](#row-level-security) below. This step trips people up: a self-signed JWT with no
+   explicit `role` claim runs as the **`anonymous`** Postgres role on Neon, not `authenticated`. Grants made to
+   `authenticated` alone will not apply.
+
+Treat the private key like any other credential: whoever holds it can mint valid tokens for your database.
+
+### Bearer Token
+
+Paste a JWT directly (for example, one obtained by calling `/get-session` on your Auth URL as described in the
+Neon docs). This is the quickest way to test a table or action, but the token will stop working after about 15
+minutes, so it isn't suitable for scheduled workflows.
+
+### Row-Level Security
+
+RLS policies are enforced at the database level for every request made through the Data API. Postgres denies
+access to a table by default, regardless of a valid JWT, until you explicitly grant the executing role
+privileges on it. This is separate from and prior to RLS. For a self-signed JWT with no `role` claim, that
+role is `anonymous`:
+
+```sql
+GRANT USAGE ON SCHEMA public TO anonymous;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public."your_table" TO anonymous;
+
+-- if RLS is enabled
+ALTER TABLE public."your_table" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "service account access" ON public."your_table"
+    FOR ALL
+    USING (auth.user_id() = 'the-subject-you-set-in-the-connection')
+    WITH CHECK (auth.user_id() = 'the-subject-you-set-in-the-connection');
+```
+
+
+
+<hr />
+
+
+## Actions
+
+
+### Generate Service Account
+Name: generateServiceAccount
+
+`Generates an RSA key pair, a JWKS document for the public key, and a random subject: everything needed to configure the connection's Self-Signed JWT authorization method, without running external tools.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| keyId | Key Id | STRING | Used as the JWT header's "kid" and the JWKS entry's "kid". Randomly generated if left empty. | false |
+| subject | Subject | STRING | Used as the JWT's "sub" claim. Randomly generated if left empty. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Generate Service Account",
+  "name" : "generateServiceAccount",
+  "parameters" : {
+    "keyId" : "",
+    "subject" : ""
+  },
+  "type" : "neon/v1/generateServiceAccount"
+}
+```
+
+#### Output
+
+
+
+Type: OBJECT
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| privateKey | STRING | PKCS#8 PEM-encoded RSA private key. Paste this into the connection's Private Key field. |
+| publicKey | STRING | PEM-encoded RSA public key, for reference. |
+| keyId | STRING | The key id used in the JWT header and the JWKS document. |
+| subject | STRING | The subject to use in the connection's Subject field. |
+| jwks | OBJECT <details> <summary> Properties </summary> &#123;[&#123;STRING\(kty), STRING\(use), STRING\(alg), STRING\(kid), STRING\(n), STRING\(e)&#125;]\(keys)&#125; </details> | JWKS document to publish and register with Neon as a custom auth provider. |
+
+
+
+
+#### Output Example
+```json
+{
+  "privateKey" : "",
+  "publicKey" : "",
+  "keyId" : "",
+  "subject" : "",
+  "jwks" : {
+    "keys" : [ {
+      "kty" : "",
+      "use" : "",
+      "alg" : "",
+      "kid" : "",
+      "n" : "",
+      "e" : ""
+    } ]
+  }
+}
+```
+
+
+
+
+### List Rows
+Name: listRows
+
+`Lists rows from a table or view.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| table | Table | STRING | Name of the table or view to query. | true |
+| select | Select | STRING | Comma-separated list of columns to return. | false |
+| filters | Filters | ARRAY <details> <summary> Items </summary> [STRING] </details> | Column filters using PostgREST operator syntax, one per entry, e.g. "id=eq.1" or "price=gt.10". Multiple entries for the same column are combined. | false |
+| order | Order By | STRING | Column(s) to order by. Use .asc or .desc, e.g. created_at.desc. | false |
+| limit | Limit | INTEGER | Maximum number of rows to return. | false |
+| offset | Offset | INTEGER | Number of rows to skip before returning results. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "List Rows",
+  "name" : "listRows",
+  "parameters" : {
+    "table" : "",
+    "select" : "",
+    "filters" : [ "" ],
+    "order" : "",
+    "limit" : 1,
+    "offset" : 1
+  },
+  "type" : "neon/v1/listRows"
+}
+```
+
+#### Output
+
+The output for this action is dynamic and may vary depending on the input parameters. To determine the exact structure of the output, you need to execute the action.
+
+
+
+
+
+
+### Create Row
+Name: createRow
+
+`Inserts a new row into a table.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| table | Table | STRING | Name of the table to insert the row into. | true |
+| rowData | Row Data | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | The row to insert, as column name/value pairs. | true |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Create Row",
+  "name" : "createRow",
+  "parameters" : {
+    "table" : "",
+    "rowData" : { }
+  },
+  "type" : "neon/v1/createRow"
+}
+```
+
+#### Output
+
+The output for this action is dynamic and may vary depending on the input parameters. To determine the exact structure of the output, you need to execute the action.
+
+
+
+
+
+
+### Update Row
+Name: updateRow
+
+`Updates the row(s) matching the given filters. Fails if no row matches.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| table | Table | STRING | Name of the table containing the row(s) to update. | true |
+| filters | Filters | ARRAY <details> <summary> Items </summary> [STRING] </details> | Column filters using PostgREST operator syntax, one per entry, e.g. "id=eq.1" or "price=gt.10". Multiple entries for the same column are combined. | true |
+| rowData | Row Data | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Column name/value pairs to update. | true |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Update Row",
+  "name" : "updateRow",
+  "parameters" : {
+    "table" : "",
+    "filters" : [ "" ],
+    "rowData" : { }
+  },
+  "type" : "neon/v1/updateRow"
+}
+```
+
+#### Output
+
+The output for this action is dynamic and may vary depending on the input parameters. To determine the exact structure of the output, you need to execute the action.
+
+
+
+
+
+
+### Delete Row
+Name: deleteRow
+
+`Deletes the row(s) matching the given filters. Fails if no row matches.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| table | Table | STRING | Name of the table containing the row(s) to delete. | true |
+| filters | Filters | ARRAY <details> <summary> Items </summary> [STRING] </details> | Column filters using PostgREST operator syntax, one per entry, e.g. "id=eq.1" or "price=gt.10". Multiple entries for the same column are combined. | true |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Delete Row",
+  "name" : "deleteRow",
+  "parameters" : {
+    "table" : "",
+    "filters" : [ "" ]
+  },
+  "type" : "neon/v1/deleteRow"
+}
+```
+
+#### Output
+
+The output for this action is dynamic and may vary depending on the input parameters. To determine the exact structure of the output, you need to execute the action.
+
+
+
+
+
+
+
+## Triggers
+
+
+### New Row
+Name: newRow
+
+`Triggers when a new row is added to a table.`
+
+Type: POLLING
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| table | Table | STRING | Name of the table or view to poll. | true |
+| orderByColumn | Column to Order By | STRING | Use something like a created timestamp or an auto-incrementing id. | true |
+| orderDirection | Order Direction | STRING <details> <summary> Options </summary> <span>ASC</span>, <span>DESC</span> </details> | The direction new rows are expected to sort in for the column above. | true |
+| select | Select | STRING | Comma-separated list of columns to return. | false |
+| filters | Filters | ARRAY <details> <summary> Items </summary> [STRING] </details> | Column filters using PostgREST operator syntax, one per entry, e.g. "id=eq.1" or "price=gt.10". Multiple entries for the same column are combined. | false |
+
+
+#### Output
+
+
+___Sample Output:___
+
+```[{id=1}]```
+
+
+
+Type: ARRAY
+
+
+Items Type: OBJECT
+
+
+#### Properties
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+
+
+
+
+
+
+#### JSON Example
+```json
+{
+  "label" : "New Row",
+  "name" : "newRow",
+  "parameters" : {
+    "table" : "",
+    "orderByColumn" : "",
+    "orderDirection" : "",
+    "select" : "",
+    "filters" : [ "" ]
+  },
+  "type" : "neon/v1/newRow"
+}
+```
+
+
+
+
+
+## What to do if your action is not listed here?
+
+If this component doesn't have the action you need, you can use **Custom Action** to create your own. Custom Actions empower you to define HTTP requests tailored to your specific requirements, allowing for greater flexibility in integrating with external services or APIs.
+
+To create a Custom Action, simply specify the desired HTTP method, path, and any necessary parameters. This way, you can extend the functionality of your component beyond the predefined actions, ensuring that you can meet all your integration needs effectively.
+
+<hr />
+
+## Additional Instructions
+
+#### Filters and row data
+
+The **Filters** and **Row Data** properties map directly to the
+[PostgREST query syntax](https://neon.com/docs/data-api/get-started) that the Neon Data API is built on.
+
+- **Filters** is a list of `column=operator.value` entries, e.g. `status=eq.active` or `price=gt.10`.
+  Supported operators include `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `in` and `is`. Add multiple
+  entries for the same column (e.g. `price=gt.10` and `price=lt.100`) to combine conditions on it.
+- **Row Data** is a JSON object mapping column names to the values to insert or update, e.g.
+  `{"title": "Hello world"}`.
+
+#### Get Row
+
+**Get Row** always limits the query to one row. If your filters match more than one row, only the first match
+(by the table's default ordering) is returned. Use **List Rows** with an **Order By** if you need a specific
+one. If nothing matches, the action returns no output.
+
+#### Table and view names
+
+The Data API is enabled per branch for a single database, so every action operates on the tables and views
+that belong to that database. Table names are case-sensitive and must match the underlying Postgres schema.

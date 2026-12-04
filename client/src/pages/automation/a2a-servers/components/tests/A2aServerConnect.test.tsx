@@ -9,8 +9,12 @@ const hoisted = vi.hoisted(() => ({
     copyToClipboard: vi.fn(),
 }));
 
-vi.mock('@uidotdev/usehooks', () => ({
-    useCopyToClipboard: () => [null, hoisted.copyToClipboard],
+vi.mock('@/shared/util/clipboard-utils', () => ({
+    copyTextToClipboard: (value: string) => {
+        hoisted.copyToClipboard(value);
+
+        return Promise.resolve(true);
+    },
 }));
 
 const a2aServer = {

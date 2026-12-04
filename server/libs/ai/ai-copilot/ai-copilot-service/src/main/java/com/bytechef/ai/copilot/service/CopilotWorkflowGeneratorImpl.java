@@ -24,10 +24,11 @@ import com.agui.core.message.BaseMessage;
 import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
+import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ai.copilot.util.Source;
-import com.bytechef.platform.ai.tool.TaskTools;
+import com.bytechef.platform.component.tool.TaskTools;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
@@ -60,6 +61,7 @@ public class CopilotWorkflowGeneratorImpl implements CopilotWorkflowGenerator {
     private static final Logger log = LoggerFactory.getLogger(CopilotWorkflowGeneratorImpl.class);
 
     private static final long DEFAULT_TIMEOUT_MINUTES = 10;
+    private static final String WORKFLOW_EDITOR_AGENT_NAME = "WORKFLOW_EDITOR";
 
     private final Map<String, LocalAgent> localAgentMap;
 
@@ -74,7 +76,7 @@ public class CopilotWorkflowGeneratorImpl implements CopilotWorkflowGenerator {
         String workflowId, long projectId, long environmentId, String prompt, @Nullable String systemPrompt,
         Set<String> allowedComponentNames) {
 
-        String agentId = (Source.WORKFLOW_EDITOR.name() + "_" + Mode.BUILD.name()).toLowerCase();
+        String agentId = Source.agentId(WORKFLOW_EDITOR_AGENT_NAME, Mode.BUILD);
 
         LocalAgent localAgent = localAgentMap.get(agentId);
 
@@ -89,7 +91,7 @@ public class CopilotWorkflowGeneratorImpl implements CopilotWorkflowGenerator {
         stateMap.put("autonomous", true);
 
         stateMap.put(CopilotConstants.STATE_TENANT_ID, TenantContext.getCurrentTenantId());
-        stateMap.put(CopilotConstants.STATE_ENVIRONMENT_ID, environmentId);
+        stateMap.put(AgentStateConstants.STATE_ENVIRONMENT_ID, environmentId);
         stateMap.put(CopilotConstants.STATE_SCOPED_PROJECT_ID, projectId);
 
         Authentication authentication = SecurityContextHolder.getContext()
@@ -130,18 +132,20 @@ public class CopilotWorkflowGeneratorImpl implements CopilotWorkflowGenerator {
         localAgent.runAgent(parameters, new AgentSubscriber() {
 
             @Override
+            public void onRunErrorEvent(RunErrorEvent runErrorEvent) {
+                errorRef.compareAndSet(null, new IllegalStateException(runErrorEvent.getError()));
+
+                latch.countDown();
+            }
+
+            @Override
             public void onRunFinalized(AgentSubscriberParams params) {
                 latch.countDown();
             }
 
             @Override
-            public void onRunErrorEvent(RunErrorEvent runErrorEvent) {
-                errorRef.compareAndSet(null, new IllegalStateException(runErrorEvent.getError()));
-            }
-
-            @Override
             public void onRunFailed(AgentSubscriberParams params, Throwable throwable) {
-                errorRef.set(throwable);
+                errorRef.compareAndSet(null, throwable);
 
                 latch.countDown();
             }

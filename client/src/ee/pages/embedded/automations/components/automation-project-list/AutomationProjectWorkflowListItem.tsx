@@ -6,7 +6,7 @@ import WorkflowListRowDropdownMenu from '@/shared/components/workflow/WorkflowLi
 import WorkflowTriggerAndComponentsRow from '@/shared/components/workflow/WorkflowTriggerAndComponentsRow';
 import {AutomationProjectsQuery, useDuplicateAutomationProjectWorkflowMutation} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {CopyIcon} from 'lucide-react';
+import {CopyPlusIcon} from 'lucide-react';
 import {MouseEvent, useMemo} from 'react';
 import {toast} from 'sonner';
 
@@ -142,7 +142,7 @@ const AutomationProjectWorkflowListItem = ({
                         workflowUuid={workflow.workflowUuid}
                     >
                         <DropdownMenuItem
-                            icon={<CopyIcon />}
+                            icon={<CopyPlusIcon />}
                             label="Duplicate"
                             onClick={() => duplicateWorkflowMutation.mutate({workflowUuid: workflow.workflowUuid})}
                         />

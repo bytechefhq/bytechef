@@ -9,7 +9,7 @@ import {
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {
-    CopyIcon,
+    CopyPlusIcon,
     DownloadIcon,
     EditIcon,
     HistoryIcon,
@@ -64,7 +64,7 @@ const AutomationEditorSettingsMenu = ({
 
             {!codeWorkflowProject && (
                 <DropdownMenuItem
-                    icon={<CopyIcon />}
+                    icon={<CopyPlusIcon />}
                     label="Duplicate"
                     onClick={() => {
                         setOpen(false);
@@ -182,7 +182,7 @@ const AutomationEditorSettingsMenu = ({
                             />
 
                             <DropdownMenuItem
-                                icon={<CopyIcon />}
+                                icon={<CopyPlusIcon />}
                                 label="Duplicate"
                                 onClick={() => {
                                     setOpen(false);

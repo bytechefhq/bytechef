@@ -4,7 +4,7 @@ import EEVersion from '@/shared/edition/EEVersion';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {
-    CopyIcon,
+    CopyPlusIcon,
     DownloadIcon,
     EditIcon,
     GitBranchIcon,
@@ -60,7 +60,7 @@ const ProjectTabButtons = ({
             <DropdownMenuItem icon={<EditIcon />} label="Edit" onSelect={onShowEditProjectDialogClick} />
 
             {!codeWorkflow && (
-                <DropdownMenuItem icon={<CopyIcon />} label="Duplicate" onSelect={onDuplicateProjectClick} />
+                <DropdownMenuItem icon={<CopyPlusIcon />} label="Duplicate" onSelect={onDuplicateProjectClick} />
             )}
 
             <DropdownMenuItem icon={<Share2Icon />} label="Share" onSelect={onShareProject} />

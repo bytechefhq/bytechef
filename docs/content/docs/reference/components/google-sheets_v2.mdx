@@ -690,6 +690,42 @@ To find the Sheet Name, click [here](/reference/components/google-sheets_v1#how-
 ## Triggers
 
 
+### Modified Row
+Name: modifiedRow
+
+`Triggers when an existing row is modified. Rows are tracked by their position, so only rows whose content changes at the same position are reported; rows that are inserted, removed, or moved do not fire the trigger.`
+
+Type: DYNAMIC_WEBHOOK
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| spreadsheetId | Spreadsheet | STRING | The spreadsheet to apply the updates to. | true |
+| isTheFirstRowHeader | Is the First Row Headers? | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | If the first row is header. | true |
+| sheetName | Sheet | STRING <details> <summary> Depends On </summary> spreadsheetId </details> | The name of the sheet | true |
+
+
+#### Output
+
+The output for this action is dynamic and may vary depending on the input parameters. To determine the exact structure of the output, you need to execute the action.
+
+#### JSON Example
+```json
+{
+  "label" : "Modified Row",
+  "name" : "modifiedRow",
+  "parameters" : {
+    "spreadsheetId" : "",
+    "isTheFirstRowHeader" : false,
+    "sheetName" : ""
+  },
+  "type" : "googleSheets/v2/modifiedRow"
+}
+```
+
+
+
 ### New Row
 Name: newRow
 

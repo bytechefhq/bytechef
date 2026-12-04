@@ -26,7 +26,10 @@ Name: addMessages
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| conversationId | Conversation ID | STRING | The unique identifier for the conversation. | true |
+| schema | Schema | STRING | The database schema containing the chat memory table. If empty, the connection's default schema is used. | false |
+| table | Table | STRING | The name of the table storing chat memory messages. Created if it does not exist. | false |
+| additionalColumns | Additional Columns | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Column name/value pairs written to every stored message row, for extra columns in the chat memory table (e.g. required foreign keys). | false |
+| conversationId | Conversation ID | STRING <details> <summary> Depends On </summary> schema, table </details> | The unique identifier for the conversation. | true |
 | messages | Messages | ARRAY <details> <summary> Items </summary> [&#123;STRING\(role), STRING\(content)&#125;] </details> | The messages to add to the conversation. | true |
 
 #### Example JSON Structure
@@ -35,6 +38,9 @@ Name: addMessages
   "label" : "Add Messages",
   "name" : "addMessages",
   "parameters" : {
+    "schema" : "",
+    "table" : "",
+    "additionalColumns" : { },
     "conversationId" : "",
     "messages" : [ {
       "role" : "",
@@ -82,7 +88,9 @@ Name: getMessages
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| conversationId | Conversation ID | STRING | The unique identifier for the conversation. | true |
+| schema | Schema | STRING | The database schema containing the chat memory table. If empty, the connection's default schema is used. | false |
+| table | Table | STRING | The name of the table storing chat memory messages. Created if it does not exist. | false |
+| conversationId | Conversation ID | STRING <details> <summary> Depends On </summary> schema, table </details> | The unique identifier for the conversation. | true |
 
 #### Example JSON Structure
 ```json
@@ -90,6 +98,8 @@ Name: getMessages
   "label" : "Get Messages",
   "name" : "getMessages",
   "parameters" : {
+    "schema" : "",
+    "table" : "",
     "conversationId" : ""
   },
   "type" : "jdbcChatMemory/v1/getMessages"
@@ -136,7 +146,9 @@ Name: deleteConversation
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| conversationId | Conversation ID | STRING | The unique identifier for the conversation to delete. | true |
+| schema | Schema | STRING | The database schema containing the chat memory table. If empty, the connection's default schema is used. | false |
+| table | Table | STRING | The name of the table storing chat memory messages. Created if it does not exist. | false |
+| conversationId | Conversation ID | STRING <details> <summary> Depends On </summary> schema, table </details> | The unique identifier for the conversation to delete. | true |
 
 #### Example JSON Structure
 ```json
@@ -144,6 +156,8 @@ Name: deleteConversation
   "label" : "Delete Conversation",
   "name" : "deleteConversation",
   "parameters" : {
+    "schema" : "",
+    "table" : "",
     "conversationId" : ""
   },
   "type" : "jdbcChatMemory/v1/deleteConversation"
@@ -183,11 +197,22 @@ Name: listConversations
 
 `Lists all conversation IDs in the chat memory.`
 
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| schema | Schema | STRING | The database schema containing the chat memory table. If empty, the connection's default schema is used. | false |
+| table | Table | STRING | The name of the table storing chat memory messages. Created if it does not exist. | false |
+
 #### Example JSON Structure
 ```json
 {
   "label" : "List Conversations",
   "name" : "listConversations",
+  "parameters" : {
+    "schema" : "",
+    "table" : ""
+  },
   "type" : "jdbcChatMemory/v1/listConversations"
 }
 ```

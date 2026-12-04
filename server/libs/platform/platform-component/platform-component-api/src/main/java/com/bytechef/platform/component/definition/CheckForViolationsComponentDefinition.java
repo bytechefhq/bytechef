@@ -27,8 +27,10 @@ import java.util.List;
  */
 public interface CheckForViolationsComponentDefinition extends ClusterRootComponentDefinition {
 
+    ClusterElementType OPTIONAL_MODEL = new ClusterElementType(MODEL.name(), MODEL.key(), MODEL.label(), false);
+
     @Override
     default List<ClusterElementType> getClusterElementTypes() {
-        return List.of(MODEL, CHECK_FOR_VIOLATIONS);
+        return List.of(OPTIONAL_MODEL, CHECK_FOR_VIOLATIONS);
     }
 }

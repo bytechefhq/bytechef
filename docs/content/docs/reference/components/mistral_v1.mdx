@@ -66,7 +66,7 @@ Name: ask
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| model | Model | STRING <details> <summary> Options </summary> <span>codestral-latest</span>, <span>ministral-14b-latest</span>, <span>ministral-3b-latest</span>, <span>ministral-8b-latest</span>, <span>mistral-large-latest</span>, <span>mistral-medium-latest</span>, <span>mistral-small-latest</span> </details> | ID of the model to use. | true |
+| model | Model | STRING <details> <summary> Options </summary> <span>codestral-latest</span>, <span>ministral-14b-latest</span>, <span>ministral-3b-latest</span>, <span>ministral-8b-latest</span>, <span>mistral-medium-3-5</span>, <span>mistral-small-2603</span> </details> | ID of the model to use. | true |
 | format | Format | STRING <details> <summary> Options </summary> <span title="User prompt and optional system prompt.">SIMPLE</span>, <span title="Full control over the messages sent to the model.">ADVANCED</span> </details> | Format of providing the prompt to the model. | true |
 | userPrompt | Prompt | STRING | User prompt to the model. | true |
 | systemPrompt | System Prompt | STRING | System prompt to the model. | false |
@@ -79,6 +79,7 @@ Name: ask
 | stop | Stop | ARRAY <details> <summary> Items </summary> [STRING] </details> | Up to 4 sequences where the API will stop generating further tokens. | false |
 | seed | Seed | INTEGER | Keeping the same seed would output the same response. | false |
 | safePrompt | Safe prompt | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Should the prompt be safe for work? | false |
+| thinking | Thinking | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Let the model reason before responding. | false |
 
 #### Example JSON Structure
 ```json
@@ -115,7 +116,8 @@ Name: ask
     "topP" : 0.0,
     "stop" : [ "" ],
     "seed" : 1,
-    "safePrompt" : false
+    "safePrompt" : false,
+    "thinking" : false
   },
   "type" : "mistral/v1/ask"
 }

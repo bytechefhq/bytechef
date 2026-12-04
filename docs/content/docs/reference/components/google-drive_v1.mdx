@@ -153,7 +153,7 @@ Name: createNewFolder
 
 ___Sample Output:___
 
-```{id=1hPJ7kjhStTX90amAWSJ-V0K1-nhDlsIr, mimeType=plain/text, name=new-file.txt}```
+```{mimeType=plain/text, id=1hPJ7kjhStTX90amAWSJ-V0K1-nhDlsIr, name=new-file.txt}```
 
 
 
@@ -222,7 +222,7 @@ Name: createNewTextFile
 
 ___Sample Output:___
 
-```{id=1hPJ7kjhStTX90amAWSJ-V0K1-nhDlsIr, mimeType=plain/text, name=new-file.txt}```
+```{mimeType=plain/text, id=1hPJ7kjhStTX90amAWSJ-V0K1-nhDlsIr, name=new-file.txt}```
 
 
 
@@ -347,6 +347,71 @@ Type: FILE_ENTRY
 #### Find File ID
 
 To find the File ID, click [here](/reference/components/google-drive_v1#how-to-find-file-id).
+
+
+
+### Find or Create Folder
+Name: findOrCreateFolder
+
+`Finds a folder by name inside the parent folder and returns it; if no such folder exists, creates it and returns the new folder. Safe to call repeatedly, e.g. inside a loop, without producing duplicate folders.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| folderName | Folder Name | STRING | The exact name of the folder to find, or to create if it does not exist. If several folders share this name in the parent folder, the oldest one is returned. | true |
+| folderId | Parent Folder ID | STRING | ID of the folder in which to look for the folder, and in which it will be created if missing; if no folder is selected, the root folder is used. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Find or Create Folder",
+  "name" : "findOrCreateFolder",
+  "parameters" : {
+    "folderName" : "",
+    "folderId" : ""
+  },
+  "type" : "googleDrive/v1/findOrCreateFolder"
+}
+```
+
+#### Output
+
+
+___Sample Output:___
+
+```{mimeType=application/vnd.google-apps.folder, id=1hPJ7kjhStTX90amAWSJ-V0K1-nhDlsIr, name=new-folder}```
+
+
+
+Type: OBJECT
+
+
+#### Properties
+
+|     Name     |     Type     |     Description     |
+|:------------:|:------------:|:-------------------:|
+| id | STRING | The ID of the file. |
+| kind | STRING | Identifies what kind of resource this is. |
+| mimeType | STRING | The MIME type of the file. |
+| name | STRING | The name of the file. |
+
+
+
+
+#### Output Example
+```json
+{
+  "id" : "",
+  "kind" : "",
+  "mimeType" : "",
+  "name" : ""
+}
+```
+
+#### Find Folder ID
+
+To find the Folder ID, click [here](/reference/components/google-drive_v1#how-to-find-folder-id).
 
 
 
@@ -647,7 +712,7 @@ Name: uploadFile
 
 ___Sample Output:___
 
-```{id=1hPJ7kjhStTX90amAWSJ-V0K1-nhDlsIr, mimeType=plain/text, name=new-file.txt}```
+```{mimeType=plain/text, id=1hPJ7kjhStTX90amAWSJ-V0K1-nhDlsIr, name=new-file.txt}```
 
 
 

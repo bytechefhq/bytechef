@@ -465,7 +465,7 @@
   "connection": null,
   "customAction": false,
   "customActionHelp": null,
-  "description": "Detects — and optionally masks — URLs outside a configured allowlist.",
+  "description": "Detects, and optionally masks, URLs outside a configured allowlist.",
   "icon": "path:assets/urls.svg",
   "inputs": [ ],
   "metadata": { },

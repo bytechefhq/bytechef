@@ -24,7 +24,7 @@ import getCodeWorkflowLanguageLabel from '@/shared/util/codeWorkflowLanguage-uti
 import {useQueryClient} from '@tanstack/react-query';
 import {
     CodeIcon,
-    CopyIcon,
+    CopyPlusIcon,
     DownloadIcon,
     EditIcon,
     EllipsisVerticalIcon,
@@ -313,7 +313,7 @@ const AutomationProjectListItem = ({
 
                                     <DropdownMenuItem
                                         aria-label="Duplicate Project"
-                                        icon={<CopyIcon />}
+                                        icon={<CopyPlusIcon />}
                                         label="Duplicate"
                                         onClick={() => duplicateProjectMutation.mutate({id: project.id})}
                                     />

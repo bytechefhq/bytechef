@@ -109,7 +109,7 @@ export const usePropertyCodeEditorDialog = ({
                 }
             });
 
-        const unregisterPostTurn = useCopilotPostTurnRegistry.getState().register(Source.CODE_EDITOR, () => {
+        const unregisterPostTurn = useCopilotPostTurnRegistry.getState().register(Source.SCRIPT_CODE_EDITOR, () => {
             const {appendToLastAssistantMessage, context} = useCopilotStore.getState();
 
             const definition = useCopilotCodeToolResultStore.getState().lastUpdatedDefinition;

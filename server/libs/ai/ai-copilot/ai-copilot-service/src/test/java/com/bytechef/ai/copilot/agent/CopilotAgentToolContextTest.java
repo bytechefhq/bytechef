@@ -22,7 +22,7 @@ import static org.mockito.Mockito.mock;
 import com.agui.core.agent.RunAgentInput;
 import com.agui.core.state.State;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
-import com.bytechef.ai.copilot.tool.context.AgentToolInvocationContext;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

@@ -40,7 +40,7 @@ public class UrlsComponentHandler implements ComponentHandler {
         this.componentDefinition = new UrlsComponentDefinitionImpl(
             component(URLS)
                 .title("URLs")
-                .description("Detects — and optionally masks — URLs outside a configured allowlist.")
+                .description("Detects, and optionally masks, URLs outside a configured allowlist.")
                 .icon("path:assets/urls.svg")
                 .categories(ComponentCategory.ARTIFICIAL_INTELLIGENCE)
                 .clusterElements(

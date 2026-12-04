@@ -16,11 +16,17 @@
 
 package com.bytechef.component.ai.agent.guardrails.checkforviolations;
 
+import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.MODEL;
+import static com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailCheckFunction.CHECK_FOR_VIOLATIONS;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.component.ai.agent.guardrails.checkforviolations.cluster.CheckForViolations;
+import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.platform.component.definition.CheckForViolationsComponentDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -38,5 +44,25 @@ public class CheckForViolationsComponentHandlerTest {
 
         JsonFileAssert.assertEquals(
             "definition/checkForViolations_v1.json", checkForViolationsComponentHandler.getDefinition());
+    }
+
+    @Test
+    public void testModelClusterElementTypeIsOptional() {
+        CheckForViolationsComponentHandler checkForViolationsComponentHandler = new CheckForViolationsComponentHandler(
+            new CheckForViolations(mock(ClusterElementDefinitionService.class)));
+
+        CheckForViolationsComponentDefinition componentDefinition =
+            (CheckForViolationsComponentDefinition) checkForViolationsComponentHandler.getDefinition();
+
+        List<ClusterElementType> clusterElementTypes = componentDefinition.getClusterElementTypes();
+
+        assertThat(clusterElementTypes)
+            .extracting(ClusterElementType::name)
+            .containsExactly(MODEL.name(), CHECK_FOR_VIOLATIONS.name());
+
+        ClusterElementType modelClusterElementType = clusterElementTypes.getFirst();
+
+        assertThat(modelClusterElementType.key()).isEqualTo(MODEL.key());
+        assertThat(modelClusterElementType.required()).isFalse();
     }
 }

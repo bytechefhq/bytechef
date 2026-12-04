@@ -20,7 +20,7 @@ import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowT
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {isJavaCodeWorkflow} from '@/shared/util/codeWorkflowLanguage-utils';
 import {useQueryClient} from '@tanstack/react-query';
-import {CopyIcon, Share2Icon} from 'lucide-react';
+import {CopyPlusIcon, Share2Icon} from 'lucide-react';
 import {MouseEvent, ReactNode, useState} from 'react';
 import {Link, useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
@@ -218,7 +218,7 @@ const ProjectWorkflowListItem = ({
                     >
                         {project && workflow && (
                             <DropdownMenuItem
-                                icon={<CopyIcon />}
+                                icon={<CopyPlusIcon />}
                                 label="Duplicate"
                                 onClick={() =>
                                     duplicateWorkflowMutation.mutate({

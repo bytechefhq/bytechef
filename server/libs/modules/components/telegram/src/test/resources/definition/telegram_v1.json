@@ -12730,7 +12730,7 @@
     "batch": false,
     "deduplicate": null,
     "deprecated": false,
-    "description": "Trigger on new incoming message of any kind — text, photo, sticker, and so on. Incoming message has to be in a group that your bot is member of.",
+    "description": "Trigger on new incoming message of any kind: text, photo, sticker, and so on. Incoming message has to be in a group that your bot is member of.",
     "dynamicWebhookRefresh": null,
     "help": {
       "body": "",

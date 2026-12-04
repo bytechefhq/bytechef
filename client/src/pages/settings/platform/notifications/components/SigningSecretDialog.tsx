@@ -1,4 +1,4 @@
-import Button from '@/components/Button/Button';
+import CopyButton from '@/components/CopyButton/CopyButton';
 import {
     Dialog,
     DialogBody,
@@ -9,9 +9,6 @@ import {
     DialogMain,
 } from '@/components/Dialog';
 import {Textarea} from '@/components/ui/textarea';
-import {useCopyToClipboard} from '@uidotdev/usehooks';
-import {ClipboardIcon} from 'lucide-react';
-import {toast} from 'sonner';
 
 interface SigningSecretDialogProps {
     onClose: () => void;
@@ -19,9 +16,6 @@ interface SigningSecretDialogProps {
 }
 
 const SigningSecretDialog = ({onClose, signingSecret}: SigningSecretDialogProps) => {
-    /* eslint-disable @typescript-eslint/no-unused-vars */
-    const [_, copyToClipboard] = useCopyToClipboard();
-
     return (
         <Dialog
             onOpenChange={(open) => {
@@ -50,15 +44,10 @@ const SigningSecretDialog = ({onClose, signingSecret}: SigningSecretDialogProps)
                             />
 
                             <div className="flex justify-end">
-                                <Button
-                                    icon={<ClipboardIcon />}
+                                <CopyButton
+                                    copiedMessage="The signing secret is copied."
                                     label="Copy"
-                                    onClick={() => {
-                                        void copyToClipboard(signingSecret);
-
-                                        toast('The signing secret is copied.');
-                                    }}
-                                    type="button"
+                                    value={signingSecret}
                                 />
                             </div>
                         </div>

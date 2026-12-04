@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;
 
@@ -1866,6 +1867,17 @@ public class ApplicationProperties {
              */
             private VertexGemini vertexGemini = new VertexGemini();
 
+            private final Map<String, Supplier<String>> apiKeySuppliers = Map.of(
+                "anthropic", () -> anthropic.getApiKey(),
+                "deepseek", () -> deepSeek.getApiKey(),
+                "groq", () -> groq.getApiKey(),
+                "mistral", () -> mistral.getApiKey(),
+                "nvidia", () -> nvidia.getApiKey(),
+                "ollama", () -> ollama.getApiKey(),
+                "openAi", () -> openAi.getApiKey(),
+                "perplexity", () -> perplexity.getApiKey(),
+                "vertexGemini", () -> vertexGemini.getApiKey());
+
 //            public AmazonBedrockAnthropic2 getAmazonBedrockAnthropic2() {
 //                return amazonBedrockAnthropic2;
 //            }
@@ -1940,6 +1952,18 @@ public class ApplicationProperties {
 
             public Stability getStability() {
                 return stability;
+            }
+
+            public String getApiKey(String providerName) {
+                Supplier<String> apiKeySupplier = apiKeySuppliers.get(providerName);
+
+                if (apiKeySupplier == null) {
+                    return null;
+                }
+
+                String apiKey = apiKeySupplier.get();
+
+                return apiKey == null || apiKey.isBlank() ? null : apiKey;
             }
 
             public VertexGemini getVertexGemini() {
@@ -2414,6 +2438,34 @@ public class ApplicationProperties {
                  * Google Vertex AI Gemini chat model configuration
                  */
                 private VertexGemini vertexGemini = new VertexGemini();
+
+                private final Map<String, Supplier<String>> modelSuppliers = Map.of(
+                    "anthropic", () -> anthropic.getOptions()
+                        .getModel(),
+                    "azureOpenAi", () -> azureOpenAi.getOptions()
+                        .getModel(),
+                    "deepseek", () -> deepSeek.getOptions()
+                        .getModel(),
+                    "groq", () -> groq.getOptions()
+                        .getModel(),
+                    "mistral", () -> mistral.getOptions()
+                        .getModel(),
+                    "nvidia", () -> nvidia.getOptions()
+                        .getModel(),
+                    "ollama", () -> ollama.getOptions()
+                        .getModel(),
+                    "openAi", () -> openAi.getOptions()
+                        .getModel(),
+                    "perplexity", () -> perplexity.getOptions()
+                        .getModel(),
+                    "vertexGemini", () -> vertexGemini.getOptions()
+                        .getModel());
+
+                public String getModel(String providerName) {
+                    Supplier<String> modelSupplier = modelSuppliers.get(providerName);
+
+                    return modelSupplier == null ? null : modelSupplier.get();
+                }
 
                 public Anthropic getAnthropic() {
                     return anthropic;
@@ -2948,6 +3000,20 @@ public class ApplicationProperties {
                  * OpenAI embedding model configuration
                  */
                 private OpenAi openAi = new OpenAi();
+
+                private final Map<String, Supplier<String>> modelSuppliers = Map.of(
+                    "mistral", () -> mistral.getOptions()
+                        .getModel(),
+                    "ollama", () -> ollama.getOptions()
+                        .getModel(),
+                    "openAi", () -> openAi.getOptions()
+                        .getModel());
+
+                public String getModel(String providerName) {
+                    Supplier<String> modelSupplier = modelSuppliers.get(providerName);
+
+                    return modelSupplier == null ? null : modelSupplier.get();
+                }
 
                 public Mistral getMistral() {
                     return mistral;
