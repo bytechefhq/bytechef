@@ -182,8 +182,7 @@ public class AiHubTurnToolDispatchIntTest {
 
         controller = new AiHubApiController(
             new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()), inFlightRunRegistry, agents, chatService,
-            new AiHubChatAccessPolicyImpl(), userService, workspaceAccessCheckerProvider,
-            mock(ObjectProvider.class), approvalService);
+            new AiHubChatAccessPolicyImpl(), userService, workspaceAccessCheckerProvider, approvalService);
     }
 
     @AfterEach
