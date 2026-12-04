@@ -57,7 +57,7 @@ class JobRunrSchedulerConfigurationTest {
 
     private final ApplicationContextRunner applicationContextRunner = new ApplicationContextRunner()
         .withUserConfiguration(JobRunrSchedulerConfiguration.class, QuartzSchedulerConfiguration.class)
-        .withBean(ApplicationProperties.class, ApplicationProperties::new)
+        .withBean(ApplicationProperties.class, JobRunrSchedulerConfigurationTest::createApplicationProperties)
         .withBean(Scheduler.class, () -> mock(Scheduler.class));
 
     @Test
@@ -101,7 +101,7 @@ class JobRunrSchedulerConfigurationTest {
                     .hasSingleBean(JobScheduler.class)
                     .hasSingleBean(BackgroundJobServer.class)
                     .doesNotHaveBean(JobRunrDashboardWebServer.class)
-                    .doesNotHaveBean(JobRunrStripeUsageReportScheduler.class)
+                    .hasSingleBean(JobRunrStripeUsageReportScheduler.class)
                     .doesNotHaveBean(QuartzSchedulerConfiguration.class);
                 assertThat(context.getBean(TriggerScheduler.class)).isInstanceOf(JobRunrTriggerScheduler.class);
                 assertThat(context.getBean(ConnectionRefreshScheduler.class))
@@ -124,7 +124,7 @@ class JobRunrSchedulerConfigurationTest {
     @Test
     @SuppressFBWarnings(value = "UNENCRYPTED_SERVER_SOCKET", justification = "only finds a free port for the dashboard")
     void testJobRunrProviderStartsTheDashboardWhenEnabled() throws IOException {
-        ApplicationProperties applicationProperties = new ApplicationProperties();
+        ApplicationProperties applicationProperties = createApplicationProperties();
 
         try (ServerSocket serverSocket = new ServerSocket(0)) {
             applicationProperties.getScheduler()
@@ -143,12 +143,14 @@ class JobRunrSchedulerConfigurationTest {
                 .hasSingleBean(JobRunrDashboardWebServer.class));
     }
 
-    @Test
-    void testJobRunrProviderSchedulesTheStripeUsageReportWhenBillingIsEnabled() {
-        applicationContextRunner.withBean(DataSource.class, JobRunrSchedulerConfigurationTest::createDataSource)
-            .withPropertyValues("bytechef.scheduler.provider=jobrunr", "billing.enabled=true")
-            .run(context -> assertThat(context).hasNotFailed()
-                .hasSingleBean(JobRunrStripeUsageReportScheduler.class));
+    private static ApplicationProperties createApplicationProperties() {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        applicationProperties.getScheduler()
+            .getJobrunr()
+            .setPollIntervalInSeconds(15);
+
+        return applicationProperties;
     }
 
     private static DataSource createDataSource() {

@@ -60,6 +60,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.env.Environment;
 
 /**
  * Wires JobRunr OSS by hand when {@code bytechef.scheduler.provider=jobrunr}. Nothing here is created under another
@@ -151,9 +152,12 @@ public class JobRunrSchedulerConfiguration {
     }
 
     @Bean
-    @ConditionalOnProperty(prefix = "billing", name = "enabled", havingValue = "true")
-    JobRunrStripeUsageReportScheduler jobRunrStripeUsageReportScheduler(JobScheduler jobRunrJobScheduler) {
-        return new JobRunrStripeUsageReportScheduler(jobRunrJobScheduler);
+    JobRunrStripeUsageReportScheduler jobRunrStripeUsageReportScheduler(
+        Environment environment, JobScheduler jobRunrJobScheduler) {
+
+        boolean billingEnabled = environment.getProperty("billing.enabled", Boolean.class, false);
+
+        return new JobRunrStripeUsageReportScheduler(billingEnabled, jobRunrJobScheduler);
     }
 
     /**

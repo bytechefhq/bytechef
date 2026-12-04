@@ -116,7 +116,18 @@ public class JobRunrSchedules {
             JobBuilder.aJob()
                 .withName(jobName)
                 .withLabels(labels)
+                .withAmountOfRetries(0)
                 .withJobLambda(jobLambda));
+    }
+
+    public void removeStaleGeneration(String recurringJobId) {
+        if (isCurrentGeneration(recurringJobId)) {
+            return;
+        }
+
+        jobScheduler.deleteRecurringJob(recurringJobId);
+
+        log.debug("Removed stale recurring job {}", recurringJobId);
     }
 
     /**
@@ -187,12 +198,18 @@ public class JobRunrSchedules {
      * @return the id of the new generation
      */
     public String scheduleRecurring(String baseId, RecurringJobBuilder recurringJobBuilder) {
-        cancelRecurring(baseId);
-
-        String recurringJobId = jobScheduler.createRecurrently(
-            recurringJobBuilder.withId(baseId + GENERATION_SEPARATOR + System.currentTimeMillis()));
+        String recurringJobId = baseId + GENERATION_SEPARATOR + System.currentTimeMillis();
+        JobRunrMetadata previousGeneration = storageProvider.getMetadata(RECURRING_JOB_GENERATION, baseId);
 
         storageProvider.saveMetadata(new JobRunrMetadata(RECURRING_JOB_GENERATION, baseId, recurringJobId));
+
+        jobScheduler.createRecurrently(recurringJobBuilder.withId(recurringJobId));
+
+        if (previousGeneration != null && !recurringJobId.equals(previousGeneration.getValue())) {
+            jobScheduler.deleteRecurringJob(previousGeneration.getValue());
+
+            log.trace("Replaced recurring job {} with {}", previousGeneration.getValue(), recurringJobId);
+        }
 
         return recurringJobId;
     }

@@ -32,6 +32,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.scheduler.ConnectionRefreshScheduler;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.scheduler.jobrunr.config.JobRunrSchedulerIntTestConfiguration;
+import com.bytechef.platform.scheduler.jobrunr.job.JobRunrSchedulerJobs;
 import com.bytechef.platform.scheduler.jobrunr.job.OneTimeTaskRetryFilter;
 import com.bytechef.platform.scheduler.jobrunr.job.ScheduledFireTimeFilter;
 import com.bytechef.platform.scheduler.jobrunr.util.JobRunrIds;
@@ -46,6 +47,7 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +63,8 @@ import org.jobrunr.jobs.RecurringJob;
 import org.jobrunr.jobs.states.FailedState;
 import org.jobrunr.jobs.states.ScheduledState;
 import org.jobrunr.jobs.states.StateName;
+import org.jobrunr.scheduling.JobScheduler;
+import org.jobrunr.scheduling.RecurringJobBuilder;
 import org.jobrunr.server.BackgroundJobServer;
 import org.jobrunr.server.BackgroundJobServerConfiguration;
 import org.jobrunr.storage.JobNotFoundException;
@@ -110,6 +114,9 @@ class JobRunrTriggerSchedulerIntTest {
 
     @Autowired
     private JobResumeFacade jobResumeFacade;
+
+    @Autowired
+    private JobScheduler jobScheduler;
 
     @Autowired
     private StorageProvider storageProvider;
@@ -433,12 +440,8 @@ class JobRunrTriggerSchedulerIntTest {
         assertThat(getScheduledConnectionRefreshes(77L)).isEmpty();
     }
 
-    /**
-     * Trap: what does JobRunr OSS do with a recurring job whose runs keep failing? Records the runs over 70 seconds of
-     * a trigger that fires every 10 seconds and always fails.
-     */
     @Test
-    void testFailingScheduleTriggerIsRetriedAndHoldsBackNewRuns() {
+    void testFailingScheduleTriggerIsNotRetriedAndKeepsFiring() {
         WorkflowExecutionId workflowExecutionId = workflowExecutionId("always-failing");
         String baseId = JobRunrIds.recurringJobBaseId("schedule-trigger", workflowExecutionId.toString());
 
@@ -446,35 +449,63 @@ class JobRunrTriggerSchedulerIntTest {
 
         triggerScheduler.scheduleScheduleTrigger("0/10 * * ? * *", "UTC", Map.of(), workflowExecutionId);
 
-        await().pollDelay(Duration.ofSeconds(70))
-            .atMost(Duration.ofSeconds(71))
-            .until(() -> true);
+        await().atMost(Duration.ofSeconds(70))
+            .until(() -> eventCollector.listenerEvents(workflowExecutionId)
+                .size() >= 5);
 
         String recurringJobId = getRecurringJobIds(baseId).getFirst();
-        List<Job> runs = new ArrayList<>();
+        List<Job> runs = storageProvider.getJobList(
+            StateName.FAILED, org.jobrunr.storage.Paging.AmountBasedList.ascOnUpdatedAt(1000))
+            .stream()
+            .filter(run -> recurringJobId.equals(run.getRecurringJobId()
+                .orElse(null)))
+            .toList();
 
-        for (StateName stateName : StateName.values()) {
-            storageProvider.getJobList(stateName, org.jobrunr.storage.Paging.AmountBasedList.ascOnUpdatedAt(1000))
-                .stream()
-                .filter(run -> recurringJobId.equals(run.getRecurringJobId()
-                    .orElse(null)))
-                .forEach(runs::add);
-        }
-
-        int attempts = eventCollector.listenerEvents(workflowExecutionId)
-            .size();
-
-        System.out.printf(
-            "FAILING_RECURRING runs=%d attempts=%d states=%s%n", runs.size(), attempts,
-            runs.stream()
-                .map(run -> run.getState() + "/failures=" + run.getJobStatesOfType(FailedState.class)
-                    .count())
-                .toList());
-
-        // 7 ticks in 70 seconds; while a run waits for its retry no new run is created
-        assertThat(runs).hasSizeLessThan(4);
+        assertThat(runs).isNotEmpty()
+            .allSatisfy(run -> assertThat(run.getJobStatesOfType(FailedState.class)
+                .count()).isEqualTo(1));
 
         triggerScheduler.cancelScheduleTrigger(workflowExecutionId.toString());
+    }
+
+    @Test
+    void testStaleGenerationRemovesItselfOnItsFirstRun() {
+        WorkflowExecutionId workflowExecutionId = workflowExecutionId("stale-generation");
+        String workflowExecutionIdString = workflowExecutionId.toString();
+        String baseId = JobRunrIds.recurringJobBaseId("schedule-trigger", workflowExecutionIdString);
+        String staleRecurringJobId = baseId + "-g1";
+
+        triggerScheduler.scheduleScheduleTrigger("0/10 * * ? * *", "UTC", Map.of(), workflowExecutionId);
+
+        jobScheduler.createRecurrently(
+            RecurringJobBuilder.aRecurringJob()
+                .withId(staleRecurringJobId)
+                .withCron("*/10 * * * * *")
+                .withZoneId(ZoneOffset.UTC)
+                .withJobLambda(
+                    (JobRunrSchedulerJobs jobs) -> jobs.executeScheduleTrigger(workflowExecutionIdString, "{}")));
+
+        assertThat(getRecurringJobIds(baseId)).hasSize(2);
+
+        await().atMost(Duration.ofSeconds(30))
+            .until(() -> getRecurringJobIds(baseId).size() == 1);
+
+        assertThat(getRecurringJobIds(baseId)).doesNotContain(staleRecurringJobId);
+
+        await().atMost(Duration.ofSeconds(30))
+            .until(() -> eventCollector.listenerEvents(workflowExecutionId)
+                .size() >= 2);
+
+        List<Instant> fireTimes = eventCollector.listenerEvents(workflowExecutionId)
+            .stream()
+            .map(receivedEvent -> receivedEvent.event()
+                .getListenerParameters()
+                .executionDate())
+            .toList();
+
+        assertThat(fireTimes).doesNotHaveDuplicates();
+
+        triggerScheduler.cancelScheduleTrigger(workflowExecutionIdString);
     }
 
     /**

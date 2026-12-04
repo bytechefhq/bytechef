@@ -107,6 +107,7 @@ public class JobRunrTriggerScheduler implements TriggerScheduler {
                     "Schedule trigger %s in workflow %s".formatted(
                         workflowExecutionId.getTriggerName(), workflowExecutionId.getWorkflowUuid()))
                 .withLabels(getLabels(SCHEDULE_TRIGGER, workflowExecutionId.getTenantId()))
+                .withAmountOfRetries(0)
                 .withCron(cron)
                 .withZoneId(QuartzCronExpressionConverter.getZoneId(pattern, ZoneId.of(zoneId)))
                 .withJobLambda(
@@ -129,6 +130,7 @@ public class JobRunrTriggerScheduler implements TriggerScheduler {
             RecurringJobBuilder.aRecurringJob()
                 .withName(jobName)
                 .withLabels(labels)
+                .withAmountOfRetries(0)
                 .withInterval(pollingTriggerCheckPeriod)
                 .withJobLambda((JobRunrSchedulerJobs jobs) -> jobs.executePollingTrigger(workflowExecutionIdString)));
 

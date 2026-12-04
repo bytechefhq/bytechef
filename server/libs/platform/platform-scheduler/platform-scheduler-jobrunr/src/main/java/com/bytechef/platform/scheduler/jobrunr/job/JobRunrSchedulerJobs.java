@@ -220,13 +220,15 @@ public class JobRunrSchedulerJobs {
      * Publishes a {@link TriggerPollEvent}, as {@code PollingTriggerJob} does.
      */
     public void executePollingTrigger(String workflowExecutionId) throws InterruptedException {
-        if (!jobRunrSchedules.isCurrentGeneration(ScheduledFireTimeFilter.getRecurringJobId())) {
-            log.debug("Skipping a run of a cancelled trigger for workflowExecutionId={}", workflowExecutionId);
-
+        if (isStaleRun(workflowExecutionId)) {
             return;
         }
 
         ScheduledFireTimeFilter.awaitScheduledTime();
+
+        if (isStaleRun(workflowExecutionId)) {
+            return;
+        }
 
         runAsSystem(
             () -> eventPublisher.publishEvent(new TriggerPollEvent(WorkflowExecutionId.parse(workflowExecutionId))));
@@ -237,13 +239,15 @@ public class JobRunrSchedulerJobs {
      * does with the Quartz fire time.
      */
     public void executeScheduleTrigger(String workflowExecutionId, String outputJson) throws InterruptedException {
-        if (!jobRunrSchedules.isCurrentGeneration(ScheduledFireTimeFilter.getRecurringJobId())) {
-            log.debug("Skipping a run of a cancelled trigger for workflowExecutionId={}", workflowExecutionId);
-
+        if (isStaleRun(workflowExecutionId)) {
             return;
         }
 
         ScheduledFireTimeFilter.awaitScheduledTime();
+
+        if (isStaleRun(workflowExecutionId)) {
+            return;
+        }
 
         Instant fireTime = ScheduledFireTimeFilter.getFireTime();
 
@@ -267,10 +271,16 @@ public class JobRunrSchedulerJobs {
     public void executeStripeUsageReport() throws InterruptedException {
         ScheduledFireTimeFilter.awaitScheduledTime();
 
+        BillingUsageFacade billingUsageFacade = billingUsageFacadeProvider.getIfAvailable();
+
+        if (billingUsageFacade == null) {
+            log.debug("Skipping the Stripe usage report: billing is disabled");
+
+            return;
+        }
+
         runAsSystem(() -> {
             log.info("Stripe usage reporting triggered");
-
-            BillingUsageFacade billingUsageFacade = billingUsageFacadeProvider.getObject();
 
             billingUsageFacade.reportUsage(Instant.now());
         });
@@ -327,6 +337,20 @@ public class JobRunrSchedulerJobs {
         WorkflowTrigger workflowTrigger = WorkflowTrigger.of(workflowExecutionId.getTriggerName(), workflow);
 
         return WorkflowNodeType.ofType(workflowTrigger.getType());
+    }
+
+    private boolean isStaleRun(String workflowExecutionId) {
+        String recurringJobId = ScheduledFireTimeFilter.getRecurringJobId();
+
+        if (jobRunrSchedules.isCurrentGeneration(recurringJobId)) {
+            return false;
+        }
+
+        log.debug("Skipping a run of a cancelled trigger for workflowExecutionId={}", workflowExecutionId);
+
+        jobRunrSchedules.removeStaleGeneration(Objects.requireNonNull(recurringJobId));
+
+        return true;
     }
 
     private static void runAsSystem(Runnable runnable) {
