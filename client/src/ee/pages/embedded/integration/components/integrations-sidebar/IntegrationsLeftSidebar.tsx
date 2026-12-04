@@ -223,7 +223,7 @@ const IntegrationsLeftSidebar = ({
                 {isLoading && <IntegrationWorkflowsListSkeleton />}
 
                 {!isLoading && (
-                    <ul className="flex flex-col gap-4">
+                    <ul className={selectedIntegrationId === 0 ? 'flex flex-col gap-4' : 'flex flex-col gap-1'}>
                         {selectedIntegrationId === 0 &&
                             (integrations ? (
                                 integrations.map((integration) => (

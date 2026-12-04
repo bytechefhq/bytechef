@@ -61,9 +61,9 @@ describe('AutomationEditorWorkflowsListItem', () => {
         );
 
         expect(screen.getByText('Mailer')).toBeInTheDocument();
-        expect(screen.getByText('Edited')).toBeInTheDocument();
+        expect(screen.getByText('Modified')).toBeInTheDocument();
         expect(screen.getByText(`on ${new Date('2026-02-11T09:30:00Z').toLocaleDateString()}`)).toBeInTheDocument();
-        expect(screen.queryByText(/Edited on/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Modified on/)).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Workflow component icon')).not.toBeInTheDocument();
     });
 
@@ -89,7 +89,7 @@ describe('AutomationEditorWorkflowsListItem', () => {
             </MemoryRouter>
         );
 
-        expect(screen.getByText('Edited')).toBeInTheDocument();
+        expect(screen.getByText('Modified')).toBeInTheDocument();
         expect(screen.getByText('5 minutes ago')).toBeInTheDocument();
     });
 

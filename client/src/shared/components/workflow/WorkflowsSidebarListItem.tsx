@@ -28,7 +28,7 @@ const WorkflowsSidebarListItem = ({active, editedTimeAgo, label, menu, onClick}:
         >
             <div
                 aria-current={active || undefined}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded-md py-3 pl-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded-md py-2 pl-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 onClick={onClick}
                 onKeyDown={handleKeyDown}
                 role="button"
@@ -41,7 +41,7 @@ const WorkflowsSidebarListItem = ({active, editedTimeAgo, label, menu, onClick}:
 
                             {editedTimeAgo && (
                                 <div className="flex gap-1 text-xs text-content-neutral-secondary">
-                                    <span>Edited</span>
+                                    <span>Modified</span>
 
                                     <span>{editedTimeAgo}</span>
                                 </div>
