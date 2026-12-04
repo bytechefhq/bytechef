@@ -23,21 +23,21 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class WorkflowExecutionErrorSanitizerTest {
 
-    private static final String SECRET_VALUE = "s3cr3tValue";
+    private static final String SECRET_VALUE = "hidden-sample-words";
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "Request failed: {\"access_token\":\"s3cr3tValue\"}",
-        "Request failed: {\"password\": \"s3cr3tValue\"}",
-        "Request failed: {'api_key': 's3cr3tValue'}",
-        "Request failed with clientSecret=s3cr3tValue",
-        "Request failed with accessToken=s3cr3tValue",
-        "Request failed with secretKey=s3cr3tValue",
-        "Request failed with apiKey=s3cr3tValue",
-        "Request failed with refreshToken: s3cr3tValue",
-        "Request failed with \"clientSecret\" = \"s3cr3tValue\"",
-        "Request failed with password=s3cr3tValue",
-        "Request failed: Authorization: Bearer s3cr3tValue"
+        "Request failed: {\"access_token\":\"hidden-sample-words\"}",
+        "Request failed: {\"password\": \"hidden-sample-words\"}",
+        "Request failed: {'api_key': 'hidden-sample-words'}",
+        "Request failed with clientSecret=hidden-sample-words",
+        "Request failed with accessToken=hidden-sample-words",
+        "Request failed with secretKey=hidden-sample-words",
+        "Request failed with apiKey=hidden-sample-words",
+        "Request failed with refreshToken: hidden-sample-words",
+        "Request failed with \"clientSecret\" = \"hidden-sample-words\"",
+        "Request failed with password=hidden-sample-words",
+        "Request failed: Authorization: Bearer hidden-sample-words"
     })
     void testRemovesSecretValues(String message) {
         String reason = WorkflowExecutionErrorSanitizer.getReason(newExecutionError(message));
