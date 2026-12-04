@@ -20,14 +20,9 @@ import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnection;
 import com.bytechef.platform.ai.websearch.WebSearchProvider;
 
 /**
- * Runs one small search against a web search provider to prove that an API key and base URL work.
- *
  * @author Ivica Cardic
  */
 public interface WebSearchProviderConnectionTester {
 
-    /**
-     * @throws RuntimeException with a message for the admin when the provider rejects the search
-     */
     void test(WebSearchProvider webSearchProvider, WebSearchProviderConnection webSearchProviderConnection);
 }
