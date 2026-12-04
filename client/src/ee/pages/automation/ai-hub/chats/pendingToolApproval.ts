@@ -104,11 +104,6 @@ const ALREADY_DECIDED_NOTES: Record<string, string> = {
     SUPERSEDED: 'This approval was superseded.',
 };
 
-/**
- * The status and note for an approval the server refused to resolve with CONFLICT, read from the server's message:
- * {@code is already <STATUS>}, {@code has expired}, or {@code no longer matches a tool call} (its message was edited or
- * reloaded).
- */
 export function toToolApprovalConflictResolution(conflictMessage: string): {resolutionNote: string; status: string} {
     const alreadyDecidedStatus = ALREADY_DECIDED_PATTERN.exec(conflictMessage)?.[1];
 

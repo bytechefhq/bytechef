@@ -217,10 +217,6 @@ interface BuildSubscriberDepsI {
     assistantMessageIndex?: number;
     chatId?: string;
     getLastUserMessage: () => string;
-    /**
-     * Fires on RUN_STARTED of a turn still showing in the thread: the server has accepted the turn, and with it
-     * superseded any approval that was waiting for a decision.
-     */
     onRunStarted?: () => void;
     onTurnInFlight?: (threadId: string) => void;
     onWorkflowMutated?: (toolResultContent: string) => void;
@@ -676,11 +672,6 @@ export const runPostTurnTelemetry = ({
     }
 };
 
-/**
- * Runs when the focused chat changes: drops the tool-call cards and the retry banner of the chat being left. It does
- * not abort the in-flight run, so the turn completes server-side and is loaded on return; the subscriber's chat
- * guards keep its late events out of the new chat.
- */
 export const cleanupForChatChange = (previousChatId: string | undefined): void => {
     aiChatToolCallStore.getState().resetForChat(previousChatId);
 

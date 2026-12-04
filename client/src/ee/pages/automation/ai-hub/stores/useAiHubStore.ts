@@ -27,7 +27,6 @@ interface AiHubStateI {
     appendToLastAssistantMessage: (text: string) => void;
     editUserMessage: (index: number, content: string, messageId: string) => void;
     markToolApprovalResolved: (approvalId: number, resolution: ToolApprovalResolutionI) => void;
-    /** Stamps every approval still awaiting a decision as superseded, as the server does when it accepts a turn. */
     markPendingToolApprovalsSuperseded: () => void;
     resetMessages: () => void;
 
