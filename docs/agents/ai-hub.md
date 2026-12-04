@@ -2,8 +2,8 @@
 
 The AI Hub is the full-page agent chat at `/automation/ai-hub` (EE). It manages projects, workflows and
 deployments through chat. This describes the code on this line; the phase 1 design is
-[the port spec](../superpowers/specs/2026-10-17-ai-hub-phase1-port-design.md) and the plan is
-[Plan B](../superpowers/plans/2026-10-18-ai-hub-port-b-hub.md). Where they disagree with the code, the code wins.
+[the port spec](../superpowers/specs/2026-10-17-ai-hub-phase1-port-design.md). Where it
+disagrees with the code, the code wins.
 
 Modules: `server/ee/libs/ai/ai-hub/{ai-hub-api,ai-hub-service,ai-hub-rest,ai-hub-graphql}`. Client:
 `client/src/ee/pages/automation/ai-hub/`.
