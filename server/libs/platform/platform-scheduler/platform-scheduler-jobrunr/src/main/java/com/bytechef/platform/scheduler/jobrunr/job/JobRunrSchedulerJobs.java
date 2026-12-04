@@ -148,9 +148,9 @@ public class JobRunrSchedulerJobs {
         throws InterruptedException {
         ScheduledFireTimeFilter.awaitScheduledTime();
 
-        runAsSystem(() -> {
-            WorkflowExecutionId parsedWorkflowExecutionId = WorkflowExecutionId.parse(workflowExecutionId);
+        WorkflowExecutionId parsedWorkflowExecutionId = WorkflowExecutionId.parse(workflowExecutionId);
 
+        runAsSystem(() -> TenantContext.runWithTenantId(parsedWorkflowExecutionId.getTenantId(), () -> {
             WorkflowNodeType workflowNodeType = getWorkflowNodeType(parsedWorkflowExecutionId);
             TriggerStateFacade triggerStateFacade = triggerStateFacadeProvider.getObject();
             TriggerDefinitionFacade triggerDefinitionFacade = triggerDefinitionFacadeProvider.getObject();
@@ -174,7 +174,7 @@ public class JobRunrSchedulerJobs {
                     webhookExpirationDate, workflowNodeType.name(), workflowNodeType.version(),
                     parsedWorkflowExecutionId, connectionId);
             }
-        });
+        }));
     }
 
     /**

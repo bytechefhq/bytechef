@@ -18,6 +18,7 @@ package com.bytechef.platform.scheduler.jobrunr;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
@@ -40,6 +41,7 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.coordinator.event.TriggerListenerEvent;
 import com.bytechef.platform.workflow.coordinator.event.TriggerPollEvent;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.tenant.TenantContext;
@@ -113,6 +115,9 @@ class JobRunrTriggerSchedulerIntTest {
     private EventCollector eventCollector;
 
     @Autowired
+    private JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
+
+    @Autowired
     private JobResumeFacade jobResumeFacade;
 
     @Autowired
@@ -138,7 +143,7 @@ class JobRunrTriggerSchedulerIntTest {
 
         eventCollector.clear();
 
-        reset(connectionFacade, jobResumeFacade);
+        reset(connectionFacade, jobPrincipalAccessorRegistry, jobResumeFacade);
     }
 
     @Test
@@ -406,6 +411,29 @@ class JobRunrTriggerSchedulerIntTest {
         assertThat(storageProvider.getJobList(StateName.SCHEDULED, org.jobrunr.storage.Paging.AmountBasedList
             .ascOnUpdatedAt(1000))).noneMatch(scheduledJob -> scheduledJob.getJobName()
                 .startsWith("Dynamic webhook refresh"));
+    }
+
+    @Test
+    void testDynamicWebhookTriggerRefreshRunsInTheTenantOfTheTrigger() {
+        WorkflowExecutionId workflowExecutionId = TenantContext.callWithTenantId(
+            "tenant_a", () -> workflowExecutionId("webhook-refresh-tenant"));
+        List<String> tenantIds = new CopyOnWriteArrayList<>();
+
+        when(jobPrincipalAccessorRegistry.getJobPrincipalAccessor(any())).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            throw new IllegalStateException("Stopping the refresh once its tenant is recorded");
+        });
+
+        triggerScheduler.scheduleDynamicWebhookTriggerRefresh(
+            Instant.now(), "testComponent", 1, workflowExecutionId, 456L);
+
+        await().atMost(Duration.ofSeconds(30))
+            .until(() -> !tenantIds.isEmpty());
+
+        triggerScheduler.cancelDynamicWebhookTriggerRefresh(workflowExecutionId.toString());
+
+        assertThat(tenantIds.getFirst()).isEqualTo("tenant_a");
     }
 
     /**
@@ -780,6 +808,11 @@ class JobRunrTriggerSchedulerIntTest {
         @Bean
         EventCollector eventCollector() {
             return new EventCollector();
+        }
+
+        @Bean
+        JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry() {
+            return mock(JobPrincipalAccessorRegistry.class);
         }
 
         @Bean
