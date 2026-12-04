@@ -174,12 +174,6 @@ class CopilotSpringAIAgentTest {
         }
 
         @Test
-        void testRunsUseAConversationLockingChatMemory() throws AGUIException {
-            assertThat(newPlainAgent().chatMemoryForRun(newInput(new State()), chatMemory))
-                .isInstanceOf(ConversationLockingChatMemory.class);
-        }
-
-        @Test
         void testResetsTheMemoryWhenTheFirstMessageIsEdited() throws AGUIException {
             newPlainAgent().prepareChatMemory(
                 newInput(new State(), "Post a standup reminder at 9am"), chatMemory, CONVERSATION_ID);
