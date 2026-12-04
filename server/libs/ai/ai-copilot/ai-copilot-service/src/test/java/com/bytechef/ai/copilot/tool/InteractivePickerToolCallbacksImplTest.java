@@ -14,13 +14,12 @@
  * limitations under the License.
  */
 
-package com.bytechef.ai.copilot.config;
+package com.bytechef.ai.copilot.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;

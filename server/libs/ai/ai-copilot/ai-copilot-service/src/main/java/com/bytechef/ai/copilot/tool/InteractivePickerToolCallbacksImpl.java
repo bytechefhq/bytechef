@@ -14,11 +14,8 @@
  * limitations under the License.
  */
 
-package com.bytechef.ai.copilot.config;
+package com.bytechef.ai.copilot.tool;
 
-import com.bytechef.ai.copilot.tool.AskUserQuestionToolCallback;
-import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
-import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.connection.tool.WorkspaceAgentConnectionLister;
