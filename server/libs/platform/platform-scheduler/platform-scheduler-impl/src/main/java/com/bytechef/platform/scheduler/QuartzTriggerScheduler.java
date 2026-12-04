@@ -29,6 +29,7 @@ import com.bytechef.platform.scheduler.job.OneTimeSchedulerJob;
 import com.bytechef.platform.scheduler.job.PollingTriggerJob;
 import com.bytechef.platform.scheduler.job.ScheduleTriggerJob;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -72,7 +73,7 @@ public class QuartzTriggerScheduler implements TriggerScheduler {
 
     @Override
     public void cancelOneTimeTask(long jobId) {
-        deleteJob(String.valueOf(jobId), ONE_TIME_TASK);
+        deleteJob(getOneTimeTaskName(jobId), ONE_TIME_TASK);
     }
 
     @Override
@@ -145,11 +146,12 @@ public class QuartzTriggerScheduler implements TriggerScheduler {
 
     @Override
     public void scheduleOneTimeTask(Instant executeAt, Map<String, ?> output, long jobId) {
-        String jobIdStr = String.valueOf(jobId);
+        String oneTimeTaskName = getOneTimeTaskName(jobId);
 
         JobBuilder jobBuilder = JobBuilder.newJob(OneTimeSchedulerJob.class)
-            .withIdentity(JobKey.jobKey(jobIdStr, ONE_TIME_TASK))
-            .usingJobData("jobId", jobId);
+            .withIdentity(JobKey.jobKey(oneTimeTaskName, ONE_TIME_TASK))
+            .usingJobData("jobId", jobId)
+            .usingJobData(OneTimeSchedulerJob.TENANT_ID, TenantContext.getCurrentTenantId());
 
         if (output != null && !output.isEmpty()) {
             jobBuilder.usingJobData(OneTimeSchedulerJob.CONTINUE_PARAMETERS, JsonUtils.write(output));
@@ -158,7 +160,7 @@ public class QuartzTriggerScheduler implements TriggerScheduler {
         JobDetail jobDetail = jobBuilder.build();
 
         Trigger trigger = TriggerBuilder.newTrigger()
-            .withIdentity(TriggerKey.triggerKey(jobIdStr, ONE_TIME_TASK))
+            .withIdentity(TriggerKey.triggerKey(oneTimeTaskName, ONE_TIME_TASK))
             .startAt(Date.from(executeAt))
             .build();
 
@@ -179,6 +181,16 @@ public class QuartzTriggerScheduler implements TriggerScheduler {
         } catch (SchedulerException e) {
             log.error("Unable to delete trigger job for jobName: {}, jobGroup: {}", jobName, jobGroup, e);
         }
+    }
+
+    private static String getOneTimeTaskName(long jobId) {
+        String tenantId = TenantContext.getCurrentTenantId();
+
+        if (TenantContext.DEFAULT_TENANT_ID.equals(tenantId)) {
+            return String.valueOf(jobId);
+        }
+
+        return tenantId + "_" + jobId;
     }
 
     private void schedule(JobDetail jobDetail, Trigger trigger) {

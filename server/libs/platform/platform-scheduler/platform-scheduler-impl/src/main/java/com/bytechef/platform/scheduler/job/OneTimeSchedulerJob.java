@@ -21,6 +21,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.tenant.TenantContext;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
@@ -53,6 +54,7 @@ import org.springframework.context.ApplicationEventPublisher;
 public class OneTimeSchedulerJob implements Job {
 
     public static final String CONTINUE_PARAMETERS = "continueParameters";
+    public static final String TENANT_ID = "tenantId";
 
     static final int MAX_RETRY_ATTEMPTS = 10;
     static final String RETRY_ATTEMPT = "retryAttempt";
@@ -74,6 +76,27 @@ public class OneTimeSchedulerJob implements Job {
 
         String jobResumeId = getJobResumeId(jobDataMap, jobId);
 
+        TenantContext.runWithTenantId(
+            getTenantId(jobDataMap, jobResumeId), () -> resumeJob(context, jobId, jobResumeId));
+    }
+
+    @Autowired
+    public void setApplicationEventPublisher(ApplicationEventPublisher eventPublisher) {
+        this.eventPublisher = eventPublisher;
+    }
+
+    @Autowired(required = false)
+    public void setJobResumeFacade(JobResumeFacade jobResumeFacade) {
+        this.jobResumeFacade = jobResumeFacade;
+    }
+
+    static Duration getRetryDelay(int retryAttempt) {
+        Duration retryDelay = INITIAL_RETRY_DELAY.multipliedBy(1L << Math.min(retryAttempt, 16));
+
+        return retryDelay.compareTo(MAX_RETRY_DELAY) > 0 ? MAX_RETRY_DELAY : retryDelay;
+    }
+
+    private void resumeJob(JobExecutionContext context, long jobId, @Nullable String jobResumeId) {
         if (jobResumeId != null && jobResumeFacade != null) {
             try {
                 JobResumeOutcome jobResumeOutcome = jobResumeFacade.resumeExpiredJob(jobResumeId);
@@ -99,20 +122,22 @@ public class OneTimeSchedulerJob implements Job {
         eventPublisher.publishEvent(new ResumeJobEvent(jobId));
     }
 
-    @Autowired
-    public void setApplicationEventPublisher(ApplicationEventPublisher eventPublisher) {
-        this.eventPublisher = eventPublisher;
-    }
+    private static String getTenantId(JobDataMap jobDataMap, @Nullable String jobResumeId) {
+        if (jobDataMap.containsKey(TENANT_ID)) {
+            return jobDataMap.getString(TENANT_ID);
+        }
 
-    @Autowired(required = false)
-    public void setJobResumeFacade(JobResumeFacade jobResumeFacade) {
-        this.jobResumeFacade = jobResumeFacade;
-    }
+        if (jobResumeId != null) {
+            try {
+                JobResumeId parsedJobResumeId = JobResumeId.parse(jobResumeId);
 
-    static Duration getRetryDelay(int retryAttempt) {
-        Duration retryDelay = INITIAL_RETRY_DELAY.multipliedBy(1L << Math.min(retryAttempt, 16));
+                return parsedJobResumeId.getTenantId();
+            } catch (RuntimeException exception) {
+                log.warn("Unable to read the tenant of the expired suspend's resume id", exception);
+            }
+        }
 
-        return retryDelay.compareTo(MAX_RETRY_DELAY) > 0 ? MAX_RETRY_DELAY : retryDelay;
+        return TenantContext.DEFAULT_TENANT_ID;
     }
 
     private static @Nullable String getJobResumeId(JobDataMap jobDataMap, long jobId) {
