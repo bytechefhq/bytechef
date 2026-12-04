@@ -172,8 +172,9 @@ public class ExampleComponentHandler implements ComponentHandler {
     - Delete existing `.json` files AND `build/resources/test/definition/` before running tests to regenerate them
 
 3. **Documentation**:
-    - Component documentation goes in `./src/main/resources/README.md`
+    - Component documentation goes in `./src/main/resources/README.mdx` (plus `connection.mdx` and optional `<actionName>.mdx`)
     - Run `./gradlew generateDocumentation` to update docs
+    - The `component-builder` skill (`.agents/skills/component-builder/`) has the full procedure
 
 ### Code Quality Requirements
 - **Spotless**: Code formatting is enforced. Run `./gradlew spotlessApply` before commits
@@ -469,8 +470,10 @@ decisions behind it and the test that enforces it.
 2. Add component to `settings.gradle.kts`
 3. Implement `ComponentHandler` with actions/triggers
 4. Add tests and run to generate JSON definition
-5. Add documentation in README.md
+5. Add documentation in `src/main/resources/README.mdx` and `connection.mdx`
 6. Run `./gradlew generateDocumentation`
+
+See the `component-builder` skill for the details of each step.
 
 ### Working with Workflows
 - Workflows are defined in JSON format
@@ -549,11 +552,11 @@ npm run format           # Format code
 npm run check            # Run lint, typecheck, and tests
 ```
 
-### Creating Custom Components via CLI
-ByteChef includes a CLI tool for scaffolding components:
+### Generating a Component from OpenAPI via CLI
+ByteChef includes a CLI tool that scaffolds a component from an OpenAPI specification. Run its wrapper from the
+repository root; the wrapper adds `--internal-component true`, so the result is a built-in component:
 ```bash
-cd cli
-./gradlew :cli-app:bootRun --args="component init openapi --name=my-component --openapi-path=/path/to/openapi.yaml"
+cli/cli-app/bytechef.sh component init --name my-component --open-api-path /path/to/openapi.yaml --output-path $PWD/server/libs/modules/components
 ```
 
 ### Resolving PR Review Comments
