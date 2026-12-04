@@ -134,7 +134,7 @@ public class JobRunrTriggerScheduler implements TriggerScheduler {
                 .withInterval(pollingTriggerCheckPeriod)
                 .withJobLambda((JobRunrSchedulerJobs jobs) -> jobs.executePollingTrigger(workflowExecutionIdString)));
 
-        jobRunrSchedules.enqueue(jobName, labels, jobs -> jobs.executePollingTrigger(workflowExecutionIdString));
+        jobRunrSchedules.enqueue(jobName, labels, jobs -> jobs.executeFirstPoll(workflowExecutionIdString));
     }
 
     /**
