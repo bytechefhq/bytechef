@@ -45,18 +45,19 @@ public class ConnectedUserWorkflowExecutionFacadeImpl implements ConnectedUserWo
     private final ConnectedUserProjectService connectedUserProjectService;
     private final ObjectProvider<ProjectWorkflowExecutionFacade> projectWorkflowExecutionFacadeProvider;
     private final ProjectWorkflowService projectWorkflowService;
-    private final TaskExecutionService taskExecutionService;
+    private final ObjectProvider<TaskExecutionService> taskExecutionServiceProvider;
 
     @SuppressFBWarnings("EI")
     public ConnectedUserWorkflowExecutionFacadeImpl(
         ConnectedUserProjectService connectedUserProjectService,
         ObjectProvider<ProjectWorkflowExecutionFacade> projectWorkflowExecutionFacadeProvider,
-        ProjectWorkflowService projectWorkflowService, TaskExecutionService taskExecutionService) {
+        ProjectWorkflowService projectWorkflowService,
+        ObjectProvider<TaskExecutionService> taskExecutionServiceProvider) {
 
         this.connectedUserProjectService = connectedUserProjectService;
         this.projectWorkflowExecutionFacadeProvider = projectWorkflowExecutionFacadeProvider;
         this.projectWorkflowService = projectWorkflowService;
-        this.taskExecutionService = taskExecutionService;
+        this.taskExecutionServiceProvider = taskExecutionServiceProvider;
     }
 
     @Override
@@ -108,6 +109,8 @@ public class ConnectedUserWorkflowExecutionFacadeImpl implements ConnectedUserWo
             String error = null;
 
             if (status == Job.Status.FAILED) {
+                TaskExecutionService taskExecutionService = taskExecutionServiceProvider.getObject();
+
                 error = WorkflowExecutionErrorSanitizer.getReason(
                     WorkflowExecutionErrorSanitizer.findError(taskExecutionService, jobDTO.id(), jobDTO.error()));
             }

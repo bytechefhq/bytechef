@@ -58,9 +58,14 @@ class ConnectedUserWorkflowExecutionFacadeTest {
         when(projectWorkflowExecutionFacadeProvider.getIfAvailable())
             .thenReturn(projectWorkflowExecutionFacade);
 
+        ObjectProvider<TaskExecutionService> taskExecutionServiceProvider = mock(ObjectProvider.class);
+
+        when(taskExecutionServiceProvider.getObject())
+            .thenReturn(mock(TaskExecutionService.class));
+
         connectedUserWorkflowExecutionFacade = new ConnectedUserWorkflowExecutionFacadeImpl(
             connectedUserProjectService, projectWorkflowExecutionFacadeProvider, projectWorkflowService,
-            mock(TaskExecutionService.class));
+            taskExecutionServiceProvider);
     }
 
     @Test
