@@ -62,7 +62,7 @@ import org.quartz.TriggerKey;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-public class DynamicWebhookTriggerRefreshJobTest {
+class DynamicWebhookTriggerRefreshJobTest {
 
     private static final String WORKFLOW_ID = "workflow1";
     private static final Map<String, ?> WEBHOOK_PARAMETERS = Map.of("subscriptionId", "subscription-1");
@@ -81,7 +81,7 @@ public class DynamicWebhookTriggerRefreshJobTest {
     private DynamicWebhookTriggerRefreshJob dynamicWebhookTriggerRefreshJob;
 
     @BeforeEach
-    public void setUp() {
+    void setUp() {
         dynamicWebhookTriggerRefreshJob = new DynamicWebhookTriggerRefreshJob();
 
         dynamicWebhookTriggerRefreshJob.setPrincipalAccessorRegistry(jobPrincipalAccessorRegistry);
@@ -112,7 +112,7 @@ public class DynamicWebhookTriggerRefreshJobTest {
     }
 
     @Test
-    public void testExecuteRefreshesAndRequeuesUsingTheSameTriggerKey() throws Exception {
+    void testExecuteRefreshesAndRequeuesUsingTheSameTriggerKey() throws Exception {
         // Given
         Instant webhookExpirationDate = Instant.now()
             .plus(1, ChronoUnit.HOURS);
@@ -145,7 +145,7 @@ public class DynamicWebhookTriggerRefreshJobTest {
     }
 
     @Test
-    public void testExecuteWithoutConnection() throws Exception {
+    void testExecuteWithoutConnection() throws Exception {
         // Given
         when(triggerDefinitionFacade.executeDynamicWebhookRefresh(
             eq("testComponent"), eq(1), eq("testTriggerOperation"), any(), isNull()))
@@ -164,7 +164,7 @@ public class DynamicWebhookTriggerRefreshJobTest {
     }
 
     @Test
-    public void testExecuteWithoutWebhookExpirationDate() throws Exception {
+    void testExecuteWithoutWebhookExpirationDate() throws Exception {
         // Given
         when(triggerDefinitionFacade.executeDynamicWebhookRefresh(
             "testComponent", 1, "testTriggerOperation", WEBHOOK_PARAMETERS, 456L))
@@ -180,7 +180,7 @@ public class DynamicWebhookTriggerRefreshJobTest {
     }
 
     @Test
-    public void testExecuteRefreshesInTheTenantOfTheWorkflowExecutionId() throws Exception {
+    void testExecuteRefreshesInTheTenantOfTheWorkflowExecutionId() throws Exception {
         // Given
         WorkflowExecutionId tenantWorkflowExecutionId = TenantContext.callWithTenantId(
             "tenant1",
