@@ -20,24 +20,42 @@ dependencies {
 spotless {
     json {
         target("src/**/*.json")
-        targetExclude("src/main/resources/config/model-catalog/models-dev-api.json")
     }
 }
 
-tasks.register("refreshModelsDevSnapshot") {
-    description = "Re-downloads the bundled models.dev api.json snapshot. Run manually, then commit the result."
-    group = "build"
-    notCompatibleWithConfigurationCache("Performs a network fetch on demand")
+val modelsDevSnapshotDir = layout.buildDirectory.dir("generated/models-dev")
+
+val downloadModelsDevSnapshot by tasks.registering {
+    val target = modelsDevSnapshotDir.map { it.file("config/model-catalog/models-dev-api.json") }
+
+    outputs.dir(modelsDevSnapshotDir)
+    onlyIf { !target.get().asFile.exists() }
+    notCompatibleWithConfigurationCache("Performs a network fetch")
 
     doLast {
-        val target = file("src/main/resources/config/model-catalog/models-dev-api.json")
+        val file = target.get().asFile
+        val partial = File(file.parentFile, "${file.name}.part")
 
-        target.parentFile.mkdirs()
+        file.parentFile.mkdirs()
 
-        URI("https://models.dev/api.json").toURL().openStream().use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
+        try {
+            URI("https://models.dev/api.json").toURL().openStream().use { input ->
+                partial.outputStream().use { output -> input.copyTo(output) }
+            }
+
+            partial.renameTo(file)
+
+            logger.lifecycle("Downloaded the models.dev snapshot to $file")
+        } catch (exception: Exception) {
+            partial.delete()
+
+            logger.warn("Could not download the models.dev snapshot, building without it: ${exception.message}")
         }
+    }
+}
 
-        logger.lifecycle("Wrote ${target.length()} bytes to $target")
+sourceSets {
+    main {
+        resources.srcDir(files(modelsDevSnapshotDir).builtBy(downloadModelsDevSnapshot))
     }
 }

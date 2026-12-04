@@ -28,32 +28,17 @@ import org.junit.jupiter.api.Test;
 class ModelsDevSnapshotLoaderTest {
 
     @Test
-    void testBundledSnapshotParses() {
-        Map<String, CatalogProvider> providers = new ModelsDevSnapshotLoader().load();
+    void testSnapshotParses() {
+        Map<String, CatalogProvider> providers = new ModelsDevSnapshotLoader("/model-catalog/test-api.json").load();
 
-        assertThat(providers).hasSizeGreaterThan(100);
+        assertThat(providers).containsKey("acme");
     }
 
     @Test
-    void testBundledSnapshotContainsEveryGatewayMappedProvider() {
-        Map<String, CatalogProvider> providers = new ModelsDevSnapshotLoader().load();
+    void testMissingSnapshotLoadsEmptyCatalog() {
+        Map<String, CatalogProvider> providers = new ModelsDevSnapshotLoader("/model-catalog/missing.json").load();
 
-        assertThat(providers).containsKeys(
-            "anthropic", "azure", "cohere", "deepseek", "google", "groq", "mistral", "openai");
-    }
-
-    @Test
-    void testBundledSnapshotHasPricedModels() {
-        Map<String, CatalogProvider> providers = new ModelsDevSnapshotLoader().load();
-
-        assertThat(providers.get("anthropic")
-            .models()).isNotEmpty();
-        assertThat(
-            providers.get("anthropic")
-                .models()
-                .values()
-                .stream()
-                .anyMatch(model -> model.cost() != null)).isTrue();
+        assertThat(providers).isEmpty();
     }
 
     @Test
