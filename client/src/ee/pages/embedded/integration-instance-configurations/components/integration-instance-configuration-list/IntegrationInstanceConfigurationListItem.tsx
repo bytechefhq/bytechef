@@ -210,7 +210,7 @@ const IntegrationInstanceConfigurationListItem = ({
             >
                 <ListItemExpandButton disabled={workflowCount === 0} label="Toggle instance configuration" />
 
-                <div className="flex flex-1 items-center py-3 group-data-[state='open']:border-none">
+                <div className="flex flex-1 items-center py-1 group-data-[state='open']:border-none">
                     <div className="flex-1">
                         <div className="flex items-center justify-between">
                             <div className="flex w-full items-center gap-2">
@@ -229,7 +229,7 @@ const IntegrationInstanceConfigurationListItem = ({
                             </div>
                         </div>
 
-                        <div className="mt-2 sm:flex sm:items-center sm:justify-between">
+                        <div className="mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex items-center">
                                 {integrationInstanceConfiguration.integrationInstanceConfigurationWorkflows && (
                                     <CollapsibleTrigger
@@ -278,7 +278,7 @@ const IntegrationInstanceConfigurationListItem = ({
                             <TooltipContent>The integration version</TooltipContent>
                         </Tooltip>
 
-                        <div className="flex min-w-52 flex-col items-end gap-y-4">
+                        <div className="flex min-w-52 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
                             <div className="flex items-center">
                                 {enableIntegrationInstanceConfigurationMutation.isPending && <LoadingIcon />}
 

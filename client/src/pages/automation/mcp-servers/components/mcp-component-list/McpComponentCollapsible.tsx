@@ -83,7 +83,7 @@ const McpComponentCollapsible = ({
                     <TooltipContent>
                         {mcpComponent.lastModifiedDate
                             ? `Modified at ${new Date(mcpComponent.lastModifiedDate).toLocaleDateString()} ${new Date(mcpComponent.lastModifiedDate).toLocaleTimeString()}`
-                            : 'Last Updated Date'}
+                            : 'Modified Date'}
                     </TooltipContent>
                 </Tooltip>
 

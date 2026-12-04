@@ -119,7 +119,7 @@ const CustomComponentListItem = ({customComponent}: CustomComponentItemProps) =>
             open={isExpanded}
         >
             <div className="w-full">
-                <div className="group flex items-center justify-between rounded-md px-3 py-3 hover:bg-surface-neutral-primary-hover">
+                <div className="group flex items-center justify-between rounded-md px-3 py-1 hover:bg-surface-neutral-primary-hover">
                     <div className="flex flex-1 items-center gap-x-2">
                         <CollapsibleTrigger asChild>
                             <Button
@@ -212,11 +212,13 @@ const CustomComponentListItem = ({customComponent}: CustomComponentItemProps) =>
                             )}
                         </div>
 
-                        <div className="flex w-56 shrink-0 flex-col items-end gap-y-4">
-                            <Switch
-                                checked={customComponent.enabled ?? false}
-                                onCheckedChange={handleOnCheckedChange}
-                            />
+                        <div className="flex w-56 shrink-0 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
+                            <div>
+                                <Switch
+                                    checked={customComponent.enabled ?? false}
+                                    onCheckedChange={handleOnCheckedChange}
+                                />
+                            </div>
 
                             <Tooltip>
                                 <TooltipTrigger className="flex items-center text-sm text-content-neutral-secondary">

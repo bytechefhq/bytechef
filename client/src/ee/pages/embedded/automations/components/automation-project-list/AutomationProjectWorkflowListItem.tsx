@@ -127,7 +127,7 @@ const AutomationProjectWorkflowListItem = ({
                             <span className="text-xs">{`Modified at ${modifiedDate}`}</span>
                         </TooltipTrigger>
 
-                        <TooltipContent>Last Modified Date</TooltipContent>
+                        <TooltipContent>Modified Date</TooltipContent>
                     </Tooltip>
                 )}
 

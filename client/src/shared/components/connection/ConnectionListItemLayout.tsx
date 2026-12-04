@@ -68,7 +68,7 @@ const ConnectionListItemLayout = ({
             >
                 {expandableContent && <ListItemExpandButton label={expandLabel} />}
 
-                <div className="flex flex-1 items-center py-3">
+                <div className="flex flex-1 items-center py-1">
                     <div className="flex-1">
                         <div className="flex items-center justify-between">
                             <div className="relative flex items-center gap-2">
@@ -88,7 +88,7 @@ const ConnectionListItemLayout = ({
 
                         {tagList && (
                             <div
-                                className="mt-2 sm:flex sm:items-center sm:justify-between"
+                                className="mt-1 min-h-6 sm:flex sm:items-center sm:justify-between"
                                 data-interactive
                                 data-testid="connection-list-item-tags"
                             >
@@ -100,7 +100,7 @@ const ConnectionListItemLayout = ({
                     <div className="flex items-center justify-end gap-x-6 [&>:last-child]:-ml-3">
                         {badges && <div className="flex items-center gap-2">{badges}</div>}
 
-                        <div className="flex min-w-52 flex-col items-end gap-y-4">
+                        <div className="flex min-w-52 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
                             <div className="flex flex-wrap items-center justify-end gap-2">
                                 <Tooltip>
                                     <TooltipTrigger asChild>

@@ -42,7 +42,7 @@ const KnowledgeBaseListItem = ({knowledgeBase, remainingTags, tags}: KnowledgeBa
                 role="button"
                 tabIndex={0}
             >
-                <div className="flex flex-1 items-center py-3">
+                <div className="flex flex-1 items-center py-1">
                     <div className="flex-1">
                         <div className="flex items-center gap-2">
                             <DatabaseIcon className="size-5 text-muted-foreground" />
@@ -64,7 +64,7 @@ const KnowledgeBaseListItem = ({knowledgeBase, remainingTags, tags}: KnowledgeBa
                             )}
                         </div>
 
-                        <div className="relative mt-2 sm:flex sm:items-center sm:justify-between">
+                        <div className="relative mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex items-center gap-3">
                                 <div className="flex items-center gap-4 text-xs text-muted-foreground">
                                     {knowledgeBase.maxChunkSize && <span>Max chunk: {knowledgeBase.maxChunkSize}</span>}
@@ -86,13 +86,13 @@ const KnowledgeBaseListItem = ({knowledgeBase, remainingTags, tags}: KnowledgeBa
                     </div>
 
                     <div className="flex items-center justify-end gap-x-6 [&>:last-child]:-ml-3">
-                        <div className="flex flex-col items-end gap-y-1">
+                        <div className="flex flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
                             <Tooltip>
                                 <TooltipTrigger>
                                     <div className="text-sm text-muted-foreground">
                                         {knowledgeBase.lastModifiedDate ? (
                                             <span className="text-xs">
-                                                {`Last Modified ${new Date(knowledgeBase.lastModifiedDate).toLocaleDateString()} ${new Date(knowledgeBase.lastModifiedDate).toLocaleTimeString()}`}
+                                                {`Modified at ${new Date(knowledgeBase.lastModifiedDate).toLocaleDateString()} ${new Date(knowledgeBase.lastModifiedDate).toLocaleTimeString()}`}
                                             </span>
                                         ) : (
                                             <span className="text-xs">Never modified</span>
@@ -100,7 +100,7 @@ const KnowledgeBaseListItem = ({knowledgeBase, remainingTags, tags}: KnowledgeBa
                                     </div>
                                 </TooltipTrigger>
 
-                                <TooltipContent>Last Modified Date</TooltipContent>
+                                <TooltipContent>Modified Date</TooltipContent>
                             </Tooltip>
                         </div>
 

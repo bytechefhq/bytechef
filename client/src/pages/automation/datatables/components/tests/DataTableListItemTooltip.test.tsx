@@ -21,10 +21,10 @@ const renderWithTooltipProvider = (lastModifiedDate?: number | null) => {
 };
 
 describe('DataTableListItemTooltip', () => {
-    it('should render last modified text', () => {
+    it('should render modified text', () => {
         renderWithTooltipProvider(1705000000000);
 
-        expect(screen.getByText(/Last modified:/)).toBeInTheDocument();
+        expect(screen.getByText(/Modified at/)).toBeInTheDocument();
     });
 
     it('should display formatted date when lastModifiedDate is provided', () => {
@@ -34,18 +34,18 @@ describe('DataTableListItemTooltip', () => {
 
         const formattedDate = new Date(timestamp).toLocaleString();
 
-        expect(screen.getByText(`Last modified: ${formattedDate}`)).toBeInTheDocument();
+        expect(screen.getByText(`Modified at ${formattedDate}`)).toBeInTheDocument();
     });
 
-    it('should display N/A when lastModifiedDate is null', () => {
+    it('should display No modifications when lastModifiedDate is null', () => {
         renderWithTooltipProvider(null);
 
-        expect(screen.getByText('Last modified: N/A')).toBeInTheDocument();
+        expect(screen.getByText('No modifications')).toBeInTheDocument();
     });
 
-    it('should display N/A when lastModifiedDate is undefined', () => {
+    it('should display No modifications when lastModifiedDate is undefined', () => {
         renderWithTooltipProvider(undefined);
 
-        expect(screen.getByText('Last modified: N/A')).toBeInTheDocument();
+        expect(screen.getByText('No modifications')).toBeInTheDocument();
     });
 });

@@ -75,7 +75,7 @@ const McpProjectListItem = ({mcpProject}: McpProjectListItemProps) => {
                         <TooltipContent>
                             {mcpProject.lastModifiedDate
                                 ? `Modified at ${new Date(mcpProject.lastModifiedDate).toLocaleDateString()} ${new Date(mcpProject.lastModifiedDate).toLocaleTimeString()}`
-                                : 'Last Updated Date'}
+                                : 'Modified Date'}
                         </TooltipContent>
                     </Tooltip>
 

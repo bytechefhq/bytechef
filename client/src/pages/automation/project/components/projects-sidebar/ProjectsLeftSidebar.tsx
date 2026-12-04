@@ -302,7 +302,7 @@ const ProjectsLeftSidebar = ({
                 {isLoading && <WorkflowsListSkeleton />}
 
                 {!isLoading && (
-                    <ul className="flex flex-col gap-4">
+                    <ul className={selectedProjectId === 0 ? 'flex flex-col gap-4' : 'flex flex-col gap-1'}>
                         {selectedProjectId === 0 &&
                             (projects ? (
                                 projects.map((project) => (

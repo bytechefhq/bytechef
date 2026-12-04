@@ -22,7 +22,7 @@ const DataTableListItem = ({remainingTags, table, tags}: DataTableListItemProps)
             role="button"
             tabIndex={0}
         >
-            <div className="flex flex-1 items-center py-3">
+            <div className="flex flex-1 items-center py-1">
                 <div className="flex-1">
                     <div className="flex items-center gap-2">
                         <span className="text-base font-semibold underline-offset-4 group-hover/row:text-content-brand-primary group-hover/row:underline">
@@ -30,7 +30,7 @@ const DataTableListItem = ({remainingTags, table, tags}: DataTableListItemProps)
                         </span>
                     </div>
 
-                    <div className="relative mt-2 sm:flex sm:items-center sm:justify-between">
+                    <div className="relative mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                         <div className="flex items-center gap-3">
                             <div className="text-xs font-semibold text-muted-foreground">{columnCountLabel}</div>
 
