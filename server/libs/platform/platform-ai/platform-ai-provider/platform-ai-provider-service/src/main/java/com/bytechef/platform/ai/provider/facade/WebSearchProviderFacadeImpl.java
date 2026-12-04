@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.ai.provider.facade;
 
+import com.bytechef.commons.util.ObfuscateUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.provider.audit.WebSearchProviderAuditEvents;
 import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnection;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,7 +61,6 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
     private static final String API_KEY = "apiKey";
     private static final String API_KEY_FROM_PROPERTIES = "apiKeyFromProperties";
     private static final String BASE_URL = "baseUrl";
-    private static final int MASK_VISIBLE_CHARACTERS = 4;
 
     private final ApplicationProperties applicationProperties;
     private final ComponentDefinitionService componentDefinitionService;
@@ -171,7 +172,8 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
 
         Property property = fetchProperty(webSearchProvider, environment).orElse(null);
 
-        String resolvedApiKey = isBlank(apiKey) ? getCurrentApiKey(webSearchProvider, property) : apiKey.strip();
+        String resolvedApiKey =
+            StringUtils.isBlank(apiKey) ? getCurrentApiKey(webSearchProvider, property) : apiKey.strip();
 
         if (resolvedApiKey == null) {
             return WebSearchProviderTestResultDTO.failure("Enter an API key to test.");
@@ -180,7 +182,8 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
         String resolvedBaseUrl;
 
         try {
-            resolvedBaseUrl = isBlank(baseUrl) ? getPropertiesBaseUrl(webSearchProvider) : validateBaseUrl(baseUrl);
+            resolvedBaseUrl =
+                StringUtils.isBlank(baseUrl) ? getPropertiesBaseUrl(webSearchProvider) : validateBaseUrl(baseUrl);
         } catch (IllegalArgumentException exception) {
             return WebSearchProviderTestResultDTO.failure(exception.getMessage());
         }
@@ -217,7 +220,7 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
 
         Property property = fetchProperty(webSearchProvider, environment).orElse(null);
 
-        String savedApiKey = isBlank(apiKey)
+        String savedApiKey = StringUtils.isBlank(apiKey)
             ? property == null ? null : getSavedValue(property, API_KEY)
             : apiKey.strip();
 
@@ -233,7 +236,7 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
             value.put(API_KEY, savedApiKey);
         }
 
-        if (!isBlank(baseUrl)) {
+        if (StringUtils.isNotBlank(baseUrl)) {
             value.put(BASE_URL, validateBaseUrl(baseUrl));
         }
 
@@ -255,27 +258,11 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
         return null;
     }
 
-    private static boolean isBlank(@Nullable String value) {
-        return value == null || value.isBlank();
-    }
-
-    private static @Nullable String mask(@Nullable String apiKey) {
-        if (apiKey == null) {
-            return null;
-        }
-
-        if (apiKey.length() <= MASK_VISIBLE_CHARACTERS) {
-            return "*".repeat(apiKey.length());
-        }
-
-        return "*".repeat(8) + apiKey.substring(apiKey.length() - MASK_VISIBLE_CHARACTERS);
-    }
-
     private static String mostSpecificMessage(Throwable throwable) {
         String message = null;
 
         for (Throwable current = throwable; current != null; current = current.getCause()) {
-            if (!isBlank(current.getMessage())) {
+            if (StringUtils.isNotBlank(current.getMessage())) {
                 message = current.getMessage();
             }
 
@@ -337,7 +324,7 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
                 .getApiKey();
         };
 
-        return isBlank(apiKey) ? null : apiKey;
+        return StringUtils.isBlank(apiKey) ? null : apiKey;
     }
 
     private String getPropertiesBaseUrl(WebSearchProvider webSearchProvider) {
@@ -375,7 +362,8 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
 
         return new WebSearchProviderDTO(
             webSearchProvider.getName(), webSearchProvider.getLabel(), webSearchProvider.getDescription(),
-            getIcon(webSearchProvider), enabled, mask(apiKey), savedApiKey == null && propertiesApiKey != null,
+            getIcon(webSearchProvider), enabled, apiKey == null ? null : ObfuscateUtils.obfuscate(apiKey, 26, 6),
+            savedApiKey == null && propertiesApiKey != null,
             getBaseUrl(webSearchProvider, property), getPropertiesBaseUrl(webSearchProvider));
     }
 }

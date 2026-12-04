@@ -162,7 +162,7 @@ class WebSearchProviderFacadeTest {
         WebSearchProviderDTO brave = webSearchProviders.getFirst();
 
         assertThat(brave.enabled()).isTrue();
-        assertThat(brave.maskedApiKey()).isEqualTo("********9876");
+        assertThat(brave.maskedApiKey()).isEqualTo(".".repeat(26) + "t-9876");
         assertThat(brave.apiKeyFromProperties()).isFalse();
         assertThat(brave.baseUrl()).isEqualTo(BRAVE_BASE_URL);
         assertThat(brave.defaultBaseUrl()).isEqualTo(BRAVE_BASE_URL);
@@ -170,7 +170,7 @@ class WebSearchProviderFacadeTest {
         WebSearchProviderDTO firecrawl = webSearchProviders.getLast();
 
         assertThat(firecrawl.enabled()).isTrue();
-        assertThat(firecrawl.maskedApiKey()).isEqualTo("********1234");
+        assertThat(firecrawl.maskedApiKey()).isEqualTo(".".repeat(26) + "s-1234");
         assertThat(firecrawl.apiKeyFromProperties()).isTrue();
     }
 
