@@ -32,7 +32,7 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class SubagentAskRelayEndToEndTest {
+class SubAgentAskRelayEndToEndTest {
 
     private static final String SPECIALIST_SUMMARY = "Asked which agent the user meant.";
 
@@ -105,7 +105,7 @@ class SubagentAskRelayEndToEndTest {
 
         toolCallback.call("{\"request\": \"create an agent\"}");
 
-        assertThat(SubagentAskChannel.pending()).isNull();
+        assertThat(SubAgentAskChannelRelay.pending()).isNull();
     }
 
     private static ToolCallback newToolCallback(boolean specialistAsks, SubAgentQuestionRenderer questionRenderer) {
@@ -115,7 +115,7 @@ class SubagentAskRelayEndToEndTest {
     private static ToolCallback newToolCallback(
         StubSpecialist specialist, SubAgentQuestionRenderer questionRenderer) {
 
-        return new SubAgentAskRelayToolCallback(specialist, new SubagentAskChannelRelay(), questionRenderer);
+        return new SubAgentAskRelayToolCallback(specialist, new SubAgentAskChannelRelay(), questionRenderer);
     }
 
     private static final class StubSpecialist implements ToolCallback {
@@ -145,7 +145,7 @@ class SubagentAskRelayEndToEndTest {
         @Override
         public String call(String toolInput, @Nullable ToolContext toolContext) {
             if (specialistAsks) {
-                SubagentAskUserQuestionToolCallback askToolCallback = new SubagentAskUserQuestionToolCallback();
+                SubAgentAskUserQuestionToolCallback askToolCallback = new SubAgentAskUserQuestionToolCallback();
 
                 askToolResult = askToolCallback.call(VALID_ASK_INPUT, null);
             }

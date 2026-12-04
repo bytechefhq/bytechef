@@ -35,7 +35,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * @author Ivica Cardic
  */
-public final class SubagentAskUserQuestionToolCallback implements ToolCallback {
+public final class SubAgentAskUserQuestionToolCallback implements ToolCallback {
 
     private static final String SPECIALIST_CONTRACT_GUIDANCE =
         " You are running as a delegated specialist: this tool poses the question to the user through the agent that" +
@@ -50,11 +50,11 @@ public final class SubagentAskUserQuestionToolCallback implements ToolCallback {
             "already established. A later call will bring the user's answer, but may not bring this turn's " +
             "reasoning with it, so put anything the follow-up needs into that summary.";
 
-    private static final Logger log = LoggerFactory.getLogger(SubagentAskUserQuestionToolCallback.class);
+    private static final Logger log = LoggerFactory.getLogger(SubAgentAskUserQuestionToolCallback.class);
 
     private final ToolCallback delegate;
 
-    public SubagentAskUserQuestionToolCallback() {
+    public SubAgentAskUserQuestionToolCallback() {
         this.delegate = new AskUserQuestionToolCallback(ToolStateVisibilityMetrics.NOOP);
     }
 
@@ -82,7 +82,7 @@ public final class SubagentAskUserQuestionToolCallback implements ToolCallback {
             return delegateResult;
         }
 
-        boolean accepted = SubagentAskChannel.offer(delegateResult);
+        boolean accepted = SubAgentAskChannelRelay.offer(delegateResult);
 
         if (!accepted) {
             return ToolErrors.toolError(
