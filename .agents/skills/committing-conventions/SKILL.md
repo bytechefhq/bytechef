@@ -43,6 +43,7 @@ Subject:
 |--------|-------------------------------------|----------------------------------------------------------------|
 | Server | `<ticket> <Description>`            | `6648 Release the task worker when a task is cancelled before it starts` |
 | Client | `<ticket> client - <Description>`   | `6661 client - Load the AI Agent testing panel lazily everywhere so it gets its own chunk` |
+| Docs   | `<ticket> docs - <Description>`     | `7930 docs - Describe the component-builder skill in the developer guide` |
 
 - Imperative mood, capitalized first word, no trailing period, no `feat:`/`fix:` prefixes.
 - Describe the behaviour change, not the files ("Skip disabled workflow tasks during execution", not "Update TaskDispatcher.java").
