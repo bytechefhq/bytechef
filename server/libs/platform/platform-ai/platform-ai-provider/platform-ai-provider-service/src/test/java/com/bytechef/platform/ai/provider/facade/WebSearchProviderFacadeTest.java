@@ -31,7 +31,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnection;
+import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnectionDTO;
 import com.bytechef.platform.ai.provider.dto.WebSearchProviderDTO;
 import com.bytechef.platform.ai.provider.dto.WebSearchProviderTestResultDTO;
 import com.bytechef.platform.ai.websearch.WebSearchProvider;
@@ -91,7 +91,7 @@ class WebSearchProviderFacadeTest {
         stubProperty(WebSearchProvider.BRAVE, property(true, "saved-key"));
 
         assertThat(webSearchProviderFacade.fetchEnabledConnection(WebSearchProvider.BRAVE, (int) ENVIRONMENT))
-            .isEqualTo(new WebSearchProviderConnection("saved-key", BRAVE_BASE_URL));
+            .isEqualTo(new WebSearchProviderConnectionDTO("saved-key", BRAVE_BASE_URL));
     }
 
     @Test
@@ -104,7 +104,7 @@ class WebSearchProviderFacadeTest {
         stubProperty(WebSearchProvider.FIRECRAWL, property);
 
         assertThat(webSearchProviderFacade.fetchEnabledConnection(WebSearchProvider.FIRECRAWL, (int) ENVIRONMENT))
-            .isEqualTo(new WebSearchProviderConnection("saved-key", FIRECRAWL_INTERNAL_URL));
+            .isEqualTo(new WebSearchProviderConnectionDTO("saved-key", FIRECRAWL_INTERNAL_URL));
     }
 
     @Test
@@ -124,7 +124,7 @@ class WebSearchProviderFacadeTest {
         stubProperty(WebSearchProvider.BRAVE, property(true, null));
 
         assertThat(webSearchProviderFacade.fetchEnabledConnection(WebSearchProvider.BRAVE, (int) ENVIRONMENT))
-            .isEqualTo(new WebSearchProviderConnection("properties-key", BRAVE_BASE_URL));
+            .isEqualTo(new WebSearchProviderConnectionDTO("properties-key", BRAVE_BASE_URL));
     }
 
     @Test
@@ -140,7 +140,7 @@ class WebSearchProviderFacadeTest {
         configureBrave(true, "properties-key");
 
         assertThat(webSearchProviderFacade.fetchEnabledConnection(WebSearchProvider.BRAVE, (int) ENVIRONMENT))
-            .isEqualTo(new WebSearchProviderConnection("properties-key", BRAVE_BASE_URL));
+            .isEqualTo(new WebSearchProviderConnectionDTO("properties-key", BRAVE_BASE_URL));
     }
 
     @Test
@@ -295,9 +295,9 @@ class WebSearchProviderFacadeTest {
             .isEqualTo(WebSearchProviderTestResultDTO.succeeded());
 
         verify(webSearchProviderConnectionTester)
-            .test(WebSearchProvider.BRAVE, new WebSearchProviderConnection("typed-key", BRAVE_BASE_URL));
+            .test(WebSearchProvider.BRAVE, new WebSearchProviderConnectionDTO("typed-key", BRAVE_BASE_URL));
         verify(webSearchProviderConnectionTester)
-            .test(WebSearchProvider.BRAVE, new WebSearchProviderConnection("saved-key", BRAVE_BASE_URL));
+            .test(WebSearchProvider.BRAVE, new WebSearchProviderConnectionDTO("saved-key", BRAVE_BASE_URL));
     }
 
     @Test
@@ -319,7 +319,7 @@ class WebSearchProviderFacadeTest {
             .getBaseUrl();
 
         verify(webSearchProviderConnectionTester)
-            .test(WebSearchProvider.FIRECRAWL, new WebSearchProviderConnection("saved-key", defaultBaseUrl));
+            .test(WebSearchProvider.FIRECRAWL, new WebSearchProviderConnectionDTO("saved-key", defaultBaseUrl));
     }
 
     @Test

@@ -18,7 +18,7 @@ package com.bytechef.platform.ai.tool;
 
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.config.ApplicationProperties;
-import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnection;
+import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnectionDTO;
 import com.bytechef.platform.ai.provider.facade.WebSearchProviderFacade;
 import com.bytechef.platform.ai.websearch.WebSearchProvider;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -60,7 +60,7 @@ public class WebSearchToolCallbackProvider implements WebSearchToolCallbacks {
         List<Object> tools = new ArrayList<>();
 
         for (WebSearchProvider webSearchProvider : WebSearchProvider.values()) {
-            WebSearchProviderConnection webSearchProviderConnection = fetchEnabledConnection(
+            WebSearchProviderConnectionDTO webSearchProviderConnection = fetchEnabledConnection(
                 webSearchProvider, environment);
 
             if (webSearchProviderConnection != null) {
@@ -75,7 +75,8 @@ public class WebSearchToolCallbackProvider implements WebSearchToolCallbacks {
         return List.of(ToolCallbacks.from(tools.toArray()));
     }
 
-    Object createTools(WebSearchProvider webSearchProvider, WebSearchProviderConnection webSearchProviderConnection) {
+    Object
+        createTools(WebSearchProvider webSearchProvider, WebSearchProviderConnectionDTO webSearchProviderConnection) {
         String apiKey = webSearchProviderConnection.apiKey();
         String baseUrl = webSearchProviderConnection.baseUrl();
 
@@ -85,7 +86,7 @@ public class WebSearchToolCallbackProvider implements WebSearchToolCallbacks {
         };
     }
 
-    private @Nullable WebSearchProviderConnection fetchEnabledConnection(
+    private @Nullable WebSearchProviderConnectionDTO fetchEnabledConnection(
         WebSearchProvider webSearchProvider, int environment) {
 
         WebSearchProviderFacade webSearchProviderFacade = webSearchProviderFacadeProvider.getIfAvailable();
@@ -105,7 +106,7 @@ public class WebSearchToolCallbackProvider implements WebSearchToolCallbacks {
         }
     }
 
-    private @Nullable WebSearchProviderConnection fetchPropertiesConnection(WebSearchProvider webSearchProvider) {
+    private @Nullable WebSearchProviderConnectionDTO fetchPropertiesConnection(WebSearchProvider webSearchProvider) {
         ApplicationProperties.Ai ai = applicationProperties.getAi();
 
         return switch (webSearchProvider) {
@@ -122,13 +123,13 @@ public class WebSearchToolCallbackProvider implements WebSearchToolCallbacks {
         };
     }
 
-    private static @Nullable WebSearchProviderConnection toConnection(
+    private static @Nullable WebSearchProviderConnectionDTO toConnection(
         boolean enabled, @Nullable String apiKey, String baseUrl) {
 
         if (!enabled || apiKey == null || apiKey.isBlank()) {
             return null;
         }
 
-        return new WebSearchProviderConnection(apiKey, baseUrl);
+        return new WebSearchProviderConnectionDTO(apiKey, baseUrl);
     }
 }

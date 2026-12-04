@@ -19,7 +19,7 @@ package com.bytechef.platform.ai.provider.facade;
 import com.bytechef.commons.util.ObfuscateUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.provider.audit.WebSearchProviderAuditEvents;
-import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnection;
+import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnectionDTO;
 import com.bytechef.platform.ai.provider.dto.WebSearchProviderDTO;
 import com.bytechef.platform.ai.provider.dto.WebSearchProviderTestResultDTO;
 import com.bytechef.platform.ai.websearch.WebSearchProvider;
@@ -93,7 +93,7 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
 
     @Override
     @Transactional(readOnly = true)
-    public @Nullable WebSearchProviderConnection fetchEnabledConnection(
+    public @Nullable WebSearchProviderConnectionDTO fetchEnabledConnection(
         WebSearchProvider webSearchProvider, int environment) {
 
         Optional<Property> propertyOptional = fetchProperty(webSearchProvider, environment);
@@ -105,7 +105,7 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
                 return null;
             }
 
-            return new WebSearchProviderConnection(propertiesApiKey, getPropertiesBaseUrl(webSearchProvider));
+            return new WebSearchProviderConnectionDTO(propertiesApiKey, getPropertiesBaseUrl(webSearchProvider));
         }
 
         Property property = propertyOptional.get();
@@ -120,7 +120,7 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
             return null;
         }
 
-        return new WebSearchProviderConnection(apiKey, getBaseUrl(webSearchProvider, property));
+        return new WebSearchProviderConnectionDTO(apiKey, getBaseUrl(webSearchProvider, property));
     }
 
     @Override
@@ -197,7 +197,7 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
 
         try {
             webSearchProviderConnectionTester.test(
-                webSearchProvider, new WebSearchProviderConnection(resolvedApiKey, resolvedBaseUrl));
+                webSearchProvider, new WebSearchProviderConnectionDTO(resolvedApiKey, resolvedBaseUrl));
 
             return WebSearchProviderTestResultDTO.succeeded();
         } catch (RuntimeException exception) {

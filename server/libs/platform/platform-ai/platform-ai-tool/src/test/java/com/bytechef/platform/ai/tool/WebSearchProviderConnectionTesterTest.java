@@ -24,7 +24,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.bytechef.exception.ExecutionException;
-import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnection;
+import com.bytechef.platform.ai.provider.dto.WebSearchProviderConnectionDTO;
 import com.bytechef.platform.ai.websearch.WebSearchProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -50,7 +50,7 @@ class WebSearchProviderConnectionTesterTest {
             .andRespond(withSuccess("{\"web\":{\"results\":[]}}", MediaType.APPLICATION_JSON));
 
         new WebSearchProviderConnectionTesterImpl(restClientBuilder).test(
-            WebSearchProvider.BRAVE, new WebSearchProviderConnection("brave-key", "https://brave.proxy/res/v1"));
+            WebSearchProvider.BRAVE, new WebSearchProviderConnectionDTO("brave-key", "https://brave.proxy/res/v1"));
 
         server.verify();
     }
@@ -68,7 +68,7 @@ class WebSearchProviderConnectionTesterTest {
 
         new WebSearchProviderConnectionTesterImpl(restClientBuilder).test(
             WebSearchProvider.FIRECRAWL,
-            new WebSearchProviderConnection("firecrawl-key", "https://firecrawl.internal/v2"));
+            new WebSearchProviderConnectionDTO("firecrawl-key", "https://firecrawl.internal/v2"));
 
         server.verify();
     }
@@ -86,7 +86,7 @@ class WebSearchProviderConnectionTesterTest {
             new WebSearchProviderConnectionTesterImpl(restClientBuilder);
 
         assertThatThrownBy(() -> webSearchProviderConnectionTester.test(
-            WebSearchProvider.BRAVE, new WebSearchProviderConnection("bad-key", "https://brave.proxy/res/v1")))
+            WebSearchProvider.BRAVE, new WebSearchProviderConnectionDTO("bad-key", "https://brave.proxy/res/v1")))
                 .isInstanceOf(ExecutionException.class)
                 .hasRootCauseMessage("401 Unauthorized: [no body]");
     }
