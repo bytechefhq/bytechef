@@ -75,6 +75,8 @@ Name: ask
 | logitBias | Logit Bias | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Modify the likelihood of specified tokens appearing in the completion. | false |
 | stop | Stop | ARRAY <details> <summary> Items </summary> [STRING] </details> | Up to 4 sequences where the API will stop generating further tokens. | false |
 | user | User | STRING | A unique identifier representing your end-user, which can help admins to monitor and detect abuse. | false |
+| thinking | Thinking | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Let the model reason before responding. | false |
+| reasoningEffort | Reasoning effort | STRING <details> <summary> Options </summary> <span>low</span>, <span>medium</span>, <span>high</span> </details> | How much the model reasons before responding. Higher effort costs more tokens and takes longer. | false |
 
 #### Example JSON Structure
 ```json
@@ -114,7 +116,9 @@ Name: ask
     "presencePenalty" : 0.0,
     "logitBias" : { },
     "stop" : [ "" ],
-    "user" : ""
+    "user" : "",
+    "thinking" : false,
+    "reasoningEffort" : ""
   },
   "type" : "nvidia/v1/ask"
 }

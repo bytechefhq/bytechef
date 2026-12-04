@@ -26,6 +26,7 @@ Version: 1
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | url | URL | STRING | URL to your Ollama server | false |
+| token | Token | STRING | Bearer token sent with every request, for an Ollama server behind an authenticating proxy. Leave empty for a local Ollama server. | false |
 
 
 
@@ -50,10 +51,12 @@ Name: ask
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| model | Model | STRING <details> <summary> Options </summary> <span>codellama</span>, <span>dolphin-phi</span>, <span>gemma</span>, <span>gemma3</span>, <span>llama2</span>, <span>llama2-uncensored</span>, <span>llama3</span>, <span>llama3.1</span>, <span>llama3.2</span>, <span>llama3.2-vision</span>, <span>llama3.2-vision:90b</span>, <span>llama3.2:1b</span>, <span>llama3.2:3b</span>, <span>llava</span>, <span>mistral</span>, <span>mistral-nemo</span>, <span>moondream</span>, <span>mxbai-embed-large</span>, <span>neural-chat</span>, <span>nomic-embed-text</span>, <span>orca-mini</span>, <span>phi</span>, <span>phi3</span>, <span>qwen2.5</span>, <span>qwen2.5:3b</span>, <span>qwen2.5vl</span>, <span>qwen3-embedding:8b</span>, <span>qwen3:0.6b</span>, <span>qwen3:1.7b</span>, <span>qwen3:4b</span>, <span>qwen3:4b-thinking</span>, <span>qwen3:7b</span>, <span>qwq</span>, <span>starling-lm</span> </details> | ID of the model to use. | true |
+| model | Model | STRING | ID of the model to use. The list shows the models installed on the Ollama server. | true |
+| format | Format | STRING <details> <summary> Options </summary> <span title="User prompt and optional system prompt.">SIMPLE</span>, <span title="Full control over the messages sent to the model.">ADVANCED</span> </details> | Format of providing the prompt to the model. | true |
 | userPrompt | Prompt | STRING | User prompt to the model. | true |
 | systemPrompt | System Prompt | STRING | System prompt to the model. | false |
 | attachments | Attachments | ARRAY <details> <summary> Items </summary> [FILE_ENTRY] </details> | Only text and image files are supported. Also, only certain models supports images. Please check the documentation. | false |
+| messages | Messages | ARRAY <details> <summary> Items </summary> [&#123;STRING\(role), STRING\(content), [FILE_ENTRY]\(attachments)&#125;] </details> | A list of messages comprising the conversation so far. | true |
 | response | Response | OBJECT <details> <summary> Properties </summary> &#123;STRING\(responseFormat), STRING\(responseSchema)&#125; </details> | The response from the API. | true |
 | keepAlive | Keep alive for | STRING | Controls how long the model will stay loaded into memory following the request | false |
 | maxTokens | Num predict | INTEGER | Maximum number of tokens to predict when generating text. (-1 = infinite generation, -2 = fill context) | false |
@@ -86,6 +89,8 @@ Name: ask
 | mirostatEta | Mirostat Eta | NUMBER | Influences how quickly the algorithm responds to feedback from the generated text. A lower learning rate will result in slower adjustments, while a higher learning rate will make the algorithm more responsive. | false |
 | penalizeNewLine | Penalize new line | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> |  | false |
 | truncate | Truncate | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> |  | false |
+| thinking | Thinking | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Let the model reason before responding. | false |
+| reasoningEffort | Reasoning effort | STRING <details> <summary> Options </summary> <span>low</span>, <span>medium</span>, <span>high</span> </details> | How much the model reasons before responding. Higher effort costs more tokens and takes longer. | false |
 
 #### Example JSON Structure
 ```json
@@ -94,6 +99,7 @@ Name: ask
   "name" : "ask",
   "parameters" : {
     "model" : "",
+    "format" : "",
     "userPrompt" : "",
     "systemPrompt" : "",
     "attachments" : [ {
@@ -101,6 +107,16 @@ Name: ask
       "mimeType" : "",
       "name" : "",
       "url" : ""
+    } ],
+    "messages" : [ {
+      "role" : "",
+      "content" : "",
+      "attachments" : [ {
+        "extension" : "",
+        "mimeType" : "",
+        "name" : "",
+        "url" : ""
+      } ]
     } ],
     "response" : {
       "responseFormat" : "",
@@ -136,7 +152,9 @@ Name: ask
     "mirostatTau" : 0.0,
     "mirostatEta" : 0.0,
     "penalizeNewLine" : false,
-    "truncate" : false
+    "truncate" : false,
+    "thinking" : false,
+    "reasoningEffort" : ""
   },
   "type" : "ollama/v1/ask"
 }

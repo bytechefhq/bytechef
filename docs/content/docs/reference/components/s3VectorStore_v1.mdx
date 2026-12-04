@@ -83,7 +83,7 @@ Name: load
 
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
-| metadataFilter | Metadata Filter | ARRAY <details> <summary> Items </summary> [&#123;&#125;] </details> | List of metadata key-value pairs to filter by. Entries within a group are ANDed; groups are ORed. | false |
+| additionalMetadata | Additional Metadata | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Metadata key-value pairs to attach to the stored documents. | false |
 
 #### Example JSON Structure
 ```json
@@ -91,7 +91,7 @@ Name: load
   "label" : "Load Documents",
   "name" : "load",
   "parameters" : {
-    "metadataFilter" : [ { } ]
+    "additionalMetadata" : { }
   },
   "type" : "s3VectorStore/v1/load"
 }
@@ -154,6 +154,7 @@ Name: update
 |      Name       |      Label     |     Type     |     Description     | Required |
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | metadataFilter | Metadata Filter | ARRAY <details> <summary> Items </summary> [&#123;&#125;] </details> | List of metadata key-value pairs to filter by. Entries within a group are ANDed; groups are ORed. | false |
+| additionalMetadata | Additional Metadata | OBJECT <details> <summary> Properties </summary> &#123;&#125; </details> | Metadata key-value pairs to attach to the stored documents. | false |
 
 #### Example JSON Structure
 ```json
@@ -161,7 +162,8 @@ Name: update
   "label" : "Update Documents",
   "name" : "update",
   "parameters" : {
-    "metadataFilter" : [ { } ]
+    "metadataFilter" : [ { } ],
+    "additionalMetadata" : { }
   },
   "type" : "s3VectorStore/v1/update"
 }

@@ -91,7 +91,7 @@ Name: getAccounts
 
 ___Sample Output:___
 
-```{code=OK, data=AccountResult[], hasMoreResults=false, message=}```
+```{data=AccountResult[], hasMoreResults=false, message=, code=OK}```
 
 
 
@@ -157,7 +157,7 @@ Name: getAccountTransactions
 
 ___Sample Output:___
 
-```{code=OK, data=TransactionResult[], hasMoreResults=true, message=}```
+```{data=TransactionResult[], hasMoreResults=true, message=, code=OK}```
 
 
 
@@ -208,7 +208,7 @@ Name: getExternalUsers
 
 ___Sample Output:___
 
-```{data=[{name=Pero Perić d.o.o., bankEntries=[{ibans=[HR1210010051863000160], bankSlug=erste, consentJobStatus=PENDING}], id=42, oib=1.2345678901E10, mail=pero@example.com}], errors=[]}```
+```{errors=[], data=[{oib=1.2345678901E10, mail=pero@example.com, name=Pero Perić d.o.o., bankEntries=[{consentJobStatus=PENDING, ibans=[HR1210010051863000160], bankSlug=erste}], id=42}]}```
 
 
 
@@ -276,7 +276,7 @@ Name: postExternalUsers
 
 ___Sample Output:___
 
-```{data=[{existingMails=[existing@example.com], newMails=[new@example.com]}], errors=[]}```
+```{errors=[], data=[{existingMails=[existing@example.com], newMails=[new@example.com]}]}```
 
 
 
