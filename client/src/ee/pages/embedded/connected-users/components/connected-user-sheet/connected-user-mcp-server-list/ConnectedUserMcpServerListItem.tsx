@@ -118,7 +118,7 @@ const ConnectedUserMcpServerListItem = ({
                 >
                     <ListItemExpandButton disabled={!hasItems} label="Toggle MCP server" />
 
-                    <CollapsibleTrigger className="flex-1 py-3" disabled={!hasItems}>
+                    <CollapsibleTrigger className="flex-1 py-1" disabled={!hasItems}>
                         <div className="flex flex-col items-start justify-center gap-y-1">
                             <div
                                 className={twMerge(
