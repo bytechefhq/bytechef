@@ -121,10 +121,6 @@ public class JobRunrSchedules {
     }
 
     public void removeStaleGeneration(String recurringJobId) {
-        if (isCurrentGeneration(recurringJobId)) {
-            return;
-        }
-
         jobScheduler.deleteRecurringJob(recurringJobId);
 
         log.debug("Removed stale recurring job {}", recurringJobId);
