@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.connection.tool.config;
+package com.bytechef.automation.connection.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
