@@ -1,6 +1,7 @@
 import IntegrationList from '@/ee/pages/embedded/integrations/components/integration-list/IntegrationList';
 import {IntegrationListItemTabType} from '@/ee/pages/embedded/integrations/components/integration-list/IntegrationListItemTabs';
 import {Integration} from '@/ee/shared/middleware/embedded/configuration';
+import useRetainedListStateStore from '@/shared/stores/useRetainedListStateStore';
 import {fireEvent, render, screen} from '@/shared/util/test-utils';
 import {MemoryRouter, useLocation} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -84,6 +85,8 @@ const renderList = (
 
 describe('IntegrationList', () => {
     beforeEach(() => {
+        useRetainedListStateStore.setState({retainedListStates: {}});
+
         Element.prototype.scrollIntoView = vi.fn();
     });
 

@@ -1,5 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {AutomationProjectTagsQuery, AutomationProjectsQuery, CodeWorkflowLanguage} from '@/shared/middleware/graphql';
+import useRetainedListStateStore from '@/shared/stores/useRetainedListStateStore';
 import {createTestQueryClientWrapper, screen, userEvent} from '@/shared/util/test-utils';
 import {render} from '@testing-library/react';
 import {ReactElement, ReactNode} from 'react';
@@ -96,6 +97,8 @@ describe('AutomationProjectList', () => {
     };
 
     beforeEach(() => {
+        useRetainedListStateStore.setState({retainedListStates: {}});
+
         onCreateWorkflow.mockReset();
         onDeleteWorkflow.mockReset();
         onEditProject.mockReset();

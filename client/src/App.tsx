@@ -17,6 +17,7 @@ import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useHelpHub} from '@/shared/hooks/useHelpHub';
 import {useLoadWorkspaceScopes} from '@/shared/hooks/useLoadWorkspaceScopes';
 import {useOnLogout} from '@/shared/hooks/useOnLogout';
+import {useClearRetainedListStatesOnLeave} from '@/shared/hooks/useRetainedListState';
 import {MobileTopNavigation} from '@/shared/layout/MobileTopNavigation';
 import {TrialBanner} from '@/shared/layout/TrialBanner';
 import {AppSidebar} from '@/shared/layout/app-sidebar/AppSidebar';
@@ -236,6 +237,7 @@ function App() {
     const standaloneRoute = isStandaloneRoute(location.pathname);
 
     useCloseProjectsLeftSidebarOnLeave(location.pathname);
+    useClearRetainedListStatesOnLeave(location.pathname);
 
     useEffect(() => {
         if (account) {
