@@ -48,7 +48,7 @@ import com.bytechef.automation.configuration.tool.config.ConverterAgentConfigura
 import com.bytechef.automation.configuration.tool.config.SkillsAgentConfiguration;
 import com.bytechef.automation.configuration.tool.config.WorkflowEditorAgentConfiguration;
 import com.bytechef.automation.configuration.tool.model.ProjectWorkflowInfo;
-import com.bytechef.automation.connection.tool.config.InteractivePickerToolCallbacksImpl;
+import com.bytechef.automation.connection.tool.InteractivePickerToolCallbacksImpl;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionAgentToolContributorConfiguration;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionAgentType;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
