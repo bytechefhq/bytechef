@@ -30,6 +30,7 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.Date;
@@ -60,8 +61,11 @@ public class DynamicWebhookTriggerRefreshJob implements Job {
         String workflowExecutionId = jobDataMap.getString("workflowExecutionId");
         Long connectionId = (Long) jobDataMap.get(CONNECTION_ID);
 
-        Instant webhookExpirationDate = refreshDynamicWebhookTrigger(
-            WorkflowExecutionId.parse(workflowExecutionId), connectionId);
+        WorkflowExecutionId parsedWorkflowExecutionId = WorkflowExecutionId.parse(workflowExecutionId);
+
+        Instant webhookExpirationDate = TenantContext.callWithTenantId(
+            parsedWorkflowExecutionId.getTenantId(),
+            () -> refreshDynamicWebhookTrigger(parsedWorkflowExecutionId, connectionId));
 
         if (webhookExpirationDate != null) {
             Scheduler scheduler = context.getScheduler();
