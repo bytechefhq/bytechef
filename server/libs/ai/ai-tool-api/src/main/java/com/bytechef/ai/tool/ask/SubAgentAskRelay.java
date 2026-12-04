@@ -21,15 +21,10 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.ToolCallback;
 
 /**
- * The whole "a specialist may ask the user a question" capability, as one optional seam.
- *
  * @author Ivica Cardic
  */
 public interface SubAgentAskRelay {
 
-    /**
-     * The specialist-facing {@code askUserQuestion} tool to attach to a delegate's own {@code ChatClient}.
-     */
     ToolCallback askUserQuestionToolCallback();
 
     <T> AskOutcome<T> runWithChannel(Supplier<T> supplier);
