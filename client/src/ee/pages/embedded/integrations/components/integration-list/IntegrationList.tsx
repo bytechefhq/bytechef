@@ -6,14 +6,18 @@ import {IntegrationListItemTabType} from '@/ee/pages/embedded/integrations/compo
 import {Integration, Tag} from '@/ee/shared/middleware/embedded/configuration';
 import {useGetComponentDefinitionsQuery} from '@/ee/shared/queries/embedded/componentDefinitions.queries';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {useSearchParams} from 'react-router-dom';
 
 import IntegrationWorkflowList from '../integration-workflow-list/IntegrationWorkflowList';
 
-const getInitialOpenIntegrations = (searchParams: URLSearchParams) => {
-    const openIntegrations = new Map<number, IntegrationListItemTabType>();
+const getInitialOpenIntegrations = (
+    searchParams: URLSearchParams,
+    retainedOpenIntegrations?: Map<number, IntegrationListItemTabType>
+) => {
+    const openIntegrations = new Map<number, IntegrationListItemTabType>(retainedOpenIntegrations);
 
     const integrationId = Number(searchParams.get('integrationId'));
 
@@ -41,30 +45,38 @@ const IntegrationList = ({
 }) => {
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const [openIntegrations, setOpenIntegrations] = useState<Map<number, IntegrationListItemTabType>>(() =>
-        getInitialOpenIntegrations(searchParams)
+    const [openIntegrations, setOpenIntegrations] = useRetainedListState<Map<number, IntegrationListItemTabType>>(
+        'embeddedIntegrations',
+        (retainedOpenIntegrations) => getInitialOpenIntegrations(searchParams, retainedOpenIntegrations)
     );
 
-    const scrollToIntegrationIdRef = useRef<number | undefined>(openIntegrations.keys().next().value);
+    const scrollToIntegrationIdRef = useRef<number | undefined>(
+        searchParams.get('tab') === 'configurations'
+            ? Number(searchParams.get('integrationId')) || undefined
+            : undefined
+    );
 
     const hasOpenConfigurationsTab = useMemo(
         () => Array.from(openIntegrations.values()).includes('configurations'),
         [openIntegrations]
     );
 
-    const handleTabChange = useCallback((integrationId: number, tab?: IntegrationListItemTabType) => {
-        setOpenIntegrations((previousOpenIntegrations) => {
-            const newOpenIntegrations = new Map(previousOpenIntegrations);
+    const handleTabChange = useCallback(
+        (integrationId: number, tab?: IntegrationListItemTabType) => {
+            setOpenIntegrations((previousOpenIntegrations) => {
+                const newOpenIntegrations = new Map(previousOpenIntegrations);
 
-            if (tab) {
-                newOpenIntegrations.set(integrationId, tab);
-            } else {
-                newOpenIntegrations.delete(integrationId);
-            }
+                if (tab) {
+                    newOpenIntegrations.set(integrationId, tab);
+                } else {
+                    newOpenIntegrations.delete(integrationId);
+                }
 
-            return newOpenIntegrations;
-        });
-    }, []);
+                return newOpenIntegrations;
+            });
+        },
+        [setOpenIntegrations]
+    );
 
     useEffect(() => {
         if (!searchParams.has('integrationId') && !searchParams.has('tab')) {

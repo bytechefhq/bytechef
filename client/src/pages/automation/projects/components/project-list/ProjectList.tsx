@@ -3,9 +3,10 @@ import ProjectDeploymentsPanel from '@/pages/automation/project/components/Proje
 import ProjectListItem from '@/pages/automation/projects/components/project-list/ProjectListItem';
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {ProjectGitConfigurationI} from '@/shared/edition/project-git/projectGitApi';
+import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import {Project, Tag} from '@/shared/middleware/automation/configuration';
 import {ComponentDefinitionBasic, TaskDispatcherDefinition} from '@/shared/middleware/platform/configuration';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef} from 'react';
 import {useLocation, useSearchParams} from 'react-router-dom';
 
 import ProjectWorkflowList from '../project-workflow-list/ProjectWorkflowList';
@@ -15,8 +16,12 @@ interface OpenProjectI {
     tab: ProjectListItemTabType;
 }
 
-const getInitialOpenProjects = (searchParams: URLSearchParams, locationState: unknown) => {
-    const openProjects = new Map<number, OpenProjectI>();
+const getInitialOpenProjects = (
+    searchParams: URLSearchParams,
+    locationState: unknown,
+    retainedOpenProjects?: Map<number, OpenProjectI>
+) => {
+    const openProjects = new Map<number, OpenProjectI>(retainedOpenProjects);
 
     const projectId = Number(searchParams.get('projectId'));
 
@@ -51,11 +56,14 @@ const ProjectList = ({
 
     const location = useLocation();
 
-    const [openProjects, setOpenProjects] = useState<Map<number, OpenProjectI>>(() =>
-        getInitialOpenProjects(searchParams, location.state)
+    const [openProjects, setOpenProjects] = useRetainedListState<Map<number, OpenProjectI>>(
+        'automationProjects',
+        (retainedOpenProjects) => getInitialOpenProjects(searchParams, location.state, retainedOpenProjects)
     );
 
-    const scrollToProjectIdRef = useRef<number | undefined>(openProjects.keys().next().value);
+    const scrollToProjectIdRef = useRef<number | undefined>(
+        searchParams.get('tab') === 'deployments' ? Number(searchParams.get('projectId')) || undefined : undefined
+    );
 
     const handleTabChange = useCallback(
         (projectId: number, tab?: ProjectListItemTabType, expandedProjectDeploymentId?: number) => {
@@ -71,7 +79,7 @@ const ProjectList = ({
                 return newOpenProjects;
             });
         },
-        []
+        [setOpenProjects]
     );
 
     useEffect(() => {
