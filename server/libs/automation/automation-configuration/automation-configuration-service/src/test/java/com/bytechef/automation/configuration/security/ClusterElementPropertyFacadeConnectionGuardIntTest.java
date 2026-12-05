@@ -120,7 +120,7 @@ class ClusterElementPropertyFacadeConnectionGuardIntTest {
         authenticate(AuthorityConstants.USER);
 
         assertThatThrownBy(() -> clusterElementPropertyFacade.getClusterElementDynamicProperties(
-            "component", 1, "clusterElement", "property", Map.of(), List.of(), MCP_COMPONENT_ID,
+            "component", 1, "clusterElement", "property", Map.of(), List.of(), MCP_COMPONENT_ID, null,
             UNKNOWN_CONNECTION_ID))
                 .isInstanceOf(AccessDeniedException.class);
     }
@@ -134,7 +134,8 @@ class ClusterElementPropertyFacadeConnectionGuardIntTest {
 
     private void getClusterElementOptions(Long connectionId) {
         clusterElementPropertyFacade.getClusterElementOptions(
-            "component", 1, "clusterElement", "property", Map.of(), List.of(), MCP_COMPONENT_ID, connectionId);
+            "component", 1, "clusterElement", "property", Map.of(), List.of(), MCP_COMPONENT_ID, null,
+            connectionId);
     }
 
     private void verifyClusterElementOptionsExecuted(Long connectionId) {

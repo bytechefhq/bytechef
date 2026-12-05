@@ -55,4 +55,46 @@ class McpComponentConnectionAccessTest {
         assertThat(mcpComponentConnectionAccess.isMcpComponentConnection(1L, "slack", 1, 2L)).isTrue();
         assertThat(mcpComponentConnectionAccess.isMcpComponentConnection(1L, "slack", 1, 3L)).isFalse();
     }
+
+    @Test
+    void testIsMcpServerConnectionDeniesWhenNoResolverOverridesIt() {
+        StaticListableBeanFactory staticListableBeanFactory = new StaticListableBeanFactory();
+
+        staticListableBeanFactory.addBean(
+            "componentOnlyResolver",
+            (McpComponentConnectionAccessResolver) (
+                mcpComponentId, componentName, componentVersion,
+                connectionId) -> true);
+
+        McpComponentConnectionAccess mcpComponentConnectionAccess = new McpComponentConnectionAccess(
+            staticListableBeanFactory.getBeanProvider(McpComponentConnectionAccessResolver.class));
+
+        assertThat(mcpComponentConnectionAccess.isMcpServerConnection(1L, 2L)).isFalse();
+    }
+
+    @Test
+    void testIsMcpServerConnectionGrantsWhenAResolverGrants() {
+        StaticListableBeanFactory staticListableBeanFactory = new StaticListableBeanFactory();
+
+        staticListableBeanFactory.addBean("grantingResolver", new McpComponentConnectionAccessResolver() {
+
+            @Override
+            public boolean isMcpComponentConnection(
+                long mcpComponentId, String componentName, int componentVersion, long connectionId) {
+
+                return false;
+            }
+
+            @Override
+            public boolean isMcpServerConnection(long mcpServerId, long connectionId) {
+                return mcpServerId == 1L && connectionId == 2L;
+            }
+        });
+
+        McpComponentConnectionAccess mcpComponentConnectionAccess = new McpComponentConnectionAccess(
+            staticListableBeanFactory.getBeanProvider(McpComponentConnectionAccessResolver.class));
+
+        assertThat(mcpComponentConnectionAccess.isMcpServerConnection(1L, 2L)).isTrue();
+        assertThat(mcpComponentConnectionAccess.isMcpServerConnection(1L, 3L)).isFalse();
+    }
 }

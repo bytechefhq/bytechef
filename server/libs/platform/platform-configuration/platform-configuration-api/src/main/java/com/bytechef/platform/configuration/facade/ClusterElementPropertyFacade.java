@@ -29,11 +29,11 @@ public interface ClusterElementPropertyFacade {
 
     List<Property> getClusterElementDynamicProperties(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
-        Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, long mcpComponentId,
-        @Nullable Long connectionId);
+        Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, @Nullable Long mcpComponentId,
+        @Nullable Long mcpServerId, @Nullable Long connectionId);
 
     List<Option> getClusterElementOptions(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
-        Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, long mcpComponentId,
-        @Nullable Long connectionId);
+        Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, @Nullable Long mcpComponentId,
+        @Nullable Long mcpServerId, @Nullable Long connectionId);
 }

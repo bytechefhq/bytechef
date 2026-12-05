@@ -42,4 +42,9 @@ public class McpComponentConnectionAccess {
             .anyMatch(resolver -> resolver.isMcpComponentConnection(
                 mcpComponentId, componentName, componentVersion, connectionId));
     }
+
+    public boolean isMcpServerConnection(long mcpServerId, long connectionId) {
+        return mcpComponentConnectionAccessResolvers.orderedStream()
+            .anyMatch(resolver -> resolver.isMcpServerConnection(mcpServerId, connectionId));
+    }
 }

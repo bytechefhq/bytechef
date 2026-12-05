@@ -23,4 +23,8 @@ public interface McpComponentConnectionAccessResolver {
 
     boolean isMcpComponentConnection(
         long mcpComponentId, String componentName, int componentVersion, long connectionId);
+
+    default boolean isMcpServerConnection(long mcpServerId, long connectionId) {
+        return false;
+    }
 }
