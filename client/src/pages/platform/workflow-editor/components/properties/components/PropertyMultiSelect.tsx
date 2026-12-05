@@ -3,7 +3,7 @@ import RequiredMark from '@/components/RequiredMark';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Label} from '@/components/ui/label';
 import {useClusterElementContext} from '@/pages/platform/workflow-editor/components/properties/ClusterElementContext';
-import {useClusterElementOptionsQuery} from '@/shared/middleware/graphql';
+import useClusterElementContextOptionsQuery from '@/pages/platform/workflow-editor/components/properties/hooks/useClusterElementContextOptionsQuery';
 import {GetClusterElementNodeOptionsRequest, OptionsDataSource} from '@/shared/middleware/platform/configuration';
 import {
     useGetClusterElementNodeOptionsQuery,
@@ -211,31 +211,14 @@ const PropertyMultiSelect = ({
     const clusterElementPropertyName = name || path || '';
 
     const {data: contextClusterElementOptionsData, isLoading: isContextClusterElementOptionsLoading} =
-        useClusterElementOptionsQuery(
-            {
-                clusterElementName: clusterElementContext?.clusterElementName || '',
-                componentName: clusterElementContext?.componentName || '',
-                componentVersion: clusterElementContext?.componentVersion || 0,
-                connectionId: clusterElementContext?.connectionId,
-                inputParameters: clusterElementInputParameters,
-                lookupDependsOnPaths: lookupDependsOnPaths || [],
-                propertyName: clusterElementPropertyName,
-            },
-            {
-                enabled: clusterElementContextQueryEnabled,
-                queryKey: [
-                    'clusterElementOptions',
-                    {
-                        clusterElementName: clusterElementContext?.clusterElementName,
-                        componentName: clusterElementContext?.componentName,
-                        componentVersion: clusterElementContext?.componentVersion,
-                        connectionId: clusterElementContext?.connectionId,
-                        lookupDependsOnValues: clusterElementLookupDependsOnValues,
-                        propertyName: clusterElementPropertyName,
-                    },
-                ],
-            }
-        );
+        useClusterElementContextOptionsQuery({
+            clusterElementContext,
+            enabled: clusterElementContextQueryEnabled,
+            inputParameters: clusterElementInputParameters,
+            lookupDependsOnPaths,
+            lookupDependsOnValues: clusterElementLookupDependsOnValues,
+            propertyName: clusterElementPropertyName,
+        });
 
     const mappedOptionsData: MultiSelectOptionType[] | undefined = useMemo(() => {
         if (contextClusterElementOptionsData?.clusterElementOptions) {

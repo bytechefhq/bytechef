@@ -154,7 +154,6 @@ test.describe('@live Management MCP', () => {
                     'searchProjects',
                     'updateAiSkill',
                     'updateAiSkillContent',
-                    'updateClusterElementTask',
                     'updateScriptComponentCode',
                     'updateWorkflow',
                     'writeScript',

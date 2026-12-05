@@ -57,6 +57,7 @@ const McpComponentDialog = ({
                     aiValuesByTool={aiValuesByTool}
                     connectionId={mcpComponent?.connectionId}
                     existingTools={existingTools}
+                    mcpServerId={mcpServerId}
                     onToolFormChange={registerToolForm}
                     onToolsChange={setSelectedTools}
                     savedParametersByToolName={savedParametersByToolName}

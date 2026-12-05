@@ -6,8 +6,8 @@ import {Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandL
 import {Label} from '@/components/ui/label';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {useClusterElementContext} from '@/pages/platform/workflow-editor/components/properties/ClusterElementContext';
+import useClusterElementContextOptionsQuery from '@/pages/platform/workflow-editor/components/properties/hooks/useClusterElementContextOptionsQuery';
 import {ERROR_MESSAGES} from '@/shared/errorMessages';
-import {useClusterElementOptionsQuery} from '@/shared/middleware/graphql';
 import {
     WorkflowNodeOptionKeys,
     useGetClusterElementNodeOptionsQuery,
@@ -302,31 +302,15 @@ const PropertyComboBox = ({
     // (e.g. "entityParameters.0.baseId") that the server's getClusterElementProperty lookup rejects.
     const clusterElementPropertyName = propertyName ?? path ?? name ?? '';
 
-    const {data: clusterElementOptions, isLoading: isClusterElementOptionsLoading} = useClusterElementOptionsQuery(
-        {
-            clusterElementName: clusterElementContext?.clusterElementName || '',
-            componentName: clusterElementContext?.componentName || '',
-            componentVersion: clusterElementContext?.componentVersion || 0,
-            connectionId: clusterElementContext?.connectionId,
-            inputParameters: clusterElementInputParameters,
-            lookupDependsOnPaths: lookupDependsOnPaths || [],
-            propertyName: clusterElementPropertyName,
-        },
-        {
+    const {data: clusterElementOptions, isLoading: isClusterElementOptionsLoading} =
+        useClusterElementContextOptionsQuery({
+            clusterElementContext,
             enabled: clusterElementContextQueryEnabled,
-            queryKey: [
-                'clusterElementOptions',
-                {
-                    clusterElementName: clusterElementContext?.clusterElementName,
-                    componentName: clusterElementContext?.componentName,
-                    componentVersion: clusterElementContext?.componentVersion,
-                    connectionId: clusterElementContext?.connectionId,
-                    lookupDependsOnValues: clusterElementLookupDependsOnValues,
-                    propertyName: clusterElementPropertyName,
-                },
-            ],
-        }
-    );
+            inputParameters: clusterElementInputParameters,
+            lookupDependsOnPaths,
+            lookupDependsOnValues: clusterElementLookupDependsOnValues,
+            propertyName: clusterElementPropertyName,
+        });
 
     const options = useMemo(() => {
         if (workflowNodeOptions) {

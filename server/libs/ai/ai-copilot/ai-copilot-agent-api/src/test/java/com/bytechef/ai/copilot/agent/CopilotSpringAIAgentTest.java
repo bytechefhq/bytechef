@@ -42,6 +42,7 @@ import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
+import com.bytechef.automation.configuration.tool.agent.ConverterSpringAIAgent;
 import com.bytechef.platform.ai.llm.NoChatProviderActivatedException;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -336,7 +337,8 @@ class CopilotSpringAIAgentTest {
 
             assertThatThrownBy(() -> agent.resolveChatClient(newInput(new State())))
                 .isInstanceOf(AGUIException.class)
-                .hasMessageContaining("catalog down");
+                .hasMessageContaining("IllegalStateException")
+                .hasMessageNotContaining("catalog down");
         }
 
         @Test

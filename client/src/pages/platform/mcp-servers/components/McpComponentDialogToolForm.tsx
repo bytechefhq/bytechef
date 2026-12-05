@@ -22,6 +22,7 @@ interface McpComponentDialogToolFormProps {
     connectionId?: string | null;
     connectionRequired?: boolean;
     isNew: boolean;
+    mcpServerId?: string;
     onFormChange: McpToolFormChangeHandlerType;
     savedParameters?: Record<string, unknown> | null;
     toolName: string;
@@ -34,6 +35,7 @@ const McpComponentDialogToolForm = ({
     connectionId,
     connectionRequired,
     isNew,
+    mcpServerId,
     onFormChange,
     savedParameters,
     toolName,
@@ -89,6 +91,7 @@ const McpComponentDialogToolForm = ({
                 connectionId={connectionId}
                 connectionRequired={connectionRequired}
                 form={form}
+                mcpServerId={mcpServerId}
                 properties={properties}
                 toolName={toolName}
             />

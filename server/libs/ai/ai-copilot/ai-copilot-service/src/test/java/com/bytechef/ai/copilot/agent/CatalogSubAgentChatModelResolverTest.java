@@ -28,6 +28,7 @@ import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.tool.catalog.SubAgentModelRequest;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,7 +48,7 @@ class CatalogSubAgentChatModelResolverTest {
     void setUp() {
         catalogChatClientResolver = mock(CatalogChatClientResolver.class);
 
-        resolver = new CatalogSubAgentChatModelResolver(catalogChatClientResolver, "anthropic");
+        resolver = new CatalogSubAgentChatModelResolver(applicationProperties("anthropic"), catalogChatClientResolver);
     }
 
     @Test
@@ -130,7 +131,8 @@ class CatalogSubAgentChatModelResolverTest {
         assertThatThrownBy(() -> resolver.resolve(SubAgentModelRequest.fromToolContext(fullToolContext())))
             .isExactlyInstanceOf(ChatModelUnavailableException.class)
             .hasCause(cause)
-            .hasMessageContaining("provider exploded");
+            .hasMessageContaining("IllegalStateException")
+            .hasMessageNotContaining("provider exploded");
     }
 
     @Test
@@ -144,7 +146,20 @@ class CatalogSubAgentChatModelResolverTest {
         assertThatThrownBy(() -> resolver.resolve(SubAgentModelRequest.fromToolContext(toolContext)))
             .isExactlyInstanceOf(ChatModelUnavailableException.class)
             .hasCause(cause)
-            .hasMessageContaining("connection refused");
+            .hasMessageContaining("IllegalStateException")
+            .hasMessageNotContaining("connection refused");
+    }
+
+    @Test
+    void testKeepsTheMessageOfAnIllegalArgumentException() {
+        IllegalArgumentException cause = new IllegalArgumentException("The Anthropic API key is not set");
+
+        when(catalogChatClientResolver.resolveChatModel(anyString(), anyString(), anyInt()))
+            .thenThrow(cause);
+
+        assertThatThrownBy(() -> resolver.resolve(SubAgentModelRequest.fromToolContext(fullToolContext())))
+            .isExactlyInstanceOf(ChatModelUnavailableException.class)
+            .hasMessageContaining("The Anthropic API key is not set");
     }
 
     private static Map<String, Object> fullToolContext() {
@@ -152,5 +167,17 @@ class CatalogSubAgentChatModelResolverTest {
             AgentToolInvocationContext.TOOL_CONTEXT_LLM_PROVIDER_KEY, "anthropic",
             AgentToolInvocationContext.TOOL_CONTEXT_LLM_MODEL_KEY, "claude-opus-4",
             AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 1L);
+    }
+
+    private static ApplicationProperties applicationProperties(String provider) {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Copilot copilot = ai.getCopilot();
+
+        copilot.setProvider(provider);
+
+        return applicationProperties;
     }
 }

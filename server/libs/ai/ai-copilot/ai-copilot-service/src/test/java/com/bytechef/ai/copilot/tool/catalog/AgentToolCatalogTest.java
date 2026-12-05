@@ -32,7 +32,6 @@ import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
-import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
@@ -237,7 +236,7 @@ class AgentToolCatalogTest {
     void testWithRelayNonAskCapableDelegateIsLeftAlone() {
         ChatClient chatClient = mock(ChatClient.class);
         FakeAgentToolDefinition definition = new FakeAgentToolDefinition(
-            "importWorkflow", AutomationConfigurationAgentType.IMPORT_WORKFLOW,
+            "importWorkflow", TestAgentType.IMPORT_WORKFLOW,
             Set.of(AgentToolScope.PROJECT),
             Map.of(AgentToolVariant.BUILD, (AgentToolChatClientFactory) chatModel -> chatClient), false);
 

@@ -6,6 +6,8 @@ query clusterElementDynamicProperties(
     $connectionId: Long
     $inputParameters: Map
     $lookupDependsOnPaths: [String!]
+    $mcpComponentId: ID
+    $mcpServerId: ID
 ) {
     clusterElementDynamicProperties(
         componentName: $componentName
@@ -15,6 +17,8 @@ query clusterElementDynamicProperties(
         connectionId: $connectionId
         inputParameters: $inputParameters
         lookupDependsOnPaths: $lookupDependsOnPaths
+        mcpComponentId: $mcpComponentId
+        mcpServerId: $mcpServerId
     ) {
         advancedOption
         description

@@ -1,5 +1,9 @@
 import {LoadPropertyOptionsType, isEmptyToolValue} from '@/pages/platform/mcp-servers/utils/mcpToolAiFill';
-import {ClusterElementOptionsDocument, ClusterElementOptionsQuery} from '@/shared/middleware/graphql';
+import {
+    ClusterElementOptionsDocument,
+    ClusterElementOptionsQuery,
+    ClusterElementOptionsQueryVariables,
+} from '@/shared/middleware/graphql';
 import {fetcher} from '@/shared/middleware/graphqlFetcher';
 import {PropertyAllType} from '@/shared/types';
 import {QueryClient, useQueryClient} from '@tanstack/react-query';
@@ -12,6 +16,8 @@ interface UseMcpToolOptionsLoaderParamsI {
     componentVersion: number;
     connectionId?: string | null;
     connectionRequired?: boolean;
+    mcpComponentId?: string;
+    mcpServerId?: string;
     toolName: string;
 }
 
@@ -24,6 +30,8 @@ export function createMcpToolOptionsLoader({
     componentVersion,
     connectionId,
     connectionRequired,
+    mcpComponentId,
+    mcpServerId,
     queryClient,
     toolName,
 }: CreateMcpToolOptionsLoaderParamsI): LoadPropertyOptionsType {
@@ -54,19 +62,21 @@ export function createMcpToolOptionsLoader({
             return null;
         }
 
-        const variables = {
+        const variables: ClusterElementOptionsQueryVariables = {
             clusterElementName: toolName,
             componentName,
             componentVersion,
             connectionId: connectionId || undefined,
             inputParameters,
             lookupDependsOnPaths,
+            mcpComponentId,
+            mcpServerId,
             propertyName,
         };
 
         try {
             const result = await queryClient.fetchQuery({
-                queryFn: fetcher<ClusterElementOptionsQuery, typeof variables>(
+                queryFn: fetcher<ClusterElementOptionsQuery, ClusterElementOptionsQueryVariables>(
                     ClusterElementOptionsDocument,
                     variables
                 ),
@@ -78,6 +88,8 @@ export function createMcpToolOptionsLoader({
                         componentVersion,
                         connectionId: connectionId || undefined,
                         lookupDependsOnValues: lookupDependsOnPaths.length ? lookupDependsOnValues : undefined,
+                        mcpComponentId,
+                        mcpServerId,
                         propertyName,
                     },
                 ],
@@ -98,6 +110,8 @@ export default function useMcpToolOptionsLoader({
     componentVersion,
     connectionId,
     connectionRequired,
+    mcpComponentId,
+    mcpServerId,
     toolName,
 }: UseMcpToolOptionsLoaderParamsI): LoadPropertyOptionsType {
     const queryClient = useQueryClient();
@@ -109,9 +123,20 @@ export default function useMcpToolOptionsLoader({
                 componentVersion,
                 connectionId,
                 connectionRequired,
+                mcpComponentId,
+                mcpServerId,
                 queryClient,
                 toolName,
             }),
-        [componentName, componentVersion, connectionId, connectionRequired, queryClient, toolName]
+        [
+            componentName,
+            componentVersion,
+            connectionId,
+            connectionRequired,
+            mcpComponentId,
+            mcpServerId,
+            queryClient,
+            toolName,
+        ]
     );
 }

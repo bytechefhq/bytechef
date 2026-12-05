@@ -22,8 +22,10 @@ import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.IncompleteChatModelSelectionException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
+import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.ai.provider.catalog.CatalogChatClientResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.jspecify.annotations.Nullable;
@@ -31,7 +33,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -48,15 +49,18 @@ public class CopilotChatClientResolver implements OverrideChatClientResolver {
         "The Copilot run carries no environment, so no AI provider can be resolved for it.";
 
     private final CatalogChatClientResolver catalogChatClientResolver;
-    private final String defaultProvider;
+    private final @Nullable String defaultProvider;
 
     @SuppressFBWarnings("EI")
     public CopilotChatClientResolver(
-        CatalogChatClientResolver catalogChatClientResolver,
-        @Value("${bytechef.ai.copilot.provider}") String defaultProvider) {
+        ApplicationProperties applicationProperties, CatalogChatClientResolver catalogChatClientResolver) {
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Copilot copilot = ai.getCopilot();
 
         this.catalogChatClientResolver = catalogChatClientResolver;
-        this.defaultProvider = defaultProvider;
+        this.defaultProvider = copilot.getProvider();
     }
 
     @Override
@@ -157,7 +161,8 @@ public class CopilotChatClientResolver implements OverrideChatClientResolver {
 
     private static ChatModelUnavailableException unresolvable(long environmentId, RuntimeException exception) {
         return new ChatModelUnavailableException(
-            "Could not resolve the AI model in environment %d: %s".formatted(environmentId, exception.getMessage()),
+            "Could not resolve the AI model in environment %d: %s".formatted(environmentId,
+                ToolErrors.toUserFacingDetail(exception)),
             exception);
     }
 }
