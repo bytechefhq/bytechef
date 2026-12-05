@@ -8,8 +8,8 @@ import {GraphTransitionType, NodeDataType} from '@/shared/types';
 import {Edge, Node} from '@xyflow/react';
 
 import {getOwningDispatcherId} from '../elkLayoutUtils';
-import {GetLayoutElementsProps, LayoutElementsResultI, getDagreNodeSize} from '../layoutUtils';
-import {containsNodePosition} from '../postDagreConstraints';
+import {GetLayoutElementsProps, LayoutElementsResultI, getLayoutNodeSize} from '../layoutUtils';
+import {containsNodePosition} from '../nodePositionUtils';
 import {
     GRAPH_FRAME_PADDING,
     GRAPH_START_SIZE,
@@ -464,7 +464,7 @@ function getRenderedMemberSize(node: Node, direction: LayoutDirectionType): {hei
         return {height: measured.height, width: measured.width};
     }
 
-    return getDagreNodeSize(node, direction);
+    return getLayoutNodeSize(node, direction);
 }
 
 interface ResolveMemberPositionsProps {

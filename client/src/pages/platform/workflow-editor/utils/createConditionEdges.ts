@@ -148,11 +148,11 @@ export function hasTaskInConditionBranches(conditionId: string, taskId: string, 
 /**
  * Creates all edges for a condition node and its branches.
  *
- * Edge insertion order matters: dagre (with disableOptimalOrderHeuristic)
- * uses the order edges are added to determine cross-axis (left/right)
- * positioning within a rank. Left-branch edges must always be inserted
- * before right-branch edges so dagre places the TRUE branch on the left
- * and the FALSE branch on the right.
+ * Edge insertion order matters: the ELK layout keeps model order, so the
+ * order edges are added determines cross-axis (left/right) positioning
+ * within a rank. Left-branch edges must always be inserted before
+ * right-branch edges so the TRUE branch lands on the left and the FALSE
+ * branch on the right.
  */
 export default function createConditionEdges(conditionNode: Node, allNodes: Node[]): Edge[] {
     const edges: Edge[] = [];

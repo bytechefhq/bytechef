@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import {devtools, persist} from 'zustand/middleware';
+import {devtools} from 'zustand/middleware';
 
 export type ClusterElementsViewModeType = 'box' | 'dialog';
 
@@ -9,19 +9,12 @@ interface ClusterElementsViewModeStateI {
 }
 
 const useClusterElementsViewModeStore = create<ClusterElementsViewModeStateI>()(
-    devtools(
-        persist(
-            (set) => ({
-                clusterElementsViewMode: 'box' as ClusterElementsViewModeType,
+    devtools((set) => ({
+        clusterElementsViewMode: 'dialog' as ClusterElementsViewModeType,
 
-                setClusterElementsViewMode: (clusterElementsViewMode: ClusterElementsViewModeType) =>
-                    set({clusterElementsViewMode}),
-            }),
-            {
-                name: 'bytechef.cluster-elements-view-mode',
-            }
-        )
-    )
+        setClusterElementsViewMode: (clusterElementsViewMode: ClusterElementsViewModeType) =>
+            set({clusterElementsViewMode}),
+    }))
 );
 
 export default useClusterElementsViewModeStore;

@@ -2,37 +2,30 @@ import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {ButtonGroup} from '@/components/ui/button-group';
 import {useUserGuidingLauncher} from '@/hooks/useUserGuiding';
-import useClusterElementsViewModeStore from '@/pages/platform/workflow-editor/stores/useClusterElementsViewModeStore';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import {Panel, useReactFlow} from '@xyflow/react';
 import {
     ArrowRightIcon,
-    BoxIcon,
     BrushCleaningIcon,
     EyeOffIcon,
     FocusIcon,
     InfoIcon,
     LockIcon,
     LockOpenIcon,
-    NetworkIcon,
     RedoIcon,
-    SquareDashedIcon,
     StickyNoteIcon,
     UndoIcon,
     ZoomInIcon,
     ZoomOutIcon,
 } from 'lucide-react';
 import {useCallback} from 'react';
-import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
 
 import useWorkflowUndoRedo from '../hooks/useWorkflowUndoRedo';
 import {useWorkflowEditor} from '../providers/workflowEditorProvider';
 import useLayoutDirectionStore from '../stores/useLayoutDirectionStore';
-import useLayoutEngineStore from '../stores/useLayoutEngineStore';
 import useWorkflowEditorStore from '../stores/useWorkflowEditorStore';
 import getWorkflowTaskCount from '../utils/getWorkflowTaskCount';
-import isElkLayoutSupported from '../utils/isElkLayoutSupported';
 import {saveLayoutDirection} from '../utils/layoutDirectionDefinitionUtils';
 import WorkflowTestStatusLegend from './WorkflowTestStatusLegend';
 
@@ -56,13 +49,6 @@ const WorkflowEditorToolbar = ({
         }))
     );
 
-    const {layoutEngine, setLayoutEngine} = useLayoutEngineStore(
-        useShallow((state) => ({
-            layoutEngine: state.layoutEngine,
-            setLayoutEngine: state.setLayoutEngine,
-        }))
-    );
-
     const {nodesLocked, setNodesLocked, setResetWorkflowLayout} = useWorkflowEditorStore(
         useShallow((state) => ({
             nodesLocked: state.nodesLocked,
@@ -70,8 +56,6 @@ const WorkflowEditorToolbar = ({
             setResetWorkflowLayout: state.setResetWorkflowLayout,
         }))
     );
-
-    const {clusterElementsViewMode, setClusterElementsViewMode} = useClusterElementsViewModeStore();
 
     const {fitView, zoomIn, zoomOut} = useReactFlow();
     const {canRedo, canUndo, handleRedo, handleUndo} = useWorkflowUndoRedo();
@@ -81,17 +65,6 @@ const WorkflowEditorToolbar = ({
     const taskCount = getWorkflowTaskCount(nodes);
 
     const layoutDirectionLabel = layoutDirection === 'TB' ? 'Switch to horizontal layout' : 'Switch to vertical layout';
-
-    const elkLayoutSupported = isElkLayoutSupported(nodes);
-
-    const layoutEngineLabel =
-        layoutEngine === 'elk' ? 'Switch to standard layout engine' : 'Switch to experimental layout engine';
-
-    let layoutEngineTooltip = layoutEngineLabel;
-
-    if (!elkLayoutSupported) {
-        layoutEngineTooltip = 'Experimental layout does not support this workflow yet';
-    }
 
     const handleZoomIn = useCallback(() => zoomIn({duration: 300}), [zoomIn]);
 
@@ -115,14 +88,6 @@ const WorkflowEditorToolbar = ({
         }
     }, [layoutDirection, readOnly, setLayoutDirection, updateWorkflowMutation]);
 
-    const handleToggleLayoutEngine = useCallback(() => {
-        setLayoutEngine(layoutEngine === 'elk' ? 'dagre' : 'elk');
-    }, [layoutEngine, setLayoutEngine]);
-
-    const handleToggleClusterElementsViewMode = useCallback(() => {
-        setClusterElementsViewMode(clusterElementsViewMode === 'box' ? 'dialog' : 'box');
-    }, [clusterElementsViewMode, setClusterElementsViewMode]);
-
     const handleClear = useCallback(() => {
         setResetWorkflowLayout(true);
     }, [setResetWorkflowLayout]);
@@ -133,59 +98,6 @@ const WorkflowEditorToolbar = ({
 
     return (
         <>
-            <Panel className="m-2 flex items-center gap-1" position="top-left">
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <span tabIndex={!elkLayoutSupported ? 0 : undefined}>
-                            <Button
-                                aria-label={layoutEngineLabel}
-                                className={twMerge(
-                                    layoutEngine === 'elk' && elkLayoutSupported && 'text-content-brand-primary'
-                                )}
-                                disabled={!elkLayoutSupported}
-                                icon={<NetworkIcon />}
-                                onClick={handleToggleLayoutEngine}
-                                size="icon"
-                                variant="outline"
-                            />
-                        </span>
-                    </TooltipTrigger>
-
-                    <TooltipContent
-                        className="rounded-lg bg-surface-tooltip text-content-onsurface-primary"
-                        side="bottom"
-                    >
-                        {layoutEngineTooltip}
-                    </TooltipContent>
-                </Tooltip>
-
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button
-                            aria-label={
-                                clusterElementsViewMode === 'box'
-                                    ? 'Show cluster elements in the editor dialog'
-                                    : 'Show cluster elements inline'
-                            }
-                            className={twMerge(clusterElementsViewMode === 'box' && 'text-content-brand-primary')}
-                            icon={clusterElementsViewMode === 'box' ? <BoxIcon /> : <SquareDashedIcon />}
-                            onClick={handleToggleClusterElementsViewMode}
-                            size="icon"
-                            variant="outline"
-                        />
-                    </TooltipTrigger>
-
-                    <TooltipContent
-                        className="rounded-lg bg-surface-tooltip text-content-onsurface-primary"
-                        side="bottom"
-                    >
-                        {clusterElementsViewMode === 'box'
-                            ? 'Show cluster elements in the editor dialog'
-                            : 'Show cluster elements inline'}
-                    </TooltipContent>
-                </Tooltip>
-            </Panel>
-
             <Panel className="m-2 mb-3" position="bottom-left">
                 <div className="flex items-start gap-2" style={{minWidth: 'max-content', overflowX: 'auto'}}>
                     <div className="flex items-center gap-1 rounded-md bg-surface-neutral-secondary px-3 py-[10px]">

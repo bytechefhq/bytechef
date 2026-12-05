@@ -3,7 +3,7 @@ import {Edge, Node} from '@xyflow/react';
 import {describe, expect, it} from 'vitest';
 
 import {getElkLayoutElements} from '../elkLayoutUtils';
-import {getDagreNodeSize, getLayoutElements} from '../layoutUtils';
+import {getLayoutNodeSize} from '../layoutUtils';
 
 const TRIGGER_BOX_SIZE = 72;
 
@@ -25,10 +25,7 @@ const edges: Edge[] = [
     {id: 'aiAgent_1=>logger_1', source: 'aiAgent_1', target: 'logger_1', type: 'workflow'},
 ];
 
-const layoutEngines = [
-    ['dagre', getLayoutElements],
-    ['elk', getElkLayoutElements],
-] as const;
+const layoutEngines = [['elk', getElkLayoutElements]] as const;
 
 const directions: LayoutDirectionType[] = ['TB', 'LR'];
 
@@ -36,9 +33,9 @@ function positionOf(layoutNodes: Node[], nodeId: string) {
     return layoutNodes.find((node) => node.id === nodeId)!.position;
 }
 
-describe('getDagreNodeSize for a cluster frame', () => {
+describe('getLayoutNodeSize for a cluster frame', () => {
     it.each(directions)('reserves the frame box in %s', (direction) => {
-        expect(getDagreNodeSize(nodes[1], direction)).toEqual({height: 320, width: 640});
+        expect(getLayoutNodeSize(nodes[1], direction)).toEqual({height: 320, width: 640});
     });
 });
 

@@ -1,9 +1,6 @@
 import {
     CLUSTER_ELEMENT_NODE_WIDTH,
     CLUSTER_ROOT_NODE_WIDTH,
-    GRAPH_FRAME_NODE_TYPE,
-    GRAPH_START_EDGE_TYPE,
-    GRAPH_START_NODE_TYPE,
     GRAPH_TRANSITION_EDGE_TYPE,
     NODE_HEIGHT,
     NODE_WIDTH,
@@ -26,7 +23,6 @@ import {Edge, Node} from '@xyflow/react';
 import {describe, expect, it} from 'vitest';
 
 import {calculateNodeWidth} from '../../cluster-element-editor/utils/clusterElementsUtils';
-import createGraphEdges from './createGraphEdges';
 import {
     CLUSTER_ELEMENT_GAP,
     CLUSTER_ELEMENT_LABEL_PADDING,
@@ -36,8 +32,7 @@ import {
     collectTaskDispatcherData,
     filterAndDedupeLayoutEdges,
     getClusterElementsLayoutElements,
-    getDagreNodeSize,
-    getLayoutElements,
+    getLayoutNodeSize,
 } from './layoutUtils';
 
 // Type for test tasks with potentially malformed parameters
@@ -104,7 +99,7 @@ describe('calculateNodeHeight', () => {
     });
 });
 
-describe('getDagreNodeSize', () => {
+describe('getLayoutNodeSize', () => {
     const regularNode: Node = {data: {}, id: 'logger_1', position: {x: 0, y: 0}, type: 'workflow'};
 
     const clusterRootWithElements: Node = {
@@ -122,20 +117,20 @@ describe('getDagreNodeSize', () => {
     };
 
     it('should reserve NODE_WIDTH for a regular node in TB', () => {
-        expect(getDagreNodeSize(regularNode, 'TB').width).toBe(NODE_WIDTH);
+        expect(getLayoutNodeSize(regularNode, 'TB').width).toBe(NODE_WIDTH);
     });
 
     it('should reserve the cluster-root width for a configured cluster root in TB', () => {
-        expect(getDagreNodeSize(clusterRootWithElements, 'TB').width).toBe(CLUSTER_ROOT_NODE_WIDTH);
+        expect(getLayoutNodeSize(clusterRootWithElements, 'TB').width).toBe(CLUSTER_ROOT_NODE_WIDTH);
         expect(CLUSTER_ROOT_NODE_WIDTH).toBeGreaterThan(NODE_WIDTH);
     });
 
     it('should reserve NODE_WIDTH for an unconfigured cluster root in TB', () => {
-        expect(getDagreNodeSize(clusterRootWithoutElements, 'TB').width).toBe(NODE_WIDTH);
+        expect(getLayoutNodeSize(clusterRootWithoutElements, 'TB').width).toBe(NODE_WIDTH);
     });
 
     it('should preserve the LR cluster-root width reservation (292)', () => {
-        expect(getDagreNodeSize(clusterRootWithElements, 'LR').width).toBe(292);
+        expect(getLayoutNodeSize(clusterRootWithElements, 'LR').width).toBe(292);
     });
 });
 
@@ -1058,174 +1053,5 @@ describe('filterAndDedupeLayoutEdges', () => {
         ];
 
         expect(filterAndDedupeLayoutEdges(nodes, edges)).toEqual([]);
-    });
-});
-
-describe('getLayoutElements (dagre) with graphTransition edges', () => {
-    const makeWorkflowNode = (id: string): Node => ({
-        data: {componentName: 'mailchimp', workflowNodeName: id},
-        id,
-        position: {x: 0, y: 0},
-        type: 'workflow',
-    });
-
-    const nodes: Node[] = [makeWorkflowNode('n0'), makeWorkflowNode('n1')];
-
-    const cyclicTransitionEdges: Edge[] = [
-        {id: 'graph_1-transition-0-1', source: 'n0', target: 'n1', type: GRAPH_TRANSITION_EDGE_TYPE},
-        {id: 'graph_1-transition-1-0', source: 'n1', target: 'n0', type: GRAPH_TRANSITION_EDGE_TYPE},
-    ];
-
-    it('does not throw and lays out identically with a cyclic pair of graphTransition edges present', async () => {
-        const withoutTransitions = await getLayoutElements({canvasWidth: 1000, direction: 'TB', edges: [], nodes});
-
-        const withTransitions = await getLayoutElements({
-            canvasWidth: 1000,
-            direction: 'TB',
-            edges: cyclicTransitionEdges,
-            nodes,
-        });
-
-        expect(withTransitions.nodes.find((node) => node.id === 'n0')?.position).toEqual(
-            withoutTransitions.nodes.find((node) => node.id === 'n0')?.position
-        );
-        expect(withTransitions.nodes.find((node) => node.id === 'n1')?.position).toEqual(
-            withoutTransitions.nodes.find((node) => node.id === 'n1')?.position
-        );
-    });
-
-    it('never returns a graphTransition edge (dagre keeps phase-2 badges as its sole transition visualization)', async () => {
-        const result = await getLayoutElements({
-            canvasWidth: 1000,
-            direction: 'TB',
-            edges: cyclicTransitionEdges,
-            nodes,
-        });
-
-        expect(result.edges.some((edge) => edge.type === GRAPH_TRANSITION_EDGE_TYPE)).toBe(false);
-    });
-});
-
-describe('getLayoutElements (dagre) with graph edges', () => {
-    const members = [
-        {name: 'task_0', type: 'task/v1'},
-        {name: 'task_1', type: 'task/v1'},
-    ];
-
-    const graphDispatcherNode: Node = {
-        data: {
-            componentName: 'graph',
-            parameters: {nodes: members, startNode: 'task_0', transitions: [{from: 'task_0', to: 'task_1'}]},
-            taskDispatcher: true,
-        },
-        id: 'graph_1',
-        position: {x: 0, y: 0},
-        type: 'workflow',
-    };
-
-    const graphNodes: Node[] = [
-        graphDispatcherNode,
-        {
-            data: {graphFrame: {graphId: 'graph_1', height: 200, width: 320}, taskDispatcherId: 'graph_1'},
-            id: 'graph_1-graph-frame',
-            position: {x: 0, y: 0},
-            type: GRAPH_FRAME_NODE_TYPE,
-        },
-        {
-            data: {graphStart: {graphId: 'graph_1'}, taskDispatcherId: 'graph_1'},
-            id: 'graph_1-graph-start',
-            position: {x: 0, y: 0},
-            type: GRAPH_START_NODE_TYPE,
-        },
-        {
-            data: {componentName: 'mailchimp', workflowNodeName: 'task_0'},
-            id: 'task_0',
-            position: {x: 0, y: 0},
-            type: 'workflow',
-        },
-        {
-            data: {componentName: 'mailchimp', workflowNodeName: 'task_1'},
-            id: 'task_1',
-            position: {x: 0, y: 0},
-            type: 'workflow',
-        },
-    ];
-
-    const graphEdges = createGraphEdges(graphDispatcherNode);
-
-    it('drops graphTransition edges and keeps the container chain end to end via getLayoutElements', async () => {
-        expect(graphEdges.some((edge) => edge.type === GRAPH_TRANSITION_EDGE_TYPE)).toBe(true);
-
-        const result = await getLayoutElements({
-            canvasWidth: 1600,
-            direction: 'TB',
-            edges: graphEdges,
-            nodes: graphNodes,
-        });
-
-        const graphToFrame = result.edges.find(
-            (edge) => edge.source === 'graph_1' && edge.target === 'graph_1-graph-frame'
-        );
-
-        expect(graphToFrame?.targetHandle).toBe('graph_1-graph-frame-top');
-        expect(result.edges.some((edge) => edge.type === GRAPH_TRANSITION_EDGE_TYPE)).toBe(false);
-        expect(result.edges.some((edge) => edge.type === GRAPH_START_EDGE_TYPE)).toBe(false);
-    });
-
-    it('lays the frame out inside the container chain at its own size', async () => {
-        const framedNodes = graphNodes.map((node) =>
-            node.id === 'graph_1-graph-frame'
-                ? {
-                      ...node,
-                      data: {...node.data, graphFrame: {graphId: 'graph_1', height: 400, width: 560}},
-                      height: 400,
-                      width: 560,
-                  }
-                : node
-        );
-
-        const result = await getLayoutElements({
-            canvasWidth: 1600,
-            direction: 'TB',
-            edges: graphEdges,
-            nodes: framedNodes,
-        });
-
-        const positionOf = (id: string) => result.nodes.find((node) => node.id === id)!.position;
-
-        const framePosition = positionOf('graph_1-graph-frame');
-
-        expect(Math.abs(framePosition.x + 560 / 2 - (positionOf('graph_1').x + 36))).toBeLessThanOrEqual(1);
-
-        expect(framePosition.y).toBeGreaterThan(positionOf('graph_1').y);
-    });
-
-    it('places the frame the same way with the axes swapped in LR', async () => {
-        const framedNodes = graphNodes.map((node) =>
-            node.id === 'graph_1-graph-frame'
-                ? {
-                      ...node,
-                      data: {...node.data, graphFrame: {graphId: 'graph_1', height: 400, width: 560}},
-                      height: 400,
-                      width: 560,
-                  }
-                : node
-        );
-
-        const result = await getLayoutElements({
-            canvasHeight: 900,
-            canvasWidth: 1600,
-            direction: 'LR',
-            edges: graphEdges,
-            nodes: framedNodes,
-        });
-
-        const positionOf = (id: string) => result.nodes.find((node) => node.id === id)!.position;
-
-        const framePosition = positionOf('graph_1-graph-frame');
-
-        expect(Math.abs(framePosition.y + 400 / 2 - (positionOf('graph_1').y + 36))).toBeLessThanOrEqual(1);
-
-        expect(framePosition.x).toBeGreaterThan(positionOf('graph_1').x);
     });
 });

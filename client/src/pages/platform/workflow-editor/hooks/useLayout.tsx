@@ -23,7 +23,6 @@ import useClusterElementNodes from '../../cluster-element-editor/hooks/useCluste
 import {getNestedClusterElements, isPlainObject} from '../../cluster-element-editor/utils/clusterElementsUtils';
 import useClusterFrameCollapsedStore from '../stores/useClusterFrameCollapsedStore';
 import useLayoutDirectionStore from '../stores/useLayoutDirectionStore';
-import useLayoutEngineStore from '../stores/useLayoutEngineStore';
 import useWorkflowDataStore from '../stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '../stores/useWorkflowEditorStore';
 import animateNodePositions from '../utils/animateNodePositions';
@@ -33,10 +32,8 @@ import {getElkLayoutElements} from '../utils/elkLayoutUtils';
 import extractDefinitionPositions from '../utils/extractDefinitionPositions';
 import {getEffectivelyDisabledTaskNames} from '../utils/getEffectivelyDisabledTaskNames';
 import {LayoutGraphFramesResultI, layoutGraphFrames} from '../utils/graph/layoutGraphFrames';
-import {isElkLayoutActive} from '../utils/isElkLayoutSupported';
 import {createLayoutRetryState, onLayoutFailure, onLayoutSuccess} from '../utils/layoutRetryController';
-import {getLayoutElements} from '../utils/layoutUtils';
-import {containsNodePosition} from '../utils/postDagreConstraints';
+import {containsNodePosition} from '../utils/nodePositionUtils';
 import {
     getReadOnlyFramedClusterRootIds,
     toReadOnlyClusterFrameMembers,
@@ -144,7 +141,7 @@ function collectGraphLayoutSignature(value: unknown, sink: string[]): void {
 /**
  * Builds a string key that changes only when the task graph structure changes
  * (task names, types, nested task counts, cluster element names and types) but NOT when parameter values change.
- * This prevents unnecessary dagre layout recalculations on every property save.
+ * This prevents unnecessary layout recalculations on every property save.
  */
 export function getTasksStructuralFingerprint(tasks: WorkflowTask[]): string {
     return tasks
@@ -271,7 +268,6 @@ export default function useLayout({
 }: UseLayoutProps) {
     const storeDirection = useLayoutDirectionStore((state) => state.layoutDirection);
     const layoutDirection = directionProp || storeDirection;
-    const layoutEngine = useLayoutEngineStore((state) => state.layoutEngine);
     const clusterFrameLockedByRootId = useWorkflowEditorStore((state) => state.clusterFrameLockedByRootId);
 
     // Selective subscriptions with structural equality — prevents re-renders on parameter-only
@@ -452,11 +448,10 @@ export default function useLayout({
         }
 
         // Shift all existing nodes horizontally by half the width delta rather
-        // than triggering a full dagre recalculation. A full layout recomputation
-        // would re-run alignChainNodesCrossAxis which aligns non-saved nodes to
-        // saved predecessors — an alignment that may not have existed before the
-        // panel toggle, causing mixed (saved + dagre) layouts to visibly
-        // rearrange instead of uniformly shifting.
+        // than triggering a full layout recalculation. A full recomputation
+        // may place non-saved nodes differently relative to saved ones than
+        // before the panel toggle, causing mixed (saved + computed) layouts to
+        // visibly rearrange instead of uniformly shifting.
         // Side panels always change horizontal width, so the shift is always on x
         // regardless of layout direction.
         const shift = -widthDelta / 2;
@@ -659,8 +654,6 @@ export default function useLayout({
             setEdges(currentEdges.filter((edge) => newNodeIds.has(edge.source) && newNodeIds.has(edge.target)));
         }
 
-        const layoutFunction = isElkLayoutActive(layoutEngine, layoutNodes) ? getElkLayoutElements : getLayoutElements;
-
         const framedClusters = layoutClusterFrames(
             layoutNodes,
             edges,
@@ -671,11 +664,11 @@ export default function useLayout({
         layoutGraphFrames({
             direction: layoutDirection,
             edges: framedClusters.outerEdges,
-            layoutFunction,
+            layoutFunction: getElkLayoutElements,
             nodes: framedClusters.outerNodes,
         })
             .then((framedGraphs) =>
-                layoutFunction({
+                getElkLayoutElements({
                     canvasHeight: canvasHeightRef.current,
                     canvasWidth: canvasWidthRef.current,
                     direction: layoutDirection,
@@ -700,8 +693,6 @@ export default function useLayout({
                 if (isCancelled) {
                     return;
                 }
-
-                useLayoutEngineStore.getState().setLastAppliedLayoutEngine(layoutElements.engine);
 
                 const clusterMembers = readOnlyWorkflow
                     ? toReadOnlyClusterFrameMembers(framedClusters.memberNodes, framedClusters.memberEdges)
@@ -812,7 +803,6 @@ export default function useLayout({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         layoutDirection,
-        layoutEngine,
         layoutResetCounter,
         layoutRetryNonce,
         tasks,

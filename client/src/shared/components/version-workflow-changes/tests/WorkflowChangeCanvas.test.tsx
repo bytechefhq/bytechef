@@ -1,4 +1,3 @@
-import useLayoutEngineStore from '@/pages/platform/workflow-editor/stores/useLayoutEngineStore';
 import {act, render, waitFor} from '@/shared/util/test-utils';
 import {ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -9,14 +8,9 @@ const mocks = vi.hoisted(() => ({
     buildWorkflowGraph: vi.fn(),
     fitView: vi.fn(),
     getElkLayoutElements: vi.fn(),
-    getLayoutElements: vi.fn(),
 }));
 
 vi.mock('@/pages/platform/workflow-editor/utils/buildWorkflowGraph', () => ({default: mocks.buildWorkflowGraph}));
-
-vi.mock('@/pages/platform/workflow-editor/utils/layoutUtils', () => ({
-    getLayoutElements: mocks.getLayoutElements,
-}));
 
 vi.mock('@/pages/platform/workflow-editor/utils/elkLayoutUtils', () => ({
     getElkLayoutElements: mocks.getElkLayoutElements,
@@ -46,9 +40,6 @@ describe('WorkflowChangeCanvas', () => {
         mocks.buildWorkflowGraph.mockReset();
         mocks.fitView.mockReset();
         mocks.getElkLayoutElements.mockReset();
-        mocks.getLayoutElements.mockReset();
-
-        useLayoutEngineStore.setState({layoutEngine: 'dagre'});
     });
 
     afterEach(() => {
@@ -62,7 +53,7 @@ describe('WorkflowChangeCanvas', () => {
             edges: [],
             nodes: [{data: {}, id: 'a', position: {x: 0, y: 0}, type: 'workflow'}],
         });
-        mocks.getLayoutElements.mockResolvedValue({edges: [], nodes: [layoutNode]});
+        mocks.getElkLayoutElements.mockResolvedValue({edges: [], nodes: [layoutNode]});
 
         renderCanvas();
 
@@ -74,11 +65,11 @@ describe('WorkflowChangeCanvas', () => {
             edges: [],
             nodes: [{data: {}, id: 'a', position: {x: 0, y: 0}, type: 'workflow'}],
         });
-        mocks.getLayoutElements.mockResolvedValue({edges: [], nodes: []});
+        mocks.getElkLayoutElements.mockResolvedValue({edges: [], nodes: []});
 
         renderCanvas();
 
-        await waitFor(() => expect(mocks.getLayoutElements).toHaveBeenCalled());
+        await waitFor(() => expect(mocks.getElkLayoutElements).toHaveBeenCalled());
 
         expect(mocks.fitView).not.toHaveBeenCalled();
     });
@@ -122,22 +113,6 @@ describe('WorkflowChangeCanvas', () => {
         );
     });
 
-    it('lays out with ELK when the editor uses the ELK engine', async () => {
-        mocks.buildWorkflowGraph.mockReturnValue({
-            edges: [],
-            nodes: [{data: {}, id: 'a', position: {x: 0, y: 0}, type: 'workflow'}],
-        });
-        mocks.getElkLayoutElements.mockResolvedValue({edges: [], nodes: []});
-
-        useLayoutEngineStore.setState({layoutEngine: 'elk'});
-
-        renderCanvas();
-
-        await waitFor(() => expect(mocks.getElkLayoutElements).toHaveBeenCalled());
-
-        expect(mocks.getLayoutElements).not.toHaveBeenCalled();
-    });
-
     it('skips the layout when only placeholder nodes remain', async () => {
         mocks.buildWorkflowGraph.mockReturnValue({
             edges: [{id: 'e1', source: 'trigger-placeholder', target: 'x'}],
@@ -148,7 +123,7 @@ describe('WorkflowChangeCanvas', () => {
 
         await waitFor(() => expect(mocks.buildWorkflowGraph).toHaveBeenCalled());
 
-        expect(mocks.getLayoutElements).not.toHaveBeenCalled();
+        expect(mocks.getElkLayoutElements).not.toHaveBeenCalled();
     });
 
     it('does not reject when the layout fails', async () => {
@@ -156,11 +131,11 @@ describe('WorkflowChangeCanvas', () => {
             edges: [],
             nodes: [{data: {}, id: 'a', position: {x: 0, y: 0}, type: 'workflow'}],
         });
-        mocks.getLayoutElements.mockRejectedValue(new Error('boom'));
+        mocks.getElkLayoutElements.mockRejectedValue(new Error('boom'));
 
         renderCanvas();
 
-        await waitFor(() => expect(mocks.getLayoutElements).toHaveBeenCalled());
+        await waitFor(() => expect(mocks.getElkLayoutElements).toHaveBeenCalled());
     });
 
     it('drops edges that reference removed placeholder nodes', async () => {
@@ -175,13 +150,13 @@ describe('WorkflowChangeCanvas', () => {
                 {data: {}, id: 'b', position: {x: 0, y: 0}, type: 'workflow'},
             ],
         });
-        mocks.getLayoutElements.mockResolvedValue({edges: [], nodes: []});
+        mocks.getElkLayoutElements.mockResolvedValue({edges: [], nodes: []});
 
         renderCanvas();
 
-        await waitFor(() => expect(mocks.getLayoutElements).toHaveBeenCalled());
+        await waitFor(() => expect(mocks.getElkLayoutElements).toHaveBeenCalled());
 
-        const {edges, nodes} = mocks.getLayoutElements.mock.calls[0][0];
+        const {edges, nodes} = mocks.getElkLayoutElements.mock.calls[0][0];
         const nodeIds = nodes.map((node: {id: string}) => node.id);
 
         expect(edges.map((edge: {id: string}) => edge.id)).toEqual(['e2']);
