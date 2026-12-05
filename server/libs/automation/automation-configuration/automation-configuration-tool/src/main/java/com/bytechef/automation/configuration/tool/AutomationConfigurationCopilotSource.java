@@ -17,25 +17,33 @@
 package com.bytechef.automation.configuration.tool;
 
 import com.bytechef.ai.copilot.util.Source;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
 public enum AutomationConfigurationCopilotSource implements Source {
 
-    WORKFLOW_EDITOR(WorkflowOwner.DEFAULT, false),
-    WORKFLOW_CODE_EDITOR(WorkflowOwner.DEFAULT, false),
-    CONVERTER(WorkflowOwner.DEFAULT, true),
-    PROJECT(WorkflowOwner.DEFAULT, false),
-    DEPLOYMENT(WorkflowOwner.DEFAULT, false),
-    PROJECT_DEPLOYMENT(WorkflowOwner.DEFAULT, false);
+    WORKFLOW_EDITOR(WorkflowOwner.DEFAULT, false, null),
+    WORKFLOW_CODE_EDITOR(WorkflowOwner.DEFAULT, false, null),
+    CONVERTER(WorkflowOwner.DEFAULT, true, null),
+    PROJECT(WorkflowOwner.DEFAULT, false, null),
+    DEPLOYMENT(WorkflowOwner.DEFAULT, false, null),
+    PROJECT_DEPLOYMENT(WorkflowOwner.DEFAULT, false, null);
 
     private final WorkflowOwner workflowOwner;
     private final boolean buildOnly;
+    private final @Nullable String agentName;
 
-    AutomationConfigurationCopilotSource(WorkflowOwner workflowOwner, boolean buildOnly) {
+    AutomationConfigurationCopilotSource(WorkflowOwner workflowOwner, boolean buildOnly, @Nullable String agentName) {
         this.workflowOwner = workflowOwner;
         this.buildOnly = buildOnly;
+        this.agentName = agentName;
+    }
+
+    @Override
+    public String agentName() {
+        return agentName == null ? name() : agentName;
     }
 
     @Override

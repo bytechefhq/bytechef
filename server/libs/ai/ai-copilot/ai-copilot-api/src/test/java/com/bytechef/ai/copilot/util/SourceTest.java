@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -40,6 +41,12 @@ class SourceTest {
     }
 
     @Test
+    void testASourceCanRunAnotherSourcesAgents() {
+        assertThat(TestSource.EDITOR_ALIAS.agentId(Mode.ASK)).isEqualTo("workflow_editor_ask");
+        assertThat(TestSource.EDITOR_ALIAS.id()).isEqualTo("editor_alias");
+    }
+
+    @Test
     void testBuildOnlySourcesAlwaysResolveToBuild() {
         assertThat(TestSource.CONVERTER.resolveMode(Mode.ASK)).isEqualTo(Mode.BUILD);
         assertThat(TestSource.CONVERTER.resolveMode(null)).isEqualTo(Mode.BUILD);
@@ -55,24 +62,48 @@ class SourceTest {
     }
 
     @Test
-    void testSourcesAreOwnedByTheDefaultOwnerUnlessTheyDeclareOtherwise() {
+    void testSourcesAreOwnedByTheProjectDomainUnlessTheyDeclareOtherwise() {
         assertThat(TestSource.WORKFLOW_EDITOR.workflowOwner()).isEqualTo(WorkflowOwner.DEFAULT);
+        assertThat(TestSource.EDITOR_ALIAS.workflowOwner()).isEqualTo(TestWorkflowOwners.AUTOMATION_PROJECT);
     }
 
     private enum TestSource implements Source {
 
-        WORKFLOW_EDITOR(false),
-        CONVERTER(true);
+        WORKFLOW_EDITOR(WorkflowOwner.DEFAULT, false, null),
+        CONVERTER(WorkflowOwner.DEFAULT, true, null),
+        EDITOR_ALIAS(TestWorkflowOwners.AUTOMATION_PROJECT, false, "WORKFLOW_EDITOR");
 
+        private final WorkflowOwner workflowOwner;
         private final boolean buildOnly;
+        private final @Nullable String agentName;
 
-        TestSource(boolean buildOnly) {
+        TestSource(WorkflowOwner workflowOwner, boolean buildOnly, @Nullable String agentName) {
+            this.workflowOwner = workflowOwner;
             this.buildOnly = buildOnly;
+            this.agentName = agentName;
+        }
+
+        @Override
+        public String agentName() {
+            return agentName == null ? name() : agentName;
         }
 
         @Override
         public boolean isBuildOnly() {
             return buildOnly;
+        }
+
+        @Override
+        public WorkflowOwner workflowOwner() {
+            return workflowOwner;
+        }
+    }
+
+    private static final class TestWorkflowOwners {
+
+        private static final WorkflowOwner AUTOMATION_PROJECT = new WorkflowOwner("AUTOMATION_PROJECT", true);
+
+        private TestWorkflowOwners() {
         }
     }
 }

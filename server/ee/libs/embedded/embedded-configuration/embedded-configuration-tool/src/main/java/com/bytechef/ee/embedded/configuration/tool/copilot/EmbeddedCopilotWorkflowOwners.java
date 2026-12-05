@@ -16,7 +16,9 @@ import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
  */
 public final class EmbeddedCopilotWorkflowOwners {
 
-    public static final WorkflowOwner INTEGRATION = new WorkflowOwner("INTEGRATION");
+    public static final WorkflowOwner AUTOMATION_PROJECT = new WorkflowOwner("AUTOMATION_PROJECT", true);
+
+    public static final WorkflowOwner INTEGRATION = new WorkflowOwner("INTEGRATION", false);
 
     private EmbeddedCopilotWorkflowOwners() {
     }
