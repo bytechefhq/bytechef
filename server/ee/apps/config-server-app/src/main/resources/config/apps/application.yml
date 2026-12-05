@@ -237,7 +237,7 @@ bytechef:
             model: sonar
         vertex-gemini:
           options:
-            model: gemini-2.5-pro
+            model: gemini-3.8-flash
       embedding:
         mistral:
           options:
