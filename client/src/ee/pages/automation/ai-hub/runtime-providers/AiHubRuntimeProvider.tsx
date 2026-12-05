@@ -378,6 +378,8 @@ const WORKFLOW_MUTATING_TOOL_NAMES = new Set([
     'importWorkflow',
     'publishProject',
     'saveWorkflowTestConnection',
+    'updateScriptComponentCode',
+    'updateWorkflow',
 ]);
 
 export function invalidateWorkflowQueries(queryClient: QueryClient, toolResultContent?: string): void {
