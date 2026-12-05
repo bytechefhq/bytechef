@@ -50,16 +50,18 @@ const WorkflowConfigurationCard = ({
         <ContainerElement
             aria-label={showWorkflowToggle ? label : undefined}
             className={twMerge(
+                showWorkflowToggle && 'flex min-w-0 flex-col gap-3 rounded-lg border-0 p-2 transition-colors',
                 showWorkflowToggle &&
-                    'flex min-w-0 flex-col gap-3 rounded-lg border border-stroke-neutral-secondary bg-surface-main p-2'
+                    (enabled ? 'bg-surface-main' : 'bg-surface-neutral-secondary/50 hover:bg-surface-neutral-secondary')
             )}
+            data-enabled={showWorkflowToggle ? enabled : undefined}
         >
             {showWorkflowToggle && (
                 <div className="flex items-center rounded-lg">
                     <Label
                         className={twMerge(
-                            'flex w-full cursor-pointer items-center gap-2 text-base font-normal',
-                            enabled && 'font-semibold'
+                            'flex w-full cursor-pointer items-center gap-2 text-base font-normal text-content-neutral-secondary transition-colors',
+                            enabled && 'font-semibold text-content-neutral-primary'
                         )}
                         htmlFor={switchId}
                     >
