@@ -62,18 +62,6 @@ vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
     useFeatureFlagsStore: () => () => false,
 }));
 
-vi.mock('@/shared/components/copilot/stores/useCopilotPostTurnRegistry', () => ({
-    default: {getState: () => ({register: () => () => {}})},
-}));
-
-vi.mock('@/shared/components/copilot/stores/useCopilotStore', () => ({
-    Source: {CLUSTER_ELEMENT: 'CLUSTER_ELEMENT'},
-}));
-
-vi.mock('@/shared/queries/automation/projectWorkflows.queries', () => ({
-    ProjectWorkflowKeys: {projectWorkflow: () => ['projectWorkflow']},
-}));
-
 vi.mock('@/pages/platform/cluster-element-editor/components/ClusterElementsWorkflowEditor', () => ({
     default: () => null,
 }));

@@ -17,7 +17,6 @@ export enum Source {
     WORKFLOW_EXECUTION = 'WORKFLOW_EXECUTION',
     WORKFLOW_EDITOR = 'WORKFLOW_EDITOR',
     SCRIPT_CODE_EDITOR = 'SCRIPT_CODE_EDITOR',
-    CLUSTER_ELEMENT = 'CLUSTER_ELEMENT',
     SKILLS = 'SKILLS',
     WORKFLOW_CODE_EDITOR = 'WORKFLOW_CODE_EDITOR',
     MCP_SERVER = 'MCP_SERVER',
@@ -44,10 +43,6 @@ export const isWorkflowEditorSource = (source: Source) =>
 
 export interface CodeEditorCopilotParametersI {
     language: string;
-}
-
-export interface ClusterElementCopilotParametersI {
-    taskName?: string;
 }
 
 export interface IntentCopilotParametersI {
@@ -80,7 +75,6 @@ export interface WorkflowNodeCopilotParametersI {
 export type CopilotContextParametersType =
     | Record<string, never>
     | CodeEditorCopilotParametersI
-    | ClusterElementCopilotParametersI
     | IntentCopilotParametersI
     | WorkflowCodeEditorCopilotParametersI
     | WorkflowEditorCopilotParametersI

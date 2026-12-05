@@ -365,7 +365,7 @@ describe('CopilotRuntimeProvider', () => {
 
             act(() =>
                 useCopilotStore.setState({
-                    context: {mode: MODE.BUILD, parameters: {}, source: Source.CLUSTER_ELEMENT},
+                    context: {mode: MODE.BUILD, parameters: {}, source: Source.SKILLS},
                 })
             );
 

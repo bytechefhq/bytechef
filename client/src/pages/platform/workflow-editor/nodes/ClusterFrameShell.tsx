@@ -1,7 +1,12 @@
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
-import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {
+    MODE,
+    Source,
+    isWorkflowEditorSource,
+    useCopilotStore,
+} from '@/shared/components/copilot/stores/useCopilotStore';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
@@ -141,22 +146,17 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
     }, [data, setRootClusterElementNodeData, setTestingPanelOpen]);
 
     const handleOpenCopilot = useCallback(() => {
-        setRootClusterElementNodeData(data);
-
-        const {context: currentContext, generateConversationId, resetMessages} = useCopilotStore.getState();
-
-        resetMessages();
-        generateConversationId();
+        const {context: currentContext} = useCopilotStore.getState();
 
         setContext({
             ...currentContext,
-            mode: MODE.ASK,
-            parameters: {taskName: data.name},
-            source: Source.CLUSTER_ELEMENT,
+            mode: isWorkflowEditorSource(currentContext.source) ? currentContext.mode : MODE.ASK,
+            parameters: {},
+            source: Source.WORKFLOW_EDITOR,
         });
 
         setCopilotPanelOpen(true);
-    }, [data, setContext, setCopilotPanelOpen, setRootClusterElementNodeData]);
+    }, [setContext, setCopilotPanelOpen]);
 
     if (!clusterFrame) {
         return <>{children}</>;

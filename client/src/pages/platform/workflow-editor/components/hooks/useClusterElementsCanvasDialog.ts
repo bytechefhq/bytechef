@@ -8,17 +8,20 @@ import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWor
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {isDataStreamSimpleModeAvailable as computeIsDataStreamSimpleModeAvailable} from '@/pages/platform/workflow-editor/utils/isDataStreamSimpleModeAvailable';
-import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {
+    MODE,
+    Source,
+    isWorkflowEditorSource,
+    useCopilotStore,
+} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {useCallback, useEffect, useMemo, useRef} from 'react';
+import {useCallback, useEffect, useMemo} from 'react';
 
 interface UseClusterElementsCanvasDialogProps {
     onOpenChange: (open: boolean) => void;
 }
 
 export default function useClusterElementsCanvasDialog({onOpenChange}: UseClusterElementsCanvasDialogProps) {
-    const conversationTokenRef = useRef<string | null>(null);
-
     const aiAgentSimpleEditorPreferred = useClusterElementsCanvasDialogStore(
         (state) => state.aiAgentSimpleEditorPreferred
     );
@@ -123,29 +126,19 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
     );
 
     const handleCopilotClick = useCallback(() => {
-        const {
-            context: currentContext,
-            generateConversationId,
-            resetMessages,
-            saveConversationState,
-        } = useCopilotStore.getState();
-
-        conversationTokenRef.current = saveConversationState();
-        resetMessages();
-        generateConversationId();
+        const {context: currentContext} = useCopilotStore.getState();
 
         setContext({
             ...currentContext,
-            mode: MODE.ASK,
-            parameters: {taskName: rootClusterElementNodeData?.name},
-            source: Source.CLUSTER_ELEMENT,
+            mode: isWorkflowEditorSource(currentContext.source) ? currentContext.mode : MODE.ASK,
+            parameters: {},
+            source: Source.WORKFLOW_EDITOR,
         });
 
         setCopilotPanelOpen(true);
-    }, [rootClusterElementNodeData?.name, setCopilotPanelOpen, setContext]);
+    }, [setCopilotPanelOpen, setContext]);
 
     const handleCopilotClose = useCallback(() => {
-        useCopilotStore.getState().restoreConversationState(conversationTokenRef.current);
         setCopilotPanelOpen(false);
     }, [setCopilotPanelOpen]);
 
@@ -168,7 +161,6 @@ export default function useClusterElementsCanvasDialog({onOpenChange}: UseCluste
             onOpenChange(isOpen);
 
             if (!isOpen) {
-                useCopilotStore.getState().restoreConversationState(conversationTokenRef.current);
                 useClusterElementsCanvasDialogStore.getState().reset();
                 useClusterElementsDataStore.getState().reset();
                 useTestingModeStore.getState().resetTestingMode();
