@@ -27,6 +27,8 @@ import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.webhook.public_.web.rest.converter.CaseInsensitiveEnumPropertyEditorSupport;
 import com.bytechef.ee.embedded.webhook.public_.web.rest.model.EnvironmentModel;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.component.domain.WebhookTriggerFlags;
+import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -43,9 +45,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,6 +74,9 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnCoordinator
 @ConditionalOnEEVersion
 public class RequestTriggerApiController extends AbstractWebhookTriggerController implements RequestTriggerApi {
+
+    private static final Set<String> CREDENTIAL_HEADER_NAMES = Set.of(
+        "api-key", "authorization", "cookie", "proxy-authorization", "x-api-key");
 
     private static final Logger log = LoggerFactory.getLogger(RequestTriggerApiController.class);
 
@@ -354,11 +363,33 @@ public class RequestTriggerApiController extends AbstractWebhookTriggerControlle
     }
 
     private ResponseEntity<Object> processTrigger(WorkflowExecutionId workflowExecutionId) {
+        WebhookTriggerFlags webhookTriggerFlags = webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId);
+
         try {
-            return doProcessTrigger(workflowExecutionId, null, httpServletRequest, httpServletResponse);
+            WebhookRequest webhookRequest = removeCredentialHeaders(
+                getWebhookRequest(httpServletRequest, webhookTriggerFlags));
+
+            return doProcessTrigger(workflowExecutionId, webhookRequest, httpServletRequest, httpServletResponse);
         } catch (IOException | ServletException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private static WebhookRequest removeCredentialHeaders(WebhookRequest webhookRequest) {
+        Map<String, List<String>> requestHeaders = webhookRequest.headers();
+        Map<String, List<String>> headers = new HashMap<>();
+
+        for (Map.Entry<String, List<String>> entry : requestHeaders.entrySet()) {
+            String headerName = entry.getKey();
+
+            if (!CREDENTIAL_HEADER_NAMES.contains(headerName.toLowerCase(Locale.ROOT))) {
+                headers.put(headerName, entry.getValue());
+            }
+        }
+
+        return new WebhookRequest(
+            headers, webhookRequest.parameters(), webhookRequest.body(), webhookRequest.method(),
+            webhookRequest.validated());
     }
 
     private static Optional<String> findRequestTriggerName(Workflow workflow) {
