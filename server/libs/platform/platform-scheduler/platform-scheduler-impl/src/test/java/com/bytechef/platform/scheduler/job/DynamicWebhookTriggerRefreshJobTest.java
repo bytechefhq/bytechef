@@ -38,10 +38,13 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Assertions;
@@ -59,7 +62,7 @@ import org.quartz.TriggerKey;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-public class DynamicWebhookTriggerRefreshJobTest {
+class DynamicWebhookTriggerRefreshJobTest {
 
     private static final String WORKFLOW_ID = "workflow1";
     private static final Map<String, ?> WEBHOOK_PARAMETERS = Map.of("subscriptionId", "subscription-1");
@@ -78,7 +81,7 @@ public class DynamicWebhookTriggerRefreshJobTest {
     private DynamicWebhookTriggerRefreshJob dynamicWebhookTriggerRefreshJob;
 
     @BeforeEach
-    public void setUp() {
+    void setUp() {
         dynamicWebhookTriggerRefreshJob = new DynamicWebhookTriggerRefreshJob();
 
         dynamicWebhookTriggerRefreshJob.setPrincipalAccessorRegistry(jobPrincipalAccessorRegistry);
@@ -109,7 +112,7 @@ public class DynamicWebhookTriggerRefreshJobTest {
     }
 
     @Test
-    public void testExecuteRefreshesAndRequeuesUsingTheSameTriggerKey() throws Exception {
+    void testExecuteRefreshesAndRequeuesUsingTheSameTriggerKey() throws Exception {
         // Given
         Instant webhookExpirationDate = Instant.now()
             .plus(1, ChronoUnit.HOURS);
@@ -142,7 +145,7 @@ public class DynamicWebhookTriggerRefreshJobTest {
     }
 
     @Test
-    public void testExecuteWithoutConnection() throws Exception {
+    void testExecuteWithoutConnection() throws Exception {
         // Given
         when(triggerDefinitionFacade.executeDynamicWebhookRefresh(
             eq("testComponent"), eq(1), eq("testTriggerOperation"), any(), isNull()))
@@ -161,7 +164,7 @@ public class DynamicWebhookTriggerRefreshJobTest {
     }
 
     @Test
-    public void testExecuteWithoutWebhookExpirationDate() throws Exception {
+    void testExecuteWithoutWebhookExpirationDate() throws Exception {
         // Given
         when(triggerDefinitionFacade.executeDynamicWebhookRefresh(
             "testComponent", 1, "testTriggerOperation", WEBHOOK_PARAMETERS, 456L))
@@ -176,7 +179,60 @@ public class DynamicWebhookTriggerRefreshJobTest {
         verify(scheduler, never()).rescheduleJob(any(), any());
     }
 
+    @Test
+    void testExecuteRefreshesInTheTenantOfTheWorkflowExecutionId() throws Exception {
+        // Given
+        WorkflowExecutionId tenantWorkflowExecutionId = TenantContext.callWithTenantId(
+            "tenant1",
+            () -> WorkflowExecutionId.of(PlatformType.AUTOMATION, 123L, "test-webhook-workflow", "testTrigger"));
+
+        List<String> tenantIds = new ArrayList<>();
+
+        when(workflowService.getWorkflow(WORKFLOW_ID)).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return new Workflow(
+                WORKFLOW_ID,
+                """
+                    {
+                        "triggers": [
+                            {
+                                "name": "testTrigger",
+                                "type": "testComponent/v1/testTriggerOperation"
+                            }
+                        ]
+                    }
+                    """,
+                Format.JSON);
+        });
+        when(triggerStateFacade.<WebhookEnableOutput>fetchValue(any())).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return Optional.of(new WebhookEnableOutput(WEBHOOK_PARAMETERS, null));
+        });
+        when(triggerDefinitionFacade.executeDynamicWebhookRefresh(
+            "testComponent", 1, "testTriggerOperation", WEBHOOK_PARAMETERS, 456L))
+                .thenAnswer(invocation -> {
+                    tenantIds.add(TenantContext.getCurrentTenantId());
+
+                    return new WebhookEnableOutput(WEBHOOK_PARAMETERS, null);
+                });
+
+        when(jobExecutionContext.getMergedJobDataMap()).thenReturn(jobDataMap(tenantWorkflowExecutionId, 456L));
+
+        // When
+        dynamicWebhookTriggerRefreshJob.execute(jobExecutionContext);
+
+        // Then
+        Assertions.assertEquals(List.of("tenant1", "tenant1", "tenant1"), tenantIds);
+        Assertions.assertEquals(TenantContext.DEFAULT_TENANT_ID, TenantContext.getCurrentTenantId());
+    }
+
     private JobDataMap jobDataMap(Long connectionId) {
+        return jobDataMap(workflowExecutionId, connectionId);
+    }
+
+    private JobDataMap jobDataMap(WorkflowExecutionId workflowExecutionId, Long connectionId) {
         JobDataMap jobDataMap = new JobDataMap();
 
         jobDataMap.put("workflowExecutionId", workflowExecutionId.toString());
