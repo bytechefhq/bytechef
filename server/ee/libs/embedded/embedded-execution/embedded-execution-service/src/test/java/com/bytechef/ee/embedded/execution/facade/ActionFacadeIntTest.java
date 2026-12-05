@@ -83,7 +83,8 @@ class ActionFacadeIntTest {
         when(
             actionDefinitionFacade.executePerform(
                 eq("slack"), eq(1), eq("sendMessage"), any(), any(), any(), any(), any(), any(),
-                eq(Map.of("slack", 7L)), any(), any(), any(), anyBoolean(), any(), any(), any()))
+                eq(Map.of("slack", 7L)), any(), eq((long) Environment.STAGING.ordinal()), any(), anyBoolean(), any(),
+                any(), any()))
                     .thenReturn("ok");
 
         Object result = actionFacade.executeAction(
