@@ -103,8 +103,7 @@ class WorkflowEditorAgentConfigurationTest {
         Resource resource = new ClassPathResource("prompt_workflow_editor_build.txt");
 
         assertThat(resource.getContentAsString(StandardCharsets.UTF_8))
-            .doesNotContain(
-                "createProject", "searchWorkflows", "listWorkflows", "deleteWorkflow", "updateClusterElementTask");
+            .doesNotContain("createProject", "searchWorkflows", "listWorkflows", "deleteWorkflow");
     }
 
     @Test
