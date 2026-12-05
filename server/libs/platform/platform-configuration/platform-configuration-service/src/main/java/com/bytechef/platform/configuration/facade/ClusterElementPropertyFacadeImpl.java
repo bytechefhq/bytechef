@@ -34,8 +34,9 @@ public class ClusterElementPropertyFacadeImpl implements ClusterElementPropertyF
 
     private static final String CONNECTION_ACCESS =
         "#connectionId == null or isTenantAdmin() or (hasPermission(#connectionId, 'Connection', 'WORKFLOW_VIEW') " +
-            "and @mcpComponentConnectionAccess.isMcpComponentConnection(" +
-            "#mcpComponentId, #componentName, #componentVersion, #connectionId))";
+            "and (#mcpComponentId != null ? @mcpComponentConnectionAccess.isMcpComponentConnection(" +
+            "#mcpComponentId, #componentName, #componentVersion, #connectionId) : (#mcpServerId != null " +
+            "and @mcpComponentConnectionAccess.isMcpServerConnection(#mcpServerId, #connectionId))))";
 
     private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
 
@@ -48,8 +49,8 @@ public class ClusterElementPropertyFacadeImpl implements ClusterElementPropertyF
     @PreAuthorize(CONNECTION_ACCESS)
     public List<Property> getClusterElementDynamicProperties(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
-        Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, long mcpComponentId,
-        @Nullable Long connectionId) {
+        Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, @Nullable Long mcpComponentId,
+        @Nullable Long mcpServerId, @Nullable Long connectionId) {
 
         return clusterElementDefinitionFacade.executeDynamicProperties(
             componentName, componentVersion, clusterElementName, propertyName, inputParameters, lookupDependsOnPaths,
@@ -60,8 +61,8 @@ public class ClusterElementPropertyFacadeImpl implements ClusterElementPropertyF
     @PreAuthorize(CONNECTION_ACCESS)
     public List<Option> getClusterElementOptions(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
-        Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, long mcpComponentId,
-        @Nullable Long connectionId) {
+        Map<String, ?> inputParameters, List<String> lookupDependsOnPaths, @Nullable Long mcpComponentId,
+        @Nullable Long mcpServerId, @Nullable Long connectionId) {
 
         return clusterElementDefinitionFacade.executeOptions(
             componentName, componentVersion, clusterElementName, propertyName, inputParameters, Map.of(),

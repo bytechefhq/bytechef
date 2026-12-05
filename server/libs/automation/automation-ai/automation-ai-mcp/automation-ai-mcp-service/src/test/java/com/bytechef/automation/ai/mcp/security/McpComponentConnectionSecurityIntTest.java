@@ -47,6 +47,7 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -114,6 +115,7 @@ class McpComponentConnectionSecurityIntTest {
     private long mcpComponentId;
     private long otherEnvironmentMcpComponentId;
     private long mcpServerId;
+    private long embeddedMcpServerId;
 
     @BeforeEach
     void beforeEach() {
@@ -145,7 +147,9 @@ class McpComponentConnectionSecurityIntTest {
         McpServer embeddedMcpServer = mcpServerRepository.save(
             new McpServer("mcp-component-connection-embedded", PlatformType.EMBEDDED, Environment.DEVELOPMENT));
 
-        embeddedMcpComponentId = saveMcpComponent(1, embeddedMcpServer.getId(), SAME_ENVIRONMENT_CONNECTION_ID);
+        embeddedMcpServerId = embeddedMcpServer.getId();
+
+        embeddedMcpComponentId = saveMcpComponent(1, embeddedMcpServerId, SAME_ENVIRONMENT_CONNECTION_ID);
 
         when(connectionService.getConnection(SAME_ENVIRONMENT_CONNECTION_ID))
             .thenReturn(createConnection(Environment.DEVELOPMENT));
@@ -368,6 +372,38 @@ class McpComponentConnectionSecurityIntTest {
     }
 
     @Test
+    void testGetClusterElementOptionsOfANewMcpComponentAllowsAConnectionOfTheMcpServerWorkspaceAndEnvironment() {
+        authenticate(AuthorityConstants.USER);
+
+        getNewMcpComponentClusterElementOptions(mcpServerId, SAME_ENVIRONMENT_CONNECTION_ID);
+
+        verifyClusterElementOptionsExecuted(1, SAME_ENVIRONMENT_CONNECTION_ID);
+    }
+
+    @Test
+    void testGetClusterElementOptionsOfANewMcpComponentRejectsAConnectionOutsideTheMcpServerWorkspaceOrEnvironment() {
+        authenticate(AuthorityConstants.USER);
+
+        assertThatThrownBy(
+            () -> getNewMcpComponentClusterElementOptions(mcpServerId, OTHER_ENVIRONMENT_CONNECTION_ID))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(
+            () -> getNewMcpComponentClusterElementOptions(mcpServerId, FOREIGN_WORKSPACE_CONNECTION_ID))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(
+            () -> getNewMcpComponentClusterElementOptions(embeddedMcpServerId, SAME_ENVIRONMENT_CONNECTION_ID))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void testGetClusterElementOptionsRejectsAConnectionWithoutAnMcpComponentOrMcpServer() {
+        authenticate(AuthorityConstants.USER);
+
+        assertThatThrownBy(() -> getNewMcpComponentClusterElementOptions(null, SAME_ENVIRONMENT_CONNECTION_ID))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void testGetClusterElementDynamicPropertiesAllowsTheConnectionOfTheMcpComponent() {
         authenticate(AuthorityConstants.USER);
 
@@ -422,7 +458,7 @@ class McpComponentConnectionSecurityIntTest {
 
     private void getClusterElementDynamicProperties(long curMcpComponentId, int componentVersion, long connectionId) {
         clusterElementPropertyFacade.getClusterElementDynamicProperties(
-            "slack", componentVersion, "clusterElement", "property", Map.of(), List.of(), curMcpComponentId,
+            "slack", componentVersion, "clusterElement", "property", Map.of(), List.of(), curMcpComponentId, null,
             connectionId);
     }
 
@@ -430,8 +466,13 @@ class McpComponentConnectionSecurityIntTest {
         long curMcpComponentId, String componentName, int componentVersion, Long connectionId) {
 
         clusterElementPropertyFacade.getClusterElementOptions(
-            componentName, componentVersion, "clusterElement", "property", Map.of(), List.of(), curMcpComponentId,
+            componentName, componentVersion, "clusterElement", "property", Map.of(), List.of(), curMcpComponentId, null,
             connectionId);
+    }
+
+    private void getNewMcpComponentClusterElementOptions(@Nullable Long curMcpServerId, Long connectionId) {
+        clusterElementPropertyFacade.getClusterElementOptions(
+            "slack", 1, "clusterElement", "property", Map.of(), List.of(), null, curMcpServerId, connectionId);
     }
 
     private boolean isMcpComponentConnection(long curMcpComponentId, int componentVersion, long connectionId) {

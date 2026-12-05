@@ -9,7 +9,8 @@ extend type Query {
         connectionId: Long
         inputParameters: Map
         lookupDependsOnPaths: [String!]
-        mcpComponentId: ID!
+        mcpComponentId: ID
+        mcpServerId: ID
     ): [Property!]!
     clusterElementOptions(
         componentName: String!
@@ -19,7 +20,8 @@ extend type Query {
         connectionId: Long
         inputParameters: Map
         lookupDependsOnPaths: [String!]
-        mcpComponentId: ID!
+        mcpComponentId: ID
+        mcpServerId: ID
     ): [Option!]!
 }
 

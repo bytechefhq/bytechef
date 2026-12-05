@@ -42,11 +42,13 @@ class ClusterElementOptionGraphQlController {
     public List<Option> clusterElementOptions(
         @Argument String componentName, @Argument int componentVersion, @Argument String clusterElementName,
         @Argument String propertyName, @Argument Long connectionId, @Argument Map<String, ?> inputParameters,
-        @Argument List<String> lookupDependsOnPaths, @Argument long mcpComponentId) {
+        @Argument List<String> lookupDependsOnPaths, @Argument Long mcpComponentId,
+        @Argument Long mcpServerId) {
 
         return clusterElementPropertyFacade.getClusterElementOptions(
             componentName, componentVersion, clusterElementName, propertyName,
             inputParameters != null ? inputParameters : Map.of(),
-            lookupDependsOnPaths != null ? lookupDependsOnPaths : List.of(), mcpComponentId, connectionId);
+            lookupDependsOnPaths != null ? lookupDependsOnPaths : List.of(), mcpComponentId, mcpServerId,
+            connectionId);
     }
 }
