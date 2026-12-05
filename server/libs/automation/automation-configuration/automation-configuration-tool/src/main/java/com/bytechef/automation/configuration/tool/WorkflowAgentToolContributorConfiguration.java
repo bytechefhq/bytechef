@@ -47,9 +47,11 @@ public class WorkflowAgentToolContributorConfiguration {
             an existing one.""";
 
     private static final String BUILD_WORKFLOW_INSTRUCTIONS = """
-        To have the server build a workflow: createProject (if needed) → buildWorkflow with a plain-language \
-        instruction and the projectId for a new workflow or the workflowId for an existing one. buildWorkflow runs a \
-        server-side AI model and needs an AI provider enabled; if it reports none, author the workflow yourself.""";
+        Author workflows yourself with the component, task and workflow instruction tools. Call buildWorkflow only \
+        when the user asks for it or the build is too large for your context: it hands a plain-language instruction \
+        to a server-side AI model, takes the projectId for a new workflow (createProject first if needed) or the \
+        workflowId for an existing one, and needs an AI provider enabled; if it reports none, author the workflow \
+        yourself.""";
 
     private static final String IMPORTED_WORKFLOW_NAME = "Imported workflow";
 
