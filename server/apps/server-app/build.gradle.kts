@@ -287,6 +287,10 @@ dependencies {
     implementation(project(":server:libs:modules:task-dispatchers:suspend"))
     implementation(project(":server:libs:modules:task-dispatchers:terminate"))
 
+    implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-api"))
+    implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-graphql"))
+    implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-rest"))
+    implementation(project(":server:ee:libs:ai:ai-hub:ai-hub-service"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-rest"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-service"))
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-a2a:automation-ai-a2a-promotion"))
@@ -302,6 +306,7 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-rest"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-service"))
     implementation(project(":server:ee:libs:automation:automation-data-table:automation-data-table-promotion"))
+    implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-tool"))
     implementation(project(":server:ee:libs:automation:automation-data-table:automation-data-table-public-rest"))
     implementation(project(":server:ee:libs:automation:automation-promotion:automation-promotion-graphql"))
     implementation(project(":server:ee:libs:automation:automation-promotion:automation-promotion-service"))

@@ -16,7 +16,12 @@ export class ResumeError extends Error {
 }
 
 export interface ApprovalResolutionContextI {
-    resolveApproval: (resumeId: string, payload: Record<string, unknown>) => Promise<void>;
+    resolveApproval?: (resumeId: string, payload: Record<string, unknown>) => Promise<void>;
+    resolveToolApproval?: (
+        approvalId: number,
+        approved: boolean,
+        comment?: string
+    ) => Promise<{executionError?: string | null; status: string}>;
 }
 
 export const ApprovalResolutionContext = createContext<ApprovalResolutionContextI | null>(null);

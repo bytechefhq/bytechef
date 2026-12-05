@@ -32,11 +32,14 @@ function isCsrfProtectedUrl(url: string): boolean {
     return url.includes('/graphql') || url.includes('/internal/');
 }
 
+const AI_HUB_CHAT_URL_PATTERN = /\/internal\/ai\/chat\/ai_hub(?:[?#]|$)/;
+
 function handlesErrorInline(url: string): boolean {
     return (
         url.includes('/approval-form/') ||
         url.includes('/component-operations/') ||
         isInlineTestOutputUrl(url) ||
+        AI_HUB_CHAT_URL_PATTERN.test(url) ||
         url.includes('/ai/chat/ai_hub/status') ||
         /\/ai\/chat\/ai_hub\/[^/]+\/presence/.test(url)
     );
