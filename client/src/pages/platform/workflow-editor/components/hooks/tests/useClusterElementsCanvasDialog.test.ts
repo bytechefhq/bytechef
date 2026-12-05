@@ -103,68 +103,67 @@ describe('useClusterElementsCanvasDialog', () => {
     });
 
     describe('copilot conversation', () => {
-        it('saves the current conversation and starts a cluster element one when the copilot opens', () => {
+        it('opens the workflow editor copilot and keeps its conversation and mode', () => {
             const {result} = renderHook(() => useClusterElementsCanvasDialog({onOpenChange: vi.fn()}));
 
             act(() => result.current.handleCopilotClick());
 
             const state = useCopilotStore.getState();
 
-            expect(state.conversationStack).toHaveLength(1);
-            expect(state.messages).toEqual([]);
-            expect(state.context).toEqual({
-                mode: MODE.ASK,
-                parameters: {taskName: 'aiAgent_1'},
-                source: Source.CLUSTER_ELEMENT,
-            });
+            expect(state.conversationStack).toHaveLength(0);
+            expect(state.messages).toEqual([{content: 'editor conversation', role: 'user'}]);
+            expect(state.context).toEqual({mode: MODE.BUILD, parameters: {}, source: Source.WORKFLOW_EDITOR});
             expect(useClusterElementsCanvasDialogStore.getState().copilotPanelOpen).toBe(true);
         });
 
-        it('restores the saved conversation when the copilot closes', () => {
+        it('opens the workflow editor copilot in ask mode when another copilot was active', () => {
+            useCopilotStore.setState({context: {mode: MODE.BUILD, parameters: {}, source: Source.SKILLS}});
+
+            const {result} = renderHook(() => useClusterElementsCanvasDialog({onOpenChange: vi.fn()}));
+
+            act(() => result.current.handleCopilotClick());
+
+            expect(useCopilotStore.getState().context).toEqual({
+                mode: MODE.ASK,
+                parameters: {},
+                source: Source.WORKFLOW_EDITOR,
+            });
+        });
+
+        it('keeps the conversation when the copilot closes', () => {
             const {result} = renderHook(() => useClusterElementsCanvasDialog({onOpenChange: vi.fn()}));
 
             act(() => result.current.handleCopilotClick());
 
             act(() => result.current.handleCopilotClose());
 
-            const state = useCopilotStore.getState();
-
-            expect(state.conversationStack).toHaveLength(0);
-            expect(state.context).toEqual(originalContext);
-            expect(state.messages).toEqual([{content: 'editor conversation', role: 'user'}]);
+            expect(useCopilotStore.getState().messages).toEqual([{content: 'editor conversation', role: 'user'}]);
             expect(useClusterElementsCanvasDialogStore.getState().copilotPanelOpen).toBe(false);
         });
 
-        it('restores the saved conversation and closes the evals panel when the dialog closes', () => {
+        it('closes the evals panel when the dialog closes', () => {
             const onOpenChange = vi.fn();
 
             const {result} = renderHook(() => useClusterElementsCanvasDialog({onOpenChange}));
-
-            act(() => result.current.handleCopilotClick());
 
             useAiAgentEvalsStore.setState({evalsPanelOpen: true});
 
             act(() => result.current.handleClose());
 
             expect(onOpenChange).toHaveBeenCalledWith(false);
-            expect(useCopilotStore.getState().context).toEqual(originalContext);
-            expect(useCopilotStore.getState().conversationStack).toHaveLength(0);
             expect(useAiAgentEvalsStore.getState().evalsPanelOpen).toBe(false);
         });
 
-        it('keeps the conversation and the evals panel when the dialog opens', () => {
+        it('keeps the evals panel when the dialog opens', () => {
             const onOpenChange = vi.fn();
 
             const {result} = renderHook(() => useClusterElementsCanvasDialog({onOpenChange}));
-
-            act(() => result.current.handleCopilotClick());
 
             useAiAgentEvalsStore.setState({evalsPanelOpen: true});
 
             act(() => result.current.handleOpenChange(true));
 
             expect(onOpenChange).toHaveBeenCalledWith(true);
-            expect(useCopilotStore.getState().conversationStack).toHaveLength(1);
             expect(useAiAgentEvalsStore.getState().evalsPanelOpen).toBe(true);
         });
     });
