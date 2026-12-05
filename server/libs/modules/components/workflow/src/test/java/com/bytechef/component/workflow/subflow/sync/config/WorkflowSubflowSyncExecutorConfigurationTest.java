@@ -18,14 +18,18 @@ package com.bytechef.component.workflow.subflow.sync.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Task;
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.listener.SharedApplicationEventListener;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandler;
@@ -34,6 +38,7 @@ import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolver;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.JobService;
@@ -44,10 +49,14 @@ import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
+import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -61,6 +70,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.ApplicationEventPublisher;
@@ -78,8 +88,11 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
     private static final int MAX_SUBFLOW_DEPTH = 3;
     private static final String TASK_DISPATCHER_PACKAGE = "com.bytechef.task.dispatcher";
 
+    private final ChildJobPrincipalFactory childJobPrincipalFactory = mock(ChildJobPrincipalFactory.class);
     private final JobService jobService = mock(JobService.class);
+    private final PrincipalJobFacade principalJobFacade = mock(PrincipalJobFacade.class);
     private final SubflowResolver subflowResolver = mock(SubflowResolver.class);
+    private final WorkflowService workflowService = mock(WorkflowService.class);
     private final WorkflowSubflowSyncExecutorConfiguration workflowSubflowSyncExecutorConfiguration =
         new WorkflowSubflowSyncExecutorConfiguration();
 
@@ -134,6 +147,51 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
         assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("resolved");
+    }
+
+    @Test
+    void testExecuteCreatesTheChildJobUnderTheCallersPrincipalAndWorkflowVersion() {
+        when(jobService.fetchJob(1L)).thenReturn(Optional.of(job(Map.of())));
+        when(subflowResolver.resolveSubflow("uuid-1", "newWorkflowCall", false))
+            .thenReturn(new Subflow("latest-workflow-id", "newWorkflowCall"));
+        when(childJobPrincipalFactory.fetchPrincipalLinkedTarget(1L, "latest-workflow-id"))
+            .thenReturn(Optional.of(new ChildJobTarget(42L, "deployed-workflow-id")));
+        when(workflowService.getWorkflow("deployed-workflow-id")).thenReturn(mock(Workflow.class));
+        when(principalJobFacade.createSyncJob(any(), eq(42L), eq(PlatformType.AUTOMATION)))
+            .thenThrow(new IllegalStateException("created under the principal"));
+
+        SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
+
+        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), false, 1L))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("created under the principal");
+
+        ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
+            ArgumentCaptor.forClass(JobParametersDTO.class);
+
+        verify(principalJobFacade).createSyncJob(
+            jobParametersDTOArgumentCaptor.capture(), eq(42L), eq(PlatformType.AUTOMATION));
+
+        JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
+
+        assertThat(jobParametersDTO.getWorkflowId()).isEqualTo("deployed-workflow-id");
+    }
+
+    @Test
+    void testExecuteInTheEditorDoesNotLinkTheChildJobToAPrincipal() {
+        when(subflowResolver.resolveSubflow("uuid-1", "newWorkflowCall", true))
+            .thenReturn(new Subflow("latest-workflow-id", "newWorkflowCall"));
+        when(workflowService.getWorkflow("latest-workflow-id"))
+            .thenThrow(new IllegalArgumentException("unlinked"));
+
+        SubflowSyncExecutor subflowSyncExecutor = createSubflowSyncExecutor();
+
+        assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), true, 1L))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("unlinked");
+
+        verify(childJobPrincipalFactory, never()).fetchPrincipalLinkedTarget(anyLong(), anyString());
+        verify(principalJobFacade, never()).createSyncJob(any(), anyLong(), any());
     }
 
     @Test
@@ -219,12 +277,17 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         when(sharedApplicationEventListenerProvider.orderedStream()).thenReturn(Stream.empty());
 
+        @SuppressWarnings("unchecked")
+        ObjectProvider<PrincipalJobFacade> principalJobFacadeProvider = mock(ObjectProvider.class);
+
+        when(principalJobFacadeProvider.getObject()).thenReturn(principalJobFacade);
+
         return workflowSubflowSyncExecutorConfiguration.subflowSyncExecutor(
-            applicationProperties, mock(ChildJobPrincipalFactory.class), mock(ContextService.class),
-            mock(CounterService.class), mock(TaskFileStorage.class), new MockEnvironment(), mock(Evaluator.class),
-            mock(ApplicationEventPublisher.class), jobService, sharedApplicationEventListenerProvider,
-            subflowResolver, List.of(), mock(TaskExecutionService.class), mock(TaskHandlerRegistry.class),
-            mock(WorkflowService.class));
+            applicationProperties, childJobPrincipalFactory, mock(ContextService.class), mock(CounterService.class),
+            mock(TaskFileStorage.class), new MockEnvironment(), mock(Evaluator.class),
+            mock(ApplicationEventPublisher.class), jobService, principalJobFacadeProvider,
+            sharedApplicationEventListenerProvider, subflowResolver, List.of(), mock(TaskExecutionService.class),
+            mock(TaskHandlerRegistry.class), workflowService);
     }
 
     private static Job job(Map<String, ?> metadata) {

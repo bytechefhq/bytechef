@@ -12,6 +12,7 @@ import com.bytechef.ee.remote.client.LoadBalancedRestClient;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,7 +49,22 @@ public class RemoteChildJobPrincipalFactoryClient implements ChildJobPrincipalFa
             new CreatePrincipalLinkedJobRequest(referenceJobId, jobParametersDTO), Long.class);
     }
 
+    @Override
+    public Optional<ChildJobTarget> fetchPrincipalLinkedTarget(long referenceJobId, String workflowId) {
+        ChildJobTarget childJobTarget = loadBalancedRestClient.post(
+            uriBuilder -> uriBuilder
+                .host(CONFIGURATION_APP)
+                .path(CHILD_JOB_PRINCIPAL_FACTORY + "/fetch-principal-linked-target")
+                .build(),
+            new FetchPrincipalLinkedTargetRequest(referenceJobId, workflowId), ChildJobTarget.class);
+
+        return Optional.ofNullable(childJobTarget);
+    }
+
     @SuppressFBWarnings("EI")
     public record CreatePrincipalLinkedJobRequest(long referenceJobId, JobParametersDTO jobParameters) {
+    }
+
+    public record FetchPrincipalLinkedTargetRequest(long referenceJobId, String workflowId) {
     }
 }

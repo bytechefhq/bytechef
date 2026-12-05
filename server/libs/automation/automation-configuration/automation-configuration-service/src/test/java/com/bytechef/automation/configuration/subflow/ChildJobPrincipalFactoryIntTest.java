@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.configuration.subflow;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -44,6 +45,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.Map;
 import java.util.Objects;
@@ -271,6 +273,32 @@ class ChildJobPrincipalFactoryIntTest {
         verify(principalJobFacade).createPrincipalLinkedJob(
             argThat((JobParametersDTO jobParametersDTO) -> "child-v1".equals(jobParametersDTO.getWorkflowId())),
             eq(behindProjectDeploymentId), eq(PlatformType.AUTOMATION));
+    }
+
+    @Test
+    void testSyncChildOfTheSameProjectTargetsTheCallerDeploymentsOwnVersion() {
+        Project project = saveProject("template", workspace);
+        UUID childUuid = UUID.randomUUID();
+
+        saveProjectWorkflow(project, 1, "child-v1", childUuid);
+        saveProjectWorkflow(project, 2, "child-v2", childUuid);
+
+        long behindProjectDeploymentId = saveDeployment(project, Environment.PRODUCTION, true, 1, "child-v1");
+
+        saveDeployment(project, Environment.PRODUCTION, true, 2, "child-v2");
+
+        givenParentPrincipal(behindProjectDeploymentId);
+
+        assertThat(childJobPrincipalFactory.fetchPrincipalLinkedTarget(PARENT_JOB_ID, "child-v2"))
+            .contains(new ChildJobTarget(behindProjectDeploymentId, "child-v1"));
+    }
+
+    @Test
+    void testSyncChildOfAParentWithoutAPrincipalHasNoTarget() {
+        when(principalJobService.fetchJobPrincipalId(PARENT_JOB_ID, PlatformType.AUTOMATION))
+            .thenReturn(Optional.empty());
+
+        assertThat(childJobPrincipalFactory.fetchPrincipalLinkedTarget(PARENT_JOB_ID, "childWorkflow")).isEmpty();
     }
 
     @Test
