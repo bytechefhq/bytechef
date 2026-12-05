@@ -302,6 +302,45 @@ class ConnectedUserRunResolverIntTest {
     }
 
     @Test
+    void testResolvesRunThatStartedBeforeTheProjectWasRepublished() {
+        long automationProjectId = createAutomationProject("Republished Run");
+
+        String templateWorkflowUuid = addAutomation(automationProjectId);
+
+        publishAndPinProject(automationProjectId);
+
+        ConnectedUser connectedUser = createConnectedUser();
+
+        String copyWorkflowUuid = connectedUserProjectFacade.copyWorkflowTemplate(
+            connectedUser.getExternalId(), templateWorkflowUuid, Environment.PRODUCTION);
+
+        connectedUserProjectFacade.publishProjectWorkflow(
+            connectedUser.getExternalId(), copyWorkflowUuid, "first", null);
+
+        ConnectedUserProject connectedUserProject = connectedUserProjectService
+            .fetchConnectUserProject(connectedUser.getExternalId(), Environment.PRODUCTION)
+            .orElseThrow();
+
+        long projectDeploymentId = projectDeploymentService.getProjectDeploymentId(
+            connectedUserProject.getProjectId(), Environment.PRODUCTION);
+
+        String firstWorkflowId = projectWorkflowService
+            .fetchProjectWorkflowWorkflowId(projectDeploymentId, copyWorkflowUuid)
+            .orElseThrow();
+
+        connectedUserProjectFacade.publishProjectWorkflow(
+            connectedUser.getExternalId(), copyWorkflowUuid, "second", null);
+
+        Optional<ConnectedUserRun> connectedUserRun = connectedUserRunResolver.resolve(
+            mockDeployedRun(projectDeploymentId, firstWorkflowId));
+
+        assertThat(connectedUserRun).contains(
+            new ConnectedUserRun(
+                Objects.requireNonNull(connectedUser.getId()), connectedUser.getExternalId(), Environment.PRODUCTION,
+                copyWorkflowUuid));
+    }
+
+    @Test
     void testResolvesProvisionedReferenceRun() {
         long automationProjectId = createAutomationProject("Reference Run");
 
