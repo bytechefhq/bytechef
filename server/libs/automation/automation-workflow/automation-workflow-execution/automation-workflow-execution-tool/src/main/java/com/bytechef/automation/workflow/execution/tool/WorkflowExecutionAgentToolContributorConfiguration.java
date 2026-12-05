@@ -47,7 +47,7 @@ public class WorkflowExecutionAgentToolContributorConfiguration {
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
                 "debugWorkflowExecution", WorkflowExecutionAgentType.DEBUG_WORKFLOW_EXECUTION,
-                Set.of(AgentToolScope.MANAGEMENT_MCP),
+                Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP),
                 variant -> variant == AgentToolVariant.BUILD
                     ? workflowExecutionBuildFactoryProvider.getIfAvailable() : null,
                 chatClientFactory -> new WorkflowExecutionAgentToolCallback(chatClientFactory, chatModelResolver)));

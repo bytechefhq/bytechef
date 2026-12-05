@@ -226,10 +226,10 @@ class AgentToolContributorConfigurationTest {
     @Test
     void testScopesPutTheWorkflowAgentsOnTheProjectPanelAndTheManagementAgentsOnTheManagementMcpServer() {
         Map<String, Set<AgentToolScope>> expectedScopes = Map.of(
-            "authorSkill", Set.of(AgentToolScope.MANAGEMENT_MCP),
+            "authorSkill", Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP),
             "buildWorkflow",
             Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            "debugWorkflowExecution", Set.of(AgentToolScope.MANAGEMENT_MCP),
+            "debugWorkflowExecution", Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP),
             "importWorkflow",
             Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT));
 
