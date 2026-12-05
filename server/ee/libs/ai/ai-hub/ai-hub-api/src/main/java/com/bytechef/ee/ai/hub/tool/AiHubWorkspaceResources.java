@@ -26,6 +26,10 @@ public interface AiHubWorkspaceResources {
 
     List<ChatWorkflow> getChatWorkflows(long workspaceId, @Nullable Long environmentId);
 
+    boolean hasAiAgents();
+
+    boolean isAiAgentVisible(long aiAgentId);
+
     boolean isWorkflowInProject(String workflowId, String projectId);
 
     record ChatWorkflow(long projectDeploymentId, long projectId, String workflowExecutionId, String workflowLabel) {

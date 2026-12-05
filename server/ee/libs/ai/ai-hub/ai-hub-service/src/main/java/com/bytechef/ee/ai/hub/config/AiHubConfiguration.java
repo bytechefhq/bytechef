@@ -39,6 +39,7 @@ import com.bytechef.ee.ai.hub.tool.AiHubChatArtifactRecorder;
 import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
 import com.bytechef.ee.ai.hub.tool.CreateWorkflowChatToolCallback;
 import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
+import com.bytechef.ee.ai.hub.tool.OpenAiAgentTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowChatTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.OpenWorkflowTabToolCallback;
 import com.bytechef.ee.ai.hub.tool.SearchDocsTools;
@@ -114,6 +115,7 @@ public class AiHubConfiguration {
         addUnpinned(
             toolCallbacks,
             searchDocsToolCallbacks(embeddingProviderStatusProviderProvider, copilotPgVectorStoreProvider));
+        addPinned(toolCallbacks, openAiAgentTabToolCallbacks(workspaceResources, null));
         addPinned(toolCallbacks, List.of(new OpenWorkflowTabToolCallback(workspaceResources, null)));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(chatService, chatAccessPolicy)));
 
@@ -137,6 +139,7 @@ public class AiHubConfiguration {
         addUnpinned(
             toolCallbacks,
             searchDocsToolCallbacks(embeddingProviderStatusProviderProvider, copilotPgVectorStoreProvider));
+        addPinned(toolCallbacks, openAiAgentTabToolCallbacks(workspaceResources, aiHubChatArtifactRecorder));
         addPinned(
             toolCallbacks, List.of(new OpenWorkflowTabToolCallback(workspaceResources, aiHubChatArtifactRecorder)));
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(chatService, chatAccessPolicy)));
@@ -316,6 +319,16 @@ public class AiHubConfiguration {
         }
 
         return List.of(ToolCallbacks.from(new SearchDocsTools(embeddingProviderStatusProvider, copilotPgVectorStore)));
+    }
+
+    static List<ToolCallback> openAiAgentTabToolCallbacks(
+        AiHubWorkspaceResources workspaceResources, @Nullable AiHubChatArtifactRecorder aiHubChatArtifactRecorder) {
+
+        if (!workspaceResources.hasAiAgents()) {
+            return List.of();
+        }
+
+        return List.of(new OpenAiAgentTabToolCallback(workspaceResources, aiHubChatArtifactRecorder));
     }
 
     static List<ToolCallback> agentToolCallbacks(

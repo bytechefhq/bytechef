@@ -20,6 +20,9 @@ import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
+import com.bytechef.automation.ai.agent.tool.config.AiAgentAgentToolCallbackContributorConfiguration;
 import com.bytechef.automation.ai.tool.AutomationWorkspaceScopedToolCallbackFactory;
 import com.bytechef.automation.configuration.facade.ProjectCategoryFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
@@ -105,6 +108,7 @@ public final class AiHubAgentFixtures {
     public final AiHubToolApprovalService approvalService = mock(AiHubToolApprovalService.class);
     public final AiHubChatService chatService = mock(AiHubChatService.class);
     public final AiHubChatAccessPolicy chatAccessPolicy = mock(AiHubChatAccessPolicy.class);
+    public final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
     public final ChatModel chatModel = mock(ChatModel.class);
     public final ComponentTools componentTools = mock(ComponentTools.class);
     public final TaskDispatcherTools taskDispatcherTools = new TaskDispatcherTools(null);
@@ -151,6 +155,7 @@ public final class AiHubAgentFixtures {
 
     @SuppressWarnings("unchecked")
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
+        when(workspaceResources.hasAiAgents()).thenReturn(true);
         when(policy.isGatedByDefault(anyString())).thenAnswer(
             invocation -> AiHubToolApprovalDefaults.isGatedByPrefix(invocation.getArgument(0, String.class)));
         when(securityContextRehydrator.withUserSecurityContext(any(), any()))
@@ -282,6 +287,8 @@ public final class AiHubAgentFixtures {
                 availableProvider(taskDispatcherTools)),
             new CheckWorkflowAgentToolCallbackContributorConfiguration().checkWorkflowAgentToolCallbackContributor(
                 persistedWorkflowCheckerProvider(), projectServiceProvider()),
+            new AiAgentAgentToolCallbackContributorConfiguration().aiAgentAgentToolCallbackContributor(
+                aiAgentToolCallbacksFactoryProvider()),
             new InteractivePickerAgentToolCallbackContributorConfiguration()
                 .interactivePickerAgentToolCallbackContributor(availableProvider(interactivePickerToolCallbacks)));
     }
@@ -348,6 +355,11 @@ public final class AiHubAgentFixtures {
                 projectDeploymentFacade, mock(ProjectFacade.class), mock(ProjectWorkflowService.class)));
 
         return provider;
+    }
+
+    public ObjectProvider<AiAgentToolCallbacksFactory> aiAgentToolCallbacksFactoryProvider() {
+        return availableProvider(
+            new AiAgentToolCallbacksFactory(aiAgentFacade, mock(ClusterElementDefinitionService.class), null, null));
     }
 
     @SuppressWarnings("unchecked")

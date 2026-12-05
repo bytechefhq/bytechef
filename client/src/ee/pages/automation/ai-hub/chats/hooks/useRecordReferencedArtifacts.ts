@@ -1,4 +1,9 @@
-import {type AiHubTabType, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {
+    type AiHubTabType,
+    type AiHubWorkflowTabI,
+    getTabGenericId,
+    useAiHubTabsStore,
+} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {AiHubChatArtifactKind, useRecordReferencedAiHubChatArtifactMutation} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef} from 'react';
@@ -36,7 +41,10 @@ export default function useRecordReferencedArtifacts(
         }
 
         for (const tab of openTabs) {
-            const dedupeKey = `${chatId}:${AiHubChatArtifactKind.WorkflowReferenced}:${tab.workflowId}`;
+            const artifactId = getTabGenericId(tab);
+            const kind = toArtifactKind(tab);
+
+            const dedupeKey = `${chatId}:${kind}:${artifactId}`;
 
             if (seenRef.current.has(dedupeKey)) {
                 continue;
@@ -46,11 +54,11 @@ export default function useRecordReferencedArtifacts(
 
             recordMutation.mutate({
                 input: {
-                    artifactId: tab.workflowId,
+                    artifactId,
                     artifactName: tab.name,
                     chatId: String(chatId),
-                    kind: AiHubChatArtifactKind.WorkflowReferenced,
-                    metadataJson: JSON.stringify(toWorkflowMetadata(tab)),
+                    kind,
+                    metadataJson: tab.kind === 'workflow' ? JSON.stringify(toWorkflowMetadata(tab)) : undefined,
                     workspaceId: String(workspaceId),
                 },
             });
@@ -59,6 +67,10 @@ export default function useRecordReferencedArtifacts(
     }, [enabled, openTabs, chatId, tabsActiveChatId, workspaceId]);
 }
 
-function toWorkflowMetadata(tab: AiHubTabType): {projectId: string; projectWorkflowId: number} {
+function toArtifactKind(tab: AiHubTabType): AiHubChatArtifactKind {
+    return tab.kind === 'aiAgent' ? AiHubChatArtifactKind.AiAgentReferenced : AiHubChatArtifactKind.WorkflowReferenced;
+}
+
+function toWorkflowMetadata(tab: AiHubWorkflowTabI): {projectId: string; projectWorkflowId: number} {
     return {projectId: tab.projectId, projectWorkflowId: tab.projectWorkflowId};
 }

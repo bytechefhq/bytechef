@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -35,18 +36,20 @@ final class AutomationAiHubWorkspaceResourcesTest {
 
     private static final long WORKSPACE_ID = 7L;
 
+    private final AiAgentFacade aiAgentFacade = mock(AiAgentFacade.class);
     private final ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
     private final ProjectWorkflowFacade projectWorkflowFacade = mock(ProjectWorkflowFacade.class);
     private final ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
 
     private final AutomationAiHubWorkspaceResources workspaceResources = new AutomationAiHubWorkspaceResources(
+        providerOf(AiAgentFacade.class, aiAgentFacade),
         providerOf(ProjectDeploymentFacade.class, projectDeploymentFacade),
         providerOf(ProjectWorkflowFacade.class, projectWorkflowFacade),
         providerOf(ProjectWorkflowService.class, projectWorkflowService));
 
     private final AutomationAiHubWorkspaceResources emptyWorkspaceResources = new AutomationAiHubWorkspaceResources(
-        providerOf(ProjectDeploymentFacade.class, null), providerOf(ProjectWorkflowFacade.class, null),
-        providerOf(ProjectWorkflowService.class, null));
+        providerOf(AiAgentFacade.class, null), providerOf(ProjectDeploymentFacade.class, null),
+        providerOf(ProjectWorkflowFacade.class, null), providerOf(ProjectWorkflowService.class, null));
 
     @Test
     void testFetchChatWorkflowMapsTheFacadeChatWorkflow() {
@@ -119,6 +122,38 @@ final class AutomationAiHubWorkspaceResourcesTest {
     @Test
     void testFetchExistingWorkflowIdsIsEmptyWithoutTheWorkflowService() {
         assertThat(emptyWorkspaceResources.fetchExistingWorkflowIds(List.of("wf-001"))).isEmpty();
+    }
+
+    @Test
+    void testHasAiAgentsFollowsFacadeAvailability() {
+        assertThat(workspaceResources.hasAiAgents()).isTrue();
+        assertThat(emptyWorkspaceResources.hasAiAgents()).isFalse();
+    }
+
+    @Test
+    void testIsAiAgentVisibleWhenTheFacadeReturnsTheAgent() {
+        assertThat(workspaceResources.isAiAgentVisible(12L)).isTrue();
+
+        verify(aiAgentFacade).getAgent(12L);
+    }
+
+    @Test
+    void testIsAiAgentVisibleIsFalseForAnUnknownAgent() {
+        when(aiAgentFacade.getAgent(13L)).thenThrow(new IllegalArgumentException("AiAgent with id 13 not found"));
+
+        assertThat(workspaceResources.isAiAgentVisible(13L)).isFalse();
+    }
+
+    @Test
+    void testIsAiAgentVisibleIsFalseWhenAccessIsDenied() {
+        when(aiAgentFacade.getAgent(14L)).thenThrow(new AccessDeniedException("denied"));
+
+        assertThat(workspaceResources.isAiAgentVisible(14L)).isFalse();
+    }
+
+    @Test
+    void testIsAiAgentVisibleIsFalseWithoutTheAiAgentFacade() {
+        assertThat(emptyWorkspaceResources.isAiAgentVisible(12L)).isFalse();
     }
 
     @Test

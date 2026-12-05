@@ -46,6 +46,7 @@ dependencies {
 
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
+    testImplementation(project(":server:libs:automation:automation-ai:automation-ai-agent:automation-ai-agent-api"))
     testImplementation("io.projectreactor:reactor-test")
     testImplementation(project(":server:libs:ai:ai-copilot:ai-copilot-tool-api"))
     testImplementation(project(":server:libs:ai:ai-copilot:ai-copilot-service"))
@@ -66,10 +67,12 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-component:platform-component-tool"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-tool"))
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-tool"))
+    testImplementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-api"))
     testImplementation(project(":server:libs:automation:automation-workflow:automation-workflow-execution:automation-workflow-execution-api"))
     testImplementation(project(":server:libs:config:app-config"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-api"))
+    testImplementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:ee:libs:ai:ai-hub:ai-hub-rest")) {
         exclude(module = "ai-hub-service")
