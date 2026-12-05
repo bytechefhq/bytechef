@@ -94,7 +94,7 @@ class CopilotConfigurationTest {
 
     private final CopilotConfiguration copilotConfiguration = new CopilotConfiguration(
         PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE,
-        PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE,
+        PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE,
         mock(WorkflowValidatorTools.class), mock(WorkflowInstructionTools.class),
         mock(InteractivePickerToolCallbacks.class), mock(ActionDefinitionService.class),
         mock(ActionDefinitionFacade.class), mock(TriggerDefinitionService.class), mock(TriggerDefinitionFacade.class),
@@ -127,7 +127,7 @@ class CopilotConfigurationTest {
         }
 
         assertThat(agentIds)
-            .hasSize(10)
+            .hasSize(8)
             .doesNotHaveDuplicates()
             .allSatisfy(agentId -> assertThat(copilotAgentTypeKeys).contains(agentId))
             .contains("script_code_editor_ask", "script_code_editor_build", "converter_build", "mcp_server_build");
@@ -342,8 +342,8 @@ class CopilotConfigurationTest {
         return new CopilotConfiguration(
             PROMPT_RESOURCE, new ClassPathResource("prompt_workflow_editor_build.txt"),
             new ClassPathResource("prompt_workflow_editor_build_sub_agent.txt"), PROMPT_RESOURCE, PROMPT_RESOURCE,
-            PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE,
-            mock(WorkflowValidatorTools.class), mock(WorkflowInstructionTools.class),
+            PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, PROMPT_RESOURCE, mock(WorkflowValidatorTools.class),
+            mock(WorkflowInstructionTools.class),
             mock(InteractivePickerToolCallbacks.class), mock(ActionDefinitionService.class),
             mock(ActionDefinitionFacade.class), mock(TriggerDefinitionService.class),
             mock(TriggerDefinitionFacade.class), mock(PropertyOptionsResolver.class),
