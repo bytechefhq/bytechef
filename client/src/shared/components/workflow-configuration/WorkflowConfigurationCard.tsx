@@ -52,7 +52,9 @@ const WorkflowConfigurationCard = ({
             className={twMerge(
                 showWorkflowToggle && 'flex min-w-0 flex-col gap-3 rounded-lg border-0 p-2 transition-colors',
                 showWorkflowToggle &&
-                    (enabled ? 'bg-surface-main' : 'bg-surface-neutral-secondary/50 hover:bg-surface-neutral-secondary')
+                    (enabled
+                        ? 'bg-surface-brand-secondary dark:bg-surface-main'
+                        : 'bg-surface-neutral-secondary/50 hover:bg-surface-neutral-secondary')
             )}
             data-enabled={showWorkflowToggle ? enabled : undefined}
         >
@@ -68,7 +70,7 @@ const WorkflowConfigurationCard = ({
                         <div
                             className={twMerge(
                                 'rounded-lg bg-surface-neutral-tertiary p-2',
-                                enabled && 'bg-surface-brand-secondary'
+                                enabled && 'bg-surface-neutral-primary dark:bg-surface-brand-secondary'
                             )}
                         >
                             <WorkflowIcon
