@@ -1,0 +1,37 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.embedded.configuration.tool;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ee.embedded.configuration.tool.copilot.EmbeddedCopilotWorkflowOwners;
+import org.junit.jupiter.api.Test;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+class EmbeddedCopilotSourceTest {
+
+    @Test
+    void testEmbeddedSourcesAreOwnedByTheIntegrationDomain() {
+        assertThat(EmbeddedCopilotSource.values())
+            .filteredOn(source -> source.name()
+                .endsWith("_EMBEDDED"))
+            .hasSize(3)
+            .allMatch(source -> EmbeddedCopilotWorkflowOwners.INTEGRATION.equals(source.workflowOwner()));
+    }
+
+    @Test
+    void testEmbeddedAgentIdsCombineTheSourceAndMode() {
+        assertThat(EmbeddedCopilotSource.WORKFLOW_EDITOR_EMBEDDED.agentId(Mode.BUILD))
+            .isEqualTo("workflow_editor_embedded_build");
+    }
+}
