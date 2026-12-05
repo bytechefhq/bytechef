@@ -115,6 +115,23 @@ public class OnErrorTaskDispatcherIntTest {
     }
 
     @Test
+    public void testOnErrorTaskDispatcherExposesErrorToErrorBranch() {
+        taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("on-error_v1-error-in-error-branch".getBytes(StandardCharsets.UTF_8)),
+            Collections.emptyMap(),
+            this::getTaskCompletionHandlerFactories,
+            this::getTaskDispatcherResolverFactories,
+            this::getTaskHandlerMap);
+
+        Assertions.assertEquals("test exception", testVarTaskHandler.get("errorMessageVar"));
+
+        // the second error branch task still sees the error
+        Assertions.assertInstanceOf(List.class, testVarTaskHandler.get("errorStackTraceVar"));
+        Assertions.assertFalse(((List<?>) testVarTaskHandler.get("errorStackTraceVar")).isEmpty());
+        Assertions.assertEquals("end", testVarTaskHandler.get("endVar"));
+    }
+
+    @Test
     public void testOnErrorTaskDispatcherWhenExceptionInOnErrorBranch() {
         ExecutionException executionException = Assertions.assertThrows(
             ExecutionException.class, () -> taskDispatcherJobTestExecutor.execute(
