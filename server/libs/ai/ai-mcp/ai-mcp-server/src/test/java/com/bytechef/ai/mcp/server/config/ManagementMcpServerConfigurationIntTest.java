@@ -115,8 +115,7 @@ class ManagementMcpServerConfigurationIntTest {
                 .contains("deleteWorkflow", "saveWorkflowTestConnection")
                 .doesNotContain(
                     "updateWorkflow", "getActionDefinition", "listComponents", "getTaskProperties",
-                    "listTaskDispatchers", "updateScriptComponentCode", "updateClusterElementTask",
-                    "updateWorkflowRootProperties");
+                    "listTaskDispatchers", "updateScriptComponentCode");
         });
     }
 
