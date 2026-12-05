@@ -50,7 +50,10 @@ public class InfobipConstants {
     public static final String MESSAGE_ID = "messageId";
     public static final String NAME = "name";
     public static final String NUMBER = "number";
+    public static final String CALLBACK_DATA = "callbackData";
+    public static final String NOTIFY_URL = "notifyUrl";
     public static final String PLACEHOLDERS = "placeholders";
+    public static final String PLACEHOLDER_VALUES = "placeholderValues";
     public static final String RESOURCE = "resource";
     public static final String SENDER = "sender";
     public static final String STATUS = "status";
