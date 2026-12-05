@@ -65,7 +65,7 @@ class CopilotAgentMcpContributorConfigurationTest {
     void contributesAgentCallbacksWhenChatClientsPresent() {
         AgentToolCatalog agentToolCatalog = catalogOf(
             intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            intelligentDefinition("writeScript"), intelligentDefinition("configureClusterElement"),
+            intelligentDefinition("writeScript"),
             intelligentDefinition("authorSkill", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("debugWorkflowExecution", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT));
@@ -124,7 +124,7 @@ class CopilotAgentMcpContributorConfigurationTest {
     void contributedAgentToolsAcceptWorkspaceId() {
         AgentToolCatalog agentToolCatalog = catalogOf(
             intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            intelligentDefinition("writeScript"), intelligentDefinition("configureClusterElement"),
+            intelligentDefinition("writeScript"),
             intelligentDefinition("authorSkill", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("debugWorkflowExecution", AgentToolScope.MANAGEMENT_MCP),
             intelligentDefinition("importWorkflow", AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT));

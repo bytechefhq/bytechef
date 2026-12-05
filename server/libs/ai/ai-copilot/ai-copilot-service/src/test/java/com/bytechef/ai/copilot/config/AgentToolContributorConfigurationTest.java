@@ -37,7 +37,6 @@ import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
-import com.bytechef.automation.configuration.tool.ClusterElementTools;
 import com.bytechef.automation.configuration.tool.PersistedWorkflowChecker;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
@@ -63,9 +62,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
-import com.bytechef.platform.component.tool.ClusterElementAgentToolContributorConfiguration;
 import com.bytechef.platform.component.tool.ComponentTools;
-import com.bytechef.platform.component.tool.PlatformComponentAgentType;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.component.tool.TaskTools;
@@ -106,8 +103,6 @@ final class AgentToolContributorConfigurationTest {
         new DelegateCase("buildWorkflow", AgentToolVariant.ASK, "workflowEditorAsk"),
         new DelegateCase("buildWorkflow", AgentToolVariant.BUILD, "workflowEditorBuild"),
         new DelegateCase("importWorkflow", AgentToolVariant.BUILD, "converterBuild"),
-        new DelegateCase("configureClusterElement", AgentToolVariant.ASK, "clusterElementAsk"),
-        new DelegateCase("configureClusterElement", AgentToolVariant.BUILD, "clusterElementBuild"),
         new DelegateCase("writeScript", AgentToolVariant.ASK, "codeEditorAsk"),
         new DelegateCase("writeScript", AgentToolVariant.BUILD, "codeEditorBuild"),
         new DelegateCase("authorSkill", AgentToolVariant.ASK, "skillsAsk"),
@@ -115,22 +110,19 @@ final class AgentToolContributorConfigurationTest {
         new DelegateCase("debugWorkflowExecution", AgentToolVariant.BUILD, "workflowExecutionBuild"));
 
     @Test
-    void testContributesSixDefinitionsWithExpectedNamesAndAgentTypeKeys() {
+    void testContributesFiveDefinitionsWithExpectedNamesAndAgentTypeKeys() {
         List<AgentToolDefinition> definitions = definitionsWithAllProvidersPresent();
 
-        assertThat(definitions).hasSize(6);
+        assertThat(definitions).hasSize(5);
 
         assertThat(definitions).extracting(AgentToolDefinition::name)
             .containsExactlyInAnyOrder(
-                "buildWorkflow", "importWorkflow", "configureClusterElement", "writeScript",
-                "authorSkill", "debugWorkflowExecution");
+                "buildWorkflow", "importWorkflow", "writeScript", "authorSkill", "debugWorkflowExecution");
 
         assertThat(definitionNamed(definitions, "buildWorkflow").agentType())
             .isEqualTo(AutomationConfigurationAgentType.BUILD_WORKFLOW);
         assertThat(definitionNamed(definitions, "importWorkflow").agentType())
             .isEqualTo(AutomationConfigurationAgentType.IMPORT_WORKFLOW);
-        assertThat(definitionNamed(definitions, "configureClusterElement").agentType())
-            .isEqualTo(PlatformComponentAgentType.CONFIGURE_CLUSTER_ELEMENT);
         assertThat(definitionNamed(definitions, "writeScript").agentType())
             .isEqualTo(PlatformWorkflowAgentType.WRITE_SCRIPT);
         assertThat(definitionNamed(definitions, "debugWorkflowExecution").agentType())
@@ -228,8 +220,6 @@ final class AgentToolContributorConfigurationTest {
             platformAgentToolContributor(
                 emptyProvider(), present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)),
-                present(mock(AgentToolChatClientFactory.class)),
-                present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class))));
 
         AgentToolDefinition projectWorkflowDefinition = definitionNamed(definitions, "buildWorkflow");
@@ -237,10 +227,10 @@ final class AgentToolContributorConfigurationTest {
         assertThat(projectWorkflowDefinition.chatClientFactory(AgentToolVariant.ASK)).isNull();
         assertThat(projectWorkflowDefinition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
 
-        AgentToolDefinition clusterElementDefinition = definitionNamed(definitions, "configureClusterElement");
+        AgentToolDefinition writeScriptDefinition = definitionNamed(definitions, "writeScript");
 
-        assertThat(clusterElementDefinition.chatClientFactory(AgentToolVariant.ASK)).isNull();
-        assertThat(clusterElementDefinition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
+        assertThat(writeScriptDefinition.chatClientFactory(AgentToolVariant.ASK)).isNull();
+        assertThat(writeScriptDefinition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
     }
 
     @Test
@@ -249,7 +239,6 @@ final class AgentToolContributorConfigurationTest {
             "authorSkill", Set.of(AgentToolScope.MANAGEMENT_MCP),
             "buildWorkflow",
             Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
-            "configureClusterElement", Set.of(),
             "debugWorkflowExecution", Set.of(AgentToolScope.MANAGEMENT_MCP),
             "importWorkflow",
             Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP, AgentToolScope.PROJECT),
@@ -399,8 +388,6 @@ final class AgentToolContributorConfigurationTest {
                 present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)),
-                present(mock(AgentToolChatClientFactory.class)),
-                present(mock(AgentToolChatClientFactory.class)),
                 present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class))));
 
         return definitions;
@@ -413,8 +400,6 @@ final class AgentToolContributorConfigurationTest {
         DelegateFixture workflowEditorAsk = workflowEditorAskFixture(copilotConfiguration, defaultChatModel);
         DelegateFixture workflowEditorBuild = workflowEditorBuildFixture(copilotConfiguration, defaultChatModel);
         DelegateFixture converterBuild = converterBuildFixture(copilotConfiguration, defaultChatModel);
-        DelegateFixture clusterElementAsk = clusterElementAskFixture(copilotConfiguration, defaultChatModel);
-        DelegateFixture clusterElementBuild = clusterElementBuildFixture(copilotConfiguration, defaultChatModel);
         DelegateFixture codeEditorAsk = codeEditorAskFixture(copilotConfiguration, defaultChatModel);
         DelegateFixture codeEditorBuild = codeEditorBuildFixture(copilotConfiguration, defaultChatModel);
         DelegateFixture skillsAsk = skillsAskFixture(copilotConfiguration, defaultChatModel);
@@ -427,7 +412,6 @@ final class AgentToolContributorConfigurationTest {
                 present(workflowExecutionBuild.factory()), present(mock(SubAgentChatModelResolver.class)),
                 emptyProvider(), emptyProvider()),
             platformAgentToolContributor(
-                present(clusterElementAsk.factory()), present(clusterElementBuild.factory()),
                 present(codeEditorAsk.factory()), present(codeEditorBuild.factory()), present(skillsAsk.factory()),
                 present(skillsBuild.factory()), present(mock(SubAgentChatModelResolver.class))));
 
@@ -435,8 +419,6 @@ final class AgentToolContributorConfigurationTest {
             Map.entry("workflowEditorAsk", workflowEditorAsk.beanClient()),
             Map.entry("workflowEditorBuild", workflowEditorBuild.beanClient()),
             Map.entry("converterBuild", converterBuild.beanClient()),
-            Map.entry("clusterElementAsk", clusterElementAsk.beanClient()),
-            Map.entry("clusterElementBuild", clusterElementBuild.beanClient()),
             Map.entry("codeEditorAsk", codeEditorAsk.beanClient()),
             Map.entry("codeEditorBuild", codeEditorBuild.beanClient()),
             Map.entry("skillsAsk", skillsAsk.beanClient()),
@@ -511,40 +493,6 @@ final class AgentToolContributorConfigurationTest {
         AgentToolChatClientFactory factory = copilotConfiguration.converterBuildSubAgentChatClientFactory(
             beanClient, chatModel, projectWorkflowTools, taskTools, scriptTools,
             mock(WebSearchToolCallbackProvider.class));
-
-        return new DelegateFixture(beanClient, factory);
-    }
-
-    private static DelegateFixture clusterElementAskFixture(
-        CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
-
-        ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
-        ComponentTools componentTools = mock(ComponentTools.class);
-        TaskTools taskTools = mock(TaskTools.class);
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider = mock(WebSearchToolCallbackProvider.class);
-
-        ChatClient beanClient = copilotConfiguration.clusterElementAskSubAgentChatClient(
-            chatModel, readProjectWorkflowTools, componentTools, taskTools);
-
-        AgentToolChatClientFactory factory = copilotConfiguration.clusterElementAskSubAgentChatClientFactory(
-            beanClient, chatModel, readProjectWorkflowTools, componentTools, taskTools, webSearchToolCallbackProvider);
-
-        return new DelegateFixture(beanClient, factory);
-    }
-
-    private static DelegateFixture clusterElementBuildFixture(
-        CopilotConfiguration copilotConfiguration, ChatModel chatModel) {
-
-        ClusterElementTools clusterElementTools = mock(ClusterElementTools.class);
-        ReadProjectWorkflowTools readProjectWorkflowTools = mock(ReadProjectWorkflowTools.class);
-        ComponentTools componentTools = mock(ComponentTools.class);
-        TaskTools taskTools = mock(TaskTools.class);
-
-        ChatClient beanClient = copilotConfiguration.clusterElementBuildSubAgentChatClient(
-            chatModel, clusterElementTools, readProjectWorkflowTools, componentTools, taskTools);
-
-        AgentToolChatClientFactory factory = copilotConfiguration.clusterElementBuildSubAgentChatClientFactory(
-            beanClient, clusterElementTools, readProjectWorkflowTools, componentTools, taskTools);
 
         return new DelegateFixture(beanClient, factory);
     }
@@ -651,8 +599,7 @@ final class AgentToolContributorConfigurationTest {
 
         return new CopilotConfiguration(
             promptResource, promptResource, promptResource, promptResource, promptResource, promptResource,
-            promptResource, promptResource, promptResource, promptResource, promptResource, workflowValidatorTools,
-            workflowInstructionTools,
+            promptResource, promptResource, promptResource, workflowValidatorTools, workflowInstructionTools,
             new InteractivePickerToolCallbacksImpl(
                 connectionDefinitionService, workspaceConnectionFacade, componentDefinitionService,
                 actionDefinitionService, actionDefinitionFacade, triggerDefinitionService, triggerDefinitionFacade,
@@ -734,8 +681,6 @@ final class AgentToolContributorConfigurationTest {
     }
 
     private static AgentToolContributor platformAgentToolContributor(
-        ObjectProvider<AgentToolChatClientFactory> clusterElementAskFactoryProvider,
-        ObjectProvider<AgentToolChatClientFactory> clusterElementBuildFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> codeEditorAskFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> codeEditorBuildFactoryProvider,
         ObjectProvider<AgentToolChatClientFactory> skillsAskFactoryProvider,
@@ -743,18 +688,15 @@ final class AgentToolContributorConfigurationTest {
         ObjectProvider<SubAgentChatModelResolver> chatModelResolverProvider) {
 
         AgentToolContributor contributor1 =
-            new ClusterElementAgentToolContributorConfiguration().clusterElementAgentToolContributor(
-                clusterElementAskFactoryProvider, clusterElementBuildFactoryProvider, chatModelResolverProvider);
-        AgentToolContributor contributor2 =
             new CodeEditorAgentToolContributorConfiguration().codeEditorAgentToolContributor(
                 codeEditorAskFactoryProvider, codeEditorBuildFactoryProvider, chatModelResolverProvider);
-        AgentToolContributor contributor3 =
+        AgentToolContributor contributor2 =
             new SkillsAgentToolContributorConfiguration().skillsAgentToolContributor(
                 skillsAskFactoryProvider, skillsBuildFactoryProvider, chatModelResolverProvider);
 
-        List<String> order = List.of("configureClusterElement", "writeScript", "authorSkill");
+        List<String> order = List.of("writeScript", "authorSkill");
 
-        return () -> Stream.of(contributor1, contributor2, contributor3)
+        return () -> Stream.of(contributor1, contributor2)
             .flatMap(contributor -> contributor.getAgentToolDefinitions()
                 .stream())
             .sorted(Comparator.comparingInt(definition -> order.indexOf(definition.name())))

@@ -21,7 +21,6 @@ import com.agui.core.state.State;
 import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.advisor.EnvironmentAwareQuestionAnswerAdvisor;
-import com.bytechef.ai.copilot.agent.ClusterElementSpringAIAgent;
 import com.bytechef.ai.copilot.agent.CodeEditorSpringAIAgent;
 import com.bytechef.ai.copilot.agent.ConverterSpringAIAgent;
 import com.bytechef.ai.copilot.agent.McpServerSpringAIAgent;
@@ -38,7 +37,6 @@ import com.bytechef.automation.ai.mcp.tool.ConfigureMcpServerToolCallback;
 import com.bytechef.automation.ai.mcp.tool.McpServerAgentType;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
-import com.bytechef.automation.configuration.tool.ClusterElementTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
@@ -57,7 +55,6 @@ import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.component.tool.LookupComponentPropertyOptionsToolCallback;
-import com.bytechef.platform.component.tool.PlatformComponentAgentType;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.component.tool.TaskTools;
@@ -175,8 +172,6 @@ public class CopilotConfiguration {
     private final Resource promptCodeEditorAskResource;
     private final Resource promptCodeEditorBuildResource;
     private final Resource promptConverterBuildResource;
-    private final Resource promptClusterElementAskResource;
-    private final Resource promptClusterElementBuildResource;
     private final Resource promptSkillsAskResource;
     private final Resource promptSkillsBuildResource;
     private final WorkflowValidatorTools workflowValidatorTools;
@@ -189,8 +184,6 @@ public class CopilotConfiguration {
     private final String codeEditorAskSystemPrompt;
     private final String codeEditorBuildSystemPrompt;
     private final String converterBuildSystemPrompt;
-    private final String clusterElementAskSystemPrompt;
-    private final String clusterElementBuildSystemPrompt;
     private final String skillsAskSystemPrompt;
     private final String skillsBuildSystemPrompt;
     private final String workflowExecutionBuildSystemPrompt;
@@ -214,8 +207,6 @@ public class CopilotConfiguration {
         @Value("classpath:prompt_code_editor_ask.txt") Resource promptCodeEditorAskResource,
         @Value("classpath:prompt_code_editor_build.txt") Resource promptCodeEditorBuildResource,
         @Value("classpath:prompt_converter_build.txt") Resource promptConverterBuildResource,
-        @Value("classpath:prompt_cluster_element_ask.txt") Resource promptClusterElementAskResource,
-        @Value("classpath:prompt_cluster_element_build.txt") Resource promptClusterElementBuildResource,
         @Value("classpath:prompt_skills_ask.txt") Resource promptSkillsAskResource,
         @Value("classpath:prompt_skills_build.txt") Resource promptSkillsBuildResource,
         @Value("classpath:prompt_workflow_execution_build.txt") Resource promptWorkflowExecutionBuildResource,
@@ -240,8 +231,6 @@ public class CopilotConfiguration {
         this.promptCodeEditorAskResource = promptCodeEditorAskResource;
         this.promptCodeEditorBuildResource = promptCodeEditorBuildResource;
         this.promptConverterBuildResource = promptConverterBuildResource;
-        this.promptClusterElementAskResource = promptClusterElementAskResource;
-        this.promptClusterElementBuildResource = promptClusterElementBuildResource;
         this.promptSkillsAskResource = promptSkillsAskResource;
         this.promptSkillsBuildResource = promptSkillsBuildResource;
 
@@ -251,8 +240,6 @@ public class CopilotConfiguration {
         this.codeEditorAskSystemPrompt = getSystemPrompt(promptCodeEditorAskResource);
         this.codeEditorBuildSystemPrompt = getSystemPrompt(promptCodeEditorBuildResource);
         this.converterBuildSystemPrompt = getSystemPrompt(promptConverterBuildResource);
-        this.clusterElementAskSystemPrompt = getSystemPrompt(promptClusterElementAskResource);
-        this.clusterElementBuildSystemPrompt = getSystemPrompt(promptClusterElementBuildResource);
         this.skillsAskSystemPrompt = getSystemPrompt(promptSkillsAskResource);
         this.skillsBuildSystemPrompt = getSystemPrompt(promptSkillsBuildResource);
         this.workflowExecutionBuildSystemPrompt = getSystemPrompt(promptWorkflowExecutionBuildResource);
@@ -301,57 +288,6 @@ public class CopilotConfiguration {
                     List.of(
                         readProjectWorkflowTools, scriptTools, componentTools, workflowValidatorTools,
                         workflowInstructionTools)))
-            .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
-            .build();
-    }
-
-    @Bean
-    ClusterElementSpringAIAgent clusterElementAskSpringAIAgent(
-        ChatMemory chatMemory, ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
-        ComponentTools componentTools, TaskTools taskTools, WebSearchToolCallbackProvider webSearchToolCallbackProvider,
-        SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
-
-        List<Object> tools = new ArrayList<>(
-            List.of(
-                readProjectWorkflowTools, componentTools, taskTools, workflowValidatorTools,
-                workflowInstructionTools));
-
-        ClusterElementSpringAIAgent springAIAgent = ClusterElementSpringAIAgent.builder()
-            .agentId(PlatformComponentAgentType.CLUSTER_ELEMENT_ASK.key())
-            .chatMemory(chatMemory)
-            .chatModel(chatModel)
-            .systemMessage(getSystemPrompt(promptClusterElementAskResource))
-            .toolCallbacks(wrapTools(securityContextRehydrator, tools))
-            .state(state)
-            .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
-            .build();
-
-        springAIAgent.setWebSearchToolCallbackProvider(webSearchToolCallbackProvider);
-
-        return springAIAgent;
-    }
-
-    @Bean
-    ClusterElementSpringAIAgent clusterElementBuildSpringAIAgent(
-        ChatMemory chatMemory, ChatModel chatModel, ClusterElementTools clusterElementTools,
-        ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools, TaskTools taskTools,
-        SecurityContextRehydrator securityContextRehydrator,
-        ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
-        throws AGUIException {
-
-        return ClusterElementSpringAIAgent.builder()
-            .agentId(PlatformComponentAgentType.CLUSTER_ELEMENT_BUILD.key())
-            .chatMemory(chatMemory)
-            .chatModel(chatModel)
-            .systemMessage(getSystemPrompt(promptClusterElementBuildResource))
-            .toolCallbacks(
-                wrapTools(
-                    securityContextRehydrator,
-                    List.of(
-                        readProjectWorkflowTools, clusterElementTools, componentTools, taskTools,
-                        workflowValidatorTools, workflowInstructionTools)))
             .state(state)
             .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
             .build();
@@ -844,88 +780,6 @@ public class CopilotConfiguration {
 
     String converterSubAgentSystemPrompt() {
         return converterBuildSystemPrompt + CONVERTER_SUBAGENT_ADDENDUM;
-    }
-
-    @Bean
-    ChatClient clusterElementAskSubAgentChatClient(
-        ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
-        ComponentTools componentTools, TaskTools taskTools) {
-
-        return buildClusterElementAskSubAgentChatClient(
-            chatModel, readProjectWorkflowTools, componentTools, taskTools, List.of());
-    }
-
-    @Bean
-    AgentToolChatClientFactory clusterElementAskSubAgentChatClientFactory(
-        @Qualifier("clusterElementAskSubAgentChatClient") ChatClient clusterElementAskSubAgentChatClient,
-        ChatModel chatModel,
-        ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools, TaskTools taskTools,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider) {
-
-        return candidateChatModel -> {
-            List<ToolCallback> webSearchToolCallbacks = getCurrentWebSearchToolCallbacks(
-                webSearchToolCallbackProvider);
-
-            if (candidateChatModel == null && webSearchToolCallbacks.isEmpty()) {
-                return clusterElementAskSubAgentChatClient;
-            }
-
-            return buildClusterElementAskSubAgentChatClient(
-                candidateChatModel == null ? chatModel : candidateChatModel, readProjectWorkflowTools, componentTools,
-                taskTools, webSearchToolCallbacks);
-        };
-    }
-
-    private ChatClient buildClusterElementAskSubAgentChatClient(
-        ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
-        ComponentTools componentTools, TaskTools taskTools, List<ToolCallback> webSearchToolCallbacks) {
-
-        ChatClient.Builder builder = ChatClient.builder(chatModel)
-            .defaultSystem(clusterElementAskSystemPrompt);
-
-        List<Object> tools = new ArrayList<>(
-            List.of(
-                readProjectWorkflowTools, componentTools, taskTools, workflowValidatorTools,
-                workflowInstructionTools));
-
-        builder.defaultTools(tools.toArray());
-
-        builder.defaultToolCallbacks(webSearchToolCallbacks);
-
-        return builder.build();
-    }
-
-    @Bean
-    ChatClient clusterElementBuildSubAgentChatClient(
-        ChatModel chatModel, ClusterElementTools clusterElementTools,
-        ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools, TaskTools taskTools) {
-
-        return buildClusterElementBuildSubAgentChatClient(
-            chatModel, clusterElementTools, readProjectWorkflowTools, componentTools, taskTools);
-    }
-
-    @Bean
-    AgentToolChatClientFactory clusterElementBuildSubAgentChatClientFactory(
-        @Qualifier("clusterElementBuildSubAgentChatClient") ChatClient clusterElementBuildSubAgentChatClient,
-        ClusterElementTools clusterElementTools, ReadProjectWorkflowTools readProjectWorkflowTools,
-        ComponentTools componentTools, TaskTools taskTools) {
-
-        return candidateChatModel -> candidateChatModel == null
-            ? clusterElementBuildSubAgentChatClient
-            : buildClusterElementBuildSubAgentChatClient(
-                candidateChatModel, clusterElementTools, readProjectWorkflowTools, componentTools, taskTools);
-    }
-
-    private ChatClient buildClusterElementBuildSubAgentChatClient(
-        ChatModel chatModel, ClusterElementTools clusterElementTools,
-        ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools, TaskTools taskTools) {
-
-        return ChatClient.builder(chatModel)
-            .defaultSystem(clusterElementBuildSystemPrompt)
-            .defaultTools(
-                readProjectWorkflowTools, clusterElementTools, componentTools, taskTools, workflowValidatorTools,
-                workflowInstructionTools)
-            .build();
     }
 
     @Bean

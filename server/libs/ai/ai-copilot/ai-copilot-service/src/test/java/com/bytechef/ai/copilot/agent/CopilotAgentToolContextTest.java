@@ -46,18 +46,6 @@ class CopilotAgentToolContextTest {
     }
 
     @Test
-    void testClusterElementAgentPublishesCallerIdentity() throws Exception {
-        ClusterElementSpringAIAgent agent = ClusterElementSpringAIAgent.builder()
-            .agentId("test")
-            .chatModel(mock(ChatModel.class))
-            .systemMessage("system")
-            .state(new State(new HashMap<>()))
-            .build();
-
-        assertPublishesUserId(agent.toolContext(newInputWithUserId()));
-    }
-
-    @Test
     void testSkillsAgentPublishesCallerIdentity() throws Exception {
         SkillsSpringAIAgent agent = SkillsSpringAIAgent.builder()
             .agentId("test")
