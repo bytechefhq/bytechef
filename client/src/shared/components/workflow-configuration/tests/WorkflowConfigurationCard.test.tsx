@@ -58,13 +58,13 @@ describe('WorkflowConfigurationCard', () => {
         expect(screen.getByRole('img', {name: 'Missing connection'})).toBeInTheDocument();
     });
 
-    it('renders an enabled workflow as a filled panel without a border', () => {
+    it('renders an enabled workflow as a brand-tinted panel without a border', () => {
         render(<WorkflowConfigurationCard {...defaultProps} />);
 
         const card = screen.getByRole('group', {name: 'My workflow'});
 
         expect(card).toHaveAttribute('data-enabled', 'true');
-        expect(card).toHaveClass('bg-surface-main', 'border-0');
+        expect(card).toHaveClass('bg-surface-brand-secondary', 'border-0');
     });
 
     it('renders a disabled workflow as a neutral-filled, muted row without tabs', () => {
