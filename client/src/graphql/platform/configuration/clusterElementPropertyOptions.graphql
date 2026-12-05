@@ -6,7 +6,8 @@ query clusterElementOptions(
     $connectionId: Long
     $inputParameters: Map
     $lookupDependsOnPaths: [String!]
-    $mcpComponentId: ID!
+    $mcpComponentId: ID
+    $mcpServerId: ID
 ) {
     clusterElementOptions(
         componentName: $componentName
@@ -17,6 +18,7 @@ query clusterElementOptions(
         inputParameters: $inputParameters
         lookupDependsOnPaths: $lookupDependsOnPaths
         mcpComponentId: $mcpComponentId
+        mcpServerId: $mcpServerId
     ) {
         description
         label
