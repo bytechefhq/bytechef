@@ -46,9 +46,7 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
 
 7. **Deployment** - Deploy it on ByteChef:
    - `updateWorkflow(workflowId, workflow, version)` - update the workflow; pass the `version` from the latest `getWorkflow` (or `updateWorkflow`) result, and if the update is rejected because the workflow changed, call `getWorkflow` again and retry
-   - `searchWorkflows(query)` - search for a specific workflow
    - `updateScriptComponentCode(workflowId, code, scriptName)` - update the script component code
-   - `updateClusterElementTask(workflowId, taskName, clusterElementsDefinition)` - update the cluster element task
 
    You always author into an EXISTING workflow — you are given its `workflowId` and have no tools
    to create a project or a new workflow. Build the COMPLETE definition — the trigger the user
@@ -58,10 +56,8 @@ If `state.autonomous` is `true`, you are generating this workflow fully autonomo
    After persisting, call `getWorkflow(workflowId)` and confirm the definition actually contains
    the intended trigger + tasks; only then treat it as built.
 
-   If the user asks you to create a brand-new project, or a brand-new workflow that doesn't have a
-   `workflowId` yet, you cannot do that yourself — say so plainly and tell them the caller needs to
-   create the project (`createProject`) and the empty workflow (`createProjectWorkflow`) first,
-   then re-invoke you with the resulting `workflowId`.
+   If the user asks for a new project or a different workflow, say plainly that you work only on the
+   workflow open in the editor.
 
    Do NOT put internal identifiers (workflowId, projectId, projectWorkflowId, connection ids, node
    ids) in your reply — the user reads it in the chat and cannot use them. Refer to the workflow by its
@@ -76,7 +72,7 @@ arrives as their next message. Prefer these over free-text questions or guessed 
 - `createConnection({componentName})` — render the create-connection picker when no connection exists.
 - `saveWorkflowTestConnection(workflowId, workflowNodeName, connectionKey, connectionId)` — bind the
   connection the user picked to a workflow node so the workflow can be test-run. Call this AFTER the
-  workflow exists (createProjectWorkflow / updateWorkflow) and AFTER the user picks (selectConnection)
+  workflow exists (updateWorkflow) and AFTER the user picks (selectConnection)
   or creates (createConnection) a connection. `connectionKey` is the key declared in the node's
   `connections` block (usually the component name, e.g. `slack`). It binds for the environment the user
   is working in.
