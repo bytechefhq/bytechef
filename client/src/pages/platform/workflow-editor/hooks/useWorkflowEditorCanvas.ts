@@ -70,7 +70,7 @@ import {findSelectedGraphTransition, isCanvasDeleteKeyTarget} from '../utils/gra
 import {removeTransition} from '../utils/graph/graphTransitionMutations';
 import {saveGraphTransitions} from '../utils/graph/saveGraphParameters';
 import {extractLayoutDirection} from '../utils/layoutDirectionDefinitionUtils';
-import {containsNodePosition} from '../utils/postDagreConstraints';
+import {containsNodePosition} from '../utils/nodePositionUtils';
 import {resolveClusterRootId} from '../utils/resolveClusterRootId';
 import saveWorkflowDefinition from '../utils/saveWorkflowDefinition';
 import saveWorkflowNodesPosition from '../utils/saveWorkflowNodesPosition';

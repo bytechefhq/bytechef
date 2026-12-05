@@ -4,7 +4,6 @@ import {describe, expect, it} from 'vitest';
 import createParallelEdges from './createParallelEdges';
 import createParallelNode from './createParallelNode';
 import {getElkLayoutElements} from './elkLayoutUtils';
-import {getLayoutElements} from './layoutUtils';
 import removeTrailingBranchPlaceholders from './removeTrailingBranchPlaceholders';
 
 const PLACEHOLDER_ID = 'parallel_1-parallel-placeholder-0';
@@ -82,10 +81,7 @@ describe('removeTrailingBranchPlaceholders', () => {
         expect(result.edges).toBe(edges);
     });
 
-    describe.each([
-        ['dagre', getLayoutElements],
-        ['elk', getElkLayoutElements],
-    ] as const)('laid out by %s', (_, layoutFunction) => {
+    describe.each([['elk', getElkLayoutElements]] as const)('laid out by %s', (_, layoutFunction) => {
         it('keeps a single lane right of the dispatcher, opposite the left rail', async () => {
             const readOnlyParallel = buildReadOnlyParallel(1);
             const {edges, nodes} = removeTrailingBranchPlaceholders(readOnlyParallel.nodes, readOnlyParallel.edges);

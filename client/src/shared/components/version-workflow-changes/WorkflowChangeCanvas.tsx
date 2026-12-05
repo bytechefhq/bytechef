@@ -4,11 +4,8 @@ import ReadOnlyPlaceholderNode from '@/pages/platform/workflow-editor/nodes/Read
 import {WorkflowChangeHighlightContext} from '@/pages/platform/workflow-editor/providers/workflowChangeHighlightContext';
 import {WorkflowEditorReadOnlyContext} from '@/pages/platform/workflow-editor/providers/workflowEditorReadOnlyContext';
 import useLayoutDirectionStore from '@/pages/platform/workflow-editor/stores/useLayoutDirectionStore';
-import useLayoutEngineStore from '@/pages/platform/workflow-editor/stores/useLayoutEngineStore';
 import buildWorkflowGraph from '@/pages/platform/workflow-editor/utils/buildWorkflowGraph';
 import {getElkLayoutElements} from '@/pages/platform/workflow-editor/utils/elkLayoutUtils';
-import isElkLayoutSupported from '@/pages/platform/workflow-editor/utils/isElkLayoutSupported';
-import {getLayoutElements} from '@/pages/platform/workflow-editor/utils/layoutUtils';
 import {CANVAS_BACKGROUND_COLOR, FINAL_PLACEHOLDER_NODE_ID, TRIGGER_PLACEHOLDER_NODE_ID} from '@/shared/constants';
 import {WorkflowNodeChangeKind} from '@/shared/middleware/graphql';
 import {
@@ -85,7 +82,6 @@ const WorkflowChangeCanvas = ({
     const containerRef = useRef<HTMLDivElement>(null);
 
     const layoutDirection = useLayoutDirectionStore((state) => state.layoutDirection);
-    const layoutEngine = useLayoutEngineStore((state) => state.layoutEngine);
 
     useEffect(() => {
         const container = containerRef.current;
@@ -136,10 +132,12 @@ const WorkflowChangeCanvas = ({
             }
 
             try {
-                const layoutFunction =
-                    layoutEngine === 'elk' && isElkLayoutSupported(nodes) ? getElkLayoutElements : getLayoutElements;
-
-                const layoutResult = await layoutFunction({canvasWidth, direction: layoutDirection, edges, nodes});
+                const layoutResult = await getElkLayoutElements({
+                    canvasWidth,
+                    direction: layoutDirection,
+                    edges,
+                    nodes,
+                });
 
                 if (!cancelled) {
                     setElements({edges: layoutResult.edges, nodes: layoutResult.nodes});
@@ -156,7 +154,7 @@ const WorkflowChangeCanvas = ({
         return () => {
             cancelled = true;
         };
-    }, [canvasWidth, componentDefinitions, layoutDirection, layoutEngine, taskDispatcherDefinitions, workflow]);
+    }, [canvasWidth, componentDefinitions, layoutDirection, taskDispatcherDefinitions, workflow]);
 
     return (
         <WorkflowEditorReadOnlyContext.Provider value={true}>

@@ -264,7 +264,7 @@ export default async function saveWorkflowDefinition(props: SaveWorkflowDefiniti
                 updatedWorkflowDefinitionTasks.splice(nodeIndex, 0, newTask);
 
                 // Clear main-axis of saved positions for tasks after the insertion
-                // point so dagre can shift them, but preserve cross-axis customization.
+                // point so the layout can shift them, but preserve cross-axis customization.
                 const direction = useLayoutDirectionStore.getState().layoutDirection;
                 const mainAxis = direction === 'TB' ? 'y' : 'x';
                 const crossAxis = direction === 'TB' ? 'x' : 'y';
