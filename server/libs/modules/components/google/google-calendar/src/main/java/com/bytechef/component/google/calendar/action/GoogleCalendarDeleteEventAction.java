@@ -29,6 +29,7 @@ import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils;
 import com.bytechef.google.commons.GoogleServices;
+import com.google.api.client.googleapis.json.GoogleJsonResponseException;
 import com.google.api.services.calendar.Calendar;
 import java.io.IOException;
 
@@ -56,11 +57,19 @@ public class GoogleCalendarDeleteEventAction {
 
     public static Object perform(Parameters inputParameters, Parameters connectionParameters, Context context) {
         Calendar calendar = GoogleServices.getCalendar(connectionParameters);
+        String calendarId = inputParameters.getRequiredString(CALENDAR_ID);
 
         try {
             calendar.events()
-                .delete(inputParameters.getRequiredString(CALENDAR_ID), inputParameters.getRequiredString(EVENT_ID))
+                .delete(calendarId, inputParameters.getRequiredString(EVENT_ID))
                 .execute();
+        } catch (GoogleJsonResponseException e) {
+            boolean eventAlreadyDeleted = e.getStatusCode() == 410 ||
+                (e.getStatusCode() == 404 && calendarExists(calendar, calendarId));
+
+            if (!eventAlreadyDeleted) {
+                throw translateGoogleIOException(e);
+            }
         } catch (IOException e) {
             throw translateGoogleIOException(e);
         }
@@ -68,4 +77,15 @@ public class GoogleCalendarDeleteEventAction {
         return null;
     }
 
+    private static boolean calendarExists(Calendar calendar, String calendarId) {
+        try {
+            calendar.calendars()
+                .get(calendarId)
+                .execute();
+
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
 }

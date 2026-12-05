@@ -163,7 +163,7 @@ public class GoogleCalendarUtils {
             .collect(Collectors.toList());
     }
 
-    private static List<CalendarListEntry> getAllCalendarListEntries(Calendar calendar, String minAccessRole) {
+    public static List<CalendarListEntry> getAllCalendarListEntries(Calendar calendar, String minAccessRole) {
         List<CalendarListEntry> calendarListEntries = new ArrayList<>();
         String nextPageToken = null;
 
@@ -222,6 +222,68 @@ public class GoogleCalendarUtils {
         }
 
         return convertToCustomEvents(filterEvents(from, to, items, calendarTimezone), calendarTimezone);
+    }
+
+    /**
+     * The events that make the calendar busy between {@code from} and {@code to}: every page, recurring events
+     * expanded, without cancelled events, events marked free (transparent) and the given excluded ids. An excluded id
+     * of a recurring event leaves out each of its occurrences.
+     */
+    public static List<CustomEvent> getBusyEvents(
+        Calendar calendar, String calendarId, LocalDateTime from, LocalDateTime to, String timezone,
+        List<String> excludeEventIds) {
+
+        List<Event> items = new ArrayList<>();
+        String pageToken = null;
+
+        try {
+            do {
+                Events events = calendar.events()
+                    .list(calendarId)
+                    .setSingleEvents(true)
+                    .setShowDeleted(false)
+                    .setOrderBy("startTime")
+                    .setTimeMin(new DateTime(convertLocalDateTimeToDateInTimezone(from, timezone)))
+                    .setTimeMax(new DateTime(convertLocalDateTimeToDateInTimezone(to, timezone)))
+                    .setPageToken(pageToken)
+                    .execute();
+
+                if (events.getItems() != null) {
+                    items.addAll(events.getItems());
+                }
+
+                pageToken = events.getNextPageToken();
+            } while (pageToken != null);
+        } catch (IOException e) {
+            throw translateGoogleIOException(e);
+        }
+
+        List<Event> busyItems = items.stream()
+            .filter(event -> !"cancelled".equals(event.getStatus()))
+            .filter(event -> !"transparent".equals(event.getTransparency()))
+            .filter(event -> !isExcluded(event, excludeEventIds))
+            .filter(event -> overlaps(event, from, to, timezone))
+            .toList();
+
+        return convertToCustomEvents(busyItems, timezone);
+    }
+
+    private static boolean isExcluded(Event event, List<String> excludeEventIds) {
+        String recurringEventId = event.getRecurringEventId();
+
+        return excludeEventIds.contains(event.getId()) ||
+            (recurringEventId != null && excludeEventIds.contains(recurringEventId));
+    }
+
+    private static boolean overlaps(Event event, LocalDateTime from, LocalDateTime to, String timezone) {
+        LocalDateTime start = toLocalDateTime(convertToTemporalFromEventDateTime(event.getStart(), timezone));
+        LocalDateTime end = toLocalDateTime(convertToTemporalFromEventDateTime(event.getEnd(), timezone));
+
+        return start.isBefore(to) && end.isAfter(from);
+    }
+
+    private static LocalDateTime toLocalDateTime(Temporal temporal) {
+        return temporal instanceof LocalDate localDate ? localDate.atStartOfDay() : (LocalDateTime) temporal;
     }
 
     private static List<Event> filterEvents(LocalDateTime from, LocalDateTime to, List<Event> items, String timezone) {
@@ -352,6 +414,53 @@ public class GoogleCalendarUtils {
         } catch (IOException e) {
             throw translateGoogleIOException(e);
         }
+    }
+
+    /**
+     * Maps an event for cursor-based sync. Times are ISO-8601 instants (UTC); all-day events carry dates and
+     * {@code allDay = true}, with Google's exclusive end date. Deliberately carries no description, attendees or
+     * attachments: a mirror needs identity, time, title and status only.
+     */
+    public static SyncedEvent createSyncedEvent(Event event) {
+        EventDateTime start = event.getStart();
+        EventDateTime end = event.getEnd();
+
+        boolean allDay = start != null && start.getDate() != null;
+        String transparency = event.getTransparency() == null ? "opaque" : event.getTransparency();
+
+        return new SyncedEvent(
+            event.getId(), event.getStatus(), event.getSummary(), formatEventDateTime(start),
+            formatEventDateTime(end), allDay, transparency, event.getEtag(), formatInstant(event.getUpdated()),
+            event.getRecurringEventId());
+    }
+
+    private static String formatEventDateTime(EventDateTime eventDateTime) {
+        if (eventDateTime == null) {
+            return null;
+        }
+
+        if (eventDateTime.getDate() != null) {
+            DateTime date = eventDateTime.getDate();
+
+            return date.toStringRfc3339();
+        }
+
+        return formatInstant(eventDateTime.getDateTime());
+    }
+
+    private static String formatInstant(DateTime dateTime) {
+        if (dateTime == null) {
+            return null;
+        }
+
+        Instant instant = Instant.ofEpochMilli(dateTime.getValue());
+
+        return instant.toString();
+    }
+
+    public record SyncedEvent(
+        String id, String status, String summary, String start, String end, boolean allDay, String transparency,
+        String etag, String updated, String recurringEventId) {
     }
 
     @SuppressFBWarnings("EI")

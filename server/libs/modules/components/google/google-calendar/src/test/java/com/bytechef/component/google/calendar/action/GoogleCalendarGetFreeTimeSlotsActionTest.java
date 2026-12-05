@@ -16,12 +16,15 @@
 
 package com.bytechef.component.google.calendar.action;
 
+import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.CALENDAR_ID;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.DATE_RANGE;
+import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.EXCLUDE_EVENT_IDS;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.FROM;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.LOCAL_TIME_MIN;
 import static com.bytechef.component.google.calendar.constant.GoogleCalendarConstants.TO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentCaptor.forClass;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
@@ -31,6 +34,9 @@ import com.bytechef.component.google.calendar.action.GoogleCalendarGetFreeTimeSl
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils;
 import com.bytechef.component.google.calendar.util.GoogleCalendarUtils.CustomEvent;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.google.commons.GoogleServices;
+import com.bytechef.google.commons.GoogleUtils;
+import com.google.api.services.calendar.Calendar;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.Temporal;
@@ -47,11 +53,13 @@ import org.mockito.MockedStatic;
 class GoogleCalendarGetFreeTimeSlotsActionTest {
 
     private final ActionContext mockedActionContext = mock(ActionContext.class);
+    private final Calendar mockedCalendar = mock(Calendar.class);
     private final Parameters mockedParameters = MockParametersFactory.create(
-        Map.of(DATE_RANGE,
+        Map.of(CALENDAR_ID, "calendarId", DATE_RANGE,
             Map.of(
                 FROM, LocalDateTime.of(2000, 1, 14, 8, 0, 0),
-                TO, LocalDateTime.of(2000, 1, 20, 8, 0, 0))));
+                TO, LocalDateTime.of(2000, 1, 20, 8, 0, 0)),
+            EXCLUDE_EVENT_IDS, List.of("moved")));
     private final ArgumentCaptor<Parameters> parametersArgumentCaptor = forClass(Parameters.class);
 
     @Test
@@ -59,11 +67,18 @@ class GoogleCalendarGetFreeTimeSlotsActionTest {
         List<CustomEvent> customEvents = createCustomEvents();
 
         try (MockedStatic<GoogleCalendarUtils> googleCalendarUtilsMockedStatic =
-            mockStatic(GoogleCalendarUtils.class)) {
+            mockStatic(GoogleCalendarUtils.class);
+            MockedStatic<GoogleServices> googleServicesMockedStatic = mockStatic(GoogleServices.class);
+            MockedStatic<GoogleUtils> googleUtilsMockedStatic = mockStatic(GoogleUtils.class)) {
 
+            googleServicesMockedStatic.when(() -> GoogleServices.getCalendar(parametersArgumentCaptor.capture()))
+                .thenReturn(mockedCalendar);
+            googleUtilsMockedStatic.when(() -> GoogleUtils.getCalendarTimezone(mockedCalendar))
+                .thenReturn("Europe/Zagreb");
             googleCalendarUtilsMockedStatic
-                .when(() -> GoogleCalendarUtils.getCustomEvents(
-                    parametersArgumentCaptor.capture(), parametersArgumentCaptor.capture()))
+                .when(() -> GoogleCalendarUtils.getBusyEvents(
+                    eq(mockedCalendar), eq("calendarId"), eq(LocalDateTime.of(2000, 1, 14, 8, 0, 0)),
+                    eq(LocalDateTime.of(2000, 1, 20, 8, 0, 0)), eq("Europe/Zagreb"), eq(List.of("moved"))))
                 .thenReturn(customEvents);
 
             List<Interval> result = GoogleCalendarGetFreeTimeSlotsAction.perform(
@@ -80,7 +95,7 @@ class GoogleCalendarGetFreeTimeSlotsActionTest {
                 .add(new Interval(LocalDateTime.of(2000, 1, 20, 7, 0, 0), LocalDateTime.of(2000, 1, 20, 8, 0, 0)));
 
             assertEquals(expectedIntervals, result);
-            assertEquals(List.of(mockedParameters, mockedParameters), parametersArgumentCaptor.getAllValues());
+            assertEquals(List.of(mockedParameters), parametersArgumentCaptor.getAllValues());
         }
     }
 
@@ -109,11 +124,18 @@ class GoogleCalendarGetFreeTimeSlotsActionTest {
     @Test
     void testPerformWhenThereIsNoFreeTime() {
         try (MockedStatic<GoogleCalendarUtils> googleCalendarUtilsMockedStatic =
-            mockStatic(GoogleCalendarUtils.class)) {
+            mockStatic(GoogleCalendarUtils.class);
+            MockedStatic<GoogleServices> googleServicesMockedStatic = mockStatic(GoogleServices.class);
+            MockedStatic<GoogleUtils> googleUtilsMockedStatic = mockStatic(GoogleUtils.class)) {
 
+            googleServicesMockedStatic.when(() -> GoogleServices.getCalendar(parametersArgumentCaptor.capture()))
+                .thenReturn(mockedCalendar);
+            googleUtilsMockedStatic.when(() -> GoogleUtils.getCalendarTimezone(mockedCalendar))
+                .thenReturn("Europe/Zagreb");
             googleCalendarUtilsMockedStatic
-                .when(() -> GoogleCalendarUtils.getCustomEvents(
-                    parametersArgumentCaptor.capture(), parametersArgumentCaptor.capture()))
+                .when(() -> GoogleCalendarUtils.getBusyEvents(
+                    eq(mockedCalendar), eq("calendarId"), eq(LocalDateTime.of(2000, 1, 14, 8, 0, 0)),
+                    eq(LocalDateTime.of(2000, 1, 20, 8, 0, 0)), eq("Europe/Zagreb"), eq(List.of("moved"))))
                 .thenReturn(List.of(
                     createCustomEvent(LocalDateTime.of(2000, 1, 13, 2, 2, 2), LocalDateTime.of(2000, 1, 21, 9, 0, 0))));
 
@@ -121,7 +143,7 @@ class GoogleCalendarGetFreeTimeSlotsActionTest {
                 mockedParameters, mockedParameters, mockedActionContext);
 
             assertEquals(List.of(), result);
-            assertEquals(List.of(mockedParameters, mockedParameters), parametersArgumentCaptor.getAllValues());
+            assertEquals(List.of(mockedParameters), parametersArgumentCaptor.getAllValues());
         }
     }
 }
