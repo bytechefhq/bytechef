@@ -1,5 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {AutomationProjectsQuery} from '@/shared/middleware/graphql';
+import useRetainedListStateStore from '@/shared/stores/useRetainedListStateStore';
 import {render, resetAll, screen, userEvent, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -66,6 +67,8 @@ const renderList = (projectOverrides: Partial<AutomationProjectType> = {}) =>
 
 describe('AutomationProjectList', () => {
     beforeEach(() => {
+        useRetainedListStateStore.setState({retainedListStates: {}});
+
         windowResizeObserver();
 
         Element.prototype.hasPointerCapture = vi.fn();

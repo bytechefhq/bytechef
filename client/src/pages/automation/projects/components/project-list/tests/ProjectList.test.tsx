@@ -1,6 +1,7 @@
 import ProjectList from '@/pages/automation/projects/components/project-list/ProjectList';
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {Project} from '@/shared/middleware/automation/configuration';
+import useRetainedListStateStore from '@/shared/stores/useRetainedListStateStore';
 import {fireEvent, render, screen} from '@/shared/util/test-utils';
 import {MemoryRouter, useLocation} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -63,6 +64,8 @@ const renderProjectList = (initialEntry: string | {pathname: string; search: str
 
 describe('ProjectList', () => {
     beforeEach(() => {
+        useRetainedListStateStore.setState({retainedListStates: {}});
+
         Element.prototype.scrollIntoView = vi.fn();
     });
 
@@ -116,5 +119,18 @@ describe('ProjectList', () => {
 
         expect(screen.getByText('Orders tab deployments')).toBeInTheDocument();
         expect(screen.getByText('Orders deployments panel 9')).toBeInTheDocument();
+    });
+
+    it('shows the rows as they were left when the list mounts again', () => {
+        const {unmount} = renderProjectList('/automation/projects');
+
+        fireEvent.click(screen.getByText('Open Orders deployments'));
+
+        unmount();
+
+        renderProjectList('/automation/projects');
+
+        expect(screen.getByText('Orders tab deployments')).toBeInTheDocument();
+        expect(screen.getByText('Leads tab none')).toBeInTheDocument();
     });
 });

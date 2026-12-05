@@ -8,6 +8,7 @@ import {
 import {ButtonGroup} from '@/components/ui/button-group';
 import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import {
     AutomationProjectConfigurationsQuery,
     AutomationProjectTagsQuery,
@@ -58,11 +59,6 @@ const AutomationProjectList = ({
 }: AutomationProjectListProps) => {
     const [searchParams] = useSearchParams();
 
-    const [activeTabs, setActiveTabs] = useState<Record<string, AutomationProjectListItemTabType>>(() => {
-        const projectId = searchParams.get('projectId');
-
-        return projectId && searchParams.get('tab') === 'configurations' ? {[projectId]: 'configurations'} : {};
-    });
     const [configurationDialog, setConfigurationDialog] = useState<
         | {
               configuration?: AutomationProjectConfigurationType;
@@ -72,11 +68,30 @@ const AutomationProjectList = ({
         | undefined
     >();
     const [publishDialogProject, setPublishDialogProject] = useState<AutomationProjectType | undefined>();
-    const [openProjectIds, setOpenProjectIds] = useState<Set<string>>(() => {
-        const projectId = searchParams.get('projectId');
 
-        return new Set(projectId ? [projectId] : []);
-    });
+    const [activeTabs, setActiveTabs] = useRetainedListState<Record<string, AutomationProjectListItemTabType>>(
+        'embeddedAutomationActiveTabs',
+        (retainedActiveTabs) => {
+            const projectId = searchParams.get('projectId');
+
+            return projectId && searchParams.get('tab') === 'configurations'
+                ? {...retainedActiveTabs, [projectId]: 'configurations'}
+                : {...retainedActiveTabs};
+        }
+    );
+    const [openProjectIds, setOpenProjectIds] = useRetainedListState<Set<string>>(
+        'embeddedAutomationOpenProjectIds',
+        (retainedOpenProjectIds) => {
+            const projectId = searchParams.get('projectId');
+            const initialOpenProjectIds = new Set(retainedOpenProjectIds);
+
+            if (projectId) {
+                initialOpenProjectIds.add(projectId);
+            }
+
+            return initialOpenProjectIds;
+        }
+    );
 
     const handleConfigurationSaved = (projectId: string) => {
         setActiveTabs((previousActiveTabs) => ({...previousActiveTabs, [projectId]: 'configurations'}));
@@ -94,7 +109,7 @@ const AutomationProjectList = ({
                 return nextOpenProjectIds;
             });
         }
-    }, [newlyCreatedProjectId]);
+    }, [newlyCreatedProjectId, setOpenProjectIds]);
 
     return (
         <div className="w-full self-start p-4 pt-0 3xl:mx-auto 3xl:w-4/5">
