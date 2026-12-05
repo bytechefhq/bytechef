@@ -665,8 +665,9 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
                 if (projectDeploymentWorkflow.isEnabled()) {
                     if (projectDeployment.isEnabled() && wasEnabled) {
-                        doEnableProjectDeploymentWorkflow(
-                            projectDeployment.getId(), oldWorkflowId, false);
+                        disableWorkflowTriggers(
+                            projectDeploymentWorkflowService.getProjectDeploymentWorkflow(
+                                projectDeployment.getId(), oldWorkflowId));
                     }
 
                     projectDeploymentWorkflowService.update(oldProjectDeploymentWorkflow);
