@@ -80,6 +80,7 @@ const McpComponentDialog = ({
                         connectionRequired={connectionRequired}
                         existingTools={existingTools}
                         mcpComponent={mcpComponent}
+                        mcpServerId={mcpServerId}
                         onConnectionChange={setSelectedConnection}
                         onToolFormChange={registerToolForm}
                         onToolsChange={setSelectedTools}

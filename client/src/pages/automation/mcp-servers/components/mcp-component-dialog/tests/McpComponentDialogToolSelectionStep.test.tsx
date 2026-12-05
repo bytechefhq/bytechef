@@ -89,6 +89,7 @@ const buildStep = ({
     <McpComponentDialogToolSelectionStep
         aiValuesByTool={aiValuesByTool}
         connectionRequired={connectionRequired}
+        mcpServerId="9"
         onConnectionChange={vi.fn()}
         onToolFormChange={onToolFormChange}
         onToolsChange={vi.fn()}
@@ -252,6 +253,7 @@ describe('McpComponentDialogToolSelectionStep', () => {
                     aiValuesByTool={{}}
                     catalogEntrySlug={catalogEntrySlug}
                     catalogMode={catalogMode}
+                    mcpServerId="9"
                     onConnectionChange={vi.fn()}
                     onToolFormChange={vi.fn()}
                     onToolsChange={vi.fn()}
