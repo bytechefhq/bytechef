@@ -93,6 +93,20 @@ class ChildJobPrincipalFactoryImpl implements ChildJobPrincipalFactory {
             childTarget.applyTo(jobParametersDTO), childTarget.projectDeploymentId(), PlatformType.AUTOMATION);
     }
 
+    @Override
+    public Optional<ChildJobTarget> fetchPrincipalLinkedTarget(long referenceJobId, String workflowId) {
+        Optional<Long> referenceProjectDeploymentIdOptional = principalJobService.fetchJobPrincipalId(
+            referenceJobId, PlatformType.AUTOMATION);
+
+        if (referenceProjectDeploymentIdOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        ChildTarget childTarget = resolveChildTarget(referenceProjectDeploymentIdOptional.get(), workflowId);
+
+        return Optional.of(new ChildJobTarget(childTarget.projectDeploymentId(), childTarget.workflowId()));
+    }
+
     /**
      * Picks the deployment a child job runs under, and the workflow id it runs. A workflow of the caller's own project
      * always runs under the caller's deployment, in the version that deployment holds: the requested id is the latest

@@ -47,11 +47,14 @@ import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.message.broker.memory.AsyncMessageBroker;
 import com.bytechef.message.event.MessageEvent;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskDispatcher;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
+import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
@@ -111,6 +114,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         ApplicationProperties applicationProperties, ChildJobPrincipalFactory childJobPrincipalFactory,
         ContextService contextService, CounterService counterService, TaskFileStorage durableTaskFileStorage,
         Environment environment, Evaluator evaluator, ApplicationEventPublisher eventPublisher, JobService jobService,
+        ObjectProvider<PrincipalJobFacade> principalJobFacadeProvider,
         ObjectProvider<SharedApplicationEventListener> sharedApplicationEventListenerProvider,
         SubflowResolver subflowResolver, List<TaskDispatcherPreSendProcessor> taskDispatcherPreSendProcessors,
         TaskExecutionService taskExecutionService, TaskHandlerRegistry taskHandlerRegistry,
@@ -156,11 +160,27 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 Subflow subflow = subflowResolver.resolveSubflow(workflowUuid, triggerName, editorEnvironment);
 
                 Map<String, Object> jobInputs = Map.of(subflow.inputsName(), inputs);
+                Map<String, Object> jobMetadata = Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, depth);
 
-                Job job = jobSyncExecutor.execute(
-                    new JobParametersDTO(
-                        subflow.workflowId(), jobInputs, Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, depth)),
-                    true);
+                Optional<ChildJobTarget> childJobTargetOptional = fetchChildJobTarget(
+                    childJobPrincipalFactory, callerJobId, editorEnvironment, subflow.workflowId());
+
+                Job job;
+
+                if (childJobTargetOptional.isPresent()) {
+                    ChildJobTarget childJobTarget = childJobTargetOptional.get();
+
+                    PrincipalJobFacade principalJobFacade = principalJobFacadeProvider.getObject();
+
+                    job = jobSyncExecutor.execute(
+                        new JobParametersDTO(childJobTarget.workflowId(), jobInputs, jobMetadata),
+                        jobParametersDTO -> principalJobFacade.createSyncJob(
+                            jobParametersDTO, childJobTarget.jobPrincipalId(), PlatformType.AUTOMATION),
+                        true, taskExecutionCompleteEvent -> {});
+                } else {
+                    job = jobSyncExecutor.execute(
+                        new JobParametersDTO(subflow.workflowId(), jobInputs, jobMetadata), true);
+                }
 
                 if (job.getOutputs() == null) {
                     return null;
@@ -189,6 +209,17 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
     static String suspendingTaskMessage(String taskName, String taskType) {
         return SUSPENDING_TASK_MESSAGE.formatted(taskName, taskType);
+    }
+
+    private static Optional<ChildJobTarget> fetchChildJobTarget(
+        ChildJobPrincipalFactory childJobPrincipalFactory, @Nullable Long callerJobId, boolean editorEnvironment,
+        String workflowId) {
+
+        if (callerJobId == null || editorEnvironment) {
+            return Optional.empty();
+        }
+
+        return childJobPrincipalFactory.fetchPrincipalLinkedTarget(callerJobId, workflowId);
     }
 
     private static int getMaxSubflowDepth(ApplicationProperties applicationProperties) {

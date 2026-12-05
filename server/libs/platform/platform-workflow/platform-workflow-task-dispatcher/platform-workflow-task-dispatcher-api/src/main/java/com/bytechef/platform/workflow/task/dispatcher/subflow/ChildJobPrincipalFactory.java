@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.task.dispatcher.subflow;
 
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import java.util.Optional;
 
 /**
  * @author Ivica Cardic
@@ -26,4 +27,11 @@ public interface ChildJobPrincipalFactory {
     long createChildJob(long parentJobId, JobParametersDTO jobParametersDTO);
 
     long createPrincipalLinkedJob(long referenceJobId, JobParametersDTO jobParametersDTO);
+
+    default Optional<ChildJobTarget> fetchPrincipalLinkedTarget(long referenceJobId, String workflowId) {
+        return Optional.empty();
+    }
+
+    record ChildJobTarget(long jobPrincipalId, String workflowId) {
+    }
 }
