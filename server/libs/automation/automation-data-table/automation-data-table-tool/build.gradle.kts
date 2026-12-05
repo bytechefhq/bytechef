@@ -9,6 +9,7 @@ dependencies {
     implementation("tools.jackson.core:jackson-databind")
     implementation(project(":server:libs:ai:ai-agent-api"))
     implementation(project(":server:libs:ai:ai-api"))
+    implementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-agent-api"))
     implementation(project(":server:libs:ai:ai-copilot:ai-copilot-api"))
     implementation(project(":server:libs:ai:ai-tool-api"))
