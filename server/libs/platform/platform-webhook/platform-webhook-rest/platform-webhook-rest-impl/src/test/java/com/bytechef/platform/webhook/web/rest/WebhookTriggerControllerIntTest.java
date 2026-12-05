@@ -220,6 +220,27 @@ class WebhookTriggerControllerIntTest {
     }
 
     @Test
+    void testAsyncTriggerKeepsTheThirdPartyAuthorizationHeader() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+
+        mockMvc.perform(
+            post("/webhooks/{id}", workflowExecutionId.toString())
+                .header("Authorization", "Bearer third-party-token")
+                .header("Cookie", "session=third-party"))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<WebhookRequest> webhookRequestCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor).executeAsync(any(), webhookRequestCaptor.capture());
+
+        WebhookRequest webhookRequest = webhookRequestCaptor.getValue();
+
+        assertThat(webhookRequest.headers())
+            .containsEntry("Authorization", List.of("Bearer third-party-token"))
+            .containsEntry("Cookie", List.of("session=third-party"));
+    }
+
+    @Test
     void testAsyncTriggerRedirectsToExternalHostAndRuns() throws Exception {
         when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_WITH_RESPONSE_FLAGS);
         when(webhookWorkflowExecutor.getWebhookResponse(any()))
