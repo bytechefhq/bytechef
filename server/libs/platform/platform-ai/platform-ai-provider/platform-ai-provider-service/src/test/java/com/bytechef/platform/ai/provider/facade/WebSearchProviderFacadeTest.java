@@ -28,6 +28,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.config.ApplicationProperties;
@@ -49,7 +50,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 /**
@@ -74,16 +74,13 @@ class WebSearchProviderFacadeTest {
     @Mock
     private WebSearchProviderConnectionTester webSearchProviderConnectionTester;
 
-    @Mock
-    private ObjectProvider<WebSearchProviderConnectionTester> webSearchProviderConnectionTesterProvider;
-
     private WebSearchProviderFacadeImpl webSearchProviderFacade;
 
     @BeforeEach
     void beforeEach() {
         webSearchProviderFacade = new WebSearchProviderFacadeImpl(
             applicationProperties, componentDefinitionService, propertyService,
-            webSearchProviderConnectionTesterProvider);
+            webSearchProviderConnectionTester);
     }
 
     @Test
@@ -287,8 +284,6 @@ class WebSearchProviderFacadeTest {
     void testTestWebSearchProviderUsesTheTypedKeyOrElseTheSavedOne() {
         stubProperty(WebSearchProvider.BRAVE, property(true, "saved-key"));
 
-        when(webSearchProviderConnectionTesterProvider.getIfAvailable()).thenReturn(webSearchProviderConnectionTester);
-
         assertThat(webSearchProviderFacade.testWebSearchProvider("brave", "typed-key", null, (int) ENVIRONMENT))
             .isEqualTo(WebSearchProviderTestResultDTO.succeeded());
         assertThat(webSearchProviderFacade.testWebSearchProvider("brave", null, null, (int) ENVIRONMENT))
@@ -309,8 +304,6 @@ class WebSearchProviderFacadeTest {
 
         stubProperty(WebSearchProvider.FIRECRAWL, property);
 
-        when(webSearchProviderConnectionTesterProvider.getIfAvailable()).thenReturn(webSearchProviderConnectionTester);
-
         assertThat(webSearchProviderFacade.testWebSearchProvider("firecrawl", null, "  ", (int) ENVIRONMENT))
             .isEqualTo(WebSearchProviderTestResultDTO.succeeded());
 
@@ -326,7 +319,6 @@ class WebSearchProviderFacadeTest {
     void testTestWebSearchProviderReportsTheMostSpecificProviderError() {
         stubProperty(WebSearchProvider.BRAVE, property(true, "saved-key"));
 
-        when(webSearchProviderConnectionTesterProvider.getIfAvailable()).thenReturn(webSearchProviderConnectionTester);
         doThrow(new IllegalStateException("search failed", new IllegalStateException("401 Unauthorized")))
             .when(webSearchProviderConnectionTester)
             .test(eq(WebSearchProvider.BRAVE), any());
@@ -343,7 +335,7 @@ class WebSearchProviderFacadeTest {
         assertThat(webSearchProviderFacade.testWebSearchProvider("firecrawl", null, null, (int) ENVIRONMENT))
             .isEqualTo(WebSearchProviderTestResultDTO.failure("Enter an API key to test."));
 
-        verify(webSearchProviderConnectionTesterProvider, never()).getIfAvailable();
+        verifyNoInteractions(webSearchProviderConnectionTester);
     }
 
     @Test
@@ -354,7 +346,7 @@ class WebSearchProviderFacadeTest {
         assertThat(webSearchProviderFacade.testWebSearchProvider("firecrawl", "key", "not a url", (int) ENVIRONMENT))
             .isEqualTo(WebSearchProviderTestResultDTO.failure("The base URL must be an http or https URL."));
 
-        verify(webSearchProviderConnectionTesterProvider, never()).getIfAvailable();
+        verifyNoInteractions(webSearchProviderConnectionTester);
     }
 
     @Test

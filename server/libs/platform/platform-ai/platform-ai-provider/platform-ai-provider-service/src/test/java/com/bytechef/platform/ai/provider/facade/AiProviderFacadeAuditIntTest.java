@@ -86,6 +86,9 @@ class AiProviderFacadeAuditIntTest {
     @MockitoBean
     private ComponentDefinitionService componentDefinitionService;
 
+    @MockitoBean
+    private WebSearchProviderConnectionTester webSearchProviderConnectionTester;
+
     @Autowired
     private PersistenceAuditEventRepository persistenceAuditEventRepository;
 
