@@ -52,7 +52,7 @@ public class SkillsAgentToolContributorConfiguration {
 
         List<AgentToolDefinition> definitions = List.of(
             new SimpleAgentToolDefinition(
-                "authorSkill", SkillAgentType.SKILLS, Set.of(AgentToolScope.MANAGEMENT_MCP),
+                "authorSkill", SkillAgentType.SKILLS, Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP),
                 variant -> factoryForVariant(variant, skillsAskFactoryProvider, skillsBuildFactoryProvider),
                 chatClientFactory -> new SkillsAgentToolCallback(chatClientFactory, chatModelResolver))
                     .withInstructions(toolNames -> AUTHOR_SKILL_INSTRUCTIONS));
