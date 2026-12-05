@@ -2679,7 +2679,8 @@ export type ClusterElementDynamicPropertiesQueryVariables = Exact<{
   connectionId?: any;
   inputParameters?: any;
   lookupDependsOnPaths?: Array<string> | string | null | undefined;
-  mcpComponentId: string | number;
+  mcpComponentId?: string | number | null | undefined;
+  mcpServerId?: string | number | null | undefined;
 }>;
 
 
@@ -2732,7 +2733,8 @@ export type ClusterElementOptionsQueryVariables = Exact<{
   connectionId?: any;
   inputParameters?: any;
   lookupDependsOnPaths?: Array<string> | string | null | undefined;
-  mcpComponentId: string | number;
+  mcpComponentId?: string | number | null | undefined;
+  mcpServerId?: string | number | null | undefined;
 }>;
 
 
@@ -13048,7 +13050,7 @@ export const useClusterElementMissingRequiredPropertiesQuery = <
     )};
 
 export const ClusterElementDynamicPropertiesDocument = new TypedDocumentString(`
-    query clusterElementDynamicProperties($componentName: String!, $componentVersion: Int!, $clusterElementName: String!, $propertyName: String!, $connectionId: Long, $inputParameters: Map, $lookupDependsOnPaths: [String!], $mcpComponentId: ID!) {
+    query clusterElementDynamicProperties($componentName: String!, $componentVersion: Int!, $clusterElementName: String!, $propertyName: String!, $connectionId: Long, $inputParameters: Map, $lookupDependsOnPaths: [String!], $mcpComponentId: ID, $mcpServerId: ID) {
   clusterElementDynamicProperties(
     componentName: $componentName
     componentVersion: $componentVersion
@@ -13058,6 +13060,7 @@ export const ClusterElementDynamicPropertiesDocument = new TypedDocumentString(`
     inputParameters: $inputParameters
     lookupDependsOnPaths: $lookupDependsOnPaths
     mcpComponentId: $mcpComponentId
+    mcpServerId: $mcpServerId
   ) {
     advancedOption
     description
@@ -13351,7 +13354,7 @@ export const useClusterElementDynamicPropertiesQuery = <
     )};
 
 export const ClusterElementOptionsDocument = new TypedDocumentString(`
-    query clusterElementOptions($componentName: String!, $componentVersion: Int!, $clusterElementName: String!, $propertyName: String!, $connectionId: Long, $inputParameters: Map, $lookupDependsOnPaths: [String!], $mcpComponentId: ID!) {
+    query clusterElementOptions($componentName: String!, $componentVersion: Int!, $clusterElementName: String!, $propertyName: String!, $connectionId: Long, $inputParameters: Map, $lookupDependsOnPaths: [String!], $mcpComponentId: ID, $mcpServerId: ID) {
   clusterElementOptions(
     componentName: $componentName
     componentVersion: $componentVersion
@@ -13361,6 +13364,7 @@ export const ClusterElementOptionsDocument = new TypedDocumentString(`
     inputParameters: $inputParameters
     lookupDependsOnPaths: $lookupDependsOnPaths
     mcpComponentId: $mcpComponentId
+    mcpServerId: $mcpServerId
   ) {
     description
     label
