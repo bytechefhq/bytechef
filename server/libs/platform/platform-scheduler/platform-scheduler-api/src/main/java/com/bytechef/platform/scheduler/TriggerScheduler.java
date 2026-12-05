@@ -19,6 +19,7 @@ package com.bytechef.platform.scheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import java.time.Instant;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -40,7 +41,7 @@ public interface TriggerScheduler {
 
     void scheduleDynamicWebhookTriggerRefresh(
         Instant webhookExpirationDate, String componentName, int componentVersion,
-        WorkflowExecutionId workflowExecutionId, Long connectionId);
+        WorkflowExecutionId workflowExecutionId, @Nullable Long connectionId);
 
     void scheduleScheduleTrigger(
         String pattern, String zoneId, Map<String, Object> output, WorkflowExecutionId workflowExecutionId);
