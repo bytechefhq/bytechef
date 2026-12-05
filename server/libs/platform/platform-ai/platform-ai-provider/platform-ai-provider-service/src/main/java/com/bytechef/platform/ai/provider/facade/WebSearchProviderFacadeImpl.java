@@ -44,7 +44,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,18 +64,18 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
     private final ApplicationProperties applicationProperties;
     private final ComponentDefinitionService componentDefinitionService;
     private final PropertyService propertyService;
-    private final ObjectProvider<WebSearchProviderConnectionTester> webSearchProviderConnectionTesterProvider;
+    private final WebSearchProviderConnectionTester webSearchProviderConnectionTester;
 
     @SuppressFBWarnings("EI")
     public WebSearchProviderFacadeImpl(
         ApplicationProperties applicationProperties, ComponentDefinitionService componentDefinitionService,
         PropertyService propertyService,
-        ObjectProvider<WebSearchProviderConnectionTester> webSearchProviderConnectionTesterProvider) {
+        WebSearchProviderConnectionTester webSearchProviderConnectionTester) {
 
         this.applicationProperties = applicationProperties;
         this.componentDefinitionService = componentDefinitionService;
         this.propertyService = propertyService;
-        this.webSearchProviderConnectionTesterProvider = webSearchProviderConnectionTesterProvider;
+        this.webSearchProviderConnectionTester = webSearchProviderConnectionTester;
     }
 
     @Override
@@ -186,13 +185,6 @@ public class WebSearchProviderFacadeImpl implements WebSearchProviderFacade {
                 StringUtils.isBlank(baseUrl) ? getPropertiesBaseUrl(webSearchProvider) : validateBaseUrl(baseUrl);
         } catch (IllegalArgumentException exception) {
             return WebSearchProviderTestResultDTO.failure(exception.getMessage());
-        }
-
-        WebSearchProviderConnectionTester webSearchProviderConnectionTester =
-            webSearchProviderConnectionTesterProvider.getIfAvailable();
-
-        if (webSearchProviderConnectionTester == null) {
-            return WebSearchProviderTestResultDTO.failure("This server cannot test web search providers.");
         }
 
         try {
