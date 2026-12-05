@@ -14,24 +14,25 @@ import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubRunState;
+import com.bytechef.ee.ai.hub.agent.AiHubTurnErrorCode;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.chat.AiHubChat;
 import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicy;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
+import com.bytechef.ee.ai.hub.chat.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
-import com.bytechef.ee.ai.hub.exception.ConflictException;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.ee.ai.hub.util.Mode;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -102,6 +103,8 @@ public class AiHubApiController {
     @Validated
     @PostMapping(value = "/ai/chat/ai_hub")
     public SseEmitter chat(@NonNull @RequestBody() AgUiParameters agUiParameters) {
+        rejectRestrictedUser();
+
         long userId = userService.getCurrentUser()
             .getId();
 
@@ -115,7 +118,7 @@ public class AiHubApiController {
 
         long environmentId = AiHubRunState.clampEnvironmentId(readLong(agUiParameters, AiHubStateKeys.ENVIRONMENT_ID));
 
-        AiHubChat chat = resolveChat(threadId, userId, workspaceId, environmentId);
+        AiHubChat chat = resolveChat(threadId, userId, workspaceId);
 
         InFlightRun run = inFlightRunRegistry.tryStart(threadId, agUiParameters.getRunId())
             .orElseThrow(TurnInFlightException::new);
@@ -135,6 +138,8 @@ public class AiHubApiController {
 
     @GetMapping(value = "/ai/chat/ai_hub/{threadId}/attach")
     public SseEmitter attach(@PathVariable("threadId") String threadId) {
+        rejectRestrictedUser();
+
         long userId = userService.getCurrentUser()
             .getId();
 
@@ -157,7 +162,7 @@ public class AiHubApiController {
     public ResponseEntity<Map<String, Object>> handleTurnInFlight(TurnInFlightException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
             .contentType(MediaType.APPLICATION_JSON)
-            .body(Map.of("error", "TURN_IN_FLIGHT"));
+            .body(Map.of("error", AiHubTurnErrorCode.TURN_IN_FLIGHT.name()));
     }
 
     @ExceptionHandler(ResponseStatusException.class)
@@ -190,6 +195,12 @@ public class AiHubApiController {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of("error", "An unexpected error occurred while dispatching the agent"));
+    }
+
+    private void rejectRestrictedUser() {
+        if (NonPlatformUserAuthentication.isCurrent()) {
+            throw new AccessDeniedException("The current user cannot use the AI Hub");
+        }
     }
 
     private long enforceWorkspaceRole(AgUiParameters agUiParameters, Mode mode) {
@@ -260,26 +271,22 @@ public class AiHubApiController {
         return threadId;
     }
 
-    private AiHubChat resolveChat(String threadId, long userId, long workspaceId, long environmentId) {
-        Optional<AiHubChat> chatOptional = chatService.findByThreadId(threadId);
-
-        if (chatOptional.isPresent()) {
-            AiHubChat chat = chatOptional.get();
-
-            if (!accessPolicy.canParticipate(chat, userId) || !Objects.equals(chat.getWorkspaceId(), workspaceId)) {
-                throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "AiHubChat is not accessible to the current user");
-            }
-
-            return chat;
+    private AiHubChat resolveChat(String threadId, long userId, long workspaceId) {
+        if (inFlightRunRegistry.isRetired(threadId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, AiHubTurnErrorCode.CHAT_NOT_FOUND.name());
         }
 
-        try {
-            return chatService.create(workspaceId, userId, Math.toIntExact(environmentId), threadId);
-        } catch (ConflictException exception) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN, "AiHubChat is not accessible to the current user", exception);
+        AiHubChat chat = chatService.findByThreadId(threadId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, AiHubTurnErrorCode.CHAT_NOT_FOUND.name()));
+
+        if (chat.getStatus() == AiHubChatStatus.DELETED || !accessPolicy.canParticipate(chat, userId)
+            || !Objects.equals(chat.getWorkspaceId(), workspaceId)) {
+
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "AiHubChat is not accessible to the current user");
         }
+
+        return chat;
     }
 
     private static void prepareParameters(

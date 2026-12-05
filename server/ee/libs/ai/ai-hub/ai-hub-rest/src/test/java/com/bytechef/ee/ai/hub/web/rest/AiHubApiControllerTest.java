@@ -41,13 +41,15 @@ import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.chat.AiHubChat;
 import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicy;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
-import com.bytechef.ee.ai.hub.exception.ConflictException;
+import com.bytechef.ee.ai.hub.chat.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
+import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -59,6 +61,9 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
@@ -89,6 +94,11 @@ class AiHubApiControllerTest {
     private final UserService userService = mock(UserService.class);
 
     private AiHubApiController controller;
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -140,11 +150,8 @@ class AiHubApiControllerTest {
     }
 
     @Test
-    void testTurnOnABrandNewThreadPersistsTheChatBeforeTheAgentSeesTheVerifiedKeys() {
-        AiHubChat createdChat = chat(OWNER_USER_ID, WORKSPACE_ID);
-
-        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.empty());
-        when(chatService.create(WORKSPACE_ID, OWNER_USER_ID, 0, THREAD_ID)).thenReturn(createdChat);
+    void testTurnReplacesForgedVerifiedKeysInTheState() {
+        stubExistingChat(chat(OWNER_USER_ID, WORKSPACE_ID));
 
         AgUiParameters agUiParameters = agUiParameters("ASK", "run-1");
         State state = agUiParameters.getState();
@@ -154,13 +161,6 @@ class AiHubApiControllerTest {
         state.set(AiHubStateKeys.VERIFIED_THREAD_ID, "forged-thread");
 
         controller.chat(agUiParameters);
-
-        InOrder order = inOrder(chatService, askAgent);
-
-        order.verify(chatService)
-            .create(WORKSPACE_ID, OWNER_USER_ID, 0, THREAD_ID);
-        order.verify(askAgent)
-            .runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class));
 
         Map<String, Object> stateMap = capturedParameters(askAgent).getState()
             .getState();
@@ -275,6 +275,33 @@ class AiHubApiControllerTest {
     }
 
     @Test
+    void testTurnOnARetiredThreadIsNotFoundAndCreatesNoChat() {
+        when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.empty());
+
+        inFlightRunRegistry.retireThread(THREAD_ID);
+
+        assertStatus(() -> controller.chat(agUiParameters("ASK", "run-1")), HttpStatus.NOT_FOUND);
+
+        verify(chatService, never()).create(anyLong(), anyLong(), anyInt(), anyString());
+        verify(toolApprovalService, never()).supersedePending(anyLong());
+        verify(askAgent, never()).runAgent(any(), any());
+    }
+
+    @Test
+    void testTurnOnAChatInDeletedStatusIsForbidden() {
+        AiHubChat chat = chat(OWNER_USER_ID, WORKSPACE_ID);
+
+        chat.setStatus(AiHubChatStatus.DELETED);
+
+        stubExistingChat(chat);
+
+        assertStatus(() -> controller.chat(agUiParameters("ASK", "run-1")), HttpStatus.FORBIDDEN);
+
+        verify(askAgent, never()).runAgent(any(), any());
+        assertThat(inFlightRunRegistry.isInFlight(THREAD_ID)).isFalse();
+    }
+
+    @Test
     void testTurnOnAChatOfAnotherWorkspaceIsForbidden() {
         AiHubChat chat = chat(OWNER_USER_ID, OTHER_WORKSPACE_ID);
 
@@ -287,13 +314,12 @@ class AiHubApiControllerTest {
     }
 
     @Test
-    void testTurnIsForbiddenWhenAnotherUserCreatesTheThreadConcurrently() {
+    void testTurnOnAThreadWithoutAChatIsNotFoundAndCreatesNone() {
         when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.empty());
-        when(chatService.create(WORKSPACE_ID, OWNER_USER_ID, 0, THREAD_ID))
-            .thenThrow(new ConflictException("AiHubChat thread-1 already exists"));
 
-        assertStatus(() -> controller.chat(agUiParameters("ASK", "run-1")), HttpStatus.FORBIDDEN);
+        assertStatus(() -> controller.chat(agUiParameters("ASK", "run-1")), HttpStatus.NOT_FOUND);
 
+        verify(chatService, never()).create(anyLong(), anyLong(), anyInt(), anyString());
         verify(askAgent, never()).runAgent(any(), any());
     }
 
@@ -453,6 +479,59 @@ class AiHubApiControllerTest {
     }
 
     @Test
+    void testTurnFromARestrictedUserIs403JsonBeforeAnyLookup() throws Exception {
+        authenticateRestrictedUser();
+
+        mockMvc().perform(
+            post("/internal/ai/chat/ai_hub")
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(chatRequestBody("{\"mode\":\"BUILD\",\"workspaceId\":" + WORKSPACE_ID + "}")))
+            .andExpect(status().isForbidden())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.error").value("Access denied"));
+
+        verify(userService, never()).getCurrentUser();
+        verify(chatService, never()).findByThreadId(any());
+        verify(chatService, never()).create(anyLong(), anyLong(), anyInt(), any());
+        verify(buildAgent, never()).runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class));
+        assertThat(inFlightRunRegistry.isInFlight(THREAD_ID)).isFalse();
+    }
+
+    @Test
+    void testAttachFromARestrictedUserIs403JsonBeforeAnyLookup() throws Exception {
+        authenticateRestrictedUser();
+
+        inFlightRunRegistry.tryStart(THREAD_ID, "run-1");
+
+        mockMvc().perform(
+            get("/internal/ai/chat/ai_hub/" + THREAD_ID + "/attach")
+                .accept(MediaType.TEXT_EVENT_STREAM))
+            .andExpect(status().isForbidden())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.error").value("Access denied"));
+
+        verify(userService, never()).getCurrentUser();
+        verify(chatService, never()).findByThreadIdViewable(any(), anyLong());
+    }
+
+    @Test
+    void testTurnOnARetiredThreadOverHttpIs404WithTheChatNotFoundCode() throws Exception {
+        inFlightRunRegistry.retireThread(THREAD_ID);
+
+        mockMvc().perform(
+            post("/internal/ai/chat/ai_hub")
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(chatRequestBody("{\"mode\":\"ASK\",\"workspaceId\":" + WORKSPACE_ID + "}")))
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.error").value("CHAT_NOT_FOUND"));
+
+        verify(chatService, never()).create(anyLong(), anyLong(), anyInt(), anyString());
+    }
+
+    @Test
     void testUnexpectedFailureOverHttpUnderEventStreamAcceptIs500Json() throws Exception {
         when(chatService.findByThreadId(THREAD_ID)).thenThrow(new IllegalStateException("database down"));
 
@@ -514,6 +593,18 @@ class AiHubApiControllerTest {
             .thenReturn(Optional.of(chat(OWNER_USER_ID, WORKSPACE_ID)));
 
         assertStatus(() -> controller.attach(THREAD_ID), HttpStatus.NOT_FOUND);
+    }
+
+    private static void authenticateRestrictedUser() {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        RestrictedAuthentication authentication = mock(RestrictedAuthentication.class);
+
+        when(authentication.isAuthenticated()).thenReturn(true);
+
+        securityContext.setAuthentication(authentication);
+
+        SecurityContextHolder.setContext(securityContext);
     }
 
     private MockMvc mockMvc() {
@@ -591,5 +682,8 @@ class AiHubApiControllerTest {
         }
 
         throw new AssertionError("Expected a ResponseStatusException, but none was thrown");
+    }
+
+    interface RestrictedAuthentication extends Authentication, NonPlatformUserAuthentication {
     }
 }

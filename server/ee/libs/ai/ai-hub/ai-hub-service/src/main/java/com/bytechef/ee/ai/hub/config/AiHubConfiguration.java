@@ -21,7 +21,9 @@ import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.RunStopAdvisor;
 import com.bytechef.ee.ai.hub.approval.AiHubApprovalGate;
+import com.bytechef.ee.ai.hub.approval.AiHubGatedToolFilterAdvisor;
 import com.bytechef.ee.ai.hub.approval.AiHubPinnedToolCallbacks;
+import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.memory.NamespacedSessionRepository;
 import com.bytechef.ee.ai.hub.tool.AiHubAgentType;
@@ -97,8 +99,9 @@ public class AiHubConfiguration {
         ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider,
         AgentToolCatalog agentToolCatalog, AiHubWorkspaceResources workspaceResources,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory,
-        AiHubChatArtifactRecorder aiHubChatArtifactRecorder, SecurityContextRehydrator securityContextRehydrator,
-        AiHubApprovalGate approvalGate, ObjectProvider<InFlightAiHubRunRegistry> inFlightRunRegistryProvider,
+        AiHubChatArtifactRecorder aiHubChatArtifactRecorder, AiHubToolApprovalPolicy toolApprovalPolicy,
+        SecurityContextRehydrator securityContextRehydrator, AiHubApprovalGate approvalGate,
+        ObjectProvider<InFlightAiHubRunRegistry> inFlightRunRegistryProvider,
         ObjectProvider<AiHubSpringAIAgent.OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
@@ -108,7 +111,8 @@ public class AiHubConfiguration {
         toolCallbacks.add(new OpenWorkflowTabToolCallback(workspaceResources, aiHubChatArtifactRecorder));
 
         List<ToolCallback> agentToolCallbacks = agentToolCallbacks(
-            agentToolCatalog, AgentToolScope.AI_HUB, AgentToolVariant.BUILD, workspaceScopedToolCallbackFactory);
+            agentToolCatalog, AgentToolScope.AI_HUB, AgentToolVariant.BUILD, toolApprovalPolicy,
+            workspaceScopedToolCallbackFactory);
 
         requireAgentToolCallbacks(agentToolCallbacks);
 
@@ -155,10 +159,12 @@ public class AiHubConfiguration {
 
     static List<ToolCallback> agentToolCallbacks(
         AgentToolCatalog agentToolCatalog, AgentToolScope scope, AgentToolVariant variant,
+        AiHubToolApprovalPolicy toolApprovalPolicy,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory) {
 
         return agentToolCatalog.getByScope(
-            scope, variant, (chatClient, definition) -> chatClient,
+            scope, variant,
+            (chatClient, definition) -> AiHubGatedToolFilterAdvisor.filter(chatClient, toolApprovalPolicy),
             (toolCallback, definition) -> workspaceScopedToolCallbackFactory.create(toolCallback));
     }
 

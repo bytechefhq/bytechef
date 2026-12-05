@@ -45,6 +45,24 @@ function handlesErrorInline(url: string): boolean {
     );
 }
 
+async function isAiHubAuthorizationRefusal(url: string, response: Response): Promise<boolean> {
+    if (!AI_HUB_CHAT_URL_PATTERN.test(url)) {
+        return false;
+    }
+
+    try {
+        const body: unknown = await response.clone().json();
+
+        if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+            return false;
+        }
+
+        return Object.keys(body).length === 1 && typeof (body as {error?: unknown}).error === 'string';
+    } catch {
+        return false;
+    }
+}
+
 const AUTHENTICATION_REQUIRED_ERROR_CODE = 'AUTHENTICATION_REQUIRED';
 
 interface GraphQlErrorI {
@@ -55,6 +73,16 @@ interface GraphQlErrorI {
 
 function isAuthenticationError(error: GraphQlErrorI): boolean {
     return error.extensions?.errorCode === AUTHENTICATION_REQUIRED_ERROR_CODE;
+}
+
+const SILENT_GRAPHQL_ERROR_CODES = new Set(['TITLE_GENERATION_FAILED']);
+
+function isHandledInlineGraphQlError(error: GraphQlErrorI): boolean {
+    return isInlineTestOutputGraphQlError(error) || SILENT_GRAPHQL_ERROR_CODES.has(error.extensions?.errorCode ?? '');
+}
+
+function isAiHubToolApprovalConflictError(error: GraphQlErrorI): boolean {
+    return error.extensions?.errorCode === 'CONFLICT' && error.path?.[0] === 'resolveAiHubToolApproval';
 }
 
 function resolveUrl(input: RequestInfo | URL): string {
@@ -213,7 +241,11 @@ export default function useFetchInterceptor() {
                                 return;
                             }
 
-                            if (errors.length && errors.every(isInlineTestOutputGraphQlError)) {
+                            if (errors.length && errors.every(isHandledInlineGraphQlError)) {
+                                return;
+                            }
+
+                            if (errors.length && errors.every(isAiHubToolApprovalConflictError)) {
                                 return;
                             }
 
@@ -266,7 +298,7 @@ export default function useFetchInterceptor() {
 
             const url = resolveUrl(input);
 
-            if (!isCsrfProtectedUrl(url)) {
+            if (!isCsrfProtectedUrl(url) || (await isAiHubAuthorizationRefusal(url, response))) {
                 return response;
             }
 
@@ -282,7 +314,8 @@ export default function useFetchInterceptor() {
 
             if (
                 retriedResponse.status === 403 &&
-                !isAccessDeniedProblemDetail(await readProblemDetail(retriedResponse))
+                !isAccessDeniedProblemDetail(await readProblemDetail(retriedResponse)) &&
+                !(await isAiHubAuthorizationRefusal(url, retriedResponse))
             ) {
                 clearAuthentication();
                 clearCurrentWorkspaceId();

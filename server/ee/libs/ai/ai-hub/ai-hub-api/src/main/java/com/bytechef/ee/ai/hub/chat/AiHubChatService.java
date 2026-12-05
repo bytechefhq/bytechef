@@ -44,6 +44,8 @@ public interface AiHubChatService {
 
     Optional<AiHubChat> findByThreadId(String threadId);
 
+    Optional<AiHubChat> findNotDeletedByThreadId(String threadId);
+
     Optional<AiHubChat> findByThreadIdViewable(String threadId, long requesterUserId);
 
     Map<String, AiHubChat> findAllByThreadIdViewable(Collection<String> threadIds, long requesterUserId);

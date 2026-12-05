@@ -1,13 +1,15 @@
 import {type AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/api/chats.api';
 import {type ThreadMessageLike} from '@assistant-ui/react';
 
-export function hasPendingToolApproval(messages: ThreadMessageLike[]): boolean {
-    return messages.some((message) => {
+type ToolApprovalRequestPartType = {data?: Record<string, unknown>; type: 'data-tool-approval-request'};
+
+const findPendingToolApprovalParts = (messages: ThreadMessageLike[]): ToolApprovalRequestPartType[] =>
+    messages.flatMap((message) => {
         if (message.role !== 'assistant' || !Array.isArray(message.content)) {
-            return false;
+            return [];
         }
 
-        return message.content.some((part) => {
+        return message.content.filter((part): part is ToolApprovalRequestPartType => {
             if (
                 typeof part !== 'object' ||
                 part === null ||
@@ -21,10 +23,14 @@ export function hasPendingToolApproval(messages: ThreadMessageLike[]): boolean {
             return data?.awaitingApproval === true && data.resolvedStatus == null;
         });
     });
+
+export function hasPendingToolApproval(messages: ThreadMessageLike[]): boolean {
+    return findPendingToolApprovalParts(messages).length > 0;
 }
 
 export interface ToolApprovalResolutionI {
     executionError?: string | null;
+    resolutionNote?: string | null;
     status: string;
 }
 
@@ -66,6 +72,7 @@ export function stampToolApprovalResolution(
                 data: {
                     ...data,
                     executionError: resolution.executionError ?? undefined,
+                    resolutionNote: resolution.resolutionNote ?? undefined,
                     resolvedStatus: resolution.status,
                 },
             };
@@ -73,6 +80,49 @@ export function stampToolApprovalResolution(
 
         return changed ? ({...message, content} as ThreadMessageLike) : message;
     });
+}
+
+export function supersedePendingToolApprovals(messages: ThreadMessageLike[]): ThreadMessageLike[] {
+    const pendingApprovalIds = findPendingToolApprovalParts(messages)
+        .map((part) => part.data?.approvalId)
+        .filter((approvalId): approvalId is number => typeof approvalId === 'number');
+
+    return pendingApprovalIds.reduce(
+        (stampedMessages, approvalId) =>
+            stampToolApprovalResolution(stampedMessages, approvalId, {status: 'SUPERSEDED'}),
+        messages
+    );
+}
+
+const ALREADY_DECIDED_PATTERN = /\bis already (APPROVED|EXPIRED|FAILED|REJECTED|SUPERSEDED)\b/;
+
+const ALREADY_DECIDED_NOTES: Record<string, string> = {
+    APPROVED: 'This approval was already approved elsewhere.',
+    EXPIRED: 'This approval expired before it was decided.',
+    FAILED: 'This approval was already approved elsewhere, and the tool failed.',
+    REJECTED: 'This approval was already rejected elsewhere.',
+    SUPERSEDED: 'This approval was superseded.',
+};
+
+export function toToolApprovalConflictResolution(conflictMessage: string): {resolutionNote: string; status: string} {
+    const alreadyDecidedStatus = ALREADY_DECIDED_PATTERN.exec(conflictMessage)?.[1];
+
+    if (alreadyDecidedStatus) {
+        return {resolutionNote: ALREADY_DECIDED_NOTES[alreadyDecidedStatus], status: alreadyDecidedStatus};
+    }
+
+    if (/\bhas expired\b/.test(conflictMessage)) {
+        return {resolutionNote: ALREADY_DECIDED_NOTES.EXPIRED, status: 'EXPIRED'};
+    }
+
+    if (conflictMessage.includes('no longer matches a tool call')) {
+        return {
+            resolutionNote: 'This approval no longer applies: its message was edited or reloaded.',
+            status: 'SUPERSEDED',
+        };
+    }
+
+    return {resolutionNote: `This approval can no longer be decided: ${conflictMessage}`, status: 'SUPERSEDED'};
 }
 
 export function canResolveToolApproval(chat: AiHubChatI | undefined): boolean {

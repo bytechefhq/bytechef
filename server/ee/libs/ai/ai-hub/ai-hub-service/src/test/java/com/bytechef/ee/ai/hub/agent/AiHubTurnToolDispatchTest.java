@@ -120,6 +120,7 @@ class AiHubTurnToolDispatchTest {
         AiHubChatService chatService = mock(AiHubChatService.class);
 
         when(chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
+        when(chatService.findNotDeletedByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
 
         AiHubChatAccessPolicy accessPolicy = mock(AiHubChatAccessPolicy.class);
 
@@ -144,7 +145,8 @@ class AiHubTurnToolDispatchTest {
 
         controller = new AiHubApiController(
             new AiHubChatStreamer(inFlightRunRegistry, new JsonMapper()), inFlightRunRegistry, agents, chatService,
-            accessPolicy, userService, workspaceAccessCheckerProvider, mock(AiHubToolApprovalService.class));
+            accessPolicy, userService, workspaceAccessCheckerProvider,
+            mock(AiHubToolApprovalService.class));
     }
 
     @Test
@@ -291,7 +293,7 @@ class AiHubTurnToolDispatchTest {
         chat.setThreadId(THREAD_ID);
         chat.setWorkspaceId(WORKSPACE_ID);
 
-        when(fixtures.chatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
+        when(fixtures.chatService.findNotDeletedByThreadId(THREAD_ID)).thenReturn(Optional.of(chat));
         when(fixtures.policy.decide(WORKSPACE_ID)).thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of()));
         when(fixtures.approvalService.findPending(CHAT_ID)).thenReturn(Optional.empty());
         when(fixtures.approvalService.createPending(any())).thenAnswer(invocation -> {

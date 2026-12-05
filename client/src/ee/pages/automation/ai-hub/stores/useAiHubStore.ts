@@ -2,6 +2,7 @@
 import {
     type ToolApprovalResolutionI,
     stampToolApprovalResolution,
+    supersedePendingToolApprovals,
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {generateMessageId} from '@/ee/pages/automation/ai-hub/stores/messageId';
 import {generateRandomId} from '@/shared/util/random-utils';
@@ -26,6 +27,7 @@ interface AiHubStateI {
     appendToLastAssistantMessage: (text: string) => void;
     editUserMessage: (index: number, content: string, messageId: string) => void;
     markToolApprovalResolved: (approvalId: number, resolution: ToolApprovalResolutionI) => void;
+    markPendingToolApprovalsSuperseded: () => void;
     resetMessages: () => void;
 
     transcriptGeneration: number;
@@ -94,6 +96,11 @@ export const aiHubStore = create<AiHubStateI>()(
             set((state) => ({
                 ...state,
                 messages: stampToolApprovalResolution(state.messages, approvalId, resolution),
+            })),
+        markPendingToolApprovalsSuperseded: () =>
+            set((state) => ({
+                ...state,
+                messages: supersedePendingToolApprovals(state.messages),
             })),
         resetMessages: () =>
             set((state) => ({
