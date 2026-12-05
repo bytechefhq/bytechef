@@ -26,11 +26,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * @author Ivica Cardic
  */
 public final class JobSuspends {
+
+    private static final String SUBFLOW_JOB_ID = "jobId";
+    private static final String SUBFLOW_JOB_RESUME_ID = "jobResumeId";
 
     private JobSuspends() {
     }
@@ -55,12 +59,67 @@ public final class JobSuspends {
         return Boolean.TRUE.equals(job.getMetadata(MetadataConstants.APPROVAL_RESUME));
     }
 
+    /**
+     * True when the job is stopped on any suspend whose resume id is unspent.
+     */
+    public static boolean isAwaitingResume(Job job) {
+        Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+        return SuspendedJobs.isSuspended(job) &&
+            !Objects.equals(jobResumeId, job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+    }
+
     public static boolean isAwaitingSubflow(Job job) {
         return SuspendedJobs.isSuspended(job) && isSuspendedForSubflow(job);
     }
 
     public static boolean isSuspendedForSubflow(Job job) {
         return Boolean.TRUE.equals(job.getMetadata(MetadataConstants.SUBFLOW_RESUME));
+    }
+
+    public static void setSubflowJob(Job job, long subflowJobId) {
+        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+        jobMetadata.put(
+            MetadataConstants.SUBFLOW_JOB,
+            Map.of(
+                SUBFLOW_JOB_RESUME_ID, Objects.requireNonNull(job.getMetadata(MetadataConstants.JOB_RESUME_ID)),
+                SUBFLOW_JOB_ID, subflowJobId));
+
+        job.setMetadata(jobMetadata);
+    }
+
+    /**
+     * Empty when no sub-workflow job was recorded for the current suspend.
+     */
+    public static Optional<Long> fetchSubflowJobId(Job job) {
+        if (!(job.getMetadata(MetadataConstants.SUBFLOW_JOB) instanceof Map<?, ?> subflowJob)) {
+            return Optional.empty();
+        }
+
+        Object jobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+        if (jobResumeId == null || !Objects.equals(jobResumeId, subflowJob.get(SUBFLOW_JOB_RESUME_ID)) ||
+            !(subflowJob.get(SUBFLOW_JOB_ID) instanceof Number subflowJobId)) {
+
+            return Optional.empty();
+        }
+
+        return Optional.of(subflowJobId.longValue());
+    }
+
+    /**
+     * Spends the resume id, so the sub-workflow's completion cannot resume the job.
+     */
+    public static void closeCancelledSubflowWait(Job job) {
+        closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);
+    }
+
+    /**
+     * Spends the resume id, so neither a resume nor the suspend's timer can run the job.
+     */
+    public static void closeCancelledSuspend(Job job) {
+        closeApproval(job, MetadataConstants.CANCELLED_JOB_RESUME_ID);
     }
 
     /**

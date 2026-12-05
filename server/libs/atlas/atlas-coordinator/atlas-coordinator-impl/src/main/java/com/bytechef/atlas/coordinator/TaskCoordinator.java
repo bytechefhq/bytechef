@@ -271,9 +271,25 @@ public class TaskCoordinator {
             return;
         }
 
+        if (isJobStoppedByUser(taskExecution)) {
+            log.debug(
+                "Task id={} completed after job id={} was stopped, dropping its completion", taskExecutionId,
+                taskExecution.getJobId());
+
+            return;
+        }
+
         try {
             taskCompletionHandler.handle(taskExecution);
         } catch (Exception e) {
+            if (isJobStoppedByUserAfterFailure(taskExecution, e)) {
+                log.debug(
+                    "Job id={} was stopped while the completion of task id={} was handled, dropping it: {}",
+                    taskExecution.getJobId(), taskExecutionId, e.getMessage());
+
+                return;
+            }
+
             taskExecution.setError(new ExecutionError(e.getMessage(), Arrays.asList(ExceptionUtils.getStackFrames(e))));
 
             eventPublisher.publishEvent(new TaskExecutionErrorEvent(taskExecution));
@@ -306,6 +322,37 @@ public class TaskCoordinator {
             jobService.update(job);
 
             eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.FAILED));
+        }
+    }
+
+    /**
+     * Best effort, not a lock: a stop that lands after this check is not seen.
+     */
+    private boolean isJobStoppedByUser(TaskExecution taskExecution) {
+        Long jobId = taskExecution.getJobId();
+
+        if (jobId == null) {
+            return false;
+        }
+
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+        return jobOptional.isPresent() && SuspendedJobs.isStoppedByUser(jobOptional.get());
+    }
+
+    /**
+     * If this check fails, the handler's failure is still published.
+     */
+    private boolean isJobStoppedByUserAfterFailure(TaskExecution taskExecution, Exception failure) {
+        try {
+            return isJobStoppedByUser(taskExecution);
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Could not check whether job id={} was stopped after task id={} failed to complete, publishing the " +
+                    "failure: {}",
+                taskExecution.getJobId(), taskExecution.getId(), failure.getMessage(), exception);
+
+            return false;
         }
     }
 

@@ -20,16 +20,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
+import com.bytechef.atlas.coordinator.event.StopJobEvent;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.facade.JobFacade;
@@ -47,6 +56,7 @@ import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionIntTestConfiguration;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
@@ -64,13 +74,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -79,6 +93,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -906,6 +921,267 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testCancelSubflowWaitCancelsAJobWaitingOnASubflowAndStopsTheRunningSubflow() {
+        long subflowJobId = saveJob(Job.Status.STARTED, false, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        String jobResumeId = getStoredJobResumeId(jobId);
+
+        taskStateFacade.save(JobResumeId.parse(jobResumeId), new Suspend(Map.of(), null));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        Job job = jobService.getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(job.getEndDate()).isNotNull();
+        assertThat(job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
+        assertThat(job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
+        assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
+        assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.CANCELLED);
+        assertThat(getStopJobEventJobIds()).containsExactly(subflowJobId);
+
+        assertNothingResumed();
+    }
+
+    @Test
+    void testCancelSubflowWaitCascadesToASubflowThatWaitsOnItsOwnSubflow() {
+        long grandchildJobId = saveJob(Job.Status.STARTED, false, null);
+        long subflowJobId = saveSubflowWaitJob(grandchildJobId);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getStopJobEventJobIds()).containsExactly(grandchildJobId);
+
+        assertNothingResumed();
+    }
+
+    @Test
+    void testCancelSubflowWaitCancelsASubflowThatWaitsOnAnApproval() {
+        long subflowJobId = saveApprovalJob(Map.of(), Map.of());
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobApprovalClosedEvents()).containsExactly(new JobApprovalClosedEvent(subflowJobId));
+        assertThat(getStopJobEventJobIds()).isEmpty();
+    }
+
+    @Test
+    void testCancelSubflowWaitCancelsASubflowOnAPlainSuspend() {
+        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        String subflowJobResumeId = getStoredJobResumeId(subflowJobId);
+
+        taskStateFacade.save(JobResumeId.parse(subflowJobResumeId), new Suspend(Map.of(), null));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        Job subflowJob = jobService.getJob(subflowJobId);
+
+        assertThat(subflowJob.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(subflowJob.getEndDate()).isNotNull();
+        assertThat(subflowJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)).isEqualTo(subflowJobResumeId);
+        assertThat(subflowJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(subflowJobResumeId);
+        assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(subflowJobResumeId))).isEmpty();
+        assertThat(getStopJobEventJobIds()).isEmpty();
+        assertThat(getJobApprovalClosedEvents()).isEmpty();
+        assertThat(jobResumeFacade.resumeExpiredJob(subflowJobResumeId)).isEqualTo(JobResumeOutcome.GONE);
+        assertThat(jobResumeFacade.resumeJob(subflowJobResumeId, Map.of())).isEqualTo(JobResumeOutcome.GONE);
+
+        assertNothingResumed();
+    }
+
+    /**
+     * The sub-workflow's own resume (its timer or a webhook) spends its resume id and claims it between the cancel's
+     * read and its save: the cancel's versioned save loses, so the now running sub-workflow must be sent a stop
+     * instead.
+     */
+    @Test
+    void testCancelSubflowWaitStopsASubflowResumedWhileItsSuspendIsCancelled() throws InterruptedException {
+        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        String subflowJobResumeId = getStoredJobResumeId(subflowJobId);
+
+        AtomicBoolean resumed = new AtomicBoolean();
+        AtomicReference<JobResumeOutcome> resumeOutcomeReference = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            if (resumed.compareAndSet(false, true)) {
+                Thread resumeThread = Thread.ofPlatform()
+                    .start(() -> resumeOutcomeReference.set(jobResumeFacade.resumeJob(subflowJobResumeId, Map.of())));
+
+                resumeThread.join();
+            }
+
+            return invocation.callRealMethod();
+        }).when(jobService)
+            .update(argThat(job -> job != null && Objects.equals(job.getId(), subflowJobId) &&
+                job.getStatus() == Job.Status.CANCELLED));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(resumeOutcomeReference.get()).isEqualTo(JobResumeOutcome.OK);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.STARTED);
+        assertThat(getStopJobEventJobIds()).containsExactly(subflowJobId);
+    }
+
+    @Test
+    void testCancelSubflowWaitLogsTheAttemptsAndTheLastFailureWhenItGivesUp() {
+        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        OptimisticLockingFailureException optimisticLockingFailureException =
+            new OptimisticLockingFailureException("The sub-workflow job changed");
+
+        doThrow(optimisticLockingFailureException).when(jobService)
+            .update(argThat(job -> job != null && Objects.equals(job.getId(), subflowJobId) &&
+                job.getStatus() == Job.Status.CANCELLED));
+
+        ListAppender<ILoggingEvent> listAppender = attachJobResumeFacadeLogAppender();
+
+        try {
+            assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+        } finally {
+            detachJobResumeFacadeLogAppender(listAppender);
+        }
+
+        ILoggingEvent gaveUpLoggingEvent = findLoggingEvent(listAppender, "gave up");
+
+        assertThat(gaveUpLoggingEvent.getLevel()).isEqualTo(Level.WARN);
+        assertThat(gaveUpLoggingEvent.getFormattedMessage())
+            .contains("after " + JobResumeFacadeImpl.MAX_STOP_SUBFLOW_ATTEMPTS + " attempts");
+
+        IThrowableProxy throwableProxy = gaveUpLoggingEvent.getThrowableProxy();
+
+        assertThat(throwableProxy.getClassName()).isEqualTo(OptimisticLockingFailureException.class.getName());
+        assertThat(throwableProxy.getMessage()).isEqualTo("The sub-workflow job changed");
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.STOPPED);
+    }
+
+    @Test
+    void testCancelSubflowWaitStopsRetryingWithoutAGaveUpWarningWhenInterrupted() {
+        long subflowJobId = saveJob(Job.Status.STOPPED, true, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        doAnswer(invocation -> {
+            Thread currentThread = Thread.currentThread();
+
+            currentThread.interrupt();
+
+            throw new OptimisticLockingFailureException("The sub-workflow job changed");
+        }).when(jobService)
+            .update(argThat(job -> job != null && Objects.equals(job.getId(), subflowJobId) &&
+                job.getStatus() == Job.Status.CANCELLED));
+
+        ListAppender<ILoggingEvent> listAppender = attachJobResumeFacadeLogAppender();
+
+        boolean cancelled;
+        boolean interrupted;
+
+        try {
+            cancelled = jobResumeFacade.cancelSubflowWait(jobId);
+        } finally {
+            interrupted = Thread.interrupted();
+
+            detachJobResumeFacadeLogAppender(listAppender);
+        }
+
+        assertThat(cancelled).isTrue();
+        assertThat(interrupted).isTrue();
+        assertThat(listAppender.list)
+            .extracting(ILoggingEvent::getFormattedMessage)
+            .noneMatch(message -> message.contains("gave up"))
+            .anyMatch(message -> message.contains("Interrupted"));
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+    }
+
+    @Test
+    void testCancelSuspendedJobCancelsAJobOnAPlainSuspend() {
+        long jobId = saveJob(Job.Status.STOPPED, true, null);
+
+        String jobResumeId = getStoredJobResumeId(jobId);
+
+        taskStateFacade.save(JobResumeId.parse(jobResumeId), new Suspend(Map.of(), null));
+
+        assertThat(jobResumeFacade.cancelSuspendedJob(jobId)).isTrue();
+
+        Job job = jobService.getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(job.getEndDate()).isNotNull();
+        assertThat(job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
+        assertThat(job.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID)).isEqualTo(jobResumeId);
+        assertThat(taskStateFacade.fetchUnlockedValue(JobResumeId.parse(jobResumeId))).isEmpty();
+        assertThat(getJobApprovalClosedEvents()).isEmpty();
+        assertThat(getJobStatusApplicationEventStatuses()).containsExactly(Job.Status.CANCELLED);
+        assertThat(jobResumeFacade.resumeJob(jobResumeId, Map.of())).isEqualTo(JobResumeOutcome.GONE);
+
+        assertNothingResumed();
+    }
+
+    @Test
+    void testCancelSuspendedJobLeavesAJobThatIsNotSuspended() {
+        long runningJobId = saveJob(Job.Status.STARTED, true, null);
+        long stoppedJobId = saveJob(Job.Status.STOPPED, false, null);
+
+        assertThat(jobResumeFacade.cancelSuspendedJob(runningJobId)).isFalse();
+        assertThat(jobResumeFacade.cancelSuspendedJob(stoppedJobId)).isFalse();
+        assertThat(getJobStatus(runningJobId)).isEqualTo(Job.Status.STARTED);
+        assertThat(getJobStatus(stoppedJobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobStatusApplicationEventStatuses()).isEmpty();
+    }
+
+    @Test
+    void testCancelSubflowWaitLeavesASubflowThatAlreadyEnded() {
+        long subflowJobId = saveJob(Job.Status.COMPLETED, false, null);
+        long jobId = saveSubflowWaitJob(subflowJobId);
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(getJobStatus(subflowJobId)).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getStopJobEventJobIds()).isEmpty();
+    }
+
+    @Test
+    void testCancelSubflowWaitIgnoresASubflowRecordedForAnEarlierSuspend() {
+        long subflowJobId = saveJob(Job.Status.STARTED, false, null);
+        long jobId = saveSubflowWaitJob(null);
+
+        putJobMetadata(
+            jobId,
+            Map.of(MetadataConstants.SUBFLOW_JOB, Map.of("jobResumeId", "earlier-suspend", "jobId", subflowJobId)));
+
+        assertThat(jobResumeFacade.cancelSubflowWait(jobId)).isTrue();
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.CANCELLED);
+        assertThat(getStopJobEventJobIds()).isEmpty();
+    }
+
+    @Test
+    void testCancelSubflowWaitLeavesAJobThatDoesNotWaitOnASubflow() {
+        long approvalJobId = saveApprovalJob(Map.of(), Map.of());
+        long runningJobId = saveJob(Job.Status.STARTED, true, null);
+
+        int approvalJobVersion = getJobVersion(approvalJobId);
+
+        assertThat(jobResumeFacade.cancelSubflowWait(approvalJobId)).isFalse();
+        assertThat(jobResumeFacade.cancelSubflowWait(runningJobId)).isFalse();
+        assertThat(getJobStatus(approvalJobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(getJobVersion(approvalJobId)).isEqualTo(approvalJobVersion);
+        assertThat(getJobStatus(runningJobId)).isEqualTo(Job.Status.STARTED);
+        assertThat(getJobStatusApplicationEventStatuses()).isEmpty();
+    }
+
+    @Test
     void testResumeExpiredJobReturnsGoneWhenTheResumeClaimIsLost() {
         long jobId = saveJob(Job.Status.STOPPED, true, null);
 
@@ -1391,6 +1667,37 @@ class JobResumeFacadeIntTest {
         return (String) getJobMetadata(jobId).get(MetadataConstants.CONSUMED_JOB_RESUME_ID);
     }
 
+    private static ListAppender<ILoggingEvent> attachJobResumeFacadeLogAppender() {
+        Logger logger = (Logger) LoggerFactory.getLogger(JobResumeFacadeImpl.class);
+
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        logger.addAppender(listAppender);
+
+        return listAppender;
+    }
+
+    private static void detachJobResumeFacadeLogAppender(ListAppender<ILoggingEvent> listAppender) {
+        Logger logger = (Logger) LoggerFactory.getLogger(JobResumeFacadeImpl.class);
+
+        logger.detachAppender(listAppender);
+
+        listAppender.stop();
+    }
+
+    private static ILoggingEvent findLoggingEvent(ListAppender<ILoggingEvent> listAppender, String messagePart) {
+        return listAppender.list.stream()
+            .filter(loggingEvent -> {
+                String formattedMessage = loggingEvent.getFormattedMessage();
+
+                return formattedMessage.contains(messagePart);
+            })
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("No log message contains '" + messagePart + "'"));
+    }
+
     private List<JobApprovalClosedEvent> getJobApprovalClosedEvents() {
         return applicationEvents.stream(JobApprovalClosedEvent.class)
             .toList();
@@ -1460,6 +1767,28 @@ class JobResumeFacadeIntTest {
         long jobId = saveJob(Job.Status.STOPPED, true, null, taskParameters, taskMetadata);
 
         putJobMetadata(jobId, Map.of(MetadataConstants.APPROVAL_RESUME, true));
+
+        return jobId;
+    }
+
+    private List<Long> getStopJobEventJobIds() {
+        return applicationEvents.stream(StopJobEvent.class)
+            .map(StopJobEvent::getJobId)
+            .toList();
+    }
+
+    private long saveSubflowWaitJob(Long subflowJobId) {
+        long jobId = saveJob(Job.Status.STOPPED, true, null);
+
+        putJobMetadata(jobId, Map.of(MetadataConstants.SUBFLOW_RESUME, true));
+
+        if (subflowJobId != null) {
+            Job job = jobService.getJob(jobId);
+
+            JobSuspends.setSubflowJob(job, subflowJobId);
+
+            jobService.update(job);
+        }
 
         return jobId;
     }

@@ -82,7 +82,7 @@ class JobApiControllerIntTest {
 
     @Test
     void testStopJobCancelsAJobWaitingOnAnApproval() throws Exception {
-        when(jobResumeFacade.cancelApproval(JOB_ID)).thenReturn(true);
+        when(jobResumeFacade.cancelSuspendedJob(JOB_ID)).thenReturn(true);
 
         mockMvc.perform(put("/internal/jobs/{id}/stop", JOB_ID))
             .andExpect(status().isNoContent());
@@ -91,8 +91,30 @@ class JobApiControllerIntTest {
     }
 
     @Test
+    void testStopJobCancelsAJobWaitingOnASubflow() throws Exception {
+        when(jobResumeFacade.cancelSuspendedJob(JOB_ID)).thenReturn(true);
+
+        mockMvc.perform(put("/internal/jobs/{id}/stop", JOB_ID))
+            .andExpect(status().isNoContent());
+
+        verify(jobFacade, never()).stopJob(anyLong());
+    }
+
+    @Test
+    void testStopJobCancelsAJobOnAPlainSuspend() throws Exception {
+        when(jobResumeFacade.cancelSuspendedJob(JOB_ID)).thenReturn(true);
+
+        mockMvc.perform(put("/internal/jobs/{id}/stop", JOB_ID))
+            .andExpect(status().isNoContent());
+
+        verify(jobResumeFacade, never()).cancelApproval(anyLong());
+        verify(jobResumeFacade, never()).cancelSubflowWait(anyLong());
+        verify(jobFacade, never()).stopJob(anyLong());
+    }
+
+    @Test
     void testStopJobStopsARunningJob() throws Exception {
-        when(jobResumeFacade.cancelApproval(JOB_ID)).thenReturn(false);
+        when(jobResumeFacade.cancelSuspendedJob(JOB_ID)).thenReturn(false);
 
         mockMvc.perform(put("/internal/jobs/{id}/stop", JOB_ID))
             .andExpect(status().isNoContent());

@@ -53,6 +53,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -81,7 +82,9 @@ class AgentJobResumerIntTest {
 
     private static final String AGENT_JOB_RESUME_ID = "agent-resume-id";
     private static final AtomicBoolean CONCURRENT_START_BEFORE_NEXT_CLAIM = new AtomicBoolean();
+    private static final AtomicBoolean CONCURRENT_CONSUME_ON_NEXT_GET = new AtomicBoolean();
     private static final AtomicBoolean CONCURRENT_UPDATE_ON_NEXT_GET = new AtomicBoolean();
+    private static final AtomicInteger CONCURRENT_UPDATES_REMAINING = new AtomicInteger();
     private static final SubflowOutcome SUBFLOW_OUTCOME = new SubflowOutcome.Completed("done");
     private static final long TASK_EXECUTION_RESUME_ID = 7L;
 
@@ -97,7 +100,9 @@ class AgentJobResumerIntTest {
     @AfterEach
     void afterEach() {
         CONCURRENT_START_BEFORE_NEXT_CLAIM.set(false);
+        CONCURRENT_CONSUME_ON_NEXT_GET.set(false);
         CONCURRENT_UPDATE_ON_NEXT_GET.set(false);
+        CONCURRENT_UPDATES_REMAINING.set(0);
 
         for (Job job : jobRepository.findAll()) {
             jobRepository.deleteById(job.getId());
@@ -177,18 +182,49 @@ class AgentJobResumerIntTest {
     }
 
     @Test
-    void testDoesNotResumeWhenAConcurrentUpdateWins() {
+    void testRetriesTheResumeWhenAConcurrentUpdateWins() {
         Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
 
         CONCURRENT_UPDATE_ON_NEXT_GET.set(true);
 
         boolean resumed = resume(agentJob);
 
-        assertThat(resumed).isFalse();
+        assertThat(resumed).isTrue();
 
         Job storedAgentJob = getStoredJob(agentJob);
 
-        assertThat(storedAgentJob.getMetadata()).doesNotContainKey(MetadataConstants.CONSUMED_JOB_RESUME_ID);
+        assertThat(storedAgentJob.getLabel()).isEqualTo("concurrently updated");
+        Map<String, Object> storedMetadata = new HashMap<>(storedAgentJob.getMetadata());
+
+        assertThat(storedMetadata).containsEntry(MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
+        assertThat(storedAgentJob.getStatus()).isEqualTo(Job.Status.STARTED);
+
+        verify(jobFacade).resumeClaimedJob(anyLong(), any(), any());
+    }
+
+    @Test
+    void testDoesNotResumeWhenAConcurrentUpdateConsumesTheSuspend() {
+        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+
+        CONCURRENT_CONSUME_ON_NEXT_GET.set(true);
+
+        boolean resumed = resume(agentJob);
+
+        assertThat(resumed).isFalse();
+
+        verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
+    }
+
+    @Test
+    void testGivesUpAfterRepeatedConcurrentUpdates() {
+        Job agentJob = saveAgentJob(Job.Status.STOPPED, waitingMetadata());
+
+        CONCURRENT_UPDATES_REMAINING.set(Integer.MAX_VALUE);
+
+        boolean resumed = resume(agentJob);
+
+        assertThat(resumed).isFalse();
+        assertThat(getStoredJob(agentJob).getMetadata()).doesNotContainKey(MetadataConstants.CONSUMED_JOB_RESUME_ID);
 
         verify(jobFacade, never()).resumeClaimedJob(anyLong(), any(), any());
     }
@@ -270,7 +306,8 @@ class AgentJobResumerIntTest {
         return metadata;
     }
 
-    @EnableAutoConfiguration
+    @EnableAutoConfiguration(
+        excludeName = "com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionJdbcRepositoryConfiguration")
     @Configuration
     static class AgentJobResumerIntTestConfiguration {
 
@@ -286,11 +323,23 @@ class AgentJobResumerIntTest {
                 public Job getJob(long id) {
                     Job job = super.getJob(id);
 
-                    if (CONCURRENT_UPDATE_ON_NEXT_GET.getAndSet(false)) {
+                    boolean consume = CONCURRENT_CONSUME_ON_NEXT_GET.getAndSet(false);
+
+                    if (CONCURRENT_UPDATE_ON_NEXT_GET.getAndSet(false) || consume ||
+                        CONCURRENT_UPDATES_REMAINING.getAndUpdate(remaining -> Math.max(remaining - 1, 0)) > 0) {
+
                         concurrentTransactionTemplate.executeWithoutResult(status -> {
                             Job concurrentCopy = OptionalUtils.get(jobRepository.findById(id));
 
                             concurrentCopy.setLabel("concurrently updated");
+
+                            if (consume) {
+                                Map<String, Object> metadata = new HashMap<>(concurrentCopy.getMetadata());
+
+                                metadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, AGENT_JOB_RESUME_ID);
+
+                                concurrentCopy.setMetadata(metadata);
+                            }
 
                             jobRepository.save(concurrentCopy);
                         });

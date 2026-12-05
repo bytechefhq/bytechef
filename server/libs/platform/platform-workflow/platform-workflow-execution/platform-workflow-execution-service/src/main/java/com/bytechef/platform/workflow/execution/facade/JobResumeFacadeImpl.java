@@ -44,14 +44,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongConsumer;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionCallback;
@@ -65,6 +68,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class JobResumeFacadeImpl implements JobResumeFacade {
 
     private static final Logger log = LoggerFactory.getLogger(JobResumeFacadeImpl.class);
+
+    static final int MAX_STOP_SUBFLOW_ATTEMPTS = 5;
 
     private static final String APPROVAL_RESOLUTION_METRIC_NAME = "bytechef_approval_resolution";
 
@@ -113,16 +118,37 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
     @Override
     public boolean cancelApproval(long jobId) {
-        return Objects.requireNonNull(transactionOperations.execute(transactionStatus -> {
+        return cancelSuspendedJob(jobId, JobSuspends::isAwaitingApproval);
+    }
+
+    @Override
+    public boolean cancelSubflowWait(long jobId) {
+        return cancelSuspendedJob(jobId, JobSuspends::isAwaitingSubflow);
+    }
+
+    @Override
+    public boolean cancelSuspendedJob(long jobId) {
+        return cancelSuspendedJob(jobId, JobSuspends::isAwaitingResume);
+    }
+
+    private boolean cancelSuspendedJob(long jobId, Predicate<Job> cancellable) {
+        CancelledSuspend cancelledSuspend = transactionOperations.execute(transactionStatus -> {
             Job job = jobService.getJob(jobId);
 
-            if (!JobSuspends.isAwaitingApproval(job)) {
-                return false;
+            if (!cancellable.test(job)) {
+                return null;
             }
 
             JobResumeId jobResumeId = JobResumeId.parse((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID));
+            boolean approval = JobSuspends.isSuspendedForApproval(job);
+            Long subflowJobId = null;
 
-            JobSuspends.closeCancelledApproval(job);
+            if (JobSuspends.isSuspendedForSubflow(job)) {
+                subflowJobId = JobSuspends.fetchSubflowJobId(job)
+                    .orElse(null);
+            }
+
+            JobSuspends.closeCancelledSuspend(job);
 
             job.setEndDate(Instant.now());
             job.setStatus(Job.Status.CANCELLED);
@@ -132,12 +158,97 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
             taskStateFacade.delete(jobResumeId);
 
             applicationEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.CANCELLED));
-            applicationEventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
 
-            log.info("Cancelled job {} while it waited on an approval", jobId);
+            if (approval) {
+                applicationEventPublisher.publishEvent(new JobApprovalClosedEvent(jobId));
+
+                log.info("Cancelled job {} while it waited on an approval", jobId);
+            } else if (subflowJobId != null) {
+                log.info("Cancelled job {} while it waited on sub-workflow job {}", jobId, subflowJobId);
+            } else {
+                log.info("Cancelled job {} while it was suspended", jobId);
+            }
+
+            return new CancelledSuspend(subflowJobId);
+        });
+
+        if (cancelledSuspend == null) {
+            return false;
+        }
+
+        Long subflowJobId = cancelledSuspend.subflowJobId();
+
+        if (subflowJobId != null) {
+            stopSubflowJob(jobId, subflowJobId);
+        }
+
+        return true;
+    }
+
+    private void stopSubflowJob(long jobId, long subflowJobId) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                cancelOrStopSubflowJob(subflowJobId);
+
+                return;
+            } catch (OptimisticLockingFailureException exception) {
+                if (attempt == MAX_STOP_SUBFLOW_ATTEMPTS) {
+                    log.warn(
+                        "Cancelled job {} but its sub-workflow job {} kept changing; gave up after {} attempts", jobId,
+                        subflowJobId, attempt, exception);
+
+                    return;
+                }
+
+                log.debug(
+                    "Sub-workflow job {} of cancelled job {} changed while it was cancelled, attempt {}; retrying",
+                    subflowJobId, jobId, attempt);
+
+                if (!backOff()) {
+                    log.warn(
+                        "Interrupted while retrying the stop of sub-workflow job {} of cancelled job {} after {} " +
+                            "attempts",
+                        subflowJobId, jobId, attempt, exception);
+
+                    return;
+                }
+            } catch (RuntimeException exception) {
+                log.error(
+                    "Cancelled job {} but failed to stop its sub-workflow job {}", jobId, subflowJobId, exception);
+
+                return;
+            }
+        }
+    }
+
+    private void cancelOrStopSubflowJob(long subflowJobId) {
+        if (cancelSuspendedJob(subflowJobId)) {
+            return;
+        }
+
+        Job.Status subflowJobStatus = jobService.getJob(subflowJobId)
+            .getStatus();
+
+        if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED) {
+            jobFacade.stopJob(subflowJobId);
+        }
+    }
+
+    @SuppressFBWarnings(value = "PREDICTABLE_RANDOM", justification = "Jitter for a retry backoff")
+    private static boolean backOff() {
+        ThreadLocalRandom threadLocalRandom = ThreadLocalRandom.current();
+
+        try {
+            Thread.sleep(threadLocalRandom.nextLong(20, 101));
 
             return true;
-        }));
+        } catch (InterruptedException exception) {
+            Thread currentThread = Thread.currentThread();
+
+            currentThread.interrupt();
+
+            return false;
+        }
     }
 
     @Override
@@ -838,5 +949,8 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
             return null;
         }
+    }
+
+    private record CancelledSuspend(@Nullable Long subflowJobId) {
     }
 }
