@@ -59,6 +59,7 @@ const buildStep = ({
 }: StepOptionsI) => (
     <McpComponentDialogToolSelectionStep
         aiValuesByTool={aiValuesByTool}
+        mcpServerId="9"
         onToolFormChange={onToolFormChange}
         onToolsChange={vi.fn()}
         savedParametersByToolName={savedParametersByToolName}

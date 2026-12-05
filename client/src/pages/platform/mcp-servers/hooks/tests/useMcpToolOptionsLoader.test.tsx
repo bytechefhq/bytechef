@@ -24,7 +24,11 @@ vi.mock('@/shared/middleware/graphqlFetcher', () => ({
 
 const property = {name: 'repo', optionsDataSource: {optionsLookupDependsOn: ['owner']}} as never;
 
-const renderLoader = (connectionId?: string | null, connectionRequired?: boolean) => {
+const renderLoader = (
+    connectionId?: string | null,
+    connectionRequired?: boolean,
+    ids: {mcpComponentId?: string; mcpServerId?: string} = {}
+) => {
     const queryClient = new QueryClient();
 
     const wrapper = ({children}: {children: ReactNode}) => (
@@ -38,6 +42,7 @@ const renderLoader = (connectionId?: string | null, connectionRequired?: boolean
                 componentVersion: 1,
                 connectionId,
                 connectionRequired,
+                ...ids,
                 toolName: 'listRepos',
             }),
         {wrapper}
@@ -66,6 +71,19 @@ describe('useMcpToolOptionsLoader', () => {
             lookupDependsOnPaths: ['owner'],
             propertyName: 'repo',
         });
+    });
+
+    it.each([
+        ['a saved MCP component', {mcpComponentId: '5'}],
+        ['the MCP server of a new MCP component', {mcpServerId: '9'}],
+    ])('sends the id of %s with the options query', async (_case, ids) => {
+        hoisted.fetchResult.mockResolvedValue({clusterElementOptions: [{label: 'A', value: 'a'}]});
+
+        const loadOptions = renderLoader('7', true, ids);
+
+        await loadOptions(property, 'repo', {owner: 'me'});
+
+        expect(hoisted.fetcher).toHaveBeenCalledWith('clusterElementOptions', expect.objectContaining(ids));
     });
 
     it('resolves null without a connection when the property needs one', async () => {

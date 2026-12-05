@@ -224,6 +224,26 @@ describe('PropertyComboBox', () => {
             expect(queryArgs.mcpComponentId).toBe('7');
         });
 
+        it('should send the MCP server id of a new MCP component without an MCP component id', () => {
+            hoisted.mockClusterElementContext.mockReturnValue({
+                ...clusterElementContext,
+                mcpComponentId: undefined,
+                mcpServerId: '9',
+            });
+            hoisted.mockClusterElementOptionsQuery.mockReturnValue({
+                data: undefined,
+                isLoading: false,
+            });
+
+            render(<PropertyComboBox {...defaultProps} options={[]} optionsDataSource={optionsDataSource} />);
+
+            const queryCall = hoisted.mockClusterElementOptionsQuery.mock.calls[0];
+            const queryArgs = queryCall[0];
+
+            expect(queryArgs.mcpComponentId).toBeUndefined();
+            expect(queryArgs.mcpServerId).toBe('9');
+        });
+
         it('should filter expression values from inputParameters', () => {
             hoisted.mockClusterElementContext.mockReturnValue({
                 ...clusterElementContext,

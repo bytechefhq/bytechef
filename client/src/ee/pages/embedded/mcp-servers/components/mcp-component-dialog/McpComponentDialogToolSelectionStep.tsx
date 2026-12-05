@@ -12,6 +12,7 @@ interface ToolSelectionStepProps {
     aiValuesByTool: Record<string, Record<string, string>>;
     connectionId?: string | null;
     existingTools?: EmbeddedMcpToolsByComponentIdQuery;
+    mcpServerId: string;
     onToolFormChange: McpToolFormChangeHandlerType;
     savedParametersByToolName: SavedToolParametersByNameType;
     onToolsChange: (tools: SelectedToolI[]) => void;
@@ -23,6 +24,7 @@ const McpComponentDialogToolSelectionStep = ({
     aiValuesByTool,
     connectionId,
     existingTools,
+    mcpServerId,
     onToolFormChange,
     onToolsChange,
     savedParametersByToolName,
@@ -107,6 +109,7 @@ const McpComponentDialogToolSelectionStep = ({
                                                 connectionId={connectionId}
                                                 connectionRequired={componentDefinition?.connectionRequired ?? true}
                                                 isNew={!savedParametersByToolName.has(tool.name)}
+                                                mcpServerId={mcpServerId}
                                                 onFormChange={onToolFormChange}
                                                 savedParameters={savedParametersByToolName.get(tool.name)}
                                                 toolName={tool.name}
