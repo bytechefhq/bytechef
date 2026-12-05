@@ -198,7 +198,8 @@ const PropertyDynamicProperties = ({
                 connectionId: clusterElementContext?.connectionId,
                 inputParameters: clusterElementInputParameters,
                 lookupDependsOnPaths: (lookupDependsOnPaths as string[]) || [],
-                mcpComponentId: clusterElementContext?.mcpComponentId || '',
+                mcpComponentId: clusterElementContext?.mcpComponentId,
+                mcpServerId: clusterElementContext?.mcpServerId,
                 propertyName: name || '',
             },
             {
@@ -212,6 +213,7 @@ const PropertyDynamicProperties = ({
                         connectionId: clusterElementContext?.connectionId,
                         lookupDependsOnValues: clusterElementLookupDependsOnValues,
                         mcpComponentId: clusterElementContext?.mcpComponentId,
+                        mcpServerId: clusterElementContext?.mcpServerId,
                         propertyName: name,
                     },
                 ],

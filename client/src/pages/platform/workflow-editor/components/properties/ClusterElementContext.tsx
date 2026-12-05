@@ -8,6 +8,7 @@ export interface ClusterElementContextI {
     connectionRequired?: boolean;
     inputParameters: Record<string, unknown>;
     mcpComponentId?: string;
+    mcpServerId?: string;
 }
 
 const ClusterElementContext = createContext<ClusterElementContextI | null>(null);

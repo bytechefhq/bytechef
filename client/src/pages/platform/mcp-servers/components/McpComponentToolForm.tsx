@@ -13,6 +13,7 @@ interface McpComponentToolFormProps {
     connectionRequired?: boolean;
     form: UseFormReturn<Record<string, unknown>>;
     mcpComponentId?: string;
+    mcpServerId?: string;
     properties: PropertyAllType[];
     toolName: string;
 }
@@ -24,6 +25,7 @@ const McpComponentToolForm = ({
     connectionRequired,
     form,
     mcpComponentId,
+    mcpServerId,
     properties,
     toolName,
 }: McpComponentToolFormProps) => {
@@ -42,6 +44,8 @@ const McpComponentToolForm = ({
         componentVersion,
         connectionId,
         connectionRequired,
+        mcpComponentId,
+        mcpServerId,
         toolName,
     });
 
@@ -59,6 +63,7 @@ const McpComponentToolForm = ({
                 connectionRequired,
                 inputParameters: formValues,
                 mcpComponentId,
+                mcpServerId,
             }}
         >
             <McpToolFormFields

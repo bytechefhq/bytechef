@@ -26,7 +26,8 @@ const useClusterElementContextOptionsQuery = ({
             connectionId: clusterElementContext?.connectionId,
             inputParameters,
             lookupDependsOnPaths: lookupDependsOnPaths || [],
-            mcpComponentId: clusterElementContext?.mcpComponentId || '',
+            mcpComponentId: clusterElementContext?.mcpComponentId,
+            mcpServerId: clusterElementContext?.mcpServerId,
             propertyName,
         },
         {
@@ -40,6 +41,7 @@ const useClusterElementContextOptionsQuery = ({
                     connectionId: clusterElementContext?.connectionId,
                     lookupDependsOnValues,
                     mcpComponentId: clusterElementContext?.mcpComponentId,
+                    mcpServerId: clusterElementContext?.mcpServerId,
                     propertyName,
                 },
             ],
