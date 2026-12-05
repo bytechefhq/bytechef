@@ -29,6 +29,7 @@ import com.bytechef.ai.copilot.tool.ToolStateVisibilityMetrics;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScriptTools;
 import com.bytechef.automation.data.table.tool.DataTableTools;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -60,7 +61,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.ByteArrayResource;
@@ -128,6 +131,33 @@ class CopilotConfigurationTest {
             .doesNotHaveDuplicates()
             .allSatisfy(agentId -> assertThat(copilotAgentTypeKeys).contains(agentId))
             .contains("script_code_editor_ask", "script_code_editor_build", "converter_build", "mcp_server_build");
+    }
+
+    @Test
+    void testWorkflowEditorAskHoldsOnlyTheWorkflowReadTool() {
+        List<ToolCallback> toolCallbacks = CopilotConfiguration.getToolCallbacks(
+            mock(ReadProjectWorkflowTools.class), CopilotConfiguration.WORKFLOW_EDITOR_ASK_WORKFLOW_TOOL_NAMES);
+
+        assertThat(toolNames(toolCallbacks)).containsExactlyInAnyOrder("getWorkflow");
+    }
+
+    @Test
+    void testWorkflowEditorBuildHoldsOnlyTheToolsForTheOpenWorkflow() {
+        List<ToolCallback> toolCallbacks = CopilotConfiguration.getToolCallbacks(
+            mock(ProjectWorkflowTools.class), CopilotConfiguration.WORKFLOW_EDITOR_BUILD_WORKFLOW_TOOL_NAMES);
+
+        assertThat(toolNames(toolCallbacks))
+            .containsExactlyInAnyOrder("getWorkflow", "saveWorkflowTestConnection", "updateWorkflow")
+            .doesNotContain("createProjectWorkflow", "deleteWorkflow", "listWorkflows", "searchWorkflows");
+    }
+
+    @Test
+    void testWorkflowEditorBuildPromptNamesNoToolsOutsideTheOpenWorkflow() throws IOException {
+        Resource resource = new ClassPathResource("prompt_workflow_editor_build.txt");
+
+        assertThat(resource.getContentAsString(StandardCharsets.UTF_8))
+            .doesNotContain(
+                "createProject", "searchWorkflows", "listWorkflows", "deleteWorkflow", "updateClusterElementTask");
     }
 
     @Test
@@ -363,5 +393,17 @@ class CopilotConfigurationTest {
     @SuppressWarnings("unchecked")
     private static ObjectProvider<DataTableTools> emptyDataTableToolsProvider() {
         return mock(ObjectProvider.class);
+    }
+
+    private static List<String> toolNames(List<ToolCallback> toolCallbacks) {
+        List<String> toolNames = new ArrayList<>();
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            toolNames.add(toolDefinition.name());
+        }
+
+        return toolNames;
     }
 }

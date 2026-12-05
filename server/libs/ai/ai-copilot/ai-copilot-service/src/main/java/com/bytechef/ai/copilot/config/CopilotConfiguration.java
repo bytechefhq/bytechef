@@ -83,6 +83,7 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -101,6 +102,11 @@ public class CopilotConfiguration {
 
     static final Set<String> CLUSTER_ELEMENT_LOOKUP_TOOL_NAMES = Set.of(
         "getAction", "getClusterElement", "searchClusterElements");
+
+    static final Set<String> WORKFLOW_EDITOR_ASK_WORKFLOW_TOOL_NAMES = Set.of("getWorkflow");
+
+    static final Set<String> WORKFLOW_EDITOR_BUILD_WORKFLOW_TOOL_NAMES = Set.of(
+        "getWorkflow", "saveWorkflowTestConnection", "updateWorkflow");
 
     private static final String BUILD_WORKFLOW_SUBAGENT_ASK_SECTION = """
 
@@ -394,9 +400,8 @@ public class CopilotConfiguration {
 
     @Bean
     WorkflowEditorSpringAIAgent workflowEditorAskSpringAIAgent(
-        ChatMemory chatMemory, ChatModel chatModel, ReadProjectTools readProjectTools,
-        ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools, TaskTools taskTools,
-        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
+        ChatMemory chatMemory, ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
+        ComponentTools componentTools, TaskTools taskTools, WebSearchToolCallbackProvider webSearchToolCallbackProvider,
         WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         Advisor questionAnswerAdvisor, PermissionService permissionService,
         SecurityContextRehydrator securityContextRehydrator,
@@ -404,11 +409,10 @@ public class CopilotConfiguration {
         throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
-            List.of(
-                readProjectTools, readProjectWorkflowTools, componentTools, taskTools, workflowValidatorTools,
-                workflowInstructionTools));
+            List.of(componentTools, taskTools, workflowValidatorTools, workflowInstructionTools));
 
-        tools.addAll(interactivePickerToolCallbacks.write());
+        tools.addAll(getToolCallbacks(readProjectWorkflowTools, WORKFLOW_EDITOR_ASK_WORKFLOW_TOOL_NAMES));
+        tools.addAll(interactivePickerToolCallbacks.read());
 
         WorkflowEditorSpringAIAgent springAIAgent = WorkflowEditorSpringAIAgent.builder()
             .agentId(AutomationConfigurationAgentType.WORKFLOW_EDITOR_ASK.key())
@@ -440,9 +444,9 @@ public class CopilotConfiguration {
         throws AGUIException {
 
         List<Object> tools = new ArrayList<>(
-            List.of(
-                projectWorkflowTools, componentTools, taskTools, scriptTools, workflowValidatorTools,
-                workflowInstructionTools));
+            List.of(componentTools, taskTools, scriptTools, workflowValidatorTools, workflowInstructionTools));
+
+        tools.addAll(getToolCallbacks(projectWorkflowTools, WORKFLOW_EDITOR_BUILD_WORKFLOW_TOOL_NAMES));
 
         if (dataTableTools != null) {
             tools.add(dataTableTools);
@@ -764,8 +768,20 @@ public class CopilotConfiguration {
             .toList();
     }
 
+    static List<ToolCallback> getToolCallbacks(Object toolObject, Set<String> toolNames) {
+        return Arrays.stream(ToolCallbacks.from(toolObject))
+            .filter(toolCallback -> hasToolName(toolCallback, toolNames))
+            .toList();
+    }
+
     private static boolean hasAskTool(ObjectProvider<SubAgentAskRelay> subAgentAskRelayProvider) {
         return subAgentAskRelayProvider.getIfAvailable() != null;
+    }
+
+    private static boolean hasToolName(ToolCallback toolCallback, Set<String> toolNames) {
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        return toolNames.contains(toolDefinition.name());
     }
 
     String buildWorkflowSubAgentSystemPrompt(boolean askToolAvailable) {
