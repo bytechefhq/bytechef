@@ -31,7 +31,7 @@ vi.mock('../DataTableListItemTagList', () => ({
 
 vi.mock('../DataTableListItemTooltip', () => ({
     default: ({lastModifiedDate}: {lastModifiedDate?: number | null}) => (
-        <div data-testid="tooltip">Last modified: {lastModifiedDate ?? 'N/A'}</div>
+        <div data-testid="tooltip">Modified at {lastModifiedDate ?? 'N/A'}</div>
     ),
 }));
 

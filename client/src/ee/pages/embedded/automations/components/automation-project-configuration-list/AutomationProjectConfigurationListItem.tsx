@@ -160,7 +160,7 @@ const AutomationProjectConfigurationListItem = ({
             >
                 <ListItemExpandButton label="Toggle configuration" />
 
-                <div className="flex flex-1 items-center py-3">
+                <div className="flex flex-1 items-center py-1">
                     <div className="flex-1">
                         <div className="flex items-center gap-2">
                             <span className="text-base font-semibold text-content-neutral-primary">
@@ -168,7 +168,7 @@ const AutomationProjectConfigurationListItem = ({
                             </span>
                         </div>
 
-                        <div className="mt-2 flex items-center">
+                        <div className="mt-1 flex min-h-6 items-center">
                             {showProjectName && (
                                 <span className="mr-4 flex items-center gap-1 text-xs font-semibold text-muted-foreground">
                                     <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
@@ -208,7 +208,7 @@ const AutomationProjectConfigurationListItem = ({
                             <TooltipContent>The project version released to this environment</TooltipContent>
                         </Tooltip>
 
-                        <div className="flex min-w-52 flex-col items-end gap-y-4">
+                        <div className="flex min-w-52 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
                             <div className="flex items-center">
                                 <Switch
                                     aria-label="Enable Configuration"

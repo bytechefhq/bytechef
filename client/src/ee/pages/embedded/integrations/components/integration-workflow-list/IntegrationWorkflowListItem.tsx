@@ -193,7 +193,7 @@ const IntegrationWorkflowListItem = ({
                         </span>
                     </TooltipTrigger>
 
-                    <TooltipContent>Last Modified Date</TooltipContent>
+                    <TooltipContent>Modified Date</TooltipContent>
                 </Tooltip>
 
                 {integration.codeWorkflow ? (

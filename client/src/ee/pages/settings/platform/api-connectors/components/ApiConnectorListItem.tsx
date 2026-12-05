@@ -12,8 +12,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import ApiConnectorEditDialog from '@/ee/pages/settings/platform/api-connectors/components/ApiConnectorEditDialog';
 import ApiConnectorEndpointListItem from '@/ee/pages/settings/platform/api-connectors/components/ApiConnectorEndpointListItem';
+import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import {ApiConnector} from '@/shared/middleware/graphql';
-import {ChevronDownIcon, EllipsisVerticalIcon} from 'lucide-react';
+import {EllipsisVerticalIcon} from 'lucide-react';
 
 import useApiConnectorListItem from './hooks/useApiConnectorListItem';
 
@@ -33,8 +34,10 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
     } = useApiConnectorListItem({apiConnector});
 
     return (
-        <Collapsible className="w-full rounded-md px-2 py-5 hover:bg-surface-neutral-primary-hover">
+        <Collapsible className="w-full rounded-md px-2 py-1 hover:bg-surface-neutral-primary-hover">
             <div className="flex items-center justify-between">
+                <ListItemExpandButton label="Toggle API connector" />
+
                 <div className="flex-1">
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center justify-between">
@@ -64,7 +67,7 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
                         </div>
                     </div>
 
-                    <div className="mt-2 sm:flex sm:items-center sm:justify-between">
+                    <div className="mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                         <div className="flex items-center">
                             <CollapsibleTrigger className="group mr-4 flex text-xs font-semibold text-content-neutral-primary">
                                 <span className="mr-1">
@@ -72,16 +75,16 @@ const ApiConnectorListItem = ({apiConnector}: ApiConnectorItemProps) => {
                                         ? `1 endpoint`
                                         : `${apiConnector.endpoints?.length ?? 0} endpoints`}
                                 </span>
-
-                                <ChevronDownIcon className="size-4 duration-300 group-data-[state=open]:rotate-180" />
                             </CollapsibleTrigger>
                         </div>
                     </div>
                 </div>
 
                 <div className="flex items-center justify-end gap-x-6 [&>:last-child]:-ml-3">
-                    <div className="flex flex-col items-end gap-y-4">
-                        <Switch checked={apiConnector.enabled ?? false} onCheckedChange={handleOnCheckedChange} />
+                    <div className="flex flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
+                        <div>
+                            <Switch checked={apiConnector.enabled ?? false} onCheckedChange={handleOnCheckedChange} />
+                        </div>
 
                         <Tooltip>
                             <TooltipTrigger className="flex items-center text-sm text-content-neutral-secondary">

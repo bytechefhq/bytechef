@@ -43,7 +43,7 @@ const McpServerListItem = ({mcpServer, tags, workflowToolCount}: McpServerListIt
             >
                 <ListItemExpandButton label="Toggle MCP server" />
 
-                <div className="flex flex-1 items-center py-3 group-data-[state='open']:border-none">
+                <div className="flex flex-1 items-center py-1 group-data-[state='open']:border-none">
                     <div className="flex-1">
                         <div className="flex items-center justify-between">
                             <CollapsibleTrigger className="text-base font-semibold">
@@ -53,7 +53,7 @@ const McpServerListItem = ({mcpServer, tags, workflowToolCount}: McpServerListIt
                             </CollapsibleTrigger>
                         </div>
 
-                        <div className="mt-2 sm:flex sm:items-center sm:justify-between">
+                        <div className="mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex items-center">
                                 <CollapsibleTrigger
                                     className="group mr-4 flex text-xs font-semibold text-muted-foreground"
@@ -85,7 +85,7 @@ const McpServerListItem = ({mcpServer, tags, workflowToolCount}: McpServerListIt
                     </div>
 
                     <div className="flex items-center justify-end gap-x-6 [&>:last-child]:-ml-3">
-                        <div className="flex min-w-52 flex-col items-end gap-y-4">
+                        <div className="flex min-w-52 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
                             <div className="flex items-center">
                                 {isEnablePending && <LoadingIcon />}
 
@@ -107,7 +107,7 @@ const McpServerListItem = ({mcpServer, tags, workflowToolCount}: McpServerListIt
                                     )}
                                 </TooltipTrigger>
 
-                                <TooltipContent>Last Modified Date</TooltipContent>
+                                <TooltipContent>Modified Date</TooltipContent>
                             </Tooltip>
                         </div>
 

@@ -11,11 +11,13 @@ const DataTableListItemTooltip = ({lastModifiedDate}: DataTableListItemTooltipPr
         <Tooltip>
             <TooltipTrigger>
                 <div className="flex items-center text-sm text-muted-foreground sm:mt-0">
-                    <span className="text-xs">{`Last modified: ${formattedLastModifiedDate ?? 'N/A'}`}</span>
+                    <span className="text-xs">
+                        {formattedLastModifiedDate ? `Modified at ${formattedLastModifiedDate}` : 'No modifications'}
+                    </span>
                 </div>
             </TooltipTrigger>
 
-            <TooltipContent>{formattedLastModifiedDate ?? 'Last Modified Date'}</TooltipContent>
+            <TooltipContent>{formattedLastModifiedDate ?? 'Modified Date'}</TooltipContent>
         </Tooltip>
     );
 };

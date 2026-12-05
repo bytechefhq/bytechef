@@ -14,12 +14,12 @@ import {ApiCollectionTagKeys} from '@/ee/shared/mutations/automation/apiCollecti
 import {useDeleteApiCollectionMutation} from '@/ee/shared/mutations/automation/apiCollections.mutations';
 import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
 import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
+import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import TagList from '@/shared/components/TagList';
 import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
 import {useEnableProjectDeploymentMutation} from '@/shared/mutations/automation/projectDeployments.mutations';
 import {useGetProjectDeploymentQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useQueryClient} from '@tanstack/react-query';
-import {ChevronDownIcon} from 'lucide-react';
 import {useCallback, useMemo, useRef, useState} from 'react';
 
 interface ApiCollectionListItemProps {
@@ -139,7 +139,9 @@ const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps
                 onClick={(event) => handleApiCollectionListItemClick(event)}
                 role="presentation"
             >
-                <div className="flex flex-1 items-center py-3 group-data-[state='open']:border-none">
+                <ListItemExpandButton label="Toggle API collection" />
+
+                <div className="flex flex-1 items-center py-1 group-data-[state='open']:border-none">
                     <div className="flex-1">
                         <div className="flex items-center justify-between">
                             <div className="flex w-full items-center justify-between">
@@ -157,7 +159,7 @@ const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps
                             </div>
                         </div>
 
-                        <div className="mt-2 sm:flex sm:items-center sm:justify-between">
+                        <div className="mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex items-center">
                                 <CollapsibleTrigger
                                     className="group mr-4 flex text-xs font-semibold text-content-neutral-secondary"
@@ -168,8 +170,6 @@ const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps
                                             ? `1 endpoint`
                                             : `${apiCollection.endpoints?.length} endpoints`}
                                     </span>
-
-                                    <ChevronDownIcon className="size-4 duration-300 group-data-[state=open]:rotate-180" />
                                 </CollapsibleTrigger>
 
                                 <div onClick={(event) => event.preventDefault()} role="presentation">
@@ -208,8 +208,10 @@ const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps
                             <TooltipContent>The project version</TooltipContent>
                         </Tooltip>
 
-                        <div className="flex min-w-52 flex-col items-end gap-y-4">
-                            <Switch checked={apiCollection.enabled} onCheckedChange={handleOnCheckedChange} />
+                        <div className="flex min-w-52 flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
+                            <div>
+                                <Switch checked={apiCollection.enabled} onCheckedChange={handleOnCheckedChange} />
+                            </div>
 
                             <Tooltip>
                                 <TooltipTrigger className="flex items-center text-sm text-content-neutral-secondary">
@@ -222,7 +224,7 @@ const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps
                                     )}
                                 </TooltipTrigger>
 
-                                <TooltipContent>Last Updated Date</TooltipContent>
+                                <TooltipContent>Modified Date</TooltipContent>
                             </Tooltip>
                         </div>
 

@@ -75,7 +75,7 @@ const IntegrationWorkflowsList = ({
                     )}
                 </div>
 
-                <ul className="flex flex-col gap-2">
+                <ul className="flex flex-col gap-1">
                     {integrationWorkflows.map((workflow) => (
                         <IntegrationWorkflowsListItem
                             calculateTimeDifference={calculateTimeDifference}

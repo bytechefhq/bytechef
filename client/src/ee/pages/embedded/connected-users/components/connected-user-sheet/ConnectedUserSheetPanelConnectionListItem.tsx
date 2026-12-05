@@ -42,7 +42,7 @@ const ConnectedUserSheetPanelConnectionListItem = ({
 
     return (
         <li className="mb-2 flex items-center justify-between rounded border border-border/50 px-3 hover:bg-surface-neutral-primary-hover">
-            <div className="flex flex-1 items-center gap-x-3 py-3">
+            <div className="flex flex-1 items-center gap-x-3 py-1">
                 {icon ? (
                     <InlineSVG aria-hidden="true" className="size-6 shrink-0" src={icon} />
                 ) : (

@@ -38,7 +38,7 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
     return (
         <>
             <div
-                className="mb-2 flex cursor-pointer items-center justify-between gap-6 rounded border border-border/50 px-2 py-3 hover:bg-surface-neutral-primary-hover"
+                className="mb-2 flex cursor-pointer items-center justify-between gap-6 rounded border border-border/50 px-2 py-1 hover:bg-surface-neutral-primary-hover"
                 onClick={handleClick}
                 onKeyDown={handleActivationKeyDown}
                 role="button"
@@ -54,7 +54,7 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
                     )}
 
                     <div
-                        className="mt-2 flex items-center"
+                        className="mt-1 flex min-h-6 items-center"
                         onClick={(event) => event.stopPropagation()}
                         role="presentation"
                     >
@@ -66,11 +66,11 @@ const AiSkillListItem = ({deleteSkill, onDownload, onUpdate, skill}: AiSkillList
                     {skill.lastModifiedDate && (
                         <Tooltip>
                             <TooltipTrigger className="text-xs text-content-neutral-secondary">
-                                {`Last modified ${new Date(skill.lastModifiedDate).toLocaleDateString()}`}
+                                {`Modified at ${new Date(skill.lastModifiedDate).toLocaleDateString()}`}
                             </TooltipTrigger>
 
                             <TooltipContent>
-                                {`Last modified ${new Date(skill.lastModifiedDate).toLocaleDateString()} ${new Date(skill.lastModifiedDate).toLocaleTimeString()}`}
+                                {`Modified at ${new Date(skill.lastModifiedDate).toLocaleDateString()} ${new Date(skill.lastModifiedDate).toLocaleTimeString()}`}
                             </TooltipContent>
                         </Tooltip>
                     )}

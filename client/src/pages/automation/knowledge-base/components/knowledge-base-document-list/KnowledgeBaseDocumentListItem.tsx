@@ -38,7 +38,7 @@ const KnowledgeBaseDocumentListItem = ({document, remainingTags, tags}: Knowledg
             role="button"
             tabIndex={0}
         >
-            <div className="flex flex-1 items-center py-4">
+            <div className="flex flex-1 items-center py-1">
                 <div className="flex-1">
                     <div className="flex items-center gap-2">
                         {documentIcon}
@@ -46,7 +46,7 @@ const KnowledgeBaseDocumentListItem = ({document, remainingTags, tags}: Knowledg
                         <span className="text-base font-semibold">{displayName}</span>
                     </div>
 
-                    <div className="mt-2 flex items-center gap-4">
+                    <div className="mt-1 flex min-h-6 items-center gap-4">
                         <CollapsibleTrigger
                             className="group flex items-center text-xs font-semibold text-muted-foreground"
                             ref={chunksCollapsibleTriggerRef}

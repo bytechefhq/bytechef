@@ -356,7 +356,7 @@ const AutomationEditorLeftSidebar = ({
                 {projectsIsLoading && <WorkflowsListSkeleton />}
 
                 {!projectsIsLoading && projectWorkflowsGroups.length > 0 && (
-                    <ul className="flex flex-col gap-4">
+                    <ul className={allProjectsSelected ? 'flex flex-col gap-4' : 'flex flex-col gap-1'}>
                         {allProjectsSelected
                             ? projectWorkflowsGroups.map((projectWorkflowsGroup) => (
                                   <li
@@ -381,7 +381,7 @@ const AutomationEditorLeftSidebar = ({
                                           <ProjectStatusBadge project={projectWorkflowsGroup.project} />
                                       </div>
 
-                                      <ul className="flex flex-col gap-2">
+                                      <ul className="flex flex-col gap-1">
                                           {renderWorkflowsListItems(projectWorkflowsGroup)}
                                       </ul>
                                   </li>

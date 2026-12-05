@@ -62,7 +62,7 @@ const WorkspaceListItem = ({isCurrentWorkspace, onOpen, workspace}: WorkspaceLis
 
     return (
         <li className="mb-2 rounded border border-border/50" key={workspace.id}>
-            <div className="relative flex items-center justify-between rounded-md bg-surface-neutral-primary px-3 py-3 hover:bg-surface-neutral-primary-hover">
+            <div className="relative flex items-center justify-between rounded-md bg-surface-neutral-primary px-3 py-1 hover:bg-surface-neutral-primary-hover">
                 <div className="flex flex-1 items-center gap-2">
                     <button
                         aria-current={isCurrentWorkspace || undefined}

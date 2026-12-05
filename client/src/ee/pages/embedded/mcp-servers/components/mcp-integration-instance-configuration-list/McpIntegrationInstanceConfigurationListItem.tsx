@@ -77,7 +77,7 @@ const McpIntegrationInstanceConfigurationListItem = ({
                         <TooltipContent>
                             {mcpIntegrationInstanceConfiguration.lastModifiedDate
                                 ? `Modified at ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleDateString()} ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleTimeString()}`
-                                : 'Last Updated Date'}
+                                : 'Modified Date'}
                         </TooltipContent>
                     </Tooltip>
 

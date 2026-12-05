@@ -283,7 +283,7 @@ const ProjectListItem = ({
             >
                 <ListItemExpandButton label="Toggle project" />
 
-                <div className="flex flex-1 items-center py-3 group-data-[state='open']/project:border-none">
+                <div className="flex flex-1 items-center py-1 group-data-[state='open']/project:border-none">
                     <div
                         aria-label={project.id?.toString() ?? project.name}
                         className="flex-1"
@@ -334,7 +334,7 @@ const ProjectListItem = ({
                             )}
                         </div>
 
-                        <div className="relative mt-2 sm:flex sm:items-center sm:justify-between">
+                        <div className="relative mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex min-h-6 items-center gap-2">
                                 <CollapsibleTrigger className="group mr-2 flex shrink-0 items-center text-xs font-semibold whitespace-nowrap text-muted-foreground">
                                     <span className="mr-1">
@@ -373,7 +373,7 @@ const ProjectListItem = ({
                     </div>
 
                     <div className="flex items-center justify-end gap-x-6 [&>:last-child]:-ml-3">
-                        <div className="flex flex-col items-end gap-y-4">
+                        <div className="flex flex-col items-end gap-y-1 *:flex *:min-h-6 *:items-center">
                             <div className="flex items-center space-x-2">
                                 {showPublishedBadge ? (
                                     <Badge

@@ -181,7 +181,7 @@ const ProjectWorkflowListItem = ({
                                 </span>
                             </TooltipTrigger>
 
-                            <TooltipContent>Last Modified Date</TooltipContent>
+                            <TooltipContent>Modified Date</TooltipContent>
                         </Tooltip>
                     </div>
                 </div>
@@ -203,7 +203,7 @@ const ProjectWorkflowListItem = ({
                         </span>
                     </TooltipTrigger>
 
-                    <TooltipContent>Last Modified Date</TooltipContent>
+                    <TooltipContent>Modified Date</TooltipContent>
                 </Tooltip>
 
                 {project.codeWorkflow ? (

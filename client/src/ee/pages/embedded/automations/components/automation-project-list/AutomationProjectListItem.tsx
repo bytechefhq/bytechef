@@ -147,7 +147,7 @@ const AutomationProjectListItem = ({
             >
                 <ListItemExpandButton label="Toggle project" />
 
-                <div className="flex min-w-0 flex-1 flex-col items-stretch gap-y-2 py-3 group-data-[state='open']:border-none sm:flex-row sm:items-center sm:gap-y-0">
+                <div className="flex min-w-0 flex-1 flex-col items-stretch gap-y-2 py-1 group-data-[state='open']:border-none sm:flex-row sm:items-center sm:gap-y-0">
                     <div aria-label={project.name} className="min-w-0 flex-1" data-testid="project-item">
                         <div className="flex items-center gap-2">
                             {project.description ? (
@@ -191,7 +191,7 @@ const AutomationProjectListItem = ({
                             )}
                         </div>
 
-                        <div className="relative mt-2 sm:flex sm:items-center sm:justify-between">
+                        <div className="relative mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex items-center gap-2">
                                 <CollapsibleTrigger
                                     className="group flex items-center text-xs font-semibold text-muted-foreground"
@@ -240,7 +240,7 @@ const AutomationProjectListItem = ({
                             )}
                         </div>
 
-                        <div className="flex items-center gap-x-3 sm:w-60 sm:shrink-0 sm:flex-col sm:items-end sm:gap-x-0 sm:gap-y-4">
+                        <div className="flex items-center gap-x-3 sm:w-60 sm:shrink-0 sm:flex-col sm:items-end sm:gap-x-0 sm:gap-y-1 sm:*:flex sm:*:min-h-6 sm:*:items-center">
                             <div className="flex items-center space-x-2">
                                 {project.published && !project.unpublishedChanges ? (
                                     <Badge

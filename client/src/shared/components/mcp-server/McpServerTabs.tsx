@@ -126,7 +126,7 @@ const McpServerTabs = ({
                 </div>
 
                 {toolsTabs.map((toolsTab) => (
-                    <TabsContent className="pt-2" key={toolsTab} value={toolsTab}>
+                    <TabsContent key={toolsTab} value={toolsTab}>
                         <ToolsContent
                             activeToolsTab={toolsTab}
                             mcpServer={mcpServer}
