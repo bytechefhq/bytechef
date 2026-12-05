@@ -36,5 +36,14 @@ public interface AiHubToolApprovalPolicy {
 
             return required.contains(toolName) || AiHubToolApprovalDefaults.isGatedByPrefix(toolName);
         }
+
+        public boolean isComponentToolGated(String toolName, String clusterElementName) {
+            if (exempt.contains(toolName)) {
+                return false;
+            }
+
+            return required.contains(toolName) || AiHubToolApprovalDefaults.isComponentToolGatedByDefault(
+                clusterElementName);
+        }
     }
 }

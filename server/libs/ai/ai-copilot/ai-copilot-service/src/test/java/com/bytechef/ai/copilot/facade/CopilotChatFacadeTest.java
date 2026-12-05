@@ -53,6 +53,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -696,18 +697,18 @@ class CopilotChatFacadeTest {
     @Test
     void testChatEmbeddedWorkflowEditorAuthorizesThroughTheEmbeddedAccessChecker() {
         LocalAgent agent = localAgent("workflow_editor_embedded_build");
-        EmbeddedAccess copilotEmbeddedAccessChecker = mock(EmbeddedAccess.class);
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
 
         CopilotChatFacadeImpl facade = newFacade(
             agUiService, List.of(agent), Optional.of(permissionService), Optional.of(projectWorkflowService),
-            Optional.empty(), Optional.of(copilotEmbeddedAccessChecker), SOURCE_REGISTRY);
+            Optional.empty(), Optional.of(embeddedAccess), SOURCE_REGISTRY);
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
 
         facade.chat(
             "workflow_editor_embedded", parameters(Map.<String, Object>of("workflowId", "wf1", "mode", "BUILD")));
 
-        verify(copilotEmbeddedAccessChecker).checkIntegrationWorkflowAccess("wf1");
+        verify(embeddedAccess).checkIntegrationWorkflowAccess("wf1");
         verify(projectWorkflowService, never()).getWorkflowProjectWorkflow(any());
         verify(agUiService).runAgent(eq(agent), any());
     }
@@ -715,14 +716,14 @@ class CopilotChatFacadeTest {
     @Test
     void testChatEmbeddedWorkflowEditorDeniedWhenTheEmbeddedAccessCheckerDenies() {
         LocalAgent agent = localAgent("workflow_editor_embedded_ask");
-        EmbeddedAccess copilotEmbeddedAccessChecker = mock(EmbeddedAccess.class);
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
 
         CopilotChatFacadeImpl facade = newFacade(
             agUiService, List.of(agent), Optional.empty(), Optional.empty(), Optional.empty(),
-            Optional.of(copilotEmbeddedAccessChecker), SOURCE_REGISTRY);
+            Optional.of(embeddedAccess), SOURCE_REGISTRY);
 
         doThrow(new AccessDeniedException("denied"))
-            .when(copilotEmbeddedAccessChecker)
+            .when(embeddedAccess)
             .checkIntegrationWorkflowAccess("wf1");
 
         AgUiParameters parameters = parameters(Map.<String, Object>of("workflowId", "wf1", "mode", "ASK"));
@@ -736,14 +737,14 @@ class CopilotChatFacadeTest {
     @Test
     void testChatEmbeddedWorkflowEditorDeniedForANonIntegrationWorkflow() {
         LocalAgent agent = localAgent("workflow_editor_embedded_ask");
-        EmbeddedAccess copilotEmbeddedAccessChecker = mock(EmbeddedAccess.class);
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
 
         CopilotChatFacadeImpl facade = newFacade(
             agUiService, List.of(agent), Optional.empty(), Optional.empty(), Optional.empty(),
-            Optional.of(copilotEmbeddedAccessChecker), SOURCE_REGISTRY);
+            Optional.of(embeddedAccess), SOURCE_REGISTRY);
 
         doThrow(new IllegalArgumentException("Workflow not found for id: wf1"))
-            .when(copilotEmbeddedAccessChecker)
+            .when(embeddedAccess)
             .checkIntegrationWorkflowAccess("wf1");
 
         AgUiParameters parameters = parameters(Map.<String, Object>of("workflowId", "wf1", "mode", "ASK"));
@@ -835,17 +836,17 @@ class CopilotChatFacadeTest {
     })
     void testChatEmbeddedSourcesAuthorizeThroughTheEmbeddedAccessChecker(String source) {
         LocalAgent agent = localAgent(source + "_ask");
-        EmbeddedAccess copilotEmbeddedAccessChecker = mock(EmbeddedAccess.class);
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
 
         CopilotChatFacadeImpl facade = newFacade(
             agUiService, List.of(agent), Optional.of(permissionService), Optional.of(projectWorkflowService),
-            Optional.empty(), Optional.of(copilotEmbeddedAccessChecker), SOURCE_REGISTRY);
+            Optional.empty(), Optional.of(embeddedAccess), SOURCE_REGISTRY);
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
 
         facade.chat(source, parameters(Map.<String, Object>of("workflowId", "wf1", "mode", "ASK")));
 
-        verify(copilotEmbeddedAccessChecker).checkIntegrationWorkflowAccess("wf1");
+        verify(embeddedAccess).checkIntegrationWorkflowAccess("wf1");
         verify(projectWorkflowService, never()).getWorkflowProjectWorkflow(any());
         verify(agUiService).runAgent(eq(agent), any());
     }
@@ -853,11 +854,11 @@ class CopilotChatFacadeTest {
     @Test
     void testChatEmbeddedWorkflowEditorWithWorkspaceIdAlsoChecksTheWorkspaceRoleForTheMode() {
         LocalAgent agent = localAgent("workflow_editor_embedded_build");
-        EmbeddedAccess copilotEmbeddedAccessChecker = mock(EmbeddedAccess.class);
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
 
         CopilotChatFacadeImpl facade = newFacade(
             agUiService, List.of(agent), Optional.of(permissionService), Optional.of(projectWorkflowService),
-            Optional.empty(), Optional.of(copilotEmbeddedAccessChecker), SOURCE_REGISTRY);
+            Optional.empty(), Optional.of(embeddedAccess), SOURCE_REGISTRY);
 
         AgUiParameters parameters = parameters(
             Map.<String, Object>of("workflowId", "wf1", CopilotConstants.STATE_WORKSPACE_ID, "5", "mode", "BUILD"));
@@ -868,9 +869,116 @@ class CopilotChatFacadeTest {
             .isInstanceOf(AccessDeniedException.class)
             .hasMessage("Access denied to workspace 5");
 
-        verify(copilotEmbeddedAccessChecker).checkIntegrationWorkflowAccess("wf1");
+        verify(embeddedAccess).checkIntegrationWorkflowAccess("wf1");
         verify(permissionService).hasWorkspaceRole(5L, "EDITOR");
         verify(projectWorkflowService, never()).getWorkflowProjectWorkflow(any());
+        verify(agUiService, never()).runAgent(any(), any());
+    }
+
+    @Test
+    void testChatEmbeddedAutomationWorkflowEditorScopesTheRunToTheWorkflowProject() {
+        LocalAgent agent = localAgent("workflow_editor_build");
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
+
+        CopilotChatFacadeImpl facade = newFacade(
+            agUiService, List.of(agent), Optional.of(permissionService), Optional.of(projectWorkflowService),
+            Optional.empty(), Optional.of(embeddedAccess), SOURCE_REGISTRY);
+
+        AgUiParameters parameters = parameters(
+            Map.<String, Object>of(
+                "workflowId", "wf1", CopilotConstants.STATE_WORKSPACE_ID, "5",
+                CopilotConstants.STATE_SCOPED_PROJECT_ID, 99L, "mode", "BUILD"));
+
+        when(embeddedAccess.checkAutomationProjectWorkflowAccess("wf1"))
+            .thenReturn(new WorkflowAccessScope(7L, 1L));
+        when(permissionService.hasWorkspaceRole(1L, "EDITOR")).thenReturn(true);
+        when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
+
+        facade.chat("workflow_editor_embedded_automation", parameters);
+
+        State state = parameters.getState();
+
+        assertThat(state.getState())
+            .containsEntry(CopilotConstants.STATE_SCOPED_PROJECT_ID, 7L)
+            .containsEntry(CopilotConstants.STATE_WORKSPACE_ID, 1L);
+        verify(permissionService).hasWorkspaceRole(1L, "EDITOR");
+        verify(permissionService, never()).hasWorkspaceRole(5L, "EDITOR");
+        verify(projectWorkflowService, never()).getWorkflowProjectWorkflow(any());
+        verify(agUiService).runAgent(eq(agent), any());
+    }
+
+    @Test
+    void testChatEmbeddedAutomationWorkflowEditorDeniedWithoutAWorkflow() {
+        LocalAgent agent = localAgent("workflow_editor_ask");
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
+
+        CopilotChatFacadeImpl facade = newFacade(
+            agUiService, List.of(agent), Optional.of(permissionService), Optional.of(projectWorkflowService),
+            Optional.empty(), Optional.of(embeddedAccess), SOURCE_REGISTRY);
+
+        AgUiParameters parameters = parameters(Map.<String, Object>of("mode", "ASK"));
+
+        assertThatThrownBy(() -> facade.chat("workflow_editor_embedded_automation", parameters))
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessage("The Copilot run has no workflow");
+
+        verify(agUiService, never()).runAgent(any(), any());
+    }
+
+    @Test
+    void testChatEmbeddedAutomationWorkflowEditorDeniedForAWorkflowOutsideAnAutomationProject() {
+        LocalAgent agent = localAgent("workflow_editor_ask");
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
+
+        CopilotChatFacadeImpl facade = newFacade(
+            agUiService, List.of(agent), Optional.empty(), Optional.empty(), Optional.empty(),
+            Optional.of(embeddedAccess), SOURCE_REGISTRY);
+
+        when(embeddedAccess.checkAutomationProjectWorkflowAccess("wf1"))
+            .thenThrow(new IllegalArgumentException("Project with id 7 is not an automation project"));
+
+        AgUiParameters parameters = parameters(Map.<String, Object>of("workflowId", "wf1", "mode", "ASK"));
+
+        assertThatThrownBy(() -> facade.chat("workflow_editor_embedded_automation", parameters))
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessage("Access denied to workflow wf1");
+
+        verify(agUiService, never()).runAgent(any(), any());
+    }
+
+    @Test
+    void testChatEmbeddedAutomationWorkflowEditorDeniedWhenTheEmbeddedAccessCheckerDenies() {
+        LocalAgent agent = localAgent("workflow_editor_ask");
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
+
+        CopilotChatFacadeImpl facade = newFacade(
+            agUiService, List.of(agent), Optional.empty(), Optional.empty(), Optional.empty(),
+            Optional.of(embeddedAccess), SOURCE_REGISTRY);
+
+        when(embeddedAccess.checkAutomationProjectWorkflowAccess("wf1"))
+            .thenThrow(new AccessDeniedException("denied"));
+
+        AgUiParameters parameters = parameters(Map.<String, Object>of("workflowId", "wf1", "mode", "ASK"));
+
+        assertThatThrownBy(() -> facade.chat("workflow_editor_embedded_automation", parameters))
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessage("denied");
+
+        verify(agUiService, never()).runAgent(any(), any());
+    }
+
+    @Test
+    void testChatEmbeddedAutomationWorkflowEditorFailsClosedWithoutTheEmbeddedAccessChecker() {
+        CopilotChatFacadeImpl facadeWithoutServices = newFacade(
+            agUiService, List.of(localAgent("workflow_editor_ask")), Optional.empty(), Optional.empty(),
+            Optional.empty(), Optional.empty(), SOURCE_REGISTRY);
+
+        AgUiParameters parameters = parameters(Map.<String, Object>of("workflowId", "wf1", "mode", "ASK"));
+
+        assertThatThrownBy(() -> facadeWithoutServices.chat("workflow_editor_embedded_automation", parameters))
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessage("Workflow authorization is not available");
+
         verify(agUiService, never()).runAgent(any(), any());
     }
 
@@ -920,23 +1028,31 @@ class CopilotChatFacadeTest {
 
     private enum TestSource implements Source {
 
-        CODE_WORKFLOW(WorkflowOwner.DEFAULT, false),
-        CODE_WORKFLOW_EMBEDDED(TestWorkflowOwners.INTEGRATION, false),
-        CONVERTER(WorkflowOwner.DEFAULT, true),
-        DATA_TABLE(WorkflowOwner.DEFAULT, false),
-        MCP_SERVER(WorkflowOwner.DEFAULT, true),
-        PROJECT(WorkflowOwner.DEFAULT, false),
-        WORKFLOW_CODE_EDITOR(WorkflowOwner.DEFAULT, false),
-        WORKFLOW_EDITOR(WorkflowOwner.DEFAULT, false),
-        WORKFLOW_EDITOR_EMBEDDED(TestWorkflowOwners.INTEGRATION, false),
-        WORKFLOW_EXECUTION_EMBEDDED(TestWorkflowOwners.INTEGRATION, false);
+        CODE_WORKFLOW(WorkflowOwner.DEFAULT, false, null),
+        CODE_WORKFLOW_EMBEDDED(TestWorkflowOwners.INTEGRATION, false, null),
+        CONVERTER(WorkflowOwner.DEFAULT, true, null),
+        DATA_TABLE(WorkflowOwner.DEFAULT, false, null),
+        MCP_SERVER(WorkflowOwner.DEFAULT, true, null),
+        PROJECT(WorkflowOwner.DEFAULT, false, null),
+        WORKFLOW_CODE_EDITOR(WorkflowOwner.DEFAULT, false, null),
+        WORKFLOW_EDITOR(WorkflowOwner.DEFAULT, false, null),
+        WORKFLOW_EDITOR_EMBEDDED(TestWorkflowOwners.INTEGRATION, false, null),
+        WORKFLOW_EDITOR_EMBEDDED_AUTOMATION(TestWorkflowOwners.AUTOMATION_PROJECT, false, "WORKFLOW_EDITOR"),
+        WORKFLOW_EXECUTION_EMBEDDED(TestWorkflowOwners.INTEGRATION, false, null);
 
         private final WorkflowOwner workflowOwner;
         private final boolean buildOnly;
+        private final @Nullable String agentName;
 
-        TestSource(WorkflowOwner workflowOwner, boolean buildOnly) {
+        TestSource(WorkflowOwner workflowOwner, boolean buildOnly, @Nullable String agentName) {
             this.workflowOwner = workflowOwner;
             this.buildOnly = buildOnly;
+            this.agentName = agentName;
+        }
+
+        @Override
+        public String agentName() {
+            return agentName == null ? name() : agentName;
         }
 
         @Override
@@ -967,6 +1083,10 @@ class CopilotChatFacadeTest {
 
                     return WorkflowAccessScope.NONE;
                 }));
+            workflowAccessAuthorizers.add(
+                workflowAccessAuthorizer(
+                    TestWorkflowOwners.AUTOMATION_PROJECT,
+                    (workflowId, build) -> embeddedAccess.checkAutomationProjectWorkflowAccess(workflowId)));
         }
 
         Optional<WorkspaceAccessChecker> workspaceAccessChecker = permissionService.map(
@@ -1010,6 +1130,8 @@ class CopilotChatFacadeTest {
 
     interface EmbeddedAccess {
 
+        WorkflowAccessScope checkAutomationProjectWorkflowAccess(String workflowId);
+
         void checkIntegrationWorkflowAccess(String workflowId);
     }
 
@@ -1023,7 +1145,9 @@ class CopilotChatFacadeTest {
 
     private static final class TestWorkflowOwners {
 
-        private static final WorkflowOwner INTEGRATION = new WorkflowOwner("INTEGRATION");
+        private static final WorkflowOwner AUTOMATION_PROJECT = new WorkflowOwner("AUTOMATION_PROJECT", true);
+
+        private static final WorkflowOwner INTEGRATION = new WorkflowOwner("INTEGRATION", false);
 
         private TestWorkflowOwners() {
         }
