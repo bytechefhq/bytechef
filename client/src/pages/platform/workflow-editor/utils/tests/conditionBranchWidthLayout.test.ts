@@ -6,10 +6,9 @@ import createBranchNode from '../createBranchNode';
 import createConditionEdges from '../createConditionEdges';
 import createConditionNode from '../createConditionNode';
 import {getElkLayoutElements} from '../elkLayoutUtils';
-import {getLayoutElements} from '../layoutUtils';
 import removeTrailingBranchPlaceholders from '../removeTrailingBranchPlaceholders';
 
-type LayoutEngineType = typeof getLayoutElements | typeof getElkLayoutElements;
+type LayoutEngineType = typeof getElkLayoutElements;
 
 const BRANCH_ID = 'branch_1';
 const CONDITION_ID = 'condition_1';
@@ -171,32 +170,32 @@ async function layoutBranchWidth(
 const LOGGER = {name: 'logger_1', type: 'logger/v1/info'};
 const ACTIVE_CAMPAIGN = {name: 'activeCampaign_1', type: 'activeCampaign/v1/createContact'};
 
-describe.each([
-    ['dagre', getLayoutElements],
-    ['elk', getElkLayoutElements],
-] as Array<[string, LayoutEngineType]>)('condition branch width (%s)', (_engineName, layout) => {
-    it('keeps the same width when one branch holds a task and the other only a placeholder', async () => {
-        const bothTasksWidth = await layoutBranchWidth(layout, [ACTIVE_CAMPAIGN], [LOGGER]);
-        const rightTaskOnlyWidth = await layoutBranchWidth(layout, [], [LOGGER]);
-        const leftTaskOnlyWidth = await layoutBranchWidth(layout, [ACTIVE_CAMPAIGN], []);
+describe.each([['elk', getElkLayoutElements]] as Array<[string, LayoutEngineType]>)(
+    'condition branch width (%s)',
+    (_engineName, layout) => {
+        it('keeps the same width when one branch holds a task and the other only a placeholder', async () => {
+            const bothTasksWidth = await layoutBranchWidth(layout, [ACTIVE_CAMPAIGN], [LOGGER]);
+            const rightTaskOnlyWidth = await layoutBranchWidth(layout, [], [LOGGER]);
+            const leftTaskOnlyWidth = await layoutBranchWidth(layout, [ACTIVE_CAMPAIGN], []);
 
-        expect(rightTaskOnlyWidth).toBe(bothTasksWidth);
-        expect(leftTaskOnlyWidth).toBe(bothTasksWidth);
-    });
+            expect(rightTaskOnlyWidth).toBe(bothTasksWidth);
+            expect(leftTaskOnlyWidth).toBe(bothTasksWidth);
+        });
 
-    it('keeps an empty condition narrower than one whose branches hold tasks', async () => {
-        const bothTasksWidth = await layoutBranchWidth(layout, [ACTIVE_CAMPAIGN], [LOGGER]);
-        const emptyWidth = await layoutBranchWidth(layout, [], []);
+        it('keeps an empty condition narrower than one whose branches hold tasks', async () => {
+            const bothTasksWidth = await layoutBranchWidth(layout, [ACTIVE_CAMPAIGN], [LOGGER]);
+            const emptyWidth = await layoutBranchWidth(layout, [], []);
 
-        expect(emptyWidth).toBeLessThanOrEqual(bothTasksWidth);
-    });
+            expect(emptyWidth).toBeLessThanOrEqual(bothTasksWidth);
+        });
 
-    it('keeps a branch as wide with one empty case as with tasks in every case', async () => {
-        const bothTasksWidth = await layoutBranchDispatcherWidth(layout, [ACTIVE_CAMPAIGN], [LOGGER]);
-        const caseTaskOnlyWidth = await layoutBranchDispatcherWidth(layout, [], [LOGGER]);
-        const defaultTaskOnlyWidth = await layoutBranchDispatcherWidth(layout, [ACTIVE_CAMPAIGN], []);
+        it('keeps a branch as wide with one empty case as with tasks in every case', async () => {
+            const bothTasksWidth = await layoutBranchDispatcherWidth(layout, [ACTIVE_CAMPAIGN], [LOGGER]);
+            const caseTaskOnlyWidth = await layoutBranchDispatcherWidth(layout, [], [LOGGER]);
+            const defaultTaskOnlyWidth = await layoutBranchDispatcherWidth(layout, [ACTIVE_CAMPAIGN], []);
 
-        expect(caseTaskOnlyWidth).toBe(bothTasksWidth);
-        expect(defaultTaskOnlyWidth).toBe(bothTasksWidth);
-    });
-});
+            expect(caseTaskOnlyWidth).toBe(bothTasksWidth);
+            expect(defaultTaskOnlyWidth).toBe(bothTasksWidth);
+        });
+    }
+);

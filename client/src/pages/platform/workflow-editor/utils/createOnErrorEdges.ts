@@ -146,7 +146,7 @@ export function hasTaskInOnErrorBranches(onErrorId: string, taskId: string, task
 
 /**
  * Creates all edges for an on-error node and its branches.
- * Left-branch edges are inserted before right-branch edges (dagre ordering).
+ * Left-branch edges are inserted before right-branch edges (the layout keeps model order).
  */
 export default function createOnErrorEdges(onErrorNode: Node, allNodes: Node[]): Edge[] {
     const edges: Edge[] = [];

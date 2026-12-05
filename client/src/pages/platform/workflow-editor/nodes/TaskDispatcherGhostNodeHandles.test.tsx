@@ -2,7 +2,6 @@ import {render} from '@testing-library/react';
 import {ReactFlowProvider} from '@xyflow/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import useLayoutEngineStore from '../stores/useLayoutEngineStore';
 import TaskDispatcherBottomGhostNode from './TaskDispatcherBottomGhostNode';
 import TaskDispatcherTopGhostNode from './TaskDispatcherTopGhostNode';
 
@@ -29,8 +28,6 @@ function renderGhost(component: 'top' | 'bottom', id: string) {
 describe('ghost bar side handles', () => {
     beforeEach(() => {
         directionStoreState.layoutDirection = 'TB';
-
-        useLayoutEngineStore.setState({lastAppliedLayoutEngine: 'elk'});
     });
 
     it('keeps TB side handles on the bar ends', () => {
@@ -85,32 +82,6 @@ describe('ghost bar side handles', () => {
         directionStoreState.layoutDirection = 'LR';
 
         const handle = renderGhost('bottom', 'parallel_1-parallel-bottom-ghost');
-
-        expect(handle('-left')?.className).toContain('react-flow__handle-top');
-        expect(handle('-left')?.className).toContain('top-8');
-        expect(handle('-right')?.className).toContain('react-flow__handle-bottom');
-        expect(handle('-right')?.className).toContain('bottom-8');
-    });
-
-    it('leaves an LR iteration-ring top bar unflipped when dagre produced the layout', () => {
-        directionStoreState.layoutDirection = 'LR';
-
-        useLayoutEngineStore.setState({lastAppliedLayoutEngine: 'dagre'});
-
-        const handle = renderGhost('top', 'loop_1-loop-top-ghost');
-
-        expect(handle('-left')?.className).toContain('react-flow__handle-top');
-        expect(handle('-left')?.className).toContain('top-8');
-        expect(handle('-right')?.className).toContain('react-flow__handle-bottom');
-        expect(handle('-right')?.className).toContain('bottom-8');
-    });
-
-    it('leaves an LR iteration-ring bottom bar unflipped when dagre produced the layout', () => {
-        directionStoreState.layoutDirection = 'LR';
-
-        useLayoutEngineStore.setState({lastAppliedLayoutEngine: 'dagre'});
-
-        const handle = renderGhost('bottom', 'each_2-each-bottom-ghost');
 
         expect(handle('-left')?.className).toContain('react-flow__handle-top');
         expect(handle('-left')?.className).toContain('top-8');

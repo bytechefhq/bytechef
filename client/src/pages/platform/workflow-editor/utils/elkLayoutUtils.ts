@@ -13,15 +13,13 @@ import {Edge, Node} from '@xyflow/react';
 import {getCrossAxis} from './directionUtils';
 import {getGraphFrameId} from './graph/graphFrameGeometry';
 import isGraphRouteEdge from './graph/isGraphRouteEdge';
-import {ELK_FRAME_DISPATCHER_COMPONENT_NAMES} from './isElkLayoutSupported';
 import {
     GetLayoutElementsProps,
     LayoutElementsResultI,
     NODE_LABEL_MAX_CROSS_OVERHANG,
     filterAndDedupeLayoutEdges,
-    getDagreNodeSize,
     getLabelCrossOverhang,
-    getLayoutElements,
+    getLayoutNodeSize,
     positionTriggerPlaceholder,
 } from './layoutUtils';
 import {
@@ -29,12 +27,28 @@ import {
     applySavedPositions,
     isNodePositioned,
     rendersClusterElements,
-} from './postDagreConstraints';
+} from './nodePositionUtils';
 import {toWorkflowNodeNamePrefix} from './workflowNodeNameUtils';
 
 import type {ElkExtendedEdge, ElkNode} from 'elkjs/lib/elk-api';
 
 export const ELK_ROOT_ID = '__root__';
+
+// Dispatchers the ELK engine lays out as compound frames (every task
+// dispatcher with children). Childless dispatchers (loopBreak, subflow,
+// terminate) own no children and lay out as plain chain nodes, so they are
+// supported without frames.
+const ELK_FRAME_DISPATCHER_COMPONENT_NAMES = [
+    'branch',
+    'condition',
+    'each',
+    'fork-join',
+    'graph',
+    'loop',
+    'map',
+    'on-error',
+    'parallel',
+];
 
 // Flow-axis rhythm, mirroring dagre's model: anchor nodes get a 100px footprint
 // with the 72px icon centered inside (14px slack each side) and layers sit 52px
@@ -92,8 +106,7 @@ const GRAPH_FRAME_ENTRY_OFFSET = -28;
 
 // Size of a node's visual anchor: the 72px icon box whose edges carry the
 // connection handles (see `w-[72px]` in TaskDispatcherTopGhostNode.tsx and the
-// icon button in WorkflowNode.tsx, matching PLACEHOLDER_DOM_CROSS_SIZE in
-// postDagreConstraints.ts). Ghost bars span the same 72px on the cross axis.
+// icon button in WorkflowNode.tsx). Ghost bars span the same 72px on the cross axis.
 const NODE_ANCHOR_SIZE = 72;
 
 // Main-axis size of a ghost bar's rendered hairline.
@@ -471,7 +484,7 @@ function getElkNodeSize(
         return {height: graphFrame.height, width: frameMainFootprint(graphFrame.width)};
     }
 
-    const {height, width} = getDagreNodeSize(
+    const {height, width} = getLayoutNodeSize(
         isReadOnlyPlaceholder(node) ? {...node, type: 'placeholder'} : node,
         direction
     );
@@ -908,7 +921,7 @@ function getRenderedMainOffset({footprintMainSize, node, renderedMainSize}: GetR
  * carries the edge handles (see the `left: 36px` handle offset in
  * WorkflowNode.tsx and `ghost.x = condition.x` in
  * constrainConditionGhostsCrossAxis), not the full visual footprint. ELK is fed
- * footprint sizes (shared with dagre via getDagreNodeSize); this anchor box is
+ * footprint sizes (from getLayoutNodeSize); this anchor box is
  * centered inside that footprint on both axes when converting to ReactFlow's
  * top-left positions, so handle lines line up across node types (regular
  * nodes, triggers, ghosts) regardless of how wide/tall each type's footprint
@@ -1000,9 +1013,9 @@ function getRenderedNodeSize(node: Node, direction: LayoutDirectionType): {heigh
 type AbsoluteBoxType = {height: number; width: number; x: number; y: number};
 
 /**
- * Drop-in alternative to getLayoutElements() backed by ELK's hierarchical
- * layered layout. Positions only — node/edge creation is untouched. Falls back
- * to the dagre path if ELK fails for any reason.
+ * Lays out the workflow canvas with ELK's hierarchical layered layout.
+ * Positions only — node/edge creation is untouched. A failure rejects the
+ * promise; useLayout's retry controller decides whether to try again.
  */
 export const getElkLayoutElements = async ({
     canvasHeight,
@@ -1012,856 +1025,304 @@ export const getElkLayoutElements = async ({
     nodes,
     savedPositionCrossAxisShift = 0,
 }: GetLayoutElementsProps): Promise<LayoutElementsResultI> => {
-    try {
-        const elk = await loadElk();
+    const elk = await loadElk();
 
-        const populatedDispatcherIds = getPopulatedDispatcherIds(nodes);
+    const populatedDispatcherIds = getPopulatedDispatcherIds(nodes);
 
-        const layoutedGraph = await elk.layout(buildElkGraph(nodes, edges, direction));
+    const layoutedGraph = await elk.layout(buildElkGraph(nodes, edges, direction));
 
-        const frameDispatcherKindById = new Map(
-            nodes
-                .filter((node) => isFrameDispatcherNode(node))
-                .map((node) => [node.id, (node.data as NodeDataType).componentName])
-        );
+    const frameDispatcherKindById = new Map(
+        nodes
+            .filter((node) => isFrameDispatcherNode(node))
+            .map((node) => [node.id, (node.data as NodeDataType).componentName])
+    );
 
-        // POPULATED rail dispatchers get their body column offset onto the
-        // ring's right side; EMPTY ones keep the square ring (the "+" is the
-        // right side there).
-        const inputNodeTypesById = new Map(nodes.map((node) => [node.id, node.type]));
+    // POPULATED rail dispatchers get their body column offset onto the
+    // ring's right side; EMPTY ones keep the square ring (the "+" is the
+    // right side there).
+    const inputNodeTypesById = new Map(nodes.map((node) => [node.id, node.type]));
 
-        const offsetRingDispatcherIds = new Set<string>();
+    const offsetRingDispatcherIds = new Set<string>();
 
-        nodes.forEach((node) => {
-            if (node.type !== 'taskDispatcherLeftGhostNode') {
-                return;
+    nodes.forEach((node) => {
+        if (node.type !== 'taskDispatcherLeftGhostNode') {
+            return;
+        }
+
+        const railDispatcherId = (node.data as NodeDataType).taskDispatcherId;
+        const railDispatcherNode = railDispatcherId
+            ? nodes.find((candidateNode) => candidateNode.id === railDispatcherId)
+            : undefined;
+
+        if (!railDispatcherId || !railDispatcherNode) {
+            return;
+        }
+
+        const {topGhostId} = getGhostIds(railDispatcherNode);
+
+        const hasContentEntry = edges.some((candidateEdge) => {
+            if (candidateEdge.source !== topGhostId) {
+                return false;
             }
 
-            const railDispatcherId = (node.data as NodeDataType).taskDispatcherId;
-            const railDispatcherNode = railDispatcherId
-                ? nodes.find((candidateNode) => candidateNode.id === railDispatcherId)
-                : undefined;
+            const targetType = inputNodeTypesById.get(candidateEdge.target);
 
-            if (!railDispatcherId || !railDispatcherNode) {
-                return;
-            }
-
-            const {topGhostId} = getGhostIds(railDispatcherNode);
-
-            const hasContentEntry = edges.some((candidateEdge) => {
-                if (candidateEdge.source !== topGhostId) {
-                    return false;
-                }
-
-                const targetType = inputNodeTypesById.get(candidateEdge.target);
-
-                return (
-                    targetType !== undefined &&
-                    targetType !== 'placeholder' &&
-                    targetType !== 'taskDispatcherLeftGhostNode'
-                );
-            });
-
-            if (hasContentEntry) {
-                offsetRingDispatcherIds.add(railDispatcherId);
-            }
+            return (
+                targetType !== undefined && targetType !== 'placeholder' && targetType !== 'taskDispatcherLeftGhostNode'
+            );
         });
 
-        // Flatten ELK's parent-relative coordinates to absolute footprint boxes
-        const absoluteBoxes = new Map<string, AbsoluteBoxType>();
+        if (hasContentEntry) {
+            offsetRingDispatcherIds.add(railDispatcherId);
+        }
+    });
 
-        const flattenElkNode = (elkNode: ElkNode, offsetX: number, offsetY: number): void => {
-            (elkNode.children || []).forEach((child) => {
-                let absoluteX = offsetX + (child.x || 0);
-                let absoluteY = offsetY + (child.y || 0);
+    // Flatten ELK's parent-relative coordinates to absolute footprint boxes
+    const absoluteBoxes = new Map<string, AbsoluteBoxType>();
 
-                // ELK anchors the dispatcher→frame edge anywhere along the wide frame
-                // boundary, so a straight edge does not imply aligned centers. Shift each
-                // frame (and thereby its whole subtree) so the dispatcher node sits midway
-                // between its branch ENTRY axes — with branches of unequal width, the
-                // frame's bounding-box center drifts toward the wider subtree, so the box
-                // center is only the fallback anchor. A loop's rail ghost is not an entry
-                // (the loop body must center under the loop node, rail hanging left). The
-                // dispatcher is flattened before its frame because nodes precede frames
-                // within a rank in buildScopeChildren's member order.
-                if (child.id.endsWith(FRAME_ID_SUFFIX)) {
-                    const dispatcherId = child.id.slice(0, -FRAME_ID_SUFFIX.length);
-                    const dispatcherBox = absoluteBoxes.get(dispatcherId);
-                    const dispatcherKind = frameDispatcherKindById.get(dispatcherId);
+    const flattenElkNode = (elkNode: ElkNode, offsetX: number, offsetY: number): void => {
+        (elkNode.children || []).forEach((child) => {
+            let absoluteX = offsetX + (child.x || 0);
+            let absoluteY = offsetY + (child.y || 0);
 
-                    if (dispatcherBox && dispatcherKind) {
-                        const dispatcherCenter =
-                            direction === 'TB'
-                                ? dispatcherBox.x + dispatcherBox.width / 2
-                                : dispatcherBox.y + dispatcherBox.height / 2;
+            // ELK anchors the dispatcher→frame edge anywhere along the wide frame
+            // boundary, so a straight edge does not imply aligned centers. Shift each
+            // frame (and thereby its whole subtree) so the dispatcher node sits midway
+            // between its branch ENTRY axes — with branches of unequal width, the
+            // frame's bounding-box center drifts toward the wider subtree, so the box
+            // center is only the fallback anchor. A loop's rail ghost is not an entry
+            // (the loop body must center under the loop node, rail hanging left). The
+            // dispatcher is flattened before its frame because nodes precede frames
+            // within a rank in buildScopeChildren's member order.
+            if (child.id.endsWith(FRAME_ID_SUFFIX)) {
+                const dispatcherId = child.id.slice(0, -FRAME_ID_SUFFIX.length);
+                const dispatcherBox = absoluteBoxes.get(dispatcherId);
+                const dispatcherKind = frameDispatcherKindById.get(dispatcherId);
 
-                        const topGhostId = `${dispatcherId}-${toWorkflowNodeNamePrefix(dispatcherKind)}-top-ghost`;
-                        const branchEntryCenters: number[] = [];
+                if (dispatcherBox && dispatcherKind) {
+                    const dispatcherCenter =
+                        direction === 'TB'
+                            ? dispatcherBox.x + dispatcherBox.width / 2
+                            : dispatcherBox.y + dispatcherBox.height / 2;
 
-                        (child.edges || []).forEach((frameEdge) => {
-                            if (!(frameEdge.sources || []).includes(topGhostId)) {
+                    const topGhostId = `${dispatcherId}-${toWorkflowNodeNamePrefix(dispatcherKind)}-top-ghost`;
+                    const branchEntryCenters: number[] = [];
+
+                    (child.edges || []).forEach((frameEdge) => {
+                        if (!(frameEdge.sources || []).includes(topGhostId)) {
+                            return;
+                        }
+
+                        (frameEdge.targets || []).forEach((entryId) => {
+                            if (entryId.endsWith(LEFT_GHOST_ID_SUFFIX)) {
                                 return;
                             }
 
-                            (frameEdge.targets || []).forEach((entryId) => {
-                                if (entryId.endsWith(LEFT_GHOST_ID_SUFFIX)) {
-                                    return;
-                                }
+                            const entryChild = (child.children || []).find((frameChild) => frameChild.id === entryId);
 
-                                const entryChild = (child.children || []).find(
-                                    (frameChild) => frameChild.id === entryId
-                                );
+                            if (!entryChild) {
+                                return;
+                            }
 
-                                if (!entryChild) {
-                                    return;
-                                }
-
-                                branchEntryCenters.push(
-                                    direction === 'TB'
-                                        ? (entryChild.x || 0) + (entryChild.width || 0) / 2
-                                        : (entryChild.y || 0) + (entryChild.height || 0) / 2
-                                );
-                            });
+                            branchEntryCenters.push(
+                                direction === 'TB'
+                                    ? (entryChild.x || 0) + (entryChild.width || 0) / 2
+                                    : (entryChild.y || 0) + (entryChild.height || 0) / 2
+                            );
                         });
+                    });
 
-                        // Odd entry counts anchor on the MEDIAN entry axis (dagre
-                        // parity: the middle case's edges leave the bar's bottom
-                        // handle and must run straight, so a wide outer subtree must
-                        // not drag the middle column off the axis). Even counts
-                        // anchor on the mean, centering the dispatcher between the
-                        // two inner columns.
-                        const sortedEntryCenters = [...branchEntryCenters].sort(
-                            (firstCenter, secondCenter) => firstCenter - secondCenter
-                        );
+                    // Odd entry counts anchor on the MEDIAN entry axis (dagre
+                    // parity: the middle case's edges leave the bar's bottom
+                    // handle and must run straight, so a wide outer subtree must
+                    // not drag the middle column off the axis). Even counts
+                    // anchor on the mean, centering the dispatcher between the
+                    // two inner columns.
+                    const sortedEntryCenters = [...branchEntryCenters].sort(
+                        (firstCenter, secondCenter) => firstCenter - secondCenter
+                    );
 
-                        let frameAnchor = (direction === 'TB' ? child.width || 0 : child.height || 0) / 2;
+                    let frameAnchor = (direction === 'TB' ? child.width || 0 : child.height || 0) / 2;
 
-                        if (sortedEntryCenters.length % 2 === 1) {
-                            frameAnchor = sortedEntryCenters[(sortedEntryCenters.length - 1) / 2];
-                        } else if (sortedEntryCenters.length > 0) {
-                            frameAnchor =
-                                sortedEntryCenters.reduce((sum, entryCenter) => sum + entryCenter, 0) /
-                                sortedEntryCenters.length;
-                        }
+                    if (sortedEntryCenters.length % 2 === 1) {
+                        frameAnchor = sortedEntryCenters[(sortedEntryCenters.length - 1) / 2];
+                    } else if (sortedEntryCenters.length > 0) {
+                        frameAnchor =
+                            sortedEntryCenters.reduce((sum, entryCenter) => sum + entryCenter, 0) /
+                            sortedEntryCenters.length;
+                    }
 
-                        // Populated ring dispatchers place the content column
-                        // ON the ring's content side instead of on the spine
-                        // (right in TB, top in LR)
-                        const ringOffset = offsetRingDispatcherIds.has(dispatcherId)
-                            ? getRingContentSign(direction, dispatcherKind) * RING_CONTENT_OFFSET
-                            : 0;
+                    // Populated ring dispatchers place the content column
+                    // ON the ring's content side instead of on the spine
+                    // (right in TB, top in LR)
+                    const ringOffset = offsetRingDispatcherIds.has(dispatcherId)
+                        ? getRingContentSign(direction, dispatcherKind) * RING_CONTENT_OFFSET
+                        : 0;
 
-                        if (direction === 'TB') {
-                            absoluteX += dispatcherCenter + ringOffset - absoluteX - frameAnchor;
-                        } else {
-                            absoluteY += dispatcherCenter + ringOffset - absoluteY - frameAnchor;
-                        }
+                    if (direction === 'TB') {
+                        absoluteX += dispatcherCenter + ringOffset - absoluteX - frameAnchor;
+                    } else {
+                        absoluteY += dispatcherCenter + ringOffset - absoluteY - frameAnchor;
                     }
                 }
+            }
 
-                absoluteBoxes.set(child.id, {
-                    height: child.height || 0,
-                    width: child.width || 0,
-                    x: absoluteX,
-                    y: absoluteY,
-                });
-
-                flattenElkNode(child, absoluteX, absoluteY);
-            });
-        };
-
-        flattenElkNode(layoutedGraph, 0, 0);
-
-        // Canvas centering: put the trigger row midpoint on the canvas cross-axis center
-        const crossAxis = getCrossAxis(direction);
-        const canvasCrossDimension = direction === 'LR' && canvasHeight ? canvasHeight : canvasWidth;
-
-        const entryCenters = nodes
-            .filter((node) => (node.data as NodeDataType).trigger === true && node.id !== TRIGGER_PLACEHOLDER_NODE_ID)
-            .map((node) => {
-                const box = absoluteBoxes.get(node.id);
-
-                if (!box) {
-                    return canvasCrossDimension / 2;
-                }
-
-                return crossAxis === 'x' ? box.x + box.width / 2 : box.y + box.height / 2;
+            absoluteBoxes.set(child.id, {
+                height: child.height || 0,
+                width: child.width || 0,
+                x: absoluteX,
+                y: absoluteY,
             });
 
-        const entryAnchor =
-            entryCenters.length > 0
-                ? (Math.min(...entryCenters) + Math.max(...entryCenters)) / 2
-                : canvasCrossDimension / 2;
+            flattenElkNode(child, absoluteX, absoluteY);
+        });
+    };
 
-        const centeringOffset = canvasCrossDimension / 2 - entryAnchor;
+    flattenElkNode(layoutedGraph, 0, 0);
 
-        // Convert footprint boxes to rendered top-left positions
-        const allNodes: Node[] = nodes.map((node) => {
+    // Canvas centering: put the trigger row midpoint on the canvas cross-axis center
+    const crossAxis = getCrossAxis(direction);
+    const canvasCrossDimension = direction === 'LR' && canvasHeight ? canvasHeight : canvasWidth;
+
+    const entryCenters = nodes
+        .filter((node) => (node.data as NodeDataType).trigger === true && node.id !== TRIGGER_PLACEHOLDER_NODE_ID)
+        .map((node) => {
             const box = absoluteBoxes.get(node.id);
 
             if (!box) {
-                return node;
+                return canvasCrossDimension / 2;
             }
 
-            const renderedSize = getRenderedNodeSize(node, direction);
-
-            const position = {
-                x: box.x + (box.width - renderedSize.width) / 2,
-                y: box.y + (box.height - renderedSize.height) / 2,
-            };
-
-            const mainAxis = crossAxis === 'x' ? 'y' : 'x';
-            const mainSizeKey = mainAxis === 'y' ? 'height' : 'width';
-
-            const renderedMainOffset = getRenderedMainOffset({
-                footprintMainSize: box[mainSizeKey],
-                node,
-                renderedMainSize: renderedSize[mainSizeKey],
-            });
-
-            position[mainAxis] = box[mainAxis] + renderedMainOffset;
-
-            position[crossAxis] += centeringOffset;
-
-            return {...node, position};
+            return crossAxis === 'x' ? box.x + box.width / 2 : box.y + box.height / 2;
         });
 
-        const layoutedNodesById = new Map(allNodes.map((layoutedNode) => [layoutedNode.id, layoutedNode]));
+    const entryAnchor =
+        entryCenters.length > 0
+            ? (Math.min(...entryCenters) + Math.max(...entryCenters)) / 2
+            : canvasCrossDimension / 2;
 
-        // Main-axis compaction (dagre parity: independently compact columns).
-        // ELK's global layer bands stretch a chain whenever a deep sibling
-        // column shares the scope — frame boxes get parked in balanced middle
-        // layers, leaving hundreds of px between a dispatcher and its own box.
-        // Restack every chain deterministically on the engine's footprint
-        // rhythm (anchor footprints separated by ELK_LAYER_SPACING, frames
-        // placed recursively as opaque blocks); ELK's output keeps authority
-        // over the cross axis and ordering only.
-        {
-            const mainAxis = crossAxis === 'x' ? 'y' : 'x';
+    const centeringOffset = canvasCrossDimension / 2 - entryAnchor;
 
-            const footprintMainOf = (node: Node): number => {
-                const footprintSize = getElkNodeSize(node, direction);
+    // Convert footprint boxes to rendered top-left positions
+    const allNodes: Node[] = nodes.map((node) => {
+        const box = absoluteBoxes.get(node.id);
 
-                return mainAxis === 'y' ? footprintSize.height : footprintSize.width;
-            };
-
-            const renderedMainOf = (node: Node): number => {
-                const renderedSize = getRenderedNodeSize(node, direction);
-
-                return mainAxis === 'y' ? renderedSize.height : renderedSize.width;
-            };
-
-            const placeNode = (node: Node, footprintStart: number): void => {
-                const footprintMainSize = footprintMainOf(node);
-                const renderedMainSize = renderedMainOf(node);
-
-                const renderedOffset = getRenderedMainOffset({footprintMainSize, node, renderedMainSize});
-
-                node.position = {...node.position, [mainAxis]: footprintStart + renderedOffset};
-            };
-
-            const findContinuationEdge = (sourceId: string): Edge | undefined =>
-                edges.find((candidateEdge) => {
-                    if (candidateEdge.source !== sourceId || isGraphRouteEdge(candidateEdge)) {
-                        return false;
-                    }
-
-                    const targetNode = layoutedNodesById.get(candidateEdge.target);
-
-                    return (
-                        targetNode !== undefined &&
-                        targetNode.type !== 'triggerPlaceholder' &&
-                        targetNode.type !== 'taskDispatcherLeftGhostNode'
-                    );
-                });
-
-            // Places a frame's bars and interior chains; returns the bottom
-            // bar's footprint end. Mutual recursion with placeChain handles
-            // arbitrary nesting depth.
-            const placeFrame = (frameDispatcherNode: Node, frameTopFootprintStart: number): number => {
-                if (isGraphDispatcherNode(frameDispatcherNode)) {
-                    const graphFrameNode = layoutedNodesById.get(getGraphFrameId(frameDispatcherNode.id));
-
-                    if (!graphFrameNode) {
-                        return frameTopFootprintStart;
-                    }
-
-                    placeNode(graphFrameNode, frameTopFootprintStart);
-
-                    return frameTopFootprintStart + footprintMainOf(graphFrameNode);
-                }
-
-                const {bottomGhostId, topGhostId} = getGhostIds(frameDispatcherNode);
-
-                const topGhostNode = layoutedNodesById.get(topGhostId);
-                const bottomGhostNode = layoutedNodesById.get(bottomGhostId);
-
-                if (!topGhostNode || !bottomGhostNode) {
-                    return frameTopFootprintStart;
-                }
-
-                placeNode(topGhostNode, frameTopFootprintStart);
-
-                const isBranchFrame = (frameDispatcherNode.data as NodeDataType).componentName === 'branch';
-                const hasTbBranchEntryInset = direction === 'TB' && isBranchFrame;
-                const pullRebalance = hasTbBranchEntryInset ? 0 : INTERIOR_PULL_REBALANCE;
-
-                const interiorStart =
-                    frameTopFootprintStart +
-                    footprintMainOf(topGhostNode) +
-                    ELK_LAYER_SPACING +
-                    (hasTbBranchEntryInset ? TB_BRANCH_ENTRY_INSET : 0) -
-                    pullRebalance;
-
-                let interiorEnd = interiorStart;
-
-                const seenEntryIds = new Set<string>();
-
-                edges.forEach((entryEdge) => {
-                    if (entryEdge.source !== topGhostId || seenEntryIds.has(entryEdge.target)) {
-                        return;
-                    }
-
-                    seenEntryIds.add(entryEdge.target);
-
-                    const entryNode = layoutedNodesById.get(entryEdge.target);
-
-                    if (!entryNode || entryNode.type === 'taskDispatcherLeftGhostNode') {
-                        return;
-                    }
-
-                    interiorEnd = Math.max(interiorEnd, placeChain(entryNode, bottomGhostId, interiorStart));
-                });
-
-                const bottomBarFootprintStart = interiorEnd + ELK_LAYER_SPACING + pullRebalance;
-
-                placeNode(bottomGhostNode, bottomBarFootprintStart);
-
-                return bottomBarFootprintStart + footprintMainOf(bottomGhostNode);
-            };
-
-            // Places one chain starting at chainStart; returns its footprint end
-            const placeChain = (entryNode: Node, terminalId: string | undefined, chainStart: number): number => {
-                let cursor = chainStart;
-                let memberEnd = chainStart;
-
-                const visitedNodeIds = new Set<string>();
-
-                let currentNode: Node | undefined = entryNode;
-
-                while (currentNode && !visitedNodeIds.has(currentNode.id)) {
-                    visitedNodeIds.add(currentNode.id);
-
-                    placeNode(currentNode, cursor);
-
-                    memberEnd = cursor + footprintMainOf(currentNode);
-
-                    if (isFrameDispatcherNode(currentNode)) {
-                        memberEnd = placeFrame(currentNode, memberEnd + ELK_LAYER_SPACING);
-                    }
-
-                    const continuationEdge = findContinuationEdge(getContinuationSourceId(currentNode));
-
-                    if (!continuationEdge || continuationEdge.target === terminalId) {
-                        return memberEnd;
-                    }
-
-                    currentNode = layoutedNodesById.get(continuationEdge.target);
-                    cursor = memberEnd + ELK_LAYER_SPACING;
-                }
-
-                return memberEnd;
-            };
-
-            // Root chains: nodes that never appear as an edge target (skipping
-            // decorations); each keeps its current footprint start so the
-            // canvas anchor set by ELK/centering is preserved
-            const edgeTargetIds = new Set(edges.map((currentEdge) => currentEdge.target));
-
-            allNodes.forEach((rootCandidate) => {
-                if (
-                    edgeTargetIds.has(rootCandidate.id) ||
-                    rootCandidate.type === 'triggerPlaceholder' ||
-                    rootCandidate.type === 'placeholder' ||
-                    rootCandidate.type === 'taskDispatcherLeftGhostNode' ||
-                    rootCandidate.type === 'taskDispatcherTopGhostNode' ||
-                    rootCandidate.type === 'taskDispatcherBottomGhostNode' ||
-                    rootCandidate.id === TRIGGER_PLACEHOLDER_NODE_ID
-                ) {
-                    return;
-                }
-
-                const rootFootprintStart =
-                    rootCandidate.position[mainAxis] -
-                    (footprintMainOf(rootCandidate) - renderedMainOf(rootCandidate)) / 2;
-
-                placeChain(rootCandidate, undefined, rootFootprintStart);
-            });
+        if (!box) {
+            return node;
         }
 
-        // Deterministic fixup: center each frame dispatcher's ghost bars on the
-        // dispatcher node's own rendered cross-axis center. ELK's frame box is
-        // sized to the widest branch, and the dispatcher node itself lives
-        // OUTSIDE that frame (see buildElkGraph), so ELK has no reason to line
-        // the ghosts up with it — this pins the bars exactly under/over the node.
-        nodes.forEach((node) => {
-            if (!isFrameDispatcherNode(node)) {
-                return;
-            }
+        const renderedSize = getRenderedNodeSize(node, direction);
 
-            const dispatcherNode = allNodes.find((candidateNode) => candidateNode.id === node.id);
+        const position = {
+            x: box.x + (box.width - renderedSize.width) / 2,
+            y: box.y + (box.height - renderedSize.height) / 2,
+        };
 
-            if (!dispatcherNode) {
-                return;
-            }
+        const mainAxis = crossAxis === 'x' ? 'y' : 'x';
+        const mainSizeKey = mainAxis === 'y' ? 'height' : 'width';
 
-            const {bottomGhostId, topGhostId} = getGhostIds(node);
-
-            const dispatcherRenderedSize = getRenderedNodeSize(node, direction);
-            const dispatcherCrossCenter =
-                dispatcherNode.position[crossAxis] +
-                (crossAxis === 'x' ? dispatcherRenderedSize.width : dispatcherRenderedSize.height) / 2;
-
-            [topGhostId, bottomGhostId].forEach((ghostId) => {
-                const ghostNode = allNodes.find((candidateNode) => candidateNode.id === ghostId);
-
-                if (!ghostNode) {
-                    return;
-                }
-
-                const ghostRenderedSize = getRenderedNodeSize(ghostNode, direction);
-                const ghostCrossSize = crossAxis === 'x' ? ghostRenderedSize.width : ghostRenderedSize.height;
-
-                ghostNode.position = {
-                    ...ghostNode.position,
-                    [crossAxis]: dispatcherCrossCenter - ghostCrossSize / 2,
-                };
-            });
-
-            const mainAxis = crossAxis === 'x' ? 'y' : 'x';
-
-            const topGhostNode = allNodes.find((candidateNode) => candidateNode.id === topGhostId);
-            const bottomGhostNode = allNodes.find((candidateNode) => candidateNode.id === bottomGhostId);
-
-            if (!topGhostNode || !bottomGhostNode) {
-                return;
-            }
-
-            // Pull the box's entry bar toward the dispatcher so the box reads as
-            // attached to its node (and, for conditions, so the TRUE/FALSE labels
-            // sit on the box edge instead of floating).
-            topGhostNode.position = {
-                ...topGhostNode.position,
-                [mainAxis]: topGhostNode.position[mainAxis] - BAR_LABEL_PULL,
-            };
-
-            // Center the dispatcher's aux members — empty-branch placeholders and
-            // the loop-back rail tick — midway between the two ghost bars on the
-            // main axis (dagre parity: centerDispatcherPlaceholdersOnMainAxis).
-            // ELK's layering otherwise parks them at whatever layer the sibling
-            // chain's depth dictates.
-            const frameMainCenter =
-                (topGhostNode.position[mainAxis] + bottomGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS) / 2;
-
-            // A rail is only created for empty ring-shaped frames (loop always;
-            // parallel/fork-join when they have no subtasks) — its presence is
-            // what selects the square-ring placeholder treatment
-            const dispatcherHasRail = allNodes.some(
-                (railCandidate) =>
-                    railCandidate.type === 'taskDispatcherLeftGhostNode' &&
-                    (railCandidate.data as NodeDataType).taskDispatcherId === node.id
-            );
-
-            allNodes.forEach((candidateNode) => {
-                const candidateData = candidateNode.data as NodeDataType;
-
-                const isCenterableAuxNode =
-                    candidateNode.type === 'placeholder' || candidateNode.type === 'taskDispatcherLeftGhostNode';
-
-                if (!isCenterableAuxNode || candidateData.taskDispatcherId !== node.id) {
-                    return;
-                }
-
-                const auxRenderedSize = getRenderedNodeSize(candidateNode, direction);
-                const auxMainSize = mainAxis === 'x' ? auxRenderedSize.width : auxRenderedSize.height;
-
-                // Placeholders in oversized frames keep their compaction spot at
-                // the entry bar (see CHAIN_CENTERING_MAX_SLACK); rail ticks stay
-                // centered — the ring line spans the frame either way
-                const frameInteriorExtent =
-                    bottomGhostNode.position[mainAxis] - (topGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS);
-
-                if (
-                    candidateNode.type === 'placeholder' &&
-                    frameInteriorExtent - auxMainSize > CHAIN_CENTERING_MAX_SLACK
-                ) {
-                    return;
-                }
-
-                const auxPosition: {x: number; y: number} = {
-                    ...candidateNode.position,
-                    [mainAxis]: frameMainCenter - auxMainSize / 2,
-                };
-
-                // An empty ring's "+" placeholder sits ON the ring's content
-                // edge (right in TB, top in LR), half the ring's own span off
-                // the axis — the ring renders square
-                if (candidateNode.type === 'placeholder' && dispatcherHasRail) {
-                    const auxCrossSize = crossAxis === 'x' ? auxRenderedSize.width : auxRenderedSize.height;
-                    const ringHalfWidth = getEmptyRingHalfWidth(topGhostNode, bottomGhostNode, mainAxis);
-                    const ringSign = getRingContentSign(direction, (node.data as NodeDataType).componentName);
-
-                    auxPosition[crossAxis] = dispatcherCrossCenter + ringSign * ringHalfWidth - auxCrossSize / 2;
-                }
-
-                candidateNode.position = auxPosition;
-            });
+        const renderedMainOffset = getRenderedMainOffset({
+            footprintMainSize: box[mainSizeKey],
+            node,
+            renderedMainSize: renderedSize[mainSizeKey],
         });
 
-        const isDescendantOfDispatcher = (candidateNode: Node, dispatcherId: string): boolean => {
-            const visitedOwnerIds = new Set<string>();
+        position[mainAxis] = box[mainAxis] + renderedMainOffset;
 
-            let currentOwnerId = getOwningDispatcherId(candidateNode);
+        position[crossAxis] += centeringOffset;
 
-            while (currentOwnerId && !visitedOwnerIds.has(currentOwnerId)) {
-                if (currentOwnerId === dispatcherId) {
-                    return true;
-                }
+        return {...node, position};
+    });
 
-                visitedOwnerIds.add(currentOwnerId);
+    const layoutedNodesById = new Map(allNodes.map((layoutedNode) => [layoutedNode.id, layoutedNode]));
 
-                const ownerNode = layoutedNodesById.get(currentOwnerId);
+    // Main-axis compaction (dagre parity: independently compact columns).
+    // ELK's global layer bands stretch a chain whenever a deep sibling
+    // column shares the scope — frame boxes get parked in balanced middle
+    // layers, leaving hundreds of px between a dispatcher and its own box.
+    // Restack every chain deterministically on the engine's footprint
+    // rhythm (anchor footprints separated by ELK_LAYER_SPACING, frames
+    // placed recursively as opaque blocks); ELK's output keeps authority
+    // over the cross axis and ordering only.
+    {
+        const mainAxis = crossAxis === 'x' ? 'y' : 'x';
 
-                if (!ownerNode) {
+        const footprintMainOf = (node: Node): number => {
+            const footprintSize = getElkNodeSize(node, direction);
+
+            return mainAxis === 'y' ? footprintSize.height : footprintSize.width;
+        };
+
+        const renderedMainOf = (node: Node): number => {
+            const renderedSize = getRenderedNodeSize(node, direction);
+
+            return mainAxis === 'y' ? renderedSize.height : renderedSize.width;
+        };
+
+        const placeNode = (node: Node, footprintStart: number): void => {
+            const footprintMainSize = footprintMainOf(node);
+            const renderedMainSize = renderedMainOf(node);
+
+            const renderedOffset = getRenderedMainOffset({footprintMainSize, node, renderedMainSize});
+
+            node.position = {...node.position, [mainAxis]: footprintStart + renderedOffset};
+        };
+
+        const findContinuationEdge = (sourceId: string): Edge | undefined =>
+            edges.find((candidateEdge) => {
+                if (candidateEdge.source !== sourceId || isGraphRouteEdge(candidateEdge)) {
                     return false;
                 }
 
-                currentOwnerId = getOwningDispatcherId(ownerNode);
+                const targetNode = layoutedNodesById.get(candidateEdge.target);
+
+                return (
+                    targetNode !== undefined &&
+                    targetNode.type !== 'triggerPlaceholder' &&
+                    targetNode.type !== 'taskDispatcherLeftGhostNode'
+                );
+            });
+
+        // Places a frame's bars and interior chains; returns the bottom
+        // bar's footprint end. Mutual recursion with placeChain handles
+        // arbitrary nesting depth.
+        const placeFrame = (frameDispatcherNode: Node, frameTopFootprintStart: number): number => {
+            if (isGraphDispatcherNode(frameDispatcherNode)) {
+                const graphFrameNode = layoutedNodesById.get(getGraphFrameId(frameDispatcherNode.id));
+
+                if (!graphFrameNode) {
+                    return frameTopFootprintStart;
+                }
+
+                placeNode(graphFrameNode, frameTopFootprintStart);
+
+                return frameTopFootprintStart + footprintMainOf(graphFrameNode);
             }
 
-            return false;
-        };
-
-        // dagre parity (centerDispatcherChildrenOnMainAxis): a chain shorter
-        // than its tallest sibling floats centered between the bars instead of
-        // sitting wherever ELK's layer assignment quantized it (layer snapping
-        // plus the top-bar pull leave short chains off-center). The frame's
-        // DEFINING (tallest) chain is never moved — it already sits centered
-        // at the symmetric bar gaps, which the interior derives from.
-        // Shifts are rigid over each chain's whole subtree, so processing order
-        // across nesting levels does not matter; chains carrying saved
-        // positions still define the tallest extent but are never moved.
-        nodes.forEach((node) => {
-            if (!isFrameDispatcherNode(node)) {
-                return;
-            }
-
-            const {bottomGhostId, topGhostId} = getGhostIds(node);
+            const {bottomGhostId, topGhostId} = getGhostIds(frameDispatcherNode);
 
             const topGhostNode = layoutedNodesById.get(topGhostId);
             const bottomGhostNode = layoutedNodesById.get(bottomGhostId);
 
             if (!topGhostNode || !bottomGhostNode) {
-                return;
+                return frameTopFootprintStart;
             }
 
-            const mainAxis = crossAxis === 'x' ? 'y' : 'x';
-            const interiorCenter =
-                (topGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS + bottomGhostNode.position[mainAxis]) / 2;
+            placeNode(topGhostNode, frameTopFootprintStart);
 
-            const frameChains: Array<{end: number; memberNodes: Set<Node>; start: number}> = [];
+            const isBranchFrame = (frameDispatcherNode.data as NodeDataType).componentName === 'branch';
+            const hasTbBranchEntryInset = direction === 'TB' && isBranchFrame;
+            const pullRebalance = hasTbBranchEntryInset ? 0 : INTERIOR_PULL_REBALANCE;
 
-            edges.forEach((entryEdge) => {
-                if (entryEdge.source !== topGhostId) {
-                    return;
-                }
+            const interiorStart =
+                frameTopFootprintStart +
+                footprintMainOf(topGhostNode) +
+                ELK_LAYER_SPACING +
+                (hasTbBranchEntryInset ? TB_BRANCH_ENTRY_INSET : 0) -
+                pullRebalance;
 
-                const firstChainNode = layoutedNodesById.get(entryEdge.target);
+            let interiorEnd = interiorStart;
 
-                if (
-                    !firstChainNode ||
-                    firstChainNode.type === 'placeholder' ||
-                    firstChainNode.type === 'taskDispatcherLeftGhostNode'
-                ) {
-                    return;
-                }
-
-                const chainNodes = collectChainMainNodes(firstChainNode, bottomGhostId, layoutedNodesById, edges);
-
-                if (!chainNodes) {
-                    return;
-                }
-
-                const chainMemberNodes = new Set<Node>(chainNodes);
-
-                chainNodes.forEach((chainNode) => {
-                    if (!isFrameDispatcherNode(chainNode)) {
-                        return;
-                    }
-
-                    allNodes.forEach((candidateNode) => {
-                        if (isDescendantOfDispatcher(candidateNode, chainNode.id)) {
-                            chainMemberNodes.add(candidateNode);
-                        }
-                    });
-                });
-
-                let chainStart = Infinity;
-                let chainEnd = -Infinity;
-
-                chainMemberNodes.forEach((memberNode) => {
-                    const memberRenderedSize = getRenderedNodeSize(memberNode, direction);
-                    const memberMainSize = mainAxis === 'x' ? memberRenderedSize.width : memberRenderedSize.height;
-
-                    chainStart = Math.min(chainStart, memberNode.position[mainAxis]);
-                    chainEnd = Math.max(chainEnd, memberNode.position[mainAxis] + memberMainSize);
-                });
-
-                frameChains.push({end: chainEnd, memberNodes: chainMemberNodes, start: chainStart});
-            });
-
-            if (frameChains.length < 2) {
-                return;
-            }
-
-            const maxChainExtent = Math.max(...frameChains.map((frameChain) => frameChain.end - frameChain.start));
-
-            frameChains.forEach((frameChain) => {
-                if (frameChain.end - frameChain.start >= maxChainExtent - 1) {
-                    return;
-                }
-
-                const chainHasSavedPosition = [...frameChain.memberNodes].some((memberNode) =>
-                    isNodePositioned((memberNode.data as NodeDataType).metadata)
-                );
-
-                if (chainHasSavedPosition) {
-                    return;
-                }
-
-                const interiorExtent =
-                    bottomGhostNode.position[mainAxis] - (topGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS);
-                const chainSlack = interiorExtent - (frameChain.end - frameChain.start);
-
-                if (chainSlack > CHAIN_CENTERING_MAX_SLACK) {
-                    return;
-                }
-
-                const chainShift = interiorCenter - (frameChain.start + frameChain.end) / 2;
-
-                if (Math.abs(chainShift) < 1) {
-                    return;
-                }
-
-                frameChain.memberNodes.forEach((memberNode) => {
-                    memberNode.position = {
-                        ...memberNode.position,
-                        [mainAxis]: memberNode.position[mainAxis] + chainShift,
-                    };
-                });
-            });
-        });
-
-        // Loop-back rails are decorations excluded from the ELK graph; position
-        // them per dagre's constrainLeftGhostPositions: at least the base ring
-        // width left of the top bar, further left if the body content or nested
-        // rails require it. Innermost-first so nested rings indent outward.
-        const railNodes = allNodes.filter((candidateNode) => candidateNode.type === 'taskDispatcherLeftGhostNode');
-
-        const descendantIdsByRailId = new Map<string, Set<string>>();
-
-        railNodes.forEach((railNode) => {
-            const railDispatcherId = (railNode.data as NodeDataType).taskDispatcherId;
-            const descendantIds = new Set<string>();
-
-            if (railDispatcherId) {
-                allNodes.forEach((candidateNode) => {
-                    if (candidateNode.id !== railNode.id && isDescendantOfDispatcher(candidateNode, railDispatcherId)) {
-                        descendantIds.add(candidateNode.id);
-                    }
-                });
-            }
-
-            descendantIdsByRailId.set(railNode.id, descendantIds);
-        });
-
-        railNodes.sort(
-            (firstRail, secondRail) =>
-                (descendantIdsByRailId.get(firstRail.id)?.size || 0) -
-                (descendantIdsByRailId.get(secondRail.id)?.size || 0)
-        );
-
-        // Deterministic and idempotent — invoked once here so the separation
-        // pass sees sane rail positions in its envelopes, and again after the
-        // cross-axis passes settle: repack/re-anchor move a nested frame's
-        // columns WITHOUT the enclosing dispatcher's rail (it is not one of
-        // that frame's column members), so a hug computed only on pre-repack
-        // positions can leave the rail nearly touching a nested box edge.
-        const positionRailNodes = () =>
-            railNodes.forEach((railNode) => {
-                const railDispatcherId = (railNode.data as NodeDataType).taskDispatcherId;
-
-                if (!railDispatcherId) {
-                    return;
-                }
-
-                const dispatcherKind = frameDispatcherKindById.get(railDispatcherId);
-                const topBarNode = allNodes.find(
-                    (candidateNode) =>
-                        candidateNode.id ===
-                        `${railDispatcherId}-${toWorkflowNodeNamePrefix(dispatcherKind || '')}-top-ghost`
-                );
-
-                if (!topBarNode) {
-                    return;
-                }
-
-                const descendantIds = descendantIdsByRailId.get(railNode.id) || new Set<string>();
-
-                // The rail sits on the side OPPOSITE the ring content (left in
-                // TB, bottom in LR for iteration rings), so it tracks the
-                // content extreme on its own side: min of the cross centers
-                // for +1 signs, max for the LR-flipped rings.
-                const ringContentSign = getRingContentSign(direction, dispatcherKind || '');
-                const pickFarther = (first: number, second: number) =>
-                    ringContentSign === 1 ? Math.min(first, second) : Math.max(first, second);
-
-                let farthestContentCross = ringContentSign === 1 ? Infinity : -Infinity;
-                let farthestChildRailCross = ringContentSign === 1 ? Infinity : -Infinity;
-
-                allNodes.forEach((candidateNode) => {
-                    if (!descendantIds.has(candidateNode.id)) {
-                        return;
-                    }
-
-                    if (candidateNode.type === 'taskDispatcherLeftGhostNode') {
-                        farthestChildRailCross = pickFarther(farthestChildRailCross, candidateNode.position[crossAxis]);
-                    } else if (
-                        candidateNode.type !== 'taskDispatcherTopGhostNode' &&
-                        candidateNode.type !== 'taskDispatcherBottomGhostNode'
-                    ) {
-                        // Ghost bars span the anchor width from the bar-aligned rail
-                        // position by construction — only real body content pushes the
-                        // rail further out. Hug distances are CENTER-based: a nested
-                        // frame's visible box line runs through its placeholders'
-                        // CENTERS, and placeholder DOMs are 72×28 — an edge-based hug
-                        // that reads 106px in TB collapses to 84px in LR.
-                        const renderedSize = getRenderedNodeSize(candidateNode, direction);
-                        const renderedCross = crossAxis === 'x' ? renderedSize.width : renderedSize.height;
-                        const overhangBeyondAnchor = Math.max(0, renderedCross / 2 - NODE_ANCHOR_SIZE / 2);
-
-                        farthestContentCross = pickFarther(
-                            farthestContentCross,
-                            candidateNode.position[crossAxis] +
-                                renderedCross / 2 -
-                                ringContentSign * overhangBeyondAnchor
-                        );
-                    }
-                });
-
-                const railRenderedSize = getRenderedNodeSize(railNode, direction);
-                const railCrossSize = crossAxis === 'x' ? railRenderedSize.width : railRenderedSize.height;
-
-                const dispatcherCenter = topBarNode.position[crossAxis] + NODE_ANCHOR_SIZE / 2;
-
-                const hasFarthestContent = Number.isFinite(farthestContentCross);
-                const hasChildRail = Number.isFinite(farthestChildRailCross);
-
-                // A populated ring mirrors its content column (which forms the
-                // ring's content side) so the dispatcher reads centered; other
-                // rails align with the bar's end for a straight edge with clean
-                // corners. Body content reaching further out pushes the rail out
-                // by its hug padding, nested rings by their indent, and an empty
-                // ring mirrors its "+" placeholder so the ring renders square.
-                const hasOwnPlaceholder = allNodes.some(
-                    (candidateNode) =>
-                        candidateNode.type === 'placeholder' &&
-                        (candidateNode.data as NodeDataType).taskDispatcherId === railDispatcherId
-                );
-
-                const railMainAxis = crossAxis === 'x' ? 'y' : 'x';
-                const bottomBarNode = allNodes.find(
-                    (candidateNode) =>
-                        candidateNode.id ===
-                        `${railDispatcherId}-${toWorkflowNodeNamePrefix(dispatcherKind || '')}-bottom-ghost`
-                );
-
-                let railCross: number;
-
-                if (ringContentSign === 1) {
-                    const barAlignedCross = offsetRingDispatcherIds.has(railDispatcherId)
-                        ? dispatcherCenter - RING_CONTENT_OFFSET - railCrossSize / 2
-                        : topBarNode.position[crossAxis];
-                    const contentRequired = hasFarthestContent
-                        ? farthestContentCross - NODE_ANCHOR_SIZE / 2 - RAIL_CONTENT_PADDING
-                        : Infinity;
-                    const nestingRequired = hasChildRail ? farthestChildRailCross - RAIL_NESTED_RING_INDENT : Infinity;
-                    const emptyRingMirror =
-                        hasOwnPlaceholder && bottomBarNode
-                            ? dispatcherCenter -
-                              getEmptyRingHalfWidth(topBarNode, bottomBarNode, railMainAxis) -
-                              railCrossSize / 2
-                            : Infinity;
-
-                    railCross = Math.min(barAlignedCross, contentRequired, nestingRequired, emptyRingMirror);
-                } else {
-                    const topBarRenderedSize = getRenderedNodeSize(topBarNode, direction);
-                    const topBarCross = crossAxis === 'x' ? topBarRenderedSize.width : topBarRenderedSize.height;
-
-                    const barAlignedCross = offsetRingDispatcherIds.has(railDispatcherId)
-                        ? dispatcherCenter + RING_CONTENT_OFFSET - railCrossSize / 2
-                        : topBarNode.position[crossAxis] + topBarCross - railCrossSize;
-                    const contentRequired = hasFarthestContent
-                        ? farthestContentCross + NODE_ANCHOR_SIZE / 2 + RAIL_CONTENT_PADDING - railCrossSize
-                        : -Infinity;
-                    const nestingRequired = hasChildRail ? farthestChildRailCross + RAIL_NESTED_RING_INDENT : -Infinity;
-                    const emptyRingMirror =
-                        hasOwnPlaceholder && bottomBarNode
-                            ? dispatcherCenter +
-                              getEmptyRingHalfWidth(topBarNode, bottomBarNode, railMainAxis) -
-                              railCrossSize / 2
-                            : -Infinity;
-
-                    railCross = Math.max(barAlignedCross, contentRequired, nestingRequired, emptyRingMirror);
-                }
-
-                railNode.position = {
-                    ...railNode.position,
-                    [crossAxis]: railCross,
-                };
-            });
-
-        positionRailNodes();
-
-        // dagre parity (separateOverlapping*): ELK may legally place boxes from
-        // DISJOINT layers at overlapping cross positions (a deep sibling's frame
-        // tucked under a shallow neighbour's columns, or case placeholders parked
-        // in different layers), and the main-axis fixups (chain centering,
-        // placeholder mid-centering) then move that content into the same visual
-        // band, materializing the overlap as an edge crossing. Sweep each frame's
-        // entry columns innermost-first and push later columns outward until
-        // their FOOTPRINT envelopes (which cover label widths and placeholder
-        // case chips) clear each other by the sibling gap. Rails ride along in
-        // their dispatcher's member set, so ring geometry shifts rigidly.
-        const frameNodesInnermostFirst = nodes
-            .filter((node) => isFrameDispatcherNode(node))
-            .map((node) => ({
-                descendantCount: allNodes.filter((candidateNode) => isDescendantOfDispatcher(candidateNode, node.id))
-                    .length,
-                node,
-            }))
-            .sort((firstEntry, secondEntry) => firstEntry.descendantCount - secondEntry.descendantCount)
-            .map((entry) => entry.node);
-
-        frameNodesInnermostFirst.forEach((frameNode) => {
-            const {bottomGhostId, topGhostId} = getGhostIds(frameNode);
-
-            const entryColumns: Array<{
-                entryAxis: number;
-                entryNode: Node;
-                memberBoxes: Array<{crossEnd: number; crossStart: number; mainEnd: number; mainStart: number}>;
-                memberNodes: Set<Node>;
-            }> = [];
             const seenEntryIds = new Set<string>();
 
             edges.forEach((entryEdge) => {
@@ -1877,350 +1338,882 @@ export const getElkLayoutElements = async ({
                     return;
                 }
 
-                const memberNodes = new Set<Node>();
+                interiorEnd = Math.max(interiorEnd, placeChain(entryNode, bottomGhostId, interiorStart));
+            });
 
-                if (entryNode.type === 'placeholder') {
-                    memberNodes.add(entryNode);
-                } else {
-                    const chainNodes = collectChainMainNodes(entryNode, bottomGhostId, layoutedNodesById, edges);
+            const bottomBarFootprintStart = interiorEnd + ELK_LAYER_SPACING + pullRebalance;
 
-                    if (!chainNodes) {
+            placeNode(bottomGhostNode, bottomBarFootprintStart);
+
+            return bottomBarFootprintStart + footprintMainOf(bottomGhostNode);
+        };
+
+        // Places one chain starting at chainStart; returns its footprint end
+        const placeChain = (entryNode: Node, terminalId: string | undefined, chainStart: number): number => {
+            let cursor = chainStart;
+            let memberEnd = chainStart;
+
+            const visitedNodeIds = new Set<string>();
+
+            let currentNode: Node | undefined = entryNode;
+
+            while (currentNode && !visitedNodeIds.has(currentNode.id)) {
+                visitedNodeIds.add(currentNode.id);
+
+                placeNode(currentNode, cursor);
+
+                memberEnd = cursor + footprintMainOf(currentNode);
+
+                if (isFrameDispatcherNode(currentNode)) {
+                    memberEnd = placeFrame(currentNode, memberEnd + ELK_LAYER_SPACING);
+                }
+
+                const continuationEdge = findContinuationEdge(getContinuationSourceId(currentNode));
+
+                if (!continuationEdge || continuationEdge.target === terminalId) {
+                    return memberEnd;
+                }
+
+                currentNode = layoutedNodesById.get(continuationEdge.target);
+                cursor = memberEnd + ELK_LAYER_SPACING;
+            }
+
+            return memberEnd;
+        };
+
+        // Root chains: nodes that never appear as an edge target (skipping
+        // decorations); each keeps its current footprint start so the
+        // canvas anchor set by ELK/centering is preserved
+        const edgeTargetIds = new Set(edges.map((currentEdge) => currentEdge.target));
+
+        allNodes.forEach((rootCandidate) => {
+            if (
+                edgeTargetIds.has(rootCandidate.id) ||
+                rootCandidate.type === 'triggerPlaceholder' ||
+                rootCandidate.type === 'placeholder' ||
+                rootCandidate.type === 'taskDispatcherLeftGhostNode' ||
+                rootCandidate.type === 'taskDispatcherTopGhostNode' ||
+                rootCandidate.type === 'taskDispatcherBottomGhostNode' ||
+                rootCandidate.id === TRIGGER_PLACEHOLDER_NODE_ID
+            ) {
+                return;
+            }
+
+            const rootFootprintStart =
+                rootCandidate.position[mainAxis] - (footprintMainOf(rootCandidate) - renderedMainOf(rootCandidate)) / 2;
+
+            placeChain(rootCandidate, undefined, rootFootprintStart);
+        });
+    }
+
+    // Deterministic fixup: center each frame dispatcher's ghost bars on the
+    // dispatcher node's own rendered cross-axis center. ELK's frame box is
+    // sized to the widest branch, and the dispatcher node itself lives
+    // OUTSIDE that frame (see buildElkGraph), so ELK has no reason to line
+    // the ghosts up with it — this pins the bars exactly under/over the node.
+    nodes.forEach((node) => {
+        if (!isFrameDispatcherNode(node)) {
+            return;
+        }
+
+        const dispatcherNode = allNodes.find((candidateNode) => candidateNode.id === node.id);
+
+        if (!dispatcherNode) {
+            return;
+        }
+
+        const {bottomGhostId, topGhostId} = getGhostIds(node);
+
+        const dispatcherRenderedSize = getRenderedNodeSize(node, direction);
+        const dispatcherCrossCenter =
+            dispatcherNode.position[crossAxis] +
+            (crossAxis === 'x' ? dispatcherRenderedSize.width : dispatcherRenderedSize.height) / 2;
+
+        [topGhostId, bottomGhostId].forEach((ghostId) => {
+            const ghostNode = allNodes.find((candidateNode) => candidateNode.id === ghostId);
+
+            if (!ghostNode) {
+                return;
+            }
+
+            const ghostRenderedSize = getRenderedNodeSize(ghostNode, direction);
+            const ghostCrossSize = crossAxis === 'x' ? ghostRenderedSize.width : ghostRenderedSize.height;
+
+            ghostNode.position = {
+                ...ghostNode.position,
+                [crossAxis]: dispatcherCrossCenter - ghostCrossSize / 2,
+            };
+        });
+
+        const mainAxis = crossAxis === 'x' ? 'y' : 'x';
+
+        const topGhostNode = allNodes.find((candidateNode) => candidateNode.id === topGhostId);
+        const bottomGhostNode = allNodes.find((candidateNode) => candidateNode.id === bottomGhostId);
+
+        if (!topGhostNode || !bottomGhostNode) {
+            return;
+        }
+
+        // Pull the box's entry bar toward the dispatcher so the box reads as
+        // attached to its node (and, for conditions, so the TRUE/FALSE labels
+        // sit on the box edge instead of floating).
+        topGhostNode.position = {
+            ...topGhostNode.position,
+            [mainAxis]: topGhostNode.position[mainAxis] - BAR_LABEL_PULL,
+        };
+
+        // Center the dispatcher's aux members — empty-branch placeholders and
+        // the loop-back rail tick — midway between the two ghost bars on the
+        // main axis (dagre parity: centerDispatcherPlaceholdersOnMainAxis).
+        // ELK's layering otherwise parks them at whatever layer the sibling
+        // chain's depth dictates.
+        const frameMainCenter =
+            (topGhostNode.position[mainAxis] + bottomGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS) / 2;
+
+        // A rail is only created for empty ring-shaped frames (loop always;
+        // parallel/fork-join when they have no subtasks) — its presence is
+        // what selects the square-ring placeholder treatment
+        const dispatcherHasRail = allNodes.some(
+            (railCandidate) =>
+                railCandidate.type === 'taskDispatcherLeftGhostNode' &&
+                (railCandidate.data as NodeDataType).taskDispatcherId === node.id
+        );
+
+        allNodes.forEach((candidateNode) => {
+            const candidateData = candidateNode.data as NodeDataType;
+
+            const isCenterableAuxNode =
+                candidateNode.type === 'placeholder' || candidateNode.type === 'taskDispatcherLeftGhostNode';
+
+            if (!isCenterableAuxNode || candidateData.taskDispatcherId !== node.id) {
+                return;
+            }
+
+            const auxRenderedSize = getRenderedNodeSize(candidateNode, direction);
+            const auxMainSize = mainAxis === 'x' ? auxRenderedSize.width : auxRenderedSize.height;
+
+            // Placeholders in oversized frames keep their compaction spot at
+            // the entry bar (see CHAIN_CENTERING_MAX_SLACK); rail ticks stay
+            // centered — the ring line spans the frame either way
+            const frameInteriorExtent =
+                bottomGhostNode.position[mainAxis] - (topGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS);
+
+            if (candidateNode.type === 'placeholder' && frameInteriorExtent - auxMainSize > CHAIN_CENTERING_MAX_SLACK) {
+                return;
+            }
+
+            const auxPosition: {x: number; y: number} = {
+                ...candidateNode.position,
+                [mainAxis]: frameMainCenter - auxMainSize / 2,
+            };
+
+            // An empty ring's "+" placeholder sits ON the ring's content
+            // edge (right in TB, top in LR), half the ring's own span off
+            // the axis — the ring renders square
+            if (candidateNode.type === 'placeholder' && dispatcherHasRail) {
+                const auxCrossSize = crossAxis === 'x' ? auxRenderedSize.width : auxRenderedSize.height;
+                const ringHalfWidth = getEmptyRingHalfWidth(topGhostNode, bottomGhostNode, mainAxis);
+                const ringSign = getRingContentSign(direction, (node.data as NodeDataType).componentName);
+
+                auxPosition[crossAxis] = dispatcherCrossCenter + ringSign * ringHalfWidth - auxCrossSize / 2;
+            }
+
+            candidateNode.position = auxPosition;
+        });
+    });
+
+    const isDescendantOfDispatcher = (candidateNode: Node, dispatcherId: string): boolean => {
+        const visitedOwnerIds = new Set<string>();
+
+        let currentOwnerId = getOwningDispatcherId(candidateNode);
+
+        while (currentOwnerId && !visitedOwnerIds.has(currentOwnerId)) {
+            if (currentOwnerId === dispatcherId) {
+                return true;
+            }
+
+            visitedOwnerIds.add(currentOwnerId);
+
+            const ownerNode = layoutedNodesById.get(currentOwnerId);
+
+            if (!ownerNode) {
+                return false;
+            }
+
+            currentOwnerId = getOwningDispatcherId(ownerNode);
+        }
+
+        return false;
+    };
+
+    // dagre parity (centerDispatcherChildrenOnMainAxis): a chain shorter
+    // than its tallest sibling floats centered between the bars instead of
+    // sitting wherever ELK's layer assignment quantized it (layer snapping
+    // plus the top-bar pull leave short chains off-center). The frame's
+    // DEFINING (tallest) chain is never moved — it already sits centered
+    // at the symmetric bar gaps, which the interior derives from.
+    // Shifts are rigid over each chain's whole subtree, so processing order
+    // across nesting levels does not matter; chains carrying saved
+    // positions still define the tallest extent but are never moved.
+    nodes.forEach((node) => {
+        if (!isFrameDispatcherNode(node)) {
+            return;
+        }
+
+        const {bottomGhostId, topGhostId} = getGhostIds(node);
+
+        const topGhostNode = layoutedNodesById.get(topGhostId);
+        const bottomGhostNode = layoutedNodesById.get(bottomGhostId);
+
+        if (!topGhostNode || !bottomGhostNode) {
+            return;
+        }
+
+        const mainAxis = crossAxis === 'x' ? 'y' : 'x';
+        const interiorCenter =
+            (topGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS + bottomGhostNode.position[mainAxis]) / 2;
+
+        const frameChains: Array<{end: number; memberNodes: Set<Node>; start: number}> = [];
+
+        edges.forEach((entryEdge) => {
+            if (entryEdge.source !== topGhostId) {
+                return;
+            }
+
+            const firstChainNode = layoutedNodesById.get(entryEdge.target);
+
+            if (
+                !firstChainNode ||
+                firstChainNode.type === 'placeholder' ||
+                firstChainNode.type === 'taskDispatcherLeftGhostNode'
+            ) {
+                return;
+            }
+
+            const chainNodes = collectChainMainNodes(firstChainNode, bottomGhostId, layoutedNodesById, edges);
+
+            if (!chainNodes) {
+                return;
+            }
+
+            const chainMemberNodes = new Set<Node>(chainNodes);
+
+            chainNodes.forEach((chainNode) => {
+                if (!isFrameDispatcherNode(chainNode)) {
+                    return;
+                }
+
+                allNodes.forEach((candidateNode) => {
+                    if (isDescendantOfDispatcher(candidateNode, chainNode.id)) {
+                        chainMemberNodes.add(candidateNode);
+                    }
+                });
+            });
+
+            let chainStart = Infinity;
+            let chainEnd = -Infinity;
+
+            chainMemberNodes.forEach((memberNode) => {
+                const memberRenderedSize = getRenderedNodeSize(memberNode, direction);
+                const memberMainSize = mainAxis === 'x' ? memberRenderedSize.width : memberRenderedSize.height;
+
+                chainStart = Math.min(chainStart, memberNode.position[mainAxis]);
+                chainEnd = Math.max(chainEnd, memberNode.position[mainAxis] + memberMainSize);
+            });
+
+            frameChains.push({end: chainEnd, memberNodes: chainMemberNodes, start: chainStart});
+        });
+
+        if (frameChains.length < 2) {
+            return;
+        }
+
+        const maxChainExtent = Math.max(...frameChains.map((frameChain) => frameChain.end - frameChain.start));
+
+        frameChains.forEach((frameChain) => {
+            if (frameChain.end - frameChain.start >= maxChainExtent - 1) {
+                return;
+            }
+
+            const chainHasSavedPosition = [...frameChain.memberNodes].some((memberNode) =>
+                isNodePositioned((memberNode.data as NodeDataType).metadata)
+            );
+
+            if (chainHasSavedPosition) {
+                return;
+            }
+
+            const interiorExtent =
+                bottomGhostNode.position[mainAxis] - (topGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS);
+            const chainSlack = interiorExtent - (frameChain.end - frameChain.start);
+
+            if (chainSlack > CHAIN_CENTERING_MAX_SLACK) {
+                return;
+            }
+
+            const chainShift = interiorCenter - (frameChain.start + frameChain.end) / 2;
+
+            if (Math.abs(chainShift) < 1) {
+                return;
+            }
+
+            frameChain.memberNodes.forEach((memberNode) => {
+                memberNode.position = {
+                    ...memberNode.position,
+                    [mainAxis]: memberNode.position[mainAxis] + chainShift,
+                };
+            });
+        });
+    });
+
+    // Loop-back rails are decorations excluded from the ELK graph; position
+    // them per dagre's constrainLeftGhostPositions: at least the base ring
+    // width left of the top bar, further left if the body content or nested
+    // rails require it. Innermost-first so nested rings indent outward.
+    const railNodes = allNodes.filter((candidateNode) => candidateNode.type === 'taskDispatcherLeftGhostNode');
+
+    const descendantIdsByRailId = new Map<string, Set<string>>();
+
+    railNodes.forEach((railNode) => {
+        const railDispatcherId = (railNode.data as NodeDataType).taskDispatcherId;
+        const descendantIds = new Set<string>();
+
+        if (railDispatcherId) {
+            allNodes.forEach((candidateNode) => {
+                if (candidateNode.id !== railNode.id && isDescendantOfDispatcher(candidateNode, railDispatcherId)) {
+                    descendantIds.add(candidateNode.id);
+                }
+            });
+        }
+
+        descendantIdsByRailId.set(railNode.id, descendantIds);
+    });
+
+    railNodes.sort(
+        (firstRail, secondRail) =>
+            (descendantIdsByRailId.get(firstRail.id)?.size || 0) - (descendantIdsByRailId.get(secondRail.id)?.size || 0)
+    );
+
+    // Deterministic and idempotent — invoked once here so the separation
+    // pass sees sane rail positions in its envelopes, and again after the
+    // cross-axis passes settle: repack/re-anchor move a nested frame's
+    // columns WITHOUT the enclosing dispatcher's rail (it is not one of
+    // that frame's column members), so a hug computed only on pre-repack
+    // positions can leave the rail nearly touching a nested box edge.
+    const positionRailNodes = () =>
+        railNodes.forEach((railNode) => {
+            const railDispatcherId = (railNode.data as NodeDataType).taskDispatcherId;
+
+            if (!railDispatcherId) {
+                return;
+            }
+
+            const dispatcherKind = frameDispatcherKindById.get(railDispatcherId);
+            const topBarNode = allNodes.find(
+                (candidateNode) =>
+                    candidateNode.id ===
+                    `${railDispatcherId}-${toWorkflowNodeNamePrefix(dispatcherKind || '')}-top-ghost`
+            );
+
+            if (!topBarNode) {
+                return;
+            }
+
+            const descendantIds = descendantIdsByRailId.get(railNode.id) || new Set<string>();
+
+            // The rail sits on the side OPPOSITE the ring content (left in
+            // TB, bottom in LR for iteration rings), so it tracks the
+            // content extreme on its own side: min of the cross centers
+            // for +1 signs, max for the LR-flipped rings.
+            const ringContentSign = getRingContentSign(direction, dispatcherKind || '');
+            const pickFarther = (first: number, second: number) =>
+                ringContentSign === 1 ? Math.min(first, second) : Math.max(first, second);
+
+            let farthestContentCross = ringContentSign === 1 ? Infinity : -Infinity;
+            let farthestChildRailCross = ringContentSign === 1 ? Infinity : -Infinity;
+
+            allNodes.forEach((candidateNode) => {
+                if (!descendantIds.has(candidateNode.id)) {
+                    return;
+                }
+
+                if (candidateNode.type === 'taskDispatcherLeftGhostNode') {
+                    farthestChildRailCross = pickFarther(farthestChildRailCross, candidateNode.position[crossAxis]);
+                } else if (
+                    candidateNode.type !== 'taskDispatcherTopGhostNode' &&
+                    candidateNode.type !== 'taskDispatcherBottomGhostNode'
+                ) {
+                    // Ghost bars span the anchor width from the bar-aligned rail
+                    // position by construction — only real body content pushes the
+                    // rail further out. Hug distances are CENTER-based: a nested
+                    // frame's visible box line runs through its placeholders'
+                    // CENTERS, and placeholder DOMs are 72×28 — an edge-based hug
+                    // that reads 106px in TB collapses to 84px in LR.
+                    const renderedSize = getRenderedNodeSize(candidateNode, direction);
+                    const renderedCross = crossAxis === 'x' ? renderedSize.width : renderedSize.height;
+                    const overhangBeyondAnchor = Math.max(0, renderedCross / 2 - NODE_ANCHOR_SIZE / 2);
+
+                    farthestContentCross = pickFarther(
+                        farthestContentCross,
+                        candidateNode.position[crossAxis] + renderedCross / 2 - ringContentSign * overhangBeyondAnchor
+                    );
+                }
+            });
+
+            const railRenderedSize = getRenderedNodeSize(railNode, direction);
+            const railCrossSize = crossAxis === 'x' ? railRenderedSize.width : railRenderedSize.height;
+
+            const dispatcherCenter = topBarNode.position[crossAxis] + NODE_ANCHOR_SIZE / 2;
+
+            const hasFarthestContent = Number.isFinite(farthestContentCross);
+            const hasChildRail = Number.isFinite(farthestChildRailCross);
+
+            // A populated ring mirrors its content column (which forms the
+            // ring's content side) so the dispatcher reads centered; other
+            // rails align with the bar's end for a straight edge with clean
+            // corners. Body content reaching further out pushes the rail out
+            // by its hug padding, nested rings by their indent, and an empty
+            // ring mirrors its "+" placeholder so the ring renders square.
+            const hasOwnPlaceholder = allNodes.some(
+                (candidateNode) =>
+                    candidateNode.type === 'placeholder' &&
+                    (candidateNode.data as NodeDataType).taskDispatcherId === railDispatcherId
+            );
+
+            const railMainAxis = crossAxis === 'x' ? 'y' : 'x';
+            const bottomBarNode = allNodes.find(
+                (candidateNode) =>
+                    candidateNode.id ===
+                    `${railDispatcherId}-${toWorkflowNodeNamePrefix(dispatcherKind || '')}-bottom-ghost`
+            );
+
+            let railCross: number;
+
+            if (ringContentSign === 1) {
+                const barAlignedCross = offsetRingDispatcherIds.has(railDispatcherId)
+                    ? dispatcherCenter - RING_CONTENT_OFFSET - railCrossSize / 2
+                    : topBarNode.position[crossAxis];
+                const contentRequired = hasFarthestContent
+                    ? farthestContentCross - NODE_ANCHOR_SIZE / 2 - RAIL_CONTENT_PADDING
+                    : Infinity;
+                const nestingRequired = hasChildRail ? farthestChildRailCross - RAIL_NESTED_RING_INDENT : Infinity;
+                const emptyRingMirror =
+                    hasOwnPlaceholder && bottomBarNode
+                        ? dispatcherCenter -
+                          getEmptyRingHalfWidth(topBarNode, bottomBarNode, railMainAxis) -
+                          railCrossSize / 2
+                        : Infinity;
+
+                railCross = Math.min(barAlignedCross, contentRequired, nestingRequired, emptyRingMirror);
+            } else {
+                const topBarRenderedSize = getRenderedNodeSize(topBarNode, direction);
+                const topBarCross = crossAxis === 'x' ? topBarRenderedSize.width : topBarRenderedSize.height;
+
+                const barAlignedCross = offsetRingDispatcherIds.has(railDispatcherId)
+                    ? dispatcherCenter + RING_CONTENT_OFFSET - railCrossSize / 2
+                    : topBarNode.position[crossAxis] + topBarCross - railCrossSize;
+                const contentRequired = hasFarthestContent
+                    ? farthestContentCross + NODE_ANCHOR_SIZE / 2 + RAIL_CONTENT_PADDING - railCrossSize
+                    : -Infinity;
+                const nestingRequired = hasChildRail ? farthestChildRailCross + RAIL_NESTED_RING_INDENT : -Infinity;
+                const emptyRingMirror =
+                    hasOwnPlaceholder && bottomBarNode
+                        ? dispatcherCenter +
+                          getEmptyRingHalfWidth(topBarNode, bottomBarNode, railMainAxis) -
+                          railCrossSize / 2
+                        : -Infinity;
+
+                railCross = Math.max(barAlignedCross, contentRequired, nestingRequired, emptyRingMirror);
+            }
+
+            railNode.position = {
+                ...railNode.position,
+                [crossAxis]: railCross,
+            };
+        });
+
+    positionRailNodes();
+
+    // dagre parity (separateOverlapping*): ELK may legally place boxes from
+    // DISJOINT layers at overlapping cross positions (a deep sibling's frame
+    // tucked under a shallow neighbour's columns, or case placeholders parked
+    // in different layers), and the main-axis fixups (chain centering,
+    // placeholder mid-centering) then move that content into the same visual
+    // band, materializing the overlap as an edge crossing. Sweep each frame's
+    // entry columns innermost-first and push later columns outward until
+    // their FOOTPRINT envelopes (which cover label widths and placeholder
+    // case chips) clear each other by the sibling gap. Rails ride along in
+    // their dispatcher's member set, so ring geometry shifts rigidly.
+    const frameNodesInnermostFirst = nodes
+        .filter((node) => isFrameDispatcherNode(node))
+        .map((node) => ({
+            descendantCount: allNodes.filter((candidateNode) => isDescendantOfDispatcher(candidateNode, node.id))
+                .length,
+            node,
+        }))
+        .sort((firstEntry, secondEntry) => firstEntry.descendantCount - secondEntry.descendantCount)
+        .map((entry) => entry.node);
+
+    frameNodesInnermostFirst.forEach((frameNode) => {
+        const {bottomGhostId, topGhostId} = getGhostIds(frameNode);
+
+        const entryColumns: Array<{
+            entryAxis: number;
+            entryNode: Node;
+            memberBoxes: Array<{crossEnd: number; crossStart: number; mainEnd: number; mainStart: number}>;
+            memberNodes: Set<Node>;
+        }> = [];
+        const seenEntryIds = new Set<string>();
+
+        edges.forEach((entryEdge) => {
+            if (entryEdge.source !== topGhostId || seenEntryIds.has(entryEdge.target)) {
+                return;
+            }
+
+            seenEntryIds.add(entryEdge.target);
+
+            const entryNode = layoutedNodesById.get(entryEdge.target);
+
+            if (!entryNode || entryNode.type === 'taskDispatcherLeftGhostNode') {
+                return;
+            }
+
+            const memberNodes = new Set<Node>();
+
+            if (entryNode.type === 'placeholder') {
+                memberNodes.add(entryNode);
+            } else {
+                const chainNodes = collectChainMainNodes(entryNode, bottomGhostId, layoutedNodesById, edges);
+
+                if (!chainNodes) {
+                    return;
+                }
+
+                chainNodes.forEach((chainNode) => {
+                    memberNodes.add(chainNode);
+
+                    if (!isFrameDispatcherNode(chainNode)) {
                         return;
                     }
 
-                    chainNodes.forEach((chainNode) => {
-                        memberNodes.add(chainNode);
-
-                        if (!isFrameDispatcherNode(chainNode)) {
-                            return;
+                    allNodes.forEach((candidateNode) => {
+                        if (isDescendantOfDispatcher(candidateNode, chainNode.id)) {
+                            memberNodes.add(candidateNode);
                         }
-
-                        allNodes.forEach((candidateNode) => {
-                            if (isDescendantOfDispatcher(candidateNode, chainNode.id)) {
-                                memberNodes.add(candidateNode);
-                            }
-                        });
                     });
+                });
+            }
+
+            // Every member becomes a 2-D box: FOOTPRINT width on the cross
+            // axis (covers label text and case chips) and RENDERED extent on
+            // the main axis (the band it actually occupies between the bars)
+            const memberBoxes: Array<{crossEnd: number; crossStart: number; mainEnd: number; mainStart: number}> = [];
+
+            const mainAxis = crossAxis === 'x' ? 'y' : 'x';
+
+            memberNodes.forEach((memberNode) => {
+                const renderedSize = getRenderedNodeSize(memberNode, direction);
+                const renderedMain = mainAxis === 'x' ? renderedSize.width : renderedSize.height;
+
+                const {crossEnd, crossStart} = getMemberCrossBounds(
+                    memberNode,
+                    direction,
+                    crossAxis,
+                    populatedDispatcherIds
+                );
+
+                // In LR the title block extends along the MAIN axis, but
+                // ELK already spaces LR layers by footprint widths that
+                // include the label — extending the band here as well
+                // doubled the LR cross spread for no measurable gain
+                // (audits show zero label overlaps at rendered-size bands)
+                memberBoxes.push({
+                    crossEnd,
+                    crossStart,
+                    mainEnd: memberNode.position[mainAxis] + renderedMain,
+                    mainStart: memberNode.position[mainAxis],
+                });
+            });
+
+            const entryRenderedSize = getRenderedNodeSize(entryNode, direction);
+            const entryAxis =
+                entryNode.position[crossAxis] +
+                (crossAxis === 'x' ? entryRenderedSize.width : entryRenderedSize.height) / 2;
+
+            // No-crossing lanes. A column is more than its nodes: its case
+            // chip and entry drop hang from the top bar, its exit edge runs
+            // from the last node down to the bottom bar, and connector
+            // segments run between nodes — all on the entry axis. Reserve a
+            // full-height spine so no sibling content is ever placed where
+            // those edges are drawn (a tucked-in chain would otherwise read
+            // as its trailing edge slicing through the neighbour's nodes).
+            const frameTopGhostNode = layoutedNodesById.get(topGhostId);
+            const frameBottomGhostNode = layoutedNodesById.get(bottomGhostId);
+
+            if (frameTopGhostNode && frameBottomGhostNode) {
+                memberBoxes.push({
+                    crossEnd: entryAxis + COLUMN_SPINE_HALF_WIDTH,
+                    crossStart: entryAxis - COLUMN_SPINE_HALF_WIDTH,
+                    mainEnd: frameBottomGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS,
+                    mainStart: frameTopGhostNode.position[mainAxis],
+                });
+            }
+
+            // A nested frame's rectangle is opaque: its outline, interior
+            // whitespace, rails and internal case spines all live inside
+            // it, so sibling content may never be packed into the bands
+            // where the rectangle merely LOOKS empty. Innermost-first
+            // ordering means every nested frame is already packed tight
+            // when its rectangle is measured here.
+            memberNodes.forEach((memberNode) => {
+                if (!isFrameDispatcherNode(memberNode)) {
+                    return;
                 }
 
-                // Every member becomes a 2-D box: FOOTPRINT width on the cross
-                // axis (covers label text and case chips) and RENDERED extent on
-                // the main axis (the band it actually occupies between the bars)
-                const memberBoxes: Array<{crossEnd: number; crossStart: number; mainEnd: number; mainStart: number}> =
-                    [];
+                const nestedGhostIds = getGhostIds(memberNode);
+                const nestedTopGhostNode = layoutedNodesById.get(nestedGhostIds.topGhostId);
+                const nestedBottomGhostNode = layoutedNodesById.get(nestedGhostIds.bottomGhostId);
 
-                const mainAxis = crossAxis === 'x' ? 'y' : 'x';
+                if (!nestedTopGhostNode || !nestedBottomGhostNode) {
+                    return;
+                }
 
-                memberNodes.forEach((memberNode) => {
-                    const renderedSize = getRenderedNodeSize(memberNode, direction);
-                    const renderedMain = mainAxis === 'x' ? renderedSize.width : renderedSize.height;
+                let rectangleStart = Infinity;
+                let rectangleEnd = -Infinity;
 
-                    const {crossEnd, crossStart} = getMemberCrossBounds(
-                        memberNode,
+                memberNodes.forEach((candidateNode) => {
+                    if (!isDescendantOfDispatcher(candidateNode, memberNode.id)) {
+                        return;
+                    }
+
+                    const candidateBounds = getMemberCrossBounds(
+                        candidateNode,
                         direction,
                         crossAxis,
                         populatedDispatcherIds
                     );
 
-                    // In LR the title block extends along the MAIN axis, but
-                    // ELK already spaces LR layers by footprint widths that
-                    // include the label — extending the band here as well
-                    // doubled the LR cross spread for no measurable gain
-                    // (audits show zero label overlaps at rendered-size bands)
-                    memberBoxes.push({
-                        crossEnd,
-                        crossStart,
-                        mainEnd: memberNode.position[mainAxis] + renderedMain,
-                        mainStart: memberNode.position[mainAxis],
-                    });
+                    rectangleStart = Math.min(rectangleStart, candidateBounds.crossStart);
+                    rectangleEnd = Math.max(rectangleEnd, candidateBounds.crossEnd);
                 });
 
-                const entryRenderedSize = getRenderedNodeSize(entryNode, direction);
-                const entryAxis =
-                    entryNode.position[crossAxis] +
-                    (crossAxis === 'x' ? entryRenderedSize.width : entryRenderedSize.height) / 2;
-
-                // No-crossing lanes. A column is more than its nodes: its case
-                // chip and entry drop hang from the top bar, its exit edge runs
-                // from the last node down to the bottom bar, and connector
-                // segments run between nodes — all on the entry axis. Reserve a
-                // full-height spine so no sibling content is ever placed where
-                // those edges are drawn (a tucked-in chain would otherwise read
-                // as its trailing edge slicing through the neighbour's nodes).
-                const frameTopGhostNode = layoutedNodesById.get(topGhostId);
-                const frameBottomGhostNode = layoutedNodesById.get(bottomGhostId);
-
-                if (frameTopGhostNode && frameBottomGhostNode) {
-                    memberBoxes.push({
-                        crossEnd: entryAxis + COLUMN_SPINE_HALF_WIDTH,
-                        crossStart: entryAxis - COLUMN_SPINE_HALF_WIDTH,
-                        mainEnd: frameBottomGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS,
-                        mainStart: frameTopGhostNode.position[mainAxis],
-                    });
+                if (rectangleStart === Infinity) {
+                    return;
                 }
 
-                // A nested frame's rectangle is opaque: its outline, interior
-                // whitespace, rails and internal case spines all live inside
-                // it, so sibling content may never be packed into the bands
-                // where the rectangle merely LOOKS empty. Innermost-first
-                // ordering means every nested frame is already packed tight
-                // when its rectangle is measured here.
-                memberNodes.forEach((memberNode) => {
-                    if (!isFrameDispatcherNode(memberNode)) {
-                        return;
-                    }
-
-                    const nestedGhostIds = getGhostIds(memberNode);
-                    const nestedTopGhostNode = layoutedNodesById.get(nestedGhostIds.topGhostId);
-                    const nestedBottomGhostNode = layoutedNodesById.get(nestedGhostIds.bottomGhostId);
-
-                    if (!nestedTopGhostNode || !nestedBottomGhostNode) {
-                        return;
-                    }
-
-                    let rectangleStart = Infinity;
-                    let rectangleEnd = -Infinity;
-
-                    memberNodes.forEach((candidateNode) => {
-                        if (!isDescendantOfDispatcher(candidateNode, memberNode.id)) {
-                            return;
-                        }
-
-                        const candidateBounds = getMemberCrossBounds(
-                            candidateNode,
-                            direction,
-                            crossAxis,
-                            populatedDispatcherIds
-                        );
-
-                        rectangleStart = Math.min(rectangleStart, candidateBounds.crossStart);
-                        rectangleEnd = Math.max(rectangleEnd, candidateBounds.crossEnd);
-                    });
-
-                    if (rectangleStart === Infinity) {
-                        return;
-                    }
-
-                    memberBoxes.push({
-                        crossEnd: rectangleEnd,
-                        crossStart: rectangleStart,
-                        mainEnd: nestedBottomGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS,
-                        mainStart: nestedTopGhostNode.position[mainAxis],
-                    });
-                });
-
-                entryColumns.push({
-                    entryAxis,
-                    entryNode,
-                    memberBoxes,
-                    memberNodes,
+                memberBoxes.push({
+                    crossEnd: rectangleEnd,
+                    crossStart: rectangleStart,
+                    mainEnd: nestedBottomGhostNode.position[mainAxis] + GHOST_BAR_THICKNESS,
+                    mainStart: nestedTopGhostNode.position[mainAxis],
                 });
             });
 
-            if (entryColumns.length < 2) {
-                return;
-            }
+            entryColumns.push({
+                entryAxis,
+                entryNode,
+                memberBoxes,
+                memberNodes,
+            });
+        });
 
-            entryColumns.sort((firstColumn, secondColumn) => firstColumn.entryAxis - secondColumn.entryAxis);
+        if (entryColumns.length < 2) {
+            return;
+        }
 
-            // Repack: EXACT sibling gap between the closest pair of boxes that
-            // overlap on the MAIN axis — dagre's separateOverlapping* semantics.
-            // A 1-D envelope pack reserved each subtree's maximum width against
-            // its siblings over the frame's whole height, so a short chain was
-            // pushed past the full width of a deep neighbour even where that
-            // neighbour is narrow; the reservation then compounded through every
-            // nesting level into a canvas tens of thousands of pixels wide.
-            // Band-aware clearance both pushes real overlaps apart and pulls
-            // ELK's over-spaced raw placement in. The box set enforces a strict
-            // no-crossing contract: node boxes cover content, the axis spine
-            // covers every edge the column draws, and nested frame rectangles
-            // are opaque — a column tucks in beside a neighbour ONLY where
-            // doing so cannot put content on a drawn line or inside a box.
-            const placedBoxes = [...entryColumns[0].memberBoxes];
+        entryColumns.sort((firstColumn, secondColumn) => firstColumn.entryAxis - secondColumn.entryAxis);
 
-            entryColumns.slice(1).forEach((entryColumn) => {
-                let minClearance = Infinity;
+        // Repack: EXACT sibling gap between the closest pair of boxes that
+        // overlap on the MAIN axis — dagre's separateOverlapping* semantics.
+        // A 1-D envelope pack reserved each subtree's maximum width against
+        // its siblings over the frame's whole height, so a short chain was
+        // pushed past the full width of a deep neighbour even where that
+        // neighbour is narrow; the reservation then compounded through every
+        // nesting level into a canvas tens of thousands of pixels wide.
+        // Band-aware clearance both pushes real overlaps apart and pulls
+        // ELK's over-spaced raw placement in. The box set enforces a strict
+        // no-crossing contract: node boxes cover content, the axis spine
+        // covers every edge the column draws, and nested frame rectangles
+        // are opaque — a column tucks in beside a neighbour ONLY where
+        // doing so cannot put content on a drawn line or inside a box.
+        const placedBoxes = [...entryColumns[0].memberBoxes];
+
+        entryColumns.slice(1).forEach((entryColumn) => {
+            let minClearance = Infinity;
+
+            entryColumn.memberBoxes.forEach((columnBox) => {
+                placedBoxes.forEach((placedBox) => {
+                    const bandOverlap =
+                        Math.min(columnBox.mainEnd, placedBox.mainEnd) -
+                        Math.max(columnBox.mainStart, placedBox.mainStart);
+
+                    if (bandOverlap > 0) {
+                        minClearance = Math.min(minClearance, columnBox.crossStart - placedBox.crossEnd);
+                    }
+                });
+            });
+
+            // Sibling chains always share at least the entry band under the
+            // top bar, so a finite clearance exists in practice; a column
+            // laid out entirely band-disjoint keeps its ELK position
+            const columnShift = minClearance === Infinity ? 0 : ELK_SIBLING_SPACING - minClearance;
+
+            if (Math.abs(columnShift) >= 1) {
+                entryColumn.memberNodes.forEach((memberNode) => {
+                    memberNode.position = {
+                        ...memberNode.position,
+                        [crossAxis]: memberNode.position[crossAxis] + columnShift,
+                    };
+                });
 
                 entryColumn.memberBoxes.forEach((columnBox) => {
-                    placedBoxes.forEach((placedBox) => {
-                        const bandOverlap =
-                            Math.min(columnBox.mainEnd, placedBox.mainEnd) -
-                            Math.max(columnBox.mainStart, placedBox.mainStart);
-
-                        if (bandOverlap > 0) {
-                            minClearance = Math.min(minClearance, columnBox.crossStart - placedBox.crossEnd);
-                        }
-                    });
+                    columnBox.crossStart += columnShift;
+                    columnBox.crossEnd += columnShift;
                 });
 
-                // Sibling chains always share at least the entry band under the
-                // top bar, so a finite clearance exists in practice; a column
-                // laid out entirely band-disjoint keeps its ELK position
-                const columnShift = minClearance === Infinity ? 0 : ELK_SIBLING_SPACING - minClearance;
+                entryColumn.entryAxis += columnShift;
+            }
 
-                if (Math.abs(columnShift) >= 1) {
-                    entryColumn.memberNodes.forEach((memberNode) => {
-                        memberNode.position = {
-                            ...memberNode.position,
-                            [crossAxis]: memberNode.position[crossAxis] + columnShift,
-                        };
-                    });
+            placedBoxes.push(...entryColumn.memberBoxes);
+        });
 
-                    entryColumn.memberBoxes.forEach((columnBox) => {
-                        columnBox.crossStart += columnShift;
-                        columnBox.crossEnd += columnShift;
-                    });
+        // Re-anchor: repacking moved the columns off the entry axis the
+        // flatten pass aligned with the dispatcher, so realign the entry
+        // MEDIAN (odd counts, keeping the middle case's edges straight) or
+        // MEAN (even counts) with the dispatcher's anchor center — the bars
+        // stay pinned under the dispatcher.
+        const dispatcherNode = layoutedNodesById.get(frameNode.id);
 
-                    entryColumn.entryAxis += columnShift;
-                }
+        if (!dispatcherNode) {
+            return;
+        }
 
-                placedBoxes.push(...entryColumn.memberBoxes);
+        const getEntryCenter = (entryNode: Node): number => {
+            const renderedSize = getRenderedNodeSize(entryNode, direction);
+
+            return entryNode.position[crossAxis] + (crossAxis === 'x' ? renderedSize.width : renderedSize.height) / 2;
+        };
+
+        const shiftEntryColumns = (shiftedColumns: typeof entryColumns, columnShift: number): void => {
+            shiftedColumns.forEach((entryColumn) => {
+                entryColumn.memberNodes.forEach((memberNode) => {
+                    memberNode.position = {
+                        ...memberNode.position,
+                        [crossAxis]: memberNode.position[crossAxis] + columnShift,
+                    };
+                });
             });
+        };
 
-            // Re-anchor: repacking moved the columns off the entry axis the
-            // flatten pass aligned with the dispatcher, so realign the entry
-            // MEDIAN (odd counts, keeping the middle case's edges straight) or
-            // MEAN (even counts) with the dispatcher's anchor center — the bars
-            // stay pinned under the dispatcher.
-            const dispatcherNode = layoutedNodesById.get(frameNode.id);
+        const entryCenters = entryColumns
+            .map((entryColumn) => getEntryCenter(entryColumn.entryNode))
+            .sort((firstCenter, secondCenter) => firstCenter - secondCenter);
 
-            if (!dispatcherNode) {
-                return;
+        const entryAnchor =
+            entryCenters.length % 2 === 1
+                ? entryCenters[(entryCenters.length - 1) / 2]
+                : entryCenters.reduce((sum, entryCenter) => sum + entryCenter, 0) / entryCenters.length;
+
+        const dispatcherRenderedSize = getRenderedNodeSize(dispatcherNode, direction);
+        const dispatcherCrossCenter =
+            dispatcherNode.position[crossAxis] +
+            (crossAxis === 'x' ? dispatcherRenderedSize.width : dispatcherRenderedSize.height) / 2;
+
+        const anchorShift = dispatcherCrossCenter - entryAnchor;
+
+        if (Math.abs(anchorShift) >= 1) {
+            shiftEntryColumns(entryColumns, anchorShift);
+        }
+
+        // Mirror: the repack clears each column against its LEFT neighbour, so a
+        // label hanging right of an inner column widens only the pitches on the
+        // right and the lanes read lopsided around the dispatcher. Walk mirrored
+        // column pairs center-outward and push the nearer one — together with
+        // every column beyond it — out to its partner's distance. Moving only
+        // outward keeps every clearance the repack established. Only label-sized
+        // imbalances — up to the widest label overhang a column can carry — are
+        // mirrored: a pair lopsided by a nested subtree would push
+        // its partner, and every column beyond it, out by the whole subtree
+        // asymmetry and leave the frame mostly empty space.
+        const columnCount = entryColumns.length;
+
+        for (let leftIndex = Math.floor(columnCount / 2) - 1; leftIndex >= 0; leftIndex--) {
+            const rightIndex = columnCount - 1 - leftIndex;
+
+            const leftDistance = dispatcherCrossCenter - getEntryCenter(entryColumns[leftIndex].entryNode);
+            const rightDistance = getEntryCenter(entryColumns[rightIndex].entryNode) - dispatcherCrossCenter;
+
+            if (Math.abs(rightDistance - leftDistance) > NODE_LABEL_MAX_CROSS_OVERHANG) {
+                continue;
             }
 
-            const getEntryCenter = (entryNode: Node): number => {
-                const renderedSize = getRenderedNodeSize(entryNode, direction);
-
-                return (
-                    entryNode.position[crossAxis] + (crossAxis === 'x' ? renderedSize.width : renderedSize.height) / 2
-                );
-            };
-
-            const shiftEntryColumns = (shiftedColumns: typeof entryColumns, columnShift: number): void => {
-                shiftedColumns.forEach((entryColumn) => {
-                    entryColumn.memberNodes.forEach((memberNode) => {
-                        memberNode.position = {
-                            ...memberNode.position,
-                            [crossAxis]: memberNode.position[crossAxis] + columnShift,
-                        };
-                    });
-                });
-            };
-
-            const entryCenters = entryColumns
-                .map((entryColumn) => getEntryCenter(entryColumn.entryNode))
-                .sort((firstCenter, secondCenter) => firstCenter - secondCenter);
-
-            const entryAnchor =
-                entryCenters.length % 2 === 1
-                    ? entryCenters[(entryCenters.length - 1) / 2]
-                    : entryCenters.reduce((sum, entryCenter) => sum + entryCenter, 0) / entryCenters.length;
-
-            const dispatcherRenderedSize = getRenderedNodeSize(dispatcherNode, direction);
-            const dispatcherCrossCenter =
-                dispatcherNode.position[crossAxis] +
-                (crossAxis === 'x' ? dispatcherRenderedSize.width : dispatcherRenderedSize.height) / 2;
-
-            const anchorShift = dispatcherCrossCenter - entryAnchor;
-
-            if (Math.abs(anchorShift) >= 1) {
-                shiftEntryColumns(entryColumns, anchorShift);
+            if (rightDistance - leftDistance >= 1) {
+                shiftEntryColumns(entryColumns.slice(0, leftIndex + 1), leftDistance - rightDistance);
+            } else if (leftDistance - rightDistance >= 1) {
+                shiftEntryColumns(entryColumns.slice(rightIndex), leftDistance - rightDistance);
             }
+        }
+    });
 
-            // Mirror: the repack clears each column against its LEFT neighbour, so a
-            // label hanging right of an inner column widens only the pitches on the
-            // right and the lanes read lopsided around the dispatcher. Walk mirrored
-            // column pairs center-outward and push the nearer one — together with
-            // every column beyond it — out to its partner's distance. Moving only
-            // outward keeps every clearance the repack established. Only label-sized
-            // imbalances — up to the widest label overhang a column can carry — are
-            // mirrored: a pair lopsided by a nested subtree would push
-            // its partner, and every column beyond it, out by the whole subtree
-            // asymmetry and leave the frame mostly empty space.
-            const columnCount = entryColumns.length;
+    // Re-hug the rails on the settled cross positions (see positionRailNodes)
+    positionRailNodes();
 
-            for (let leftIndex = Math.floor(columnCount / 2) - 1; leftIndex >= 0; leftIndex--) {
-                const rightIndex = columnCount - 1 - leftIndex;
+    // A trailing "+" placeholder fed by a dispatcher's bottom ghost was aligned
+    // by ELK against the frame's PRE-shift box, so the entry-axis frame shift
+    // leaves it off the chain — pin it back onto the bottom bar's axis.
+    edges.forEach((currentEdge) => {
+        if (!currentEdge.source.endsWith('-bottom-ghost')) {
+            return;
+        }
 
-                const leftDistance = dispatcherCrossCenter - getEntryCenter(entryColumns[leftIndex].entryNode);
-                const rightDistance = getEntryCenter(entryColumns[rightIndex].entryNode) - dispatcherCrossCenter;
+        const targetNode = allNodes.find((candidateNode) => candidateNode.id === currentEdge.target);
 
-                if (Math.abs(rightDistance - leftDistance) > NODE_LABEL_MAX_CROSS_OVERHANG) {
-                    continue;
-                }
+        const targetData = targetNode?.data as NodeDataType | undefined;
 
-                if (rightDistance - leftDistance >= 1) {
-                    shiftEntryColumns(entryColumns.slice(0, leftIndex + 1), leftDistance - rightDistance);
-                } else if (leftDistance - rightDistance >= 1) {
-                    shiftEntryColumns(entryColumns.slice(rightIndex), leftDistance - rightDistance);
-                }
-            }
-        });
+        if (!targetNode || targetNode.type !== 'placeholder' || targetData?.taskDispatcherId) {
+            return;
+        }
 
-        // Re-hug the rails on the settled cross positions (see positionRailNodes)
-        positionRailNodes();
+        const barNode = allNodes.find((candidateNode) => candidateNode.id === currentEdge.source);
 
-        // A trailing "+" placeholder fed by a dispatcher's bottom ghost was aligned
-        // by ELK against the frame's PRE-shift box, so the entry-axis frame shift
-        // leaves it off the chain — pin it back onto the bottom bar's axis.
-        edges.forEach((currentEdge) => {
-            if (!currentEdge.source.endsWith('-bottom-ghost')) {
-                return;
-            }
+        if (!barNode) {
+            return;
+        }
 
-            const targetNode = allNodes.find((candidateNode) => candidateNode.id === currentEdge.target);
+        const barRenderedSize = getRenderedNodeSize(barNode, direction);
+        const barCrossCenter =
+            barNode.position[crossAxis] + (crossAxis === 'x' ? barRenderedSize.width : barRenderedSize.height) / 2;
 
-            const targetData = targetNode?.data as NodeDataType | undefined;
+        const targetRenderedSize = getRenderedNodeSize(targetNode, direction);
+        const targetCrossSize = crossAxis === 'x' ? targetRenderedSize.width : targetRenderedSize.height;
 
-            if (!targetNode || targetNode.type !== 'placeholder' || targetData?.taskDispatcherId) {
-                return;
-            }
+        targetNode.position = {
+            ...targetNode.position,
+            [crossAxis]: barCrossCenter - targetCrossSize / 2,
+        };
+    });
 
-            const barNode = allNodes.find((candidateNode) => candidateNode.id === currentEdge.source);
+    extendTriggerFanInGap(allNodes, edges, direction);
 
-            if (!barNode) {
-                return;
-            }
+    separateTriggerRow(allNodes, direction);
 
-            const barRenderedSize = getRenderedNodeSize(barNode, direction);
-            const barCrossCenter =
-                barNode.position[crossAxis] + (crossAxis === 'x' ? barRenderedSize.width : barRenderedSize.height) / 2;
+    centerTriggerRowOnFanInTarget(allNodes, edges, direction);
 
-            const targetRenderedSize = getRenderedNodeSize(targetNode, direction);
-            const targetCrossSize = crossAxis === 'x' ? targetRenderedSize.width : targetRenderedSize.height;
+    positionTriggerPlaceholder(allNodes, direction);
 
-            targetNode.position = {
-                ...targetNode.position,
-                [crossAxis]: barCrossCenter - targetCrossSize / 2,
-            };
-        });
+    // applySavedPositions also propagates a moved dispatcher's delta to its
+    // ghosts, placeholders, and children (iteratively, handling nesting), so a
+    // dispatcher with a saved position carries its whole frame rigidly with it.
+    const trailingPlaceholderEdge = edges.find((edge) => edge.target === FINAL_PLACEHOLDER_NODE_ID);
 
-        extendTriggerFanInGap(allNodes, edges, direction);
+    applySavedPositions(
+        allNodes,
+        crossAxis,
+        savedPositionCrossAxisShift,
+        trailingPlaceholderEdge
+            ? {id: FINAL_PLACEHOLDER_NODE_ID, predecessorId: trailingPlaceholderEdge.source}
+            : undefined
+    );
 
-        separateTriggerRow(allNodes, direction);
-
-        centerTriggerRowOnFanInTarget(allNodes, edges, direction);
-
-        positionTriggerPlaceholder(allNodes, direction);
-
-        // applySavedPositions also propagates a moved dispatcher's delta to its
-        // ghosts, placeholders, and children (iteratively, handling nesting), so a
-        // dispatcher with a saved position carries its whole frame rigidly with it.
-        const trailingPlaceholderEdge = edges.find((edge) => edge.target === FINAL_PLACEHOLDER_NODE_ID);
-
-        applySavedPositions(
-            allNodes,
-            crossAxis,
-            savedPositionCrossAxisShift,
-            trailingPlaceholderEdge
-                ? {id: FINAL_PLACEHOLDER_NODE_ID, predecessorId: trailingPlaceholderEdge.source}
-                : undefined
-        );
-
-        return {edges: filterAndDedupeLayoutEdges(allNodes, edges), engine: 'elk' as const, nodes: allNodes};
-    } catch (error) {
-        console.error('ELK layout failed, falling back to dagre', error);
-
-        return getLayoutElements({canvasHeight, canvasWidth, direction, edges, nodes, savedPositionCrossAxisShift});
-    }
+    return {edges: filterAndDedupeLayoutEdges(allNodes, edges), nodes: allNodes};
 };

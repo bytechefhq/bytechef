@@ -6,7 +6,7 @@ import {toReadOnlyLayoutEdges, toReadOnlyLayoutNodes} from '../../hooks/useLayou
 import createGraphEdges from '../createGraphEdges';
 import createGraphNode from '../createGraphNode';
 import {getElkLayoutElements} from '../elkLayoutUtils';
-import {GetLayoutElementsProps, LayoutElementsResultI, getDagreNodeSize, getLayoutElements} from '../layoutUtils';
+import {GetLayoutElementsProps, LayoutElementsResultI, getLayoutNodeSize} from '../layoutUtils';
 import {
     GRAPH_FRAME_HEADER_HEIGHT,
     GRAPH_FRAME_PADDING,
@@ -20,7 +20,6 @@ import {findGraphMemberOwner, layoutGraphFrames} from './layoutGraphFrames';
 
 const stackedLayout = async ({edges, nodes}: GetLayoutElementsProps): Promise<LayoutElementsResultI> => ({
     edges,
-    engine: 'dagre' as const,
     nodes: nodes.map((node, nodeIndex) => ({...node, position: {x: 0, y: nodeIndex * 100}})),
 });
 
@@ -433,7 +432,6 @@ describe('layoutGraphFrames', () => {
     it('keeps a dragged dispatcher member where it was dropped across a save and a relayout', async () => {
         const headerInsetLayout = async ({edges, nodes}: GetLayoutElementsProps): Promise<LayoutElementsResultI> => ({
             edges,
-            engine: 'dagre' as const,
             nodes: nodes.map((node, nodeIndex) => ({
                 ...node,
                 position: nodeIndex === 0 ? {x: 50, y: 0} : {x: 0, y: nodeIndex * 100},
@@ -536,7 +534,7 @@ describe('layoutGraphFrames', () => {
     });
 });
 
-describe('layoutGraphFrames engine parity', () => {
+describe('layoutGraphFrames with a dispatcher member', () => {
     const buildParityFixture = () => {
         const {edges, nodes} = buildGraphFixture({
             graphId: 'graph_1',
@@ -590,64 +588,32 @@ describe('layoutGraphFrames engine parity', () => {
         return {edges: [...edges, ...loopSubtreeEdges], nodes: [...nodes, ...loopSubtreeNodes]};
     };
 
-    it('actually runs ELK rather than silently falling back to dagre', async () => {
-        const {edges, nodes} = buildParityFixture();
+    it.each([['elk', getElkLayoutElements]])(
+        'sizes the frame to contain every one of its children under %s',
+        async (_engineName, layoutFunction) => {
+            const {edges, nodes} = buildParityFixture();
 
-        const elkResult = await getElkLayoutElements({canvasWidth: 1200, direction: 'TB', edges, nodes});
+            const framed = await layoutGraphFrames({direction: 'TB', edges, layoutFunction, nodes});
 
-        expect(elkResult.engine).toBe('elk');
-    });
+            const frameSize = findNode(framed.outerNodes, 'graph_1-graph-frame').data.graphFrame as {
+                height: number;
+                width: number;
+            };
 
-    it('puts every member at the same frame-relative position under dagre and ELK', async () => {
-        const dagreFixture = buildParityFixture();
-        const elkFixture = buildParityFixture();
+            for (const memberNode of framed.memberNodes) {
+                if (memberNode.id.endsWith('-graph-placeholder')) {
+                    continue;
+                }
 
-        const dagreFramed = await layoutGraphFrames({
-            direction: 'TB',
-            edges: dagreFixture.edges,
-            layoutFunction: getLayoutElements,
-            nodes: dagreFixture.nodes,
-        });
-        const elkFramed = await layoutGraphFrames({
-            direction: 'TB',
-            edges: elkFixture.edges,
-            layoutFunction: getElkLayoutElements,
-            nodes: elkFixture.nodes,
-        });
+                const size = getLayoutNodeSize(memberNode, 'TB');
 
-        for (const memberName of ['task_0', 'loop_1', 'task_2']) {
-            expect(findNode(elkFramed.memberNodes, memberName).position).toEqual(
-                findNode(dagreFramed.memberNodes, memberName).position
-            );
-        }
-    });
-
-    it.each([
-        ['dagre', getLayoutElements],
-        ['elk', getElkLayoutElements],
-    ])('sizes the frame to contain every one of its children under %s', async (_engineName, layoutFunction) => {
-        const {edges, nodes} = buildParityFixture();
-
-        const framed = await layoutGraphFrames({direction: 'TB', edges, layoutFunction, nodes});
-
-        const frameSize = findNode(framed.outerNodes, 'graph_1-graph-frame').data.graphFrame as {
-            height: number;
-            width: number;
-        };
-
-        for (const memberNode of framed.memberNodes) {
-            if (memberNode.id.endsWith('-graph-placeholder')) {
-                continue;
+                expect(memberNode.position.x).toBeGreaterThanOrEqual(0);
+                expect(memberNode.position.y).toBeGreaterThanOrEqual(GRAPH_FRAME_HEADER_HEIGHT);
+                expect(memberNode.position.x + size.width).toBeLessThanOrEqual(frameSize.width);
+                expect(memberNode.position.y + size.height).toBeLessThanOrEqual(frameSize.height);
             }
-
-            const size = getDagreNodeSize(memberNode, 'TB');
-
-            expect(memberNode.position.x).toBeGreaterThanOrEqual(0);
-            expect(memberNode.position.y).toBeGreaterThanOrEqual(GRAPH_FRAME_HEADER_HEIGHT);
-            expect(memberNode.position.x + size.width).toBeLessThanOrEqual(frameSize.width);
-            expect(memberNode.position.y + size.height).toBeLessThanOrEqual(frameSize.height);
         }
-    });
+    );
 });
 
 describe('read-only graph frames', () => {

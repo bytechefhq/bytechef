@@ -47,36 +47,8 @@ import {calculateNodeWidth, getHandlePosition} from '../../cluster-element-edito
 import {getConditionBranchSide} from './createConditionEdges';
 import {getForkJoinBranchSide} from './createForkJoinEdges';
 import {getOnErrorBranchSide} from './createOnErrorEdges';
-import {getCrossAxis, getCrossAxisNodeSize} from './directionUtils';
-import {GRAPH_MEMBER_BOX_WIDTH} from './graph/graphFrameGeometry';
 import isGraphRouteEdge from './graph/isGraphRouteEdge';
-import {
-    adjustBottomGhostForMovedChildren,
-    alignBranchCaseChildren,
-    alignChainNodesCrossAxis,
-    alignDispatcherGhostsCrossAxis,
-    alignSimpleConditionChildren,
-    alignTrailingPlaceholder,
-    applySavedPositions,
-    centerDispatcherChildrenOnMainAxis,
-    centerDispatcherPlaceholdersOnMainAxis,
-    centerLRSmallNodes,
-    centerNodesAfterBottomGhost,
-    constrainBranchGhostsCrossAxis,
-    constrainConditionGhostsCrossAxis,
-    constrainLeftGhostPositions,
-    constrainOnErrorGhostsCrossAxis,
-    containsNodePosition,
-    hasConfiguredClusterElements,
-    positionConditionCasePlaceholders,
-    positionOnErrorCasePlaceholders,
-    pullSimpleOnErrorChildrenInward,
-    rendersClusterElements,
-    separateOverlappingConditionChildren,
-    separateOverlappingOnErrorChildren,
-    shiftConditionBranchContent,
-    shiftOnErrorBranchContent,
-} from './postDagreConstraints';
+import {containsNodePosition, rendersClusterElements} from './nodePositionUtils';
 import {TASK_DISPATCHER_CONFIG, getParentTaskDispatcherTask} from './taskDispatcherConfig';
 
 export const CLUSTER_ELEMENT_GAP = 70;
@@ -85,14 +57,13 @@ export const CLUSTER_ELEMENT_OVERLAP_PADDING = 20;
 export const CLUSTER_ROOT_GAP = 40;
 const TRIGGER_PLACEHOLDER_GAP = 40;
 
-const TRIGGER_NODE_DAGRE_WIDTH = 160;
+const TRIGGER_NODE_LAYOUT_WIDTH = 160;
 
 const TRIGGER_NODE_BOX_SIZE = 72;
-const CONFIGURED_CLUSTER_ROOT_RENDERED_SIZE = 240;
 
 const TRIGGER_NODE_MENU_GUTTER = 96;
 
-const DAGRE_NODE_SEPARATION = 50;
+const LAYOUT_NODE_SEPARATION = 50;
 
 const TRIGGER_PLACEHOLDER_BOX_MARGIN = 8;
 
@@ -116,28 +87,18 @@ export function getLabelCrossOverhang(node: Node): number {
     return Math.min(NODE_LABEL_MAX_CROSS_OVERHANG, LABEL_BLOCK_MARGIN + longestLabelLength * LABEL_CHAR_WIDTH);
 }
 
-export function getTriggerRowDagreWidth(triggerNodes: Node[]): number {
+export function getTriggerRowLayoutWidth(triggerNodes: Node[]): number {
     return Math.max(
-        TRIGGER_NODE_DAGRE_WIDTH,
+        TRIGGER_NODE_LAYOUT_WIDTH,
         ...triggerNodes.map(
             (triggerNode) =>
                 TRIGGER_NODE_BOX_SIZE +
                 getLabelCrossOverhang(triggerNode) +
                 TRIGGER_NODE_MENU_GUTTER -
-                DAGRE_NODE_SEPARATION
+                LAYOUT_NODE_SEPARATION
         )
     );
 }
-
-let dagre: typeof import('@dagrejs/dagre') | null = null;
-
-const loadDagre = async () => {
-    if (!dagre) {
-        dagre = await import('@dagrejs/dagre');
-    }
-
-    return dagre;
-};
 
 export const calculateNodeHeight = (node: Node) => {
     const isTopGhostNode = node.type === 'taskDispatcherTopGhostNode';
@@ -159,47 +120,10 @@ export const calculateNodeHeight = (node: Node) => {
     return height;
 };
 
-/**
- * Returns the approximate rendered main-axis size (width in LR mode) for a node.
- * Dagre reports center coordinates; subtracting half this value converts to the
- * top-left position that ReactFlow expects.
- */
-function getRenderedMainAxisSize(node: Node, direction: LayoutDirectionType): number {
-    const graphFrame = (node.data as NodeDataType)?.graphFrame;
-
-    if (graphFrame) {
-        return direction === 'LR' ? graphFrame.width : graphFrame.height;
-    }
-
-    const clusterFrame = (node.data as NodeDataType)?.clusterFrame;
-
-    if (direction !== 'LR') {
-        return clusterFrame ? clusterFrame.height - NODE_HEIGHT : 0;
-    }
-
-    if (clusterFrame) {
-        return clusterFrame.width;
-    }
-
-    if (node.type === 'taskDispatcherLeftGhostNode') {
-        return 16;
-    }
-
-    if (node.type === 'taskDispatcherTopGhostNode' || node.type === 'taskDispatcherBottomGhostNode') {
-        return 2;
-    }
-
-    if (rendersClusterElements(node)) {
-        return CONFIGURED_CLUSTER_ROOT_RENDERED_SIZE;
-    }
-
-    return 72;
-}
-
-export function getDagreNodeSize(
+export function getLayoutNodeSize(
     node: Node,
     direction: LayoutDirectionType,
-    triggerRowWidth: number = TRIGGER_NODE_DAGRE_WIDTH
+    triggerRowWidth: number = TRIGGER_NODE_LAYOUT_WIDTH
 ): {height: number; width: number} {
     const graphFrame = (node.data as NodeDataType)?.graphFrame;
 
@@ -235,7 +159,7 @@ export function getDagreNodeSize(
             width = 292;
         }
 
-        return {height: isTrigger ? TRIGGER_NODE_DAGRE_WIDTH : NODE_WIDTH, width};
+        return {height: isTrigger ? TRIGGER_NODE_LAYOUT_WIDTH : NODE_WIDTH, width};
     }
 
     if (rendersClusterElements(node)) {
@@ -405,7 +329,6 @@ export interface GetLayoutElementsProps {
 
 export interface LayoutElementsResultI {
     edges: Edge[];
-    engine: 'dagre' | 'elk';
     nodes: Node[];
 }
 
@@ -896,8 +819,7 @@ export const getClusterElementsLayoutElements = ({
 };
 
 /**
- * Engine-independent edge post-processing shared by the dagre and ELK layout
- * paths: prioritizes task edges over ghost/placeholder edges per source, keeps
+ * Edge post-processing for the layout: prioritizes task edges over ghost/placeholder edges per source, keeps
  * a single edge per source unless the source legitimately fans out (ghosts,
  * cluster roots, branch, fork-join), dedupes by endpoint+handle key, and drops
  * edges referencing nodes that no longer exist.
@@ -1001,179 +923,6 @@ export function filterAndDedupeLayoutEdges(allNodes: Node[], edges: Edge[]): Edg
 
     return [...existingEdges.filter(touchesPlaceholder), ...existingEdges.filter((edge) => !touchesPlaceholder(edge))];
 }
-
-export const getLayoutElements = async ({
-    canvasHeight,
-    canvasWidth,
-    direction = 'TB',
-    edges,
-    nodes,
-    savedPositionCrossAxisShift = 0,
-}: GetLayoutElementsProps) => {
-    edges = edges.filter((edge) => !isGraphRouteEdge(edge));
-
-    const dagreModule = await loadDagre();
-
-    const dagreGraph = new dagreModule.graphlib.Graph().setDefaultEdgeLabel(() => ({}));
-
-    const effectiveDirection = direction;
-
-    dagreGraph.setGraph({
-        nodesep: DAGRE_NODE_SEPARATION,
-        rankdir: effectiveDirection,
-    });
-
-    const triggerRowWidth = getTriggerRowDagreWidth(
-        nodes.filter((node) => (node.data as NodeDataType)?.trigger === true && node.id !== TRIGGER_PLACEHOLDER_NODE_ID)
-    );
-
-    nodes.forEach((node) => {
-        dagreGraph.setNode(node.id, getDagreNodeSize(node, effectiveDirection, triggerRowWidth));
-    });
-
-    edges.forEach((edge) => {
-        if ((edge.data as Record<string, unknown> | undefined)?.triggerFanIn) {
-            dagreGraph.setEdge(edge.source, edge.target, {minlen: 2});
-        } else if (edge.target.includes('bottom-ghost')) {
-            dagreGraph.setEdge(edge.source, edge.target, {minlen: 2});
-        } else if (edge.target.includes('top-ghost')) {
-            dagreGraph.setEdge(edge.source, edge.target, {minlen: 1});
-        } else {
-            const sourceNode = nodes.find((node) => node.id === edge.source);
-
-            const hasValidClusterElements = !!sourceNode && hasConfiguredClusterElements(sourceNode);
-
-            let edgeLength = 1;
-
-            if (hasValidClusterElements && effectiveDirection !== 'LR') {
-                edgeLength = 2;
-            }
-
-            // Edges from top ghosts to content children need extra space
-            // so the edge add-button (+) has room between the case label and the node.
-            if (sourceNode?.type === 'taskDispatcherTopGhostNode') {
-                edgeLength = 2;
-            }
-
-            dagreGraph.setEdge(edge.source, edge.target, {minlen: edgeLength});
-        }
-    });
-
-    dagreModule.layout(dagreGraph, {disableOptimalOrderHeuristic: true});
-
-    const crossAxis = getCrossAxis(direction);
-    const crossAxisSize = getCrossAxisNodeSize(direction);
-
-    const canvasCrossDimension = direction === 'LR' && canvasHeight ? canvasHeight : canvasWidth;
-
-    const triggerCrossHalf = direction === 'LR' ? NODE_WIDTH / 2 : 72 / 2;
-
-    const entryNodeCrossPositions = nodes
-        .filter((node) => (node.data as NodeDataType)?.trigger === true && node.id !== TRIGGER_PLACEHOLDER_NODE_ID)
-        .map((node) => dagreGraph.node(node.id)[crossAxis]);
-
-    const entryAnchorCross =
-        entryNodeCrossPositions.length > 0
-            ? (Math.min(...entryNodeCrossPositions) + Math.max(...entryNodeCrossPositions)) / 2
-            : dagreGraph.node(nodes[0].id)[crossAxis];
-
-    const canvasCenteringOffset = canvasCrossDimension / 2 - entryAnchorCross - triggerCrossHalf;
-
-    const allNodes = nodes.map((node) => {
-        const dagreNode = dagreGraph.node(node.id);
-        let crossAxisPosition = dagreNode[crossAxis] + canvasCenteringOffset;
-
-        const hasValidClusterElements = hasConfiguredClusterElements(node);
-        const clusterFrame = (node.data as NodeDataType)?.clusterFrame;
-
-        if (clusterFrame) {
-            const frameCrossSize = direction === 'TB' ? clusterFrame.width : clusterFrame.height;
-
-            crossAxisPosition -= (frameCrossSize - TRIGGER_NODE_BOX_SIZE) / 2;
-        } else if (hasValidClusterElements && node.data.clusterRoot && direction === 'TB') {
-            crossAxisPosition -= 85;
-        }
-
-        const graphFrame = (node.data as NodeDataType).graphFrame;
-
-        if (graphFrame) {
-            const frameCrossSize = direction === 'TB' ? graphFrame.width : graphFrame.height;
-
-            crossAxisPosition -= frameCrossSize / 2 - GRAPH_MEMBER_BOX_WIDTH / 2;
-        }
-
-        const mainAxis = direction === 'TB' ? 'y' : 'x';
-        const mainAxisPosition = dagreNode[mainAxis] - getRenderedMainAxisSize(node, direction) / 2;
-
-        if (!clusterFrame && hasValidClusterElements && node.data.clusterRoot && direction === 'LR') {
-            crossAxisPosition -= 23;
-        }
-
-        return {
-            ...node,
-            position: {
-                [crossAxis]: crossAxisPosition,
-                [mainAxis]: mainAxisPosition,
-            } as {x: number; y: number},
-        };
-    });
-
-    // Post-dagre constraint pipeline
-    const nodesep = 50;
-    const conditionCaseOffset = (crossAxisSize + nodesep) / 2;
-
-    constrainConditionGhostsCrossAxis(allNodes, crossAxis);
-    constrainOnErrorGhostsCrossAxis(allNodes, crossAxis);
-    constrainBranchGhostsCrossAxis(allNodes, crossAxis);
-    alignBranchCaseChildren(allNodes, edges, crossAxis, crossAxisSize);
-    centerNodesAfterBottomGhost(allNodes, edges, {crossAxis, crossAxisSize, direction});
-    alignDispatcherGhostsCrossAxis(allNodes, crossAxis);
-    separateOverlappingConditionChildren(allNodes, edges, crossAxis);
-    separateOverlappingOnErrorChildren(allNodes, edges, crossAxis);
-    alignSimpleConditionChildren(allNodes, edges, {conditionCaseOffset, crossAxis, nodesep});
-    pullSimpleOnErrorChildrenInward(allNodes, edges, {conditionCaseOffset, crossAxis});
-    positionConditionCasePlaceholders(allNodes, {conditionCaseOffset, crossAxis});
-    positionOnErrorCasePlaceholders(allNodes, {conditionCaseOffset, crossAxis});
-    shiftConditionBranchContent(allNodes, {crossAxis, nodesep});
-    shiftOnErrorBranchContent(allNodes, {crossAxis, nodesep});
-    constrainLeftGhostPositions(allNodes, {conditionCaseOffset, crossAxis, direction});
-
-    if (direction === 'LR') {
-        centerLRSmallNodes(allNodes, crossAxis);
-    }
-
-    positionTriggerPlaceholder(allNodes, direction);
-
-    const mainAxis = direction === 'TB' ? 'y' : 'x';
-
-    const trailingPlaceholderEdge = edges.find((edge) => edge.target === FINAL_PLACEHOLDER_NODE_ID);
-
-    const savedDispatcherDeltas = applySavedPositions(
-        allNodes,
-        crossAxis,
-        savedPositionCrossAxisShift,
-        trailingPlaceholderEdge
-            ? {id: FINAL_PLACEHOLDER_NODE_ID, predecessorId: trailingPlaceholderEdge.source}
-            : undefined
-    );
-
-    adjustBottomGhostForMovedChildren(allNodes, edges, mainAxis, direction, savedDispatcherDeltas);
-
-    const chainDeltas = alignChainNodesCrossAxis(allNodes, edges, crossAxis, direction, savedDispatcherDeltas);
-    const allDispatcherDeltas = new Map([...savedDispatcherDeltas, ...chainDeltas]);
-
-    alignTrailingPlaceholder(allNodes, edges, crossAxis, direction, allDispatcherDeltas);
-
-    centerDispatcherPlaceholdersOnMainAxis(allNodes, edges, mainAxis);
-
-    if (direction === 'TB') {
-        centerDispatcherChildrenOnMainAxis(allNodes, edges, mainAxis);
-    }
-
-    edges = filterAndDedupeLayoutEdges(allNodes, edges);
-
-    return {edges, engine: 'dagre' as const, nodes: allNodes};
-};
 
 interface CreateEdgeFromTaskDispatcherBottomGhostNodeProps {
     allNodes?: Node[];

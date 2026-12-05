@@ -13,7 +13,7 @@ import {mapHandlePosition} from '../utils/directionUtils';
 import getChangeHighlightBorderClassName from '../utils/getChangeHighlightBorderClassName';
 import getTestNodeStateBorderClassName from '../utils/getTestNodeStateBorderClassName';
 import {GRAPH_MEMBER_BOX_WIDTH} from '../utils/graph/graphFrameGeometry';
-import {CONFIGURED_CLUSTER_ROOT_HANDLE_OFFSET, REGULAR_NODE_HANDLE_OFFSET} from '../utils/postDagreConstraints';
+import {CONFIGURED_CLUSTER_ROOT_HANDLE_OFFSET, REGULAR_NODE_HANDLE_OFFSET} from '../utils/nodePositionUtils';
 import DisabledNodeBadge from './DisabledNodeBadge';
 import GraphTransitionHandles from './GraphTransitionHandles';
 import styles from './NodeTypes.module.css';
