@@ -71,20 +71,29 @@ export interface AiHubChatArtifactI {
     status: AiHubArtifactStatusType;
 }
 
+export type ChatKindType = 'STANDARD' | 'WORKFLOW_CHAT';
+
+export function isWebhookBridgedChat(kind: ChatKindType | undefined): boolean {
+    return kind === 'WORKFLOW_CHAT';
+}
+
 export interface AiHubChatI {
     autoTitled: boolean;
     createdAt: string;
     environmentId: number;
     id: number;
     isOwner: boolean;
+    kind: ChatKindType;
     lastPreview: string | null;
     messageCount: number;
     ownerUserId: number;
+    projectDeploymentId: string | null;
     status: ChatStatusType;
     threadId: string;
     title: string | null;
     updatedAt: string;
     userId: number;
+    workflowExecutionId: string | null;
     workspaceId: number;
 }
 
@@ -143,14 +152,17 @@ export function toChat(chat: GraphQlChatType): AiHubChatI {
         environmentId: Number(chat.environmentId),
         id: Number(chat.id),
         isOwner: chat.isOwner,
+        kind: chat.kind === 'WORKFLOW_CHAT' ? 'WORKFLOW_CHAT' : 'STANDARD',
         lastPreview: chat.lastPreview ?? null,
         messageCount: chat.messageCount,
         ownerUserId: Number(chat.ownerUserId),
+        projectDeploymentId: chat.projectDeploymentId != null ? String(chat.projectDeploymentId) : null,
         status: chat.status as ChatStatusType,
         threadId: chat.threadId,
         title: chat.title ?? null,
         updatedAt: toIsoString(chat.updatedAt),
         userId: Number(chat.userId),
+        workflowExecutionId: chat.workflowExecutionId ?? null,
         workspaceId: Number(chat.workspaceId),
     };
 }

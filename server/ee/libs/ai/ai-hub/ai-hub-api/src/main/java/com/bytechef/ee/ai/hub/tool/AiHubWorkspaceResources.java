@@ -8,8 +8,10 @@
 package com.bytechef.ee.ai.hub.tool;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -18,7 +20,14 @@ import java.util.Set;
  */
 public interface AiHubWorkspaceResources {
 
+    Optional<ChatWorkflow> fetchChatWorkflow(long workspaceId, String workflowExecutionId);
+
     Optional<Set<String>> fetchExistingWorkflowIds(Collection<String> workflowIds);
 
+    List<ChatWorkflow> getChatWorkflows(long workspaceId, @Nullable Long environmentId);
+
     boolean isWorkflowInProject(String workflowId, String projectId);
+
+    record ChatWorkflow(long projectDeploymentId, long projectId, String workflowExecutionId, String workflowLabel) {
+    }
 }

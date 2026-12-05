@@ -23,6 +23,7 @@ import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -74,6 +75,12 @@ public interface WebhookWorkflowExecutor {
      */
     @Nullable
     Object executeSync(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest);
+
+    @Nullable
+    Object executeSync(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, LongConsumer jobIdListener);
+
+    void stopSyncJob(long jobId);
 
     /**
      * Executes a workflow with streaming output. Events are pushed to {@code sseStreamBridge} as the workflow runs;

@@ -20,6 +20,7 @@ import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.approval.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.chat.AiHubChat;
 import com.bytechef.ee.ai.hub.chat.AiHubChatAccessPolicy;
+import com.bytechef.ee.ai.hub.chat.AiHubChatKind;
 import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.chat.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
@@ -33,6 +34,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -71,7 +73,9 @@ public class AiHubApiController {
 
     private static final Logger log = LoggerFactory.getLogger(AiHubApiController.class);
 
+    private static final String CHAT_NOT_ACCESSIBLE_REASON = "AiHubChat is not accessible to the current user";
     private static final String UNKNOWN_THREAD_REASON = "Unknown thread";
+    private static final String WORKSPACE_NOT_ACCESSIBLE_REASON = "Workspace is not accessible to the current user";
 
     private final AiHubChatAccessPolicy accessPolicy;
     private final AiHubChatService chatService;
@@ -110,15 +114,31 @@ public class AiHubApiController {
 
         Mode mode = resolveMode(agUiParameters);
 
-        long workspaceId = enforceWorkspaceRole(agUiParameters, mode);
+        long workspaceId = resolveWorkspaceId(agUiParameters);
 
-        LocalAgent localAgent = resolveAgent(mode);
+        WorkspaceAccessChecker workspaceAccessChecker = workspaceAccessCheckerProvider.getIfAvailable();
+
+        requireWorkspaceRole(workspaceAccessChecker, workspaceId, "VIEWER");
 
         String threadId = resolveThreadId(agUiParameters);
 
         long environmentId = AiHubRunState.clampEnvironmentId(readLong(agUiParameters, AiHubStateKeys.ENVIRONMENT_ID));
 
-        AiHubChat chat = resolveChat(threadId, userId, workspaceId);
+        Optional<AiHubChat> existingChatOptional = findExistingChat(threadId, userId, workspaceId);
+
+        AiHubChatKind kind = existingChatOptional.map(AiHubChat::getKind)
+            .orElse(AiHubChatKind.STANDARD);
+
+        if (kind.isWebhookBridged()) {
+            requireWorkspaceScope(workspaceAccessChecker, workspaceId, "WORKFLOW_VIEW");
+        } else if (mode == Mode.BUILD) {
+            requireWorkspaceRole(workspaceAccessChecker, workspaceId, "EDITOR");
+        }
+
+        AiHubChat chat = existingChatOptional.orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, AiHubTurnErrorCode.CHAT_NOT_FOUND.name()));
+
+        LocalAgent localAgent = resolveAgent(mode);
 
         InFlightRun run = inFlightRunRegistry.tryStart(threadId, agUiParameters.getRunId())
             .orElseThrow(TurnInFlightException::new);
@@ -203,26 +223,30 @@ public class AiHubApiController {
         }
     }
 
-    private long enforceWorkspaceRole(AgUiParameters agUiParameters, Mode mode) {
+    private static long resolveWorkspaceId(AgUiParameters agUiParameters) {
         Long workspaceId = readLong(agUiParameters, AiHubStateKeys.WORKSPACE_ID);
 
         if (workspaceId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing workspaceId in request state");
         }
 
-        WorkspaceAccessChecker workspaceAccessChecker = workspaceAccessCheckerProvider.getIfAvailable();
+        return workspaceId;
+    }
 
-        String minimumRole = switch (mode) {
-            case ASK -> "VIEWER";
-            case BUILD -> "EDITOR";
-        };
+    private static void requireWorkspaceRole(
+        @Nullable WorkspaceAccessChecker workspaceAccessChecker, long workspaceId, String minimumRole) {
 
         if (workspaceAccessChecker == null || !workspaceAccessChecker.hasWorkspaceRole(workspaceId, minimumRole)) {
-            throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN, "Workspace is not accessible to the current user");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, WORKSPACE_NOT_ACCESSIBLE_REASON);
         }
+    }
 
-        return workspaceId;
+    private static void requireWorkspaceScope(
+        @Nullable WorkspaceAccessChecker workspaceAccessChecker, long workspaceId, String scope) {
+
+        if (workspaceAccessChecker == null || !workspaceAccessChecker.hasWorkspaceScope(workspaceId, scope)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, WORKSPACE_NOT_ACCESSIBLE_REASON);
+        }
     }
 
     private boolean canReadWorkspace(AiHubChat chat) {
@@ -237,7 +261,9 @@ public class AiHubApiController {
             return false;
         }
 
-        return true;
+        AiHubChatKind kind = chat.getKind();
+
+        return !kind.isWebhookBridged() || workspaceAccessChecker.hasWorkspaceScope(workspaceId, "WORKFLOW_VIEW");
     }
 
     private LocalAgent resolveAgent(Mode mode) {
@@ -271,22 +297,24 @@ public class AiHubApiController {
         return threadId;
     }
 
-    private AiHubChat resolveChat(String threadId, long userId, long workspaceId) {
+    private Optional<AiHubChat> findExistingChat(String threadId, long userId, long workspaceId) {
         if (inFlightRunRegistry.isRetired(threadId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, AiHubTurnErrorCode.CHAT_NOT_FOUND.name());
         }
 
-        AiHubChat chat = chatService.findByThreadId(threadId)
-            .orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND, AiHubTurnErrorCode.CHAT_NOT_FOUND.name()));
+        Optional<AiHubChat> chatOptional = chatService.findByThreadId(threadId);
 
-        if (chat.getStatus() == AiHubChatStatus.DELETED || !accessPolicy.canParticipate(chat, userId)
-            || !Objects.equals(chat.getWorkspaceId(), workspaceId)) {
+        if (chatOptional.isPresent()) {
+            AiHubChat chat = chatOptional.get();
 
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "AiHubChat is not accessible to the current user");
+            if (chat.getStatus() == AiHubChatStatus.DELETED || !accessPolicy.canParticipate(chat, userId)
+                || !Objects.equals(chat.getWorkspaceId(), workspaceId)) {
+
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, CHAT_NOT_ACCESSIBLE_REASON);
+            }
         }
 
-        return chat;
+        return chatOptional;
     }
 
     private static void prepareParameters(

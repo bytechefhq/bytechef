@@ -16,6 +16,9 @@
 
 package com.bytechef.cache;
 
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -24,13 +27,26 @@ import java.util.Set;
  *
  * @author Ivica Cardic
  */
-public record SharedCaches(Set<String> cacheNames) {
+public record SharedCaches(Set<String> cacheNames, Map<String, Duration> timeToLives) {
 
     public SharedCaches {
         cacheNames = Set.copyOf(cacheNames);
+        timeToLives = Map.copyOf(timeToLives);
+    }
+
+    public SharedCaches(Set<String> cacheNames) {
+        this(cacheNames, Map.of());
     }
 
     public static SharedCaches of(String... cacheNames) {
         return new SharedCaches(Set.of(cacheNames));
+    }
+
+    public SharedCaches withTimeToLive(String cacheName, Duration timeToLive) {
+        Map<String, Duration> newTimeToLives = new HashMap<>(timeToLives);
+
+        newTimeToLives.put(cacheName, timeToLive);
+
+        return new SharedCaches(cacheNames, newTimeToLives);
     }
 }

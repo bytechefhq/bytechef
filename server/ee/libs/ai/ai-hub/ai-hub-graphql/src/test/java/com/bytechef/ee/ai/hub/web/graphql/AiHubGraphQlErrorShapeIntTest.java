@@ -24,6 +24,7 @@ import com.bytechef.ee.ai.hub.chat.AiHubChatService;
 import com.bytechef.ee.ai.hub.chat.TitleGenerationService;
 import com.bytechef.ee.ai.hub.exception.ConflictException;
 import com.bytechef.ee.ai.hub.exception.NotFoundException;
+import com.bytechef.ee.ai.hub.tool.AiHubWorkspaceResources;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +75,9 @@ class AiHubGraphQlErrorShapeIntTest {
 
     @MockitoBean
     private TitleGenerationService titleGenerationService;
+
+    @MockitoBean
+    private AiHubWorkspaceResources workspaceResources;
 
     @MockitoBean
     private AiHubToolApprovalFacade toolApprovalFacade;

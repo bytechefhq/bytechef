@@ -14,7 +14,10 @@ import com.bytechef.ee.cache.invalidation.SharedCacheRoutingCacheManager;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -22,6 +25,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
+import org.springframework.data.redis.cache.RedisCache;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.cache.RedisCacheWriter;
@@ -62,16 +66,31 @@ public class SharedCacheConfiguration {
         return new SharedCacheSupport() {};
     }
 
-    private static RedisCacheManager createRedisCacheManager(RedisConnectionFactory redisConnectionFactory) {
+    private static RedisCacheManager createRedisCacheManager(
+        RedisConnectionFactory redisConnectionFactory, Supplier<Map<String, Duration>> timeToLivesSupplier) {
+
         RedisCacheConfiguration redisCacheConfiguration = RedisCacheConfiguration.defaultCacheConfig()
             .entryTtl(SHARED_CACHE_TIME_TO_LIVE)
             .prefixCacheNameWith(SHARED_CACHE_KEY_PREFIX)
             .serializeValuesWith(SerializationPair.fromSerializer(new JsonCacheValueRedisSerializer()));
 
-        RedisCacheManager redisCacheManager = RedisCacheManager
-            .builder(RedisCacheWriter.create(redisConnectionFactory, RedisCacheWriterConfigurer::immediateWrites))
-            .cacheDefaults(redisCacheConfiguration)
-            .build();
+        RedisCacheManager redisCacheManager = new RedisCacheManager(
+            RedisCacheWriter.create(redisConnectionFactory, RedisCacheWriterConfigurer::immediateWrites),
+            redisCacheConfiguration) {
+
+            @Override
+            protected RedisCache createRedisCache(String name, @Nullable RedisCacheConfiguration cacheConfiguration) {
+                Map<String, Duration> timeToLives = timeToLivesSupplier.get();
+
+                Duration timeToLive = timeToLives.get(name);
+
+                if (timeToLive == null || cacheConfiguration == null) {
+                    return super.createRedisCache(name, cacheConfiguration);
+                }
+
+                return super.createRedisCache(name, cacheConfiguration.entryTtl(timeToLive));
+            }
+        };
 
         redisCacheManager.afterPropertiesSet();
 
@@ -124,11 +143,20 @@ public class SharedCacheConfiguration {
                 redisConnectionFactoryProvider);
 
             return new SharedCacheRoutingCacheManager(
-                cacheManager, createRedisCacheManager(redisConnectionFactory),
+                cacheManager, createRedisCacheManager(redisConnectionFactory, this::getTimeToLives),
                 () -> sharedCachesProvider.stream()
                     .map(SharedCaches::cacheNames)
                     .flatMap(Collection::stream)
                     .collect(Collectors.toUnmodifiableSet()));
+        }
+
+        private Map<String, Duration> getTimeToLives() {
+            return sharedCachesProvider.stream()
+                .map(SharedCaches::timeToLives)
+                .flatMap(timeToLives -> timeToLives.entrySet()
+                    .stream())
+                .collect(
+                    Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue, (first, second) -> first));
         }
     }
 }
