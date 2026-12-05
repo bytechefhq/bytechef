@@ -60,6 +60,14 @@ class AiHubToolApprovalPolicyTest {
     }
 
     @Test
+    void testContributorDeclaredApprovalsAreGatedByDefault() {
+        assertThat(List.of(
+            "createProjectDeployment", "publishProject", "toggleProjectDeployment", "updateProjectDeployment"))
+                .allMatch(policy::isGatedByDefault)
+                .noneMatch(AiHubToolApprovalDefaults::isGatedByPrefix);
+    }
+
+    @Test
     void testWorkspaceExemptRemovesADefault() {
         when(ruleRepository.findAllByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(
             rule(AiHubToolApproval.ToolKind.CATALOG, "deleteProject", AiHubToolApprovalRule.Mode.EXEMPT)));
@@ -98,8 +106,8 @@ class AiHubToolApprovalPolicyTest {
         AiHubToolApprovalPolicy.Decision decision = policy.decide(WORKSPACE_ID);
 
         for (String toolName : List.of(
-            "deleteProject", "deleteProjectDeployment", "deleteWorkflow", "promoteWorkflow",
-            "rollbackProjectDeployment")) {
+            "createProjectDeployment", "deleteProject", "publishProject", "toggleProjectDeployment",
+            "updateProjectDeployment")) {
             assertThat(decision.isGated(toolName)).isTrue();
         }
 

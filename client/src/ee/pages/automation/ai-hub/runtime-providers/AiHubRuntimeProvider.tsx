@@ -566,6 +566,8 @@ export const buildAiHubSubscriber = ({
             role: 'assistant',
         });
 
+        unrecoveredToolFailures.clear();
+
         if (dataPart.type === 'data-tool-approval-request' && subscriberChatId != null) {
             aiHubChatsStore.getState().setActivityState(subscriberChatId, 'paused');
         }
@@ -655,6 +657,8 @@ export const buildAiHubSubscriber = ({
             }
 
             currentAssistantMessageHasOutput = true;
+
+            unrecoveredToolFailures.clear();
         },
         onTextMessageStartEvent: () => {
             if (isStaleChat()) {
@@ -676,7 +680,9 @@ export const buildAiHubSubscriber = ({
             }
 
             const toolResultContent = contentToText(event.content);
-            const toolCallName = toolCallNamesById.get(event.toolCallId);
+            const toolCallName =
+                toolCallNamesById.get(event.toolCallId) ??
+                aiChatToolCallStore.getState().toolCalls[event.toolCallId]?.toolName;
 
             toolCallNamesById.delete(event.toolCallId);
 
@@ -1054,7 +1060,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
                 aiHubChatsStore.getState().clearActivityState(currentChatId);
 
-                useAiHubStore.getState().markToolApprovalResolved(approvalId, conflictResolution);
+                if (isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
+                    useAiHubStore.getState().markToolApprovalResolved(approvalId, conflictResolution);
+                }
 
                 return conflictResolution;
             }
@@ -1062,6 +1070,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             aiHubChatsStore.getState().clearActivityState(currentChatId);
 
             const {approval, continuationStarted, runId} = result.resolveAiHubToolApproval;
+
+            if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
+                return {executionError: approval.executionError, status: approval.status};
+            }
 
             if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
                 return {executionError: approval.executionError, status: approval.status};
