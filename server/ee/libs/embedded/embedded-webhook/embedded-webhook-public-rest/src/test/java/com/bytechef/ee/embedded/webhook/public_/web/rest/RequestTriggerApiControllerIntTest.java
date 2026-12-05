@@ -46,6 +46,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -77,6 +78,7 @@ import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
 @EmbeddedWebhookPublicRestSharedMocks
 class RequestTriggerApiControllerIntTest {
 
+    private static final String CONNECTED_USER_JWT = "eyJhbGciOiJSUzI1NiJ9.connected-user.signature";
     private static final String EXTERNAL_USER_WORKFLOW_PATH = "/v1/{externalUserId}/workflows/{workflowUuid}";
     private static final String WORKFLOW_PATH = "/v1/workflows/{workflowUuid}";
 
@@ -867,6 +869,45 @@ class RequestTriggerApiControllerIntTest {
     }
 
     @Test
+    @WithMockUser(username = "user-1")
+    void testAsyncRunDoesNotKeepTheCallersCredentialHeaders() {
+        stubConnectedUser("user-1", 1L);
+        stubIntegrationWorkflow();
+
+        postWithCredentialHeaders()
+            .expectStatus()
+            .isOk();
+
+        ArgumentCaptor<WebhookRequest> webhookRequestCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor).executeAsync(any(WorkflowExecutionId.class), webhookRequestCaptor.capture());
+
+        assertCredentialHeadersRemoved(webhookRequestCaptor.getValue());
+    }
+
+    @Test
+    @WithMockUser(username = "user-1")
+    void testSyncRunDoesNotKeepTheCallersCredentialHeaders() {
+        stubConnectedUser("user-1", 1L);
+        stubIntegrationWorkflow();
+
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any()))
+            .thenReturn(new WebhookTriggerFlags(false, true, false, false, false));
+        when(webhookWorkflowExecutor.executeSync(any(), any()))
+            .thenReturn(Map.of("result", "done"));
+
+        postWithCredentialHeaders()
+            .expectStatus()
+            .isOk();
+
+        ArgumentCaptor<WebhookRequest> webhookRequestCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor).executeSync(any(WorkflowExecutionId.class), webhookRequestCaptor.capture());
+
+        assertCredentialHeadersRemoved(webhookRequestCaptor.getValue());
+    }
+
+    @Test
     @WithMockUser(username = "ext-1")
     void testExecuteWorkflowRefusesAnExternalUserIdOtherThanTheAuthenticatedOne() {
         Throwable throwable = catchThrowable(
@@ -885,6 +926,29 @@ class RequestTriggerApiControllerIntTest {
         Assertions.assertEquals(firstResult.getStatus(), secondResult.getStatus());
         Assertions.assertEquals(firstResult.getResponseHeaders(), secondResult.getResponseHeaders());
         Assertions.assertArrayEquals(firstResult.getResponseBodyContent(), secondResult.getResponseBodyContent());
+    }
+
+    private static void assertCredentialHeadersRemoved(WebhookRequest webhookRequest) {
+        Map<String, List<String>> headers = webhookRequest.headers();
+
+        assertThat(headers.keySet())
+            .map(headerName -> headerName.toLowerCase(Locale.ROOT))
+            .doesNotContain("authorization", "cookie", "proxy-authorization", "x-api-key", "api-key")
+            .contains("x-request-source");
+        assertThat(headers.toString()).doesNotContain(CONNECTED_USER_JWT);
+    }
+
+    private WebTestClient.ResponseSpec postWithCredentialHeaders() {
+        return webTestClient
+            .post()
+            .uri(WORKFLOW_PATH, "uuid-1")
+            .header("Authorization", "Bearer " + CONNECTED_USER_JWT)
+            .header("cookie", "SESSION=" + CONNECTED_USER_JWT)
+            .header("Proxy-Authorization", "Basic " + CONNECTED_USER_JWT)
+            .header("X-Api-Key", CONNECTED_USER_JWT)
+            .header("API-KEY", CONNECTED_USER_JWT)
+            .header("X-Request-Source", "trovu")
+            .exchange();
     }
 
     private WorkflowExecutionId captureDispatchedWorkflowExecutionId() {
