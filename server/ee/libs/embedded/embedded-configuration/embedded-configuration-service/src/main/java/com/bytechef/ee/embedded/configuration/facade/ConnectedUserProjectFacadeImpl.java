@@ -739,7 +739,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         } else {
             projectDeploymentFacade.updateProjectDeployment(
                 connectedUserProject.getProjectId(), newProjectVersion - 1, workflowUuid, connections,
-                environmentId);
+                (long) environment.ordinal());
         }
 
         connectedUserProjectWorkflowService.incrementWorkflowVersion(
