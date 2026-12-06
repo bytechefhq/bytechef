@@ -111,7 +111,7 @@ Each action runs in the environment its **Task Runner** property selects. The ru
 
 | Runner | Type | Edition | What it does |
 | --- | --- | --- | --- |
-| GraalVM | `graalvm` | Community | Runs the script inside the server process, in the [script sandbox](/platform/use-bytechef/self-hosted/configuration/script-sandbox). The only runner where `context.component.*` is available. Enabled in the shipped configuration. |
+| Built-in | `graalvm` | Community | Runs the script inside the server process on GraalVM, in the [script sandbox](/platform/use-bytechef/self-hosted/configuration/script-sandbox). The only runner where `context.component.*` is available. Enabled in the shipped configuration. |
 | Process | `process` | Community | Runs the script in a child process on the server's host. The server's environment is cleared first: only `PATH` is kept, `HOME` is set to the working directory, and the task's **Environment** and the `BYTECHEF_*` variables are added. |
 | Docker | `docker` | Community | Runs the script in a single-use container. The task chooses the image, CPU, memory, user and network; the operator chooses the daemon. |
 | Kubernetes | `kubernetes` | Enterprise | Runs the script as a single-use pod on the cluster the task's **Kubernetes** connection names. |
