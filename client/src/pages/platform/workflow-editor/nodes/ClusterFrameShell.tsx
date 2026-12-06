@@ -69,15 +69,13 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
     const setContext = useCopilotStore((state) => state.setContext);
     const setCopilotPanelOpen = useCopilotPanelStore((state) => state.setCopilotPanelOpen);
     const ai = useApplicationInfoStore((state) => state.ai);
-    const ff_1570 = useFeatureFlagsStore()('ff-1570');
-    const ff_4070 = useFeatureFlagsStore()('ff-4070');
     const ff_4553 = useFeatureFlagsStore()('ff-4553');
 
     const {updateWorkflowMutation} = useWorkflowEditor();
 
     const clusterFrame = data.clusterFrame;
     const isAiAgentClusterRoot = data.componentName === 'aiAgent';
-    const copilotEnabled = ff_4070 && ai.copilot.enabled && ff_1570;
+    const copilotEnabled = ai.copilot.enabled;
 
     const handleToggleLock = useCallback(() => {
         setClusterFrameLocked(nodeId, !locked);
