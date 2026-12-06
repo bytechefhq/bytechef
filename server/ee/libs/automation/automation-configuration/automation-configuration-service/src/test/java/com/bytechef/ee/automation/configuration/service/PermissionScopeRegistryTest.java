@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.automation.configuration.security.constant.PermissionScopeType;
+import com.bytechef.ee.ai.hub.security.AiHubPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.PermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.PermissionScopeProvider.ScopeDefinition;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
@@ -24,9 +25,14 @@ import com.bytechef.ee.automation.configuration.security.scope.ProjectPermission
 import com.bytechef.ee.automation.configuration.security.scope.WorkflowPermissionScopeProvider;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -129,17 +135,28 @@ class PermissionScopeRegistryTest {
         private static final Pattern HAS_PERMISSION_PATTERN = Pattern.compile(
             "hasPermission\\([^)]*,\\s*'[A-Za-z0-9]+'\\s*,\\s*'([A-Z][A-Z0-9_]{2,})'\\s*\\)");
 
+        private static final Pattern HAS_PERMISSION_CONDITIONAL_PATTERN = Pattern.compile(
+            "hasPermission\\([^,]*,\\s*'[A-Za-z0-9]+'\\s*,[^?;\\n]*\\?\\s*'([A-Z][A-Z0-9_]{2,})'\\s*:\\s*" +
+                "'([A-Z][A-Z0-9_]{2,})'\\s*\\)");
+
         private static final Pattern PROGRAMMATIC_SCOPE_CHECK_PATTERN = Pattern.compile(
             "\\.(?:hasWorkspaceScope|hasWorkspaceScopeForProject|hasResourceScope)\\(([^)]*)\\)");
 
         private static final Pattern SCOPE_NAME_LITERAL_PATTERN = Pattern.compile("\"([A-Z][A-Z0-9_]{2,})\"");
 
+        private static final Set<String> SKIPPED_DIRECTORY_NAMES = Set.of(".git", ".gradle", "build", "node_modules");
+
+        private static final Pattern STRING_CONCATENATION_PATTERN = Pattern.compile("\"\\s*\\+\\s*\"");
+
+        private static Set<String> gatedScopeNames;
+
         private final PermissionScopeRegistry shippedPermissionScopeRegistry = new PermissionScopeRegistry(
             List.<PermissionScopeProvider>of(
-                new A2aPermissionScopeProvider(), new ApiKeyPermissionScopeProvider(),
-                new DataTablePermissionScopeProvider(), new DeploymentPermissionScopeProvider(),
-                new KnowledgeBasePermissionScopeProvider(), new McpPermissionScopeProvider(),
-                new ProjectPermissionScopeProvider(), new WorkflowPermissionScopeProvider()));
+                new A2aPermissionScopeProvider(), new AiHubPermissionScopeProvider(),
+                new ApiKeyPermissionScopeProvider(), new DataTablePermissionScopeProvider(),
+                new DeploymentPermissionScopeProvider(), new KnowledgeBasePermissionScopeProvider(),
+                new McpPermissionScopeProvider(), new ProjectPermissionScopeProvider(),
+                new WorkflowPermissionScopeProvider()));
 
         @Test
         void testEveryScopeNamedByAGateIsRegistered() {
@@ -208,45 +225,112 @@ class PermissionScopeRegistryTest {
             assertThat(adminScopeNames).containsAll(editorScopeNames);
         }
 
-        private static Set<String> readScopeNamesNamedByGates() {
+        private static void addScopeNamesNamedByGates(String rawSource, Set<String> scopeNames) {
+            Matcher stringConcatenationMatcher = STRING_CONCATENATION_PATTERN.matcher(rawSource);
+
+            String source = stringConcatenationMatcher.replaceAll("");
+
+            Matcher hasPermissionMatcher = HAS_PERMISSION_PATTERN.matcher(source);
+
+            while (hasPermissionMatcher.find()) {
+                scopeNames.add(hasPermissionMatcher.group(1));
+            }
+
+            Matcher hasPermissionConditionalMatcher = HAS_PERMISSION_CONDITIONAL_PATTERN.matcher(source);
+
+            while (hasPermissionConditionalMatcher.find()) {
+                scopeNames.add(hasPermissionConditionalMatcher.group(1));
+                scopeNames.add(hasPermissionConditionalMatcher.group(2));
+            }
+
+            Matcher programmaticScopeCheckMatcher = PROGRAMMATIC_SCOPE_CHECK_PATTERN.matcher(source);
+
+            while (programmaticScopeCheckMatcher.find()) {
+                Matcher scopeNameLiteralMatcher = SCOPE_NAME_LITERAL_PATTERN.matcher(
+                    programmaticScopeCheckMatcher.group(1));
+
+                while (scopeNameLiteralMatcher.find()) {
+                    scopeNames.add(scopeNameLiteralMatcher.group(1));
+                }
+            }
+        }
+
+        private static synchronized Set<String> readScopeNamesNamedByGates() {
+            if (gatedScopeNames != null) {
+                return gatedScopeNames;
+            }
+
             Path serverPath = findRepositoryRootPath().resolve("server");
             Set<String> scopeNames = new TreeSet<>();
 
-            try (Stream<Path> paths = Files.walk(serverPath)) {
-                List<Path> javaPaths = paths.filter(Files::isRegularFile)
-                    .filter(path -> {
-                        String pathString = path.toString();
+            try {
+                Files.walkFileTree(serverPath, new SimpleFileVisitor<>() {
 
-                        return pathString.endsWith(".java") && pathString.contains("/src/main/") &&
-                            !pathString.contains("/build/");
-                    })
-                    .toList();
+                    @Override
+                    public FileVisitResult preVisitDirectory(
+                        Path directoryPath, BasicFileAttributes basicFileAttributes) {
 
-                for (Path javaPath : javaPaths) {
-                    String source = Files.readString(javaPath);
-
-                    Matcher hasPermissionMatcher = HAS_PERMISSION_PATTERN.matcher(source);
-
-                    while (hasPermissionMatcher.find()) {
-                        scopeNames.add(hasPermissionMatcher.group(1));
-                    }
-
-                    Matcher programmaticScopeCheckMatcher = PROGRAMMATIC_SCOPE_CHECK_PATTERN.matcher(source);
-
-                    while (programmaticScopeCheckMatcher.find()) {
-                        Matcher scopeNameLiteralMatcher = SCOPE_NAME_LITERAL_PATTERN.matcher(
-                            programmaticScopeCheckMatcher.group(1));
-
-                        while (scopeNameLiteralMatcher.find()) {
-                            scopeNames.add(scopeNameLiteralMatcher.group(1));
+                        if (isSkippedDirectory(directoryPath)) {
+                            return FileVisitResult.SKIP_SUBTREE;
                         }
+
+                        return FileVisitResult.CONTINUE;
                     }
-                }
+
+                    @Override
+                    public FileVisitResult visitFile(Path filePath, BasicFileAttributes basicFileAttributes)
+                        throws IOException {
+
+                        String pathString = filePath.toString();
+
+                        if (pathString.endsWith(".java") && pathString.contains("/src/main/")) {
+                            addScopeNamesNamedByGates(Files.readString(filePath), scopeNames);
+                        }
+
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult visitFileFailed(Path filePath, IOException ioException) throws IOException {
+                        if (ioException instanceof NoSuchFileException) {
+                            return FileVisitResult.CONTINUE;
+                        }
+
+                        throw ioException;
+                    }
+                });
             } catch (IOException ioException) {
                 throw new UncheckedIOException(ioException);
             }
 
-            return scopeNames;
+            gatedScopeNames = scopeNames;
+
+            return gatedScopeNames;
+        }
+
+        private static boolean isSkippedDirectory(Path directoryPath) {
+            Path directoryNamePath = directoryPath.getFileName();
+
+            if (directoryNamePath == null) {
+                return false;
+            }
+
+            String directoryName = directoryNamePath.toString();
+
+            if (SKIPPED_DIRECTORY_NAMES.contains(directoryName)) {
+                return true;
+            }
+
+            Path parentPath = directoryPath.getParent();
+
+            if (parentPath == null) {
+                return false;
+            }
+
+            Path parentNamePath = parentPath.getFileName();
+
+            return parentNamePath != null && Objects.equals(parentNamePath.toString(), "src") &&
+                !Objects.equals(directoryName, "main");
         }
 
         private static Path findRepositoryRootPath() {
