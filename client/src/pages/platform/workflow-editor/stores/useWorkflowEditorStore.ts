@@ -73,12 +73,12 @@ export interface WorkflowEditorI {
     setShowEditWorkflowDialog: (showEditWorkflowDialog: boolean) => void;
 
     showWorkflowCodeEditorSheet: boolean;
-    setShowPropertyCodeEditorSheet: (showPropertyCodeEditorSheet: boolean) => void;
+    setShowPropertyScriptCodeEditorSheet: (showPropertyScriptCodeEditorSheet: boolean) => void;
 
     setShowWorkflowCodeEditorSheet: (showWorkflowCodeEditorSheet: boolean) => void;
     workflowIsRunning: boolean;
 
-    showPropertyCodeEditorSheet: boolean;
+    showPropertyScriptCodeEditorSheet: boolean;
     setWorkflowIsRunning: (workflowIsRunning: boolean) => void;
 
     showWorkflowConnectionsSheet: boolean;
@@ -123,7 +123,7 @@ const useWorkflowEditorStore = create<WorkflowEditorI>()(
 
             closeWorkflowSheets: () =>
                 set(() => ({
-                    showPropertyCodeEditorSheet: false,
+                    showPropertyScriptCodeEditorSheet: false,
                     showWorkflowCodeEditorSheet: false,
                     showWorkflowConnectionsSheet: false,
                     showWorkflowInputsSheet: false,
@@ -232,10 +232,10 @@ const useWorkflowEditorStore = create<WorkflowEditorI>()(
                     showEditWorkflowDialog: showEditWorkflowDialog,
                 })),
 
-            showPropertyCodeEditorSheet: false,
-            setShowPropertyCodeEditorSheet: (showPropertyCodeEditorSheet) =>
+            showPropertyScriptCodeEditorSheet: false,
+            setShowPropertyScriptCodeEditorSheet: (showPropertyScriptCodeEditorSheet) =>
                 set(() => ({
-                    showPropertyCodeEditorSheet,
+                    showPropertyScriptCodeEditorSheet,
                 })),
 
             showWorkflowCodeEditorSheet: false,

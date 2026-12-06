@@ -9,7 +9,7 @@ import getWorkflowIssueOwnerName, {
 } from './getWorkflowIssueOwnerName';
 import {forEachNestedTaskGroup} from './taskTraversalUtils';
 
-type CodeEditorNodeIssueType = Pick<WorkflowIssueI, 'kind' | 'message' | 'nodeName' | 'severity'> & {
+type WorkflowCodeEditorNodeIssueType = Pick<WorkflowIssueI, 'kind' | 'message' | 'nodeName' | 'severity'> & {
     propertyPath?: string | null;
 };
 
@@ -22,7 +22,7 @@ interface WorkflowDefinitionI {
 interface GetWorkflowCodeEditorIssueMessagesProps {
     definition: string;
     errors: Array<string>;
-    nodeIssues: Array<CodeEditorNodeIssueType>;
+    nodeIssues: Array<WorkflowCodeEditorNodeIssueType>;
     warnings: Array<string>;
 }
 
@@ -140,7 +140,7 @@ function getDraftIssueMessages({
     workflowDefinition,
 }: {
     errors: Array<string>;
-    nodeIssues: Array<Omit<CodeEditorNodeIssueType, 'propertyPath'> & {propertyPath?: string}>;
+    nodeIssues: Array<Omit<WorkflowCodeEditorNodeIssueType, 'propertyPath'> & {propertyPath?: string}>;
     warnings: Array<string>;
     workflowDefinition: WorkflowDefinitionI;
 }): {errors: Array<string>; warnings: Array<string>} {

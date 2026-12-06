@@ -56,7 +56,7 @@ describe('useWorkflowEditorStore - live cluster element call records', () => {
 describe('useWorkflowEditorStore - closeWorkflowSheets', () => {
     it('closes every workflow sheet so none reopens on the next visit to the editor', () => {
         useWorkflowEditorStore.setState({
-            showPropertyCodeEditorSheet: true,
+            showPropertyScriptCodeEditorSheet: true,
             showWorkflowCodeEditorSheet: true,
             showWorkflowConnectionsSheet: true,
             showWorkflowInputsSheet: true,
@@ -67,7 +67,7 @@ describe('useWorkflowEditorStore - closeWorkflowSheets', () => {
 
         const state = useWorkflowEditorStore.getState();
 
-        expect(state.showPropertyCodeEditorSheet).toBe(false);
+        expect(state.showPropertyScriptCodeEditorSheet).toBe(false);
         expect(state.showWorkflowCodeEditorSheet).toBe(false);
         expect(state.showWorkflowConnectionsSheet).toBe(false);
         expect(state.showWorkflowInputsSheet).toBe(false);
