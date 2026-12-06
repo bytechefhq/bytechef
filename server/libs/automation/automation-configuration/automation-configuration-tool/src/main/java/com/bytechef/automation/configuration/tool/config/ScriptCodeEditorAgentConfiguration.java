@@ -102,11 +102,12 @@ public class ScriptCodeEditorAgentConfiguration {
     ScriptCodeEditorSpringAIAgent scriptCodeEditorBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ScriptTools scriptTools,
         ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools,
+        WebSearchToolCallbackProvider webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        return ScriptCodeEditorSpringAIAgent.builder()
+        ScriptCodeEditorSpringAIAgent springAIAgent = ScriptCodeEditorSpringAIAgent.builder()
             .agentId(PlatformWorkflowAgentType.SCRIPT_CODE_EDITOR_BUILD.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
@@ -120,6 +121,10 @@ public class ScriptCodeEditorAgentConfiguration {
             .state(state)
             .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
             .build();
+
+        springAIAgent.setWebSearchToolCallbackProvider(webSearchToolCallbackProvider);
+
+        return springAIAgent;
     }
 
     private List<ToolCallback> wrapTools(SecurityContextRehydrator securityContextRehydrator, List<Object> tools) {
