@@ -17,7 +17,7 @@ image, resources and files of each task.
 
 | Runner | Type | Edition | Where the code runs | Shipped state |
 | --- | --- | --- | --- | --- |
-| [GraalVM](#graalvm) | `graalvm` | Community | Inside the server process, in the [script sandbox](/platform/use-bytechef/self-hosted/configuration/script-sandbox) | Enabled |
+| [Built-in (GraalVM)](#graalvm) | `graalvm` | Community | Inside the server process, in the [script sandbox](/platform/use-bytechef/self-hosted/configuration/script-sandbox) | Enabled |
 | [Process](#process) | `process` | Community | A child process on the server's host | Disabled |
 | [Docker](#docker) | `docker` | Community | A single-use container on a Docker daemon | Disabled |
 | [Kubernetes](#kubernetes) | `kubernetes` | Enterprise | A single-use pod on the cluster a connection names | Disabled |
@@ -313,7 +313,7 @@ masked.
 
 ## GraalVM
 
-The GraalVM runner executes the script inside the server, in the
+The GraalVM runner, listed as **Built-in** in the editor's **Type** list, executes the script inside the server, in the
 [script sandbox](/platform/use-bytechef/self-hosted/configuration/script-sandbox). It is the only runner where a
 script can call other components through `context.component.<component>.<action>(input, connectionName)`, and the only
 one that returns `perform`'s value directly.
