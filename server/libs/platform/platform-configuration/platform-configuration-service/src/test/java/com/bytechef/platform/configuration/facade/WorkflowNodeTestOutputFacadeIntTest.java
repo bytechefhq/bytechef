@@ -44,7 +44,7 @@ import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
-import com.bytechef.platform.component.script.CodeEditorScriptInputProvider;
+import com.bytechef.platform.component.script.ScriptCodeEditorInputProvider;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.TriggerOutput;
@@ -96,7 +96,7 @@ class WorkflowNodeTestOutputFacadeIntTest {
     private ClusterElementDefinitionService clusterElementDefinitionService;
 
     @MockitoBean
-    private CodeEditorScriptInputProvider codeEditorScriptInputProvider;
+    private ScriptCodeEditorInputProvider scriptCodeEditorInputProvider;
 
     @Autowired
     private ConnectionService connectionService;
@@ -295,8 +295,8 @@ class WorkflowNodeTestOutputFacadeIntTest {
             .thenReturn(new ClusterElementType("PROCESSOR", "processor", "Processor"));
         when(connectionService.getConnection(20L)).thenReturn(connection);
         when(connection.getId()).thenReturn(20L);
-        when(codeEditorScriptInputProvider.getRootComponentName()).thenReturn("dataStream");
-        when(codeEditorScriptInputProvider.getScriptInputParameters(
+        when(scriptCodeEditorInputProvider.getRootComponentName()).thenReturn("dataStream");
+        when(scriptCodeEditorInputProvider.getScriptInputParameters(
             anyInt(), anyString(), anyInt(), anyString(), any(), any())).thenReturn(Map.of("row", "value"));
         when(actionDefinitionFacade.executePerform(
             eq("script"), eq(1), eq("javascript"), any(), any(), any(), any(), any(), anyMap(), anyMap(), anyMap(),
@@ -309,7 +309,7 @@ class WorkflowNodeTestOutputFacadeIntTest {
         ArgumentCaptor<ComponentConnection> componentConnectionArgumentCaptor =
             ArgumentCaptor.forClass(ComponentConnection.class);
 
-        verify(codeEditorScriptInputProvider).getScriptInputParameters(
+        verify(scriptCodeEditorInputProvider).getScriptInputParameters(
             eq(1), eq("postgresql"), eq(1), eq("read"), any(), componentConnectionArgumentCaptor.capture());
 
         ComponentConnection componentConnection = componentConnectionArgumentCaptor.getValue();

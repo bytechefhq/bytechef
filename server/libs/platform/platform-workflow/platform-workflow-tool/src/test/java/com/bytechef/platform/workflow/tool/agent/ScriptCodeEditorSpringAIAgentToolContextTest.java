@@ -31,11 +31,11 @@ import org.springframework.ai.chat.model.ChatModel;
 /**
  * @author Ivica Cardic
  */
-class CodeEditorSpringAIAgentToolContextTest {
+class ScriptCodeEditorSpringAIAgentToolContextTest {
 
     @Test
-    void testCodeEditorAgentPublishesCallerIdentity() throws Exception {
-        CodeEditorSpringAIAgent agent = CodeEditorSpringAIAgent.builder()
+    void testScriptCodeEditorAgentPublishesCallerIdentity() throws Exception {
+        ScriptCodeEditorSpringAIAgent agent = ScriptCodeEditorSpringAIAgent.builder()
             .agentId("test")
             .chatModel(mock(ChatModel.class))
             .systemMessage("system")

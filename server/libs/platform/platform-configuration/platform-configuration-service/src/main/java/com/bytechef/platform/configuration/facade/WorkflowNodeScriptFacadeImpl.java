@@ -26,7 +26,7 @@ import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.Property;
-import com.bytechef.platform.component.script.CodeEditorScriptInputProvider;
+import com.bytechef.platform.component.script.ScriptCodeEditorInputProvider;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.configuration.domain.WorkflowNodeTestOutput;
@@ -64,7 +64,7 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
 
     static final String SCRIPT_TEST_STOPPED_MESSAGE = "The script execution was stopped.";
 
-    private final List<CodeEditorScriptInputProvider> codeEditorScriptInputProviders;
+    private final List<ScriptCodeEditorInputProvider> scriptCodeEditorInputProviders;
     private final ConnectionService connectionService;
     private final Evaluator evaluator;
     private final Map<String, RunningScriptTest> runningScriptTests = new ConcurrentHashMap<>();
@@ -75,12 +75,12 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
 
     @SuppressFBWarnings("EI")
     public WorkflowNodeScriptFacadeImpl(
-        List<CodeEditorScriptInputProvider> codeEditorScriptInputProviders, ConnectionService connectionService,
+        List<ScriptCodeEditorInputProvider> scriptCodeEditorInputProviders, ConnectionService connectionService,
         Evaluator evaluator, WorkflowNodeOutputFacade workflowNodeOutputFacade,
         WorkflowNodeTestOutputFacade workflowNodeTestOutputFacade, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService) {
 
-        this.codeEditorScriptInputProviders = codeEditorScriptInputProviders;
+        this.scriptCodeEditorInputProviders = scriptCodeEditorInputProviders;
         this.connectionService = connectionService;
         this.evaluator = evaluator;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
@@ -118,7 +118,7 @@ public class WorkflowNodeScriptFacadeImpl implements WorkflowNodeScriptFacade {
         ComponentConnection sourceComponentConnection = getComponentConnection(
             workflowId, workflowNodeName, sourceClusterElement.getWorkflowNodeName(), environmentId);
 
-        CodeEditorScriptInputProvider provider = codeEditorScriptInputProviders.stream()
+        ScriptCodeEditorInputProvider provider = scriptCodeEditorInputProviders.stream()
             .filter(inputProvider -> Objects.equals(inputProvider.getRootComponentName(), workflowNodeType.name()))
             .findFirst()
             .orElse(null);

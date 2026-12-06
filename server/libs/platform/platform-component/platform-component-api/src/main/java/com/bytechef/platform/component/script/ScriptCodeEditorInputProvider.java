@@ -26,7 +26,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @author Ivica Cardic
  */
-public interface CodeEditorScriptInputProvider {
+public interface ScriptCodeEditorInputProvider {
 
     /**
      * Returns the root component name this provider handles.

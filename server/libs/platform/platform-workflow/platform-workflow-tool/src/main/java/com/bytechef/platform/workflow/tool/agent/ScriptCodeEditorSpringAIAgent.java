@@ -41,7 +41,7 @@ import org.springframework.ai.tool.ToolCallback;
 /**
  * @author Ivica Cardic
  */
-public class CodeEditorSpringAIAgent extends CopilotSpringAIAgent {
+public class ScriptCodeEditorSpringAIAgent extends CopilotSpringAIAgent {
 
     private static final String ADDITIONAL_RULES =
         """
@@ -51,7 +51,7 @@ public class CodeEditorSpringAIAgent extends CopilotSpringAIAgent {
             - If state.workflowExecutionError is not empty, there is an error and you must instruct the user on how to fix it. The user can't modify the code, only the input parameters. If it's impossible to fix the error, instruct the user to raise an issue on our GitHub https://github.com/bytechefhq/bytechef/issues.
             """;
 
-    protected CodeEditorSpringAIAgent(final Builder builder) throws AGUIException {
+    protected ScriptCodeEditorSpringAIAgent(final Builder builder) throws AGUIException {
         super(builder, builder.overrideChatClientResolver);
     }
 
@@ -181,9 +181,9 @@ public class CodeEditorSpringAIAgent extends CopilotSpringAIAgent {
             return this;
         }
 
-        public CodeEditorSpringAIAgent build() throws AGUIException {
+        public ScriptCodeEditorSpringAIAgent build() throws AGUIException {
 
-            return new CodeEditorSpringAIAgent(this);
+            return new ScriptCodeEditorSpringAIAgent(this);
         }
     }
 }
