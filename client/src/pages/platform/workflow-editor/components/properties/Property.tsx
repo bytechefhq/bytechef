@@ -19,12 +19,12 @@ import PropertyFormulaSwitch from '@/pages/platform/workflow-editor/components/p
 import PropertyMultiSelect from '@/pages/platform/workflow-editor/components/properties/components/PropertyMultiSelect';
 import PropertySelect from '@/pages/platform/workflow-editor/components/properties/components/PropertySelect';
 import PropertyTextArea from '@/pages/platform/workflow-editor/components/properties/components/PropertyTextArea';
-import PropertyCodeEditor from '@/pages/platform/workflow-editor/components/properties/components/property-code-editor/PropertyCodeEditor';
 import PropertyInput from '@/pages/platform/workflow-editor/components/properties/components/property-input/PropertyInput';
 import PropertyJsonSchemaBuilder from '@/pages/platform/workflow-editor/components/properties/components/property-json-schema-builder/PropertyJsonSchemaBuilder';
 import PropertyMentionsInput from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/PropertyMentionsInput';
 import {reconstructControlledExpressionValue} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/controlledExpressionValue';
 import {getMentionsInputPlaceholder} from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/mentionsInputPlaceholder';
+import PropertyScriptCodeEditor from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/PropertyScriptCodeEditor';
 import getControlledToolFieldState from '@/pages/platform/workflow-editor/components/properties/getControlledToolFieldState';
 import getPropertyInputPlaceholder from '@/pages/platform/workflow-editor/components/properties/getPropertyInputPlaceholder';
 import getPropertyKey from '@/pages/platform/workflow-editor/components/properties/getPropertyKey';
@@ -118,7 +118,6 @@ const Property = ({
         expressionEnabled,
         formattedOptions,
         fromAiExpression,
-        handleCodeEditorChange,
         handleControlledBlur,
         handleControlledBuilderFormulaSwitch,
         handleControlledFormulaSwitch,
@@ -136,6 +135,7 @@ const Property = ({
         handleMentionInputValueChange,
         handleMultiSelectChange,
         handleNativeKeyDown,
+        handleScriptCodeEditorChange,
         handleSelectChange,
         handleSelectKeyDown,
         handleSinglePillAbandoned,
@@ -1345,7 +1345,7 @@ const Property = ({
             )}
 
             {controlType === 'CODE_EDITOR' && !mentionInput && (
-                <PropertyCodeEditor
+                <PropertyScriptCodeEditor
                     defaultValue={defaultValue}
                     description={description}
                     dynamicSwitch={dynamicSwitch}
@@ -1360,7 +1360,7 @@ const Property = ({
                     language={languageId!}
                     leadingIcon={typeIcon}
                     name={name!}
-                    onChange={handleCodeEditorChange}
+                    onChange={handleScriptCodeEditorChange}
                     required={required}
                     value={propertyParameterValue}
                     workflow={workflow}

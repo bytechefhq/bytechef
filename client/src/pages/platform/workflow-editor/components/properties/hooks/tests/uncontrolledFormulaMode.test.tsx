@@ -1075,7 +1075,7 @@ describe('uncontrolled Text/Formula', () => {
 
             const {result} = renderEditorProperty('CODE_EDITOR', 'return 1;');
 
-            act(() => result.current.handleCodeEditorChange('return 2;'));
+            act(() => result.current.handleScriptCodeEditorChange('return 2;'));
 
             act(() => result.current.insertPillValue('trigger_1.code'));
 

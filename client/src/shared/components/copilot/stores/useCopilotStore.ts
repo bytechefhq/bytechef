@@ -41,7 +41,7 @@ export enum Source {
 export const isWorkflowEditorSource = (source: Source) =>
     source === Source.WORKFLOW_EDITOR || source === Source.WORKFLOW_EDITOR_EMBEDDED;
 
-export interface CodeEditorCopilotParametersI {
+export interface ScriptCodeEditorCopilotParametersI {
     language: string;
 }
 
@@ -74,7 +74,7 @@ export interface WorkflowNodeCopilotParametersI {
 
 export type CopilotContextParametersType =
     | Record<string, never>
-    | CodeEditorCopilotParametersI
+    | ScriptCodeEditorCopilotParametersI
     | IntentCopilotParametersI
     | WorkflowCodeEditorCopilotParametersI
     | WorkflowEditorCopilotParametersI

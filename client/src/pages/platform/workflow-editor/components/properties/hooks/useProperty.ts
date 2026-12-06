@@ -116,7 +116,7 @@ type UsePropertyReturnType = {
     errorMessage: string;
     formattedOptions: Array<Option> | undefined;
     fromAiExpression: string;
-    handleCodeEditorChange: (value?: string) => void;
+    handleScriptCodeEditorChange: (value?: string) => void;
     handleControlledBlur: (value: unknown) => void;
     handleControlledBuilderFormulaSwitch: () => void;
     handleControlledFormulaSwitch: (fieldValue: unknown, fieldOnChange: (value: unknown) => void) => void;
@@ -754,7 +754,7 @@ export const useProperty = ({
         requestAnimationFrame(() => inputRef.current?.focus());
     }, [saveInputValue, setInputValue]);
 
-    const handleCodeEditorChange = useDebouncedCallback((value?: string) => {
+    const handleScriptCodeEditorChange = useDebouncedCallback((value?: string) => {
         if (
             !currentNode ||
             !name ||
@@ -892,7 +892,7 @@ export const useProperty = ({
 
     const cancelPendingSaves = useCallback(() => {
         saveInputValue.cancel();
-        handleCodeEditorChange.cancel();
+        handleScriptCodeEditorChange.cancel();
         handleJsonSchemaBuilderChange.cancel();
 
         editorPendingSaveCancelRef.current?.();
@@ -902,7 +902,7 @@ export const useProperty = ({
         }
 
         onValueReplacedRef.current?.();
-    }, [handleCodeEditorChange, handleJsonSchemaBuilderChange, path, saveInputValue]);
+    }, [handleScriptCodeEditorChange, handleJsonSchemaBuilderChange, path, saveInputValue]);
 
     const handleInputChange = (event: ChangeEvent<HTMLInputElement> | ChangeEvent<HTMLTextAreaElement>) => {
         const {value} = event.target;
@@ -2104,15 +2104,15 @@ export const useProperty = ({
         return registerPendingSave(path, {
             cancel: () => {
                 saveInputValue.cancel();
-                handleCodeEditorChange.cancel();
+                handleScriptCodeEditorChange.cancel();
                 handleJsonSchemaBuilderChange.cancel();
             },
             isPending: () =>
                 saveInputValue.isPending() ||
-                handleCodeEditorChange.isPending() ||
+                handleScriptCodeEditorChange.isPending() ||
                 handleJsonSchemaBuilderChange.isPending(),
         });
-    }, [handleCodeEditorChange, handleJsonSchemaBuilderChange, path, saveInputValue]);
+    }, [handleScriptCodeEditorChange, handleJsonSchemaBuilderChange, path, saveInputValue]);
 
     const isLoadingDisplayCondition = !!(
         displayCondition &&
@@ -2142,7 +2142,6 @@ export const useProperty = ({
         expressionEnabled,
         formattedOptions,
         fromAiExpression,
-        handleCodeEditorChange,
         handleControlledBlur,
         handleControlledBuilderFormulaSwitch,
         handleControlledFormulaSwitch,
@@ -2160,6 +2159,7 @@ export const useProperty = ({
         handleMentionInputValueChange,
         handleMultiSelectChange,
         handleNativeKeyDown,
+        handleScriptCodeEditorChange,
         handleSelectChange,
         handleSelectKeyDown,
         handleSinglePillAbandoned,

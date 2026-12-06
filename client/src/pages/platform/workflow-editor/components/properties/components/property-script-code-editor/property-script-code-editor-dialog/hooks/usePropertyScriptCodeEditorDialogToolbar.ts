@@ -1,0 +1,210 @@
+import {usePropertyScriptCodeEditorDialogStore} from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/property-script-code-editor-dialog/stores/usePropertyScriptCodeEditorDialogStore';
+import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
+import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
+import {resolveMainClusterRootName} from '@/pages/platform/workflow-editor/utils/resolveClusterRootId';
+import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {
+    useStopScriptTestMutation,
+    useTestClusterElementScriptMutation,
+    useTestWorkflowNodeScriptMutation,
+} from '@/shared/middleware/graphql';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {useCallback, useRef} from 'react';
+import {useShallow} from 'zustand/react/shallow';
+
+interface UsePropertyScriptCodeEditorDialogToolbarProps {
+    language: string;
+    onChange: (value: string | undefined) => void;
+    workflowId: string;
+    workflowNodeName: string;
+}
+
+export const usePropertyScriptCodeEditorDialogToolbar = ({
+    language,
+    onChange,
+    workflowId,
+    workflowNodeName,
+}: UsePropertyScriptCodeEditorDialogToolbarProps) => {
+    const scriptExecutionIdRef = useRef<string | undefined>(undefined);
+
+    const {
+        dirty,
+        editorValue,
+        inputParameters,
+        saving,
+        scriptIsRunning,
+        setConversationToken,
+        setCopilotPanelOpen,
+        setSaving,
+        setScriptIsRunning,
+        setScriptTestExecution,
+    } = usePropertyScriptCodeEditorDialogStore(
+        useShallow((state) => ({
+            dirty: state.dirty,
+            editorValue: state.editorValue,
+            inputParameters: state.inputParameters,
+            saving: state.saving,
+            scriptIsRunning: state.scriptIsRunning,
+            setConversationToken: state.setConversationToken,
+            setCopilotPanelOpen: state.setCopilotPanelOpen,
+            setSaving: state.setSaving,
+            setScriptIsRunning: state.setScriptIsRunning,
+            setScriptTestExecution: state.setScriptTestExecution,
+        }))
+    );
+
+    const ai = useApplicationInfoStore((state) => state.ai);
+    const setContext = useCopilotStore((state) => state.setContext);
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+    const currentNode = useWorkflowNodeDetailsPanelStore((state) => state.currentNode);
+    const rootClusterElementNodeData = useWorkflowEditorStore(useShallow((state) => state.rootClusterElementNodeData));
+
+    const copilotEnabled = ai.copilot.enabled;
+
+    const stopScriptTestMutation = useStopScriptTestMutation();
+    const testClusterElementScriptMutation = useTestClusterElementScriptMutation();
+    const testWorkflowNodeScriptMutation = useTestWorkflowNodeScriptMutation();
+
+    const handleCopilotClick = useCallback(() => {
+        const {
+            context: currentContext,
+            generateConversationId,
+            resetMessages,
+            saveConversationState,
+        } = useCopilotStore.getState();
+
+        setConversationToken(saveConversationState());
+
+        resetMessages();
+        generateConversationId();
+
+        setContext({
+            ...currentContext,
+            mode: MODE.ASK,
+            parameters: {language},
+            source: Source.SCRIPT_CODE_EDITOR,
+        });
+
+        setCopilotPanelOpen(true);
+    }, [language, setContext, setConversationToken, setCopilotPanelOpen]);
+
+    const handleRunClick = useCallback(() => {
+        const executionId = crypto.randomUUID();
+
+        scriptExecutionIdRef.current = executionId;
+
+        setScriptIsRunning(true);
+
+        const mainClusterRootName = resolveMainClusterRootName(currentNode, rootClusterElementNodeData);
+        const isClusterElement = currentNode?.clusterElementType && mainClusterRootName;
+
+        if (isClusterElement) {
+            testClusterElementScriptMutation
+                .mutateAsync({
+                    clusterElementType: currentNode.clusterElementType!,
+                    clusterElementWorkflowNodeName: currentNode.name,
+                    environmentId: currentEnvironmentId!,
+                    executionId,
+                    inputParameters,
+                    workflowId,
+                    workflowNodeName: mainClusterRootName as string,
+                })
+                .then((result) => {
+                    if (process.env.NODE_ENV === 'development') {
+                        console.log(
+                            '[usePropertyScriptCodeEditorDialogToolbar] testClusterElementScript result:',
+                            result
+                        );
+                    }
+
+                    setScriptTestExecution(result.testClusterElementScript);
+                    setScriptIsRunning(false);
+                })
+                .catch((error) => {
+                    if (process.env.NODE_ENV === 'development') {
+                        console.error(
+                            '[usePropertyScriptCodeEditorDialogToolbar] testClusterElementScript error:',
+                            error
+                        );
+                    }
+
+                    setScriptTestExecution({
+                        error: {message: error.message || 'An error occurred while executing the script'},
+                    });
+                    setScriptIsRunning(false);
+                });
+        } else {
+            testWorkflowNodeScriptMutation
+                .mutateAsync({
+                    environmentId: currentEnvironmentId!,
+                    executionId,
+                    inputParameters,
+                    workflowId,
+                    workflowNodeName,
+                })
+                .then((result) => {
+                    if (process.env.NODE_ENV === 'development') {
+                        console.log(
+                            '[usePropertyScriptCodeEditorDialogToolbar] testWorkflowNodeScript result:',
+                            result
+                        );
+                    }
+
+                    setScriptTestExecution(result.testWorkflowNodeScript);
+                    setScriptIsRunning(false);
+                })
+                .catch((error) => {
+                    if (process.env.NODE_ENV === 'development') {
+                        console.error(
+                            '[usePropertyScriptCodeEditorDialogToolbar] testWorkflowNodeScript error:',
+                            error
+                        );
+                    }
+
+                    setScriptTestExecution({
+                        error: {message: error.message || 'An error occurred while executing the script'},
+                    });
+                    setScriptIsRunning(false);
+                });
+        }
+    }, [
+        currentEnvironmentId,
+        currentNode,
+        inputParameters,
+        rootClusterElementNodeData,
+        setScriptIsRunning,
+        setScriptTestExecution,
+        testClusterElementScriptMutation,
+        testWorkflowNodeScriptMutation,
+        workflowId,
+        workflowNodeName,
+    ]);
+
+    const handleSaveClick = useCallback(() => {
+        setSaving(true);
+
+        onChange(editorValue);
+    }, [editorValue, onChange, setSaving]);
+
+    const handleStopClick = useCallback(() => {
+        const executionId = scriptExecutionIdRef.current;
+
+        if (!executionId) {
+            return;
+        }
+
+        stopScriptTestMutation.mutate({executionId});
+    }, [stopScriptTestMutation]);
+
+    return {
+        copilotEnabled,
+        dirty,
+        handleCopilotClick,
+        handleRunClick,
+        handleSaveClick,
+        handleStopClick,
+        saving,
+        scriptIsRunning,
+    };
+};
