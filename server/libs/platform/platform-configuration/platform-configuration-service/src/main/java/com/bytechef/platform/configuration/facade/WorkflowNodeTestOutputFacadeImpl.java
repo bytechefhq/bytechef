@@ -34,7 +34,7 @@ import com.bytechef.platform.component.definition.ScriptComponentDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
-import com.bytechef.platform.component.script.CodeEditorScriptInputProvider;
+import com.bytechef.platform.component.script.ScriptCodeEditorInputProvider;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.trigger.TriggerOutput;
 import com.bytechef.platform.component.trigger.WebhookRequest;
@@ -86,7 +86,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
     private final ActionDefinitionFacade actionDefinitionFacade;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
-    private final List<CodeEditorScriptInputProvider> codeEditorScriptInputProviders;
+    private final List<ScriptCodeEditorInputProvider> scriptCodeEditorInputProviders;
     private final ConnectionService connectionService;
     private final EditorTempFileStorage editorTempFileStorage;
     private final Evaluator evaluator;
@@ -103,7 +103,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
     public WorkflowNodeTestOutputFacadeImpl(
         ActionDefinitionFacade actionDefinitionFacade, ApplicationProperties applicationProperties,
         ClusterElementDefinitionService clusterElementDefinitionService,
-        List<CodeEditorScriptInputProvider> codeEditorScriptInputProviders, ConnectionService connectionService,
+        List<ScriptCodeEditorInputProvider> scriptCodeEditorInputProviders, ConnectionService connectionService,
         EditorTempFileStorage editorTempFileStorage, Evaluator evaluator,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
         TriggerDefinitionFacade triggerDefinitionFacade, WorkflowNodeTestOutputService workflowNodeTestOutputService,
@@ -112,7 +112,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
 
         this.actionDefinitionFacade = actionDefinitionFacade;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
-        this.codeEditorScriptInputProviders = codeEditorScriptInputProviders;
+        this.scriptCodeEditorInputProviders = scriptCodeEditorInputProviders;
         this.connectionService = connectionService;
         this.editorTempFileStorage = editorTempFileStorage;
         this.evaluator = evaluator;
@@ -528,12 +528,12 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
             return Map.of();
         }
 
-        CodeEditorScriptInputProvider codeEditorScriptInputProvider = codeEditorScriptInputProviders.stream()
+        ScriptCodeEditorInputProvider scriptCodeEditorInputProvider = scriptCodeEditorInputProviders.stream()
             .filter(inputProvider -> Objects.equals(inputProvider.getRootComponentName(), workflowNodeType.name()))
             .findFirst()
             .orElse(null);
 
-        if (codeEditorScriptInputProvider == null) {
+        if (scriptCodeEditorInputProvider == null) {
             return Map.of();
         }
 
@@ -544,7 +544,7 @@ public class WorkflowNodeTestOutputFacadeImpl implements WorkflowNodeTestOutputF
         ComponentConnection sourceComponentConnection = getClusterElementComponentConnection(
             workflowId, workflowNodeName, sourceClusterElement.getWorkflowNodeName(), environmentId);
 
-        return codeEditorScriptInputProvider.getScriptInputParameters(
+        return scriptCodeEditorInputProvider.getScriptInputParameters(
             workflowNodeType.version(), sourceClusterElement.getComponentName(),
             sourceClusterElement.getComponentVersion(), sourceClusterElement.getClusterElementName(),
             sourceInputParameters, sourceComponentConnection);

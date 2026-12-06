@@ -28,7 +28,7 @@ import com.bytechef.platform.component.tool.ComponentTools;
 import com.bytechef.platform.workflow.tool.PlatformWorkflowAgentType;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
-import com.bytechef.platform.workflow.tool.agent.CodeEditorSpringAIAgent;
+import com.bytechef.platform.workflow.tool.agent.ScriptCodeEditorSpringAIAgent;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.io.InputStream;
@@ -53,8 +53,8 @@ import org.springframework.core.io.Resource;
 @ConditionalOnProperty(prefix = "bytechef.ai.copilot", name = "enabled", havingValue = "true")
 public class ScriptCodeEditorAgentConfiguration {
 
-    private final Resource promptCodeEditorAskResource;
-    private final Resource promptCodeEditorBuildResource;
+    private final Resource promptScriptCodeEditorAskResource;
+    private final Resource promptScriptCodeEditorBuildResource;
     private final WorkflowValidatorTools workflowValidatorTools;
     private final WorkflowInstructionTools workflowInstructionTools;
     private final State state = new State();
@@ -63,19 +63,19 @@ public class ScriptCodeEditorAgentConfiguration {
         "EI", "CT_CONSTRUCTOR_THROW"
     })
     public ScriptCodeEditorAgentConfiguration(
-        @Value("classpath:prompt_code_editor_ask.txt") Resource promptCodeEditorAskResource,
-        @Value("classpath:prompt_code_editor_build.txt") Resource promptCodeEditorBuildResource,
+        @Value("classpath:prompt_script_code_editor_ask.txt") Resource promptScriptCodeEditorAskResource,
+        @Value("classpath:prompt_script_code_editor_build.txt") Resource promptScriptCodeEditorBuildResource,
         WorkflowValidatorTools workflowValidatorTools,
         WorkflowInstructionTools workflowInstructionTools) {
 
         this.workflowValidatorTools = workflowValidatorTools;
         this.workflowInstructionTools = workflowInstructionTools;
-        this.promptCodeEditorAskResource = promptCodeEditorAskResource;
-        this.promptCodeEditorBuildResource = promptCodeEditorBuildResource;
+        this.promptScriptCodeEditorAskResource = promptScriptCodeEditorAskResource;
+        this.promptScriptCodeEditorBuildResource = promptScriptCodeEditorBuildResource;
     }
 
     @Bean
-    CodeEditorSpringAIAgent codeEditorAskSpringAIAgent(
+    ScriptCodeEditorSpringAIAgent scriptCodeEditorAskSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ReadProjectWorkflowTools readProjectWorkflowTools,
         ComponentTools componentTools, WebSearchToolCallbackProvider webSearchToolCallbackProvider,
         SecurityContextRehydrator securityContextRehydrator,
@@ -83,11 +83,11 @@ public class ScriptCodeEditorAgentConfiguration {
         List<Object> tools = new ArrayList<>(
             List.of(readProjectWorkflowTools, componentTools, workflowValidatorTools, workflowInstructionTools));
 
-        CodeEditorSpringAIAgent springAIAgent = CodeEditorSpringAIAgent.builder()
+        ScriptCodeEditorSpringAIAgent springAIAgent = ScriptCodeEditorSpringAIAgent.builder()
             .agentId(PlatformWorkflowAgentType.SCRIPT_CODE_EDITOR_ASK.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
-            .systemMessage(getSystemPrompt(promptCodeEditorAskResource))
+            .systemMessage(getSystemPrompt(promptScriptCodeEditorAskResource))
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .state(state)
             .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
@@ -99,18 +99,18 @@ public class ScriptCodeEditorAgentConfiguration {
     }
 
     @Bean
-    CodeEditorSpringAIAgent codeEditorBuildSpringAIAgent(
+    ScriptCodeEditorSpringAIAgent scriptCodeEditorBuildSpringAIAgent(
         ChatMemory chatMemory, ChatModel chatModel, ScriptTools scriptTools,
         ReadProjectWorkflowTools readProjectWorkflowTools, ComponentTools componentTools,
         SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
-        return CodeEditorSpringAIAgent.builder()
+        return ScriptCodeEditorSpringAIAgent.builder()
             .agentId(PlatformWorkflowAgentType.SCRIPT_CODE_EDITOR_BUILD.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
-            .systemMessage(getSystemPrompt(promptCodeEditorBuildResource))
+            .systemMessage(getSystemPrompt(promptScriptCodeEditorBuildResource))
             .toolCallbacks(
                 wrapTools(
                     securityContextRehydrator,

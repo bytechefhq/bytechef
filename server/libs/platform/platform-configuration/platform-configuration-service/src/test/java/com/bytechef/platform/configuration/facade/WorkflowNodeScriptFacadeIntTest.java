@@ -35,7 +35,7 @@ import com.bytechef.component.definition.ClusterElementDefinition.ClusterElement
 import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
-import com.bytechef.platform.component.script.CodeEditorScriptInputProvider;
+import com.bytechef.platform.component.script.ScriptCodeEditorInputProvider;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.config.PlatformConfigurationIntTestConfiguration;
 import com.bytechef.platform.configuration.config.PlatformConfigurationIntTestConfigurationSharedMocks;
@@ -195,7 +195,7 @@ class WorkflowNodeScriptFacadeIntTest {
     private ClusterElementDefinitionService clusterElementDefinitionService;
 
     @MockitoBean
-    private CodeEditorScriptInputProvider codeEditorScriptInputProvider;
+    private ScriptCodeEditorInputProvider scriptCodeEditorInputProvider;
 
     @Autowired
     private ConnectionService connectionService;
@@ -376,8 +376,8 @@ class WorkflowNodeScriptFacadeIntTest {
 
         when(connectionService.getConnection(20L)).thenReturn(connection);
         when(connection.getId()).thenReturn(20L);
-        when(codeEditorScriptInputProvider.getRootComponentName()).thenReturn("dataStream");
-        when(codeEditorScriptInputProvider.getScriptInputParameters(
+        when(scriptCodeEditorInputProvider.getRootComponentName()).thenReturn("dataStream");
+        when(scriptCodeEditorInputProvider.getScriptInputParameters(
             anyInt(), anyString(), anyInt(), anyString(), any(), any())).thenReturn(Map.of("key", "value"));
 
         Map<String, Object> scriptInput = workflowNodeScriptFacade.getClusterElementScriptInput(
@@ -386,7 +386,7 @@ class WorkflowNodeScriptFacadeIntTest {
         ArgumentCaptor<ComponentConnection> componentConnectionArgumentCaptor =
             ArgumentCaptor.forClass(ComponentConnection.class);
 
-        verify(codeEditorScriptInputProvider).getScriptInputParameters(
+        verify(scriptCodeEditorInputProvider).getScriptInputParameters(
             eq(1), eq("postgresql"), eq(1), eq("read"), any(), componentConnectionArgumentCaptor.capture());
 
         ComponentConnection componentConnection = componentConnectionArgumentCaptor.getValue();

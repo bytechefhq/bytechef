@@ -25,7 +25,7 @@ import com.bytechef.component.definition.datastream.ItemReader;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.ParametersFactory;
-import com.bytechef.platform.component.script.CodeEditorScriptInputProvider;
+import com.bytechef.platform.component.script.ScriptCodeEditorInputProvider;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -38,12 +38,12 @@ import org.springframework.stereotype.Component;
  * @author Ivica Cardic
  */
 @Component
-public class DataStreamCodeEditorScriptInputProvider implements CodeEditorScriptInputProvider {
+public class DataStreamScriptCodeEditorInputProvider implements ScriptCodeEditorInputProvider {
 
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ContextFactory contextFactory;
 
-    public DataStreamCodeEditorScriptInputProvider(
+    public DataStreamScriptCodeEditorInputProvider(
         ClusterElementDefinitionService clusterElementDefinitionService, ContextFactory contextFactory) {
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
