@@ -346,7 +346,6 @@ describe('ClusterFrameShell', () => {
     it('opens Copilot through the fresh-context contract, tagging the agent this button was clicked on', async () => {
         applicationInfoStore.setState((state) => ({
             ai: {...state.ai, copilot: {enabled: true}},
-            featureFlags: {...state.featureFlags, 'ff-1570': true, 'ff-4070': true},
         }));
 
         const user = userEvent.setup();
