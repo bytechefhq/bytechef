@@ -88,7 +88,17 @@ const ModelPicker = ({
             ? providers.filter((provider) => provider.name.toLowerCase().includes(query))
             : providers;
 
-        return [...filtered].sort((first, second) => first.name.localeCompare(second.name));
+        return [...filtered]
+            .sort((first, second) => first.name.localeCompare(second.name))
+            .map((provider) => ({
+                ...provider,
+                models: [...provider.models].sort((first, second) =>
+                    (first.label || first.name).localeCompare(second.label || second.name, undefined, {
+                        numeric: true,
+                        sensitivity: 'base',
+                    })
+                ),
+            }));
     }, [providers, searchQuery]);
 
     const showPersonalAgentsSection = onSelectPersonalAgent != null && (personalAgents?.length ?? 0) > 0;
