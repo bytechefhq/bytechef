@@ -1,0 +1,251 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.ai.hub.facade;
+
+import com.agui.core.state.State;
+import com.agui.server.spring.AgUiParameters;
+import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ee.ai.hub.agent.AiHubAgents;
+import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
+import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
+import com.bytechef.ee.ai.hub.agent.AiHubRunState;
+import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
+import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
+import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
+import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
+import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
+import com.bytechef.ee.ai.hub.service.AiHubChatService;
+import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
+import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
+import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
+import com.bytechef.exception.ConflictException;
+import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
+import com.bytechef.tenant.TenantContext;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
+import java.util.Objects;
+import java.util.OptionalInt;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@Service
+@ConditionalOnAiHub
+public class AiHubChatFacadeImpl implements AiHubChatFacade {
+
+    private static final Logger log = LoggerFactory.getLogger(AiHubChatFacadeImpl.class);
+
+    private static final String CHAT_NOT_ACCESSIBLE_MESSAGE = "AiHubChat is not accessible to the current user";
+    private static final String NO_IN_FLIGHT_RUN_MESSAGE = "No in-flight run for thread";
+    private static final String UNKNOWN_THREAD_MESSAGE = "Unknown thread";
+
+    private final AiHubChatArtifactService aiHubChatArtifactService;
+    private final AiHubChatService aiHubChatService;
+    private final AiHubChatStreamer aiHubChatStreamer;
+    private final AiHubChatTitleGenerator aiHubChatTitleGenerator;
+    private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
+    private final AiHubAgents aiHubAgents;
+    private final AiHubToolApprovalService aiHubToolApprovalService;
+    private final UserService userService;
+
+    @SuppressFBWarnings("EI")
+    public AiHubChatFacadeImpl(
+        AiHubChatArtifactService aiHubChatArtifactService, AiHubChatService aiHubChatService,
+        AiHubChatStreamer aiHubChatStreamer,
+        AiHubChatTitleGenerator aiHubChatTitleGenerator, InFlightAiHubRunRegistry inFlightAiHubRunRegistry,
+        AiHubAgents aiHubAgents,
+        AiHubToolApprovalService aiHubToolApprovalService, UserService userService) {
+
+        this.aiHubChatArtifactService = aiHubChatArtifactService;
+        this.aiHubChatService = aiHubChatService;
+        this.aiHubChatStreamer = aiHubChatStreamer;
+        this.aiHubChatTitleGenerator = aiHubChatTitleGenerator;
+        this.inFlightAiHubRunRegistry = inFlightAiHubRunRegistry;
+        this.aiHubAgents = aiHubAgents;
+        this.aiHubToolApprovalService = aiHubToolApprovalService;
+        this.userService = userService;
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#threadId, 'AiHubChatThread', 'AI_HUB_VIEW') and isPlatformUser()")
+    public SseEmitter attachTurn(String threadId) {
+        aiHubChatService.findByThreadIdAndUserId(threadId, currentUserId())
+            .orElseThrow(() -> new NotFoundException(UNKNOWN_THREAD_MESSAGE, AiHubChatErrorType.CHAT_NOT_FOUND));
+
+        return aiHubChatStreamer.attach(threadId)
+            .orElseThrow(() -> new NotFoundException(NO_IN_FLIGHT_RUN_MESSAGE, AiHubChatErrorType.NO_IN_FLIGHT_RUN));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    public boolean cancelRun(long workspaceId, long id, @Nullable String runId) {
+        return aiHubChatService.cancelAiHubRun(id, workspaceId, runId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and isPlatformUser()")
+    public AiHubChat createChat(long workspaceId, int environment, String threadId) {
+        return aiHubChatService.create(workspaceId, currentUserId(), environment, threadId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    public void deleteChat(long workspaceId, long id) {
+        aiHubChatService.delete(id, workspaceId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    public AiHubChat generateChatTitle(long workspaceId, long id) {
+        AiHubChat existing = aiHubChatService.getChat(id, workspaceId);
+
+        if (!existing.isAutoTitled()) {
+            return existing;
+        }
+
+        List<AiHubChatMessage> messages = aiHubChatService.loadMessages(id, workspaceId);
+
+        String title = generateTitleForEnvironment(existing.getEnvironment(), messages);
+
+        if (title.isEmpty()) {
+            return existing;
+        }
+
+        try {
+            return aiHubChatService.patch(id, workspaceId, new AiHubChatPatch(title, null, null));
+        } catch (NotFoundException notFoundException) {
+            log.info("generateChatTitle no-op: chat {} was deleted during title generation", id);
+
+            return existing;
+        }
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    public List<AiHubChatArtifact> getChatArtifacts(long workspaceId, long id) {
+        return aiHubChatArtifactService.listByChat(id, workspaceId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    public List<AiHubChatMessage> getChatMessages(long workspaceId, long id) {
+        return aiHubChatService.loadMessages(id, workspaceId);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AI_HUB_VIEW') and isPlatformUser()")
+    public List<AiHubChat> getChats(long workspaceId, int environment, @Nullable AiHubChatStatus aiHubChatStatus) {
+        AiHubChatStatus effectiveStatus = aiHubChatStatus == null ? AiHubChatStatus.ACTIVE : aiHubChatStatus;
+
+        return aiHubChatService.list(workspaceId, currentUserId(), environment, effectiveStatus);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', #mode.name() == 'BUILD' ? 'AI_HUB_BUILD' : 'AI_HUB_VIEW') "
+        + "and isPlatformUser()")
+    public SseEmitter startTurn(
+        long workspaceId, Mode mode, String threadId, @Nullable Long environmentId, AgUiParameters agUiParameters) {
+
+        AiHubSpringAIAgent aiHubSpringAIAgent = aiHubAgents.get(mode);
+
+        long resolvedEnvironmentId = AiHubRunState.resolveEnvironmentId(environmentId);
+
+        AiHubChat aiHubChat = openChat(workspaceId, threadId, Math.toIntExact(resolvedEnvironmentId));
+
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart(threadId, agUiParameters.getRunId())
+            .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
+
+        try {
+            aiHubToolApprovalService.supersedePending(Objects.requireNonNull(aiHubChat.getId()));
+
+            prepareParameters(agUiParameters, aiHubChat.getUserId(), workspaceId, threadId, resolvedEnvironmentId);
+
+            return aiHubChatStreamer.stream(aiHubSpringAIAgent, agUiParameters, run);
+        } catch (RuntimeException exception) {
+            run.complete();
+
+            throw exception;
+        }
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    public OptionalInt truncateChatMessages(long workspaceId, long id, String messageId, boolean keepMessage) {
+        return aiHubChatService.truncateMessages(id, workspaceId, messageId, keepMessage);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    public AiHubChat updateChat(long workspaceId, long id, AiHubChatPatch aiHubChatPatch) {
+        return aiHubChatService.patch(id, workspaceId, aiHubChatPatch);
+    }
+
+    private long currentUserId() {
+        User user = userService.getCurrentUser();
+
+        return Objects.requireNonNull(user.getId());
+    }
+
+    private static void prepareParameters(
+        AgUiParameters agUiParameters, long userId, long workspaceId, String threadId, long environmentId) {
+
+        agUiParameters.setThreadId(threadId);
+        agUiParameters.setTools(List.of());
+
+        State state = agUiParameters.getState();
+
+        if (state == null) {
+            state = new State();
+
+            agUiParameters.setState(state);
+        }
+
+        AiHubRunState.inject(state, userId, workspaceId, threadId, environmentId, TenantContext.getCurrentTenantId());
+    }
+
+    private AiHubChat openChat(long workspaceId, String threadId, int environment) {
+        try {
+            return aiHubChatService.create(workspaceId, currentUserId(), environment, threadId);
+        } catch (ConflictException conflictException) {
+            throw new AccessDeniedException(CHAT_NOT_ACCESSIBLE_MESSAGE, conflictException);
+        }
+    }
+
+    private String generateTitleForEnvironment(Environment environment, List<AiHubChatMessage> messages) {
+        Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
+
+        EnvironmentContext.set(environment);
+
+        try {
+            return aiHubChatTitleGenerator.generateTitle(messages);
+        } finally {
+            if (previousEnvironment == null) {
+                EnvironmentContext.clear();
+            } else {
+                EnvironmentContext.set(previousEnvironment);
+            }
+        }
+    }
+}
