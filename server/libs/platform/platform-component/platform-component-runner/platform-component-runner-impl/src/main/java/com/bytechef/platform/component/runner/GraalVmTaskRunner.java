@@ -60,7 +60,7 @@ public class GraalVmTaskRunner implements TaskRunner {
 
     @Override
     public String getTitle() {
-        return "GraalVM";
+        return "Built-in";
     }
 
     @Override

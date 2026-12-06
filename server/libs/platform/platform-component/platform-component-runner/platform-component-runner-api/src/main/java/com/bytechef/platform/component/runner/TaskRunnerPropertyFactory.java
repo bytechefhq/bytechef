@@ -78,7 +78,7 @@ public class TaskRunnerPropertyFactory {
             string(TYPE)
                 .label("Type")
                 .description(
-                    "Where this task runs. GraalVM runs JavaScript or Python inside the server and is " +
+                    "Where this task runs. Built-in runs JavaScript or Python inside the server on GraalVM and is " +
                         "the only runner that gives the code a context, with component and log. Process " +
                         "starts the interpreter as a program on the server's machine. Docker, Kubernetes " +
                         "and AWS Batch run the code in a container. Bash scripts and commands need " +
