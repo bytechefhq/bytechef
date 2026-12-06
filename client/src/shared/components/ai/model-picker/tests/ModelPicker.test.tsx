@@ -138,6 +138,44 @@ describe('ModelPicker', () => {
         expect(screen.getByText('Personal agents')).toBeInTheDocument();
     });
 
+    it('sorts the models of each provider by their shown name', async () => {
+        useAiProviderCatalogQueryMock.mockReturnValue({
+            data: {
+                aiProviderCatalog: [
+                    {
+                        enabled: true,
+                        icon: '<svg>anthropic</svg>',
+                        key: 'ai.provider.anthropic',
+                        models: [
+                            {label: 'Claude Opus 4.10', name: 'claude-opus-4-10'},
+                            {label: 'Claude Haiku 4.5 (latest)', name: 'claude-haiku-4-5'},
+                            {label: null, name: 'claude-mythos-5'},
+                            {label: 'Claude Haiku 4.5', name: 'claude-haiku-4-5-20251001'},
+                            {label: 'Claude Opus 4.6', name: 'claude-opus-4-6'},
+                        ],
+                        name: 'Anthropic',
+                        supportsModelById: false,
+                    },
+                ],
+            },
+        });
+
+        render(<ModelPicker environment={1} onChange={vi.fn()} selectedModel={null} selectedProvider={null} />);
+
+        await userEvent.click(screen.getByLabelText('Select LLM provider and model'));
+        await userEvent.click(screen.getByText('Anthropic'));
+
+        const modelLabels = screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent);
+
+        expect(modelLabels.slice(-5)).toEqual([
+            'Claude Haiku 4.5',
+            'Claude Haiku 4.5 (latest)',
+            'Claude Opus 4.6',
+            'Claude Opus 4.10',
+            'claude-mythos-5',
+        ]);
+    });
+
     it('navigates to AI Providers settings for an inactive provider', async () => {
         render(<ModelPicker environment={1} onChange={vi.fn()} selectedModel={null} selectedProvider={null} />);
 
