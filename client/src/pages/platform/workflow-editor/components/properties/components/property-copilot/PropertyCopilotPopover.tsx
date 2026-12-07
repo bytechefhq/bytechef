@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import {Textarea} from '@/components/ui/textarea';
-import {Loader2Icon, PlayIcon} from 'lucide-react';
+import BetaBadge from '@/shared/components/BetaBadge';
+import {Loader2Icon, PlayIcon, SparklesIcon} from 'lucide-react';
 import {useState} from 'react';
 
 interface PropertyCopilotPopoverProps {
@@ -24,6 +25,14 @@ const PropertyCopilotPopover = ({
 
     return (
         <div className="flex w-full flex-col gap-2 p-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-content-neutral-secondary">
+                <SparklesIcon className="size-3.5" />
+
+                <span>Copilot</span>
+
+                <BetaBadge />
+            </div>
+
             <div className="relative rounded-md border border-input focus-within:ring-1 focus-within:ring-ring">
                 <Textarea
                     className="min-h-16 resize-none border-0 bg-transparent pr-9 text-sm shadow-none focus-visible:ring-0"
