@@ -16,6 +16,7 @@ import {AiHubRuntimeProvider} from '@/ee/pages/automation/ai-hub/runtime-provide
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {aiChatAskedQuestionsStore} from '@/shared/components/ai-chat/stores/useAiChatAskedQuestionsStore';
 import ErrorBoundary from '@/shared/error/ErrorBoundary';
 import Header from '@/shared/layout/Header';
@@ -318,7 +319,12 @@ const AiHub = () => {
                             <AiHubChatsSidebarToggle placement="sidebar" />
                         )
                     }
-                    title="AI Hub"
+                    title={
+                        <span className="flex items-center gap-2">
+                            AI Hub
+                            <BetaBadge />
+                        </span>
+                    }
                 />
             }
             leftSidebarOnMouseLeave={() => setChatsSidebarPeeking(false)}
