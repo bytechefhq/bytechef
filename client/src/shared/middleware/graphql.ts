@@ -258,7 +258,7 @@ export type AiHubChatsQueryVariables = Exact<{
 }>;
 
 
-export type AiHubChatsQuery = { aiHubChats: Array<{ id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean }> };
+export type AiHubChatsQuery = { aiHubChats: Array<{ id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null }> };
 
 export type CancelAiHubRunMutationVariables = Exact<{
   workspaceId: string | number;
@@ -276,7 +276,17 @@ export type CreateAiHubChatMutationVariables = Exact<{
 }>;
 
 
-export type CreateAiHubChatMutation = { createAiHubChat: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean } };
+export type CreateAiHubChatMutation = { createAiHubChat: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null } };
+
+export type CreateWorkflowChatAiHubChatMutationVariables = Exact<{
+  workspaceId: string | number;
+  environment: number;
+  workflowExecutionId: string;
+  title?: string | null | undefined;
+}>;
+
+
+export type CreateWorkflowChatAiHubChatMutation = { createWorkflowChatAiHubChat: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null } };
 
 export type DeleteAiHubChatMutationVariables = Exact<{
   workspaceId: string | number;
@@ -292,7 +302,7 @@ export type GenerateAiHubChatTitleMutationVariables = Exact<{
 }>;
 
 
-export type GenerateAiHubChatTitleMutation = { generateAiHubChatTitle: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean } };
+export type GenerateAiHubChatTitleMutation = { generateAiHubChatTitle: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null } };
 
 export type TruncateAiHubChatMessagesMutationVariables = Exact<{
   workspaceId: string | number;
@@ -309,7 +319,7 @@ export type UpdateAiHubChatMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAiHubChatMutation = { updateAiHubChat: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean } };
+export type UpdateAiHubChatMutation = { updateAiHubChat: { id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null } };
 
 export type AiHubToolApprovalDefaultToolNamesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -1079,7 +1089,7 @@ export type WorkspaceChatWorkflowsQueryVariables = Exact<{
 }>;
 
 
-export type WorkspaceChatWorkflowsQuery = { workspaceChatWorkflows: Array<{ projectDeploymentId: string, projectId: string, projectName: string, workflowExecutionId: string, workflowLabel: string }> };
+export type WorkspaceChatWorkflowsQuery = { workspaceChatWorkflows: Array<{ projectDeploymentId: string, projectWorkflowId: string, projectId: string, projectName: string, workflowExecutionId: string, workflowId: string, workflowLabel: string }> };
 
 export type WorkspaceMcpServerTagsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -4299,6 +4309,8 @@ export const AiHubChatsDocument = new TypedDocumentString(`
     lastPreview
     status
     isOwner
+    kind
+    workflowExecutionId
   }
 }
     `);
@@ -4351,6 +4363,8 @@ export const CreateAiHubChatDocument = new TypedDocumentString(`
     lastPreview
     status
     isOwner
+    kind
+    workflowExecutionId
   }
 }
     `);
@@ -4364,6 +4378,39 @@ export const useCreateAiHubChatMutation = <
       {
     mutationKey: ['createAiHubChat'],
     mutationFn: (variables?: CreateAiHubChatMutationVariables) => fetcher<CreateAiHubChatMutation, CreateAiHubChatMutationVariables>(CreateAiHubChatDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const CreateWorkflowChatAiHubChatDocument = new TypedDocumentString(`
+    mutation createWorkflowChatAiHubChat($workspaceId: ID!, $environment: Int!, $workflowExecutionId: String!, $title: String) {
+  createWorkflowChatAiHubChat(
+    workspaceId: $workspaceId
+    environment: $environment
+    workflowExecutionId: $workflowExecutionId
+    title: $title
+  ) {
+    id
+    threadId
+    title
+    lastPreview
+    status
+    isOwner
+    kind
+    workflowExecutionId
+  }
+}
+    `);
+
+export const useCreateWorkflowChatAiHubChatMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<CreateWorkflowChatAiHubChatMutation, TError, CreateWorkflowChatAiHubChatMutationVariables, TContext>) => {
+    
+    return useMutation<CreateWorkflowChatAiHubChatMutation, TError, CreateWorkflowChatAiHubChatMutationVariables, TContext>(
+      {
+    mutationKey: ['createWorkflowChatAiHubChat'],
+    mutationFn: (variables?: CreateWorkflowChatAiHubChatMutationVariables) => fetcher<CreateWorkflowChatAiHubChatMutation, CreateWorkflowChatAiHubChatMutationVariables>(CreateWorkflowChatAiHubChatDocument, variables)(),
     ...options
   }
     )};
@@ -4396,6 +4443,8 @@ export const GenerateAiHubChatTitleDocument = new TypedDocumentString(`
     lastPreview
     status
     isOwner
+    kind
+    workflowExecutionId
   }
 }
     `);
@@ -4446,6 +4495,8 @@ export const UpdateAiHubChatDocument = new TypedDocumentString(`
     lastPreview
     status
     isOwner
+    kind
+    workflowExecutionId
   }
 }
     `);
@@ -7178,9 +7229,11 @@ export const WorkspaceChatWorkflowsDocument = new TypedDocumentString(`
     query workspaceChatWorkflows($workspaceId: ID!, $environmentId: ID!) {
   workspaceChatWorkflows(workspaceId: $workspaceId, environmentId: $environmentId) {
     projectDeploymentId
+    projectWorkflowId
     projectId
     projectName
     workflowExecutionId
+    workflowId
     workflowLabel
   }
 }
