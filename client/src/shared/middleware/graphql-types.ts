@@ -325,10 +325,19 @@ export type AiHubChat = {
   id: Scalars['ID']['output'];
   /** Whether the current caller is this chat's owner. */
   isOwner: Scalars['Boolean']['output'];
+  /**
+   * Discriminator for the chat flavour. STANDARD (default) talks to the LLM agent; WORKFLOW_CHAT
+   * binds the chat to a specific workflow execution. Both kinds run through AiHubRuntimeProvider and the
+   * AG-UI endpoint; the server routes WORKFLOW_CHAT turns to WebhookBridgeAgent, which runs the workflow
+   * server-side.
+   */
+  kind: AiHubChatKind;
   lastPreview?: Maybe<Scalars['String']['output']>;
   status: AiHubChatStatus;
   threadId: Scalars['String']['output'];
   title?: Maybe<Scalars['String']['output']>;
+  /** Composite WorkflowExecutionId string the chat is bound to. Non-null when {@code kind = WORKFLOW_CHAT}. */
+  workflowExecutionId?: Maybe<Scalars['String']['output']>;
 };
 
 /**
@@ -346,6 +355,11 @@ export type AiHubChatArtifact = {
   metadataJson?: Maybe<Scalars['String']['output']>;
   type: Scalars['String']['output'];
 };
+
+export enum AiHubChatKind {
+  Standard = 'STANDARD',
+  WorkflowChat = 'WORKFLOW_CHAT'
+}
 
 /**
  * Single chat message in a chat. {@code role} is one of {@code user}/{@code assistant}/{@code system};
@@ -872,7 +886,9 @@ export type ChatWorkflow = {
   projectDeploymentId: Scalars['ID']['output'];
   projectId: Scalars['ID']['output'];
   projectName: Scalars['String']['output'];
+  projectWorkflowId: Scalars['ID']['output'];
   workflowExecutionId: Scalars['String']['output'];
+  workflowId: Scalars['ID']['output'];
   workflowLabel: Scalars['String']['output'];
 };
 
@@ -2358,6 +2374,8 @@ export type Mutation = {
   __typename?: 'Mutation';
   _placeholder?: Maybe<Scalars['Boolean']['output']>;
   addDataTableColumn: Scalars['Boolean']['output'];
+  /** Archives the caller's active workflow chats in the environment. Returns the number archived. */
+  bulkArchiveWorkflowChatAiHubChats: Scalars['Int']['output'];
   cancelAiAgentEvalRun: AiAgentEvalRun;
   /**
    * Cancels the in-flight agent run of a chat. Returns {@code true} when a live run was cancelled and
@@ -2366,6 +2384,8 @@ export type Mutation = {
    */
   cancelAiHubRun: Scalars['Boolean']['output'];
   cancelGenerationJob: Scalars['Boolean']['output'];
+  /** Stops the in-flight turn of a workflow chat. Returns true when a live turn was cancelled. */
+  cancelWorkflowChatTurn: Scalars['Boolean']['output'];
   changeAutomationProjectConfigurationConnectedUserVersion: ConfigurationMoveResult;
   createA2aProject?: Maybe<A2aProject>;
   createA2aServer?: Maybe<A2aServer>;
@@ -2406,6 +2426,12 @@ export type Mutation = {
   createMcpProject?: Maybe<McpProject>;
   createMcpProjectWorkflow?: Maybe<McpProjectWorkflow>;
   createMcpTool?: Maybe<McpTool>;
+  /**
+   * Creates a workflow chat bound to a workflow execution id. Always inserts a new chat. The caller needs the
+   * workspace VIEWER role and the WORKFLOW_VIEW scope, and the workflow must be one the workspace may chat with;
+   * otherwise the call is refused as forbidden.
+   */
+  createWorkflowChatAiHubChat: AiHubChat;
   createWorkspaceApiKey: Scalars['String']['output'];
   createWorkspaceMcpServer?: Maybe<McpServer>;
   deleteA2aProject?: Maybe<Scalars['Boolean']['output']>;
@@ -2644,6 +2670,12 @@ export type MutationAddDataTableColumnArgs = {
 };
 
 
+export type MutationBulkArchiveWorkflowChatAiHubChatsArgs = {
+  environment: Scalars['Int']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationCancelAiAgentEvalRunArgs = {
   id: Scalars['ID']['input'];
 };
@@ -2658,6 +2690,12 @@ export type MutationCancelAiHubRunArgs = {
 
 export type MutationCancelGenerationJobArgs = {
   jobId: Scalars['String']['input'];
+};
+
+
+export type MutationCancelWorkflowChatTurnArgs = {
+  id: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -2906,6 +2944,14 @@ export type MutationCreateMcpProjectWorkflowArgs = {
 
 export type MutationCreateMcpToolArgs = {
   input: McpToolInput;
+};
+
+
+export type MutationCreateWorkflowChatAiHubChatArgs = {
+  environment: Scalars['Int']['input'];
+  title?: InputMaybe<Scalars['String']['input']>;
+  workflowExecutionId: Scalars['String']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
