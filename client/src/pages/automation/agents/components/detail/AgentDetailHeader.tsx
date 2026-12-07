@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {ButtonGroup} from '@/components/ui/button-group';
 import AgentDialog from '@/pages/automation/agents/components/AgentDialog';
 import DeleteAgentAlertDialog from '@/pages/automation/agents/components/DeleteAgentAlertDialog';
@@ -11,6 +12,7 @@ import ProjectVersionHistorySheet from '@/pages/automation/project/components/Pr
 import SettingsMenu from '@/pages/automation/project/components/project-header/components/settings-menu/SettingsMenu';
 import LoadingIndicator from '@/shared/components/LoadingIndicator';
 import PublishPopover from '@/shared/components/PublishPopover';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import Header from '@/shared/layout/Header';
 import {Project, ProjectDeployment, ProjectStatus} from '@/shared/middleware/automation/configuration';
 import {useAiAgentVersionsQuery} from '@/shared/middleware/graphql';
@@ -164,13 +166,26 @@ const AgentDetailHeader = ({
                         </ButtonGroup>
 
                         {onAskCopilot && (
-                            <Button
-                                aria-label="Ask Copilot"
-                                icon={<SparklesIcon className="size-4" />}
-                                onClick={onAskCopilot}
-                                size="icon"
-                                variant="ghost"
-                            />
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        aria-label="Ask Copilot"
+                                        className="relative"
+                                        icon={
+                                            <>
+                                                <SparklesIcon className="size-4" />
+
+                                                <CopilotBetaTag />
+                                            </>
+                                        }
+                                        onClick={onAskCopilot}
+                                        size="icon"
+                                        variant="ghost"
+                                    />
+                                </TooltipTrigger>
+
+                                <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
+                            </Tooltip>
                         )}
                     </div>
                 }
