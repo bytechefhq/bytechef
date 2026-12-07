@@ -1,30 +1,13 @@
 import {Integration, WorkflowApi} from '@/ee/shared/middleware/embedded/configuration';
 import {IntegrationWorkflowKeys} from '@/ee/shared/queries/embedded/integrationWorkflows.queries';
-import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
-import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import useNavigateInDevelopment from '@/shared/hooks/useNavigateInDevelopment';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
-import {flushSync} from 'react-dom';
-import {useNavigate} from 'react-router-dom';
 import {toast} from 'sonner';
 
 export default function useOpenInEmbeddedEditor() {
-    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
-    const setCurrentEnvironmentId = useEnvironmentStore((state) => state.setCurrentEnvironmentId);
-
-    const navigate = useNavigate();
+    const navigateInDevelopment = useNavigateInDevelopment();
     const queryClient = useQueryClient();
-
-    const navigateInDevelopment = useCallback(
-        (path: string) => {
-            if (currentEnvironmentId !== DEVELOPMENT_ENVIRONMENT) {
-                flushSync(() => setCurrentEnvironmentId(DEVELOPMENT_ENVIRONMENT));
-            }
-
-            void navigate(path);
-        },
-        [currentEnvironmentId, navigate, setCurrentEnvironmentId]
-    );
 
     const openAutomation = useCallback(
         (workflowUuid?: string) => {
@@ -34,7 +17,7 @@ export default function useOpenInEmbeddedEditor() {
                 return;
             }
 
-            navigateInDevelopment(`/embedded/automations/${workflowUuid}/editor`);
+            void navigateInDevelopment(`/embedded/automations/${workflowUuid}/editor`);
         },
         [navigateInDevelopment]
     );
@@ -49,7 +32,7 @@ export default function useOpenInEmbeddedEditor() {
                 return;
             }
 
-            navigateInDevelopment(
+            void navigateInDevelopment(
                 `/embedded/integrations/${integration.id}/integration-workflows/${firstIntegrationWorkflowId}`
             );
         },
@@ -74,7 +57,7 @@ export default function useOpenInEmbeddedEditor() {
                     return;
                 }
 
-                navigateInDevelopment(
+                void navigateInDevelopment(
                     `/embedded/integrations/${integrationId}/integration-workflows/${matchingWorkflow.integrationWorkflowId}`
                 );
             } catch {

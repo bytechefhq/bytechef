@@ -47,6 +47,13 @@ describe('DevelopmentProjectDeploymentsRedirect', () => {
         expect(screen.getByText('/automation/projects none')).toBeInTheDocument();
     });
 
+    it('stays put while the page waits for its environment to come back', () => {
+        renderRedirect({pathname: '/automation/deployments', search: '?projectId=7', state: {returnEnvironmentId: 2}});
+
+        expect(screen.queryByText(/\/automation\/projects/)).not.toBeInTheDocument();
+        expect(screen.queryByText('Deployments page')).not.toBeInTheDocument();
+    });
+
     it('renders the deployments page outside development', () => {
         environmentStore.setState({currentEnvironmentId: 2});
 
