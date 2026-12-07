@@ -1,5 +1,6 @@
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {useAiAgentEvalsStore} from '@/pages/platform/cluster-element-editor/ai-agent-evals/stores/useAiAgentEvalsStore';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {
     MODE,
@@ -245,15 +246,17 @@ const ClusterFrameShell = ({children, data, nodeId, nodeMenu}: ClusterFrameShell
                                 <TooltipTrigger asChild>
                                     <button
                                         aria-label="Open Copilot panel"
-                                        className={HEADER_BUTTON_CLASSNAME}
+                                        className={twMerge(HEADER_BUTTON_CLASSNAME, 'relative')}
                                         onClick={handleOpenCopilot}
                                         type="button"
                                     >
                                         <SparklesIcon className="size-3.5" />
+
+                                        <CopilotBetaTag className="-top-1.5 -right-2" />
                                     </button>
                                 </TooltipTrigger>
 
-                                <TooltipContent>Open Copilot panel</TooltipContent>
+                                <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
                             </Tooltip>
                         )}
 

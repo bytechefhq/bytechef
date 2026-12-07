@@ -1,5 +1,6 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {AlertTriangleIcon, BlocksIcon, CableIcon, Code2Icon, PlugIcon, SlidersIcon, SparklesIcon} from 'lucide-react';
@@ -118,7 +119,13 @@ const WorkflowRightSidebar = ({
                         onClick: onWorkflowCodeEditorClick,
                     },
                     {
-                        icon: <SparklesIcon />,
+                        icon: (
+                            <span className="relative">
+                                <SparklesIcon />
+
+                                <CopilotBetaTag className="-top-2 -right-3" />
+                            </span>
+                        ),
                         name: 'Copilot',
                         onClick: onCopilotClick,
                     },
@@ -168,6 +175,8 @@ const WorkflowRightSidebar = ({
                         ? `Workflow Connections, ${missingConnectionCount} missing`
                         : item.name;
 
+                const tooltip = item.name === 'Copilot' ? 'Open Copilot panel (Beta)' : item.name;
+
                 return (
                     <Tooltip key={item.name}>
                         <TooltipTrigger asChild>
@@ -185,7 +194,7 @@ const WorkflowRightSidebar = ({
                             />
                         </TooltipTrigger>
 
-                        <TooltipContent side="left">{item.name}</TooltipContent>
+                        <TooltipContent side="left">{tooltip}</TooltipContent>
                     </Tooltip>
                 );
             })}

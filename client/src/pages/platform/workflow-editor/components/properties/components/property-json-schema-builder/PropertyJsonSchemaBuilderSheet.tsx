@@ -2,10 +2,12 @@ import Button from '@/components/Button/Button';
 import JsonSchemaBuilder from '@/components/JsonSchemaBuilder/JsonSchemaBuilder';
 import {SchemaRecordType} from '@/components/JsonSchemaBuilder/utils/types';
 import {Note} from '@/components/Note';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Sheet, SheetCloseButton, SheetContent, SheetTitle} from '@/components/ui/sheet';
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import {useResponseSchemaNoteStore} from '@/pages/platform/workflow-editor/stores/useResponseSchemaNoteStore';
 import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {useJsonSchemaModelPath} from '@/shared/components/monaco/useJsonSchemaModelPath';
 import {SPACE} from '@/shared/constants';
@@ -144,13 +146,28 @@ const PropertyJsonSchemaBuilderSheet = ({
                                 </TabsList>
 
                                 {copilotAvailable && (
-                                    <Button
-                                        aria-label="Copilot"
-                                        icon={<SparklesIcon className="size-4" />}
-                                        onClick={copilotPanelOpen ? handleCopilotClose : handleCopilotOpen}
-                                        size="icon"
-                                        variant="ghost"
-                                    />
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <Button
+                                                aria-label="Copilot"
+                                                className="relative"
+                                                icon={
+                                                    <>
+                                                        <SparklesIcon className="size-4" />
+
+                                                        <CopilotBetaTag />
+                                                    </>
+                                                }
+                                                onClick={copilotPanelOpen ? handleCopilotClose : handleCopilotOpen}
+                                                size="icon"
+                                                variant="ghost"
+                                            />
+                                        </TooltipTrigger>
+
+                                        <TooltipContent>
+                                            {copilotPanelOpen ? 'Close Copilot panel' : 'Open Copilot panel (Beta)'}
+                                        </TooltipContent>
+                                    </Tooltip>
                                 )}
 
                                 <SheetCloseButton />

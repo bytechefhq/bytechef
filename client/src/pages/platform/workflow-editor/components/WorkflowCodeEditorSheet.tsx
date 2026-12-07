@@ -13,6 +13,7 @@ import useWorkflowCodeEditorSheet from '@/pages/platform/workflow-editor/hooks/u
 import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {CompletionContextType} from '@/shared/components/monaco/completion/completionTypes';
 import {useCompletionContext} from '@/shared/components/monaco/completion/useCompletionContext';
@@ -226,15 +227,21 @@ const WorkflowCodeEditorSheet = ({
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
-                                            className="[&_svg]:size-5"
-                                            icon={<SparklesIcon />}
+                                            className="relative [&_svg]:size-5"
+                                            icon={
+                                                <>
+                                                    <SparklesIcon />
+
+                                                    <CopilotBetaTag />
+                                                </>
+                                            }
                                             onClick={handleCopilotClick}
                                             size="icon"
                                             variant="ghost"
                                         />
                                     </TooltipTrigger>
 
-                                    <TooltipContent>Open Copilot panel</TooltipContent>
+                                    <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
                                 </Tooltip>
                             )}
 

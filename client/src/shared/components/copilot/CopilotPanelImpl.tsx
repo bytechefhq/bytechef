@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Thread} from '@/components/assistant-ui/thread';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import BetaBadge from '@/shared/components/BetaBadge';
 import ModeSwitch from '@/shared/components/ModeSwitch/ModeSwitch';
 import {aiChatDataComponents} from '@/shared/components/ai-chat/messages/aiChatDataComponents';
 import NoAiProvidersEmptyState from '@/shared/components/ai/NoAiProvidersEmptyState';
@@ -173,7 +174,11 @@ export const CopilotPanelContent = ({className, headerClassName, onClose, source
                 )}
             >
                 <div className="flex items-center space-x-1">
-                    <BotMessageSquareIcon className="size-6" /> <h4>AI Copilot</h4>
+                    <BotMessageSquareIcon className="size-6" />
+
+                    <h4>AI Copilot</h4>
+
+                    <BetaBadge />
                 </div>
 
                 <div className="flex items-center gap-1">

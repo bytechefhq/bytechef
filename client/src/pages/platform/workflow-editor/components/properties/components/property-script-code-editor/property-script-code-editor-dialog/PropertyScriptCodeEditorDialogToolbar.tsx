@@ -5,6 +5,7 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {ButtonGroup, ButtonGroupSeparator} from '@/components/ui/button-group';
 import {usePropertyScriptCodeEditorDialogToolbar} from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/property-script-code-editor-dialog/hooks';
 import {usePropertyScriptCodeEditorDialogStore} from '@/pages/platform/workflow-editor/components/properties/components/property-script-code-editor/property-script-code-editor-dialog/stores/usePropertyScriptCodeEditorDialogStore';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import {PanelRightIcon, PlayIcon, SaveIcon, SparklesIcon, SquareIcon, XIcon} from 'lucide-react';
 import {useShallow} from 'zustand/react/shallow';
 
@@ -110,15 +111,21 @@ const PropertyScriptCodeEditorDialogToolbar = ({
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <Button
-                                className="[&_svg]:size-5"
-                                icon={<SparklesIcon />}
+                                className="relative [&_svg]:size-5"
+                                icon={
+                                    <>
+                                        <SparklesIcon />
+
+                                        <CopilotBetaTag />
+                                    </>
+                                }
                                 onClick={handleCopilotClick}
                                 size="icon"
                                 variant="ghost"
                             />
                         </TooltipTrigger>
 
-                        <TooltipContent>Open Copilot panel</TooltipContent>
+                        <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
                     </Tooltip>
                 )}
 
