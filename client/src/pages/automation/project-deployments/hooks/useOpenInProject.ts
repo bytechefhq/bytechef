@@ -1,34 +1,24 @@
-import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import useNavigateInDevelopment from '@/shared/hooks/useNavigateInDevelopment';
 import {ProjectApi, WorkflowApi} from '@/shared/middleware/automation/configuration';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
-import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
-import {flushSync} from 'react-dom';
-import {useNavigate} from 'react-router-dom';
 import {toast} from 'sonner';
 
 const PROJECTS_HREF = '/automation/projects';
 
 export default function useOpenInProject({onBeforeNavigate}: {onBeforeNavigate?: () => void} = {}) {
-    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
-    const setCurrentEnvironmentId = useEnvironmentStore((state) => state.setCurrentEnvironmentId);
-
-    const navigate = useNavigate();
+    const navigateInDevelopmentEnvironment = useNavigateInDevelopment();
     const queryClient = useQueryClient();
 
     const navigateInDevelopment = useCallback(
         (path: string) => {
             onBeforeNavigate?.();
 
-            if (currentEnvironmentId !== DEVELOPMENT_ENVIRONMENT) {
-                flushSync(() => setCurrentEnvironmentId(DEVELOPMENT_ENVIRONMENT));
-            }
-
-            void navigate(path);
+            void navigateInDevelopmentEnvironment(path);
         },
-        [currentEnvironmentId, navigate, onBeforeNavigate, setCurrentEnvironmentId]
+        [navigateInDevelopmentEnvironment, onBeforeNavigate]
     );
 
     const openProject = useCallback(

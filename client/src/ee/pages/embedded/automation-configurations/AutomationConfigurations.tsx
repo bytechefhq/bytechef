@@ -6,8 +6,8 @@ import AutomationProjectConfigurationDialog from '@/ee/pages/embedded/automation
 import AutomationProjectConfigurationList from '@/ee/pages/embedded/automations/components/automation-project-configuration-list/AutomationProjectConfigurationList';
 import {getEnvironmentName} from '@/ee/pages/embedded/automations/components/automation-project-configuration-list/automationProjectConfigurationList-utils';
 import ListGroupHeader from '@/shared/components/ListGroupHeader';
-import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
+import useNavigateInDevelopment from '@/shared/hooks/useNavigateInDevelopment';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import LeftSidebarFilterNav from '@/shared/layout/LeftSidebarFilterNav';
@@ -19,8 +19,7 @@ import {
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {FolderIcon, SendIcon, Settings2Icon} from 'lucide-react';
 import {useCallback, useMemo, useState} from 'react';
-import {flushSync} from 'react-dom';
-import {useNavigate, useSearchParams} from 'react-router-dom';
+import {useSearchParams} from 'react-router-dom';
 
 import AutomationConfigurationsEmptyState from './AutomationConfigurationsEmptyState';
 import AutomationConfigurationsFilterTitle from './AutomationConfigurationsFilterTitle';
@@ -39,9 +38,8 @@ const AutomationConfigurations = () => {
     const [configurationDialog, setConfigurationDialog] = useState<ConfigurationDialogStateI | undefined>();
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
-    const setCurrentEnvironmentId = useEnvironmentStore((state) => state.setCurrentEnvironmentId);
 
-    const navigate = useNavigate();
+    const navigateInDevelopment = useNavigateInDevelopment();
     const [searchParams] = useSearchParams();
 
     const {
@@ -79,10 +77,8 @@ const AutomationConfigurations = () => {
     const handleCreateConfiguration = useCallback(() => setConfigurationDialog({}), []);
 
     const handleGoToAutomations = useCallback(() => {
-        flushSync(() => setCurrentEnvironmentId(DEVELOPMENT_ENVIRONMENT));
-
-        void navigate('/embedded/automations');
-    }, [navigate, setCurrentEnvironmentId]);
+        void navigateInDevelopment('/embedded/automations');
+    }, [navigateInDevelopment]);
 
     return (
         <LayoutContainer
