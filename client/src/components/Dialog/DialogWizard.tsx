@@ -12,12 +12,21 @@ interface DialogWizardProps extends Omit<DialogStepsProviderProps, 'children'> {
     footer: ReactNode;
     icon?: ReactElement;
     title: string;
+    titleBadge?: ReactNode;
 }
 
-function DialogWizard({children, description, footer, icon, title, ...stepsProviderProps}: DialogWizardProps) {
+function DialogWizard({
+    children,
+    description,
+    footer,
+    icon,
+    title,
+    titleBadge,
+    ...stepsProviderProps
+}: DialogWizardProps) {
     return (
         <DialogStepsProvider {...stepsProviderProps}>
-            <DialogSidebar description={description} icon={icon} title={title}>
+            <DialogSidebar description={description} icon={icon} title={title} titleBadge={titleBadge}>
                 <DialogSteps />
 
                 <DialogStepIndicator />

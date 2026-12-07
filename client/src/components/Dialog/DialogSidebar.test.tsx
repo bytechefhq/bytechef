@@ -50,6 +50,12 @@ describe('DialogSidebar - Content', () => {
         expect(screen.getByTestId('sidebar-icon')).toBeInTheDocument();
     });
 
+    it('should render the title badge next to the heading', () => {
+        renderInDialog(<DialogSidebar title="New Deployment" titleBadge={<span>Beta</span>} />);
+
+        expect(screen.getByText('Beta')).toBeInTheDocument();
+    });
+
     it('should render children after the heading', () => {
         renderInDialog(
             <DialogSidebar title="New Deployment">
