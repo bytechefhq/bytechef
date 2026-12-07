@@ -14,6 +14,7 @@ import useAiSkills from '@/pages/automation/ai/skills/hooks/useAiSkills';
 import useAiSkillsTagFilterGroups from '@/pages/automation/ai/skills/hooks/useAiSkillsTagFilterGroups';
 import useAiSkillDetailToolbarStore from '@/pages/automation/ai/skills/stores/useAiSkillDetailToolbarStore';
 import {useAiSkillsStore} from '@/pages/automation/ai/skills/stores/useAiSkillsStore';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import CopilotButton from '@/shared/components/copilot/CopilotButton';
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import FilterBadges from '@/shared/components/filters/FilterBadges';
@@ -120,15 +121,21 @@ const AiSkills = () => {
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <Button
-                                className="[&_svg]:size-5"
-                                icon={<SparklesIcon />}
+                                className="relative [&_svg]:size-5"
+                                icon={
+                                    <>
+                                        <SparklesIcon />
+
+                                        <CopilotBetaTag />
+                                    </>
+                                }
                                 onClick={handlers.onCopilot}
                                 size="icon"
                                 variant="ghost"
                             />
                         </TooltipTrigger>
 
-                        <TooltipContent>Open Copilot panel</TooltipContent>
+                        <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
                     </Tooltip>
                 )}
 

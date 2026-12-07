@@ -85,6 +85,22 @@ describe('CopilotButton', () => {
         expect(screen.queryByLabelText('Ask Copilot')).not.toBeInTheDocument();
     });
 
+    it('should mark the button as beta with a corner tag and the tooltip', async () => {
+        render(
+            <TooltipProvider>
+                <CopilotButton source={Source.DATA_TABLE} />
+            </TooltipProvider>
+        );
+
+        const button = screen.getByLabelText('Ask Copilot');
+
+        expect(button).toContainElement(screen.getByText('Beta'));
+
+        await userEvent.hover(button);
+
+        expect(await screen.findByRole('tooltip', {name: 'Open Copilot panel (Beta)'})).toBeInTheDocument();
+    });
+
     it('should set an ASK context for the source and open the panel', async () => {
         render(
             <TooltipProvider>
