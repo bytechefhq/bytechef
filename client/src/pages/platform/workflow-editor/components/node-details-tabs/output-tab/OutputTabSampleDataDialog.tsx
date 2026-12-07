@@ -1,9 +1,11 @@
 import Button from '@/components/Button/Button';
 import {Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogMain} from '@/components/Dialog';
 import {Input} from '@/components/Input/Input';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Label} from '@/components/ui/label';
 import {Skeleton} from '@/components/ui/skeleton';
 import MonacoEditorLoader from '@/shared/components/MonacoEditorLoader';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {EDITOR_PLACEHOLDER, SPACE} from '@/shared/constants';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -170,13 +172,28 @@ const OutputTabSampleDataDialog = ({
                         }
                         endContent={
                             copilotAvailable && (
-                                <Button
-                                    aria-label="Copilot"
-                                    icon={<SparklesIcon className="size-4" />}
-                                    onClick={copilotPanelOpen ? handleCopilotClose : handleCopilotOpen}
-                                    size="icon"
-                                    variant="ghost"
-                                />
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Button
+                                            aria-label="Copilot"
+                                            className="relative"
+                                            icon={
+                                                <>
+                                                    <SparklesIcon className="size-4" />
+
+                                                    <CopilotBetaTag />
+                                                </>
+                                            }
+                                            onClick={copilotPanelOpen ? handleCopilotClose : handleCopilotOpen}
+                                            size="icon"
+                                            variant="ghost"
+                                        />
+                                    </TooltipTrigger>
+
+                                    <TooltipContent>
+                                        {copilotPanelOpen ? 'Close Copilot panel' : 'Open Copilot panel (Beta)'}
+                                    </TooltipContent>
+                                </Tooltip>
                             )
                         }
                         title="Upload Sample Output Data"
