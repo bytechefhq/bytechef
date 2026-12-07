@@ -71,7 +71,7 @@
         "eslint-plugin-react-hooks": "7.1.1",
         "eslint-plugin-react-refresh": "0.5.2",
         "eslint-plugin-storybook": "10.4.1",
-        "glob": "13.0.6",
+        "glob": "14.0.6",
         "globals": "17.6.0",
         "jsdom": "29.1.1",
         "prettier": "3.8.3",
