@@ -13,6 +13,7 @@ interface DialogWizardProps extends Omit<DialogStepsProviderProps, 'children'> {
     headerEndContent?: ReactNode;
     icon?: ReactElement;
     title: string;
+    titleBadge?: ReactNode;
 }
 
 function DialogWizard({
@@ -22,11 +23,12 @@ function DialogWizard({
     headerEndContent,
     icon,
     title,
+    titleBadge,
     ...stepsProviderProps
 }: DialogWizardProps) {
     return (
         <DialogStepsProvider {...stepsProviderProps}>
-            <DialogSidebar description={description} icon={icon} title={title}>
+            <DialogSidebar description={description} icon={icon} title={title} titleBadge={titleBadge}>
                 <DialogSteps />
 
                 <DialogStepIndicator />

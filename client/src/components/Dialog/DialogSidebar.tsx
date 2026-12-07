@@ -5,9 +5,10 @@ interface DialogSidebarProps extends Omit<ComponentPropsWithRef<'div'>, 'title'>
     description?: ReactNode;
     icon?: ReactElement;
     title: string;
+    titleBadge?: ReactNode;
 }
 
-const DialogSidebar = ({children, className, description, icon, title, ...props}: DialogSidebarProps) => (
+const DialogSidebar = ({children, className, description, icon, title, titleBadge, ...props}: DialogSidebarProps) => (
     <div
         className={twMerge('hidden w-80 shrink-0 flex-col gap-4 p-4 lg:flex', className)}
         data-slot="dialog-sidebar"
@@ -24,6 +25,8 @@ const DialogSidebar = ({children, className, description, icon, title, ...props}
                 <h2 aria-hidden="true" className="text-xl leading-7 font-bold text-content-neutral-primary">
                     {title}
                 </h2>
+
+                {titleBadge}
             </div>
 
             {description && (
