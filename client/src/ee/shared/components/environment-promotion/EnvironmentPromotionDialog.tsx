@@ -1,4 +1,5 @@
 import {Dialog, DialogContent, type DialogStepI, DialogWizard, useDialogSteps} from '@/components/Dialog';
+import BetaBadge from '@/shared/components/BetaBadge';
 import {ENVIRONMENT_CONFIGS} from '@/shared/constants/environmentConfigs';
 import useNavigateInEnvironment from '@/shared/hooks/useNavigateInEnvironment';
 import {PromotionResourceType} from '@/shared/middleware/graphql';
@@ -241,6 +242,7 @@ const EnvironmentPromotionDialog = ({
                     resetKey={wizardResetKey}
                     steps={steps}
                     title={`Promote "${sourceName}"`}
+                    titleBadge={<BetaBadge />}
                 >
                     <EnvironmentPromotionStepContent promotionDialog={promotionDialog} />
                 </DialogWizard>
