@@ -376,7 +376,7 @@ describe('KnowledgeBaseListItem', () => {
         expect(screen.queryByRole('button', {name: /^Promote to environment/})).not.toBeInTheDocument();
     });
 
-    it('hides Promote to environment outside the enterprise edition', () => {
+    it('shows Promote to environment as an Enterprise Edition feature outside the enterprise edition', () => {
         hoisted.edition = 'CE';
 
         render(
@@ -387,7 +387,9 @@ describe('KnowledgeBaseListItem', () => {
             />
         );
 
-        expect(screen.queryByRole('button', {name: /^Promote to environment/})).not.toBeInTheDocument();
+        const promoteMenuItem = screen.getByRole('button', {name: /^Promote to environment/});
+
+        expect(promoteMenuItem).toHaveTextContent('EE');
     });
 
     it('opens the promotion dialog for the knowledge base without opening the knowledge base', async () => {

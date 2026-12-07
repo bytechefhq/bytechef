@@ -7,18 +7,14 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
+import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
+import PromoteToEnvironmentMenuItem from '@/ee/shared/components/environment-promotion/PromoteToEnvironmentMenuItem';
 import {IntegrationInstanceConfigurationKeys} from '@/ee/shared/queries/embedded/integrationInstanceConfigurations.queries';
-import BetaBadge from '@/shared/components/BetaBadge';
-import EEVersion from '@/shared/edition/EEVersion';
-import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
+import {PromotionResourceType} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {EditIcon, EllipsisVerticalIcon, RefreshCcwIcon, RocketIcon, Trash2Icon, UsersIcon} from 'lucide-react';
-import {Suspense, lazy, useState} from 'react';
-
-const EnvironmentPromotionDialog = lazy(
-    () => import('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog')
-);
+import {EditIcon, EllipsisVerticalIcon, RefreshCcwIcon, Trash2Icon, UsersIcon} from 'lucide-react';
+import {useState} from 'react';
 
 interface IntegrationInstanceConfigurationListItemDropdownMenuProps {
     integrationInstanceConfigurationId: number;
@@ -46,10 +42,6 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const queryClient = useQueryClient();
-
-    const environmentsQuery = useEnvironmentsQuery();
-
-    const showPromoteToEnvironment = (environmentsQuery.data?.environments?.length ?? 0) >= 2;
 
     return (
         <>
@@ -85,17 +77,7 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
                         )}
                     </Tooltip>
 
-                    {showPromoteToEnvironment && (
-                        <EEVersion hidden={true}>
-                            <DropdownMenuItem onClick={() => setShowPromotionDialog(true)}>
-                                <RocketIcon />
-
-                                <span>Promote to environment…</span>
-
-                                <BetaBadge className="ml-auto" />
-                            </DropdownMenuItem>
-                        </EEVersion>
-                    )}
+                    <PromoteToEnvironmentMenuItem onClick={() => setShowPromotionDialog(true)} />
 
                     <DropdownMenuSeparator />
 
@@ -109,23 +91,19 @@ const IntegrationInstanceConfigurationListItemDropdownMenu = ({
             </DropdownMenu>
 
             {showPromotionDialog && (
-                <EEVersion hidden={true}>
-                    <Suspense fallback={null}>
-                        <EnvironmentPromotionDialog
-                            onClose={() => setShowPromotionDialog(false)}
-                            onPromoted={() => {
-                                void queryClient.invalidateQueries({
-                                    queryKey: IntegrationInstanceConfigurationKeys.integrationInstanceConfigurations,
-                                });
-                            }}
-                            resourceType={PromotionResourceType.IntegrationInstanceConfiguration}
-                            sourceEnvironmentId={Number(currentEnvironmentId)}
-                            sourceId={String(integrationInstanceConfigurationId)}
-                            sourceName={integrationInstanceConfigurationName}
-                            targetListPath="/embedded/configurations"
-                        />
-                    </Suspense>
-                </EEVersion>
+                <EnvironmentPromotionDialogLoader
+                    onClose={() => setShowPromotionDialog(false)}
+                    onPromoted={() => {
+                        void queryClient.invalidateQueries({
+                            queryKey: IntegrationInstanceConfigurationKeys.integrationInstanceConfigurations,
+                        });
+                    }}
+                    resourceType={PromotionResourceType.IntegrationInstanceConfiguration}
+                    sourceEnvironmentId={Number(currentEnvironmentId)}
+                    sourceId={String(integrationInstanceConfigurationId)}
+                    sourceName={integrationInstanceConfigurationName}
+                    targetListPath="/embedded/configurations"
+                />
             )}
         </>
     );
