@@ -1,4 +1,5 @@
-import useNavigateInDevelopment from '@/shared/hooks/useNavigateInDevelopment';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import useNavigateInEnvironment from '@/shared/hooks/useNavigateInEnvironment';
 import {ProjectApi, WorkflowApi} from '@/shared/middleware/automation/configuration';
 import {ProjectWorkflowKeys} from '@/shared/queries/automation/projectWorkflows.queries';
 import {ProjectKeys} from '@/shared/queries/automation/projects.queries';
@@ -9,16 +10,16 @@ import {toast} from 'sonner';
 const PROJECTS_HREF = '/automation/projects';
 
 export default function useOpenInProject({onBeforeNavigate}: {onBeforeNavigate?: () => void} = {}) {
-    const navigateInDevelopmentEnvironment = useNavigateInDevelopment();
+    const navigateInEnvironment = useNavigateInEnvironment();
     const queryClient = useQueryClient();
 
     const navigateInDevelopment = useCallback(
         (path: string) => {
             onBeforeNavigate?.();
 
-            void navigateInDevelopmentEnvironment(path);
+            navigateInEnvironment(DEVELOPMENT_ENVIRONMENT, path);
         },
-        [navigateInDevelopmentEnvironment, onBeforeNavigate]
+        [navigateInEnvironment, onBeforeNavigate]
     );
 
     const openProject = useCallback(

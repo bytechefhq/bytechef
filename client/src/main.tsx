@@ -5,6 +5,7 @@ import './styles/index.css';
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import I18n from '@/i18n';
 import {buildLoginPath} from '@/shared/auth/login-redirect-utils';
+import {registerEnvironmentHistoryRestore} from '@/shared/navigation/environmentHistory';
 import {ConditionalPostHogProvider} from '@/shared/providers/conditional-posthog-provider';
 import {ThemeProvider} from '@/shared/providers/theme-provider';
 import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
@@ -21,6 +22,8 @@ import {initUserGuiding} from './hooks/useUserGuiding';
 import {getRouter as getMainRouter} from './routes';
 
 registerStaleChunkReload();
+
+registerEnvironmentHistoryRestore();
 
 guardDomAgainstTranslation();
 

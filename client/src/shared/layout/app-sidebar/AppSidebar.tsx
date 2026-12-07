@@ -19,7 +19,7 @@ import {ENVIRONMENT_CONFIGS} from '@/shared/constants/environmentConfigs';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {type LucideIcon, PanelLeftIcon} from 'lucide-react';
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
-import {Link, useLocation, useNavigate} from 'react-router-dom';
+import {Link, useLocation} from 'react-router-dom';
 
 import AppSidebarCollapsedGroup from './AppSidebarCollapsedGroup';
 import AppSidebarCollapsibleGroup from './AppSidebarCollapsibleGroup';
@@ -53,8 +53,6 @@ export function AppSidebar({navigation}: AppSidebarProps) {
 
     const {pathname} = useLocation();
 
-    const navigate = useNavigate();
-
     const {isMobile, state, toggleSidebar} = useSidebar();
 
     const currentEnvironmentId = useEnvironmentStore((environmentState) => environmentState.currentEnvironmentId);
@@ -71,18 +69,20 @@ export function AppSidebar({navigation}: AppSidebarProps) {
 
     const isOnPath = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
-    const handleEnvironmentChange = (environmentId: number) => {
+    const getEnvironmentSwitchPath = (environmentId: number) => {
         if (environmentId === DEVELOPMENT_ENVIRONMENT) {
-            return;
+            return undefined;
         }
 
         if (isOnPath('/automation/projects')) {
-            void navigate('/automation/deployments');
+            return '/automation/deployments';
         } else if (isOnPath('/embedded/integrations')) {
-            void navigate('/embedded/configurations');
+            return '/embedded/configurations';
         } else if (isOnPath('/embedded/automations')) {
-            void navigate('/embedded/automation-configurations');
+            return '/embedded/automation-configurations';
         }
+
+        return undefined;
     };
 
     const sections = useMemo(() => {
@@ -143,7 +143,7 @@ export function AppSidebar({navigation}: AppSidebarProps) {
                 <div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-3">
                     <AppSidebarWorkspaceSelect />
 
-                    {pathname !== '/' && <EnvironmentSelect onChange={handleEnvironmentChange} variant="icon" />}
+                    {pathname !== '/' && <EnvironmentSelect getSwitchPath={getEnvironmentSwitchPath} variant="icon" />}
 
                     {!collapsed && (
                         <Tooltip>

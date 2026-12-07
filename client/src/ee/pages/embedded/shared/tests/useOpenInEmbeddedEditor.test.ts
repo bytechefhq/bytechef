@@ -1,7 +1,7 @@
 import {Integration} from '@/ee/shared/middleware/embedded/configuration';
 import {DEVELOPMENT_ENVIRONMENT, STAGING_ENVIRONMENT} from '@/shared/constants';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
-import {act, renderHook, waitFor} from '@testing-library/react';
+import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import useOpenInEmbeddedEditor from '../useOpenInEmbeddedEditor';
@@ -26,7 +26,6 @@ vi.mock('react-router-dom', async (importOriginal) => {
 
     return {
         ...actual,
-        useLocation: () => ({hash: '', key: 'default', pathname: '/embedded/configurations', search: '', state: null}),
         useNavigate: () => navigateMock,
     };
 });
@@ -42,28 +41,18 @@ describe('useOpenInEmbeddedEditor', () => {
         environmentStore.setState({currentEnvironmentId: DEVELOPMENT_ENVIRONMENT});
     });
 
-    it('marks the page it leaves and switches to Development before opening an automation workflow from another environment', async () => {
+    it('switches to Development before opening an automation workflow from another environment', () => {
         environmentStore.setState({currentEnvironmentId: STAGING_ENVIRONMENT});
 
-        const environmentIdsAtNavigation: number[] = [];
-
         navigateMock.mockImplementation(() => {
-            environmentIdsAtNavigation.push(environmentStore.getState().currentEnvironmentId);
+            expect(environmentStore.getState().currentEnvironmentId).toBe(DEVELOPMENT_ENVIRONMENT);
         });
 
         const {result} = renderHook(() => useOpenInEmbeddedEditor());
 
         act(() => result.current.openAutomation('workflow-uuid'));
 
-        await waitFor(() => expect(navigateMock).toHaveBeenCalledTimes(2), {interval: 5, timeout: 5000});
-
-        expect(navigateMock).toHaveBeenNthCalledWith(
-            1,
-            {hash: '', pathname: '/embedded/configurations', search: ''},
-            {flushSync: true, replace: true, state: {returnEnvironmentId: STAGING_ENVIRONMENT}}
-        );
-        expect(navigateMock).toHaveBeenNthCalledWith(2, '/embedded/automations/workflow-uuid/editor');
-        expect(environmentIdsAtNavigation).toEqual([STAGING_ENVIRONMENT, DEVELOPMENT_ENVIRONMENT]);
+        expect(navigateMock).toHaveBeenCalledWith('/embedded/automations/workflow-uuid/editor', undefined);
     });
 
     it('stays put with a toast when the project has no workflows', () => {
@@ -80,7 +69,7 @@ describe('useOpenInEmbeddedEditor', () => {
 
         act(() => result.current.openIntegration({id: 5, integrationWorkflowIds: [31, 32]} as Integration));
 
-        expect(navigateMock).toHaveBeenCalledWith('/embedded/integrations/5/integration-workflows/31');
+        expect(navigateMock).toHaveBeenCalledWith('/embedded/integrations/5/integration-workflows/31', undefined);
     });
 
     it('stays put with a toast when the integration has no workflows', () => {
@@ -104,7 +93,7 @@ describe('useOpenInEmbeddedEditor', () => {
 
         await act(() => result.current.openIntegrationWorkflow(5, 'configured-uuid'));
 
-        expect(navigateMock).toHaveBeenCalledWith('/embedded/integrations/5/integration-workflows/42');
+        expect(navigateMock).toHaveBeenCalledWith('/embedded/integrations/5/integration-workflows/42', undefined);
         expect(environmentStore.getState().currentEnvironmentId).toBe(DEVELOPMENT_ENVIRONMENT);
     });
 

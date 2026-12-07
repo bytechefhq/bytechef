@@ -1,10 +1,9 @@
 import {Dialog, DialogContent, type DialogStepI, DialogWizard, useDialogSteps} from '@/components/Dialog';
 import {ENVIRONMENT_CONFIGS} from '@/shared/constants/environmentConfigs';
+import useNavigateInEnvironment from '@/shared/hooks/useNavigateInEnvironment';
 import {PromotionResourceType} from '@/shared/middleware/graphql';
-import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {RocketIcon} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
-import {useNavigate} from 'react-router-dom';
 import {toast} from 'sonner';
 
 import EnvironmentPromotionChangesStep from './EnvironmentPromotionChangesStep';
@@ -126,7 +125,7 @@ const EnvironmentPromotionDialog = ({
 
     const promotionDialog = useEnvironmentPromotionDialog({resourceType, sourceEnvironmentId, sourceId});
 
-    const navigate = useNavigate();
+    const navigateInEnvironment = useNavigateInEnvironment();
 
     const {
         destructiveChangeCount,
@@ -203,9 +202,7 @@ const EnvironmentPromotionDialog = ({
             action: {
                 label: `View in ${targetLabel}`,
                 onClick: () => {
-                    environmentStore.getState().setCurrentEnvironmentId(targetEnvironmentId);
-
-                    void navigate(targetListPath, {
+                    navigateInEnvironment(targetEnvironmentId, targetListPath, {
                         state:
                             resourceType === PromotionResourceType.ProjectDeployment
                                 ? {projectDeploymentId: +targetId}

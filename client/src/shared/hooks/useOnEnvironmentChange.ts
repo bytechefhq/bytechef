@@ -1,3 +1,4 @@
+import {isEnvironmentTransitionPending} from '@/shared/navigation/environmentHistory';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useEffect, useRef} from 'react';
 
@@ -15,6 +16,10 @@ export function useOnEnvironmentChange(callback: () => void): void {
         }
 
         previousEnvironmentIdRef.current = currentEnvironmentId;
+
+        if (isEnvironmentTransitionPending()) {
+            return;
+        }
 
         callbackRef.current();
     }, [currentEnvironmentId]);

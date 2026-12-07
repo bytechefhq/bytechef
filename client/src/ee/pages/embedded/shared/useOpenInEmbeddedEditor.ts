@@ -1,12 +1,13 @@
 import {Integration, WorkflowApi} from '@/ee/shared/middleware/embedded/configuration';
 import {IntegrationWorkflowKeys} from '@/ee/shared/queries/embedded/integrationWorkflows.queries';
-import useNavigateInDevelopment from '@/shared/hooks/useNavigateInDevelopment';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import useNavigateInEnvironment from '@/shared/hooks/useNavigateInEnvironment';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
 import {toast} from 'sonner';
 
 export default function useOpenInEmbeddedEditor() {
-    const navigateInDevelopment = useNavigateInDevelopment();
+    const navigateInEnvironment = useNavigateInEnvironment();
     const queryClient = useQueryClient();
 
     const openAutomation = useCallback(
@@ -17,9 +18,9 @@ export default function useOpenInEmbeddedEditor() {
                 return;
             }
 
-            void navigateInDevelopment(`/embedded/automations/${workflowUuid}/editor`);
+            navigateInEnvironment(DEVELOPMENT_ENVIRONMENT, `/embedded/automations/${workflowUuid}/editor`);
         },
-        [navigateInDevelopment]
+        [navigateInEnvironment]
     );
 
     const openIntegration = useCallback(
@@ -32,11 +33,12 @@ export default function useOpenInEmbeddedEditor() {
                 return;
             }
 
-            void navigateInDevelopment(
+            navigateInEnvironment(
+                DEVELOPMENT_ENVIRONMENT,
                 `/embedded/integrations/${integration.id}/integration-workflows/${firstIntegrationWorkflowId}`
             );
         },
-        [navigateInDevelopment]
+        [navigateInEnvironment]
     );
 
     const openIntegrationWorkflow = useCallback(
@@ -57,14 +59,15 @@ export default function useOpenInEmbeddedEditor() {
                     return;
                 }
 
-                void navigateInDevelopment(
+                navigateInEnvironment(
+                    DEVELOPMENT_ENVIRONMENT,
                     `/embedded/integrations/${integrationId}/integration-workflows/${matchingWorkflow.integrationWorkflowId}`
                 );
             } catch {
                 return;
             }
         },
-        [navigateInDevelopment, queryClient]
+        [navigateInEnvironment, queryClient]
     );
 
     return {openAutomation, openIntegration, openIntegrationWorkflow};

@@ -59,7 +59,7 @@ import {ConnectedUserProjectsQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ActivityIcon, RefreshCwIcon} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
-import {useNavigate, useSearchParams} from 'react-router-dom';
+import {NavigateOptions, useNavigate, useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 import {useDebouncedCallback} from 'use-debounce';
 
@@ -380,10 +380,12 @@ export const WorkflowExecutions = () => {
         integrationInstanceConfigurationId?: number,
         connectedUserId?: number,
         workflowId?: string,
-        pageNumber?: number
+        pageNumber?: number,
+        navigateOptions?: NavigateOptions
     ) {
         void navigate(
-            `/embedded/workflow-executions?source=${source}&status=${status ? status : ''}&startDate=${startDate ? startDate.getTime() : ''}&endDate=${endDate ? endDate.getTime() : ''}&integrationId=${integrationId ? integrationId : ''}&integrationInstanceConfigurationId=${integrationInstanceConfigurationId ? integrationInstanceConfigurationId : ''}&connectedUserId=${connectedUserId ? connectedUserId : ''}&workflowId=${workflowId ? workflowId : ''}&pageNumber=${pageNumber ? pageNumber : ''}`
+            `/embedded/workflow-executions?source=${source}&status=${status ? status : ''}&startDate=${startDate ? startDate.getTime() : ''}&endDate=${endDate ? endDate.getTime() : ''}&integrationId=${integrationId ? integrationId : ''}&integrationInstanceConfigurationId=${integrationInstanceConfigurationId ? integrationInstanceConfigurationId : ''}&connectedUserId=${connectedUserId ? connectedUserId : ''}&workflowId=${workflowId ? workflowId : ''}&pageNumber=${pageNumber ? pageNumber : ''}`,
+            navigateOptions
         );
     }
 
@@ -605,7 +607,8 @@ export const WorkflowExecutions = () => {
             undefined,
             undefined,
             undefined,
-            undefined
+            undefined,
+            {replace: true}
         );
     });
 

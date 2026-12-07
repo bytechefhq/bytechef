@@ -45,7 +45,7 @@ const DataTable = () => {
         tablesLoading,
     } = useDataTable({tableId: id});
 
-    useOnEnvironmentChange(() => void navigate('/automation/datatables'));
+    useOnEnvironmentChange(() => void navigate('/automation/datatables', {replace: true}));
 
     return (
         <LayoutContainer

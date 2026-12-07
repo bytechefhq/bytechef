@@ -1,8 +1,8 @@
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
-import {getReturnEnvironmentId} from '@/shared/navigation/returnEnvironment';
+import {useEnvironmentTransitionPending} from '@/shared/navigation/environmentHistory';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ReactNode} from 'react';
-import {Navigate, useLocation, useSearchParams} from 'react-router-dom';
+import {Navigate, useSearchParams} from 'react-router-dom';
 
 interface DevelopmentAutomationConfigurationsRedirectProps {
     children: ReactNode;
@@ -10,15 +10,15 @@ interface DevelopmentAutomationConfigurationsRedirectProps {
 
 const DevelopmentAutomationConfigurationsRedirect = ({children}: DevelopmentAutomationConfigurationsRedirectProps) => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+    const environmentTransitionPending = useEnvironmentTransitionPending();
 
-    const location = useLocation();
     const [searchParams] = useSearchParams();
 
     if (currentEnvironmentId !== DEVELOPMENT_ENVIRONMENT) {
         return <>{children}</>;
     }
 
-    if (getReturnEnvironmentId(location.state) !== undefined) {
+    if (environmentTransitionPending) {
         return null;
     }
 

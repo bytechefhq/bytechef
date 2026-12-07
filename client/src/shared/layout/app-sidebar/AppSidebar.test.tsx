@@ -15,7 +15,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {AppSidebar} from './AppSidebar';
 
-const hoisted = vi.hoisted(() => ({currentEnvironmentId: 0}));
+const hoisted = vi.hoisted(() => ({currentEnvironmentId: 0, switchPath: undefined as string | undefined}));
 
 // AppSidebarFooter pulls in stores/queries; stub it so this test stays focused on nav.
 vi.mock('./AppSidebarFooter', () => ({
@@ -27,15 +27,21 @@ vi.mock('./AppSidebarWorkspaceSelect', () => ({
 }));
 
 vi.mock('@/shared/components/EnvironmentSelect', () => ({
-    default: ({onChange, variant}: {onChange?: (environmentId: number) => void; variant?: string}) => (
+    default: ({
+        getSwitchPath,
+        variant,
+    }: {
+        getSwitchPath?: (environmentId: number) => string | undefined;
+        variant?: string;
+    }) => (
         <div data-testid="environment-select">
             {variant}
 
-            <button onClick={() => onChange?.(0)} type="button">
+            <button onClick={() => (hoisted.switchPath = getSwitchPath?.(0))} type="button">
                 Switch to development
             </button>
 
-            <button onClick={() => onChange?.(2)} type="button">
+            <button onClick={() => (hoisted.switchPath = getSwitchPath?.(2))} type="button">
                 Switch to production
             </button>
         </div>
@@ -82,6 +88,7 @@ const renderSidebar = (open = true, pathname = '/automation/projects', sidebarNa
 describe('AppSidebar', () => {
     beforeEach(() => {
         hoisted.currentEnvironmentId = 0;
+        hoisted.switchPath = undefined;
     });
 
     it('renders a menu item for each navigation entry', () => {
@@ -190,7 +197,7 @@ describe('AppSidebar', () => {
 
             fireEvent.click(screen.getByRole('button', {name: 'Switch to production'}));
 
-            expect(screen.getByTestId('location')).toHaveTextContent('/automation/deployments');
+            expect(hoisted.switchPath).toBe('/automation/deployments');
         });
 
         it('redirects the integration editor to configurations when switching away from development', () => {
@@ -198,7 +205,7 @@ describe('AppSidebar', () => {
 
             fireEvent.click(screen.getByRole('button', {name: 'Switch to production'}));
 
-            expect(screen.getByTestId('location')).toHaveTextContent('/embedded/configurations');
+            expect(hoisted.switchPath).toBe('/embedded/configurations');
         });
 
         it('moves from automations to automation configurations when switching away from development', () => {
@@ -206,7 +213,7 @@ describe('AppSidebar', () => {
 
             fireEvent.click(screen.getByRole('button', {name: 'Switch to production'}));
 
-            expect(screen.getByTestId('location')).toHaveTextContent('/embedded/automation-configurations');
+            expect(hoisted.switchPath).toBe('/embedded/automation-configurations');
         });
 
         it('redirects the automation workflow editor to automation configurations when switching away from development', () => {
@@ -214,7 +221,7 @@ describe('AppSidebar', () => {
 
             fireEvent.click(screen.getByRole('button', {name: 'Switch to production'}));
 
-            expect(screen.getByTestId('location')).toHaveTextContent('/embedded/automation-configurations');
+            expect(hoisted.switchPath).toBe('/embedded/automation-configurations');
         });
 
         it('stays on environment-aware pages when switching environments', () => {
@@ -222,7 +229,7 @@ describe('AppSidebar', () => {
 
             fireEvent.click(screen.getByRole('button', {name: 'Switch to production'}));
 
-            expect(screen.getByTestId('location')).toHaveTextContent('/automation/connections');
+            expect(hoisted.switchPath).toBe(undefined);
         });
 
         it('stays in the workflow editor when switching to development', () => {
@@ -230,7 +237,7 @@ describe('AppSidebar', () => {
 
             fireEvent.click(screen.getByRole('button', {name: 'Switch to development'}));
 
-            expect(screen.getByTestId('location')).toHaveTextContent('/automation/projects/1/project-workflows/2');
+            expect(hoisted.switchPath).toBe(undefined);
         });
     });
 

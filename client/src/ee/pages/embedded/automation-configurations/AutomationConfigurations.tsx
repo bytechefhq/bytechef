@@ -6,8 +6,9 @@ import AutomationProjectConfigurationDialog from '@/ee/pages/embedded/automation
 import AutomationProjectConfigurationList from '@/ee/pages/embedded/automations/components/automation-project-configuration-list/AutomationProjectConfigurationList';
 import {getEnvironmentName} from '@/ee/pages/embedded/automations/components/automation-project-configuration-list/automationProjectConfigurationList-utils';
 import ListGroupHeader from '@/shared/components/ListGroupHeader';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
-import useNavigateInDevelopment from '@/shared/hooks/useNavigateInDevelopment';
+import useNavigateInEnvironment from '@/shared/hooks/useNavigateInEnvironment';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import LeftSidebarFilterNav from '@/shared/layout/LeftSidebarFilterNav';
@@ -39,7 +40,7 @@ const AutomationConfigurations = () => {
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
-    const navigateInDevelopment = useNavigateInDevelopment();
+    const navigateInEnvironment = useNavigateInEnvironment();
     const [searchParams] = useSearchParams();
 
     const {
@@ -77,8 +78,8 @@ const AutomationConfigurations = () => {
     const handleCreateConfiguration = useCallback(() => setConfigurationDialog({}), []);
 
     const handleGoToAutomations = useCallback(() => {
-        void navigateInDevelopment('/embedded/automations');
-    }, [navigateInDevelopment]);
+        navigateInEnvironment(DEVELOPMENT_ENVIRONMENT, '/embedded/automations');
+    }, [navigateInEnvironment]);
 
     return (
         <LayoutContainer

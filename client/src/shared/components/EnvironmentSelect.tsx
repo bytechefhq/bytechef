@@ -9,13 +9,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {Skeleton} from '@/components/ui/skeleton';
 import {ENVIRONMENT_CONFIGS, type EnvironmentConfigI} from '@/shared/constants/environmentConfigs';
+import useSwitchEnvironment from '@/shared/hooks/useSwitchEnvironment';
 import {useEnvironmentsQuery} from '@/shared/middleware/graphql';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ChevronDownIcon, CircleCheckIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import {twMerge} from 'tailwind-merge';
-import {useShallow} from 'zustand/react/shallow';
 
 interface EnvironmentOptionI {
     config: EnvironmentConfigI;
@@ -23,21 +23,17 @@ interface EnvironmentOptionI {
 }
 
 interface EnvironmentSelectPropsI {
-    onChange?: (environmentId: number) => void;
+    getSwitchPath?: (environmentId: number) => string | undefined;
     variant?: 'compact' | 'default' | 'icon';
 }
 
-const EnvironmentSelect = ({onChange, variant = 'default'}: EnvironmentSelectPropsI = {}) => {
+const EnvironmentSelect = ({getSwitchPath, variant = 'default'}: EnvironmentSelectPropsI = {}) => {
     const application = useApplicationInfoStore((state) => state.application);
 
-    const {currentEnvironmentId, setCurrentEnvironmentId} = useEnvironmentStore(
-        useShallow((state) => ({
-            currentEnvironmentId: state.currentEnvironmentId,
-            setCurrentEnvironmentId: state.setCurrentEnvironmentId,
-        }))
-    );
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
     const {data: environmentsData, isLoading: environmentsIsLoading} = useEnvironmentsQuery();
+    const switchEnvironment = useSwitchEnvironment();
 
     const environmentOptions = useMemo(() => {
         if (!environmentsData?.environments) {
@@ -124,9 +120,7 @@ const EnvironmentSelect = ({onChange, variant = 'default'}: EnvironmentSelectPro
                     onValueChange={(value) => {
                         const nextEnvironmentId = +value;
 
-                        setCurrentEnvironmentId(nextEnvironmentId);
-
-                        onChange?.(nextEnvironmentId);
+                        void switchEnvironment(nextEnvironmentId, getSwitchPath?.(nextEnvironmentId));
                     }}
                     value={currentEnvironmentId.toString()}
                 >

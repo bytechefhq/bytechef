@@ -25,6 +25,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import WorkflowsStepFilterInput from '@/shared/components/workflow-configuration/WorkflowsStepFilterInput';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
+import useNavigateInEnvironment from '@/shared/hooks/useNavigateInEnvironment';
 import useWorkflowTestConfigurationConnections from '@/shared/hooks/useWorkflowTestConfigurationConnections';
 import {
     ProjectDeployment,
@@ -51,7 +52,6 @@ import {useQueryClient} from '@tanstack/react-query';
 import {InfoIcon, RocketIcon} from 'lucide-react';
 import {ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useForm} from 'react-hook-form';
-import {useNavigate} from 'react-router-dom';
 import {useShallow} from 'zustand/react/shallow';
 
 import ProjectDeploymentDialogBasicStep from './ProjectDeploymentDialogBasicStep';
@@ -205,7 +205,6 @@ const ProjectDeploymentDialog = ({
     const prefilledProjectKeyRef = useRef<string>('');
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
-    const setCurrentEnvironmentId = useEnvironmentStore((state) => state.setCurrentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const [resetWorkflowsEnabledStore, setWorkflowEnabled, workflowEnabledMap] = useWorkflowsEnabledStore(
         useShallow(({reset, setWorkflowEnabled, workflowEnabledMap}) => [reset, setWorkflowEnabled, workflowEnabledMap])
@@ -299,7 +298,7 @@ const ProjectDeploymentDialog = ({
 
     const queryClient = useQueryClient();
 
-    const navigate = useNavigate();
+    const navigateInEnvironment = useNavigateInEnvironment();
 
     const onSuccessHandler = (deploymentId: number | void) => {
         if (!effectiveProjectDeployment?.id) {
@@ -334,13 +333,9 @@ const ProjectDeploymentDialog = ({
         closeDialog();
 
         if (redirectOnSubmit) {
-            if (submittedEnvironmentId != null) {
-                setCurrentEnvironmentId(submittedEnvironmentId);
-            }
-
             const search = submittedProjectId != null ? `?projectId=${submittedProjectId}` : '';
 
-            void navigate(`/automation/deployments${search}`, {
+            navigateInEnvironment(submittedEnvironmentId ?? currentEnvironmentId, `/automation/deployments${search}`, {
                 state: {projectDeploymentId: savedDeploymentId},
             });
         }
