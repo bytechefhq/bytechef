@@ -49,6 +49,7 @@ interface ToolApprovalRequestResultI {
     approvalId: number;
     arguments: Record<string, unknown>;
     awaitingApproval: boolean;
+    componentName?: string | null;
     kind: 'tool-approval-request';
     toolName: string;
 }
@@ -158,6 +159,7 @@ export function toToolResultDataPart(toolCallName: string, eventContent: string)
                     approvalId: payload.approvalId,
                     arguments: payload.arguments,
                     awaitingApproval: payload.awaitingApproval,
+                    componentName: payload.componentName,
                     kind: payload.kind,
                     toolName: payload.toolName,
                 },

@@ -96,7 +96,9 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
                 Tool approval required
             </div>
 
-            <div className="text-sm font-semibold">{toolName}</div>
+            <div className="text-sm font-semibold">
+                {artifact.componentName ? `${artifact.componentName}/${toolName}` : toolName}
+            </div>
 
             {Object.keys(toolArguments).length > 0 && (
                 <dl className="flex flex-col gap-1">

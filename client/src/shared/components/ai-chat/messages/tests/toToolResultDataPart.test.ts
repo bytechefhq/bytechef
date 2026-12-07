@@ -254,6 +254,22 @@ describe('toToolResultDataPart', () => {
         });
     });
 
+    it('keeps the component name of a component tool approval request', () => {
+        const result = toToolResultDataPart(
+            'slack_sendMessage',
+            JSON.stringify({
+                approvalId: 7,
+                arguments: {},
+                awaitingApproval: true,
+                componentName: 'slack',
+                kind: 'tool-approval-request',
+                toolName: 'slack_sendMessage',
+            })
+        );
+
+        expect(result).toMatchObject({data: {componentName: 'slack', toolName: 'slack_sendMessage'}});
+    });
+
     it('leaves a tool-approval-request payload without a numeric approvalId undefined', () => {
         expect(
             toToolResultDataPart(

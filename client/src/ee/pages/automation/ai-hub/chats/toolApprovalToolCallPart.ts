@@ -4,6 +4,7 @@ import {type ThreadMessageLike, type ToolCallMessagePart} from '@assistant-ui/re
 export const TOOL_APPROVAL_TOOL_CALL_ID_PREFIX = 'tool-approval-';
 
 export interface ToolApprovalArtifactI {
+    componentName?: string | null;
     executionError?: string;
     kind: 'tool-approval';
     resolutionNote?: string;
@@ -44,6 +45,7 @@ const toToolApprovalToolCallPart = (data: Record<string, unknown>) => {
     const resolvedStatus = readOptionalString(data.resolvedStatus);
 
     const artifact: ToolApprovalArtifactI = {
+        componentName: readOptionalString(data.componentName) ?? null,
         executionError: readOptionalString(data.executionError),
         kind: 'tool-approval',
         resolutionNote: readOptionalString(data.resolutionNote),
