@@ -2,6 +2,7 @@ import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Sheet, SheetCloseButton, SheetContent, SheetTitle} from '@/components/ui/sheet';
 import {Skeleton} from '@/components/ui/skeleton';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import CopilotPanel from '@/shared/components/copilot/CopilotPanel';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {SparklesIcon, WorkflowIcon} from 'lucide-react';
@@ -64,16 +65,22 @@ const WorkflowExecutionSheet = () => {
                                 <Tooltip>
                                     <TooltipTrigger asChild>
                                         <Button
-                                            className="[&_svg]:size-5"
+                                            className="relative [&_svg]:size-5"
                                             disabled={workflowExecutionLoading}
-                                            icon={<SparklesIcon />}
+                                            icon={
+                                                <>
+                                                    <SparklesIcon />
+
+                                                    <CopilotBetaTag />
+                                                </>
+                                            }
                                             onClick={handleCopilotClick}
                                             size="icon"
                                             variant="ghost"
                                         />
                                     </TooltipTrigger>
 
-                                    <TooltipContent>Open Copilot panel</TooltipContent>
+                                    <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
                                 </Tooltip>
                             )}
 
