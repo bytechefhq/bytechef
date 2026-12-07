@@ -24,10 +24,14 @@ import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
-import com.bytechef.automation.configuration.repository.WorkspaceRepository;
-import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.cache.config.CacheConfiguration;
+import com.bytechef.ee.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
+import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
+import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
+import com.bytechef.ee.platform.component.rule.audit.ComponentRuleAuditEvents;
+import com.bytechef.ee.platform.component.rule.config.ComponentRuleAuditIntTestConfiguration;
 import com.bytechef.ee.platform.component.rule.config.ComponentRuleIntTestConfiguration;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
@@ -59,6 +63,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
@@ -66,9 +72,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  *
  * @author Ivica Cardic
  */
-@SpringBootTest(classes = ComponentRuleIntTestConfiguration.class, properties = "bytechef.edition=ee")
+@SpringBootTest(
+    classes = ComponentRuleIntTestConfiguration.class,
+    properties = {
+        "bytechef.audit.enabled=true", "bytechef.edition=ee"
+    })
 @Import({
-    CacheConfiguration.class, PostgreSQLContainerConfiguration.class
+    CacheConfiguration.class, ComponentRuleAuditIntTestConfiguration.class, PostgreSQLContainerConfiguration.class
 })
 public class ComponentRuleEnforcerIntTest {
 
@@ -80,6 +90,9 @@ public class ComponentRuleEnforcerIntTest {
         COMPONENT_NAME, "sendMessage", "SLACK_SEND_MESSAGE", Map.of("channel", "C05QG7RF30A", "text", "hello"), 3L,
         42L, 7L, null, null, null);
 
+    private static final ToolCall AUTOMATION_SEND_MESSAGE_TO_C05 = new ToolCall(
+        COMPONENT_NAME, "sendMessage", "SLACK_SEND_MESSAGE", Map.of("channel", "C05QG7RF30A", "text", "hello"), 3L,
+        42L, 7L, null, null, PlatformType.AUTOMATION);
 
     @Autowired
     private CacheManager cacheManager;
@@ -99,8 +112,8 @@ public class ComponentRuleEnforcerIntTest {
     @Autowired
     private JobPrincipalWorkspaceResolver jobPrincipalWorkspaceResolver;
 
-    @MockitoSpyBean
-    private ProjectDeploymentService projectDeploymentService;
+    @Autowired
+    private PersistenceAuditEventRepository persistenceAuditEventRepository;
 
     @Autowired
     private ProjectDeploymentRepository projectDeploymentRepository;
@@ -140,6 +153,8 @@ public class ComponentRuleEnforcerIntTest {
             }
         }
 
+        persistenceAuditEventRepository.deleteAll();
+
         Workspace workspace = workspaceRepository.save(new Workspace("rules workspace"));
         Workspace otherWorkspace = workspaceRepository.save(new Workspace("other rules workspace"));
 
@@ -160,6 +175,7 @@ public class ComponentRuleEnforcerIntTest {
     @AfterEach
     public void afterEach() {
         componentRuleRepository.deleteAll();
+        persistenceAuditEventRepository.deleteAll();
         projectWorkflowRepository.deleteAll(projectWorkflowRepository.findAllByProjectId(project.getId()));
         projectWorkflowRepository.deleteAll(projectWorkflowRepository.findAllByProjectId(otherProject.getId()));
         projectDeploymentRepository.deleteAllById(List.of(deploymentId, otherDeploymentId));
@@ -457,7 +473,8 @@ public class ComponentRuleEnforcerIntTest {
         assertThat(componentRuleEnforcer.enforceBeforeCall(createJobToolCall(null, null)))
             .isEqualTo(new Decision.Allow());
 
-        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.BLOCK, "true");
+        componentRuleService.saveComponentRule(
+            createComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.BLOCK, "true", null, false));
 
         assertThat(componentRuleEnforcer.enforceBeforeCall(createJobToolCall(null, null)))
             .isInstanceOf(Decision.Block.class);
@@ -471,6 +488,19 @@ public class ComponentRuleEnforcerIntTest {
             .isInstanceOf(Decision.Block.class);
         assertThat(componentRuleEnforcer.enforceBeforeCall(createJobToolCall(otherDeploymentId, WORKFLOW_ID)))
             .isEqualTo(new Decision.Allow());
+    }
+
+    @Test
+    public void testAnExplicitWorkspaceIdScopesTheRulesWithoutResolvingAPrincipal() {
+        saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.BLOCK, "true", workspaceId, false);
+
+        assertThat(componentRuleEnforcer.enforceBeforeCall(createWorkspaceToolCall(workspaceId)))
+            .isInstanceOf(Decision.Block.class);
+        assertThat(componentRuleEnforcer.enforceBeforeCall(createWorkspaceToolCall(otherWorkspaceId)))
+            .isEqualTo(new Decision.Allow());
+
+        verify(projectService, never()).getProjectDeploymentProject(anyLong());
+        verify(projectService, never()).fetchWorkflowProject(anyString());
     }
 
     @Test
@@ -500,7 +530,7 @@ public class ComponentRuleEnforcerIntTest {
         assertThat(jobPrincipalWorkspaceResolver.resolveByWorkflowId(PlatformType.EMBEDDED, WORKFLOW_ID)).isNull();
         assertThat(jobPrincipalWorkspaceResolver.resolveByWorkflowId(PlatformType.AUTOMATION, null)).isNull();
 
-        verify(projectDeploymentService, never()).getProjectDeployment(anyLong());
+        verify(projectService, never()).getProjectDeploymentProject(anyLong());
         verify(projectService, never()).fetchWorkflowProject(anyString());
     }
 
@@ -519,8 +549,8 @@ public class ComponentRuleEnforcerIntTest {
     public void testTheJobPrincipalLookupIsCachedButAFailedLookupIsRetried() {
         doThrow(new IllegalStateException("database is down"))
             .doCallRealMethod()
-            .when(projectDeploymentService)
-            .getProjectDeployment(deploymentId);
+            .when(projectService)
+            .getProjectDeploymentProject(deploymentId);
 
         assertThatThrownBy(() -> jobPrincipalWorkspaceResolver.resolve(PlatformType.AUTOMATION, deploymentId))
             .isInstanceOf(IllegalStateException.class);
@@ -529,7 +559,8 @@ public class ComponentRuleEnforcerIntTest {
         assertThat(jobPrincipalWorkspaceResolver.resolve(PlatformType.AUTOMATION, deploymentId))
             .isEqualTo(workspaceId);
 
-        verify(projectDeploymentService, times(2)).getProjectDeployment(deploymentId);
+        verify(projectService, times(2)).getProjectDeploymentProject(deploymentId);
+        verify(projectService, never()).getProject(anyLong());
     }
 
     @Test
@@ -572,6 +603,150 @@ public class ComponentRuleEnforcerIntTest {
 
         assertThat(componentRuleEnforcer.enforceBeforeCall(AUTOMATION_SEND_MESSAGE_TO_C05))
             .isInstanceOf(Decision.Allow.class);
+    }
+
+    @Test
+    public void testEnforceBeforeCallRecordsABlockedCall() {
+        ComponentRule componentRule = saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.BLOCK, "true");
+
+        assertThat(componentRuleEnforcer.enforceBeforeCall(AUTOMATION_SEND_MESSAGE_TO_C05))
+            .isInstanceOf(Decision.Block.class);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent();
+
+        assertThat(persistentAuditEvent.getEventType()).isEqualTo(ComponentRuleAuditEvents.COMPONENT_RULE_MATCHED);
+        assertThat(persistentAuditEvent.getPrincipal()).isEqualTo("SYSTEM");
+        assertThat(persistentAuditEvent.getPlatform()).isEqualTo(PlatformType.AUTOMATION);
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("phase", "BEFORE")
+            .containsEntry("outcome", "BLOCKED")
+            .containsEntry("ruleIds", String.valueOf(componentRule.getId()))
+            .containsEntry("componentName", COMPONENT_NAME)
+            .containsEntry("toolName", "sendMessage")
+            .containsEntry("toolCallName", "SLACK_SEND_MESSAGE")
+            .containsEntry("jobId", "42")
+            .containsEntry("taskExecutionId", "7")
+            .doesNotContainKeys(
+                "inputParameters", "channel", "text", "wouldHave", "strictFallbackRuleIds", "captureError",
+                "dataError", "mapperError");
+    }
+
+    @Test
+    public void testEnforceBeforeCallRecordsEveryApprovalRuleInOneEntry() {
+        ComponentRule firstComponentRule = saveComponentRule(
+            "sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+        ComponentRule secondComponentRule = saveComponentRule(
+            "sendMessage", RulePhase.BEFORE, RuleAction.REQUIRE_APPROVAL, "true");
+
+        assertThat(componentRuleEnforcer.enforceBeforeCall(AUTOMATION_SEND_MESSAGE_TO_C05))
+            .isInstanceOf(Decision.RequireApproval.class);
+
+        Map<String, String> data = findSingleEvent().getData();
+
+        assertThat(data).containsEntry("outcome", "APPROVAL_REQUESTED");
+
+        String ruleIds = data.get("ruleIds");
+
+        assertThat(ruleIds.split(","))
+            .containsExactlyInAnyOrder(
+                String.valueOf(firstComponentRule.getId()), String.valueOf(secondComponentRule.getId()));
+    }
+
+    @Test
+    public void testEnforceBeforeCallRecordsATaggedCall() {
+        ComponentRule componentRule = saveComponentRule("sendMessage", RulePhase.BEFORE, RuleAction.TAG, "true");
+
+        assertThat(componentRuleEnforcer.enforceBeforeCall(AUTOMATION_SEND_MESSAGE_TO_C05))
+            .isInstanceOf(Decision.Allow.class);
+
+        assertThat(findSingleEvent().getData())
+            .containsEntry("outcome", "TAGGED")
+            .containsEntry("ruleIds", String.valueOf(componentRule.getId()));
+    }
+
+    @Test
+    public void testEnforceBeforeCallRecordsNothingWhenNoRuleMatches() {
+        saveComponentRule(
+            "sendMessage", RulePhase.BEFORE, RuleAction.BLOCK, "inputParameters['channel'] == 'C99NOMATCH'");
+
+        assertThat(componentRuleEnforcer.enforceBeforeCall(AUTOMATION_SEND_MESSAGE_TO_C05))
+            .isEqualTo(new Decision.Allow());
+
+        assertThat(findEvents()).isEmpty();
+    }
+
+    @Test
+    public void testRecordAfterCallRecordsATaggedOutput() {
+        ComponentRule componentRule = saveComponentRule("sendMessage", RulePhase.AFTER, RuleAction.TAG, "true");
+
+        componentRuleEnforcer.recordAfterCall(AUTOMATION_SEND_MESSAGE_TO_C05, Map.of("ok", true));
+
+        assertThat(findSingleEvent().getData())
+            .containsEntry("phase", "AFTER")
+            .containsEntry("outcome", "TAGGED")
+            .containsEntry("ruleIds", String.valueOf(componentRule.getId()))
+            .doesNotContainKeys("output", "ok");
+    }
+
+    @Test
+    public void testEnforceBeforeCallRecordsADenialForAFailedLookup() {
+        doThrow(new IllegalStateException("database is down"))
+            .when(componentRuleRepository)
+            .findAllEnabledForWorkspace(anyString(), any());
+
+        assertThat(componentRuleEnforcer.enforceBeforeCall(AUTOMATION_SEND_MESSAGE_TO_C05))
+            .isInstanceOf(Decision.Block.class);
+
+        assertThat(findSingleEvent().getData())
+            .containsEntry("phase", "BEFORE")
+            .containsEntry("outcome", "BLOCKED")
+            .containsEntry("ruleIds", "")
+            .containsEntry("toolCallName", "SLACK_SEND_MESSAGE");
+    }
+
+    @Test
+    public void testRecordApprovalResolutionRecordsTheDecision() {
+        componentRuleEnforcer.recordApprovalResolution(
+            List.of(1L, 2L), AUTOMATION_SEND_MESSAGE_TO_C05, false, "jane", null);
+
+        PersistentAuditEvent persistentAuditEvent = findSingleEvent();
+
+        assertThat(persistentAuditEvent.getEventType())
+            .isEqualTo(ComponentRuleAuditEvents.COMPONENT_RULE_APPROVAL_DECIDED);
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("decision", "REJECTED")
+            .containsEntry("ruleIds", "1,2")
+            .containsEntry("approvedBy", "jane")
+            .containsEntry("toolCallName", "SLACK_SEND_MESSAGE")
+            .doesNotContainKey("rejectionReason");
+    }
+
+    @Test
+    public void testRecordApprovalResolutionRecordsWhyAnApprovalWasRejected() {
+        componentRuleEnforcer.recordApprovalResolution(
+            List.of(1L), AUTOMATION_SEND_MESSAGE_TO_C05, false, null, ComponentRuleEnforcer.ANONYMOUS_REVIEWER);
+
+        assertThat(findSingleEvent().getData())
+            .containsEntry("decision", "REJECTED")
+            .containsEntry("rejectionReason", "ANONYMOUS_REVIEWER")
+            .doesNotContainKey("approvedBy");
+    }
+
+    private List<PersistentAuditEvent> findEvents() {
+        Page<PersistentAuditEvent> page = persistenceAuditEventRepository.findAllFiltered(
+            AuditEventFilter.empty(), PageRequest.of(0, 25));
+
+        return page.getContent();
+    }
+
+    private PersistentAuditEvent findSingleEvent() {
+        List<PersistentAuditEvent> persistentAuditEvents = findEvents();
+
+        assertThat(persistentAuditEvents).hasSize(1);
+
+        return persistentAuditEvents.getFirst();
     }
 
     private static void assertDeniedForAFailedLookup(Decision decision) {
@@ -644,9 +819,15 @@ public class ComponentRuleEnforcerIntTest {
         return componentRule;
     }
 
+    private static ToolCall createWorkspaceToolCall(long toolCallWorkspaceId) {
+        return new ToolCall(
+            COMPONENT_NAME, "sendMessage", "SLACK_SEND_MESSAGE", Map.of("channel", "C05QG7RF30A"), 3L, null, null,
+            null, null, PlatformType.AUTOMATION, null, toolCallWorkspaceId);
+    }
+
     private static ToolCall createJobToolCall(@Nullable Long jobPrincipalId, @Nullable String workflowId) {
         return new ToolCall(
             COMPONENT_NAME, "sendMessage", "SLACK_SEND_MESSAGE", Map.of("channel", "C05QG7RF30A"), 3L, 42L, null,
-            null, jobPrincipalId, PlatformType.AUTOMATION, workflowId);
+            null, jobPrincipalId, PlatformType.AUTOMATION, workflowId, null);
     }
 }
