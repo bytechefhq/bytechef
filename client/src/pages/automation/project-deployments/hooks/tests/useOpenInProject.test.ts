@@ -1,6 +1,6 @@
 import {DEVELOPMENT_ENVIRONMENT, STAGING_ENVIRONMENT} from '@/shared/constants';
 import {environmentStore} from '@/shared/stores/useEnvironmentStore';
-import {act, renderHook, waitFor} from '@testing-library/react';
+import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import useOpenInProject from '../useOpenInProject';
@@ -25,7 +25,6 @@ vi.mock('react-router-dom', async (importOriginal) => {
 
     return {
         ...actual,
-        useLocation: () => ({hash: '', key: 'default', pathname: '/automation/deployments', search: '', state: null}),
         useNavigate: () => navigateMock,
     };
 });
@@ -41,30 +40,21 @@ describe('useOpenInProject', () => {
         environmentStore.setState({currentEnvironmentId: DEVELOPMENT_ENVIRONMENT});
     });
 
-    it('marks the page it leaves and switches to Development before opening the project from another environment', async () => {
+    it('switches to Development before opening the project from another environment', async () => {
         environmentStore.setState({currentEnvironmentId: STAGING_ENVIRONMENT});
 
         fetchQueryMock.mockResolvedValue({id: 7, projectWorkflowIds: [11]});
 
-        const environmentIdsAtNavigation: number[] = [];
-
         navigateMock.mockImplementation(() => {
-            environmentIdsAtNavigation.push(environmentStore.getState().currentEnvironmentId);
+            expect(environmentStore.getState().currentEnvironmentId).toBe(DEVELOPMENT_ENVIRONMENT);
         });
 
         const {result} = renderHook(() => useOpenInProject());
 
         await act(() => result.current.openProject(7));
 
-        await waitFor(() => expect(navigateMock).toHaveBeenCalledTimes(2), {interval: 5, timeout: 5000});
-
-        expect(navigateMock).toHaveBeenNthCalledWith(
-            1,
-            {hash: '', pathname: '/automation/deployments', search: ''},
-            {flushSync: true, replace: true, state: {returnEnvironmentId: STAGING_ENVIRONMENT}}
-        );
-        expect(navigateMock).toHaveBeenNthCalledWith(2, '/automation/projects/7/project-workflows/11');
-        expect(environmentIdsAtNavigation).toEqual([STAGING_ENVIRONMENT, DEVELOPMENT_ENVIRONMENT]);
+        expect(navigateMock).toHaveBeenCalledWith('/automation/projects/7/project-workflows/11', undefined);
+        expect(environmentStore.getState().currentEnvironmentId).toBe(DEVELOPMENT_ENVIRONMENT);
     });
 
     it('keeps the environment when the lookup fails outside Development', async () => {
@@ -89,7 +79,7 @@ describe('useOpenInProject', () => {
         await act(() => result.current.openProject(7));
 
         expect(onBeforeNavigate).toHaveBeenCalledTimes(1);
-        expect(navigateMock).toHaveBeenCalledWith('/automation/projects/7/project-workflows/11');
+        expect(navigateMock).toHaveBeenCalledWith('/automation/projects/7/project-workflows/11', undefined);
     });
 
     it('stays put with a toast when the project has no workflows', async () => {
@@ -116,7 +106,7 @@ describe('useOpenInProject', () => {
 
         await act(() => result.current.openProjectWorkflow(7, 'deployed-uuid'));
 
-        expect(navigateMock).toHaveBeenCalledWith('/automation/projects/7/project-workflows/22');
+        expect(navigateMock).toHaveBeenCalledWith('/automation/projects/7/project-workflows/22', undefined);
     });
 
     it('stays put with a toast when the workflow is gone from the latest project version', async () => {

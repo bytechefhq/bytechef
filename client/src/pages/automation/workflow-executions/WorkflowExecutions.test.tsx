@@ -164,7 +164,8 @@ describe('WorkflowExecutions empty states', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
 
         expect(hoisted.navigate).toHaveBeenCalledWith(
-            '/automation/workflow-executions?source=ANY&status=&startDate=&endDate=&projectId=&projectDeploymentId=&workflowId=&pageNumber='
+            '/automation/workflow-executions?source=ANY&status=&startDate=&endDate=&projectId=&projectDeploymentId=&workflowId=&pageNumber=',
+            undefined
         );
         expect(screen.getByRole('heading', {level: 2, name: 'No workflow runs yet'})).toBeInTheDocument();
     });
@@ -187,7 +188,8 @@ describe('WorkflowExecutions empty states', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Go to first page'}));
 
         expect(hoisted.navigate).toHaveBeenCalledWith(
-            '/automation/workflow-executions?source=ANY&status=&startDate=&endDate=&projectId=&projectDeploymentId=&workflowId=&pageNumber='
+            '/automation/workflow-executions?source=ANY&status=&startDate=&endDate=&projectId=&projectDeploymentId=&workflowId=&pageNumber=',
+            undefined
         );
     });
 });
@@ -283,7 +285,8 @@ describe('WorkflowExecutions source', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
 
         expect(hoisted.navigate).toHaveBeenCalledWith(
-            '/automation/workflow-executions?source=ANY&status=&startDate=&endDate=&projectId=&projectDeploymentId=&workflowId=&pageNumber='
+            '/automation/workflow-executions?source=ANY&status=&startDate=&endDate=&projectId=&projectDeploymentId=&workflowId=&pageNumber=',
+            undefined
         );
         expect(hoisted.executionsRequests.at(-1)?.source).toBe('ANY');
     });
@@ -311,7 +314,8 @@ describe('WorkflowExecutions source', () => {
         await userEvent.click(screen.getByRole('option', {name: 'MCP Servers'}));
 
         expect(hoisted.navigate).toHaveBeenLastCalledWith(
-            '/automation/workflow-executions?source=MCP_SERVER&status=&startDate=&endDate=&projectId=&projectDeploymentId=&workflowId=&pageNumber='
+            '/automation/workflow-executions?source=MCP_SERVER&status=&startDate=&endDate=&projectId=&projectDeploymentId=&workflowId=&pageNumber=',
+            undefined
         );
         expect(hoisted.executionsRequests.at(-1)).toMatchObject({projectDeploymentId: undefined, source: 'MCP_SERVER'});
     });

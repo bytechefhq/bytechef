@@ -13,11 +13,11 @@ import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatfor
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import {AUTHORITIES, DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
+import useEnvironmentHistory from '@/shared/hooks/useEnvironmentHistory';
 import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useHelpHub} from '@/shared/hooks/useHelpHub';
 import {useLoadWorkspaceScopes} from '@/shared/hooks/useLoadWorkspaceScopes';
 import {useOnLogout} from '@/shared/hooks/useOnLogout';
-import useRestoreReturnEnvironment from '@/shared/hooks/useRestoreReturnEnvironment';
 import {useClearRetainedListStatesOnLeave} from '@/shared/hooks/useRetainedListState';
 import {MobileTopNavigation} from '@/shared/layout/MobileTopNavigation';
 import {TrialBanner} from '@/shared/layout/TrialBanner';
@@ -154,7 +154,7 @@ function App() {
     const platformMode = resolveShellPlatformMode(location.pathname, currentType);
 
     useFetchInterceptor();
-    useRestoreReturnEnvironment();
+    useEnvironmentHistory();
     useLoadWorkspaceScopes(platformMode === PlatformType.AUTOMATION ? currentWorkspaceId : undefined);
 
     const canEditWorkspace = useHasWorkspaceScope(currentWorkspaceId, 'PROJECT_CREATE');

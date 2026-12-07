@@ -18,7 +18,7 @@ import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects
 import {useGetWorkspaceProjectWorkflowExecutionsQuery} from '@/shared/queries/automation/workflowExecutions.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useEffect, useState} from 'react';
-import {useNavigate, useSearchParams} from 'react-router-dom';
+import {NavigateOptions, useNavigate, useSearchParams} from 'react-router-dom';
 
 const getSourceSearchParameter = (source: string | null): GetWorkflowExecutionsPageSourceEnum =>
     Object.values(GetWorkflowExecutionsPageSourceEnum).find((sourceValue) => sourceValue === source) ||
@@ -137,10 +137,12 @@ export const useWorkflowExecutions = () => {
         projectDeploymentId?: number,
         workflowId?: string,
         pageNumber?: number,
-        source: GetWorkflowExecutionsPageSourceEnum = filterSource
+        source: GetWorkflowExecutionsPageSourceEnum = filterSource,
+        navigateOptions?: NavigateOptions
     ) {
         void navigate(
-            `/automation/workflow-executions?source=${source}&status=${status ? status : ''}&startDate=${startDate ? startDate.getTime() : ''}&endDate=${endDate ? endDate.getTime() : ''}&projectId=${projectId ? projectId : ''}&projectDeploymentId=${projectDeploymentId ? projectDeploymentId : ''}&workflowId=${workflowId ? workflowId : ''}&pageNumber=${pageNumber ? pageNumber : ''}`
+            `/automation/workflow-executions?source=${source}&status=${status ? status : ''}&startDate=${startDate ? startDate.getTime() : ''}&endDate=${endDate ? endDate.getTime() : ''}&projectId=${projectId ? projectId : ''}&projectDeploymentId=${projectDeploymentId ? projectDeploymentId : ''}&workflowId=${workflowId ? workflowId : ''}&pageNumber=${pageNumber ? pageNumber : ''}`,
+            navigateOptions
         );
     }
 
@@ -324,7 +326,17 @@ export const useWorkflowExecutions = () => {
         setFilterProjectDeploymentId(undefined);
         setFilterWorkflowId(undefined);
 
-        filter(filterStatus, filterStartDate, filterEndDate, filterProjectId, undefined, undefined, undefined);
+        filter(
+            filterStatus,
+            filterStartDate,
+            filterEndDate,
+            filterProjectId,
+            undefined,
+            undefined,
+            undefined,
+            filterSource,
+            {replace: true}
+        );
     });
 
     const linkedExecutionIdParameter = searchParams.get('id');
