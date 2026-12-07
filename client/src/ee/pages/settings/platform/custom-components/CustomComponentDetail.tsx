@@ -1,7 +1,9 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import PageLoader from '@/components/PageLoader';
+import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import MonacoEditorWrapper from '@/shared/components/MonacoEditorWrapper';
+import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
 import useCopilotPanelStore from '@/shared/components/copilot/stores/useCopilotPanelStore';
 import useCopilotPostTurnRegistry from '@/shared/components/copilot/stores/useCopilotPostTurnRegistry';
 import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
@@ -85,13 +87,26 @@ const CustomComponentDetailHeader = ({
                     />
 
                     {onAskCopilot && (
-                        <Button
-                            aria-label="Ask Copilot"
-                            icon={<SparklesIcon />}
-                            onClick={onAskCopilot}
-                            size="icon"
-                            variant="ghost"
-                        />
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    aria-label="Ask Copilot"
+                                    className="relative"
+                                    icon={
+                                        <>
+                                            <SparklesIcon />
+
+                                            <CopilotBetaTag />
+                                        </>
+                                    }
+                                    onClick={onAskCopilot}
+                                    size="icon"
+                                    variant="ghost"
+                                />
+                            </TooltipTrigger>
+
+                            <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
+                        </Tooltip>
                     )}
                 </div>
             )
