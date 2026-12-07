@@ -333,6 +333,7 @@ function toToolApprovalCardMessage(approval: AiHubToolApprovalType): ThreadMessa
                     approvalId: Number(approval.id),
                     arguments: parseApprovalArguments(approval.arguments),
                     awaitingApproval: true,
+                    componentName: approval.componentName,
                     kind: 'tool-approval-request',
                     toolName: approval.toolName,
                 },
@@ -680,7 +681,9 @@ export function useSwitchChat() {
                 return true;
             }
 
-            return showChat(chat, currentWorkspaceId, queryClient, () => navigate(`/automation/ai-hub/chats/${chat.id}`));
+            return showChat(chat, currentWorkspaceId, queryClient, () =>
+                navigate(`/automation/ai-hub/chats/${chat.id}`)
+            );
         },
         [currentWorkspaceId, navigate, queryClient]
     );

@@ -10,6 +10,7 @@ export interface ToolApprovalRequestDataI {
     approvalId: number;
     arguments: Record<string, unknown>;
     awaitingApproval: boolean;
+    componentName?: string | null;
     kind: 'tool-approval-request';
     toolName: string;
 }
@@ -79,7 +80,7 @@ const ToolApprovalRequestMessage = ({data}: DataMessagePartProps<ToolApprovalReq
 
     const approvalResolution = useApprovalResolution();
 
-    const {approvalId, arguments: toolArguments, toolName} = data;
+    const {approvalId, arguments: toolArguments, componentName, toolName} = data;
 
     const statusMessage = data.resolutionNote ?? resolvedStatusMessage(data.resolvedStatus, data.executionError);
 
@@ -107,7 +108,7 @@ const ToolApprovalRequestMessage = ({data}: DataMessagePartProps<ToolApprovalReq
                 Tool approval required
             </div>
 
-            <div className="text-sm font-semibold">{toolName}</div>
+            <div className="text-sm font-semibold">{componentName ? `${componentName}/${toolName}` : toolName}</div>
 
             {Object.keys(toolArguments).length > 0 && (
                 <dl className="flex flex-col gap-1">

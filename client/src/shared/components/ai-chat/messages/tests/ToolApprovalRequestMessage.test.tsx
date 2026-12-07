@@ -34,6 +34,14 @@ describe('ToolApprovalRequestMessage', () => {
         expect(screen.getByText('a@b.c')).toBeInTheDocument();
     });
 
+    it('prefixes the tool name with the component of a component tool', () => {
+        render(<ToolApprovalRequestMessage {...toProps({...data(), componentName: 'slack'})} />, {
+            wrapper: withResolution(vi.fn()),
+        });
+
+        expect(screen.getByText('slack/sendEmail')).toBeInTheDocument();
+    });
+
     it('approves through the context', async () => {
         const resolveToolApproval = vi.fn().mockResolvedValue({status: 'APPROVED'});
 
