@@ -13,6 +13,13 @@ const baseProps = {
 };
 
 describe('PropertyCopilotPopover', () => {
+    it('marks the Copilot as beta in its header', () => {
+        render(<PropertyCopilotPopover {...baseProps} />);
+
+        expect(screen.getByText('Copilot')).toBeInTheDocument();
+        expect(screen.getByText('Beta')).toBeInTheDocument();
+    });
+
     it('submits the typed prompt via onGenerate', () => {
         const onGenerate = vi.fn();
 
