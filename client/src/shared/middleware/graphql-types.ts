@@ -401,6 +401,7 @@ export type AiHubToolApproval = {
   arguments: Scalars['String']['output'];
   chatId: Scalars['ID']['output'];
   comment?: Maybe<Scalars['String']['output']>;
+  componentName?: Maybe<Scalars['String']['output']>;
   decidedByUserId?: Maybe<Scalars['Long']['output']>;
   executionError?: Maybe<Scalars['String']['output']>;
   expiresAt: Scalars['Long']['output'];
