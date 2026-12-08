@@ -144,7 +144,7 @@ describe('AiHubRuntimeProvider stopping an approval continuation', () => {
 
         const continuationEventSource = FakeEventSource.instances[0]!;
 
-        expect(continuationEventSource.url).toBe('/api/platform/internal/ai/chat/ai_hub/thread-1/attach');
+        expect(continuationEventSource.url).toBe('/api/platform/internal/ai/chat/ai_hub/thread-1/attach?runId=run-1');
         expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-1')).toBe(true);
 
         continuationEventSource.emit({runId: 'run-2', threadId: 'thread-1', type: EventType.RUN_STARTED});

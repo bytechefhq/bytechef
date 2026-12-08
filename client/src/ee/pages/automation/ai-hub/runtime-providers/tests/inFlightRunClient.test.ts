@@ -1,7 +1,7 @@
 import {type AgentSubscriber, EventType} from '@ag-ui/client';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {attachToInFlightRun} from '../inFlightRunClient';
+import {RUN_HELD_ELSEWHERE_EVENT_NAME, attachToInFlightRun} from '../inFlightRunClient';
 
 class FakeEventSource {
     static instances: FakeEventSource[] = [];
@@ -41,6 +41,44 @@ describe('attachToInFlightRun', () => {
         attachToInFlightRun({subscriber: {}, threadId: 'thread/1'});
 
         expect(FakeEventSource.instances[0]!.url).toBe('/api/platform/internal/ai/chat/ai_hub/thread%2F1/attach');
+    });
+
+    it('passes the run id to the attach endpoint', () => {
+        attachToInFlightRun({runId: 'run 1', subscriber: {}, threadId: 'thread-1'});
+
+        expect(FakeEventSource.instances[0]!.url).toBe(
+            '/api/platform/internal/ai/chat/ai_hub/thread-1/attach?runId=run%201'
+        );
+    });
+
+    it('reports a run held by another server instead of closing as received', () => {
+        const onClose = vi.fn();
+        const onCustomEvent = vi.fn();
+        const onHeldElsewhere = vi.fn();
+
+        attachToInFlightRun({onClose, onHeldElsewhere, subscriber: {onCustomEvent}, threadId: 'thread-1'});
+
+        const eventSource = FakeEventSource.instances[0]!;
+
+        eventSource.emit({name: RUN_HELD_ELSEWHERE_EVENT_NAME, type: EventType.CUSTOM, value: {}});
+
+        expect(onHeldElsewhere).toHaveBeenCalledTimes(1);
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onCustomEvent).not.toHaveBeenCalled();
+        expect(eventSource.close).toHaveBeenCalled();
+    });
+
+    it('forwards other custom events to the subscriber', async () => {
+        const onCustomEvent = vi.fn();
+
+        attachToInFlightRun({subscriber: {onCustomEvent}, threadId: 'thread-1'});
+
+        FakeEventSource.instances[0]!.emit({name: 'ask-workflow-question', type: EventType.CUSTOM, value: {}});
+
+        await flushHandlers();
+
+        expect(onCustomEvent).toHaveBeenCalledTimes(1);
+        expect(onCustomEvent.mock.calls[0]![0].event).toMatchObject({name: 'ask-workflow-question'});
     });
 
     it('reconstructs the text buffer for text content events', async () => {
