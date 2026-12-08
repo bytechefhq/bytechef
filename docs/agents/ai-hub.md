@@ -190,8 +190,10 @@ optional `runId` the client knows and answers in one of three ways:
 - Failed: the run ended with `RUN_ERROR` on any server. The error is saved by `runId` for `RUN_ERROR_TTL` (10 minutes),
   and the attach replays it as a `RUN_ERROR`.
 
-Otherwise the attach is a 404 and the client keeps what it shows. The client knows a chat's `runId` only while the
-page is open, so after a page reload it shows the turn after it ends.
+Otherwise the attach is a 404 and the client keeps what it shows. Loading a chat also asks
+`aiHubChatActiveRunId` (`InFlightAiHubRunRegistry.fetchActiveRunId`) for the run that holds the thread on any server,
+skipping one a Stop is ending. When there is one, the client marks the chat running with that `runId` and reattaches,
+so a page reload rejoins a turn in flight.
 
 Deleting a chat registers its rollback hook, then retires its thread (`InFlightAiHubRunRegistry.retireThread`):
 queued continuations are dropped, later ones, new runs and turns (404) are refused, and the live run is cancelled
