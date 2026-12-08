@@ -57,6 +57,7 @@ import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ChatWorkflow;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflowRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
@@ -1902,6 +1903,61 @@ public class ProjectDeploymentFacadeIntTest {
         assertThat(projectDeploymentWorkflowDTO.staticWebhookUrl()).isNull();
     }
 
+    @Test
+    public void testGetWorkspaceChatWorkflowsUsesTheEnabledHostedChatTrigger() {
+        mockChatTriggerDefinition();
+
+        long projectDeploymentId = createProjectDeploymentWithDefinition(
+            """
+                {
+                    "label": "Chat Workflow",
+                    "triggers": [
+                        {"name": "trigger_1", "type": "chat/v1/newChatRequest", "disabled": true},
+                        {"name": "trigger_2", "type": "webhook/v1/autoRespondingWithHTTP200"},
+                        {"name": "trigger_3", "type": "chat/v1/newChatRequest", "parameters": {"mode": 1}}
+                    ],
+                    "tasks": []
+                }""");
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+
+        ProjectDeployment projectDeployment = projectDeploymentRepository.findById(projectDeploymentId)
+            .orElseThrow();
+
+        ProjectWorkflow projectWorkflow = projectWorkflowRepository.findAllByProjectIdAndProjectVersion(
+            projectDeployment.getProjectId(), 1)
+            .getFirst();
+
+        List<ChatWorkflow> chatWorkflows = projectDeploymentFacade.getWorkspaceChatWorkflows(workspace.getId(), null);
+
+        assertThat(chatWorkflows)
+            .extracting(ChatWorkflow::workflowExecutionId)
+            .containsExactly(
+                WorkflowExecutionId.of(
+                    PlatformType.AUTOMATION, projectDeploymentId, projectWorkflow.getUuidAsString(), "trigger_3")
+                    .toString());
+    }
+
+    @Test
+    public void testGetWorkspaceChatWorkflowsLeavesOutAWorkflowWithOnlyADisabledChatTrigger() {
+        mockChatTriggerDefinition();
+
+        long projectDeploymentId = createProjectDeploymentWithDefinition(
+            """
+                {
+                    "label": "Chat Workflow",
+                    "triggers": [
+                        {"name": "trigger_1", "type": "chat/v1/newChatRequest", "disabled": true},
+                        {"name": "trigger_2", "type": "webhook/v1/autoRespondingWithHTTP200"}
+                    ],
+                    "tasks": []
+                }""");
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+
+        assertThat(projectDeploymentFacade.getWorkspaceChatWorkflows(workspace.getId(), null)).isEmpty();
+    }
+
     private static boolean hasTriggerName(WorkflowExecutionId workflowExecutionId, String triggerName) {
         return workflowExecutionId != null && Objects.equals(workflowExecutionId.getTriggerName(), triggerName);
     }
@@ -1929,6 +1985,16 @@ public class ProjectDeploymentFacadeIntTest {
 
     private long createTwoTriggerProjectDeployment(boolean firstTriggerDisabled) {
         return createProjectDeploymentWithDefinition(twoTriggerDefinition(firstTriggerDisabled));
+    }
+
+    private void mockChatTriggerDefinition() {
+        TriggerDefinition triggerDefinition = mock(TriggerDefinition.class);
+
+        when(triggerDefinition.getName()).thenReturn("newChatRequest");
+        when(triggerDefinition.getType()).thenReturn(TriggerType.STATIC_WEBHOOK);
+
+        doReturn(triggerDefinition).when(triggerDefinitionService)
+            .getTriggerDefinition("chat", 1, "newChatRequest");
     }
 
     private void mockStaticWebhookTriggerDefinition() {
