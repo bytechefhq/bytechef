@@ -141,30 +141,30 @@ describe('Settings', () => {
     it('hides a feature-flagged page behind an absolute Organization link while its flag is off', () => {
         renderSettings([
             {href: '/settings/users', title: 'Users'},
-            {href: '/settings/api-connectors', title: 'API Connectors'},
+            {href: '/settings/identity-providers', title: 'Identity Providers'},
         ]);
 
-        expect(screen.queryByText('API Connectors')).not.toBeInTheDocument();
+        expect(screen.queryByText('Identity Providers')).not.toBeInTheDocument();
     });
 
     it('shows a feature-flagged page behind an absolute Organization link once its flag is on', () => {
-        hoisted.enabledFeatureFlags = ['ff-207'];
+        hoisted.enabledFeatureFlags = ['ff-1040'];
 
         renderSettings([
             {href: '/settings/users', title: 'Users'},
-            {href: '/settings/api-connectors', title: 'API Connectors'},
+            {href: '/settings/identity-providers', title: 'Identity Providers'},
         ]);
 
-        expect(screen.getByText('API Connectors')).toBeInTheDocument();
+        expect(screen.getByText('Identity Providers')).toBeInTheDocument();
     });
 
-    it('shows Custom Components and Admin API Keys with no feature flag on', () => {
+    it('shows Components and Admin API Keys with no feature flag on', () => {
         renderSettings([
-            {href: '/settings/custom-components', title: 'Custom Components'},
+            {href: '/settings/components', title: 'Components'},
             {href: '/settings/admin-api-keys', title: 'Admin API Keys'},
         ]);
 
-        expect(screen.getByText('Custom Components')).toBeInTheDocument();
+        expect(screen.getByText('Components')).toBeInTheDocument();
         expect(screen.getByText('Admin API Keys')).toBeInTheDocument();
     });
 

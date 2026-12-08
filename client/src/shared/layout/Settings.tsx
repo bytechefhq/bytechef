@@ -47,10 +47,6 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
     const isNavItemVisible = (navItem: SettingsNavItemI) => {
         const pageKey = getSettingsPageKey(navItem.href);
 
-        if (pageKey === 'api-connectors') {
-            return isFeatureFlagEnabled('ff-207');
-        }
-
         if (pageKey === 'git-configuration') {
             return isFeatureFlagEnabled('ff-1039');
         }
