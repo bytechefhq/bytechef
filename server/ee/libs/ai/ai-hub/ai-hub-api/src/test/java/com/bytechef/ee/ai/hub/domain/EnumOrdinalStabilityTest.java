@@ -32,14 +32,23 @@ class EnumOrdinalStabilityTest {
     }
 
     @Test
-    void testChatArtifactKindOrdinalsAreStable() {
+    void testChatArtifactTypeOrdinalsAreStable() {
         Map<String, Integer> expected = new LinkedHashMap<>();
 
-        expected.put("WORKFLOW_CREATED", 0);
-        expected.put("WORKFLOW_REFERENCED", 1);
-        expected.put("WORKFLOW_UPDATED", 2);
+        expected.put("WORKFLOW", 0);
 
-        assertOrdinalsMatch(AiHubChatArtifactKind.values(), expected);
+        assertOrdinalsMatch(AiHubChatArtifactType.values(), expected);
+    }
+
+    @Test
+    void testChatArtifactActionOrdinalsAreStable() {
+        Map<String, Integer> expected = new LinkedHashMap<>();
+
+        expected.put("CREATED", 0);
+        expected.put("REFERENCED", 1);
+        expected.put("UPDATED", 2);
+
+        assertOrdinalsMatch(AiHubChatArtifactAction.values(), expected);
     }
 
     @Test

@@ -12,7 +12,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
-import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.LocalDateTime;
@@ -164,7 +165,8 @@ public class AiHubChatRepositoryIntTest {
         AiHubChatArtifact aiHubChatArtifact = new AiHubChatArtifact();
 
         aiHubChatArtifact.setChatId(chatId);
-        aiHubChatArtifact.setKind(AiHubChatArtifactKind.WORKFLOW_CREATED);
+        aiHubChatArtifact.setType(AiHubChatArtifactType.WORKFLOW);
+        aiHubChatArtifact.setAction(AiHubChatArtifactAction.CREATED);
         aiHubChatArtifact.setArtifactId("artifact-1");
         aiHubChatArtifact.setArtifactName("report.md");
         aiHubChatArtifact.setCreatedAt(LocalDateTime.now());

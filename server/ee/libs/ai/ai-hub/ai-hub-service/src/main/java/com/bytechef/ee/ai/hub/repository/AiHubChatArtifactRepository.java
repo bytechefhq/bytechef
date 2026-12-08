@@ -8,7 +8,6 @@
 package com.bytechef.ee.ai.hub.repository;
 
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
@@ -24,9 +23,5 @@ public interface AiHubChatArtifactRepository
 
     List<AiHubChatArtifact> findByChatIdOrderByCreatedAtDesc(long chatId, Limit limit);
 
-    Optional<AiHubChatArtifact> findFirstByChatIdAndKindAndArtifactId(
-        long chatId, int kind, String artifactId);
-
-    Optional<AiHubChatArtifact> findFirstByChatIdAndArtifactIdAndKindIn(
-        long chatId, String artifactId, Collection<Integer> kinds);
+    Optional<AiHubChatArtifact> findFirstByChatIdAndTypeAndArtifactId(long chatId, int type, String artifactId);
 }

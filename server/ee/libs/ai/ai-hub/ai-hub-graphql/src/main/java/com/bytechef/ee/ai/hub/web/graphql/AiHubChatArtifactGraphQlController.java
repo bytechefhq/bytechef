@@ -9,7 +9,7 @@ package com.bytechef.ee.ai.hub.web.graphql;
 
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
-import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -52,7 +52,7 @@ public class AiHubChatArtifactGraphQlController {
         @Argument RecordReferencedAiHubChatArtifactInput input) {
 
         return aiHubChatArtifactFacade.recordReferencedArtifact(
-            input.workspaceId(), input.chatId(), input.kind(), input.artifactId(), input.artifactName(),
+            input.workspaceId(), input.chatId(), input.type(), input.artifactId(), input.artifactName(),
             parseMetadataJson(input.metadataJson()));
     }
 
@@ -91,7 +91,7 @@ public class AiHubChatArtifactGraphQlController {
     }
 
     public record RecordReferencedAiHubChatArtifactInput(
-        long workspaceId, long chatId, AiHubChatArtifactKind kind, String artifactId, String artifactName,
+        long workspaceId, long chatId, AiHubChatArtifactType type, String artifactId, String artifactName,
         @Nullable String metadataJson) {
     }
 

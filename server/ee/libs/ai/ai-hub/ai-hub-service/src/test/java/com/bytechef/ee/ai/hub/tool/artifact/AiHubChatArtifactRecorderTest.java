@@ -21,9 +21,11 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.bytechef.ai.tool.artifact.ToolArtifactAction;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
-import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import java.util.List;
@@ -78,21 +80,23 @@ class AiHubChatArtifactRecorderTest {
 
     @Test
     void testRecordDelegatesWhenUserIdProvided() {
-        aiHubChatArtifactRecorder.record(THREAD_ID, USER_ID, AiHubChatArtifactKind.WORKFLOW_CREATED.name(), "wf-1",
+        aiHubChatArtifactRecorder.record(
+            THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW.name(), ToolArtifactAction.CREATED, "wf-1",
             "Workflow A");
 
         verify(aiHubChatArtifactService).record(
-            eq(THREAD_ID), eq(USER_ID), eq(AiHubChatArtifactKind.WORKFLOW_CREATED),
+            eq(THREAD_ID), eq(USER_ID), eq(AiHubChatArtifactType.WORKFLOW), eq(AiHubChatArtifactAction.CREATED),
             eq("wf-1"), eq("Workflow A"), any());
     }
 
     @Test
     void testRecordSkipsAndWarnsWhenUserIdMissing() {
-        aiHubChatArtifactRecorder.record(THREAD_ID, null, AiHubChatArtifactKind.WORKFLOW_CREATED.name(), "wf-1",
+        aiHubChatArtifactRecorder.record(
+            THREAD_ID, null, AiHubChatArtifactType.WORKFLOW.name(), ToolArtifactAction.CREATED, "wf-1",
             "Workflow A");
 
         verify(aiHubChatArtifactService, never()).record(
-            any(), anyLong(), any(), any(), any(), any());
+            any(), anyLong(), any(), any(), any(), any(), any());
 
         List<ILoggingEvent> warnEvents = logAppender.list.stream()
             .filter(event -> event.getLevel() == Level.WARN)
@@ -104,7 +108,7 @@ class AiHubChatArtifactRecorderTest {
             .getFormattedMessage();
 
         assertThat(formattedMessage).contains(THREAD_ID);
-        assertThat(formattedMessage).contains(AiHubChatArtifactKind.WORKFLOW_CREATED.name());
+        assertThat(formattedMessage).contains(AiHubChatArtifactType.WORKFLOW.name());
         assertThat(formattedMessage).contains("wf-1");
         assertThat(formattedMessage).contains("Workflow A");
     }
@@ -114,7 +118,7 @@ class AiHubChatArtifactRecorderTest {
         aiHubChatArtifactRecorder.recordWorkflowReference(THREAD_ID, USER_ID, "wf-1", 9L, 55L, "Workflow A");
 
         verify(aiHubChatArtifactService).recordWorkflowArtifact(
-            eq(THREAD_ID), eq(USER_ID), eq(AiHubChatArtifactKind.WORKFLOW_REFERENCED), eq("wf-1"), eq(9L), eq(55L),
+            eq(THREAD_ID), eq(USER_ID), eq(AiHubChatArtifactAction.REFERENCED), eq("wf-1"), eq(9L), eq(55L),
             eq("Workflow A"));
     }
 
@@ -128,10 +132,10 @@ class AiHubChatArtifactRecorderTest {
         when(aiHubChatService.findByThreadIdAndUserId(THREAD_ID, USER_ID)).thenReturn(Optional.of(aiHubChat));
 
         aiHubChatArtifactRecorder.recordReference(
-            THREAD_ID, USER_ID, AiHubChatArtifactKind.WORKFLOW_REFERENCED.name(), "wf-1", "Workflow A");
+            THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW.name(), "wf-1", "Workflow A");
 
         verify(aiHubChatArtifactService).recordReference(
-            11L, 3L, AiHubChatArtifactKind.WORKFLOW_REFERENCED, "wf-1", "Workflow A", null);
+            11L, 3L, AiHubChatArtifactType.WORKFLOW, "wf-1", "Workflow A", null);
     }
 
     @Test
@@ -139,7 +143,7 @@ class AiHubChatArtifactRecorderTest {
         when(aiHubChatService.findByThreadIdAndUserId(THREAD_ID, USER_ID)).thenReturn(Optional.empty());
 
         aiHubChatArtifactRecorder.recordReference(
-            THREAD_ID, USER_ID, AiHubChatArtifactKind.WORKFLOW_REFERENCED.name(), "wf-1", "Workflow A");
+            THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW.name(), "wf-1", "Workflow A");
 
         verify(aiHubChatArtifactService, never()).recordReference(
             anyLong(), anyLong(), any(), any(), any(), any());
@@ -153,19 +157,19 @@ class AiHubChatArtifactRecorderTest {
         aiHubChatArtifactRecorder.recordWorkflowArtifact(toolContext, true, "wf-1", 9L, 55L, "My Flow");
 
         verify(aiHubChatArtifactService).recordWorkflowArtifact(
-            eq("thread-1"), eq(42L), eq(AiHubChatArtifactKind.WORKFLOW_CREATED), eq("wf-1"), eq(9L), eq(55L),
+            eq("thread-1"), eq(42L), eq(AiHubChatArtifactAction.CREATED), eq("wf-1"), eq(9L), eq(55L),
             eq("My Flow"));
     }
 
     @Test
-    void testRecordWorkflowArtifactMapsUpdateToWorkflowUpdatedKind() {
+    void testRecordWorkflowArtifactMapsUpdateToTheUpdatedAction() {
         ToolContext toolContext = new ToolContext(
             new AgentToolInvocationContext(7L, 42L, 0L, "thread-1", null).toToolContext());
 
         aiHubChatArtifactRecorder.recordWorkflowArtifact(toolContext, false, "wf-1", 9L, 55L, "My Flow");
 
         verify(aiHubChatArtifactService).recordWorkflowArtifact(
-            eq("thread-1"), eq(42L), eq(AiHubChatArtifactKind.WORKFLOW_UPDATED), eq("wf-1"), eq(9L), eq(55L),
+            eq("thread-1"), eq(42L), eq(AiHubChatArtifactAction.UPDATED), eq("wf-1"), eq(9L), eq(55L),
             eq("My Flow"));
     }
 

@@ -13,7 +13,8 @@ import com.bytechef.automation.configuration.security.ResourceOwnershipResolver.
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
-import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.repository.AiHubChatArtifactRepository;
@@ -111,7 +112,8 @@ class AiHubOwnershipResolverIntTest {
         AiHubChatArtifact aiHubChatArtifact = new AiHubChatArtifact();
 
         aiHubChatArtifact.setChatId(aiHubChat.getId());
-        aiHubChatArtifact.setKind(AiHubChatArtifactKind.WORKFLOW_REFERENCED);
+        aiHubChatArtifact.setType(AiHubChatArtifactType.WORKFLOW);
+        aiHubChatArtifact.setAction(AiHubChatArtifactAction.REFERENCED);
         aiHubChatArtifact.setArtifactId("workflow-1");
         aiHubChatArtifact.setArtifactName("Workflow");
         aiHubChatArtifact.setCreatedAt(LocalDateTime.now());

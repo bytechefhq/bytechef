@@ -8,7 +8,8 @@
 package com.bytechef.ee.ai.hub.service;
 
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
-import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -21,19 +22,19 @@ import org.jspecify.annotations.Nullable;
 public interface AiHubChatArtifactService {
 
     void record(
-        String threadId, long userId, AiHubChatArtifactKind aiHubChatArtifactKind,
-        String artifactId, String artifactName, @Nullable Map<String, Object> metadata);
+        String threadId, long userId, AiHubChatArtifactType aiHubChatArtifactType,
+        AiHubChatArtifactAction aiHubChatArtifactAction, String artifactId, String artifactName,
+        @Nullable Map<String, Object> metadata);
 
     AiHubChatArtifact recordReference(
-        long chatId, long workspaceId, AiHubChatArtifactKind aiHubChatArtifactKind, String artifactId,
-        String artifactName,
-        @Nullable Map<String, Object> metadata);
+        long chatId, long workspaceId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
+        String artifactName, @Nullable Map<String, Object> metadata);
 
     void deleteReference(long artifactId, long workspaceId);
 
     List<AiHubChatArtifact> listByChat(long chatId, long workspaceId);
 
     void recordWorkflowArtifact(
-        String threadId, @Nullable Long userId, AiHubChatArtifactKind aiHubChatArtifactKind,
+        String threadId, @Nullable Long userId, AiHubChatArtifactAction aiHubChatArtifactAction,
         String workflowId, long projectId, @Nullable Long projectWorkflowId, String workflowName);
 }

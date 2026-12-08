@@ -53,7 +53,10 @@
                              references="ai_hub_chat(id)"
                              deleteCascade="true"/>
             </column>
-            <column name="kind" type="INT">
+            <column name="artifact_type" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="action" type="INT">
                 <constraints nullable="false"/>
             </column>
             <column name="artifact_id" type="VARCHAR(255)">

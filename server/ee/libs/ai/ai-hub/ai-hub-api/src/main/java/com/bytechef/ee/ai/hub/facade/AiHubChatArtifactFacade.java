@@ -8,7 +8,7 @@
 package com.bytechef.ee.ai.hub.facade;
 
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
-import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import java.util.Map;
 
 /**
@@ -21,7 +21,6 @@ public interface AiHubChatArtifactFacade {
     void deleteReferencedArtifact(long workspaceId, long artifactId);
 
     AiHubChatArtifact recordReferencedArtifact(
-        long workspaceId, long chatId, AiHubChatArtifactKind aiHubChatArtifactKind, String artifactId,
-        String artifactName,
-        Map<String, Object> metadata);
+        long workspaceId, long chatId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
+        String artifactName, Map<String, Object> metadata);
 }
