@@ -235,6 +235,14 @@ export type RecordReferencedAiHubChatArtifactMutationVariables = Exact<{
 
 export type RecordReferencedAiHubChatArtifactMutation = { recordReferencedAiHubChatArtifact: { id: string, chatId: string, type: string, action: string, artifactId: string, artifactName: string, createdAt: any } };
 
+export type AiHubChatActiveRunIdQueryVariables = Exact<{
+  workspaceId: string | number;
+  id: string | number;
+}>;
+
+
+export type AiHubChatActiveRunIdQuery = { aiHubChatActiveRunId: string | null };
+
 export type AiHubChatArtifactsByAiHubChatQueryVariables = Exact<{
   workspaceId: string | number;
   id: string | number;
@@ -4235,6 +4243,28 @@ export const useRecordReferencedAiHubChatArtifactMutation = <
       {
     mutationKey: ['recordReferencedAiHubChatArtifact'],
     mutationFn: (variables?: RecordReferencedAiHubChatArtifactMutationVariables) => fetcher<RecordReferencedAiHubChatArtifactMutation, RecordReferencedAiHubChatArtifactMutationVariables>(RecordReferencedAiHubChatArtifactDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const AiHubChatActiveRunIdDocument = new TypedDocumentString(`
+    query aiHubChatActiveRunId($workspaceId: ID!, $id: ID!) {
+  aiHubChatActiveRunId(workspaceId: $workspaceId, id: $id)
+}
+    `);
+
+export const useAiHubChatActiveRunIdQuery = <
+      TData = AiHubChatActiveRunIdQuery,
+      TError = unknown
+    >(
+      variables: AiHubChatActiveRunIdQueryVariables,
+      options?: Omit<UseQueryOptions<AiHubChatActiveRunIdQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiHubChatActiveRunIdQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiHubChatActiveRunIdQuery, TError, TData>(
+      {
+    queryKey: ['aiHubChatActiveRunId', variables],
+    queryFn: fetcher<AiHubChatActiveRunIdQuery, AiHubChatActiveRunIdQueryVariables>(AiHubChatActiveRunIdDocument, variables),
     ...options
   }
     )};

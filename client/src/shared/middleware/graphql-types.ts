@@ -4429,6 +4429,11 @@ export type Query = {
   aiAutoMemoryPrincipals: Array<AiAutoMemoryPrincipal>;
   aiDefaultModel?: Maybe<AiDefaultModel>;
   /**
+   * Returns the run id of the chat's turn that is in flight on any server, or null when none is. A chat the caller
+   * may not view is reported as not found.
+   */
+  aiHubChatActiveRunId?: Maybe<Scalars['String']['output']>;
+  /**
    * Returns the artifact log for a chat, ordered newest-first. A chat the caller may not view is reported as
    * not found.
    */
@@ -4757,6 +4762,12 @@ export type QueryAiAutoMemoryPrincipalsArgs = {
 
 export type QueryAiDefaultModelArgs = {
   environment: Scalars['ID']['input'];
+};
+
+
+export type QueryAiHubChatActiveRunIdArgs = {
+  id: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
