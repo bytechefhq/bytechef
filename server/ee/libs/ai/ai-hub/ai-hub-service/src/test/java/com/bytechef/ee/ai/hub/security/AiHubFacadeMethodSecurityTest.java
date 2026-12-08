@@ -249,12 +249,12 @@ class AiHubFacadeMethodSecurityTest {
 
     @Test
     void testAttachNeedsTheViewScopeOnTheThreadsWorkspace() {
-        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1"))
+        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1", "run-1"))
             .isInstanceOf(AccessDeniedException.class);
 
         when(permissionService.hasResourceScope("thread-1", "AiHubChatThread", "AI_HUB_VIEW")).thenReturn(true);
 
-        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1"))
+        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1", "run-1"))
             .isInstanceOf(NotFoundException.class);
 
         verify(aiHubChatService).findByThreadIdAndUserId("thread-1", 10L);
@@ -265,12 +265,12 @@ class AiHubFacadeMethodSecurityTest {
         when(permissionService.hasResourceScope("thread-1", "AiHubChatThread", "AI_HUB_VIEW")).thenReturn(true);
         when(aiHubChatService.findByThreadId("thread-1")).thenReturn(Optional.of(workflowChat(10L)));
 
-        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1"))
+        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1", "run-1"))
             .isInstanceOf(AccessDeniedException.class);
 
         when(permissionService.hasResourceScope("thread-1", "AiHubChatThread", "WORKFLOW_VIEW")).thenReturn(true);
 
-        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1"))
+        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1", "run-1"))
             .isInstanceOf(NotFoundException.class);
     }
 
@@ -280,7 +280,7 @@ class AiHubFacadeMethodSecurityTest {
 
         authenticateRestrictedPrincipal();
 
-        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1"))
+        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1", "run-1"))
             .isInstanceOf(AccessDeniedException.class);
 
         verify(aiHubChatService, never()).findByThreadIdAndUserId(anyString(), anyLong());

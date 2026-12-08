@@ -346,10 +346,8 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
 
         String message = AiHubToolApprovalMessages.outcomeText(aiHubToolApproval, toolResult);
 
-        Optional<String> runIdOptional = securityContextRehydrator.withUserSecurityContext(
+        return securityContextRehydrator.withUserSecurityContext(
             requesterUserId,
             () -> aiHubContinuationStarter.startContinuation(aiHubToolApproval, aiHubChat, workspaceId, message));
-
-        return runIdOptional.orElse(null);
     }
 }

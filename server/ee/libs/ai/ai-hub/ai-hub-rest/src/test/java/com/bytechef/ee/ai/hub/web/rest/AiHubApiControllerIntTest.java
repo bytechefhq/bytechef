@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.web.rest;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
@@ -28,8 +29,10 @@ import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
@@ -56,6 +59,7 @@ import tools.jackson.databind.JacksonModule;
         "bytechef.ai.copilot.enabled=true", "bytechef.ai.hub.enabled=true", "bytechef.coordinator.enabled=true",
         "bytechef.edition=ee"
     })
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AiHubApiControllerIntTest {
 
     private static final String CHAT_PATH = "/internal/ai/chat/ai_hub";
@@ -121,6 +125,14 @@ class AiHubApiControllerIntTest {
     }
 
     @Test
+    void testTurnWithAMalformedWorkspaceIsABadRequest() throws Exception {
+        postTurn("\"" + THREAD_ID + "\"", "{\"mode\":\"ASK\",\"workspaceId\":\"seven\"}")
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(aiHubChatFacade);
+    }
+
+    @Test
     void testTurnWithAnUnknownModeIsABadRequest() throws Exception {
         postTurn("\"" + THREAD_ID + "\"", "{\"mode\":\"DESTROY\",\"workspaceId\":7}")
             .andExpect(status().isBadRequest());
@@ -162,22 +174,42 @@ class AiHubApiControllerIntTest {
     }
 
     @Test
-    void testAttachPassesTheThreadToTheFacade() throws Exception {
-        when(aiHubChatFacade.attachTurn(THREAD_ID)).thenReturn(new SseEmitter());
-
+    void testAttachWithoutARunIdIsABadRequest() throws Exception {
         mockMvc.perform(get(CHAT_PATH + "/{threadId}/attach", THREAD_ID).accept(MediaType.TEXT_EVENT_STREAM))
+            .andExpect(status().isBadRequest());
+
+        mockMvc.perform(
+            get(CHAT_PATH + "/{threadId}/attach", THREAD_ID)
+                .param("runId", " ")
+                .accept(MediaType.TEXT_EVENT_STREAM))
+            .andExpect(status().isBadRequest());
+
+        verify(aiHubChatFacade, never()).attachTurn(anyString(), anyString());
+    }
+
+    @Test
+    void testAttachPassesTheRunToTheFacade() throws Exception {
+        when(aiHubChatFacade.attachTurn(THREAD_ID, "run-1")).thenReturn(new SseEmitter());
+
+        mockMvc.perform(
+            get(CHAT_PATH + "/{threadId}/attach", THREAD_ID)
+                .param("runId", "run-1")
+                .accept(MediaType.TEXT_EVENT_STREAM))
             .andExpect(status().isOk());
 
-        verify(aiHubChatFacade).attachTurn(THREAD_ID);
+        verify(aiHubChatFacade).attachTurn(THREAD_ID, "run-1");
         verify(aiHubChatFacade, never()).startTurn(anyLong(), any(), any(), any(), any());
     }
 
     @Test
-    void testAttachWithoutARunIsNotFound() throws Exception {
-        when(aiHubChatFacade.attachTurn(THREAD_ID))
+    void testAttachToAnUnknownRunIsNotFound() throws Exception {
+        when(aiHubChatFacade.attachTurn(THREAD_ID, "run-1"))
             .thenThrow(new NotFoundException("No in-flight run for thread", AiHubChatErrorType.NO_IN_FLIGHT_RUN));
 
-        mockMvc.perform(get(CHAT_PATH + "/{threadId}/attach", THREAD_ID).accept(MediaType.TEXT_EVENT_STREAM))
+        mockMvc.perform(
+            get(CHAT_PATH + "/{threadId}/attach", THREAD_ID)
+                .param("runId", "run-1")
+                .accept(MediaType.TEXT_EVENT_STREAM))
             .andExpect(status().isNotFound())
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.detail").value("No in-flight run for thread"));

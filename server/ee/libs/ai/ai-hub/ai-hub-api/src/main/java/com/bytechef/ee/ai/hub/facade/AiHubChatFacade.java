@@ -30,7 +30,7 @@ public interface AiHubChatFacade {
 
     String TURN_IN_FLIGHT = "TURN_IN_FLIGHT";
 
-    SseEmitter attachTurn(String threadId);
+    SseEmitter attachTurn(String threadId, String runId);
 
     int bulkArchiveWorkflowChats(long workspaceId, int environment);
 

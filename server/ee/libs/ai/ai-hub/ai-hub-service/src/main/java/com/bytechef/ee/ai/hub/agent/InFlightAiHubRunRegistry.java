@@ -61,20 +61,27 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
     public static final String CANCELLED_RUN_IDS_CACHE_NAME =
         "com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.cancelledRunIds";
     public static final String LEASES_CACHE_NAME = "com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.leases";
+    public static final String PENDING_RUN_IDS_CACHE_NAME =
+        "com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.pendingRunIds";
     public static final String RETIRED_THREAD_IDS_CACHE_NAME =
         "com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.retiredThreadIds";
+    public static final String RUN_ERRORS_CACHE_NAME =
+        "com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.runErrors";
     public static final String STOPS_CACHE_NAME = "com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.stops";
 
     public static final Duration CANCELLED_RUN_ID_TTL = Duration.ofMinutes(2);
     public static final Duration LEASE_TTL = Duration.ofSeconds(60);
     public static final Duration DRAIN_TIMEOUT = Duration.ofMinutes(2);
     public static final Duration ENTRY_TTL = Duration.ofMinutes(30);
+    public static final Duration RUN_ERROR_TTL = Duration.ofMinutes(10);
 
     static final Duration HEARTBEAT_INTERVAL = Duration.ofSeconds(20);
     static final int REPLAY_BUFFER_LIMIT = 1000;
     static final Duration TICK_INTERVAL = Duration.ofSeconds(1);
 
     private static final String LEASE_ID_KEY = "leaseId";
+    private static final String ERROR_CODE_KEY = "code";
+    private static final String ERROR_MESSAGE_KEY = "message";
     private static final String RUN_ID_KEY = "runId";
 
     private final CacheManager cacheManager;
@@ -162,6 +169,10 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
                     newRun.complete();
                 }
 
+                if (runId != null) {
+                    getCache(PENDING_RUN_IDS_CACHE_NAME).evict(tenantKey(runId));
+                }
+
                 started.set(true);
 
                 return newRun;
@@ -175,6 +186,7 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
 
         if (runIdSupplied) {
             getCache(CANCELLED_RUN_IDS_CACHE_NAME).put(tenantKey(runId), Boolean.TRUE);
+            getCache(PENDING_RUN_IDS_CACHE_NAME).evict(tenantKey(runId));
         }
 
         String key = tenantKey(threadId);
@@ -204,14 +216,55 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
         return run == null ? Mono.never() : run.stopRequested();
     }
 
-    public Optional<Flux<BaseEvent>> attach(String threadId) {
-        InFlightRun run = runs.getIfPresent(tenantKey(threadId));
+    public Optional<Attachment> attach(String threadId, String runId) {
+        String key = tenantKey(threadId);
 
-        if (run == null) {
-            return Optional.empty();
+        InFlightRun run = runs.getIfPresent(key);
+
+        if (run != null && runId.equals(run.getRunId())) {
+            return Optional.of(new Attachment.Events(run.asFlux()));
         }
 
-        return Optional.of(run.asFlux());
+        if (isPending(runId) || isLeasedElsewhereBy(key, run, runId)) {
+            return Optional.of(new Attachment.HeldElsewhere());
+        }
+
+        ValueWrapper runError = getCache(RUN_ERRORS_CACHE_NAME).get(tenantKey(runId));
+
+        if (runError != null && runError.get() instanceof Map<?, ?> errorMap
+            && errorMap.get(ERROR_MESSAGE_KEY) instanceof String message) {
+
+            return Optional.of(new Attachment.Failed(
+                errorMap.get(ERROR_CODE_KEY) instanceof String code ? code : null, message));
+        }
+
+        return Optional.empty();
+    }
+
+    public void markPending(String runId) {
+        getCache(PENDING_RUN_IDS_CACHE_NAME).put(tenantKey(runId), Boolean.TRUE);
+    }
+
+    public void unmarkPending(String runId) {
+        getCache(PENDING_RUN_IDS_CACHE_NAME).evict(tenantKey(runId));
+    }
+
+    public void recordRunError(InFlightRun run, @Nullable String code, @Nullable String message) {
+        String runId = run.getRunId();
+
+        if (runId == null) {
+            return;
+        }
+
+        Map<String, String> runError = new HashMap<>();
+
+        if (code != null) {
+            runError.put(ERROR_CODE_KEY, code);
+        }
+
+        runError.put(ERROR_MESSAGE_KEY, message == null ? "" : message);
+
+        getCache(RUN_ERRORS_CACHE_NAME).put(tenantKey(runId), runError);
     }
 
     public void runWhenReleased(String threadId, Runnable action) {
@@ -355,6 +408,20 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
         String leaseId = getLeaseId(lease.get());
 
         return leaseId != null && (localRun == null || !leaseId.equals(localRun.getLeaseId()));
+    }
+
+    private boolean isLeasedElsewhereBy(String key, @Nullable InFlightRun localRun, String runId) {
+        if (!isHeldElsewhere(key, localRun)) {
+            return false;
+        }
+
+        ValueWrapper lease = getCache(LEASES_CACHE_NAME).get(key);
+
+        return lease != null && runId.equals(getRunId(lease.get()));
+    }
+
+    private boolean isPending(String runId) {
+        return getCache(PENDING_RUN_IDS_CACHE_NAME).get(tenantKey(runId)) != null;
     }
 
     private boolean isRetiredKey(String key) {
@@ -542,6 +609,18 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
     private enum LeaseRenewal {
 
         LOST, RENEWED, RETRY
+    }
+
+    public sealed interface Attachment {
+
+        record Events(Flux<BaseEvent> events) implements Attachment {
+        }
+
+        record Failed(@Nullable String code, String message) implements Attachment {
+        }
+
+        record HeldElsewhere() implements Attachment {
+        }
     }
 
     enum DeferResult {

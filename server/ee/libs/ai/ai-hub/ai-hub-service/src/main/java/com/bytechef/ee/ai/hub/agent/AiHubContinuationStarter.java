@@ -64,21 +64,32 @@ public class AiHubContinuationStarter {
         return runOptional.map(run -> run::complete);
     }
 
-    public Optional<String> startContinuation(
+    public String startContinuation(
         AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, String message) {
+
+        String runId = UUID.randomUUID()
+            .toString();
+
+        startContinuation(aiHubToolApproval, aiHubChat, workspaceId, message, runId);
+
+        return runId;
+    }
+
+    private void startContinuation(
+        AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, String message, String runId) {
 
         AiHubSpringAIAgent aiHubSpringAIAgent = aiHubAgents.get(Mode.valueOf(aiHubToolApproval.getMode()));
 
         String threadId = aiHubChat.getThreadId();
-        String runId = UUID.randomUUID()
-            .toString();
 
         Optional<InFlightRun> runOptional = inFlightAiHubRunRegistry.tryStart(threadId, runId);
 
         if (runOptional.isEmpty()) {
-            deferContinuation(aiHubToolApproval, aiHubChat, workspaceId, message);
+            inFlightAiHubRunRegistry.markPending(runId);
 
-            return Optional.empty();
+            deferContinuation(aiHubToolApproval, aiHubChat, workspaceId, message, runId);
+
+            return;
         }
 
         UserMessage userMessage = new UserMessage();
@@ -116,12 +127,11 @@ public class AiHubContinuationStarter {
 
             throw exception;
         }
-
-        return Optional.of(runId);
     }
 
-    private void
-        deferContinuation(AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, String message) {
+    private void deferContinuation(
+        AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, String message, String runId) {
+
         String tenantId = TenantContext.getCurrentTenantId();
 
         SecurityContext currentSecurityContext = SecurityContextHolder.getContext();
@@ -130,14 +140,14 @@ public class AiHubContinuationStarter {
         securityContext.setAuthentication(currentSecurityContext.getAuthentication());
 
         Runnable deferredContinuation = () -> TenantContext.runWithTenantId(
-            tenantId, () -> startDeferredContinuation(aiHubToolApproval, aiHubChat, workspaceId, message));
+            tenantId, () -> startDeferredContinuation(aiHubToolApproval, aiHubChat, workspaceId, message, runId));
 
         inFlightAiHubRunRegistry.runWhenReleased(
             aiHubChat.getThreadId(), new DelegatingSecurityContextRunnable(deferredContinuation, securityContext));
     }
 
     private void startDeferredContinuation(
-        AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, String message) {
+        AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, String message, String runId) {
 
         Optional<AiHubChat> chatOptional = aiHubChatService.findByThreadId(aiHubChat.getThreadId());
 
@@ -146,9 +156,11 @@ public class AiHubContinuationStarter {
                 "Dropping the deferred continuation of approval id={}: chat thread={} no longer exists",
                 aiHubToolApproval.getId(), aiHubChat.getThreadId());
 
+            inFlightAiHubRunRegistry.unmarkPending(runId);
+
             return;
         }
 
-        startContinuation(aiHubToolApproval, chatOptional.get(), workspaceId, message);
+        startContinuation(aiHubToolApproval, chatOptional.get(), workspaceId, message, runId);
     }
 }

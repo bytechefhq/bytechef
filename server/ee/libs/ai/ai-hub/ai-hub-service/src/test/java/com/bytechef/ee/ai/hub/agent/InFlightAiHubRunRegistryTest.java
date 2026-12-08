@@ -13,6 +13,7 @@ import com.agui.core.event.BaseEvent;
 import com.agui.core.event.RunStartedEvent;
 import com.agui.core.event.TextMessageContentEvent;
 import com.agui.core.type.EventType;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.Attachment;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
@@ -185,7 +186,7 @@ class InFlightAiHubRunRegistryTest {
         run.emit(new RunStartedEvent());
         run.emit(textContent("hel"));
 
-        Flux<BaseEvent> attached = inFlightAiHubRunRegistry.attach("thread-1")
+        Flux<BaseEvent> attached = attachEvents(inFlightAiHubRunRegistry, "thread-1", "run-1")
             .orElseThrow();
 
         StepVerifier.create(attached)
@@ -240,7 +241,7 @@ class InFlightAiHubRunRegistryTest {
 
         List<BaseEvent> replayed = new ArrayList<>();
 
-        inFlightAiHubRunRegistry.attach("thread-1")
+        attachEvents(inFlightAiHubRunRegistry, "thread-1", "run-2")
             .orElseThrow()
             .take(Duration.ofMillis(100))
             .doOnNext(replayed::add)
@@ -269,7 +270,7 @@ class InFlightAiHubRunRegistryTest {
     void testAttachReturnsEmptyWhenNoRunRegistered() {
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry = createRegistry();
 
-        Optional<Flux<BaseEvent>> attached = inFlightAiHubRunRegistry.attach("ghost-thread");
+        Optional<Flux<BaseEvent>> attached = attachEvents(inFlightAiHubRunRegistry, "ghost-thread", "run-1");
 
         assertThat(attached).isEmpty();
     }
@@ -421,7 +422,7 @@ class InFlightAiHubRunRegistryTest {
         assertThat(tenantRun).isPresent();
 
         TenantContext.runWithTenantId("tenant_b", () -> {
-            assertThat(inFlightAiHubRunRegistry.attach("thread-1")).isEmpty();
+            assertThat(attachEvents(inFlightAiHubRunRegistry, "thread-1", "run-1")).isEmpty();
             assertThat(inFlightAiHubRunRegistry.isInFlight("thread-1")).isFalse();
             assertThat(inFlightAiHubRunRegistry.cancel("thread-1", null)).isFalse();
             assertThat(inFlightAiHubRunRegistry.tryStart("thread-1", "run-2")).isPresent();
@@ -494,7 +495,7 @@ class InFlightAiHubRunRegistryTest {
 
         List<BaseEvent> replayed = new ArrayList<>();
 
-        inFlightAiHubRunRegistry.attach("thread-1")
+        attachEvents(inFlightAiHubRunRegistry, "thread-1", "run-2")
             .orElseThrow()
             .take(Duration.ofMillis(100))
             .doOnNext(replayed::add)
@@ -503,6 +504,88 @@ class InFlightAiHubRunRegistryTest {
         assertThat(replayed)
             .extracting(event -> ((TextMessageContentEvent) event).getDelta())
             .containsExactly("current");
+    }
+
+    @Test
+    void testAttachToARunHeldByAnotherServerReportsItHeldElsewhere() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        assertThat(secondServer.attach("thread-1", "run-1")).containsInstanceOf(Attachment.HeldElsewhere.class);
+
+        run.complete();
+
+        assertThat(secondServer.attach("thread-1", "run-1")).isEmpty();
+        assertThat(firstServer.attach("thread-1", "run-1")).containsInstanceOf(Attachment.Events.class);
+    }
+
+    @Test
+    void testAttachDoesNotReplayThePreviousLocalRunWhileAnotherServerHoldsTheThread() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun previousRun = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        previousRun.complete();
+
+        secondServer.tryStart("thread-1", "run-2")
+            .orElseThrow();
+
+        assertThat(firstServer.attach("thread-1", "run-2")).containsInstanceOf(Attachment.HeldElsewhere.class);
+    }
+
+    @Test
+    void testAttachToAPendingRunReportsItHeldElsewhereUntilItStarts() {
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = createRegistry();
+
+        inFlightAiHubRunRegistry.markPending("run-1");
+
+        assertThat(inFlightAiHubRunRegistry.attach("thread-1", "run-1"))
+            .containsInstanceOf(Attachment.HeldElsewhere.class);
+
+        inFlightAiHubRunRegistry.tryStart("thread-1", "run-1")
+            .orElseThrow()
+            .complete();
+
+        assertThat(inFlightAiHubRunRegistry.attach("thread-1", "run-1")).containsInstanceOf(Attachment.Events.class);
+    }
+
+    @Test
+    void testCancellingAPendingRunEndsItsAttachment() {
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = createRegistry();
+
+        inFlightAiHubRunRegistry.markPending("run-1");
+
+        inFlightAiHubRunRegistry.cancel("thread-1", "run-1");
+
+        assertThat(inFlightAiHubRunRegistry.attach("thread-1", "run-1")).isEmpty();
+    }
+
+    @Test
+    void testAttachToARunThatFailedOnAnotherServerReturnsItsError() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        firstServer.recordRunError(run, "MODEL_UNAVAILABLE", "The model is unavailable");
+
+        run.complete();
+
+        assertThat(secondServer.attach("thread-1", "run-1"))
+            .contains(new Attachment.Failed("MODEL_UNAVAILABLE", "The model is unavailable"));
+        assertThat(secondServer.attach("thread-1", "run-2")).isEmpty();
     }
 
     @Test
@@ -517,7 +600,7 @@ class InFlightAiHubRunRegistryTest {
 
         assertThat(secondServer.tryStart("thread-1", "run-2")).isEmpty();
         assertThat(secondServer.isInFlight("thread-1")).isTrue();
-        assertThat(secondServer.attach("thread-1")).isEmpty();
+        assertThat(secondServer.attach("thread-1", "run-1")).containsInstanceOf(Attachment.HeldElsewhere.class);
 
         run.complete();
 
@@ -818,6 +901,14 @@ class InFlightAiHubRunRegistryTest {
         }
 
         return thread.getState() == Thread.State.BLOCKED;
+    }
+
+    private static Optional<Flux<BaseEvent>> attachEvents(
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry, String threadId, String runId) {
+
+        return inFlightAiHubRunRegistry.attach(threadId, runId)
+            .filter(Attachment.Events.class::isInstance)
+            .map(attachment -> ((Attachment.Events) attachment).events());
     }
 
     private static final class InterleavingCache extends ConcurrentMapCache {

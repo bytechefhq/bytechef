@@ -100,11 +100,11 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     @Override
     @PreAuthorize("isPlatformUser() and hasPermission(#threadId, 'AiHubChatThread', 'AI_HUB_VIEW') "
         + "and hasPermission(#threadId, 'AiHubChatThread', aiHubTurnScope(#threadId, 'AI_HUB_VIEW'))")
-    public SseEmitter attachTurn(String threadId) {
+    public SseEmitter attachTurn(String threadId, String runId) {
         aiHubChatService.findByThreadIdAndUserId(threadId, currentUserId())
             .orElseThrow(() -> new NotFoundException(UNKNOWN_THREAD_MESSAGE, AiHubChatErrorType.CHAT_NOT_FOUND));
 
-        return aiHubChatStreamer.attach(threadId)
+        return aiHubChatStreamer.attach(threadId, runId)
             .orElseThrow(() -> new NotFoundException(NO_IN_FLIGHT_RUN_MESSAGE, AiHubChatErrorType.NO_IN_FLIGHT_RUN));
     }
 
