@@ -70,6 +70,21 @@ export const EDIT_NOT_SENT_MESSAGE =
 
 const ASK_WORKFLOW_QUESTION_EVENT_NAME = 'ask-workflow-question';
 
+const RUN_HELD_ELSEWHERE_MAX_WAIT_MS = 30 * 60 * 1000;
+
+const RUN_HELD_ELSEWHERE_RETRY_DELAY_MS = 1500;
+
+interface ContinuationAttachOptionsI {
+    onNothingReceived?: () => void;
+    runId?: string;
+}
+
+function removeMessage(messageId: string) {
+    useAiHubStore.setState((state) => ({
+        messages: state.messages.filter((message) => message.id !== messageId),
+    }));
+}
+
 type OpenChatTabResultType =
     {chatId: number; opened: true; threadId: string; title: string | null} | {error: string; opened: false};
 
@@ -919,36 +934,97 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         [queryClient]
     );
 
+    const reloadEndedRunTranscript = useCallback(
+        (threadId: string) => {
+            const chatId = aiHubChatsStore.getState().currentChatId;
+            const workspaceId = useWorkspaceStore.getState().currentWorkspaceId;
+
+            if (chatId == null || useAiHubStore.getState().chatId !== threadId || !isWorkspaceIdKnown(workspaceId)) {
+                return;
+            }
+
+            void showChat({id: chatId, threadId}, workspaceId, queryClient);
+        },
+        [queryClient]
+    );
+
     const attachToContinuation = useCallback(
-        (threadId: string, onNothingReceived?: () => void) => {
+        (threadId: string, {onNothingReceived, runId}: ContinuationAttachOptionsI = {}) => {
             continuationDisposerRef.current?.();
             continuationDisposerRef.current = null;
 
             aiHubRunStateStore.getState().setChatRunning(threadId, true);
 
-            const subscriber = buildAiHubSubscriber({
-                addMessage,
-                appendToLastAssistantMessage,
-                assistantMessageIndex: useAiHubStore.getState().messages.length - 1,
-                chatId: threadId,
-                getLastUserMessage: () => getLastUserMessageText(useAiHubStore.getState().messages),
-                onWorkflowMutated: handleWorkflowMutated,
-                runLifecycle: {onSettle: () => aiHubRunStateStore.getState().setChatRunning(threadId, false)},
-            });
+            const waitDeadline = Date.now() + RUN_HELD_ELSEWHERE_MAX_WAIT_MS;
 
-            continuationDisposerRef.current = attachToInFlightRun({
-                onClose: (eventsReceived) => {
-                    aiHubRunStateStore.getState().setChatRunning(threadId, false);
+            let detachRun: (() => void) | undefined;
+            let detached = false;
+            let heldElsewhere = false;
+            let retryTimeout: ReturnType<typeof setTimeout> | undefined;
 
-                    if (!eventsReceived) {
-                        onNothingReceived?.();
-                    }
-                },
-                subscriber,
-                threadId,
-            });
+            const settleWithoutEvents = () => {
+                aiHubRunStateStore.getState().setChatRunning(threadId, false);
+
+                onNothingReceived?.();
+            };
+
+            const attach = () => {
+                const subscriber = buildAiHubSubscriber({
+                    addMessage,
+                    appendToLastAssistantMessage,
+                    assistantMessageIndex: useAiHubStore.getState().messages.length - 1,
+                    chatId: threadId,
+                    getLastUserMessage: () => getLastUserMessageText(useAiHubStore.getState().messages),
+                    onWorkflowMutated: handleWorkflowMutated,
+                    runLifecycle: {onSettle: () => aiHubRunStateStore.getState().setChatRunning(threadId, false)},
+                });
+
+                detachRun = attachToInFlightRun({
+                    onClose: (eventsReceived) => {
+                        if (eventsReceived) {
+                            aiHubRunStateStore.getState().setChatRunning(threadId, false);
+
+                            return;
+                        }
+
+                        settleWithoutEvents();
+
+                        if (heldElsewhere && !detached) {
+                            reloadEndedRunTranscript(threadId);
+                        }
+                    },
+                    onHeldElsewhere: () => {
+                        heldElsewhere = true;
+
+                        if (detached) {
+                            return;
+                        }
+
+                        if (Date.now() > waitDeadline) {
+                            settleWithoutEvents();
+
+                            return;
+                        }
+
+                        retryTimeout = setTimeout(attach, RUN_HELD_ELSEWHERE_RETRY_DELAY_MS);
+                    },
+                    runId,
+                    subscriber,
+                    threadId,
+                });
+            };
+
+            attach();
+
+            continuationDisposerRef.current = () => {
+                detached = true;
+
+                clearTimeout(retryTimeout);
+
+                detachRun?.();
+            };
         },
-        [addMessage, appendToLastAssistantMessage, handleWorkflowMutated]
+        [addMessage, appendToLastAssistantMessage, handleWorkflowMutated, reloadEndedRunTranscript]
     );
 
     const resolveToolApproval = useCallback(
@@ -1004,9 +1080,14 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             if (runId) {
                 aiHubRunStateStore.getState().setChatRunId(currentChatId, runId);
 
-                addMessage({content: '', role: 'assistant'});
+                const placeholderMessageId = generateMessageId();
 
-                attachToContinuation(currentChatId);
+                addMessage({content: '', id: placeholderMessageId, role: 'assistant'});
+
+                attachToContinuation(currentChatId, {
+                    onNothingReceived: () => removeMessage(placeholderMessageId),
+                    runId,
+                });
             }
 
             return {executionError: approval.executionError, status: approval.status};
@@ -1528,11 +1609,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
         addMessage({content: '', id: placeholderMessageId, role: 'assistant'});
 
-        attachToContinuation(chatId, () =>
-            useAiHubStore.setState((state) => ({
-                messages: state.messages.filter((message) => message.id !== placeholderMessageId),
-            }))
-        );
+        attachToContinuation(chatId, {
+            onNothingReceived: () => removeMessage(placeholderMessageId),
+            runId: aiHubRunStateStore.getState().runIdByChat[chatId],
+        });
     }, [addMessage, attachToContinuation, chatId, messagesLoading, transcriptGeneration]);
 
     useEffect(() => {

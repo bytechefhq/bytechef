@@ -1,10 +1,17 @@
 import {type AgentSubscriber, EventType} from '@ag-ui/client';
 
-const ATTACH_ENDPOINT = (threadId: string) =>
-    `/api/platform/internal/ai/chat/ai_hub/${encodeURIComponent(threadId)}/attach`;
+export const RUN_HELD_ELSEWHERE_EVENT_NAME = 'ai-hub-run-held-elsewhere';
+
+const ATTACH_ENDPOINT = (threadId: string, runId?: string) => {
+    const endpoint = `/api/platform/internal/ai/chat/ai_hub/${encodeURIComponent(threadId)}/attach`;
+
+    return runId ? `${endpoint}?runId=${encodeURIComponent(runId)}` : endpoint;
+};
 
 export interface AttachOptionsI {
     onClose?: (eventsReceived: boolean) => void;
+    onHeldElsewhere?: () => void;
+    runId?: string;
     subscriber: AgentSubscriber;
     threadId: string;
 }
@@ -18,13 +25,20 @@ const BASE_SUBSCRIBER_PARAMS = {
     state: {},
 } as unknown as SubscriberParamsType;
 
-export function attachToInFlightRun({onClose, subscriber, threadId}: AttachOptionsI): () => void {
-    const eventSource = new EventSource(ATTACH_ENDPOINT(threadId));
+export function attachToInFlightRun({
+    onClose,
+    onHeldElsewhere,
+    runId,
+    subscriber,
+    threadId,
+}: AttachOptionsI): () => void {
+    const eventSource = new EventSource(ATTACH_ENDPOINT(threadId, runId));
 
     const toolCallBufferById = new Map<string, string>();
 
     let closed = false;
     let eventsReceived = false;
+    let heldElsewhere = false;
     let textMessageBuffer = '';
 
     const close = () => {
@@ -35,6 +49,12 @@ export function attachToInFlightRun({onClose, subscriber, threadId}: AttachOptio
         closed = true;
 
         eventSource.close();
+
+        if (heldElsewhere) {
+            onHeldElsewhere?.();
+
+            return;
+        }
 
         onClose?.(eventsReceived);
     };
@@ -111,6 +131,11 @@ export function attachToInFlightRun({onClose, subscriber, threadId}: AttachOptio
 
                     break;
                 }
+                case EventType.CUSTOM: {
+                    await subscriber.onCustomEvent?.(params as never);
+
+                    break;
+                }
                 default:
                     break;
             }
@@ -132,6 +157,14 @@ export function attachToInFlightRun({onClose, subscriber, threadId}: AttachOptio
             parsedEvent = JSON.parse(trimmed);
         } catch (error) {
             console.error('[AiHub attach] failed to parse AG-UI event from attach stream', error);
+
+            return;
+        }
+
+        if (parsedEvent.type === EventType.CUSTOM && parsedEvent.name === RUN_HELD_ELSEWHERE_EVENT_NAME) {
+            heldElsewhere = true;
+
+            close();
 
             return;
         }
