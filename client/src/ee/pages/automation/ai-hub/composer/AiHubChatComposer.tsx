@@ -33,11 +33,13 @@ interface AiHubChatComposerPropsI {
 
 const KIND_LABELS: Record<AiHubTabKindType, string> = {
     aiAgent: 'AI Agent',
+    dataTable: 'Data Table',
     workflow: 'Workflow',
 };
 
 const KIND_BADGE_CLASSES: Record<AiHubTabKindType, string> = {
     aiAgent: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+    dataTable: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
     workflow: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
 };
 

@@ -438,6 +438,17 @@ export function invalidateAiHubWorkflowQueries(queryClient: QueryClient, toolRes
     });
 }
 
+export function invalidateAiHubDataTableQueries(queryClient: QueryClient): void {
+    const hasOpenDataTableTab = aiHubTabsStore.getState().openTabs.some((tab) => tab.kind === 'dataTable');
+
+    if (!hasOpenDataTableTab) {
+        return;
+    }
+
+    void queryClient.invalidateQueries({queryKey: ['dataTables']});
+    void queryClient.invalidateQueries({queryKey: ['dataTableRowsPage']});
+}
+
 const parseToolResult = (content: string): {ok: true; value: unknown} | {ok: false} => {
     if (/^[[{]/.test(content.trimStart())) {
         const parsed = parseJson<unknown>(content, 'tool-result payload');
@@ -1411,6 +1422,8 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             if (persistedChatId != null && isWorkspaceIdKnown(currentWorkspaceId)) {
                 void queryClient.invalidateQueries({queryKey: AI_HUB_CHAT_ARTIFACTS_QUERY_KEY});
             }
+
+            invalidateAiHubDataTableQueries(queryClient);
         }
 
         return {turnForbidden, turnInFlight: wasHandled()};
