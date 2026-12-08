@@ -18,12 +18,13 @@ export interface AiHubChatI {
 }
 
 export interface AiHubChatArtifactI {
+    action: string;
     artifactId: string;
     artifactName: string;
     createdAt?: number | null;
     id: string;
-    kind: string;
     metadataJson?: string | null;
+    type: string;
 }
 
 export function toChats(data: AiHubChatsQuery): AiHubChatI[] {

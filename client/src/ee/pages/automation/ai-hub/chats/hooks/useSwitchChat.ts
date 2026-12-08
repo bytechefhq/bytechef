@@ -1,4 +1,4 @@
-import {isWorkflowArtifactKind, parseArtifactMetadata} from '@/ee/pages/automation/ai-hub/artifacts/artifactOpen';
+import {isWorkflowArtifactType, parseArtifactMetadata} from '@/ee/pages/automation/ai-hub/artifacts/artifactOpen';
 import {
     AI_HUB_CHAT_ARTIFACTS_QUERY_KEY,
     AI_HUB_CHAT_ARTIFACTS_STALE_TIME,
@@ -394,7 +394,7 @@ function restoreToolApprovalCards(
 }
 
 function artifactToOpenToolCall(artifact: AiHubChatArtifactI): OpenToolCallI | null {
-    if (!isWorkflowArtifactKind(artifact.kind)) {
+    if (!isWorkflowArtifactType(artifact.type)) {
         return null;
     }
 

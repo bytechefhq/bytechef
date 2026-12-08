@@ -6,12 +6,13 @@ import {handleArtifactQuickOpen, isArtifactClickable, isArtifactRemovable} from 
 
 function buildArtifact(overrides: Partial<AiHubChatArtifactI> = {}): AiHubChatArtifactI {
     return {
+        action: 'CREATED',
         artifactId: 'wf-1',
         artifactName: 'Lead Scoring',
         createdAt: Date.now(),
         id: '1',
-        kind: 'WORKFLOW_CREATED',
         metadataJson: JSON.stringify({projectId: '5', projectWorkflowId: 12}),
+        type: 'WORKFLOW',
         ...overrides,
     };
 }
@@ -28,10 +29,10 @@ describe('artifactOpen', () => {
         });
     });
 
-    it.each(['WORKFLOW_CREATED', 'WORKFLOW_UPDATED', 'WORKFLOW_REFERENCED'] as const)(
-        'opens a workflow tab for a %s artifact from its metadata',
-        (kind) => {
-            handleArtifactQuickOpen(buildArtifact({kind}));
+    it.each(['CREATED', 'UPDATED', 'REFERENCED'] as const)(
+        'opens a workflow tab for a %s workflow artifact from its metadata',
+        (action) => {
+            handleArtifactQuickOpen(buildArtifact({action}));
 
             const state = aiHubTabsStore.getState();
 
@@ -53,7 +54,7 @@ describe('artifactOpen', () => {
     });
 
     it('does nothing for a non-workflow kind', () => {
-        handleArtifactQuickOpen(buildArtifact({kind: 'FILE_CREATED'}));
+        handleArtifactQuickOpen(buildArtifact({action: 'CREATED', type: 'FILE'}));
 
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
     });
@@ -64,14 +65,14 @@ describe('artifactOpen', () => {
 
     it('is clickable only for a workflow kind that carries a projectId', () => {
         expect(isArtifactClickable(buildArtifact())).toBe(true);
-        expect(isArtifactClickable(buildArtifact({kind: 'WORKFLOW_REFERENCED'}))).toBe(true);
+        expect(isArtifactClickable(buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'}))).toBe(true);
         expect(isArtifactClickable(buildArtifact({metadataJson: null}))).toBe(false);
-        expect(isArtifactClickable(buildArtifact({kind: 'FILE_CREATED'}))).toBe(false);
+        expect(isArtifactClickable(buildArtifact({action: 'CREATED', type: 'FILE'}))).toBe(false);
     });
 
-    it('is removable only for WORKFLOW_REFERENCED', () => {
-        expect(isArtifactRemovable(buildArtifact({kind: 'WORKFLOW_REFERENCED'}))).toBe(true);
-        expect(isArtifactRemovable(buildArtifact({kind: 'WORKFLOW_CREATED'}))).toBe(false);
-        expect(isArtifactRemovable(buildArtifact({kind: 'WORKFLOW_UPDATED'}))).toBe(false);
+    it('is removable only for a REFERENCED action', () => {
+        expect(isArtifactRemovable(buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'}))).toBe(true);
+        expect(isArtifactRemovable(buildArtifact({action: 'CREATED', type: 'WORKFLOW'}))).toBe(false);
+        expect(isArtifactRemovable(buildArtifact({action: 'UPDATED', type: 'WORKFLOW'}))).toBe(false);
     });
 });

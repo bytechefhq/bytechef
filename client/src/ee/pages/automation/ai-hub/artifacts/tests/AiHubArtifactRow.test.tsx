@@ -16,12 +16,13 @@ vi.mock('@/shared/middleware/graphql', () => ({
 
 function buildArtifact(overrides: Partial<AiHubChatArtifactI> = {}): AiHubChatArtifactI {
     return {
+        action: 'CREATED',
         artifactId: 'wf-1',
         artifactName: 'Lead Scoring',
         createdAt: Date.now(),
         id: '3',
-        kind: 'WORKFLOW_CREATED',
         metadataJson: JSON.stringify({projectId: '5', projectWorkflowId: 12}),
+        type: 'WORKFLOW',
         ...overrides,
     };
 }
@@ -71,7 +72,7 @@ describe('AiHubArtifactRow', () => {
 
         rerender(
             <QueryClientProvider client={queryClient}>
-                <AiHubArtifactRow artifact={buildArtifact({kind: 'WORKFLOW_REFERENCED'})} />
+                <AiHubArtifactRow artifact={buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'})} />
             </QueryClientProvider>
         );
 
@@ -79,7 +80,7 @@ describe('AiHubArtifactRow', () => {
     });
 
     it('removes a referenced workflow without opening it', () => {
-        renderRow(<AiHubArtifactRow artifact={buildArtifact({kind: 'WORKFLOW_REFERENCED'})} />);
+        renderRow(<AiHubArtifactRow artifact={buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'})} />);
 
         fireEvent.click(screen.getByRole('button', {name: 'Remove Lead Scoring'}));
 
@@ -88,7 +89,7 @@ describe('AiHubArtifactRow', () => {
     });
 
     it('renders the open and remove controls as sibling buttons', () => {
-        renderRow(<AiHubArtifactRow artifact={buildArtifact({kind: 'WORKFLOW_REFERENCED'})} />);
+        renderRow(<AiHubArtifactRow artifact={buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'})} />);
 
         const openButton = screen.getByRole('button', {name: 'Lead Scoring'});
         const removeButton = screen.getByRole('button', {name: 'Remove Lead Scoring'});
