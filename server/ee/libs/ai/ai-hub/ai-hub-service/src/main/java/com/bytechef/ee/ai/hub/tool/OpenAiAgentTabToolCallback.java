@@ -15,8 +15,6 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -30,8 +28,6 @@ import tools.jackson.databind.json.JsonMapper;
  * @author Ivica Cardic
  */
 public class OpenAiAgentTabToolCallback implements ToolCallback {
-
-    private static final Logger log = LoggerFactory.getLogger(OpenAiAgentTabToolCallback.class);
 
     private static final String DESCRIPTION = """
         Open an AI Agent in the AI Hub resource panel so the user can see and edit its configuration.
@@ -129,13 +125,8 @@ public class OpenAiAgentTabToolCallback implements ToolCallback {
 
         AiHubChatArtifactType aiHubChatArtifactType = AiHubChatArtifactType.AI_AGENT;
 
-        try {
-            artifactRecorder.recordReference(
-                threadId, invocationContext.userId(), aiHubChatArtifactType.name(), input.aiAgentId(), input.name());
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Failed to record AI Agent artifact for openAiAgentTab (aiAgentId={})", input.aiAgentId(), exception);
-        }
+        artifactRecorder.recordReference(
+            threadId, invocationContext.userId(), aiHubChatArtifactType.name(), input.aiAgentId(), input.name());
     }
 
     private String toolError(String message) {
