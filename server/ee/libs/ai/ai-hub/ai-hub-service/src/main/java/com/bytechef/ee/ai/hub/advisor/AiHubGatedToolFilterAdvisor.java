@@ -7,8 +7,12 @@
 
 package com.bytechef.ee.ai.hub.advisor;
 
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
@@ -16,6 +20,7 @@ import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisor;
 import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
@@ -78,8 +83,10 @@ public final class AiHubGatedToolFilterAdvisor implements CallAdvisor, StreamAdv
             return chatClientRequest;
         }
 
+        Predicate<String> gatedToolPredicate = gatedToolPredicate(toolCallingChatOptions.getToolContext());
+
         List<ToolCallback> ungatedToolCallbacks = toolCallbacks.stream()
-            .filter(toolCallback -> !policy.isGatedByDefault(
+            .filter(toolCallback -> !gatedToolPredicate.test(
                 toolCallback.getToolDefinition()
                     .name()))
             .toList();
@@ -99,5 +106,26 @@ public final class AiHubGatedToolFilterAdvisor implements CallAdvisor, StreamAdv
         return chatClientRequest.mutate()
             .prompt(filteredPrompt)
             .build();
+    }
+
+    private Predicate<String> gatedToolPredicate(@Nullable Map<String, Object> toolContextMap) {
+        Long workspaceId = null;
+
+        if (toolContextMap != null && !toolContextMap.isEmpty()) {
+            AgentToolInvocationContext invocationContext = AgentToolInvocationContext.fromToolContext(
+                new ToolContext(toolContextMap));
+
+            if (invocationContext != null) {
+                workspaceId = invocationContext.workspaceId();
+            }
+        }
+
+        if (workspaceId == null) {
+            return policy::isGatedByDefault;
+        }
+
+        AiHubToolApprovalPolicy.Decision decision = policy.decide(workspaceId);
+
+        return toolName -> policy.isGatedByDefault(toolName) || decision.isGated(toolName);
     }
 }
