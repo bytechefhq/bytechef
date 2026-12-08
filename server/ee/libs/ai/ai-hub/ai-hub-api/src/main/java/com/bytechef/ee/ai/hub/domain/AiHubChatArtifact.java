@@ -27,8 +27,11 @@ public class AiHubChatArtifact {
     @Column("chat_id")
     private long chatId;
 
-    @Column("kind")
-    private int kind;
+    @Column("artifact_type")
+    private int type;
+
+    @Column("action")
+    private int action;
 
     @Column("artifact_id")
     private String artifactId;
@@ -61,12 +64,20 @@ public class AiHubChatArtifact {
         this.chatId = chatId;
     }
 
-    public AiHubChatArtifactKind getKind() {
-        return AiHubChatArtifactKind.values()[kind];
+    public AiHubChatArtifactType getType() {
+        return AiHubChatArtifactType.values()[type];
     }
 
-    public void setKind(AiHubChatArtifactKind kind) {
-        this.kind = kind.ordinal();
+    public void setType(AiHubChatArtifactType type) {
+        this.type = type.ordinal();
+    }
+
+    public AiHubChatArtifactAction getAction() {
+        return AiHubChatArtifactAction.values()[action];
+    }
+
+    public void setAction(AiHubChatArtifactAction action) {
+        this.action = action.ordinal();
     }
 
     public String getArtifactId() {
@@ -126,7 +137,8 @@ public class AiHubChatArtifact {
         return "AiHubChatArtifact{" +
             "id=" + id +
             ", chatId=" + chatId +
-            ", kind=" + getKind() +
+            ", type=" + getType() +
+            ", action=" + getAction() +
             ", artifactId='" + artifactId + '\'' +
             ", artifactName='" + artifactName + '\'' +
             ", createdAt=" + createdAt +

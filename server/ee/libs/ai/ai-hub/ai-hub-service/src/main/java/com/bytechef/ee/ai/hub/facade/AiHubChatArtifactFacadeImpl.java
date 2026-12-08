@@ -9,7 +9,7 @@ package com.bytechef.ee.ai.hub.facade;
 
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
-import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
@@ -42,11 +42,10 @@ public class AiHubChatArtifactFacadeImpl implements AiHubChatArtifactFacade {
     @Override
     @PreAuthorize("hasPermission(#chatId, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#chatId, 'AiHubChat')")
     public AiHubChatArtifact recordReferencedArtifact(
-        long workspaceId, long chatId, AiHubChatArtifactKind aiHubChatArtifactKind, String artifactId,
-        String artifactName,
-        Map<String, Object> metadata) {
+        long workspaceId, long chatId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
+        String artifactName, Map<String, Object> metadata) {
 
-        return aiHubChatArtifactService.recordReference(chatId, workspaceId, aiHubChatArtifactKind, artifactId,
-            artifactName, metadata);
+        return aiHubChatArtifactService.recordReference(
+            chatId, workspaceId, aiHubChatArtifactType, artifactId, artifactName, metadata);
     }
 }

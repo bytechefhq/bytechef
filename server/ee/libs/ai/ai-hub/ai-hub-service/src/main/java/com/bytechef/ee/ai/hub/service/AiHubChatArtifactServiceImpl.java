@@ -12,7 +12,8 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
-import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.repository.AiHubChatArtifactRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
@@ -66,30 +67,31 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
 
     @Override
     public void record(
-        String threadId, long userId, AiHubChatArtifactKind aiHubChatArtifactKind,
-        String artifactId, String artifactName, @Nullable Map<String, Object> metadata) {
+        String threadId, long userId, AiHubChatArtifactType aiHubChatArtifactType,
+        AiHubChatArtifactAction aiHubChatArtifactAction, String artifactId, String artifactName,
+        @Nullable Map<String, Object> metadata) {
 
         Optional<AiHubChat> chatOptional = aiHubChatService.findByThreadIdAndUserId(threadId, userId);
 
         if (chatOptional.isEmpty()) {
             log.warn(
-                "No chat found for threadId={} userId={} kind={} artifactId={} artifactName={}; " +
+                "No chat found for threadId={} userId={} type={} action={} artifactId={} artifactName={}; " +
                     "DROPPING artifact record. The underlying mutation has already committed; the user will not " +
                     "see an undo entry for it.",
-                threadId, userId, aiHubChatArtifactKind, artifactId, artifactName);
+                threadId, userId, aiHubChatArtifactType, aiHubChatArtifactAction, artifactId, artifactName);
 
             return;
         }
 
         AiHubChat aiHubChat = chatOptional.get();
 
-        aiHubChatArtifactRepository
-            .save(createArtifact(aiHubChat.getId(), aiHubChatArtifactKind, artifactId, artifactName, metadata));
+        saveArtifact(
+            aiHubChat.getId(), aiHubChatArtifactType, aiHubChatArtifactAction, artifactId, artifactName, metadata);
     }
 
     @Override
     public void recordWorkflowArtifact(
-        String threadId, @Nullable Long userId, AiHubChatArtifactKind aiHubChatArtifactKind,
+        String threadId, @Nullable Long userId, AiHubChatArtifactAction aiHubChatArtifactAction,
         String workflowId, long projectId, @Nullable Long projectWorkflowId, String workflowName) {
 
         if (userId == null) {
@@ -121,42 +123,29 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
             metadata.put("projectWorkflowId", projectWorkflowId);
         }
 
-        Optional<AiHubChatArtifact> existingOptional =
-            aiHubChatArtifactRepository.findFirstByChatIdAndArtifactIdAndKindIn(
-                aiHubChat.getId(), workflowId, toOrdinals(AiHubChatArtifactKind.WORKFLOW_KINDS));
-
-        AiHubChatArtifact aiHubChatArtifact;
-
-        if (existingOptional.isPresent()) {
-            aiHubChatArtifact = existingOptional.get();
-
-            aiHubChatArtifact.setArtifactName(workflowName);
-            aiHubChatArtifact.setMetadataJson(jsonMapper.writeValueAsString(metadata));
-        } else {
-            aiHubChatArtifact =
-                createArtifact(aiHubChat.getId(), aiHubChatArtifactKind, workflowId, workflowName, metadata);
-        }
-
-        aiHubChatArtifactRepository.save(aiHubChatArtifact);
+        saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.WORKFLOW, aiHubChatArtifactAction, workflowId, workflowName,
+            metadata);
     }
 
     @Override
     public AiHubChatArtifact recordReference(
-        long chatId, long workspaceId, AiHubChatArtifactKind aiHubChatArtifactKind, String artifactId,
-        String artifactName,
-        @Nullable Map<String, Object> metadata) {
+        long chatId, long workspaceId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
+        String artifactName, @Nullable Map<String, Object> metadata) {
 
         aiHubChatService.getChat(chatId, workspaceId);
 
-        Optional<AiHubChatArtifact> existing = aiHubChatArtifactRepository.findFirstByChatIdAndArtifactIdAndKindIn(
-            chatId, artifactId, toOrdinals(AiHubChatArtifactKind.WORKFLOW_KINDS));
+        Optional<AiHubChatArtifact> existingOptional = aiHubChatArtifactRepository
+            .findFirstByChatIdAndTypeAndArtifactId(chatId, aiHubChatArtifactType.ordinal(), artifactId);
 
-        if (existing.isPresent()) {
-            return existing.get();
+        if (existingOptional.isPresent()) {
+            return existingOptional.get();
         }
 
-        return aiHubChatArtifactRepository
-            .save(createArtifact(chatId, aiHubChatArtifactKind, artifactId, artifactName, metadata));
+        return aiHubChatArtifactRepository.save(
+            createArtifact(
+                chatId, aiHubChatArtifactType, AiHubChatArtifactAction.REFERENCED, artifactId, artifactName,
+                metadata));
     }
 
     @Override
@@ -171,12 +160,11 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
 
         aiHubChatService.getChat(aiHubChatArtifact.getChatId(), workspaceId);
 
-        AiHubChatArtifactKind aiHubChatArtifactKind = aiHubChatArtifact.getKind();
+        AiHubChatArtifactAction aiHubChatArtifactAction = aiHubChatArtifact.getAction();
 
-        if (!aiHubChatArtifactKind.isRemovableReference()) {
+        if (aiHubChatArtifactAction != AiHubChatArtifactAction.REFERENCED) {
             throw new IllegalArgumentException(
-                "Only removable reference artifacts can be deleted via this surface; got kind="
-                    + aiHubChatArtifactKind);
+                "Only referenced artifacts can be deleted via this surface; got action=" + aiHubChatArtifactAction);
         }
 
         aiHubChatArtifactRepository.deleteById(artifactId);
@@ -193,14 +181,45 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
         return withoutDeletedWorkflows(artifacts);
     }
 
+    private void saveArtifact(
+        long chatId, AiHubChatArtifactType aiHubChatArtifactType, AiHubChatArtifactAction aiHubChatArtifactAction,
+        String artifactId, String artifactName, @Nullable Map<String, Object> metadata) {
+
+        Optional<AiHubChatArtifact> existingOptional = aiHubChatArtifactRepository
+            .findFirstByChatIdAndTypeAndArtifactId(chatId, aiHubChatArtifactType.ordinal(), artifactId);
+
+        if (existingOptional.isEmpty()) {
+            aiHubChatArtifactRepository.save(
+                createArtifact(
+                    chatId, aiHubChatArtifactType, aiHubChatArtifactAction, artifactId, artifactName, metadata));
+
+            return;
+        }
+
+        AiHubChatArtifact aiHubChatArtifact = existingOptional.get();
+
+        if (aiHubChatArtifact.getAction() == AiHubChatArtifactAction.REFERENCED) {
+            aiHubChatArtifact.setAction(aiHubChatArtifactAction);
+        }
+
+        aiHubChatArtifact.setArtifactName(artifactName);
+
+        if (metadata != null && !metadata.isEmpty()) {
+            aiHubChatArtifact.setMetadataJson(jsonMapper.writeValueAsString(metadata));
+        }
+
+        aiHubChatArtifactRepository.save(aiHubChatArtifact);
+    }
+
     private AiHubChatArtifact createArtifact(
-        long chatId, AiHubChatArtifactKind aiHubChatArtifactKind, String artifactId, String artifactName,
-        @Nullable Map<String, Object> metadata) {
+        long chatId, AiHubChatArtifactType aiHubChatArtifactType, AiHubChatArtifactAction aiHubChatArtifactAction,
+        String artifactId, String artifactName, @Nullable Map<String, Object> metadata) {
 
         AiHubChatArtifact aiHubChatArtifact = new AiHubChatArtifact();
 
         aiHubChatArtifact.setChatId(chatId);
-        aiHubChatArtifact.setKind(aiHubChatArtifactKind);
+        aiHubChatArtifact.setType(aiHubChatArtifactType);
+        aiHubChatArtifact.setAction(aiHubChatArtifactAction);
         aiHubChatArtifact.setArtifactId(artifactId);
         aiHubChatArtifact.setArtifactName(artifactName);
         aiHubChatArtifact.setCreatedAt(LocalDateTime.now(clock));
@@ -236,14 +255,6 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
     }
 
     private static boolean isWorkflowArtifact(AiHubChatArtifact aiHubChatArtifact) {
-        AiHubChatArtifactKind aiHubChatArtifactKind = aiHubChatArtifact.getKind();
-
-        return aiHubChatArtifactKind.isWorkflow();
-    }
-
-    private static List<Integer> toOrdinals(Set<AiHubChatArtifactKind> kinds) {
-        return kinds.stream()
-            .map(AiHubChatArtifactKind::ordinal)
-            .toList();
+        return aiHubChatArtifact.getType() == AiHubChatArtifactType.WORKFLOW;
     }
 }
