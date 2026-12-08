@@ -28,6 +28,7 @@ import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.agent.CopilotChatClientResolver;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.Attachment;
 import com.bytechef.ee.ai.hub.config.AiHubAgentFixtures;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
@@ -258,7 +259,7 @@ class AiHubTurnToolDispatchTest {
 
         modelStream.tryEmitNext(textChunk("Building the"));
 
-        inFlightAiHubRunRegistry.attach(THREAD_ID)
+        attachEvents(inFlightAiHubRunRegistry, THREAD_ID)
             .orElseThrow()
             .filter(TextMessageContentEvent.class::isInstance)
             .blockFirst(Duration.ofSeconds(10));
@@ -330,7 +331,7 @@ class AiHubTurnToolDispatchTest {
     private List<BaseEvent> runTurn(String mode, @Nullable String selectedModel) {
         startTurn(mode, selectedModel);
 
-        Flux<BaseEvent> runEvents = inFlightAiHubRunRegistry.attach(THREAD_ID)
+        Flux<BaseEvent> runEvents = attachEvents(inFlightAiHubRunRegistry, THREAD_ID)
             .orElseThrow();
 
         return runEvents.collectList()
@@ -427,5 +428,13 @@ class AiHubTurnToolDispatchTest {
         private static ChatResponse chatResponse() {
             return new ChatResponse(List.of(new Generation(new AssistantMessage("Done."))));
         }
+    }
+
+    private static Optional<Flux<BaseEvent>> attachEvents(
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry, String threadId) {
+
+        return inFlightAiHubRunRegistry.attach(threadId, "run-1")
+            .filter(Attachment.Events.class::isInstance)
+            .map(attachment -> ((Attachment.Events) attachment).events());
     }
 }

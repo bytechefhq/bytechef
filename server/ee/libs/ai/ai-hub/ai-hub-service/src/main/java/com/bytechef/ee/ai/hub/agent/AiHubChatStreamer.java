@@ -11,13 +11,17 @@ import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.AgentSubscriberParams;
 import com.agui.core.agent.RunAgentParameters;
 import com.agui.core.event.BaseEvent;
+import com.agui.core.event.CustomEvent;
+import com.agui.core.event.RunErrorEvent;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.Attachment;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +39,8 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnAiHub
 public class AiHubChatStreamer {
+
+    private static final String RUN_HELD_ELSEWHERE_EVENT_NAME = "ai-hub-run-held-elsewhere";
 
     private static final Logger log = LoggerFactory.getLogger(AiHubChatStreamer.class);
 
@@ -66,6 +72,10 @@ public class AiHubChatStreamer {
 
             @Override
             public void onEvent(BaseEvent event) {
+                if (event instanceof RunErrorEvent runErrorEvent) {
+                    inFlightAiHubRunRegistry.recordRunError(run, runErrorEvent.getCode(), runErrorEvent.getError());
+                }
+
                 run.emit(event);
             }
 
@@ -83,10 +93,28 @@ public class AiHubChatStreamer {
         });
     }
 
-    public Optional<SseEmitter> attach(String threadId) {
-        Optional<Flux<BaseEvent>> fluxOptional = inFlightAiHubRunRegistry.attach(threadId);
+    public Optional<SseEmitter> attach(String threadId, String runId) {
+        Optional<Attachment> attachmentOptional = inFlightAiHubRunRegistry.attach(threadId, runId);
 
-        return fluxOptional.map(this::buildEmitter);
+        return attachmentOptional.map(attachment -> buildEmitter(toEvents(attachment)));
+    }
+
+    private static Flux<BaseEvent> toEvents(Attachment attachment) {
+        return switch (attachment) {
+            case Attachment.Events events -> events.events();
+            case Attachment.Failed failed -> Flux.just(toRunErrorEvent(failed));
+            case Attachment.HeldElsewhere() -> Flux.just(
+                new CustomEvent(RUN_HELD_ELSEWHERE_EVENT_NAME, Map.of()));
+        };
+    }
+
+    private static RunErrorEvent toRunErrorEvent(Attachment.Failed failed) {
+        RunErrorEvent runErrorEvent = new RunErrorEvent();
+
+        runErrorEvent.setCode(failed.code());
+        runErrorEvent.setError(failed.message());
+
+        return runErrorEvent;
     }
 
     private SseEmitter buildEmitter(Flux<BaseEvent> flux) {

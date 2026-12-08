@@ -415,7 +415,7 @@ public class AiHubChatServiceIntTest {
 
         assertThat(aiHubContinuationStarter.startContinuation(aiHubToolApproval, aiHubChat, WORKSPACE_ID,
             "[tool-approval #5]"))
-                .isEmpty();
+                .isNotBlank();
 
         deleteInTransaction(aiHubChatService, aiHubChat.getId());
 

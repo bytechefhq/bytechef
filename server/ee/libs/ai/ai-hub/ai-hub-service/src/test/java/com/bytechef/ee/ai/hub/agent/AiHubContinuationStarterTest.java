@@ -68,10 +68,10 @@ class AiHubContinuationStarterTest {
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
             new AiHubAgents(List.of(askAgent, buildAgent)), aiHubChatService);
 
-        Optional<String> runId = aiHubContinuationStarter.startContinuation(
+        String runId = aiHubContinuationStarter.startContinuation(
             approval("BUILD"), chat(), WORKSPACE_ID, "[tool-approval #5] approved");
 
-        assertThat(runId).isPresent();
+        assertThat(runId).isNotBlank();
         assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isTrue();
 
         ArgumentCaptor<RunAgentParameters> parametersCaptor = ArgumentCaptor.forClass(RunAgentParameters.class);
@@ -84,7 +84,7 @@ class AiHubContinuationStarterTest {
             .getState();
 
         assertThat(parameters.getThreadId()).isEqualTo(THREAD_ID);
-        assertThat(parameters.getRunId()).isEqualTo(runId.get());
+        assertThat(parameters.getRunId()).isEqualTo(runId);
         assertThat(parameters.getTools()).isEmpty();
         assertThat(stateMap.get(AiHubStateKeys.VERIFIED_THREAD_ID)).isEqualTo(THREAD_ID);
         assertThat(stateMap.get(AiHubStateKeys.VERIFIED_WORKSPACE_ID)).isEqualTo(WORKSPACE_ID);
@@ -117,11 +117,13 @@ class AiHubContinuationStarterTest {
 
         authenticate("requester@localhost.com");
 
-        assertThat(
-            aiHubContinuationStarter.startContinuation(approval("ASK"), chat(), WORKSPACE_ID, "[tool-approval #5]"))
-                .isEmpty();
+        String runId =
+            aiHubContinuationStarter.startContinuation(approval("ASK"), chat(), WORKSPACE_ID, "[tool-approval #5]");
 
         verify(askAgent, never()).runAgent(any(), any());
+
+        assertThat(TenantContext.callWithTenantId("tenant-a", () -> inFlightAiHubRunRegistry.attach(THREAD_ID, runId)))
+            .containsInstanceOf(InFlightAiHubRunRegistry.Attachment.HeldElsewhere.class);
 
         TenantContext.resetCurrentTenantId();
         SecurityContextHolder.clearContext();
@@ -151,8 +153,12 @@ class AiHubContinuationStarterTest {
 
         assertThat(messages.getFirst()
             .getContent()).isEqualTo("[tool-approval #5]");
+        assertThat(parametersCaptor.getValue()
+            .getRunId()).isEqualTo(runId);
         assertThat(TenantContext.callWithTenantId("tenant-a", () -> inFlightAiHubRunRegistry.isInFlight(THREAD_ID)))
             .isTrue();
+        assertThat(TenantContext.callWithTenantId("tenant-a", () -> inFlightAiHubRunRegistry.attach(THREAD_ID, runId)))
+            .containsInstanceOf(InFlightAiHubRunRegistry.Attachment.Events.class);
         assertThat(tenantIdAtStart.get()).isEqualTo("tenant-a");
         assertThat(authenticationAtStart.get()
             .getName()).isEqualTo("requester@localhost.com");
@@ -173,13 +179,13 @@ class AiHubContinuationStarterTest {
             new AiHubAgents(List.of(askAgent)),
             aiHubChatService);
 
-        assertThat(aiHubContinuationStarter.startContinuation(approval("ASK"), chat(), WORKSPACE_ID, "message"))
-            .isEmpty();
+        String runId = aiHubContinuationStarter.startContinuation(approval("ASK"), chat(), WORKSPACE_ID, "message");
 
         runningTurn.complete();
 
         verify(askAgent, never()).runAgent(any(), any());
         assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+        assertThat(inFlightAiHubRunRegistry.attach(THREAD_ID, runId)).isEmpty();
     }
 
     @Test

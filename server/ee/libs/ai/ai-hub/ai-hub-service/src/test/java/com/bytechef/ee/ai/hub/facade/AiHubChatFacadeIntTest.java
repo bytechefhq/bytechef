@@ -562,12 +562,12 @@ public class AiHubChatFacadeIntTest {
         saveChat(OTHER_USER_ID, WORKSPACE_ID, THREAD_ID);
 
         NotFoundException unknownThreadException = catchThrowableOfType(
-            NotFoundException.class, () -> aiHubChatFacade.attachTurn("unknown-thread"));
+            NotFoundException.class, () -> aiHubChatFacade.attachTurn("unknown-thread", "run-1"));
 
         inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-1");
 
         NotFoundException nonViewableThreadException = catchThrowableOfType(
-            NotFoundException.class, () -> aiHubChatFacade.attachTurn(THREAD_ID));
+            NotFoundException.class, () -> aiHubChatFacade.attachTurn(THREAD_ID, "run-1"));
 
         assertThat(nonViewableThreadException).hasMessage(unknownThreadException.getMessage());
     }
@@ -578,14 +578,14 @@ public class AiHubChatFacadeIntTest {
 
         inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-1");
 
-        assertThat(aiHubChatFacade.attachTurn(THREAD_ID)).isInstanceOf(SseEmitter.class);
+        assertThat(aiHubChatFacade.attachTurn(THREAD_ID, "run-1")).isInstanceOf(SseEmitter.class);
     }
 
     @Test
     public void testAttachIsNotFoundWhenNoRunIsRegistered() {
         saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
 
-        assertThatThrownBy(() -> aiHubChatFacade.attachTurn(THREAD_ID))
+        assertThatThrownBy(() -> aiHubChatFacade.attachTurn(THREAD_ID, "run-1"))
             .isInstanceOf(NotFoundException.class)
             .hasMessage("No in-flight run for thread");
     }
