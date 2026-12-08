@@ -16,8 +16,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.NoSuchElementException;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -31,8 +29,6 @@ import tools.jackson.databind.json.JsonMapper;
  * @author Ivica Cardic
  */
 public class OpenCustomComponentTabToolCallback implements ToolCallback {
-
-    private static final Logger log = LoggerFactory.getLogger(OpenCustomComponentTabToolCallback.class);
 
     private static final String DESCRIPTION = """
         Open a custom component in the AI Hub resource panel so the user can see it.
@@ -135,15 +131,9 @@ public class OpenCustomComponentTabToolCallback implements ToolCallback {
 
         AiHubChatArtifactType aiHubChatArtifactType = AiHubChatArtifactType.CUSTOM_COMPONENT;
 
-        try {
-            artifactRecorder.recordReference(
-                threadId, invocationContext.userId(), aiHubChatArtifactType.name(),
-                input.customComponentId(), input.name());
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Failed to record custom component artifact for openCustomComponentTab (customComponentId={})",
-                input.customComponentId(), exception);
-        }
+        artifactRecorder.recordReference(
+            threadId, invocationContext.userId(), aiHubChatArtifactType.name(),
+            input.customComponentId(), input.name());
     }
 
     private String toolError(String message) {
