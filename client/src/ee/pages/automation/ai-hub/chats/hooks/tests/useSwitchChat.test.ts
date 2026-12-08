@@ -1,6 +1,10 @@
 import {AiHubChatArtifactI, AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {hasPendingToolApproval} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {
+    aiHubRunStateStore,
+    isChatRunning,
+} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
@@ -28,12 +32,15 @@ interface ToolApprovalRowI {
     toolName: string;
 }
 
-const {mockGetChatArtifacts, mockGetChatMessages, mockGetToolApprovals, navigateMock} = vi.hoisted(() => ({
-    mockGetChatArtifacts: vi.fn<() => Promise<unknown[]>>(),
-    mockGetChatMessages: vi.fn<() => Promise<unknown[]>>(),
-    mockGetToolApprovals: vi.fn<() => Promise<unknown[]>>(),
-    navigateMock: vi.fn(),
-}));
+const {mockGetActiveRunId, mockGetChatArtifacts, mockGetChatMessages, mockGetToolApprovals, navigateMock} = vi.hoisted(
+    () => ({
+        mockGetActiveRunId: vi.fn<() => Promise<string | null>>(),
+        mockGetChatArtifacts: vi.fn<() => Promise<unknown[]>>(),
+        mockGetChatMessages: vi.fn<() => Promise<unknown[]>>(),
+        mockGetToolApprovals: vi.fn<() => Promise<unknown[]>>(),
+        navigateMock: vi.fn(),
+    })
+);
 
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: vi.fn((selector: (state: {currentWorkspaceId: number}) => unknown) =>
@@ -48,6 +55,10 @@ vi.mock('react-router-dom', () => ({
 vi.mock('@/shared/middleware/graphqlFetcher', () => ({
     fetcher: (document: {toString(): string}) => async () => {
         const query = document.toString();
+
+        if (query.includes('aiHubChatActiveRunId(')) {
+            return {aiHubChatActiveRunId: await mockGetActiveRunId()};
+        }
 
         if (query.includes('aiHubChatMessages(')) {
             return {aiHubChatMessages: await mockGetChatMessages()};
@@ -121,8 +132,11 @@ describe('useSwitchChat', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        mockGetActiveRunId.mockResolvedValue(null);
         mockGetChatArtifacts.mockResolvedValue([]);
         mockGetToolApprovals.mockResolvedValue([]);
+
+        aiHubRunStateStore.getState().reset();
 
         aiHubStore.setState({chatId: 'thread-source', messages: []});
         aiHubChatsStore.setState({currentChatId: 1});
@@ -151,6 +165,31 @@ describe('useSwitchChat', () => {
         expect(navigateMock).toHaveBeenCalledWith('/automation/ai-hub/chats/7');
 
         aiHubChatsStore.setState({setCurrentChatId: originalSetId});
+    });
+
+    it('marks the chat running with the run id the server reports in flight, so the provider reattaches', async () => {
+        mockGetActiveRunId.mockResolvedValue('run-9');
+        mockGetChatMessages.mockResolvedValue([buildMessage({})]);
+
+        await switchTo(buildChat());
+
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-target')).toBe(true);
+        expect(aiHubRunStateStore.getState().runIdByChat['thread-target']).toBe('run-9');
+    });
+
+    it('leaves the chat idle when no turn is in flight or the lookup fails', async () => {
+        mockGetChatMessages.mockResolvedValue([buildMessage({})]);
+
+        await switchTo(buildChat());
+
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-target')).toBe(false);
+
+        mockGetActiveRunId.mockRejectedValue(new Error('lookup failed'));
+
+        aiHubStore.setState({chatId: 'thread-source', messages: []});
+
+        expect(await switchTo(buildChat())).toBe(true);
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-target')).toBe(false);
     });
 
     it('keeps a turn started while the history was loading after the loaded history', async () => {

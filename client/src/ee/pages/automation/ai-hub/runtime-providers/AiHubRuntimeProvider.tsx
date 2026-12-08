@@ -75,8 +75,8 @@ const RUN_HELD_ELSEWHERE_MAX_WAIT_MS = 30 * 60 * 1000;
 const RUN_HELD_ELSEWHERE_RETRY_DELAY_MS = 1500;
 
 interface ContinuationAttachOptionsI {
-    onNothingReceived?: () => void;
-    runId?: string;
+    onNothingReceived: () => void;
+    runId: string;
 }
 
 function removeMessage(messageId: string) {
@@ -949,7 +949,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     );
 
     const attachToContinuation = useCallback(
-        (threadId: string, {onNothingReceived, runId}: ContinuationAttachOptionsI = {}) => {
+        (threadId: string, {onNothingReceived, runId}: ContinuationAttachOptionsI) => {
             continuationDisposerRef.current?.();
             continuationDisposerRef.current = null;
 
@@ -965,7 +965,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             const settleWithoutEvents = () => {
                 aiHubRunStateStore.getState().setChatRunning(threadId, false);
 
-                onNothingReceived?.();
+                onNothingReceived();
             };
 
             const attach = () => {
@@ -1063,10 +1063,6 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             aiHubChatsStore.getState().clearActivityState(currentChatId);
 
             const {approval, runId} = result.resolveAiHubToolApproval;
-
-            if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
-                return {executionError: approval.executionError, status: approval.status};
-            }
 
             if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
                 return {executionError: approval.executionError, status: approval.status};
@@ -1594,8 +1590,11 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     }, [chatId]);
 
     useEffect(() => {
+        const runId = chatId == null ? undefined : aiHubRunStateStore.getState().runIdByChat[chatId];
+
         if (
             chatId == null ||
+            !runId ||
             messagesLoading ||
             reattachedTranscriptGenerationRef.current === transcriptGeneration ||
             !isChatRunning(aiHubRunStateStore.getState(), chatId)
@@ -1611,7 +1610,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
         attachToContinuation(chatId, {
             onNothingReceived: () => removeMessage(placeholderMessageId),
-            runId: aiHubRunStateStore.getState().runIdByChat[chatId],
+            runId,
         });
     }, [addMessage, attachToContinuation, chatId, messagesLoading, transcriptGeneration]);
 

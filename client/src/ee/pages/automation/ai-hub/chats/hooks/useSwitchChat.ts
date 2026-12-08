@@ -13,12 +13,16 @@ import {
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {ARTIFACT_OPEN_TOOL_NAMES} from '@/ee/pages/automation/ai-hub/messages/AiHubToolCallRenderer';
+import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {toToolResultDataPart} from '@/shared/components/ai-chat/messages/toToolResultDataPart';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {
+    AiHubChatActiveRunIdDocument,
+    AiHubChatActiveRunIdQuery,
+    AiHubChatActiveRunIdQueryVariables,
     AiHubChatArtifactsByAiHubChatDocument,
     AiHubChatArtifactsByAiHubChatQuery,
     AiHubChatArtifactsByAiHubChatQueryVariables,
@@ -622,6 +626,19 @@ async function loadChatTranscript({
     return placeArtifactLinkCards(linkedMessages, messages, artifacts, restoredKeys);
 }
 
+async function fetchActiveRunId(chatId: number, workspaceId: number): Promise<string | null> {
+    try {
+        const data = await fetcher<AiHubChatActiveRunIdQuery, AiHubChatActiveRunIdQueryVariables>(
+            AiHubChatActiveRunIdDocument,
+            {id: String(chatId), workspaceId: String(workspaceId)}
+        )();
+
+        return data.aiHubChatActiveRunId;
+    } catch {
+        return null;
+    }
+}
+
 export async function showChat(
     chat: Pick<AiHubChatI, 'id' | 'threadId'>,
     workspaceId: number,
@@ -640,9 +657,19 @@ export async function showChat(
     onFocused?.();
 
     try {
-        const loadedMessages = await loadChatTranscript({chatId: chat.id, queryClient, workspaceId});
+        const [loadedMessages, activeRunId] = await Promise.all([
+            loadChatTranscript({chatId: chat.id, queryClient, workspaceId}),
+            fetchActiveRunId(chat.id, workspaceId),
+        ]);
 
         if (aiHubStore.getState().chatId === chat.threadId) {
+            if (activeRunId) {
+                const aiHubRunState = aiHubRunStateStore.getState();
+
+                aiHubRunState.setChatRunId(chat.threadId, activeRunId);
+                aiHubRunState.setChatRunning(chat.threadId, true);
+            }
+
             aiHubStore.setState((state) => ({
                 messages: [...loadedMessages, ...state.messages],
                 messagesLoading: false,

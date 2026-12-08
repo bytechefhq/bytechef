@@ -37,17 +37,11 @@ describe('attachToInFlightRun', () => {
         vi.unstubAllGlobals();
     });
 
-    it('opens the attach endpoint with the encoded thread id', () => {
-        attachToInFlightRun({subscriber: {}, threadId: 'thread/1'});
-
-        expect(FakeEventSource.instances[0]!.url).toBe('/api/platform/internal/ai/chat/ai_hub/thread%2F1/attach');
-    });
-
-    it('passes the run id to the attach endpoint', () => {
-        attachToInFlightRun({runId: 'run 1', subscriber: {}, threadId: 'thread-1'});
+    it('opens the attach endpoint with the encoded thread and run ids', () => {
+        attachToInFlightRun({runId: 'run 1', subscriber: {}, threadId: 'thread/1'});
 
         expect(FakeEventSource.instances[0]!.url).toBe(
-            '/api/platform/internal/ai/chat/ai_hub/thread-1/attach?runId=run%201'
+            '/api/platform/internal/ai/chat/ai_hub/thread%2F1/attach?runId=run%201'
         );
     });
 
@@ -56,7 +50,13 @@ describe('attachToInFlightRun', () => {
         const onCustomEvent = vi.fn();
         const onHeldElsewhere = vi.fn();
 
-        attachToInFlightRun({onClose, onHeldElsewhere, subscriber: {onCustomEvent}, threadId: 'thread-1'});
+        attachToInFlightRun({
+            onClose,
+            onHeldElsewhere,
+            runId: 'run-1',
+            subscriber: {onCustomEvent},
+            threadId: 'thread-1',
+        });
 
         const eventSource = FakeEventSource.instances[0]!;
 
@@ -71,7 +71,7 @@ describe('attachToInFlightRun', () => {
     it('forwards other custom events to the subscriber', async () => {
         const onCustomEvent = vi.fn();
 
-        attachToInFlightRun({subscriber: {onCustomEvent}, threadId: 'thread-1'});
+        attachToInFlightRun({runId: 'run-1', subscriber: {onCustomEvent}, threadId: 'thread-1'});
 
         FakeEventSource.instances[0]!.emit({name: 'ask-workflow-question', type: EventType.CUSTOM, value: {}});
 
@@ -85,7 +85,7 @@ describe('attachToInFlightRun', () => {
         const onTextMessageContentEvent = vi.fn();
         const subscriber: AgentSubscriber = {onTextMessageContentEvent};
 
-        attachToInFlightRun({subscriber, threadId: 'thread-1'});
+        attachToInFlightRun({runId: 'run-1', subscriber, threadId: 'thread-1'});
 
         const eventSource = FakeEventSource.instances[0]!;
 
@@ -102,7 +102,7 @@ describe('attachToInFlightRun', () => {
     it('passes the accumulated tool call args to the end event', async () => {
         const onToolCallEndEvent = vi.fn();
 
-        attachToInFlightRun({subscriber: {onToolCallEndEvent}, threadId: 'thread-1'});
+        attachToInFlightRun({runId: 'run-1', subscriber: {onToolCallEndEvent}, threadId: 'thread-1'});
 
         const eventSource = FakeEventSource.instances[0]!;
 
@@ -120,7 +120,7 @@ describe('attachToInFlightRun', () => {
         const onClose = vi.fn();
         const onRunFinishedEvent = vi.fn();
 
-        attachToInFlightRun({onClose, subscriber: {onRunFinishedEvent}, threadId: 'thread-1'});
+        attachToInFlightRun({onClose, runId: 'run-1', subscriber: {onRunFinishedEvent}, threadId: 'thread-1'});
 
         const eventSource = FakeEventSource.instances[0]!;
 
@@ -138,7 +138,7 @@ describe('attachToInFlightRun', () => {
     it('reports no events received when the stream errors before any event', () => {
         const onClose = vi.fn();
 
-        attachToInFlightRun({onClose, subscriber: {}, threadId: 'thread-1'});
+        attachToInFlightRun({onClose, runId: 'run-1', subscriber: {}, threadId: 'thread-1'});
 
         FakeEventSource.instances[0]!.onerror?.(new Event('error'));
 
@@ -146,7 +146,7 @@ describe('attachToInFlightRun', () => {
     });
 
     it('returns a disposer that closes the stream', () => {
-        const dispose = attachToInFlightRun({subscriber: {}, threadId: 'thread-1'});
+        const dispose = attachToInFlightRun({runId: 'run-1', subscriber: {}, threadId: 'thread-1'});
 
         dispose();
 
@@ -161,7 +161,11 @@ describe('attachToInFlightRun', () => {
 
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-        attachToInFlightRun({subscriber: {onRunFinishedEvent, onToolCallResultEvent}, threadId: 'thread-1'});
+        attachToInFlightRun({
+            runId: 'run-1',
+            subscriber: {onRunFinishedEvent, onToolCallResultEvent},
+            threadId: 'thread-1',
+        });
 
         const eventSource = FakeEventSource.instances[0]!;
 

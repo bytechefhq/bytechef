@@ -1,0 +1,3 @@
+query aiHubChatActiveRunId($workspaceId: ID!, $id: ID!) {
+    aiHubChatActiveRunId(workspaceId: $workspaceId, id: $id)
+}

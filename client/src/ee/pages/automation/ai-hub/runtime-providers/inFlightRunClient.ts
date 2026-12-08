@@ -2,16 +2,13 @@ import {type AgentSubscriber, EventType} from '@ag-ui/client';
 
 export const RUN_HELD_ELSEWHERE_EVENT_NAME = 'ai-hub-run-held-elsewhere';
 
-const ATTACH_ENDPOINT = (threadId: string, runId?: string) => {
-    const endpoint = `/api/platform/internal/ai/chat/ai_hub/${encodeURIComponent(threadId)}/attach`;
-
-    return runId ? `${endpoint}?runId=${encodeURIComponent(runId)}` : endpoint;
-};
+const ATTACH_ENDPOINT = (threadId: string, runId: string) =>
+    `/api/platform/internal/ai/chat/ai_hub/${encodeURIComponent(threadId)}/attach?runId=${encodeURIComponent(runId)}`;
 
 export interface AttachOptionsI {
     onClose?: (eventsReceived: boolean) => void;
     onHeldElsewhere?: () => void;
-    runId?: string;
+    runId: string;
     subscriber: AgentSubscriber;
     threadId: string;
 }
