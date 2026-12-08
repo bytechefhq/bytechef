@@ -4,6 +4,7 @@ dependencies {
     implementation("com.github.ben-manes.caffeine:caffeine")
     implementation("org.apache.commons:commons-lang3")
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
+    implementation(libs.net.javacrumbs.shedlock.shedlock.spring)
     implementation(libs.org.springaicommunity.spring.ai.session)
     implementation("org.springframework:spring-tx")
     implementation("org.springframework:spring-webmvc")

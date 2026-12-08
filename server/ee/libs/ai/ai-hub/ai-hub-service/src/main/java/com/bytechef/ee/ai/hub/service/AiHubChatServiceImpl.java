@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.service;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.ai.hub.advisor.AiHubTurnEndingToolResultAdvisor;
+import com.bytechef.ee.ai.hub.agent.AiHubToolApprovalMessages;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.audit.AiHubAuditEvents;
@@ -47,6 +48,7 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionService;
@@ -489,6 +491,37 @@ public class AiHubChatServiceImpl implements AiHubChatService {
             aiHubSessionMemory.sessionService()
                 .getEvents(threadId, EventFilter.active()),
             toolCallId, toolName, arguments);
+    }
+
+    @Override
+    public void appendToolApprovalNotice(AiHubToolApproval aiHubToolApproval) {
+        try {
+            aiHubChatRepository.findById(aiHubToolApproval.getChatId())
+                .filter(aiHubChat -> !isDeleted(aiHubChat))
+                .map(AiHubChat::getThreadId)
+                .filter(threadId -> !inFlightAiHubRunRegistry.isRetired(threadId))
+                .ifPresent(threadId -> appendToolApprovalNotice(threadId, aiHubToolApproval));
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Failed to tell chat id={} that tool approval id={} ended {}", aiHubToolApproval.getChatId(),
+                aiHubToolApproval.getId(),
+                aiHubToolApproval.getStatus(), exception);
+        }
+    }
+
+    private void appendToolApprovalNotice(String threadId, AiHubToolApproval aiHubToolApproval) {
+        SessionService sessionService = aiHubSessionMemory.sessionService();
+
+        List<SessionEvent> activeEvents = sessionService.getEvents(threadId, EventFilter.active());
+
+        if (!containsToolCall(activeEvents, aiHubToolApproval.getToolCallId(), aiHubToolApproval.getToolName(),
+            aiHubToolApproval.getArguments())) {
+
+            return;
+        }
+
+        sessionService.appendMessage(
+            threadId, new UserMessage(AiHubToolApprovalMessages.outcomeText(aiHubToolApproval, null)));
     }
 
     private void supersedePendingApprovalsOfDroppedToolCalls(

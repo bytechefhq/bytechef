@@ -13,6 +13,7 @@ import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarter;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
+import com.bytechef.ee.ai.hub.agent.AiHubToolApprovalMessages;
 import com.bytechef.ee.ai.hub.audit.AiHubAuditEvents;
 import com.bytechef.ee.ai.hub.audit.AiHubAuditMapper;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
@@ -38,7 +39,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -205,7 +205,9 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
 
         aiHubToolApproval.setStatus(AiHubToolApproval.Status.EXPIRED);
 
-        aiHubToolApprovalService.save(aiHubToolApproval);
+        AiHubToolApproval expiredApproval = aiHubToolApprovalService.save(aiHubToolApproval);
+
+        aiHubChatService.appendToolApprovalNotice(expiredApproval);
 
         throw new ConflictException("Approval " + aiHubToolApproval.getId() + " has expired",
             AiHubToolApprovalErrorType.TOOL_APPROVAL_EXPIRED);
@@ -342,53 +344,12 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
             return null;
         }
 
-        String message = continuationText(aiHubToolApproval, toolResult);
+        String message = AiHubToolApprovalMessages.outcomeText(aiHubToolApproval, toolResult);
 
         Optional<String> runIdOptional = securityContextRehydrator.withUserSecurityContext(
             requesterUserId,
             () -> aiHubContinuationStarter.startContinuation(aiHubToolApproval, aiHubChat, workspaceId, message));
 
         return runIdOptional.orElse(null);
-    }
-
-    static String continuationText(AiHubToolApproval aiHubToolApproval, @Nullable String toolResult) {
-        String decision = switch (aiHubToolApproval.getStatus()) {
-            case APPROVED -> "approved and executed";
-            case REJECTED -> "rejected";
-            case FAILED -> "approved but the tool failed";
-            default -> {
-                AiHubToolApproval.Status status = aiHubToolApproval.getStatus();
-
-                yield status.name()
-                    .toLowerCase(Locale.ROOT);
-            }
-        };
-
-        StringBuilder text = new StringBuilder()
-            .append(AiHubContinuationStarter.CONTINUATION_PREFIX)
-            .append(aiHubToolApproval.getId())
-            .append(' ')
-            .append(decision)
-            .append("]\nTool: ")
-            .append(aiHubToolApproval.getToolName());
-
-        String comment = aiHubToolApproval.getComment();
-
-        if (comment != null && !comment.isBlank()) {
-            text.append("\nComment: ")
-                .append(comment);
-        }
-
-        if (toolResult != null) {
-            text.append("\nResult:\n")
-                .append(toolResult);
-        }
-
-        if (aiHubToolApproval.getExecutionError() != null) {
-            text.append("\nError: ")
-                .append(aiHubToolApproval.getExecutionError());
-        }
-
-        return text.toString();
     }
 }

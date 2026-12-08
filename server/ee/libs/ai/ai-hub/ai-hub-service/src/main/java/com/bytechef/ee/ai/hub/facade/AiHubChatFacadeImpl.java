@@ -24,6 +24,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
@@ -221,7 +222,12 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
 
         try {
-            aiHubToolApprovalService.supersedePending(Objects.requireNonNull(aiHubChat.getId()));
+            List<AiHubToolApproval> closedApprovals =
+                aiHubToolApprovalService.closePending(Objects.requireNonNull(aiHubChat.getId()));
+
+            for (AiHubToolApproval closedApproval : closedApprovals) {
+                aiHubChatService.appendToolApprovalNotice(closedApproval);
+            }
 
             prepareParameters(agUiParameters, aiHubChat.getUserId(), workspaceId, threadId, resolvedEnvironmentId);
 
