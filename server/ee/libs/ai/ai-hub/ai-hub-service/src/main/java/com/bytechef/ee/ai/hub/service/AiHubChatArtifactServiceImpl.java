@@ -15,6 +15,8 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.repository.AiHubChatArtifactRepository;
+import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -49,18 +51,19 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
     private final AiHubChatArtifactRepository aiHubChatArtifactRepository;
     private final AiHubChatService aiHubChatService;
     private final Clock clock;
+    private final DataTableService dataTableService;
     private final JsonMapper jsonMapper;
     private final ProjectWorkflowService projectWorkflowService;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AiHubChatArtifactServiceImpl(
         AiHubChatArtifactRepository aiHubChatArtifactRepository, AiHubChatService aiHubChatService,
-        JsonMapper jsonMapper,
-        ProjectWorkflowService projectWorkflowService) {
+        DataTableService dataTableService, JsonMapper jsonMapper, ProjectWorkflowService projectWorkflowService) {
 
         this.aiHubChatArtifactRepository = aiHubChatArtifactRepository;
         this.aiHubChatService = aiHubChatService;
         this.clock = Clock.systemUTC();
+        this.dataTableService = dataTableService;
         this.jsonMapper = jsonMapper;
         this.projectWorkflowService = projectWorkflowService;
     }
@@ -171,7 +174,7 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
         List<AiHubChatArtifact> artifacts = aiHubChatArtifactRepository.findByChatIdOrderByCreatedAtDesc(
             chatId, Limit.of(LIST_LIMIT));
 
-        return withoutDeletedWorkflows(artifacts);
+        return withoutDeletedDataTables(withoutDeletedWorkflows(artifacts), workspaceId);
     }
 
     private void saveArtifact(
@@ -224,6 +227,26 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
         return aiHubChatArtifact;
     }
 
+    private List<AiHubChatArtifact> withoutDeletedDataTables(List<AiHubChatArtifact> artifacts, long workspaceId) {
+        boolean hasDataTableArtifacts = artifacts.stream()
+            .anyMatch(AiHubChatArtifactServiceImpl::isDataTableArtifact);
+
+        if (!hasDataTableArtifacts) {
+            return artifacts;
+        }
+
+        List<DataTable> dataTables = dataTableService.getWorkspaceDataTables(workspaceId);
+
+        Set<String> existingDataTableIds = dataTables.stream()
+            .map(dataTable -> String.valueOf(dataTable.getId()))
+            .collect(Collectors.toSet());
+
+        return artifacts.stream()
+            .filter(aiHubChatArtifact -> !isDataTableArtifact(aiHubChatArtifact)
+                || existingDataTableIds.contains(aiHubChatArtifact.getArtifactId()))
+            .toList();
+    }
+
     private List<AiHubChatArtifact> withoutDeletedWorkflows(List<AiHubChatArtifact> artifacts) {
         List<String> workflowIds = artifacts.stream()
             .filter(AiHubChatArtifactServiceImpl::isWorkflowArtifact)
@@ -245,6 +268,10 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
             .filter(aiHubChatArtifact -> !isWorkflowArtifact(aiHubChatArtifact)
                 || existingWorkflowIds.contains(aiHubChatArtifact.getArtifactId()))
             .toList();
+    }
+
+    private static boolean isDataTableArtifact(AiHubChatArtifact aiHubChatArtifact) {
+        return aiHubChatArtifact.getType() == AiHubChatArtifactType.DATA_TABLE;
     }
 
     private static boolean isWorkflowArtifact(AiHubChatArtifact aiHubChatArtifact) {
