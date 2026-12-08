@@ -35,7 +35,11 @@ function collectClusterElementNames(clusterElements: ClusterElementsType | undef
     }
 
     for (const elementValue of Object.values(clusterElements)) {
-        const elements = Array.isArray(elementValue) ? elementValue : elementValue ? [elementValue] : [];
+        if (!elementValue) {
+            continue;
+        }
+
+        const elements = Array.isArray(elementValue) ? elementValue : [elementValue];
 
         for (const element of elements) {
             if (element.name) {
