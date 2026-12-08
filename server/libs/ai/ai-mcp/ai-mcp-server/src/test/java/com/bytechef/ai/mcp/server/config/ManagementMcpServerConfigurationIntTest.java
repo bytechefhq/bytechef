@@ -21,6 +21,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.AgentToolCallbackContributor;
+import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
@@ -30,9 +33,13 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.modelcontextprotocol.server.McpAsyncServer;
+import io.modelcontextprotocol.server.McpServerFeatures;
+import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -273,6 +280,46 @@ class ManagementMcpServerConfigurationIntTest {
 
             assertThat(toolCallbackProvider.getToolCallbacks()).isNotNull();
         });
+    }
+
+    @Test
+    void testHintsMarkTheToolsTheAiHubGatesAsDestructive() {
+        ToolCallback createProjectToolCallback = mock(ToolCallback.class);
+
+        when(createProjectToolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("createProject")
+                .description("d")
+                .inputSchema("{\"type\":\"object\"}")
+                .build());
+
+        AgentToolCallbackContributor agentToolCallbackContributor = scope -> scope == AgentToolScope.AI_HUB
+            ? List.of(new ContributedToolCallback(createProjectToolCallback, false, true))
+            : List.of();
+
+        applicationContextRunner
+            .withBean(AgentToolCallbackContributor.class, () -> agentToolCallbackContributor)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+
+                Map<String, McpSchema.ToolAnnotations> annotations = context
+                    .getBean(ManagementMcpServerConfiguration.class)
+                    .toolSpecifications()
+                    .stream()
+                    .map(McpServerFeatures.AsyncToolSpecification::tool)
+                    .collect(Collectors.toMap(McpSchema.Tool::name, McpSchema.Tool::annotations));
+
+                assertThat(annotations.get("createProject")).satisfies(toolAnnotations -> {
+                    assertThat(toolAnnotations.readOnlyHint()).isFalse();
+                    assertThat(toolAnnotations.destructiveHint()).isTrue();
+                });
+                assertThat(annotations.get("listProjects")
+                    .readOnlyHint()).isTrue();
+                assertThat(annotations.get("updateWorkflow")).satisfies(toolAnnotations -> {
+                    assertThat(toolAnnotations.readOnlyHint()).isFalse();
+                    assertThat(toolAnnotations.destructiveHint()).isFalse();
+                });
+            });
     }
 
     private static List<String> getToolNames(ManagementMcpServerConfiguration configuration) {

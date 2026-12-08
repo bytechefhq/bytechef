@@ -17,6 +17,10 @@
 package com.bytechef.ai.mcp.server.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.AgentToolCallbackContributor;
+import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.ToolApprovalDefaults;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.modelcontextprotocol.server.McpAsyncServer;
@@ -27,10 +31,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -46,10 +53,15 @@ import org.springframework.web.servlet.function.ServerResponse;
 @DependsOn(JacksonConfiguration.JSON_UTILS_CONFIGURATION)
 public class ManagementMcpServerConfiguration {
 
+    private final ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider;
     private final List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors;
 
     @SuppressFBWarnings("EI")
-    public ManagementMcpServerConfiguration(List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors) {
+    public ManagementMcpServerConfiguration(
+        List<McpServerToolCallbackContributor> mcpServerToolCallbackContributors,
+        ObjectProvider<AgentToolCallbackContributor> agentToolCallbackContributorProvider) {
+
+        this.agentToolCallbackContributorProvider = agentToolCallbackContributorProvider;
         this.mcpServerToolCallbackContributors = mcpServerToolCallbackContributors;
     }
 
@@ -87,6 +99,46 @@ public class ManagementMcpServerConfiguration {
         return createMcpAsyncServer(canonicalWebMvcStreamableHttpServerTransportProvider());
     }
 
+    static List<McpServerFeatures.AsyncToolSpecification> attachApprovalHints(
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications, Set<String> approvalRequiredToolNames) {
+
+        return toolSpecifications.stream()
+            .map(toolSpecification -> {
+                McpSchema.Tool tool = toolSpecification.tool();
+
+                if (tool.annotations() != null) {
+                    return toolSpecification;
+                }
+
+                McpSchema.Tool annotatedTool = new McpSchema.Tool(
+                    tool.name(), tool.title(), tool.description(), tool.inputSchema(), tool.outputSchema(),
+                    toApprovalHints(tool.name(), approvalRequiredToolNames), tool.meta(), tool.icons());
+
+                return new McpServerFeatures.AsyncToolSpecification(annotatedTool, toolSpecification.callHandler());
+            })
+            .toList();
+    }
+
+    static McpSchema.ToolAnnotations toApprovalHints(String toolName, Set<String> approvalRequiredToolNames) {
+        if (approvalRequiredToolNames.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName)) {
+            return McpSchema.ToolAnnotations.builder()
+                .readOnlyHint(false)
+                .destructiveHint(true)
+                .build();
+        }
+
+        if (ToolApprovalDefaults.isReadOnlyByPrefix(toolName)) {
+            return McpSchema.ToolAnnotations.builder()
+                .readOnlyHint(true)
+                .build();
+        }
+
+        return McpSchema.ToolAnnotations.builder()
+            .readOnlyHint(false)
+            .destructiveHint(false)
+            .build();
+    }
+
     ToolCallbackProvider toolCallbackProvider() {
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
@@ -98,8 +150,21 @@ public class ManagementMcpServerConfiguration {
     }
 
     List<McpServerFeatures.AsyncToolSpecification> toolSpecifications() {
-        return ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(
-            List.of(toolCallbackProvider().getToolCallbacks()));
+        return attachApprovalHints(
+            ToolErrorReportingToolSpecifications.toAsyncToolSpecifications(
+                List.of(toolCallbackProvider().getToolCallbacks())),
+            collectApprovalRequiredToolNames());
+    }
+
+    private Set<String> collectApprovalRequiredToolNames() {
+        return agentToolCallbackContributorProvider.orderedStream()
+            .flatMap(agentToolCallbackContributor -> Stream
+                .of(AgentToolScope.AI_HUB, AgentToolScope.AI_HUB_ASK, AgentToolScope.MANAGEMENT_MCP)
+                .flatMap(scope -> agentToolCallbackContributor.getToolCallbacks(scope)
+                    .stream()))
+            .filter(ContributedToolCallback::approvalRequired)
+            .map(ContributedToolCallback::name)
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     String instructions() {
