@@ -8,8 +8,10 @@
 package com.bytechef.ee.ai.hub.agent;
 
 import com.agui.core.agent.AgentSubscriber;
+import com.agui.core.agent.AgentSubscriberParams;
 import com.agui.core.agent.RunAgentInput;
 import com.agui.core.context.Context;
+import com.agui.core.event.RunErrorEvent;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.BaseMessage;
 import com.agui.core.message.Role;
@@ -147,7 +149,14 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
                 "{}: run state carries no '{}'; refusing to run the agent on the ambient tenant", getAgentId(),
                 AiHubStateKeys.VERIFIED_TENANT_ID);
 
-            emitEvent(EventFactory.runErrorEvent("The AI Hub run carries no tenant, so it cannot run."), subscriber);
+            RunErrorEvent runErrorEvent =
+                EventFactory.runErrorEvent("The AI Hub run carries no tenant, so it cannot run.");
+
+            try {
+                emitEvent(runErrorEvent, subscriber);
+            } finally {
+                subscriber.onRunFinalized(new AgentSubscriberParams(input.messages(), state, this, input));
+            }
 
             return;
         }

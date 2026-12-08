@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.agui.core.agent.AgentSubscriber;
+import com.agui.core.agent.AgentSubscriberParams;
 import com.agui.core.agent.RunAgentInput;
 import com.agui.core.context.Context;
 import com.agui.core.event.RunErrorEvent;
@@ -81,18 +82,23 @@ class AiHubSpringAIAgentTenantContextTest {
         TenantContext.setCurrentTenantId("ambient");
 
         AtomicReference<String> capturedTenantId = new AtomicReference<>();
-        List<RunErrorEvent> runErrorEvents = new ArrayList<>();
+        List<String> lifecycle = new ArrayList<>();
 
         createAgent(capturedTenantId).run(createInput(new State()), new AgentSubscriber() {
 
             @Override
             public void onRunErrorEvent(RunErrorEvent event) {
-                runErrorEvents.add(event);
+                lifecycle.add("error");
+            }
+
+            @Override
+            public void onRunFinalized(AgentSubscriberParams params) {
+                lifecycle.add("finalized");
             }
         });
 
         assertThat(capturedTenantId.get()).isNull();
-        assertThat(runErrorEvents).hasSize(1);
+        assertThat(lifecycle).containsExactly("error", "finalized");
         assertThat(TenantContext.getCurrentTenantId()).isEqualTo("ambient");
     }
 
