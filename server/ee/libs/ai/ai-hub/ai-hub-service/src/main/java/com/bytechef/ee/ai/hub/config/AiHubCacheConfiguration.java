@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.config;
 
 import com.bytechef.cache.SharedCaches;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatGuard;
 import java.time.Duration;
@@ -25,7 +26,15 @@ class AiHubCacheConfiguration {
 
     @Bean
     SharedCaches aiHubSharedCaches() {
-        return SharedCaches.of(WebhookResumeRegistry.CACHE_NAME, WorkflowChatGuard.LAST_TURN_CACHE_NAME)
+        return SharedCaches.of(
+            InFlightAiHubRunRegistry.CANCELLED_RUN_IDS_CACHE_NAME, InFlightAiHubRunRegistry.LEASES_CACHE_NAME,
+            InFlightAiHubRunRegistry.RETIRED_THREAD_IDS_CACHE_NAME, InFlightAiHubRunRegistry.STOPS_CACHE_NAME,
+            WebhookResumeRegistry.CACHE_NAME, WorkflowChatGuard.LAST_TURN_CACHE_NAME)
+            .withTimeToLive(
+                InFlightAiHubRunRegistry.CANCELLED_RUN_IDS_CACHE_NAME, InFlightAiHubRunRegistry.CANCELLED_RUN_ID_TTL)
+            .withTimeToLive(InFlightAiHubRunRegistry.LEASES_CACHE_NAME, InFlightAiHubRunRegistry.LEASE_TTL)
+            .withTimeToLive(InFlightAiHubRunRegistry.RETIRED_THREAD_IDS_CACHE_NAME, InFlightAiHubRunRegistry.ENTRY_TTL)
+            .withTimeToLive(InFlightAiHubRunRegistry.STOPS_CACHE_NAME, InFlightAiHubRunRegistry.DRAIN_TIMEOUT)
             .withTimeToLive(WebhookResumeRegistry.CACHE_NAME, Duration.ofMinutes(30))
             .withTimeToLive(WorkflowChatGuard.LAST_TURN_CACHE_NAME, Duration.ofMinutes(5));
     }

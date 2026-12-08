@@ -10,6 +10,7 @@ package com.bytechef.ee.ai.hub.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.cache.SharedCaches;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatGuard;
 import java.time.Duration;
@@ -24,13 +25,20 @@ import org.junit.jupiter.api.Test;
 class AiHubCacheConfigurationTest {
 
     @Test
-    void testSharesTheResumeAndLastTurnCachesWithTheirLocalTimeToLives() {
+    void testSharesTheRunResumeAndLastTurnCachesWithTheirLocalTimeToLives() {
         SharedCaches sharedCaches = new AiHubCacheConfiguration().aiHubSharedCaches();
 
         assertThat(sharedCaches.cacheNames())
-            .containsExactlyInAnyOrder(WebhookResumeRegistry.CACHE_NAME, WorkflowChatGuard.LAST_TURN_CACHE_NAME);
+            .containsExactlyInAnyOrder(
+                InFlightAiHubRunRegistry.CANCELLED_RUN_IDS_CACHE_NAME, InFlightAiHubRunRegistry.LEASES_CACHE_NAME,
+                InFlightAiHubRunRegistry.RETIRED_THREAD_IDS_CACHE_NAME, InFlightAiHubRunRegistry.STOPS_CACHE_NAME,
+                WebhookResumeRegistry.CACHE_NAME, WorkflowChatGuard.LAST_TURN_CACHE_NAME);
         assertThat(sharedCaches.timeToLives()).isEqualTo(
             Map.of(
+                InFlightAiHubRunRegistry.CANCELLED_RUN_IDS_CACHE_NAME, Duration.ofMinutes(2),
+                InFlightAiHubRunRegistry.LEASES_CACHE_NAME, Duration.ofSeconds(60),
+                InFlightAiHubRunRegistry.RETIRED_THREAD_IDS_CACHE_NAME, Duration.ofMinutes(30),
+                InFlightAiHubRunRegistry.STOPS_CACHE_NAME, Duration.ofMinutes(2),
                 WebhookResumeRegistry.CACHE_NAME, Duration.ofMinutes(30),
                 WorkflowChatGuard.LAST_TURN_CACHE_NAME, Duration.ofMinutes(5)));
     }
