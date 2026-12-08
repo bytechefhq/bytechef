@@ -17,5 +17,6 @@ public enum AiHubChatArtifactType {
     WORKFLOW,
     AI_AGENT,
     FILE,
-    BINARY_FILE
+    BINARY_FILE,
+    DATA_TABLE
 }

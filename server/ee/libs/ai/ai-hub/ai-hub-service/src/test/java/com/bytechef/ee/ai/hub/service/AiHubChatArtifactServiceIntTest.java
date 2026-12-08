@@ -10,7 +10,10 @@ package com.bytechef.ee.ai.hub.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -33,6 +36,8 @@ import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -91,6 +96,7 @@ public class AiHubChatArtifactServiceIntTest {
     @SuppressWarnings("PMD")
     private Logger serviceLogger;
 
+    private DataTableService dataTableService;
     private ProjectWorkflowService projectWorkflowService;
 
     @BeforeEach
@@ -107,8 +113,10 @@ public class AiHubChatArtifactServiceIntTest {
         when(projectWorkflowService.getWorkflowProjectWorkflows(anyList())).thenAnswer(
             invocation -> projectWorkflows(invocation.<List<String>>getArgument(0)));
 
+        dataTableService = mock(DataTableService.class);
+
         aiHubChatArtifactService = new AiHubChatArtifactServiceImpl(
-            aiHubChatArtifactRepository, aiHubChatService, jsonMapper, projectWorkflowService);
+            aiHubChatArtifactRepository, aiHubChatService, dataTableService, jsonMapper, projectWorkflowService);
 
         serviceLogger = (Logger) LoggerFactory.getLogger(AiHubChatArtifactServiceImpl.class);
         logAppender = new ListAppender<>();
@@ -208,6 +216,34 @@ public class AiHubChatArtifactServiceIntTest {
         assertThat(aiHubChatArtifactService.listByChat(aiHubChat.getId(), WORKSPACE_ID))
             .extracting(AiHubChatArtifact::getId)
             .containsExactly(updatedWorkflowArtifact.getId());
+    }
+
+    @Test
+    public void testListByChatDropsDataTableArtifactsWhoseTableWasDeleted() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        saveArtifact(aiHubChat.getId(), AiHubChatArtifactType.DATA_TABLE, AiHubChatArtifactAction.UPDATED, "5", 1);
+
+        AiHubChatArtifact keptDataTableArtifact = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.DATA_TABLE, AiHubChatArtifactAction.CREATED, "6", 2);
+
+        when(dataTableService.getWorkspaceDataTables(WORKSPACE_ID))
+            .thenReturn(List.of(new DataTable(6L, "orders")));
+
+        assertThat(aiHubChatArtifactService.listByChat(aiHubChat.getId(), WORKSPACE_ID))
+            .extracting(AiHubChatArtifact::getId)
+            .containsExactly(keptDataTableArtifact.getId());
+    }
+
+    @Test
+    public void testListByChatSkipsTheDataTableLookupWithoutDataTableArtifacts() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        saveArtifact(aiHubChat.getId(), AiHubChatArtifactType.FILE, AiHubChatArtifactAction.CREATED, "21", 1);
+
+        assertThat(aiHubChatArtifactService.listByChat(aiHubChat.getId(), WORKSPACE_ID)).hasSize(1);
+
+        verify(dataTableService, never()).getWorkspaceDataTables(anyLong());
     }
 
     @Test
