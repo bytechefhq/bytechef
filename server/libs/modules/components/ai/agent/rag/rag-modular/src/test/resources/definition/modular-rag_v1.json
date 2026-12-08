@@ -3,6 +3,24 @@
   "actions": [ ],
   "clusterElementClusterElementTypes": { },
   "clusterElementTypes": [ {
+    "name": "QUERY_TRANSFORMER",
+    "key": "queryTransformer",
+    "label": "Query Transformer",
+    "multipleElements": true,
+    "required": false
+  }, {
+    "name": "QUERY_EXPANDER",
+    "key": "queryExpander",
+    "label": "Query Expander",
+    "multipleElements": false,
+    "required": false
+  }, {
+    "name": "DOCUMENT_RETRIEVER",
+    "key": "documentRetriever",
+    "label": "Document Retriever",
+    "multipleElements": false,
+    "required": true
+  }, {
     "name": "DOCUMENT_JOINER",
     "key": "documentJoiner",
     "label": "Document Joiner",
@@ -15,28 +33,10 @@
     "multipleElements": true,
     "required": false
   }, {
-    "name": "DOCUMENT_RETRIEVER",
-    "key": "documentRetriever",
-    "label": "Document Retriever",
-    "multipleElements": false,
-    "required": true
-  }, {
     "name": "QUERY_AUGMENTER",
     "key": "queryAugmenter",
     "label": "Query Augmenter",
     "multipleElements": false,
-    "required": false
-  }, {
-    "name": "QUERY_EXPANDER",
-    "key": "queryExpander",
-    "label": "Query Expander",
-    "multipleElements": false,
-    "required": false
-  }, {
-    "name": "QUERY_TRANSFORMER",
-    "key": "queryTransformer",
-    "label": "Query Transformer",
-    "multipleElements": true,
     "required": false
   } ],
   "clusterElements": [ {

@@ -34,7 +34,7 @@ public interface ModularRagComponentDefinition extends ClusterRootComponentDefin
     @Override
     default List<ClusterElementType> getClusterElementTypes() {
         return List.of(
-            DOCUMENT_JOINER, DOCUMENT_POST_PROCESSOR, DOCUMENT_RETRIEVER, QUERY_AUGMENTER, QUERY_EXPANDER,
-            QUERY_TRANSFORMER);
+            QUERY_TRANSFORMER, QUERY_EXPANDER, DOCUMENT_RETRIEVER, DOCUMENT_JOINER, DOCUMENT_POST_PROCESSOR,
+            QUERY_AUGMENTER);
     }
 }
