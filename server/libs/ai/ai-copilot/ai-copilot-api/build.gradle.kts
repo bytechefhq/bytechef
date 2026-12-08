@@ -2,6 +2,7 @@ dependencies {
     api("io.projectreactor:reactor-core")
 
     implementation("org.slf4j:slf4j-api")
+    implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework:spring-core")
     implementation("org.springframework.data:spring-data-jdbc")
     implementation("tools.jackson.core:jackson-databind")
