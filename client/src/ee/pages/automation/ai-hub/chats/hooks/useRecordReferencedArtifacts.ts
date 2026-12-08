@@ -11,6 +11,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useRef} from 'react';
 
 const AI_AGENT_TYPE = 'AI_AGENT';
+const DATA_TABLE_TYPE = 'DATA_TABLE';
 const WORKFLOW_TYPE = 'WORKFLOW';
 
 export default function useRecordReferencedArtifacts() {
@@ -43,7 +44,7 @@ export default function useRecordReferencedArtifacts() {
                         artifactId,
                         artifactName: tab.name,
                         chatId: String(chatId),
-                        metadataJson: tab.kind === 'workflow' ? JSON.stringify(toWorkflowMetadata(tab)) : undefined,
+                        metadataJson: toArtifactMetadataJson(tab),
                         type,
                         workspaceId: String(workspaceId),
                     },
@@ -54,8 +55,26 @@ export default function useRecordReferencedArtifacts() {
     );
 }
 
+export function toArtifactMetadataJson(tab: AiHubTabType): string | undefined {
+    switch (tab.kind) {
+        case 'dataTable':
+            return JSON.stringify({environmentId: tab.environmentId});
+        case 'workflow':
+            return JSON.stringify(toWorkflowMetadata(tab));
+        default:
+            return undefined;
+    }
+}
+
 export function toArtifactType(tab: AiHubTabType): string {
-    return tab.kind === 'aiAgent' ? AI_AGENT_TYPE : WORKFLOW_TYPE;
+    switch (tab.kind) {
+        case 'aiAgent':
+            return AI_AGENT_TYPE;
+        case 'dataTable':
+            return DATA_TABLE_TYPE;
+        case 'workflow':
+            return WORKFLOW_TYPE;
+    }
 }
 
 function toWorkflowMetadata(tab: AiHubWorkflowTabI): {projectId: string; projectWorkflowId: number} {
