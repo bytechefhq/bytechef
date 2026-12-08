@@ -62,14 +62,16 @@ public class PgVectorConstants {
 
         Map<String, Object> additionalColumns = JdbcVectorStore.getAdditionalColumns(inputParameters);
 
-        if (additionalColumns.isEmpty()) {
-            return builder.build();
-        }
+        PgVectorStore vectorStore = additionalColumns.isEmpty()
+            ? builder.build()
+            : new AdditionalColumnsPgVectorStore(
+                builder, jdbcTemplate, connectionParameters.getRequiredString(SCHEMA_NAME),
+                connectionParameters.getRequiredString(TABLE_NAME),
+                connectionParameters.getRequiredInteger(MAX_DOCUMENT_BATCH_SIZE), additionalColumns);
 
-        return new AdditionalColumnsPgVectorStore(
-            builder, jdbcTemplate, connectionParameters.getRequiredString(SCHEMA_NAME),
-            connectionParameters.getRequiredString(TABLE_NAME),
-            connectionParameters.getRequiredInteger(MAX_DOCUMENT_BATCH_SIZE), additionalColumns);
+        vectorStore.afterPropertiesSet();
+
+        return vectorStore;
     };
 
     private PgVectorConstants() {
