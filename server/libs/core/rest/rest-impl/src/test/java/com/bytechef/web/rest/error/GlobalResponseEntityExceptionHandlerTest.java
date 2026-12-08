@@ -25,10 +25,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bytechef.exception.AbstractErrorType;
+import com.bytechef.exception.ConflictException;
+import com.bytechef.exception.NotFoundException;
 import java.io.EOFException;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -89,6 +93,40 @@ class GlobalResponseEntityExceptionHandlerTest {
         Throwable throwable = new EOFException();
 
         assertNull(exceptionHandler.handleAnyException(throwable, newRequest()));
+    }
+
+    @Test
+    void testHandleNotFoundExceptionReturnsNotFoundWithItsErrorKey() {
+        ResponseEntity<ProblemDetail> responseEntity = exceptionHandler.handleNotFoundException(
+            new NotFoundException("Chat not found", TestErrorType.NOT_FOUND), newRequest());
+
+        ProblemDetail problemDetail = responseEntity.getBody();
+
+        assertEquals(HttpStatus.NOT_FOUND, responseEntity.getStatusCode());
+        assertNotNull(problemDetail);
+        assertEquals("Chat not found", problemDetail.getDetail());
+
+        Map<String, Object> properties = problemDetail.getProperties();
+
+        assertNotNull(properties);
+        assertEquals(100, properties.get("errorKey"));
+    }
+
+    @Test
+    void testHandleConflictExceptionReturnsConflictWithItsErrorKey() {
+        ResponseEntity<ProblemDetail> responseEntity = exceptionHandler.handleConflictException(
+            new ConflictException("Already decided", TestErrorType.CONFLICT), newRequest());
+
+        ProblemDetail problemDetail = responseEntity.getBody();
+
+        assertEquals(HttpStatus.CONFLICT, responseEntity.getStatusCode());
+        assertNotNull(problemDetail);
+        assertEquals("Already decided", problemDetail.getDetail());
+
+        Map<String, Object> properties = problemDetail.getProperties();
+
+        assertNotNull(properties);
+        assertEquals(101, properties.get("errorKey"));
     }
 
     @Test
@@ -328,6 +366,16 @@ class GlobalResponseEntityExceptionHandlerTest {
         @GetMapping("/unexpected")
         public void unexpected() {
             throw new IllegalStateException("unexpected failure");
+        }
+    }
+
+    private static final class TestErrorType extends AbstractErrorType {
+
+        private static final TestErrorType CONFLICT = new TestErrorType(101);
+        private static final TestErrorType NOT_FOUND = new TestErrorType(100);
+
+        private TestErrorType(int errorKey) {
+            super(String.class, errorKey);
         }
     }
 }

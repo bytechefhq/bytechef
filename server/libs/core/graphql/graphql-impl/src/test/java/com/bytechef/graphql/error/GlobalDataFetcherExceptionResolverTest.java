@@ -18,6 +18,10 @@ package com.bytechef.graphql.error;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.exception.AbstractErrorType;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ConflictException;
+import com.bytechef.exception.NotFoundException;
 import graphql.GraphQLError;
 import graphql.Scalars;
 import graphql.execution.ExecutionStepInfo;
@@ -73,6 +77,37 @@ class GlobalDataFetcherExceptionResolverTest {
     }
 
     @Test
+    void testNotFoundExceptionResolvesToNotFoundWithItsErrorCode() {
+        GraphQLError graphQLError = globalDataFetcherExceptionResolver.resolveToSingleError(
+            new NotFoundException("Chat not found", TestErrorType.NOT_FOUND), createDataFetchingEnvironment());
+
+        assertThat(graphQLError).isNotNull();
+        assertThat(graphQLError.getErrorType()).isEqualTo(ErrorType.NOT_FOUND);
+        assertThat(graphQLError.getMessage()).isEqualTo("Chat not found");
+        assertThat(graphQLError.getExtensions()).containsEntry("errorCode", "error.string.100");
+    }
+
+    @Test
+    void testConflictExceptionResolvesToConflictWithItsErrorCode() {
+        GraphQLError graphQLError = globalDataFetcherExceptionResolver.resolveToSingleError(
+            new ConflictException("Already decided", TestErrorType.CONFLICT), createDataFetchingEnvironment());
+
+        assertThat(graphQLError).isNotNull();
+        assertThat(graphQLError.getErrorType()).isEqualTo(GraphQlErrorType.CONFLICT);
+        assertThat(graphQLError.getMessage()).isEqualTo("Already decided");
+        assertThat(graphQLError.getExtensions()).containsEntry("errorCode", "error.string.101");
+    }
+
+    @Test
+    void testOtherConfigurationExceptionStillResolvesToBadRequest() {
+        GraphQLError graphQLError = globalDataFetcherExceptionResolver.resolveToSingleError(
+            new ConfigurationException("Invalid", TestErrorType.INVALID), createDataFetchingEnvironment());
+
+        assertThat(graphQLError).isNotNull();
+        assertThat(graphQLError.getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
+    }
+
+    @Test
     void testUnmappedExceptionIsLeftToTheDefaultHandler() {
         GraphQLError graphQLError = globalDataFetcherExceptionResolver.resolveToSingleError(
             new IllegalStateException("internal detail"), createDataFetchingEnvironment());
@@ -93,5 +128,16 @@ class GlobalDataFetcherExceptionResolverTest {
             .mergedField(mergedField)
             .executionStepInfo(executionStepInfo)
             .build();
+    }
+
+    private static final class TestErrorType extends AbstractErrorType {
+
+        private static final TestErrorType CONFLICT = new TestErrorType(101);
+        private static final TestErrorType INVALID = new TestErrorType(102);
+        private static final TestErrorType NOT_FOUND = new TestErrorType(100);
+
+        private TestErrorType(int errorKey) {
+            super(String.class, errorKey);
+        }
     }
 }

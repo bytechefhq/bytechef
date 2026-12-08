@@ -18,6 +18,9 @@ package com.bytechef.graphql.error;
 
 import com.bytechef.exception.AbstractException;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ConflictException;
+import com.bytechef.exception.NotFoundException;
+import graphql.ErrorClassification;
 import graphql.GraphQLError;
 import graphql.GraphqlErrorBuilder;
 import graphql.schema.DataFetchingEnvironment;
@@ -72,12 +75,15 @@ class GlobalDataFetcherExceptionResolver extends DataFetcherExceptionResolverAda
     @Override
     protected @Nullable GraphQLError resolveToSingleError(Throwable throwable, DataFetchingEnvironment environment) {
         if (throwable instanceof AbstractException abstractException) {
-            log.error(abstractException.getMessage(), abstractException);
+            ErrorClassification errorType = classify(abstractException);
+
+            if (errorType == ErrorType.NOT_FOUND || errorType == GraphQlErrorType.CONFLICT) {
+                log.debug(abstractException.getMessage(), abstractException);
+            } else {
+                log.error(abstractException.getMessage(), abstractException);
+            }
 
             String detailMessage = getDeepestCauseMessage(abstractException);
-            ErrorType errorType = abstractException instanceof ConfigurationException
-                ? ErrorType.BAD_REQUEST
-                : ErrorType.INTERNAL_ERROR;
 
             Map<String, Object> extensions = new HashMap<>();
 
@@ -143,6 +149,22 @@ class GlobalDataFetcherExceptionResolver extends DataFetcherExceptionResolverAda
             throwable);
 
         return null;
+    }
+
+    private static ErrorClassification classify(AbstractException abstractException) {
+        if (abstractException instanceof NotFoundException) {
+            return ErrorType.NOT_FOUND;
+        }
+
+        if (abstractException instanceof ConflictException) {
+            return GraphQlErrorType.CONFLICT;
+        }
+
+        if (abstractException instanceof ConfigurationException) {
+            return ErrorType.BAD_REQUEST;
+        }
+
+        return ErrorType.INTERNAL_ERROR;
     }
 
     /**
