@@ -108,6 +108,7 @@ describe('AiHubRuntimeProvider switching back to a running chat', () => {
     });
 
     it('reattaches to the live run and streams its reply into a new assistant message', () => {
+        aiHubRunStateStore.getState().setChatRunId('thread-1', 'run-1');
         aiHubRunStateStore.getState().setChatRunning('thread-1', true);
 
         renderProvider();
@@ -117,11 +118,13 @@ describe('AiHubRuntimeProvider switching back to a running chat', () => {
         const [attachSource] = attachSources('thread-1');
 
         expect(attachSource).toBeDefined();
+        expect(attachSource!.url).toContain('?runId=run-1');
         expect(aiHubStore.getState().messages).toHaveLength(2);
         expect(aiHubStore.getState().messages[1]).toMatchObject({content: '', role: 'assistant'});
     });
 
     it('removes the placeholder when the run ended before the reattach', () => {
+        aiHubRunStateStore.getState().setChatRunId('thread-1', 'run-1');
         aiHubRunStateStore.getState().setChatRunning('thread-1', true);
 
         renderProvider();
@@ -138,6 +141,7 @@ describe('AiHubRuntimeProvider switching back to a running chat', () => {
     });
 
     it('keeps the chat running when it reattaches after a visit to another chat', () => {
+        aiHubRunStateStore.getState().setChatRunId('thread-1', 'run-1');
         aiHubRunStateStore.getState().setChatRunning('thread-1', true);
 
         renderProvider();
