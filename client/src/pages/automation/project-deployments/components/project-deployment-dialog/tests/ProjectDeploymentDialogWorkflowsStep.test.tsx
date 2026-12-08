@@ -15,9 +15,11 @@ vi.mock(
 );
 
 const WorkflowsStepWithForm = ({
+    filterQuery,
     formWorkflows,
     workflows,
 }: {
+    filterQuery?: string;
     formWorkflows: ProjectDeploymentWorkflow[];
     workflows: Workflow[];
 }) => {
@@ -28,6 +30,7 @@ const WorkflowsStepWithForm = ({
     return (
         <ProjectDeploymentDialogWorkflowsStep
             control={control}
+            filterQuery={filterQuery}
             formState={formState}
             setValue={setValue}
             workflows={workflows}
@@ -116,5 +119,41 @@ describe('ProjectDeploymentDialogWorkflowsStep', () => {
         expect(screen.getByText('Remove old bundles:0')).toBeInTheDocument();
         expect(screen.getByText('Upgrade preparation:1')).toBeInTheDocument();
         expect(screen.getByText('List folder contents:2')).toBeInTheDocument();
+    });
+
+    it('hides workflows whose label does not contain the filter query, ignoring case, but keeps them mounted', () => {
+        const workflows = [
+            {id: 'fetch-id', label: 'HNB FI CSV', tasks: [], triggers: [], workflowUuid: 'fetch-uuid'},
+            {id: 'respond-id', label: 'Auto Respond', tasks: [], triggers: [], workflowUuid: 'respond-uuid'},
+        ] as Workflow[];
+
+        render(
+            <WorkflowsStepWithForm
+                filterQuery="  hnb fi "
+                formWorkflows={toFormWorkflows(workflows)}
+                workflows={workflows}
+            />
+        );
+
+        expect(screen.getByText('HNB FI CSV:0')).toBeVisible();
+        expect(screen.getByText('Auto Respond:1')).not.toBeVisible();
+        expect(screen.queryByText(/No workflow matches/)).not.toBeInTheDocument();
+    });
+
+    it('tells the user when no workflow matches the filter query', () => {
+        const workflows = [
+            {id: 'respond-id', label: 'Auto Respond', tasks: [], triggers: [], workflowUuid: 'respond-uuid'},
+        ] as Workflow[];
+
+        render(
+            <WorkflowsStepWithForm
+                filterQuery="invoice"
+                formWorkflows={toFormWorkflows(workflows)}
+                workflows={workflows}
+            />
+        );
+
+        expect(screen.getByText('No workflow matches "invoice".')).toBeInTheDocument();
+        expect(screen.getByText('Auto Respond:0')).not.toBeVisible();
     });
 });

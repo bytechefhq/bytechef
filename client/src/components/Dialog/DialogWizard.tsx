@@ -10,11 +10,20 @@ interface DialogWizardProps extends Omit<DialogStepsProviderProps, 'children'> {
     children: ReactNode;
     description?: string;
     footer: ReactNode;
+    headerEndContent?: ReactNode;
     icon?: ReactElement;
     title: string;
 }
 
-function DialogWizard({children, description, footer, icon, title, ...stepsProviderProps}: DialogWizardProps) {
+function DialogWizard({
+    children,
+    description,
+    footer,
+    headerEndContent,
+    icon,
+    title,
+    ...stepsProviderProps
+}: DialogWizardProps) {
     return (
         <DialogStepsProvider {...stepsProviderProps}>
             <DialogSidebar description={description} icon={icon} title={title}>
@@ -24,7 +33,7 @@ function DialogWizard({children, description, footer, icon, title, ...stepsProvi
             </DialogSidebar>
 
             <DialogMain>
-                <DialogHeader dialogDescription={description} dialogTitle={title} />
+                <DialogHeader dialogDescription={description} dialogTitle={title} endContent={headerEndContent} />
 
                 <DialogBody>{children}</DialogBody>
 

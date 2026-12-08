@@ -23,6 +23,7 @@ import {Form} from '@/components/ui/form';
 import {useWorkflowsEnabledStore} from '@/pages/automation/project-deployments/stores/useWorkflowsEnabledStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {WorkflowMockProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import WorkflowsStepFilterInput from '@/shared/components/workflow-configuration/WorkflowsStepFilterInput';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import useWorkflowTestConfigurationConnections from '@/shared/hooks/useWorkflowTestConfigurationConnections';
 import {
@@ -195,6 +196,7 @@ const ProjectDeploymentDialog = ({
     const [latestProjectDeployment, setLatestProjectDeployment] = useState<ProjectDeployment | undefined>();
     const [selectedExistingDeployment, setSelectedExistingDeployment] = useState<ProjectDeployment | undefined>();
     const [tabInitialized, setTabInitialized] = useState(false);
+    const [workflowsFilterQuery, setWorkflowsFilterQuery] = useState('');
 
     const effectiveProjectDeployment = selectedExistingDeployment ?? projectDeployment;
     const effectiveChangeProjectVersion = changeProjectVersion || !!selectedExistingDeployment;
@@ -447,6 +449,7 @@ const ProjectDeploymentDialog = ({
             connections={connections}
             connectionsGrouped={connectionsGrouped}
             control={control}
+            filterQuery={workflowsFilterQuery}
             formState={formState}
             setValue={setValue}
             workflows={workflows}
@@ -492,6 +495,8 @@ const ProjectDeploymentDialog = ({
             resetWorkflowsEnabledStore();
 
             setConnectionsGrouped(false);
+
+            setWorkflowsFilterQuery('');
         }, 300);
     };
 
@@ -772,6 +777,13 @@ const ProjectDeploymentDialog = ({
                                 hasVisibleConnections={hasVisibleConnections}
                                 isDeploymentPending={isDeploymentPending}
                                 onConnectionsGroupedChange={handleConnectionsGroupedChange}
+                            />
+                        }
+                        headerEndContent={
+                            <WorkflowsStepFilterInput
+                                filterQuery={workflowsFilterQuery}
+                                hidden={isWorkflowsPending}
+                                onFilterQueryChange={setWorkflowsFilterQuery}
                             />
                         }
                         icon={<RocketIcon />}

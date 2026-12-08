@@ -21,6 +21,7 @@ import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import ConfigurationDialogTabs, {ConfigurationDialogTabType} from '@/ee/pages/embedded/shared/ConfigurationDialogTabs';
 import {useGetComponentDefinitionsQuery} from '@/ee/shared/queries/embedded/componentDefinitions.queries';
+import WorkflowsStepFilterInput from '@/shared/components/workflow-configuration/WorkflowsStepFilterInput';
 import {
     AutomationProjectConfigurationsQuery,
     AutomationProjectsQuery,
@@ -126,6 +127,7 @@ const AutomationProjectConfigurationDialog = ({
     const [workflowChangesFailed, setWorkflowChangesFailed] = useState(false);
     const [workflowChangeErrorMessages, setWorkflowChangeErrorMessages] = useState<string[]>([]);
     const [workflowDrafts, setWorkflowDrafts] = useState<Record<string, WorkflowDraftI>>({});
+    const [workflowsFilterQuery, setWorkflowsFilterQuery] = useState('');
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
@@ -723,6 +725,8 @@ const AutomationProjectConfigurationDialog = ({
         newConfigurationContent
     );
 
+    const isWorkflowsLoading = (updateProjectVersionProp || !configuration) && versionWorkflowsLoading;
+
     const workflowsStepContent = (
         <>
             {workflowChangesFailedMessage}
@@ -735,7 +739,8 @@ const AutomationProjectConfigurationDialog = ({
                         : undefined
                 }
                 environmentId={environmentId}
-                isLoading={(updateProjectVersionProp || !configuration) && versionWorkflowsLoading}
+                filterQuery={workflowsFilterQuery}
+                isLoading={isWorkflowsLoading}
                 onWorkflowDraftChange={handleWorkflowDraftChange}
                 projectId={project?.id}
                 projectVersion={
@@ -778,6 +783,13 @@ const AutomationProjectConfigurationDialog = ({
                             canSave={canSave}
                             isSaving={isSaving}
                             onSave={() => void handleSubmit()}
+                        />
+                    }
+                    headerEndContent={
+                        <WorkflowsStepFilterInput
+                            filterQuery={workflowsFilterQuery}
+                            hidden={isWorkflowsLoading}
+                            onFilterQueryChange={setWorkflowsFilterQuery}
                         />
                     }
                     icon={<Settings2Icon />}
