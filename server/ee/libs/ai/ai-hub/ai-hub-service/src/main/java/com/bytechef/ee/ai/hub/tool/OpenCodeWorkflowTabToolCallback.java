@@ -18,8 +18,6 @@ import java.util.List;
 import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -33,8 +31,6 @@ import tools.jackson.databind.json.JsonMapper;
  * @author Ivica Cardic
  */
 public class OpenCodeWorkflowTabToolCallback implements ToolCallback {
-
-    private static final Logger log = LoggerFactory.getLogger(OpenCodeWorkflowTabToolCallback.class);
 
     private static final String DESCRIPTION = """
         Open a code workflow in the AI Hub resource panel so the user can see it.
@@ -146,15 +142,9 @@ public class OpenCodeWorkflowTabToolCallback implements ToolCallback {
 
         AiHubChatArtifactType aiHubChatArtifactType = AiHubChatArtifactType.CODE_WORKFLOW;
 
-        try {
-            artifactRecorder.recordReference(
-                threadId, invocationContext.userId(), aiHubChatArtifactType.name(),
-                input.projectId(), input.name());
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Failed to record code workflow artifact for openCodeWorkflowTab (projectId={})",
-                input.projectId(), exception);
-        }
+        artifactRecorder.recordReference(
+            threadId, invocationContext.userId(), aiHubChatArtifactType.name(),
+            input.projectId(), input.name());
     }
 
     private String toolError(String message) {
