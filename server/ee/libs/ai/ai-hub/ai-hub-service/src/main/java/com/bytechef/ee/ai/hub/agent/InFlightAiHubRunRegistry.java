@@ -241,6 +241,36 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
         return Optional.empty();
     }
 
+    public Optional<String> fetchActiveRunId(String threadId) {
+        String key = tenantKey(threadId);
+
+        InFlightRun run = runs.getIfPresent(key);
+
+        if (run != null && !run.isTerminated()) {
+            return Optional.ofNullable(run.getRunId());
+        }
+
+        if (!isHeldElsewhere(key, run)) {
+            return Optional.empty();
+        }
+
+        ValueWrapper leaseWrapper = getCache(LEASES_CACHE_NAME).get(key);
+
+        if (leaseWrapper == null) {
+            return Optional.empty();
+        }
+
+        Object lease = leaseWrapper.get();
+
+        ValueWrapper stop = getCache(STOPS_CACHE_NAME).get(key);
+
+        if (stop != null && Objects.equals(stop.get(), getLeaseId(lease))) {
+            return Optional.empty();
+        }
+
+        return Optional.ofNullable(getRunId(lease));
+    }
+
     public void markPending(String runId) {
         getCache(PENDING_RUN_IDS_CACHE_NAME).put(tenantKey(runId), Boolean.TRUE);
     }

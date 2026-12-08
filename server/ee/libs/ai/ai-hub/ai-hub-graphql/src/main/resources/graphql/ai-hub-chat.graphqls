@@ -71,6 +71,12 @@ extend type Query {
     aiHubChats(workspaceId: ID!, environment: Int!, status: AiHubChatStatus): [AiHubChat!]!
 
     """
+    Returns the run id of the chat's turn that is in flight on any server, or null when none is. A chat the caller
+    may not view is reported as not found.
+    """
+    aiHubChatActiveRunId(workspaceId: ID!, id: ID!): String
+
+    """
     Returns the message history for a chat. A chat the caller may not view is reported as not found.
     """
     aiHubChatMessages(workspaceId: ID!, id: ID!): [AiHubChatMessage!]!

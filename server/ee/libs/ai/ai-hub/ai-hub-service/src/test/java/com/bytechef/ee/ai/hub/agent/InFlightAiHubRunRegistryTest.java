@@ -507,6 +507,42 @@ class InFlightAiHubRunRegistryTest {
     }
 
     @Test
+    void testFetchActiveRunIdReportsTheRunOnEveryServerUntilItEnds() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        assertThat(firstServer.fetchActiveRunId("thread-1")).isEmpty();
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        assertThat(firstServer.fetchActiveRunId("thread-1")).contains("run-1");
+        assertThat(secondServer.fetchActiveRunId("thread-1")).contains("run-1");
+
+        run.complete();
+
+        assertThat(firstServer.fetchActiveRunId("thread-1")).isEmpty();
+        assertThat(secondServer.fetchActiveRunId("thread-1")).isEmpty();
+    }
+
+    @Test
+    void testFetchActiveRunIdSkipsARunStoppedFromAnotherServer() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        assertThat(secondServer.cancel("thread-1", "run-1")).isTrue();
+
+        assertThat(secondServer.fetchActiveRunId("thread-1")).isEmpty();
+    }
+
+    @Test
     void testAttachToARunHeldByAnotherServerReportsItHeldElsewhere() {
         CacheManager cacheManager = new ConcurrentMapCacheManager();
 

@@ -53,6 +53,12 @@ public class AiHubChatGraphQlController {
     }
 
     @QueryMapping
+    public @Nullable String aiHubChatActiveRunId(@Argument long workspaceId, @Argument long id) {
+        return aiHubChatFacade.fetchActiveRunId(workspaceId, id)
+            .orElse(null);
+    }
+
+    @QueryMapping
     public List<AiHubChatMessage> aiHubChatMessages(@Argument long workspaceId, @Argument long id) {
         return aiHubChatFacade.getChatMessages(workspaceId, id);
     }

@@ -15,6 +15,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -44,6 +45,8 @@ public interface AiHubChatFacade {
         long workspaceId, int environment, String workflowExecutionId, @Nullable String title);
 
     void deleteChat(long workspaceId, long id);
+
+    Optional<String> fetchActiveRunId(long workspaceId, long id);
 
     AiHubChat generateChatTitle(long workspaceId, long id);
 
