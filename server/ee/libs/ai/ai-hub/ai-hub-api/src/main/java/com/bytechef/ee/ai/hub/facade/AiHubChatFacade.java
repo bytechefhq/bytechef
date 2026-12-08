@@ -26,6 +26,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  */
 public interface AiHubChatFacade {
 
+    String CHAT_NOT_FOUND = "CHAT_NOT_FOUND";
+
     String TURN_IN_FLIGHT = "TURN_IN_FLIGHT";
 
     SseEmitter attachTurn(String threadId);

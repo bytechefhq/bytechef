@@ -387,7 +387,7 @@ public class AiHubChatFacadeIntTest {
 
         assertThatThrownBy(() -> startTurn(Mode.ASK, agUiParameters("run-1")))
             .isInstanceOf(NotFoundException.class)
-            .hasMessage("CHAT_NOT_FOUND");
+            .hasMessage(AiHubChatFacade.CHAT_NOT_FOUND);
 
         assertThat(aiHubChatRepository.findAll()).extracting(AiHubChat::getId)
             .containsExactly(otherUsersChat.getId());
@@ -407,7 +407,7 @@ public class AiHubChatFacadeIntTest {
 
         assertThatThrownBy(() -> startTurn(Mode.ASK, agUiParameters("run-1")))
             .isInstanceOf(NotFoundException.class)
-            .hasMessage("CHAT_NOT_FOUND");
+            .hasMessage(AiHubChatFacade.CHAT_NOT_FOUND);
 
         verify(askAgent, never()).runAgent(any(), any());
         assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
@@ -419,7 +419,7 @@ public class AiHubChatFacadeIntTest {
 
         assertThatThrownBy(() -> startTurn(Mode.ASK, agUiParameters("run-1")))
             .isInstanceOf(NotFoundException.class)
-            .hasMessage("CHAT_NOT_FOUND");
+            .hasMessage(AiHubChatFacade.CHAT_NOT_FOUND);
 
         assertThat(aiHubChatRepository.count()).isZero();
 
@@ -432,7 +432,7 @@ public class AiHubChatFacadeIntTest {
 
         assertThatThrownBy(() -> startTurn(Mode.ASK, agUiParameters("run-1")))
             .isInstanceOf(NotFoundException.class)
-            .hasMessage("CHAT_NOT_FOUND");
+            .hasMessage(AiHubChatFacade.CHAT_NOT_FOUND);
 
         verify(askAgent, never()).runAgent(any(), any());
     }
@@ -441,7 +441,7 @@ public class AiHubChatFacadeIntTest {
     public void testTurnOnAThreadWithoutAChatIsNotFoundAndCreatesNone() {
         assertThatThrownBy(() -> startTurn(Mode.ASK, agUiParameters("run-1")))
             .isInstanceOf(NotFoundException.class)
-            .hasMessage("CHAT_NOT_FOUND");
+            .hasMessage(AiHubChatFacade.CHAT_NOT_FOUND);
 
         assertThat(aiHubChatRepository.count()).isZero();
         assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
