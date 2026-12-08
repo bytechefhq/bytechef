@@ -133,8 +133,9 @@ model's tool call id. `AiHubToolApprovalFacadeImpl.resolve` re-checks `AiHubChat
 against that id; a dropped call marks the approval `SUPERSEDED` and answers 409. Approving runs the mode agent's unwrapped
 callback (`AiHubSpringAIAgent.getUnwrappedToolCallbacks`) and starts a continuation run (`AiHubContinuationStarter`). When another run holds the
 thread, the continuation is queued on that run and starts on the worker executor once the run ends
-(`InFlightAiHubRunRegistry.runWhenReleased`). The client is not attached to it (the resolution's `runId` is null), so
-its output shows on the next attach or reload. Stopping the holding run therefore starts the queued continuation.
+(`InFlightAiHubRunRegistry.runWhenReleased`). The resolution still returns the continuation's `runId`, and the
+registry marks it pending until it starts, so the client attaches by that id and waits for it. Stopping the holding
+run therefore starts the queued continuation.
 The queue is in memory and best effort: a queued continuation is lost on restart and when the holding run never
 reports that it stopped (a stall past the drain timeout or the entry TTL), and deleting the chat discards it.
 
@@ -171,13 +172,26 @@ turn or a truncation never overlaps a stopped run that is still writing. The run
 the turn's POST still stops it, and a Stop with a runId cancels only the registered run with that id, so a delayed
 Stop never ends the next turn. A Stop without a runId cancels whatever run holds the thread.
 
-Across servers the registry keeps its gate in four shared caches (`AiHubCacheConfiguration`), which live in Redis
+Across servers the registry keeps its gate in six shared caches (`AiHubCacheConfiguration`), which live in Redis
 when `bytechef.cache.provider=redis` and in each server's Caffeine otherwise. A turn leases its thread with
 `putIfAbsent` (`LEASE_TTL`, 60 seconds), and the holding server refreshes the lease every `HEARTBEAT_INTERVAL` (20
 seconds), so a crashed server frees its chats within a minute. A Stop, a retire or a deferred continuation that
 reaches another server goes through the caches too: the Stop and the retire write a stop flag the holding server
-checks every second, and the continuation waits there until the lease is released. The event stream stays on the
-server that runs the turn, so an attach on another server finds nothing and the client shows the turn after it ends.
+checks every second, and the continuation waits there until the lease is released.
+
+The event stream stays on the server that runs the turn. An attach (`InFlightAiHubRunRegistry.attach`) takes the
+optional `runId` the client knows and answers in one of three ways:
+
+- Events: the run is registered on this server, so its buffer is replayed and then streamed live. With a `runId`, only
+  the run with that id counts, so a finished earlier run in the local buffer is never replayed in its place.
+- Held elsewhere: another server holds the lease, or the `runId` is pending (a deferred continuation that has not
+  started). The stream sends the CUSTOM event `ai-hub-run-held-elsewhere` and completes. The client tries again every
+  1.5 seconds for up to 30 minutes, and when the attach then finds nothing, it reloads the transcript.
+- Failed: the run ended with `RUN_ERROR` on any server. The error is saved by `runId` for `RUN_ERROR_TTL` (10 minutes),
+  and the attach replays it as a `RUN_ERROR`.
+
+Otherwise the attach is a 404 and the client keeps what it shows. The client knows a chat's `runId` only while the
+page is open, so after a page reload it shows the turn after it ends.
 
 Deleting a chat registers its rollback hook, then retires its thread (`InFlightAiHubRunRegistry.retireThread`):
 queued continuations are dropped, later ones, new runs and turns (404) are refused, and the live run is cancelled
