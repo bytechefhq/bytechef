@@ -21,8 +21,11 @@ import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.CONC
 import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.CONTRADICTION_THRESHOLD;
 import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.EVIDENCE_THRESHOLD;
 import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.INJECTION_THRESHOLD;
+import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.ON_SCREENING_FAILURE;
 import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.RELEVANCE_THRESHOLD;
 import static com.bytechef.component.definition.ComponentDsl.number;
+import static com.bytechef.component.definition.ComponentDsl.option;
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.platform.component.definition.ai.agent.rag.DocumentPostProcessorFunction.DOCUMENT_POST_PROCESSOR;
 
 import com.bytechef.component.ai.typesafe.util.TypeSafeClientUtils;
@@ -30,9 +33,12 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.definition.ai.agent.rag.DocumentPostProcessorFunction;
+import java.util.List;
 import org.springaicommunity.typesafe.TypeSafeClient;
 import org.springaicommunity.typesafe.rag.JevDocumentFilter;
 import org.springaicommunity.typesafe.rag.JevDocumentFilter.Policy;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.rag.postretrieval.document.DocumentPostProcessor;
 
 /**
  * @author Ivica Cardic
@@ -40,6 +46,10 @@ import org.springaicommunity.typesafe.rag.JevDocumentFilter.Policy;
 public final class TypeSafeDocumentFilter {
 
     private static final Policy DEFAULT_POLICY = Policy.defaults();
+
+    private static final String DROP = "DROP";
+    private static final String FAIL = "FAIL";
+    private static final String PASS = "PASS";
 
     public static final ClusterElementDefinition<DocumentPostProcessorFunction> CLUSTER_ELEMENT_DEFINITION =
         ComponentDsl.<DocumentPostProcessorFunction>clusterElement("jevDocumentFilter")
@@ -81,17 +91,58 @@ public final class TypeSafeDocumentFilter {
                     .minValue(0)
                     .maxValue(1)
                     .advancedOption(true),
+                string(ON_SCREENING_FAILURE)
+                    .label("On Screening Failure")
+                    .description(
+                        "What happens to a passage Jev could not screen, for example when TypeSafe is unreachable, " +
+                            "rate limited or the key is wrong. Passing it through lets it reach the prompt without " +
+                            "the prompt-injection check.")
+                    .options(
+                        option("Fail the run", FAIL, "Stop with an error naming how many passages were not screened."),
+                        option("Drop the passage", DROP, "Leave the passage out of the context."),
+                        option("Pass the passage through", PASS, "Keep the passage unscreened."))
+                    .defaultValue(FAIL)
+                    .advancedOption(true),
                 CONCURRENCY_PROPERTY)
             .object(() -> TypeSafeDocumentFilter::apply);
 
     private TypeSafeDocumentFilter() {
     }
 
-    static JevDocumentFilter apply(Parameters inputParameters, Parameters connectionParameters) {
+    static DocumentPostProcessor apply(Parameters inputParameters, Parameters connectionParameters) {
         return create(inputParameters, TypeSafeClientUtils.createTypeSafeClient(inputParameters, connectionParameters));
     }
 
-    static JevDocumentFilter create(Parameters inputParameters, TypeSafeClient typeSafeClient) {
+    static DocumentPostProcessor create(Parameters inputParameters, TypeSafeClient typeSafeClient) {
+        JevDocumentFilter jevDocumentFilter = createJevDocumentFilter(inputParameters, typeSafeClient);
+        String onScreeningFailure = inputParameters.getString(ON_SCREENING_FAILURE, FAIL);
+
+        if (PASS.equals(onScreeningFailure)) {
+            return jevDocumentFilter;
+        }
+
+        return (query, documents) -> {
+            List<Document> keptDocuments = jevDocumentFilter.process(query, documents);
+
+            List<Document> screenedDocuments = keptDocuments.stream()
+                .filter(TypeSafeDocumentFilter::isScreened)
+                .toList();
+
+            int unscreenedCount = keptDocuments.size() - screenedDocuments.size();
+
+            if (unscreenedCount > 0 && FAIL.equals(onScreeningFailure)) {
+                String message = "Jev could not screen %d of %d passages. Check the TypeSafe connection, or set " +
+                    "On Screening Failure to drop or pass through passages that could not be screened.";
+
+                throw new IllegalStateException(message.formatted(unscreenedCount, documents.size()));
+            }
+
+            return screenedDocuments;
+        };
+    }
+
+    private static JevDocumentFilter
+        createJevDocumentFilter(Parameters inputParameters, TypeSafeClient typeSafeClient) {
         return JevDocumentFilter.builder(typeSafeClient)
             .policy(
                 new Policy(
@@ -101,5 +152,10 @@ public final class TypeSafeDocumentFilter {
                     inputParameters.getDouble(EVIDENCE_THRESHOLD, DEFAULT_POLICY.evidence())))
             .batchOptions(TypeSafeClientUtils.getBatchOptions(inputParameters))
             .build();
+    }
+
+    private static boolean isScreened(Document document) {
+        return document.getMetadata()
+            .containsKey(JevDocumentFilter.CLASSIFICATION_METADATA_KEY);
     }
 }

@@ -2610,6 +2610,40 @@
       "type": "NUMBER"
     }, {
       "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": "FAIL",
+      "description": "What happens to a passage Jev could not screen, for example when TypeSafe is unreachable, rate limited or the key is wrong. Passing it through lets it reach the prompt without the prompt-injection check.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "On Screening Failure",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "onScreeningFailure",
+      "options": [ {
+        "description": "Stop with an error naming how many passages were not screened.",
+        "label": "Fail the run",
+        "value": "FAIL"
+      }, {
+        "description": "Leave the passage out of the context.",
+        "label": "Drop the passage",
+        "value": "DROP"
+      }, {
+        "description": "Keep the passage unscreened.",
+        "label": "Pass the passage through",
+        "value": "PASS"
+      } ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    }, {
+      "advancedOption": true,
       "controlType": "INTEGER",
       "defaultValue": 4,
       "description": "The number of Jev calls made at the same time, one per passage.",

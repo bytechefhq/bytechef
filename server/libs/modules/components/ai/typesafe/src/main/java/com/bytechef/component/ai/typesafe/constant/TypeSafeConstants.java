@@ -60,6 +60,7 @@ public final class TypeSafeConstants {
     public static final String NEAREST_LABEL = "nearestLabel";
     public static final String NEAREST_LEVEL = "nearestLevel";
     public static final String NOUL = "noul";
+    public static final String ON_SCREENING_FAILURE = "onScreeningFailure";
     public static final String OPTIONS = "options";
     public static final String OUTPUT_TOKENS = "output_tokens";
     public static final String PROBABILITIES = "probabilities";
