@@ -1,9 +1,11 @@
 import {act, renderHook} from '@testing-library/react';
 import {beforeEach, describe, expect, it} from 'vitest';
 
-import {aiHubTabsStore, useAiHubTabsStore} from '../useAiHubTabsStore';
+import {aiHubTabsStore, getTabResourceId, useAiHubTabsStore} from '../useAiHubTabsStore';
 
 const AI_AGENT_ONE = {aiAgentId: '42', name: 'Support Agent'};
+
+const DATA_TABLE_ONE = {dataTableId: '5', environmentId: 1, name: 'orders'};
 
 const WORKFLOW_ONE = {name: 'My Workflow', projectId: 'proj-1', projectWorkflowId: 10, workflowId: 'wf-1'};
 const WORKFLOW_TWO = {name: 'Other Workflow', projectId: 'proj-1', projectWorkflowId: 11, workflowId: 'wf-2'};
@@ -210,6 +212,33 @@ describe('useAiHubTabsStore', () => {
         expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).not.toBe(true);
     });
 
+    it('opens a data table tab and focuses it again when the same table is opened twice', () => {
+        let firstTabId = '';
+        let secondTabId = '';
+
+        act(() => {
+            firstTabId = aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE);
+
+            aiHubTabsStore.getState().openWorkflowTab(WORKFLOW_ONE);
+
+            secondTabId = aiHubTabsStore.getState().openDataTableTab({...DATA_TABLE_ONE, name: 'orders_renamed'});
+        });
+
+        const {activeTabId, openTabs, rightPanelOpen} = aiHubTabsStore.getState();
+
+        expect(secondTabId).toBe(firstTabId);
+        expect(openTabs).toHaveLength(2);
+        expect(activeTabId).toBe(firstTabId);
+        expect(rightPanelOpen).toBe(true);
+        expect(openTabs.find((openTab) => openTab.id === firstTabId)).toMatchObject({
+            dataTableId: '5',
+            environmentId: 1,
+            kind: 'dataTable',
+            name: 'orders_renamed',
+        });
+        expect(getTabResourceId(openTabs[0]!)).toBe('5');
+    });
+
     describe('setActiveChatId home to chat hand-off', () => {
         it('inherits the open tabs and rightPanelOpen from home view when first chat is created', () => {
             const {result} = renderHook(() => useAiHubTabsStore());
@@ -246,9 +275,7 @@ describe('useAiHubTabsStore', () => {
                 result.current.setActiveChatId(1);
             });
 
-            expect(
-                result.current.openTabs.map((tab) => (tab.kind === 'workflow' ? tab.workflowId : tab.aiAgentId))
-            ).toEqual(['wf-1', 'wf-3']);
+            expect(result.current.openTabs.map((tab) => getTabResourceId(tab))).toEqual(['wf-1', 'wf-3']);
             expect(result.current.activeTabId).toBe(firstTabId);
             expect(result.current.rightPanelOpen).toBe(true);
         });

@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AiHubAiAgentViewer from '@/ee/pages/automation/ai-hub/AiHubAiAgentViewer';
+import AiHubDataTableViewer from '@/ee/pages/automation/ai-hub/AiHubDataTableViewer';
 import AiHubWorkflowViewer from '@/ee/pages/automation/ai-hub/AiHubWorkflowViewer';
 import WorkflowTabLabel from '@/ee/pages/automation/ai-hub/WorkflowTabLabel';
 import ResourcePickerMenu, {
@@ -8,7 +9,7 @@ import ResourcePickerMenu, {
 } from '@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu';
 import {useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {BotIcon, PanelRightIcon, PlusIcon, XIcon} from 'lucide-react';
+import {BotIcon, PanelRightIcon, PlusIcon, TableIcon, XIcon} from 'lucide-react';
 import {useEffect, useRef} from 'react';
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
@@ -82,7 +83,11 @@ const AiHubResourcePanel = () => {
                                             onClick={() => setActiveTab(tab.id)}
                                             type="button"
                                         >
-                                            <BotIcon className="size-3.5 shrink-0" />
+                                            {tab.kind === 'dataTable' ? (
+                                                <TableIcon className="size-3.5 shrink-0" />
+                                            ) : (
+                                                <BotIcon className="size-3.5 shrink-0" />
+                                            )}
 
                                             <span className="truncate">{tab.name}</span>
                                         </button>
@@ -140,12 +145,22 @@ const AiHubResourcePanel = () => {
 
                 {activeTab ? (
                     <div className="min-h-0 flex-1">
-                        {activeTab.kind === 'workflow' ? (
+                        {activeTab.kind === 'workflow' && (
                             <AiHubWorkflowViewer
                                 projectId={activeTab.projectId}
                                 projectWorkflowId={activeTab.projectWorkflowId}
                             />
-                        ) : (
+                        )}
+
+                        {activeTab.kind === 'dataTable' && (
+                            <AiHubDataTableViewer
+                                dataTableId={activeTab.dataTableId}
+                                environmentId={activeTab.environmentId}
+                                key={activeTab.dataTableId}
+                            />
+                        )}
+
+                        {activeTab.kind === 'aiAgent' && (
                             <AiHubAiAgentViewer
                                 aiAgentId={activeTab.aiAgentId}
                                 key={activeTab.aiAgentId}
@@ -155,7 +170,7 @@ const AiHubResourcePanel = () => {
                     </div>
                 ) : (
                     <div className="flex flex-1 items-center justify-center px-4 text-center text-sm text-muted-foreground">
-                        Workflows and AI Agents you or Basil open appear here.
+                        Workflows, AI Agents and data tables you or Basil open appear here.
                     </div>
                 )}
             </div>

@@ -64,6 +64,32 @@ describe('artifactOpen', () => {
         expect(state.openTabs[0]).toMatchObject({aiAgentId: '42', kind: 'aiAgent', name: 'Support Agent'});
     });
 
+    it('opens a data table tab in the environment the artifact was recorded in', () => {
+        handleArtifactQuickOpen(
+            buildArtifact({
+                action: 'UPDATED',
+                artifactId: '5',
+                artifactName: 'orders',
+                metadataJson: JSON.stringify({environmentId: 2}),
+                type: 'DATA_TABLE',
+            })
+        );
+
+        expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({
+            dataTableId: '5',
+            environmentId: 2,
+            kind: 'dataTable',
+            name: 'orders',
+        });
+    });
+
+    it('is clickable for a data table artifact only when it carries an environment', () => {
+        expect(
+            isArtifactClickable(buildArtifact({metadataJson: JSON.stringify({environmentId: 2}), type: 'DATA_TABLE'}))
+        ).toBe(true);
+        expect(isArtifactClickable(buildArtifact({metadataJson: null, type: 'DATA_TABLE'}))).toBe(false);
+    });
+
     it('does nothing for a workflow artifact without a projectId', () => {
         handleArtifactQuickOpen(buildArtifact({metadataJson: null}));
 
