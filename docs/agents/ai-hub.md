@@ -122,7 +122,11 @@ Rules (`AiHubToolApprovalPolicy.Decision.isGated`):
 A gated call creates a `PENDING` `AiHubToolApproval` and returns a `tool-approval-request` envelope instead of
 running; a second gated call while one is pending gets a `deferred` result; a persistence failure returns a refusal
 and the tool does not run. A gated call whose chat no longer exists, is in `DELETED` status or is being deleted
-(retired thread) is refused without recording an approval. Approvals expire (`isExpired`).
+(retired thread) is refused without recording an approval. Approvals expire 24 hours after they are created
+(`isExpired`). A resolve after the deadline and a new turn both expire an overdue approval themselves, so the hourly
+`AiHubToolApprovalExpiryJob` is only housekeeping for chats nobody returns to: under a ShedLock lock and once per
+tenant it marks overdue `PENDING` approvals `EXPIRED`. A partial index on `expires_at` over `PENDING` rows keeps that
+per-tenant query to the pending approvals.
 
 Binding: `AiHubTurnEndingToolResultAdvisor` calls `AiHubApprovalGate.recordToolCallId`, so the approval holds the
 model's tool call id. `AiHubToolApprovalFacadeImpl.resolve` re-checks `AiHubChatService.containsActiveToolCall`
@@ -135,7 +139,16 @@ The queue is in memory and best effort: a queued continuation is lost on restart
 reports that it stopped (a stall past the drain timeout or the entry TTL), and deleting the chat discards it.
 
 Superseding: a new turn (`AiHubApiController.chat`), a truncation (edit or reload) and Stop
-(`cancelAiHubRun`, for approvals with no recorded call id) each supersede pending approvals.
+(`cancelAiHubRun`, for approvals with no recorded call id) each supersede pending approvals. A new turn marks a
+pending approval that is past its deadline `EXPIRED` instead (`AiHubToolApprovalService.closePending`).
+
+Undecided notice: when an approval ends without a decision (superseded or expired), the model's history still holds
+the gated call's awaiting-approval result. `AiHubChatService.appendToolApprovalNotice` therefore appends a user
+message in the continuation format (`[tool-approval #<id> superseded]` or `[tool-approval #<id> expired]`, built by
+`AiHubToolApprovalMessages`) that says the tool did not run. It is appended only while the call is still in the active
+history, so a truncation or a Stop that dropped the call adds nothing. On a new turn the notice lands before the
+user's message. The thread shows it as a status line. The notice is best effort: a failure is logged and the turn
+goes ahead.
 
 Display only: the same advisor stores the result of a turn-ending call (the approval request) as an archived TOOL
 event tagged `aiHubDisplayOnly`. The thread shows it after a reload, and readers of archived events must skip it
