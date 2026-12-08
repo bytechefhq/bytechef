@@ -16,7 +16,6 @@ import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubRunState;
-import com.bytechef.ee.ai.hub.agent.AiHubTurnErrorCode;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
@@ -271,17 +270,16 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
     private AiHubChat openChat(long workspaceId, String threadId) {
         if (inFlightAiHubRunRegistry.isRetired(threadId)) {
-            throw new NotFoundException(AiHubTurnErrorCode.CHAT_NOT_FOUND.name(), AiHubChatErrorType.CHAT_NOT_FOUND);
+            throw new NotFoundException(CHAT_NOT_FOUND, AiHubChatErrorType.CHAT_NOT_FOUND);
         }
 
         AiHubChat aiHubChat = aiHubChatService.findByThreadId(threadId)
-            .orElseThrow(() -> new NotFoundException(AiHubTurnErrorCode.CHAT_NOT_FOUND.name(),
-                AiHubChatErrorType.CHAT_NOT_FOUND));
+            .orElseThrow(() -> new NotFoundException(CHAT_NOT_FOUND, AiHubChatErrorType.CHAT_NOT_FOUND));
 
         if (aiHubChat.getStatus() == AiHubChatStatus.DELETED || aiHubChat.getUserId() != currentUserId()
             || !Objects.equals(aiHubChat.getWorkspaceId(), workspaceId)) {
 
-            throw new NotFoundException(AiHubTurnErrorCode.CHAT_NOT_FOUND.name(), AiHubChatErrorType.CHAT_NOT_FOUND);
+            throw new NotFoundException(CHAT_NOT_FOUND, AiHubChatErrorType.CHAT_NOT_FOUND);
         }
 
         return aiHubChat;
