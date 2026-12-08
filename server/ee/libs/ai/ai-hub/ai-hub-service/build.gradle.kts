@@ -2,7 +2,6 @@ dependencies {
     annotationProcessor(rootProject.libs.com.google.auto.service.auto.service)
 
     implementation("com.github.ben-manes.caffeine:caffeine")
-    implementation("io.micrometer:micrometer-core")
     implementation("org.apache.commons:commons-lang3")
     implementation(rootProject.libs.com.google.auto.service.auto.service.annotations)
     implementation(libs.org.springaicommunity.spring.ai.session)

@@ -24,7 +24,6 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookBody.ContentTy
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
-import com.bytechef.ee.ai.hub.metric.WorkflowChatMetrics;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.component.constant.MetadataConstants;
@@ -92,7 +91,6 @@ public class WebhookBridgeAgent extends LocalAgent {
     private final WebhookResumeRegistry webhookResumeRegistry;
     private final HttpClient resumeHttpClient;
     private final JsonMapper jsonMapper;
-    private final WorkflowChatMetrics workflowChatMetrics;
     private final AiHubSessionMemory aiHubSessionMemory;
     private final WorkflowChatGuard workflowChatGuard;
     @Nullable
@@ -102,7 +100,7 @@ public class WebhookBridgeAgent extends LocalAgent {
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public WebhookBridgeAgent(
         WebhookWorkflowExecutor webhookWorkflowExecutor, AiHubChatService aiHubChatService,
-        WebhookResumeRegistry webhookResumeRegistry, JsonMapper jsonMapper, WorkflowChatMetrics workflowChatMetrics,
+        WebhookResumeRegistry webhookResumeRegistry, JsonMapper jsonMapper,
         AiHubSessionMemory aiHubSessionMemory, WorkflowChatGuard workflowChatGuard,
         @Nullable JobFacade jobFacade, InFlightAiHubRunRegistry inFlightAiHubRunRegistry) throws AGUIException {
 
@@ -112,7 +110,6 @@ public class WebhookBridgeAgent extends LocalAgent {
         this.aiHubChatService = aiHubChatService;
         this.webhookResumeRegistry = webhookResumeRegistry;
         this.jsonMapper = jsonMapper;
-        this.workflowChatMetrics = workflowChatMetrics;
         this.aiHubSessionMemory = aiHubSessionMemory;
         this.workflowChatGuard = workflowChatGuard;
         this.jobFacade = jobFacade;
@@ -222,8 +219,6 @@ public class WebhookBridgeAgent extends LocalAgent {
             webhookResumeRegistry.consumePending(aiHubChat.getThreadId());
 
         if (pendingResume != null) {
-            recordTurn("resume", aiHubChat);
-
             handleResume(
                 input, pendingResume, userMessage, userMessageId, aiHubChat, subscriber, messageId, streamedJobStopper);
 
@@ -240,8 +235,6 @@ public class WebhookBridgeAgent extends LocalAgent {
         WebhookRequest webhookRequest = buildWebhookRequest(userMessage, aiHubChat);
 
         boolean streamingPath = hasStreamingTask(workflowExecutionId) || !webhookTriggerFlags.workflowSyncExecution();
-
-        recordTurn(streamingPath ? "streaming" : "sync", aiHubChat);
 
         WorkflowChatTurnStopper workflowChatTurnStopper = streamingPath
             ? streamedJobStopper
@@ -312,16 +305,6 @@ public class WebhookBridgeAgent extends LocalAgent {
             }
 
             return false;
-        }
-    }
-
-    private void recordTurn(String outcome, AiHubChat aiHubChat) {
-        workflowChatMetrics.recordTurn(outcome);
-
-        Long workspaceId = aiHubChat.getWorkspaceId();
-
-        if (workspaceId != null) {
-            workflowChatMetrics.recordTurnByWorkspace(outcome, workspaceId);
         }
     }
 
@@ -431,8 +414,6 @@ public class WebhookBridgeAgent extends LocalAgent {
             int statusCode = response.statusCode();
 
             if (statusCode < 200 || statusCode >= 300) {
-                workflowChatMetrics.recordResume("http_error");
-
                 String errorBody = collectBodyLines(response.body());
 
                 agUiStreamBridge.onError(
@@ -440,8 +421,6 @@ public class WebhookBridgeAgent extends LocalAgent {
 
                 return;
             }
-
-            workflowChatMetrics.recordResume("success");
 
             Optional<String> contentTypeOptional = response.headers()
                 .firstValue("Content-Type");
@@ -472,13 +451,9 @@ public class WebhookBridgeAgent extends LocalAgent {
 
             currentThread.interrupt();
 
-            workflowChatMetrics.recordResume("transport_error");
-
             agUiStreamBridge.onError(interruptedException);
         } catch (RuntimeException | IOException exception) {
             log.warn("Workflow resume to {} failed for chat {}", resumeUrl, aiHubChat.getId(), exception);
-
-            workflowChatMetrics.recordResume("transport_error");
 
             agUiStreamBridge.onError(exception);
         }
@@ -971,8 +946,6 @@ public class WebhookBridgeAgent extends LocalAgent {
 
         try {
             if (webhookWorkflowExecutor.isWorkflowDisabled(workflowExecutionId)) {
-                workflowChatMetrics.recordUnreachable("disabled");
-
                 emitError(input, subscriber, disabledChatErrorMessage(aiHubChat));
 
                 return null;
@@ -983,8 +956,6 @@ public class WebhookBridgeAgent extends LocalAgent {
             log.warn(
                 "Workflow chat trigger lookup failed for chat {} (workflowExecutionId={})", aiHubChat.getId(),
                 workflowExecutionIdString, exception);
-
-            workflowChatMetrics.recordUnreachable("deleted");
 
             emitError(input, subscriber, deletedWorkflowErrorMessage(aiHubChat));
 
@@ -998,8 +969,6 @@ public class WebhookBridgeAgent extends LocalAgent {
         if (admission instanceof WorkflowChatGuard.AdmissionResult.Admit) {
             return true;
         }
-
-        recordTurn("rate_limited", aiHubChat);
 
         String message = admission.userFacingMessage();
 
