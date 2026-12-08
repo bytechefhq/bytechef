@@ -51,6 +51,7 @@ import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.configuration.service.PropertyService;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -663,7 +664,7 @@ public class AiHubChatFacadeIntTest {
         List<AiHubSpringAIAgent> agents) {
 
         AiHubChatArtifactServiceImpl aiHubChatArtifactService = new AiHubChatArtifactServiceImpl(
-            aiHubChatArtifactRepository, aiHubChatService, JsonMapper.builder()
+            aiHubChatArtifactRepository, aiHubChatService, mock(DataTableService.class), JsonMapper.builder()
                 .build(),
             mock(ProjectWorkflowService.class));
 
