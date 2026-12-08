@@ -41,7 +41,6 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
-import com.bytechef.ee.ai.hub.metric.WorkflowChatMetrics;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.component.constant.MetadataConstants;
@@ -92,7 +91,6 @@ class WebhookBridgeAgentTest {
     private AiHubChatService aiHubChatService;
     private WebhookResumeRegistry webhookResumeRegistry;
     private WorkflowChatGuard workflowChatGuard;
-    private WorkflowChatMetrics workflowChatMetrics;
     private JobFacade jobFacade;
     private InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private SessionRepository sessionRepository;
@@ -105,7 +103,6 @@ class WebhookBridgeAgentTest {
         webhookResumeRegistry =
             new WebhookResumeRegistry(new ConcurrentMapCacheManager(WebhookResumeRegistry.CACHE_NAME));
         workflowChatGuard = mock(WorkflowChatGuard.class);
-        workflowChatMetrics = mock(WorkflowChatMetrics.class);
         jobFacade = mock(JobFacade.class);
         inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry();
         sessionRepository = InMemorySessionRepository.builder()
@@ -159,7 +156,6 @@ class WebhookBridgeAgentTest {
         verifyNoInteractions(jobFacade);
         verify(executor, never()).executeSync(any(), any(), any());
         verify(executor, never()).stream(any(), any(), any());
-        verify(workflowChatMetrics).recordUnreachable("disabled");
     }
 
     @Test
@@ -175,7 +171,6 @@ class WebhookBridgeAgentTest {
             .contains("can no longer be reached")
             .contains("Stale Chat")
             .contains("Archive this chat");
-        verify(workflowChatMetrics).recordUnreachable("deleted");
     }
 
     @Test
@@ -206,8 +201,6 @@ class WebhookBridgeAgentTest {
 
         assertThat(captureRunError()).contains("too quickly");
         verifyNoInteractions(executor);
-        verify(workflowChatMetrics).recordTurn("rate_limited");
-        verify(workflowChatMetrics).recordTurnByWorkspace("rate_limited", 5L);
     }
 
     @Test
@@ -291,7 +284,6 @@ class WebhookBridgeAgentTest {
         verify(subscriber, timeout(2000)).onRunFinishedEvent(any(RunFinishedEvent.class));
         verify(subscriber, timeout(2000)).onRunFinalized(any());
         verify(subscriber, never()).onRunErrorEvent(any());
-        verify(workflowChatMetrics).recordTurn("sync");
     }
 
     @Test
@@ -413,7 +405,6 @@ class WebhookBridgeAgentTest {
         bridge.onComplete();
 
         verify(subscriber, timeout(2000)).onRunFinalized(any());
-        verify(workflowChatMetrics).recordTurn("streaming");
         assertThat(sessionMessages())
             .extracting(Message::getText)
             .containsExactly("stream please", "Hello world");
@@ -609,7 +600,6 @@ class WebhookBridgeAgentTest {
 
         assertThat(captureAssistantReply()).isEqualTo("fresh run");
         verify(executor).executeSync(any(), any(), any());
-        verify(workflowChatMetrics, never()).recordTurn("resume");
         assertThat(webhookResumeRegistry.consume(otherTenantThreadId)).isEqualTo("https://tenant-a.example.com/resume");
     }
 
@@ -666,7 +656,7 @@ class WebhookBridgeAgentTest {
         return new WebhookBridgeAgent(
             executor, aiHubChatService, webhookResumeRegistry, JsonMapper.builder()
                 .build(),
-            workflowChatMetrics, new AiHubSessionMemory(sessionRepository, null), workflowChatGuard, jobFacade,
+            new AiHubSessionMemory(sessionRepository, null), workflowChatGuard, jobFacade,
             inFlightAiHubRunRegistry);
     }
 

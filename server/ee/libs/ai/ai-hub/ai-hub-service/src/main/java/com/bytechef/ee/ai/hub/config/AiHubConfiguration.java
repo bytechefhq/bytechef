@@ -33,7 +33,6 @@ import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatGuard;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.memory.NamespacedSessionRepository;
-import com.bytechef.ee.ai.hub.metric.WorkflowChatMetrics;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
@@ -143,13 +142,13 @@ public class AiHubConfiguration {
     @Bean
     WebhookBridgeAgent webhookBridgeAgent(
         WebhookWorkflowExecutor webhookWorkflowExecutor, AiHubChatService aiHubChatService,
-        WebhookResumeRegistry webhookResumeRegistry, JsonMapper jsonMapper, WorkflowChatMetrics workflowChatMetrics,
+        WebhookResumeRegistry webhookResumeRegistry, JsonMapper jsonMapper,
         AiHubSessionMemory aiHubSessionMemory, WorkflowChatGuard workflowChatGuard,
         ObjectProvider<JobFacade> jobFacadeProvider, InFlightAiHubRunRegistry inFlightAiHubRunRegistry)
         throws AGUIException {
 
         return new WebhookBridgeAgent(
-            webhookWorkflowExecutor, aiHubChatService, webhookResumeRegistry, jsonMapper, workflowChatMetrics,
+            webhookWorkflowExecutor, aiHubChatService, webhookResumeRegistry, jsonMapper,
             aiHubSessionMemory, workflowChatGuard, jobFacadeProvider.getIfAvailable(), inFlightAiHubRunRegistry);
     }
 

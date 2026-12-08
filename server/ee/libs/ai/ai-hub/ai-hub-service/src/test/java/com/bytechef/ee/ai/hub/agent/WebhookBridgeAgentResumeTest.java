@@ -32,7 +32,6 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
-import com.bytechef.ee.ai.hub.metric.WorkflowChatMetrics;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.constant.PlatformType;
@@ -665,7 +664,7 @@ class WebhookBridgeAgentResumeTest {
         when(workflowChatGuard.tryAdmit(anyString())).thenReturn(WorkflowChatGuard.AdmissionResult.admit());
 
         return new WebhookBridgeAgent(
-            webhookFacade, aiHubChatService, webhookResumeRegistry, jsonMapper, mock(WorkflowChatMetrics.class),
+            webhookFacade, aiHubChatService, webhookResumeRegistry, jsonMapper,
             new AiHubSessionMemory(sessionRepository, null),
             workflowChatGuard, jobFacade, inFlightAiHubRunRegistry);
     }

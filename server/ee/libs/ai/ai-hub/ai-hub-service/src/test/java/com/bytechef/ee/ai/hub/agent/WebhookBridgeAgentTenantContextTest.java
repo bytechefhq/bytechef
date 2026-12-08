@@ -19,7 +19,6 @@ import com.agui.core.message.BaseMessage;
 import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
-import com.bytechef.ee.ai.hub.metric.WorkflowChatMetrics;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
@@ -107,7 +106,7 @@ class WebhookBridgeAgentTenantContextTest {
             mock(WebhookWorkflowExecutor.class), aiHubChatService, mock(WebhookResumeRegistry.class),
             JsonMapper.builder()
                 .build(),
-            mock(WorkflowChatMetrics.class), new AiHubSessionMemory(
+            new AiHubSessionMemory(
                 InMemorySessionRepository.builder()
                     .build(),
                 null),

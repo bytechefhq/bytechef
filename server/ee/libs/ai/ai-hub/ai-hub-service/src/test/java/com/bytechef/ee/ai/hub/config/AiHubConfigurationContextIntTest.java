@@ -46,7 +46,6 @@ import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacadeImpl;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
-import com.bytechef.ee.ai.hub.metric.WorkflowChatMetrics;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactServiceImpl;
@@ -271,7 +270,7 @@ public class AiHubConfigurationContextIntTest {
                 AiHubChatFacadeImpl.class, AiHubChatArtifactFacadeImpl.class, AiHubChatTitleGenerator.class,
                 AiHubChatGraphQlController.class, AiHubChatArtifactGraphQlController.class,
                 AiHubToolApprovalGraphQlController.class, AiHubToolApprovalRuleGraphQlController.class,
-                WebhookResumeRegistry.class, WorkflowChatGuard.class, WorkflowChatMetrics.class)
+                WebhookResumeRegistry.class, WorkflowChatGuard.class)
             .withBean(ChatModel.class, () -> aiHubAgentFixtures.chatModel)
             .withBean(ReadProjectTools.class, () -> aiHubAgentFixtures.readProjectTools)
             .withBean(ReadProjectWorkflowTools.class, () -> aiHubAgentFixtures.readProjectWorkflowTools)
