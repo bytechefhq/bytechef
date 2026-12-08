@@ -17,6 +17,8 @@
 package com.bytechef.web.rest.error;
 
 import com.bytechef.exception.AbstractException;
+import com.bytechef.exception.ConflictException;
+import com.bytechef.exception.NotFoundException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -84,6 +86,24 @@ public class GlobalResponseEntityExceptionHandler extends AbstractResponseEntity
                 createProblemDetail(
                     exception, HttpStatus.BAD_REQUEST, Map.of("inputParameters", exception.getInputParameters()),
                     request))
+            .build();
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ProblemDetail> handleConflictException(
+        final ConflictException exception, final WebRequest request) {
+
+        return ResponseEntity
+            .of(createProblemDetail(exception, HttpStatus.CONFLICT, Map.of(), request))
+            .build();
+    }
+
+    @ExceptionHandler(NotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleNotFoundException(
+        final NotFoundException exception, final WebRequest request) {
+
+        return ResponseEntity
+            .of(createProblemDetail(exception, HttpStatus.NOT_FOUND, Map.of(), request))
             .build();
     }
 
