@@ -40,7 +40,7 @@ const AiHubArtifactRow = ({artifact}: AiHubArtifactRowPropsI) => {
 
     const label = (
         <>
-            {getArtifactIcon(artifact.kind)}
+            {getArtifactIcon(artifact.type)}
 
             <span className="min-w-0 flex-1 truncate text-xs text-foreground">{artifact.artifactName}</span>
         </>

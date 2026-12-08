@@ -1,14 +1,8 @@
 import {AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 
-const WORKFLOW_ARTIFACT_KINDS: ReadonlySet<string> = new Set([
-    'WORKFLOW_CREATED',
-    'WORKFLOW_REFERENCED',
-    'WORKFLOW_UPDATED',
-]);
-
-export function isWorkflowArtifactKind(kind: string): boolean {
-    return WORKFLOW_ARTIFACT_KINDS.has(kind);
+export function isWorkflowArtifactType(type: string): boolean {
+    return type === 'WORKFLOW';
 }
 
 export function parseArtifactMetadata(metadataJson: string | null | undefined): Record<string, string> {
@@ -31,7 +25,7 @@ export function parseArtifactMetadata(metadataJson: string | null | undefined): 
 }
 
 export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
-    if (!isWorkflowArtifactKind(artifact.kind)) {
+    if (!isWorkflowArtifactType(artifact.type)) {
         return;
     }
 
@@ -52,11 +46,11 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
 }
 
 export function isArtifactRemovable(artifact: AiHubChatArtifactI): boolean {
-    return artifact.kind === 'WORKFLOW_REFERENCED';
+    return artifact.action === 'REFERENCED';
 }
 
 export function isArtifactClickable(artifact: AiHubChatArtifactI): boolean {
-    if (!isWorkflowArtifactKind(artifact.kind)) {
+    if (!isWorkflowArtifactType(artifact.type)) {
         return false;
     }
 

@@ -1,9 +1,9 @@
 import {WorkflowIcon, WrenchIcon} from 'lucide-react';
 
-import {isWorkflowArtifactKind} from './artifactOpen';
+import {isWorkflowArtifactType} from './artifactOpen';
 
-export function getArtifactIcon(kind: string) {
-    if (isWorkflowArtifactKind(kind)) {
+export function getArtifactIcon(type: string) {
+    if (isWorkflowArtifactType(type)) {
         return <WorkflowIcon className="size-3.5 shrink-0 text-muted-foreground" />;
     }
 

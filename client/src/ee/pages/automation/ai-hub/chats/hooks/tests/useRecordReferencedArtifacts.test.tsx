@@ -67,7 +67,7 @@ beforeEach(() => {
 });
 
 describe('useRecordReferencedArtifacts', () => {
-    it('records an open workflow tab as WORKFLOW_REFERENCED with its project metadata', () => {
+    it('records an open workflow tab as a WORKFLOW reference with its project metadata', () => {
         aiHubTabsStore.setState({activeChatId: 10, openTabs: [workflowTab]});
 
         renderHook(() => useRecordReferencedArtifacts(10, 1), {wrapper: wrap(new QueryClient())});
@@ -78,8 +78,8 @@ describe('useRecordReferencedArtifacts', () => {
                 artifactId: 'wf-1',
                 artifactName: 'Lead Scoring',
                 chatId: '10',
-                kind: 'WORKFLOW_REFERENCED',
                 metadataJson: JSON.stringify({projectId: '5', projectWorkflowId: 12}),
+                type: 'WORKFLOW',
                 workspaceId: '1',
             },
         });

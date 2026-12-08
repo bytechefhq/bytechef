@@ -6,7 +6,7 @@ import {useEffect, useRef} from 'react';
 
 import {isWorkspaceIdKnown} from '../isWorkspaceIdKnown';
 
-const WORKFLOW_REFERENCED_KIND = 'WORKFLOW_REFERENCED';
+const WORKFLOW_TYPE = 'WORKFLOW';
 
 export default function useRecordReferencedArtifacts(chatId: number | undefined, workspaceId: number | undefined) {
     const seenRef = useRef<Set<string>>(new Set());
@@ -34,7 +34,7 @@ export default function useRecordReferencedArtifacts(chatId: number | undefined,
         }
 
         for (const tab of openTabs) {
-            const dedupeKey = `${chatId}:${WORKFLOW_REFERENCED_KIND}:${tab.workflowId}`;
+            const dedupeKey = `${chatId}:${WORKFLOW_TYPE}:${tab.workflowId}`;
 
             if (seenRef.current.has(dedupeKey)) {
                 continue;
@@ -47,8 +47,8 @@ export default function useRecordReferencedArtifacts(chatId: number | undefined,
                     artifactId: tab.workflowId,
                     artifactName: tab.name,
                     chatId: String(chatId),
-                    kind: WORKFLOW_REFERENCED_KIND,
                     metadataJson: JSON.stringify(toWorkflowMetadata(tab)),
+                    type: WORKFLOW_TYPE,
                     workspaceId: String(workspaceId),
                 },
             });

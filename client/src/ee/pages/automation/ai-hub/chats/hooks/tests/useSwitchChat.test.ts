@@ -88,12 +88,13 @@ const buildMessage = (overrides: Partial<ChatMessageRowI>): ChatMessageRowI => (
 });
 
 const buildArtifact = (overrides: Partial<AiHubChatArtifactI> = {}): AiHubChatArtifactI => ({
+    action: 'CREATED',
     artifactId: 'wf-1',
     artifactName: 'Lead Scoring',
     createdAt: Date.parse('2026-04-01T00:00:00Z'),
     id: '1',
-    kind: 'WORKFLOW_CREATED',
     metadataJson: JSON.stringify({projectId: '5', projectWorkflowId: 12}),
+    type: 'WORKFLOW',
     ...overrides,
 });
 
@@ -836,10 +837,10 @@ describe('useSwitchChat', () => {
             mockGetChatMessages.mockResolvedValue([]);
         });
 
-        it.each(['WORKFLOW_CREATED', 'WORKFLOW_UPDATED', 'WORKFLOW_REFERENCED'] as const)(
-            'rehydrates a %s artifact as an openWorkflowTab tool-call card',
-            async (kind) => {
-                mockGetChatArtifacts.mockResolvedValue([buildArtifact({kind})]);
+        it.each(['CREATED', 'UPDATED', 'REFERENCED'] as const)(
+            'rehydrates a %s workflow artifact as an openWorkflowTab tool-call card',
+            async (action) => {
+                mockGetChatArtifacts.mockResolvedValue([buildArtifact({action})]);
 
                 await switchTo(buildChat());
 
@@ -858,7 +859,7 @@ describe('useSwitchChat', () => {
         );
 
         it('skips non-workflow artifacts', async () => {
-            mockGetChatArtifacts.mockResolvedValue([buildArtifact({kind: 'FILE_CREATED'})]);
+            mockGetChatArtifacts.mockResolvedValue([buildArtifact({action: 'CREATED', type: 'FILE'})]);
 
             await switchTo(buildChat());
 
@@ -867,8 +868,8 @@ describe('useSwitchChat', () => {
 
         it('rebuilds one card per workflow even when it was recorded twice', async () => {
             mockGetChatArtifacts.mockResolvedValue([
-                buildArtifact({id: '1', kind: 'WORKFLOW_CREATED'}),
-                buildArtifact({id: '2', kind: 'WORKFLOW_REFERENCED'}),
+                buildArtifact({action: 'CREATED', id: '1', type: 'WORKFLOW'}),
+                buildArtifact({action: 'REFERENCED', id: '2', type: 'WORKFLOW'}),
             ]);
 
             await switchTo(buildChat());

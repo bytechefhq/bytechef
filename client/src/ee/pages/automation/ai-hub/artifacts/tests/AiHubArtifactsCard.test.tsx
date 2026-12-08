@@ -31,30 +31,33 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 }));
 
 const buildArtifact = (overrides: Partial<AiHubChatArtifactI>): AiHubChatArtifactI => ({
+    action: 'CREATED',
     artifactId: 'wf-1',
     artifactName: 'Workflow',
     createdAt: Date.parse('2026-10-18T00:00:00Z'),
     id: '1',
-    kind: 'WORKFLOW_CREATED',
     metadataJson: JSON.stringify({projectId: '5', projectWorkflowId: 12}),
+    type: 'WORKFLOW',
     ...overrides,
 });
 
 const WORKFLOW_ARTIFACTS: AiHubChatArtifactI[] = [
-    buildArtifact({artifactId: 'wf-1', artifactName: 'Created Flow', id: '1', kind: 'WORKFLOW_CREATED'}),
+    buildArtifact({action: 'CREATED', artifactId: 'wf-1', artifactName: 'Created Flow', id: '1', type: 'WORKFLOW'}),
     buildArtifact({
+        action: 'UPDATED',
         artifactId: 'wf-2',
         artifactName: 'Updated Flow',
         id: '2',
-        kind: 'WORKFLOW_UPDATED',
         metadataJson: JSON.stringify({projectId: '6', projectWorkflowId: 13}),
+        type: 'WORKFLOW',
     }),
     buildArtifact({
+        action: 'REFERENCED',
         artifactId: 'wf-3',
         artifactName: 'Referenced Flow',
         id: '3',
-        kind: 'WORKFLOW_REFERENCED',
         metadataJson: JSON.stringify({projectId: '7', projectWorkflowId: 14}),
+        type: 'WORKFLOW',
     }),
 ];
 
@@ -80,7 +83,7 @@ describe('AiHubArtifactsCard', () => {
         });
     });
 
-    it('lists the WORKFLOW_CREATED, WORKFLOW_UPDATED and WORKFLOW_REFERENCED rows of the active chat', () => {
+    it('lists the created, updated and referenced workflow rows of the active chat', () => {
         renderCard();
 
         expect(screen.getByText('Artifacts')).toBeInTheDocument();

@@ -2,7 +2,8 @@ mutation recordReferencedAiHubChatArtifact($input: RecordReferencedAiHubChatArti
     recordReferencedAiHubChatArtifact(input: $input) {
         id
         chatId
-        kind
+        type
+        action
         artifactId
         artifactName
         createdAt
