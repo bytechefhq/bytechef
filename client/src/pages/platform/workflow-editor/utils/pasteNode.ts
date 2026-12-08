@@ -1,5 +1,6 @@
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
+import getAllTasksRecursively from '@/pages/platform/workflow-editor/utils/getAllTasksRecursively';
 import getFormattedName from '@/pages/platform/workflow-editor/utils/getFormattedName';
 import saveWorkflowDefinition from '@/pages/platform/workflow-editor/utils/saveWorkflowDefinition';
 import {TASK_DISPATCHER_NAMES} from '@/shared/constants';
@@ -27,6 +28,63 @@ interface PasteNodeI {
 }
 
 const isTaskDispatcher = (componentName: string): boolean => TASK_DISPATCHER_NAMES.includes(componentName);
+
+function collectClusterElementNames(clusterElements: ClusterElementsType | undefined, names: Set<string>) {
+    if (!clusterElements || Array.isArray(clusterElements)) {
+        return;
+    }
+
+    for (const elementValue of Object.values(clusterElements)) {
+        const elements = Array.isArray(elementValue) ? elementValue : elementValue ? [elementValue] : [];
+
+        for (const element of elements) {
+            if (element.name) {
+                names.add(element.name);
+            }
+
+            collectClusterElementNames(element.clusterElements as ClusterElementsType | undefined, names);
+        }
+    }
+}
+
+function collectWorkflowNames(
+    tasks: Array<WorkflowTask>,
+    triggers: Array<{name: string}>,
+    nodes: Array<{data?: unknown}>
+): Set<string> {
+    const names = new Set<string>();
+
+    for (const task of getAllTasksRecursively(tasks)) {
+        names.add(task.name);
+
+        collectClusterElementNames(task.clusterElements as ClusterElementsType | undefined, names);
+    }
+
+    for (const trigger of triggers) {
+        names.add(trigger.name);
+    }
+
+    for (const node of nodes) {
+        const nodeName = (node.data as NodeDataType | undefined)?.name;
+
+        if (nodeName) {
+            names.add(nodeName);
+        }
+    }
+
+    return names;
+}
+
+function reservePastedName(originalName: string | undefined, componentName: string, reservedNames: Set<string>) {
+    const pastedName =
+        originalName && !reservedNames.has(originalName)
+            ? originalName
+            : getFormattedName(componentName, reservedNames);
+
+    reservedNames.add(pastedName);
+
+    return pastedName;
+}
 
 const getNextAvailableName = (copiedLabel: string, existingLabels: string[]): string => {
     let counter = 1;
@@ -84,9 +142,7 @@ function renameClusterElements(clusterElements: ClusterElementsType, reservedNam
             return element;
         }
 
-        const newName = getFormattedName(elementComponentName, reservedNames);
-
-        reservedNames.add(newName);
+        const newName = reservePastedName(element.name, elementComponentName, reservedNames);
 
         const updatedElement: ClusterElementItemType = {
             ...element,
@@ -143,9 +199,7 @@ function renameNestedTasks({
             task.metadata.ui = {...task.metadata.ui, nodePosition: undefined};
         }
 
-        const newName = getFormattedName(subtaskComponentName, reservedNames);
-
-        reservedNames.add(newName);
+        const newName = reservePastedName(task.name, subtaskComponentName, reservedNames);
 
         renamedTaskNames.set(task.name, newName);
 
@@ -266,12 +320,14 @@ export default function pasteNode({
         return;
     }
 
-    let definitionTasks: Array<{name: string}>;
+    let definitionTasks: Array<WorkflowTask>;
+    let definitionTriggers: Array<{name: string}>;
 
     try {
         const workflowDefinition = JSON.parse(workflow.definition);
 
         definitionTasks = workflowDefinition.tasks ?? [];
+        definitionTriggers = workflowDefinition.triggers ?? [];
     } catch {
         return;
     }
@@ -300,16 +356,15 @@ export default function pasteNode({
         }
     }
 
-    const reservedNames = new Set<string>(definitionTasks.map((task: {name: string}) => task.name));
+    const copiedTaskName = copiedNode.workflowNodeName ?? copiedNode.name;
 
-    const newName = getFormattedName(copiedNode.componentName, reservedNames);
+    const reservedNames = collectWorkflowNames(definitionTasks, definitionTriggers, nodes);
 
-    reservedNames.add(newName);
+    const newName = reservePastedName(copiedTaskName, copiedNode.componentName, reservedNames);
 
     const clonedParameters = structuredClone(copiedNode.parameters ?? {});
-    const workflowDefinitionTask = definitionTasks.find(
-        (task: {name: string}) => task.name === (copiedNode.workflowNodeName ?? copiedNode.name)
-    ) as {clusterElements?: ClusterElementsType} | undefined;
+    const workflowDefinitionTask = definitionTasks.find((task) => task.name === copiedTaskName) as
+        {clusterElements?: ClusterElementsType} | undefined;
 
     const clonedClusterElements = workflowDefinitionTask?.clusterElements
         ? structuredClone(workflowDefinitionTask.clusterElements)

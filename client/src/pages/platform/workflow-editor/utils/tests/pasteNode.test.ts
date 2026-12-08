@@ -139,6 +139,48 @@ describe('pasteNode', () => {
             });
         });
 
+        it('keeps the original name when no task uses it any more, as after a cut', () => {
+            setCopiedNode({componentName: 'script', label: 'Scan file', name: 'scanFile'});
+
+            pasteNode({updateWorkflowMutation});
+
+            expect(getSavedNodeData().name).toBe('scanFile');
+        });
+
+        it('generates a new name when a nested task still uses the original name', () => {
+            setWorkflow(
+                [
+                    makeTask('condition_1', 'condition/v1', {
+                        parameters: {caseTrue: [makeTask('scanFile', 'script/v1/javascript')]},
+                    }),
+                ],
+                [makeNode('condition_1'), makeNode('scanFile', {componentName: 'script'})]
+            );
+
+            setCopiedNode({componentName: 'script', label: 'Scan file', name: 'scanFile'});
+
+            pasteNode({updateWorkflowMutation});
+
+            expect(getSavedNodeData().name).toBe('script_1');
+        });
+
+        it('generates a new name when a cluster element still uses the original name', () => {
+            setWorkflow(
+                [
+                    makeTask('aiAgent_1', 'aiAgent/v1/chat', {
+                        clusterElements: {model: {name: 'chatModel', type: 'openAi/v1/model'}},
+                    }),
+                ],
+                [makeNode('aiAgent_1')]
+            );
+
+            setCopiedNode({componentName: 'openAi', label: 'Chat model', name: 'chatModel'});
+
+            pasteNode({updateWorkflowMutation});
+
+            expect(getSavedNodeData().name).toBe('openAi_1');
+        });
+
         it('strips null, undefined, empty-string, empty-array and empty-object parameters recursively', () => {
             setCopiedNode({
                 parameters: {
@@ -361,6 +403,53 @@ describe('pasteNode', () => {
             });
         });
 
+        it('keeps the subtask names no task uses any more, as after a cut', () => {
+            setCopiedNode({
+                componentName: 'condition',
+                name: 'checkScan',
+                parameters: {
+                    caseFalse: [makeTask('logScanError', 'logger/v1/error')],
+                    caseTrue: [
+                        makeTask('describeUpload', 'script/v1/javascript'),
+                        makeTask('slack_1', 'slack/v1/send'),
+                    ],
+                },
+            });
+
+            pasteNode({updateWorkflowMutation});
+
+            const savedNodeData = getSavedNodeData();
+
+            expect(savedNodeData.name).toBe('checkScan');
+            expect(savedNodeData.parameters?.caseTrue.map((task: WorkflowTask) => task.name)).toEqual([
+                'describeUpload',
+                'slack_2',
+            ]);
+            expect(savedNodeData.parameters?.caseFalse.map((task: WorkflowTask) => task.name)).toEqual([
+                'logScanError',
+            ]);
+        });
+
+        it('keeps graph member names and their transitions when the names are free', () => {
+            setCopiedNode({
+                componentName: 'graph',
+                name: 'graph_1',
+                parameters: {
+                    nodes: [makeTask('fetchOrder', 'http/v1/get'), makeTask('slack_1', 'slack/v1/send')],
+                    startNode: 'fetchOrder',
+                    transitions: [{from: 'fetchOrder', to: 'slack_1'}],
+                },
+            });
+
+            pasteNode({updateWorkflowMutation});
+
+            expect(getSavedNodeData().parameters).toMatchObject({
+                nodes: [{name: 'fetchOrder'}, {name: 'slack_2'}],
+                startNode: 'fetchOrder',
+                transitions: [{from: 'fetchOrder', to: 'slack_2'}],
+            });
+        });
+
         it('drops empty subtask collections from the pasted dispatcher', () => {
             setCopiedNode({
                 componentName: 'condition',
@@ -557,6 +646,24 @@ describe('pasteNode', () => {
                     ],
                 },
                 name: 'aiAgent_2',
+            });
+        });
+
+        it('keeps the cluster element names no task uses any more, as after a cut', () => {
+            setCopiedNode({
+                clusterElements: {
+                    model: {name: 'chatModel', type: 'openAi/v1/model'},
+                    tools: [{name: 'slack_1', type: 'slack/v1/send'}],
+                },
+                componentName: 'aiAgent',
+                name: 'supportAgent',
+            });
+
+            pasteNode({updateWorkflowMutation});
+
+            expect(getSavedNodeData()).toMatchObject({
+                clusterElements: {model: {name: 'chatModel'}, tools: [{name: 'slack_2'}]},
+                name: 'supportAgent',
             });
         });
 
