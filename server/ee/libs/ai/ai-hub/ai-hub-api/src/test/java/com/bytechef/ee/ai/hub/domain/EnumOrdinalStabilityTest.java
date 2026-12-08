@@ -49,6 +49,7 @@ class EnumOrdinalStabilityTest {
         expected.put("AI_AGENT", 1);
         expected.put("FILE", 2);
         expected.put("BINARY_FILE", 3);
+        expected.put("DATA_TABLE", 4);
 
         assertOrdinalsMatch(AiHubChatArtifactType.values(), expected);
     }
