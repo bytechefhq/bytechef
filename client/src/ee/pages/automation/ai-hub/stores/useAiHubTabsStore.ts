@@ -10,6 +10,15 @@ export interface AiHubAiAgentTabI {
     name: string;
 }
 
+export interface AiHubDataTableTabI {
+    dataTableId: string;
+    environmentId: number;
+    excludedFromContext?: boolean;
+    id: string;
+    kind: 'dataTable';
+    name: string;
+}
+
 export interface AiHubWorkflowTabI {
     excludedFromContext?: boolean;
     id: string;
@@ -20,12 +29,18 @@ export interface AiHubWorkflowTabI {
     workflowId: string;
 }
 
-export type AiHubTabType = AiHubAiAgentTabI | AiHubWorkflowTabI;
+export type AiHubTabType = AiHubAiAgentTabI | AiHubDataTableTabI | AiHubWorkflowTabI;
 
 export type AiHubTabKindType = AiHubTabType['kind'];
 
 export interface OpenAiAgentTabArgsI {
     aiAgentId: string;
+    name: string;
+}
+
+export interface OpenDataTableTabArgsI {
+    dataTableId: string;
+    environmentId: number;
     name: string;
 }
 
@@ -45,7 +60,14 @@ export function isTabInContext(tab: AiHubTabType): boolean {
 }
 
 export function getTabResourceId(tab: AiHubTabType): string {
-    return tab.kind === 'aiAgent' ? tab.aiAgentId : tab.workflowId;
+    switch (tab.kind) {
+        case 'aiAgent':
+            return tab.aiAgentId;
+        case 'dataTable':
+            return tab.dataTableId;
+        case 'workflow':
+            return tab.workflowId;
+    }
 }
 
 interface ChatTabsSnapshotI {
@@ -61,6 +83,7 @@ interface AiHubTabsStateI {
     chatsSidebarPeeking: boolean;
     closeTab: (tabId: string) => void;
     openAiAgentTab: (aiAgent: OpenAiAgentTabArgsI, options?: OpenTabOptionsI) => string;
+    openDataTableTab: (dataTable: OpenDataTableTabArgsI) => string;
     openTabs: AiHubTabType[];
     openWorkflowTab: (workflow: OpenWorkflowTabArgsI, options?: OpenTabOptionsI) => string;
     removeTabFromContext: (tabId: string) => void;
@@ -142,6 +165,49 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                             aiAgentId,
                             id: getRandomId(),
                             kind: 'aiAgent',
+                            name,
+                        };
+
+                        tabIdToReturn = newTab.id;
+
+                        return {
+                            ...state,
+                            activeTabId: newTab.id,
+                            openTabs: [...state.openTabs, newTab],
+                            rightPanelOpen: true,
+                        };
+                    });
+
+                    return tabIdToReturn;
+                },
+                openDataTableTab: ({dataTableId, environmentId, name}) => {
+                    let tabIdToReturn = '';
+
+                    set((state) => {
+                        const existing = state.openTabs.find(
+                            (tab) => tab.kind === 'dataTable' && tab.dataTableId === dataTableId
+                        );
+
+                        if (existing) {
+                            tabIdToReturn = existing.id;
+
+                            return {
+                                ...state,
+                                activeTabId: existing.id,
+                                openTabs: state.openTabs.map((tab) =>
+                                    tab.id === existing.id && tab.kind === 'dataTable'
+                                        ? {...tab, environmentId, excludedFromContext: false, name}
+                                        : tab
+                                ),
+                                rightPanelOpen: true,
+                            };
+                        }
+
+                        const newTab: AiHubDataTableTabI = {
+                            dataTableId,
+                            environmentId,
+                            id: getRandomId(),
+                            kind: 'dataTable',
                             name,
                         };
 
