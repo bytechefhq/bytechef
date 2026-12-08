@@ -333,17 +333,18 @@ export type AiHubChat = {
 
 /**
  * Audit/undo log row for a AI Hub mutation. Mirrors {@link AiHubChatArtifact}: id is the primary
- * key, chatId pins the row to a chat, kind is the artifact kind name.
+ * key, chatId pins the row to a chat, type names what the artifact is and action what the chat did with it.
  */
 export type AiHubChatArtifact = {
   __typename?: 'AiHubChatArtifact';
+  action: Scalars['String']['output'];
   artifactId: Scalars['String']['output'];
   artifactName: Scalars['String']['output'];
   chatId: Scalars['ID']['output'];
   createdAt?: Maybe<Scalars['Long']['output']>;
   id: Scalars['ID']['output'];
-  kind: Scalars['String']['output'];
   metadataJson?: Maybe<Scalars['String']['output']>;
+  type: Scalars['String']['output'];
 };
 
 /**
@@ -2427,8 +2428,8 @@ export type Mutation = {
    */
   deleteAiHubChat: Scalars['Boolean']['output'];
   /**
-   * Removes a user-attached reference artifact (WORKFLOW_REFERENCED) from a chat. Returns `true` on success or when the row was
-   * already gone (idempotent). Throws on ownership / workspace mismatch and on any non-reference kind -
+   * Removes a user-attached reference artifact (action REFERENCED) from a chat. Returns `true` on success or when the row was
+   * already gone (idempotent). Throws on ownership / workspace mismatch and on any other action -
    * those are agent-driven audit rows that the user cannot delete via this surface.
    */
   deleteAiHubChatArtifact: Scalars['Boolean']['output'];
@@ -5752,13 +5753,13 @@ export type RecordReferencedAiHubChatArtifactInput = {
   artifactId: Scalars['String']['input'];
   artifactName: Scalars['String']['input'];
   chatId: Scalars['ID']['input'];
-  kind: Scalars['String']['input'];
   /**
    * Optional JSON map of side-channel context the artifact needs to be quick-openable from the sidebar.
-   * For WORKFLOW_REFERENCED this carries `projectId` and `projectWorkflowId` so the sidebar row can open
+   * For a WORKFLOW reference this carries `projectId` and `projectWorkflowId` so the sidebar row can open
    * the workflow tab (which routes by parent project). Persisted as-is in `metadata_json`.
    */
   metadataJson?: InputMaybe<Scalars['String']['input']>;
+  type: Scalars['String']['input'];
   workspaceId: Scalars['ID']['input'];
 };
 

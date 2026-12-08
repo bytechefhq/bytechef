@@ -233,7 +233,7 @@ export type RecordReferencedAiHubChatArtifactMutationVariables = Exact<{
 }>;
 
 
-export type RecordReferencedAiHubChatArtifactMutation = { recordReferencedAiHubChatArtifact: { id: string, chatId: string, kind: string, artifactId: string, artifactName: string, createdAt: any } };
+export type RecordReferencedAiHubChatArtifactMutation = { recordReferencedAiHubChatArtifact: { id: string, chatId: string, type: string, action: string, artifactId: string, artifactName: string, createdAt: any } };
 
 export type AiHubChatArtifactsByAiHubChatQueryVariables = Exact<{
   workspaceId: string | number;
@@ -241,7 +241,7 @@ export type AiHubChatArtifactsByAiHubChatQueryVariables = Exact<{
 }>;
 
 
-export type AiHubChatArtifactsByAiHubChatQuery = { aiHubChatArtifactsByAiHubChat: Array<{ id: string, chatId: string, kind: string, artifactId: string, artifactName: string, metadataJson: string | null, createdAt: any }> };
+export type AiHubChatArtifactsByAiHubChatQuery = { aiHubChatArtifactsByAiHubChat: Array<{ id: string, chatId: string, type: string, action: string, artifactId: string, artifactName: string, metadataJson: string | null, createdAt: any }> };
 
 export type AiHubChatMessagesQueryVariables = Exact<{
   workspaceId: string | number;
@@ -4207,7 +4207,8 @@ export const RecordReferencedAiHubChatArtifactDocument = new TypedDocumentString
   recordReferencedAiHubChatArtifact(input: $input) {
     id
     chatId
-    kind
+    type
+    action
     artifactId
     artifactName
     createdAt
@@ -4233,7 +4234,8 @@ export const AiHubChatArtifactsByAiHubChatDocument = new TypedDocumentString(`
   aiHubChatArtifactsByAiHubChat(workspaceId: $workspaceId, id: $id) {
     id
     chatId
-    kind
+    type
+    action
     artifactId
     artifactName
     metadataJson
