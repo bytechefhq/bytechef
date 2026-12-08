@@ -69,6 +69,7 @@ import com.bytechef.platform.component.exception.ComponentErrorType;
 import com.bytechef.platform.component.exception.TriggerDefinitionErrorType;
 import com.bytechef.platform.component.trigger.TriggerOutput;
 import com.bytechef.platform.component.trigger.WebhookRequest;
+import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.util.PropertyUtils;
@@ -76,6 +77,7 @@ import com.bytechef.platform.util.SchemaUtils;
 import com.bytechef.platform.util.WorkflowNodeDescriptionUtils;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.coordinator.event.TriggerListenerEvent;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -104,14 +106,18 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
     private final ComponentDefinitionRegistry componentDefinitionRegistry;
     private final ContextFactory contextFactory;
     private final ApplicationEventPublisher eventPublisher;
+    private final List<ComponentVisibilityProvider> componentVisibilityProviders;
 
+    @SuppressFBWarnings("EI2")
     public TriggerDefinitionServiceImpl(
         @Lazy ComponentDefinitionRegistry componentDefinitionRegistry, ContextFactory contextFactory,
-        ApplicationEventPublisher eventPublisher) {
+        ApplicationEventPublisher eventPublisher,
+        List<ComponentVisibilityProvider> componentVisibilityProviders) {
 
         this.componentDefinitionRegistry = componentDefinitionRegistry;
         this.contextFactory = contextFactory;
         this.eventPublisher = eventPublisher;
+        this.componentVisibilityProviders = componentVisibilityProviders;
     }
 
     @Override
@@ -293,6 +299,9 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
         @ConnectionParam @Nullable ComponentConnection componentConnection, @Nullable Long environmentId,
         PlatformType type, boolean editorEnvironment) {
 
+        checkComponentVisible(componentName);
+        checkTriggerVisible(componentName, triggerName);
+
         TriggerContext triggerContext = contextFactory.createTriggerContext(
             componentName, componentVersion, triggerName, jobPrincipalId, workflowUuid, componentConnection,
             environmentId, type, editorEnvironment, triggerExecutionId);
@@ -451,6 +460,9 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
     public List<TriggerDefinition> getTriggerDefinitions(String componentName, int componentVersion) {
         return componentDefinitionRegistry.getTriggerDefinitions(componentName, componentVersion)
             .stream()
+            .filter(triggerDefinition -> componentVisibilityProviders.stream()
+                .allMatch(componentVisibilityProvider -> componentVisibilityProvider.isTriggerVisible(
+                    componentName, triggerDefinition.getName())))
             .map(triggerDefinition -> new TriggerDefinition(triggerDefinition, componentName, componentVersion))
             .toList();
     }
@@ -986,6 +998,30 @@ public class TriggerDefinitionServiceImpl implements TriggerDefinitionService {
         return new WrapResult(
             ParametersFactory.create(inputParameters), ParametersFactory.create(componentConnection),
             getLookupDependsOnPathsMap(lookupDependsOnPaths));
+    }
+
+    private void checkComponentVisible(String componentName) {
+        boolean visible = componentVisibilityProviders.stream()
+            .allMatch(componentVisibilityProvider -> componentVisibilityProvider.isVisible(componentName));
+
+        if (!visible) {
+            throw new ConfigurationException(
+                "Component '%s' is disabled by an administrator and cannot be executed.".formatted(componentName),
+                TriggerDefinitionErrorType.COMPONENT_DISABLED);
+        }
+    }
+
+    private void checkTriggerVisible(String componentName, String triggerName) {
+        boolean visible = componentVisibilityProviders.stream()
+            .allMatch(componentVisibilityProvider -> componentVisibilityProvider.isTriggerVisible(
+                componentName, triggerName));
+
+        if (!visible) {
+            throw new ConfigurationException(
+                "Trigger '%s' of component '%s' is disabled by an administrator and cannot be executed."
+                    .formatted(triggerName, componentName),
+                TriggerDefinitionErrorType.TRIGGER_DISABLED);
+        }
     }
 
     private record WrapResult(

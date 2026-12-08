@@ -94,6 +94,10 @@ const organizationNavItems: SettingsNavItemI[] = [
         title: 'MCP Server',
     },
     {
+        href: `${ORGANIZATION_SETTINGS_PATH}/component-policies`,
+        title: 'Component Policies',
+    },
+    {
         href: `${ORGANIZATION_SETTINGS_PATH}/custom-components`,
         title: 'Custom Components',
     },

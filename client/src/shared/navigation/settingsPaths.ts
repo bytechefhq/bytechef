@@ -7,6 +7,7 @@ export const ORGANIZATION_SETTINGS_PAGES: readonly string[] = [
     'ai/skills',
     'ai/web-search',
     'mcp-server',
+    'component-policies',
     'custom-components',
     'api-connectors',
     'notifications',
