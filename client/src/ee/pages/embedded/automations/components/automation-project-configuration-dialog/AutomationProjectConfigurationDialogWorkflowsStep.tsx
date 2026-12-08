@@ -1,5 +1,6 @@
 import LoadingDots from '@/components/LoadingDots';
 import compareWorkflowLabels from '@/shared/util/compareWorkflowLabels';
+import workflowLabelMatchesFilter from '@/shared/util/workflowLabelMatchesFilter';
 
 import AutomationProjectConfigurationDialogWorkflowsStepItem from './AutomationProjectConfigurationDialogWorkflowsStepItem';
 import {ConfigurationDialogWorkflowI, WorkflowDraftI} from './automationProjectConfigurationDialog-utils';
@@ -8,6 +9,7 @@ interface AutomationProjectConfigurationDialogWorkflowsStepProps {
     configurationId?: string;
     description?: string;
     environmentId?: string;
+    filterQuery?: string;
     isLoading: boolean;
     onWorkflowDraftChange: (workflowUuid: string, workflowDraft: WorkflowDraftI) => void;
     projectId?: string;
@@ -20,6 +22,7 @@ const AutomationProjectConfigurationDialogWorkflowsStep = ({
     configurationId,
     description,
     environmentId,
+    filterQuery = '',
     isLoading,
     onWorkflowDraftChange,
     projectId,
@@ -29,6 +32,10 @@ const AutomationProjectConfigurationDialogWorkflowsStep = ({
 }: AutomationProjectConfigurationDialogWorkflowsStepProps) => {
     const sortedWorkflows = [...workflows].sort((workflow, otherWorkflow) =>
         compareWorkflowLabels(workflow.label, otherWorkflow.label)
+    );
+
+    const hasMatchingWorkflows = sortedWorkflows.some((workflow) =>
+        workflowLabelMatchesFilter(workflow.label, filterQuery)
     );
 
     if (isLoading) {
@@ -46,18 +53,25 @@ const AutomationProjectConfigurationDialogWorkflowsStep = ({
                     'Connections and inputs set here are used by every connected user and cannot be changed by them.'}
             </p>
 
+            {filterQuery.trim() && sortedWorkflows.length > 0 && !hasMatchingWorkflows && (
+                <p className="text-sm text-content-neutral-secondary">
+                    {`No workflow matches "${filterQuery.trim()}".`}
+                </p>
+            )}
+
             {sortedWorkflows.length > 0 ? (
                 sortedWorkflows.map((workflow) => (
-                    <AutomationProjectConfigurationDialogWorkflowsStepItem
-                        configurationId={configurationId}
-                        environmentId={environmentId}
-                        key={workflow.workflowUuid}
-                        onWorkflowDraftChange={onWorkflowDraftChange}
-                        projectId={projectId}
-                        projectVersion={projectVersion}
-                        workflow={workflow}
-                        workflowDraft={workflowDrafts[workflow.workflowUuid]}
-                    />
+                    <div hidden={!workflowLabelMatchesFilter(workflow.label, filterQuery)} key={workflow.workflowUuid}>
+                        <AutomationProjectConfigurationDialogWorkflowsStepItem
+                            configurationId={configurationId}
+                            environmentId={environmentId}
+                            onWorkflowDraftChange={onWorkflowDraftChange}
+                            projectId={projectId}
+                            projectVersion={projectVersion}
+                            workflow={workflow}
+                            workflowDraft={workflowDrafts[workflow.workflowUuid]}
+                        />
+                    </div>
                 ))
             ) : (
                 <p className="text-sm text-content-neutral-secondary">This project version has no workflows.</p>

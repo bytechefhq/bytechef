@@ -33,4 +33,44 @@ describe('AutomationProjectConfigurationDialogWorkflowsStep', () => {
             'workflow:Setup leads sheet',
         ]);
     });
+
+    it('hides workflows whose label does not contain the filter query, ignoring case, but keeps them mounted', () => {
+        const workflows: ConfigurationDialogWorkflowI[] = [
+            {enabled: true, label: 'HNB FI CSV', workflowUuid: 'fetch-uuid'},
+            {enabled: true, label: 'Auto Respond', workflowUuid: 'respond-uuid'},
+        ];
+
+        render(
+            <AutomationProjectConfigurationDialogWorkflowsStep
+                filterQuery="  hnb fi "
+                isLoading={false}
+                onWorkflowDraftChange={vi.fn()}
+                workflowDrafts={{}}
+                workflows={workflows}
+            />
+        );
+
+        expect(screen.getByText('workflow:HNB FI CSV')).toBeVisible();
+        expect(screen.getByText('workflow:Auto Respond')).not.toBeVisible();
+        expect(screen.queryByText(/No workflow matches/)).not.toBeInTheDocument();
+    });
+
+    it('tells the user when no workflow matches the filter query', () => {
+        const workflows: ConfigurationDialogWorkflowI[] = [
+            {enabled: true, label: 'Auto Respond', workflowUuid: 'respond-uuid'},
+        ];
+
+        render(
+            <AutomationProjectConfigurationDialogWorkflowsStep
+                filterQuery="invoice"
+                isLoading={false}
+                onWorkflowDraftChange={vi.fn()}
+                workflowDrafts={{}}
+                workflows={workflows}
+            />
+        );
+
+        expect(screen.getByText('No workflow matches "invoice".')).toBeInTheDocument();
+        expect(screen.getByText('workflow:Auto Respond')).not.toBeVisible();
+    });
 });
