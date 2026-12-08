@@ -26,11 +26,11 @@ import org.springframework.ai.chat.model.ToolContext;
 public interface ToolArtifactRecorder {
 
     void record(
-        String threadId, Long userId, String artifactType, ToolArtifactAction action, String artifactId,
+        String threadId, @Nullable Long userId, String artifactType, ToolArtifactAction action, String artifactId,
         String artifactName);
 
     void record(
-        String threadId, Long userId, String artifactType, ToolArtifactAction action, String artifactId,
+        String threadId, @Nullable Long userId, String artifactType, ToolArtifactAction action, String artifactId,
         String artifactName, @Nullable Map<String, Object> metadata);
 
     void recordReference(

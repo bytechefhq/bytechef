@@ -143,15 +143,9 @@ public class OpenWorkflowTabToolCallback implements ToolCallback {
             return;
         }
 
-        try {
-            artifactRecorder.recordWorkflowReference(
-                threadId, invocationContext.userId(), input.workflowId(), projectId,
-                input.projectWorkflowId(), input.name());
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Failed to record workflow artifact for openWorkflowTab (workflowId={})", input.workflowId(),
-                exception);
-        }
+        artifactRecorder.recordWorkflowReference(
+            threadId, invocationContext.userId(), input.workflowId(), projectId,
+            input.projectWorkflowId(), input.name());
     }
 
     private boolean isWorkflowInProject(String workflowId, String projectId) {
