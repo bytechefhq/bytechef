@@ -62,6 +62,9 @@ const Appearance = lazy(() => import('@/pages/account/settings/Appearance'));
 const AutomationConnections = lazy(() =>
     import('@/pages/automation/connections/Connections').then((module) => ({default: module.Connections}))
 );
+const AutomationConnections2 = lazy(() =>
+    import('@/pages/automation/connections2/Connections2').then((module) => ({default: module.Connections2}))
+);
 const AutomationExternalInvocations = lazy(() =>
     import('@/pages/automation/external-invocations/AutomationExternalInvocations').then((module) => ({
         default: module.AutomationExternalInvocations,
@@ -855,6 +858,16 @@ export const getRouter = (queryClient: QueryClient) =>
                                         </PrivateRoute>
                                     ),
                                     path: 'connections',
+                                },
+                                {
+                                    element: (
+                                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
+                                            <LazyLoadWrapper>
+                                                <AutomationConnections2 />
+                                            </LazyLoadWrapper>
+                                        </PrivateRoute>
+                                    ),
+                                    path: 'connections2',
                                 },
                                 {
                                     element: (
