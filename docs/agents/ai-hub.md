@@ -158,6 +158,14 @@ turn or a truncation never overlaps a stopped run that is still writing. The run
 the turn's POST still stops it, and a Stop with a runId cancels only the registered run with that id, so a delayed
 Stop never ends the next turn. A Stop without a runId cancels whatever run holds the thread.
 
+Across servers the registry keeps its gate in four shared caches (`AiHubCacheConfiguration`), which live in Redis
+when `bytechef.cache.provider=redis` and in each server's Caffeine otherwise. A turn leases its thread with
+`putIfAbsent` (`LEASE_TTL`, 60 seconds), and the holding server refreshes the lease every `HEARTBEAT_INTERVAL` (20
+seconds), so a crashed server frees its chats within a minute. A Stop, a retire or a deferred continuation that
+reaches another server goes through the caches too: the Stop and the retire write a stop flag the holding server
+checks every second, and the continuation waits there until the lease is released. The event stream stays on the
+server that runs the turn, so an attach on another server finds nothing and the client shows the turn after it ends.
+
 Deleting a chat registers its rollback hook, then retires its thread (`InFlightAiHubRunRegistry.retireThread`):
 queued continuations are dropped, later ones, new runs and turns (404) are refused, and the live run is cancelled
 the same way. The retirement expires with the run entries; a delete that rolls back lifts it. The chat is then removed,

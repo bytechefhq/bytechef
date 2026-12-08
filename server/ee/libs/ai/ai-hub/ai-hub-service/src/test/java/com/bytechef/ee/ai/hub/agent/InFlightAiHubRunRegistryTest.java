@@ -15,6 +15,7 @@ import com.agui.core.event.TextMessageContentEvent;
 import com.agui.core.type.EventType;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.lang.reflect.Proxy;
@@ -22,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CountDownLatch;
@@ -29,7 +31,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCache;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -499,6 +505,243 @@ class InFlightAiHubRunRegistryTest {
             .containsExactly("current");
     }
 
+    @Test
+    void testAnotherServerCannotStartATurnWhileTheThreadIsHeld() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        assertThat(secondServer.tryStart("thread-1", "run-2")).isEmpty();
+        assertThat(secondServer.isInFlight("thread-1")).isTrue();
+        assertThat(secondServer.attach("thread-1")).isEmpty();
+
+        run.complete();
+
+        assertThat(secondServer.isInFlight("thread-1")).isFalse();
+        assertThat(secondServer.tryStart("thread-1", "run-2")).isPresent();
+        assertThat(firstServer.tryStart("thread-1", "run-3")).isEmpty();
+    }
+
+    @Test
+    void testAStopOnAnotherServerStopsTheRunAtTheHoldingServersNextTick() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        StepVerifier.create(firstServer.stopRequested("thread-1"))
+            .then(() -> {
+                assertThat(secondServer.cancel("thread-1", "run-1")).isTrue();
+                assertThat(run.isTerminated()).isFalse();
+
+                firstServer.tick();
+            })
+            .verifyComplete();
+
+        assertThat(run.isTerminated()).isTrue();
+        assertThat(secondServer.isInFlight("thread-1")).isTrue();
+
+        run.complete();
+
+        assertThat(secondServer.isInFlight("thread-1")).isFalse();
+    }
+
+    @Test
+    void testARemoteStopNamingAnotherRunIsIgnored() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        assertThat(secondServer.cancel("thread-1", "run-0")).isFalse();
+
+        firstServer.tick();
+
+        assertThat(run.isTerminated()).isFalse();
+    }
+
+    @Test
+    void testRetiringOnAnotherServerStopsTheRunAndRefusesNewTurnsEverywhere() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        assertThat(secondServer.retireThread("thread-1")).isTrue();
+
+        firstServer.tick();
+
+        assertThat(run.isTerminated()).isTrue();
+        assertThat(firstServer.isRetired("thread-1")).isTrue();
+
+        run.complete();
+
+        assertThat(firstServer.tryStart("thread-1", "run-2")).isEmpty();
+        assertThat(secondServer.tryStart("thread-1", "run-2")).isEmpty();
+
+        secondServer.reinstateThread("thread-1");
+
+        assertThat(firstServer.tryStart("thread-1", "run-2")).isPresent();
+    }
+
+    @Test
+    void testADeferredActionOnAnotherServerRunsOnceTheHoldingServerReleasesTheThread() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+        AtomicBoolean actionRan = new AtomicBoolean();
+
+        secondServer.runWhenReleased("thread-1", () -> actionRan.set(true));
+
+        secondServer.tick();
+
+        assertThat(actionRan).isFalse();
+
+        run.complete();
+
+        secondServer.tick();
+
+        assertThat(actionRan).isTrue();
+    }
+
+    @Test
+    void testAHeartbeatThatFindsAnotherServersLeaseStopsTheLocalRun() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        putLease(cacheManager, "thread-1", "another-server");
+
+        run.heartbeatAt(Instant.EPOCH);
+
+        inFlightAiHubRunRegistry.tick();
+
+        assertThat(run.isTerminated()).isTrue();
+        assertThat(inFlightAiHubRunRegistry.isInFlight("thread-1")).isTrue();
+        assertThat(inFlightAiHubRunRegistry.tryStart("thread-1", "run-2")).isEmpty();
+    }
+
+    @Test
+    void testAHeartbeatRestoresAnExpiredLeaseOfARunningTurn() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        org.springframework.cache.Cache leases = cacheManager.getCache(InFlightAiHubRunRegistry.LEASES_CACHE_NAME);
+
+        assertThat(leases).isNotNull();
+
+        leases.evict(TenantCacheKeyUtils.getKey("thread-1"));
+
+        run.heartbeatAt(Instant.EPOCH);
+
+        firstServer.tick();
+
+        assertThat(run.isTerminated()).isFalse();
+        assertThat(secondServer.tryStart("thread-1", "run-2")).isEmpty();
+    }
+
+    @Test
+    void testAHeartbeatNeverOverwritesALeaseAnotherServerTookWhileItRenewed() {
+        InterleavingCache leases = new InterleavingCache(InFlightAiHubRunRegistry.LEASES_CACHE_NAME);
+
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry(cacheManagerWith(leases));
+
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        String key = TenantCacheKeyUtils.getKey("thread-1");
+
+        leases.afterNextRead(() -> leases.put(key, Map.of("leaseId", "another-server")));
+
+        run.heartbeatAt(Instant.EPOCH);
+
+        inFlightAiHubRunRegistry.tick();
+
+        assertThat(leases.get(key, Map.class)).isEqualTo(Map.of("leaseId", "another-server"));
+        assertThat(run.isTerminated()).isFalse();
+
+        inFlightAiHubRunRegistry.tick();
+
+        assertThat(run.isTerminated()).isTrue();
+        assertThat(leases.get(key, Map.class)).isEqualTo(Map.of("leaseId", "another-server"));
+    }
+
+    @Test
+    void testReleasingALeaseNeverEvictsTheLeaseAnotherServerTookMeanwhile() {
+        InterleavingCache leases = new InterleavingCache(InFlightAiHubRunRegistry.LEASES_CACHE_NAME);
+
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry(cacheManagerWith(leases));
+
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        String key = TenantCacheKeyUtils.getKey("thread-1");
+
+        leases.afterNextRead(() -> leases.put(key, Map.of("leaseId", "another-server")));
+
+        run.complete();
+
+        assertThat(leases.get(key, Map.class)).isEqualTo(Map.of("leaseId", "another-server"));
+    }
+
+    @Test
+    void testReleasingItsOwnLeaseEvictsIt() {
+        InterleavingCache leases = new InterleavingCache(InFlightAiHubRunRegistry.LEASES_CACHE_NAME);
+
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry(cacheManagerWith(leases));
+
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        run.complete();
+
+        assertThat(leases.get(TenantCacheKeyUtils.getKey("thread-1"))).isNull();
+    }
+
+    private static void putLease(CacheManager cacheManager, String threadId, String leaseId) {
+        org.springframework.cache.Cache leases = cacheManager.getCache(InFlightAiHubRunRegistry.LEASES_CACHE_NAME);
+
+        assertThat(leases).isNotNull();
+
+        leases.put(TenantCacheKeyUtils.getKey(threadId), Map.of("leaseId", leaseId));
+    }
+
+    private static CacheManager cacheManagerWith(InterleavingCache leases) {
+        return new ConcurrentMapCacheManager() {
+
+            @Override
+            protected org.springframework.cache.Cache createConcurrentMapCache(String name) {
+                return leases.getName()
+                    .equals(name) ? leases : super.createConcurrentMapCache(name);
+            }
+        };
+    }
+
     private static InFlightAiHubRunRegistry createRegistry() {
         Cache<String, InFlightRun> caffeineCache = Caffeine.newBuilder()
             .expireAfterWrite(30, TimeUnit.MINUTES)
@@ -575,5 +818,44 @@ class InFlightAiHubRunRegistryTest {
         }
 
         return thread.getState() == Thread.State.BLOCKED;
+    }
+
+    private static final class InterleavingCache extends ConcurrentMapCache {
+
+        private final AtomicReference<Runnable> afterNextRead = new AtomicReference<>();
+
+        private InterleavingCache(String name) {
+            super(name, false);
+        }
+
+        @Override
+        public org.springframework.cache.Cache.@Nullable ValueWrapper get(Object key) {
+            org.springframework.cache.Cache.ValueWrapper valueWrapper = super.get(key);
+
+            runAfterRead();
+
+            return valueWrapper;
+        }
+
+        @Override
+        public org.springframework.cache.Cache.@Nullable ValueWrapper putIfAbsent(Object key, @Nullable Object value) {
+            org.springframework.cache.Cache.ValueWrapper valueWrapper = super.putIfAbsent(key, value);
+
+            runAfterRead();
+
+            return valueWrapper;
+        }
+
+        private void afterNextRead(Runnable action) {
+            afterNextRead.set(action);
+        }
+
+        private void runAfterRead() {
+            Runnable action = afterNextRead.getAndSet(null);
+
+            if (action != null) {
+                action.run();
+            }
+        }
     }
 }

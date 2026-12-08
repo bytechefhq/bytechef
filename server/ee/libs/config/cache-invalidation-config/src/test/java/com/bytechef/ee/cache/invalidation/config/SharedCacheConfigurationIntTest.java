@@ -16,16 +16,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.bytechef.cache.CompareAndSetCaches;
 import com.bytechef.cache.SharedCacheSupport;
 import com.bytechef.cache.SharedCaches;
 import com.bytechef.ee.cache.invalidation.CacheInvalidationEvent;
 import com.bytechef.ee.cache.invalidation.ClusterInvalidatingCacheManager;
+import com.bytechef.ee.cache.invalidation.CompareAndSetRedisCache;
 import com.bytechef.ee.cache.invalidation.SharedCacheRoutingCacheManager;
 import com.bytechef.ee.cache.invalidation.boot.CacheProviderEnvironmentPostProcessor;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.message.broker.config.MessageBrokerConfigurer;
 import com.bytechef.message.broker.config.MessageBrokerListenerRegistrar;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
@@ -44,6 +47,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCache;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheWriter;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.RedisKeyCommands;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -108,6 +114,49 @@ class SharedCacheConfigurationIntTest {
     void testRoutesSharedCachesToRedisWithUpperCaseProvider() {
         redisContextRunner("bytechef.message-broker.provider=AMQP", "bytechef.cache.provider=REDIS")
             .run(context -> assertThat(getCache(context, SHARED_CACHE)).isInstanceOf(RedisCache.class));
+    }
+
+    @Test
+    void testSharedCacheCompareAndSetHoldsAcrossNodesAndKeepsTheTimeToLive() {
+        redisContextRunner("bytechef.message-broker.provider=AMQP")
+            .run(nodeOneContext -> redisContextRunner("bytechef.message-broker.provider=AMQP")
+                .run(nodeTwoContext -> {
+                    Cache nodeOneCache = getCache(nodeOneContext, SHARED_CACHE);
+                    Cache nodeTwoCache = getCache(nodeTwoContext, SHARED_CACHE);
+
+                    assertThat(nodeOneCache).isInstanceOf(CompareAndSetRedisCache.class);
+
+                    nodeOneCache.put("lease", Map.of("leaseId", "first", "runId", "run-1"));
+
+                    Object firstLease = Objects.requireNonNull(nodeTwoCache.get("lease"))
+                        .get();
+
+                    assertThat(firstLease).isNotNull();
+                    assertThat(
+                        CompareAndSetCaches.replace(
+                            nodeTwoCache, "lease", Map.of("leaseId", "other"), Map.of("leaseId", "second")))
+                                .isFalse();
+                    assertThat(
+                        CompareAndSetCaches.replace(nodeTwoCache, "lease", firstLease, Map.of("leaseId", "second")))
+                            .isTrue();
+                    assertThat(nodeOneCache.get("lease", Map.class)).isEqualTo(Map.of("leaseId", "second"));
+                    assertThat(getTimeToLiveMillis(nodeOneContext, "bytechef:cache:shared::lease"))
+                        .isPositive()
+                        .isLessThanOrEqualTo(Duration.ofMinutes(10)
+                            .toMillis());
+
+                    assertThat(CompareAndSetCaches.evict(nodeOneCache, "lease", firstLease)).isFalse();
+                    assertThat(nodeTwoCache.get("lease")).isNotNull();
+
+                    Object secondLease = Objects.requireNonNull(nodeOneCache.get("lease"))
+                        .get();
+
+                    assertThat(secondLease).isNotNull();
+                    assertThat(CompareAndSetCaches.evict(nodeOneCache, "lease", secondLease)).isTrue();
+                    assertThat(nodeTwoCache.get("lease")).isNull();
+                    assertThat(CompareAndSetCaches.replace(nodeTwoCache, "lease", secondLease, firstLease)).isFalse();
+                    assertThat(nodeTwoCache.get("lease")).isNull();
+                }));
     }
 
     @Test
@@ -262,6 +311,18 @@ class SharedCacheConfigurationIntTest {
         RedisCacheWriter.TtlFunction ttlFunction = cacheConfiguration.getTtlFunction();
 
         return ttlFunction.getTimeToLive("key", "value");
+    }
+
+    private static long getTimeToLiveMillis(AssertableApplicationContext context, String key) {
+        RedisConnectionFactory redisConnectionFactory = context.getBean(RedisConnectionFactory.class);
+
+        try (RedisConnection redisConnection = redisConnectionFactory.getConnection()) {
+            RedisKeyCommands redisKeyCommands = redisConnection.keyCommands();
+
+            Long timeToLiveMillis = redisKeyCommands.pTtl(key.getBytes(StandardCharsets.UTF_8));
+
+            return timeToLiveMillis == null ? -1 : timeToLiveMillis;
+        }
     }
 
     private static Cache getCache(AssertableApplicationContext context, String name) {

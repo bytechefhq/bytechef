@@ -9,6 +9,7 @@ package com.bytechef.ee.cache.invalidation.config;
 
 import com.bytechef.cache.SharedCacheSupport;
 import com.bytechef.cache.SharedCaches;
+import com.bytechef.ee.cache.invalidation.CompareAndSetRedisCache;
 import com.bytechef.ee.cache.invalidation.JsonCacheValueRedisSerializer;
 import com.bytechef.ee.cache.invalidation.SharedCacheRoutingCacheManager;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -84,11 +85,15 @@ public class SharedCacheConfiguration {
 
                 Duration timeToLive = timeToLives.get(name);
 
-                if (timeToLive == null || cacheConfiguration == null) {
-                    return super.createRedisCache(name, cacheConfiguration);
+                RedisCacheConfiguration effectiveCacheConfiguration = cacheConfiguration == null
+                    ? getDefaultCacheConfiguration() : cacheConfiguration;
+
+                if (timeToLive != null) {
+                    effectiveCacheConfiguration = effectiveCacheConfiguration.entryTtl(timeToLive);
                 }
 
-                return super.createRedisCache(name, cacheConfiguration.entryTtl(timeToLive));
+                return new CompareAndSetRedisCache(
+                    name, getCacheWriter(), effectiveCacheConfiguration, redisConnectionFactory);
             }
         };
 
