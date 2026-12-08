@@ -10,8 +10,8 @@ package com.bytechef.ee.ai.hub.tool;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
+import com.bytechef.ai.tool.ToolApprovalDefaults;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
-import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalDefaults;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -66,7 +66,7 @@ public class AiHubToolApprovalPolicy {
     public boolean isGatedByDefault(String toolName) {
         Set<String> toolNames = getDefaultToolNames();
 
-        return toolNames.contains(toolName) || AiHubToolApprovalDefaults.isGatedByPrefix(toolName);
+        return toolNames.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName);
     }
 
     private Set<String> getDefaultToolNames() {
@@ -100,7 +100,7 @@ public class AiHubToolApprovalPolicy {
                 return false;
             }
 
-            return required.contains(toolName) || AiHubToolApprovalDefaults.isGatedByPrefix(toolName);
+            return required.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName);
         }
     }
 }

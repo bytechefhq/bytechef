@@ -10,9 +10,9 @@ package com.bytechef.ee.ai.hub.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.ai.tool.ToolApprovalDefaults;
 import com.bytechef.ee.ai.hub.config.AiHubAgentFixtures;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
-import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalDefaults;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalRule;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -93,15 +93,15 @@ public class AiHubToolApprovalPolicyIntTest {
         assertThat(List.of(
             "createProjectDeployment", "publishProject", "toggleProjectDeployment", "updateProjectDeployment"))
                 .allMatch(aiHubToolApprovalPolicy::isGatedByDefault)
-                .noneMatch(AiHubToolApprovalDefaults::isGatedByPrefix);
+                .noneMatch(ToolApprovalDefaults::isGatedByPrefix);
     }
 
     @Test
     public void testPrefixMatchGatesAnUnlistedDestructiveName() {
-        assertThat(AiHubToolApprovalDefaults.isGatedByPrefix("deleteSomethingNew")).isTrue();
-        assertThat(AiHubToolApprovalDefaults.isGatedByPrefix("promoteSomethingNew")).isTrue();
-        assertThat(AiHubToolApprovalDefaults.isGatedByPrefix("deleted")).isFalse();
-        assertThat(AiHubToolApprovalDefaults.isGatedByPrefix("getProject")).isFalse();
+        assertThat(ToolApprovalDefaults.isGatedByPrefix("deleteSomethingNew")).isTrue();
+        assertThat(ToolApprovalDefaults.isGatedByPrefix("promoteSomethingNew")).isTrue();
+        assertThat(ToolApprovalDefaults.isGatedByPrefix("deleted")).isFalse();
+        assertThat(ToolApprovalDefaults.isGatedByPrefix("getProject")).isFalse();
     }
 
     @Test

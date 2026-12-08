@@ -16,6 +16,7 @@ import com.agui.core.exception.AGUIException;
 import com.bytechef.ai.copilot.tool.InteractivePickerToolCallbacks;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
+import com.bytechef.ai.tool.ToolApprovalDefaults;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
@@ -45,7 +46,6 @@ import com.bytechef.automation.workflow.execution.tool.config.WorkflowExecutionA
 import com.bytechef.ee.ai.hub.agent.AiHubChatClientResolver;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
-import com.bytechef.ee.ai.hub.domain.AiHubToolApprovalDefaults;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
@@ -140,7 +140,7 @@ public final class AiHubAgentFixtures {
     @SuppressWarnings("unchecked")
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
         when(aiHubToolApprovalPolicy.isGatedByDefault(anyString())).thenAnswer(
-            invocation -> AiHubToolApprovalDefaults.isGatedByPrefix(invocation.getArgument(0, String.class)));
+            invocation -> ToolApprovalDefaults.isGatedByPrefix(invocation.getArgument(0, String.class)));
         when(securityContextRehydrator.withUserSecurityContext(any(), any()))
             .thenAnswer(invocation -> invocation.getArgument(1, Supplier.class)
                 .get());

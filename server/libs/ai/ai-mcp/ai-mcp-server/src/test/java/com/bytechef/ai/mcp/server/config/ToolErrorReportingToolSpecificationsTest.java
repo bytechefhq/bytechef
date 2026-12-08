@@ -22,6 +22,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -37,6 +38,7 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 /**
  * @author Ivica Cardic
@@ -82,7 +84,8 @@ class ToolErrorReportingToolSpecificationsTest {
         ToolCallback failingToolCallback = toolCallback("failingTool", "{\"error\":\"workspaceId is required\"}");
 
         ManagementMcpServerConfiguration managementMcpServerConfiguration = new ManagementMcpServerConfiguration(
-            List.of(() -> List.of(failingToolCallback)));
+            List.of(() -> List.of(failingToolCallback)),
+            new DefaultListableBeanFactory().getBeanProvider(AgentToolCallbackContributor.class));
 
         ToolCallbackProvider toolCallbackProvider = managementMcpServerConfiguration.toolCallbackProvider();
 
