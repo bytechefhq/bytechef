@@ -9,8 +9,12 @@ package com.bytechef.ee.ai.hub.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -33,8 +37,13 @@ import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
+import com.bytechef.platform.data.table.configuration.service.DataTableServiceImpl;
+import com.bytechef.platform.data.table.domain.ColumnSpec;
+import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +56,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Limit;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -58,12 +68,15 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(
     classes = AiHubIntTestConfiguration.class,
     properties = {
-        "bytechef.edition=ee", "spring.liquibase.change-log=classpath:config/liquibase/ai-hub-testint.xml",
+        "bytechef.edition=ee", "spring.liquibase.change-log=classpath:config/liquibase/ai-hub-data-table-testint.xml",
         "spring.liquibase.contexts=configuration"
     })
-@Import(PostgreSQLContainerConfiguration.class)
+@Import({
+    DataTableServiceImpl.class, PostgreSQLContainerConfiguration.class
+})
 public class AiHubChatArtifactServiceIntTest {
 
+    private static final long DATA_TABLE_ENVIRONMENT_ID = Environment.DEVELOPMENT.ordinal();
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);
     private static final long OTHER_WORKSPACE_ID = 8L;
     private static final String THREAD_ID = "thread-abc-123";
@@ -91,6 +104,11 @@ public class AiHubChatArtifactServiceIntTest {
     @SuppressWarnings("PMD")
     private Logger serviceLogger;
 
+    private final List<Long> createdDataTableIds = new ArrayList<>();
+
+    @MockitoSpyBean
+    private DataTableService dataTableService;
+
     private ProjectWorkflowService projectWorkflowService;
 
     @BeforeEach
@@ -108,7 +126,7 @@ public class AiHubChatArtifactServiceIntTest {
             invocation -> projectWorkflows(invocation.<List<String>>getArgument(0)));
 
         aiHubChatArtifactService = new AiHubChatArtifactServiceImpl(
-            aiHubChatArtifactRepository, aiHubChatService, jsonMapper, projectWorkflowService);
+            aiHubChatArtifactRepository, aiHubChatService, dataTableService, jsonMapper, projectWorkflowService);
 
         serviceLogger = (Logger) LoggerFactory.getLogger(AiHubChatArtifactServiceImpl.class);
         logAppender = new ListAppender<>();
@@ -120,6 +138,12 @@ public class AiHubChatArtifactServiceIntTest {
     @AfterEach
     public void afterEach() {
         serviceLogger.detachAppender(logAppender);
+
+        for (long dataTableId : createdDataTableIds) {
+            dataTableService.dropTable(dataTableId, DATA_TABLE_ENVIRONMENT_ID);
+        }
+
+        createdDataTableIds.clear();
 
         aiHubChatArtifactRepository.deleteAll();
         aiHubToolApprovalRepository.deleteAll();
@@ -208,6 +232,48 @@ public class AiHubChatArtifactServiceIntTest {
         assertThat(aiHubChatArtifactService.listByChat(aiHubChat.getId(), WORKSPACE_ID))
             .extracting(AiHubChatArtifact::getId)
             .containsExactly(updatedWorkflowArtifact.getId());
+    }
+
+    @Test
+    public void testListByChatDropsDataTableArtifactsWhoseTableWasDeleted() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        long deletedDataTableId = createDataTable("customers");
+        long keptDataTableId = createDataTable("orders");
+
+        dataTableService.dropTable(deletedDataTableId, DATA_TABLE_ENVIRONMENT_ID);
+
+        saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.DATA_TABLE, AiHubChatArtifactAction.UPDATED,
+            String.valueOf(deletedDataTableId), 1);
+
+        AiHubChatArtifact keptDataTableArtifact = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.DATA_TABLE, AiHubChatArtifactAction.CREATED,
+            String.valueOf(keptDataTableId), 2);
+
+        List<AiHubChatArtifact> artifacts = aiHubChatArtifactService.listByChat(aiHubChat.getId(), WORKSPACE_ID);
+
+        assertThat(artifacts)
+            .extracting(AiHubChatArtifact::getId, AiHubChatArtifact::getArtifactId)
+            .containsExactly(tuple(keptDataTableArtifact.getId(), String.valueOf(keptDataTableId)));
+    }
+
+    @Test
+    public void testListByChatSkipsTheDataTableLookupWithoutDataTableArtifacts() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
+
+        createDataTable("orders");
+
+        AiHubChatArtifact fileArtifact = saveArtifact(
+            aiHubChat.getId(), AiHubChatArtifactType.FILE, AiHubChatArtifactAction.CREATED, "21", 1);
+
+        List<AiHubChatArtifact> artifacts = aiHubChatArtifactService.listByChat(aiHubChat.getId(), WORKSPACE_ID);
+
+        assertThat(artifacts)
+            .extracting(AiHubChatArtifact::getId, AiHubChatArtifact::getType, AiHubChatArtifact::getArtifactId)
+            .containsExactly(tuple(fileArtifact.getId(), AiHubChatArtifactType.FILE, "21"));
+
+        verify(dataTableService, never()).getWorkspaceDataTables(anyLong());
     }
 
     @Test
@@ -417,6 +483,15 @@ public class AiHubChatArtifactServiceIntTest {
             .isInstanceOf(NotFoundException.class);
 
         assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isPresent();
+    }
+
+    private long createDataTable(String name) {
+        long dataTableId = dataTableService.createTable(
+            WORKSPACE_ID, name, null, List.of(new ColumnSpec("title", ColumnType.STRING)), DATA_TABLE_ENVIRONMENT_ID);
+
+        createdDataTableIds.add(dataTableId);
+
+        return dataTableId;
     }
 
     private List<AiHubChatArtifact> findArtifacts(long chatId) {

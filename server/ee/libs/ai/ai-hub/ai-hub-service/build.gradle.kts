@@ -42,6 +42,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
+    implementation(project(":server:libs:platform:platform-data-table:platform-data-table-api"))
     implementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
     implementation(project(":server:libs:platform:platform-user:platform-user-api"))
     implementation(project(":server:libs:platform:platform-webhook:platform-webhook-api"))
@@ -79,6 +80,8 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-api"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-api"))
+    testImplementation(project(":server:libs:platform:platform-data-table:platform-data-table-service"))
+    testImplementation(project(":server:libs:platform:platform-tag:platform-tag-service"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:ee:libs:ai:ai-hub:ai-hub-rest")) {
         exclude(module = "ai-hub-service")
