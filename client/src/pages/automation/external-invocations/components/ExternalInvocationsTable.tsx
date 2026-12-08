@@ -151,10 +151,10 @@ const ExternalInvocationsTable = ({
                     jobId != null &&
                     !SOURCES_WITHOUT_JOB_VIEW.includes(externalInvocationLog.source);
 
-                const openRow = onSelect
-                    ? () => onSelect(externalInvocationLog)
-                    : viewable
-                      ? () => onViewJob(Number(jobId))
+                const openRow = viewable
+                    ? () => onViewJob(Number(jobId))
+                    : onSelect
+                      ? () => onSelect(externalInvocationLog)
                       : undefined;
 
                 return (
