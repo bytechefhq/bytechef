@@ -217,4 +217,85 @@ class AiHubChatArtifactRecorderTest {
             () -> aiHubChatArtifactRecorder.recordWorkflowArtifact(toolContext, true, "wf-1", 9L, 55L, "My Flow"))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    void testRecordSkipsATypeTheAiHubDoesNotTrackWithoutThrowing() {
+        assertThatCode(
+            () -> aiHubChatArtifactRecorder.record(
+                THREAD_ID, USER_ID, "UNKNOWN_TYPE", ToolArtifactAction.UPDATED, "12", "Orders row 12"))
+                    .doesNotThrowAnyException();
+
+        verify(aiHubChatArtifactService, never()).record(any(), anyLong(), any(), any(), any(), any(), any());
+        assertThat(warnEvents()).isEmpty();
+    }
+
+    @Test
+    void testRecordReferenceSkipsATypeTheAiHubDoesNotTrackWithoutThrowing() {
+        assertThatCode(
+            () -> aiHubChatArtifactRecorder.recordReference(THREAD_ID, USER_ID, "UNKNOWN_TYPE", "wf-1", "Workflow A"))
+                .doesNotThrowAnyException();
+
+        verify(aiHubChatService, never()).findByThreadIdAndUserId(any(), anyLong());
+    }
+
+    @Test
+    void testRecordSwallowsAndWarnsAboutAServiceException() {
+        doThrow(new RuntimeException("boom"))
+            .when(aiHubChatArtifactService)
+            .record(any(), anyLong(), any(), any(), any(), any(), any());
+
+        assertThatCode(
+            () -> aiHubChatArtifactRecorder.record(
+                THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW.name(), ToolArtifactAction.CREATED, "21",
+                "Workflow C"))
+                    .doesNotThrowAnyException();
+
+        assertThat(warnEvents()).singleElement()
+            .satisfies(event -> assertThat(event.getFormattedMessage()).contains("Failed to record", "21"));
+    }
+
+    @Test
+    void testRecordReferenceSwallowsAServiceException() {
+        when(aiHubChatService.findByThreadIdAndUserId(THREAD_ID, USER_ID)).thenThrow(new RuntimeException("boom"));
+
+        assertThatCode(
+            () -> aiHubChatArtifactRecorder.recordReference(
+                THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW.name(), "5", "Workflow D"))
+                    .doesNotThrowAnyException();
+    }
+
+    @Test
+    void testRecordWorkflowReferenceSwallowsAServiceException() {
+        doThrow(new RuntimeException("boom"))
+            .when(aiHubChatArtifactService)
+            .recordWorkflowArtifact(any(), any(), any(), any(), anyLong(), any(), any());
+
+        assertThatCode(
+            () -> aiHubChatArtifactRecorder.recordWorkflowReference(THREAD_ID, USER_ID, "wf-1", 9L, 55L, "Workflow A"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void testEveryRecordingWarnsTheSameWayWhenTheUserIsMissing() {
+        ToolContext toolContext = new ToolContext(
+            new AgentToolInvocationContext(7L, null, 0L, THREAD_ID, null).toToolContext());
+
+        aiHubChatArtifactRecorder.recordReference(
+            THREAD_ID, null, AiHubChatArtifactType.WORKFLOW.name(), "5", "Workflow D");
+        aiHubChatArtifactRecorder.recordWorkflowReference(THREAD_ID, null, "wf-1", 9L, 55L, "Workflow A");
+        aiHubChatArtifactRecorder.recordWorkflowArtifact(toolContext, true, "wf-2", 9L, 56L, "Workflow B");
+
+        verify(aiHubChatService, never()).findByThreadIdAndUserId(any(), anyLong());
+        verify(aiHubChatArtifactService, never()).recordWorkflowArtifact(
+            any(), any(), any(), any(), anyLong(), any(), any());
+
+        assertThat(warnEvents()).hasSize(3)
+            .allSatisfy(event -> assertThat(event.getFormattedMessage()).contains("carries no user", THREAD_ID));
+    }
+
+    private List<ILoggingEvent> warnEvents() {
+        return logAppender.list.stream()
+            .filter(event -> event.getLevel() == Level.WARN)
+            .toList();
+    }
 }

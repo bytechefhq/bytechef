@@ -20,6 +20,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,7 +51,7 @@ public class AiHubChatArtifactRecorderImpl implements ToolArtifactRecorder {
 
     @Override
     public void record(
-        String threadId, Long userId, String artifactType, ToolArtifactAction action, String artifactId,
+        String threadId, @Nullable Long userId, String artifactType, ToolArtifactAction action, String artifactId,
         String artifactName) {
 
         record(threadId, userId, artifactType, action, artifactId, artifactName, null);
@@ -58,23 +59,41 @@ public class AiHubChatArtifactRecorderImpl implements ToolArtifactRecorder {
 
     @Override
     public void record(
-        String threadId, Long userId, String artifactType, ToolArtifactAction action, String artifactId,
+        String threadId, @Nullable Long userId, String artifactType, ToolArtifactAction action, String artifactId,
         String artifactName, @Nullable Map<String, Object> metadata) {
 
-        if (userId == null) {
-            log.warn(
-                "ToolArtifactRecorder.record called without a bound userId; skipping artifact record" +
-                    " (threadId={}, type={}, artifactId={}, artifactName={}). The mutation has already committed; " +
-                    "ensure the tool context carries a threadId before invoking the tool.",
-                threadId, artifactType, artifactId, artifactName);
+        AiHubChatArtifactType aiHubChatArtifactType = toArtifactType(artifactType, threadId, artifactId);
 
+        if (aiHubChatArtifactType == null) {
             return;
         }
 
-        aiHubChatArtifactService.record(
-            threadId, userId, AiHubChatArtifactType.valueOf(artifactType),
-            AiHubChatArtifactAction.valueOf(action.name()),
-            artifactId, artifactName, metadata);
+        AiHubChatArtifactAction aiHubChatArtifactAction = AiHubChatArtifactAction.valueOf(action.name());
+
+        recordSafely(
+            threadId, userId, aiHubChatArtifactType, artifactId, artifactName,
+            boundUserId -> aiHubChatArtifactService.record(
+                threadId, boundUserId, aiHubChatArtifactType, aiHubChatArtifactAction, artifactId, artifactName,
+                metadata));
+    }
+
+    @Override
+    public void recordReference(
+        String threadId, @Nullable Long userId, String artifactType, String artifactId, String artifactName) {
+
+        AiHubChatArtifactType aiHubChatArtifactType = toArtifactType(artifactType, threadId, artifactId);
+
+        if (aiHubChatArtifactType == null) {
+            return;
+        }
+
+        recordSafely(threadId, userId, aiHubChatArtifactType, artifactId, artifactName, boundUserId -> {
+            Optional<AiHubChat> chatOptional = aiHubChatService.findByThreadIdAndUserId(threadId, boundUserId);
+
+            chatOptional.ifPresent(chat -> aiHubChatArtifactService.recordReference(
+                chat.getId(), Objects.requireNonNull(chat.getWorkspaceId()), aiHubChatArtifactType, artifactId,
+                artifactName, null));
+        });
     }
 
     @Override
@@ -84,21 +103,22 @@ public class AiHubChatArtifactRecorderImpl implements ToolArtifactRecorder {
 
         AgentToolInvocationContext invocationContext = AgentToolInvocationContext.fromToolContext(toolContext);
 
-        if (invocationContext == null || invocationContext.conversationId() == null) {
+        if (invocationContext == null) {
             return;
         }
 
-        AiHubChatArtifactAction aiHubChatArtifactAction = created
-            ? AiHubChatArtifactAction.CREATED : AiHubChatArtifactAction.UPDATED;
+        String threadId = invocationContext.conversationId();
 
-        try {
-            aiHubChatArtifactService.recordWorkflowArtifact(
-                invocationContext.conversationId(), invocationContext.userId(), aiHubChatArtifactAction, workflowId,
-                projectId,
-                projectWorkflowId, workflowName);
-        } catch (RuntimeException exception) {
-            log.warn("Failed to record workflow artifact (workflowId={})", workflowId, exception);
+        if (threadId == null) {
+            return;
         }
+
+        AiHubChatArtifactAction aiHubChatArtifactAction =
+            created ? AiHubChatArtifactAction.CREATED : AiHubChatArtifactAction.UPDATED;
+
+        recordWorkflow(
+            threadId, invocationContext.userId(), aiHubChatArtifactAction, workflowId, projectId, projectWorkflowId,
+            workflowName);
     }
 
     @Override
@@ -106,24 +126,54 @@ public class AiHubChatArtifactRecorderImpl implements ToolArtifactRecorder {
         String threadId, @Nullable Long userId, String workflowId, long projectId,
         @Nullable Long projectWorkflowId, String workflowName) {
 
-        aiHubChatArtifactService.recordWorkflowArtifact(
+        recordWorkflow(
             threadId, userId, AiHubChatArtifactAction.REFERENCED, workflowId, projectId, projectWorkflowId,
             workflowName);
     }
 
-    @Override
-    public void recordReference(
-        String threadId, @Nullable Long userId, String artifactType, String artifactId, String artifactName) {
+    private void recordWorkflow(
+        String threadId, @Nullable Long userId, AiHubChatArtifactAction aiHubChatArtifactAction, String workflowId,
+        long projectId, @Nullable Long projectWorkflowId, String workflowName) {
+
+        recordSafely(
+            threadId, userId, AiHubChatArtifactType.WORKFLOW, workflowId, workflowName,
+            boundUserId -> aiHubChatArtifactService.recordWorkflowArtifact(
+                threadId, boundUserId, aiHubChatArtifactAction, workflowId, projectId, projectWorkflowId,
+                workflowName));
+    }
+
+    private static void recordSafely(
+        String threadId, @Nullable Long userId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
+        String artifactName, LongConsumer recording) {
 
         if (userId == null) {
+            log.warn(
+                "Skipping the {} artifact {} ({}) of threadId={}: the tool context carries no user",
+                aiHubChatArtifactType, artifactId, artifactName, threadId);
+
             return;
         }
 
-        Optional<AiHubChat> chatOptional = aiHubChatService.findByThreadIdAndUserId(threadId, userId);
+        try {
+            recording.accept(userId);
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Failed to record the {} artifact {} ({}) of threadId={}", aiHubChatArtifactType, artifactId,
+                artifactName, threadId, exception);
+        }
+    }
 
-        chatOptional.ifPresent(chat -> aiHubChatArtifactService.recordReference(
-            chat.getId(), Objects.requireNonNull(chat.getWorkspaceId()), AiHubChatArtifactType.valueOf(artifactType),
-            artifactId, artifactName,
-            null));
+    private static @Nullable AiHubChatArtifactType toArtifactType(
+        String artifactType, String threadId, String artifactId) {
+
+        try {
+            return AiHubChatArtifactType.valueOf(artifactType);
+        } catch (IllegalArgumentException exception) {
+            log.debug(
+                "Skipping the artifact {} of threadId={}: the AI Hub does not track the type {}", artifactId, threadId,
+                artifactType);
+
+            return null;
+        }
     }
 }
