@@ -99,6 +99,27 @@ describe('useRecordReferencedArtifacts', () => {
         });
     });
 
+    it('records an in-context data table tab as a DATA_TABLE reference with its environment', () => {
+        aiHubTabsStore.setState({
+            openTabs: [{dataTableId: '5', environmentId: 1, id: 'tab-2', kind: 'dataTable', name: 'orders'}],
+        });
+
+        const result = renderRecorder();
+
+        act(() => result.current(10, 1));
+
+        expect(mutateSpy).toHaveBeenCalledWith({
+            input: {
+                artifactId: '5',
+                artifactName: 'orders',
+                chatId: '10',
+                metadataJson: JSON.stringify({environmentId: 1}),
+                type: 'DATA_TABLE',
+                workspaceId: '1',
+            },
+        });
+    });
+
     it('skips a tab removed from the context', () => {
         aiHubTabsStore.setState({openTabs: [{...workflowTab, excludedFromContext: true}]});
 

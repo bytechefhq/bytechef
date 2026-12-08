@@ -6,6 +6,10 @@ export function isAiAgentArtifactType(type: string): boolean {
     return type === 'AI_AGENT';
 }
 
+export function isDataTableArtifactType(type: string): boolean {
+    return type === 'DATA_TABLE';
+}
+
 export function isWorkflowArtifactType(type: string): boolean {
     return type === 'WORKFLOW';
 }
@@ -46,6 +50,22 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
         return;
     }
 
+    if (isDataTableArtifactType(artifact.type)) {
+        const environmentId = Number(parseArtifactMetadata(artifact.metadataJson)['environmentId']);
+
+        if (Number.isNaN(environmentId)) {
+            return;
+        }
+
+        aiHubTabsStore.getState().openDataTableTab({
+            dataTableId: artifact.artifactId,
+            environmentId,
+            name: artifact.artifactName,
+        });
+
+        return;
+    }
+
     if (!isWorkflowArtifactType(artifact.type)) {
         return;
     }
@@ -72,6 +92,10 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
 export function isArtifactClickable(artifact: AiHubChatArtifactI): boolean {
     if (isAiAgentArtifactType(artifact.type)) {
         return true;
+    }
+
+    if (isDataTableArtifactType(artifact.type)) {
+        return parseArtifactMetadata(artifact.metadataJson)['environmentId'] != null;
     }
 
     if (!isWorkflowArtifactType(artifact.type)) {
