@@ -5,7 +5,7 @@ import {fireEvent, render as renderWithoutProviders, screen, within} from '@test
 import {ReactElement} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 
-import ExternalInvocationsTable from './ExternalInvocationsTable';
+import ExternalInvocationsTable from '../ExternalInvocationsTable';
 
 const render = (element: ReactElement) => renderWithoutProviders(<TooltipProvider>{element}</TooltipProvider>);
 
@@ -373,6 +373,55 @@ describe('ExternalInvocationsTable', () => {
         fireEvent.click(screen.getByText('new_contact'));
 
         expect(screen.queryByRole('button', {name: 'External invocation actions'})).not.toBeInTheDocument();
+        expect(onViewJob).not.toHaveBeenCalled();
+    });
+
+    it('opens the workflow run instead of onSelect when a row with a workflow run is clicked', () => {
+        const onSelect = vi.fn();
+        const onViewJob = vi.fn();
+
+        renderWithProviders(
+            <ExternalInvocationsTable
+                externalInvocationLogs={[
+                    {...baseLog, jobId: '10464', kind: 'WORKFLOW', operationName: null, workflowName: 'Send Message'},
+                ]}
+                onSelect={onSelect}
+                onViewJob={onViewJob}
+            />
+        );
+
+        fireEvent.click(screen.getByText('Send Message'));
+
+        expect(onViewJob).toHaveBeenCalledWith(10464);
+        expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('hands a row without a workflow run to onSelect when the page can also open workflow runs', () => {
+        const onSelect = vi.fn();
+        const onViewJob = vi.fn();
+
+        renderWithProviders(
+            <ExternalInvocationsTable externalInvocationLogs={[baseLog]} onSelect={onSelect} onViewJob={onViewJob} />
+        );
+
+        fireEvent.click(screen.getByText('slack / sendMessage'));
+
+        expect(onSelect).toHaveBeenCalledWith(baseLog);
+        expect(onViewJob).not.toHaveBeenCalled();
+    });
+
+    it('hands a trigger delivery to onSelect even when it has a workflow run', () => {
+        const onSelect = vi.fn();
+        const onViewJob = vi.fn();
+        const triggerLog = {...baseLog, invocationName: 'new_contact', jobId: '7', source: 'API_TRIGGER'};
+
+        renderWithProviders(
+            <ExternalInvocationsTable externalInvocationLogs={[triggerLog]} onSelect={onSelect} onViewJob={onViewJob} />
+        );
+
+        fireEvent.click(screen.getByText('new_contact'));
+
+        expect(onSelect).toHaveBeenCalledWith(triggerLog);
         expect(onViewJob).not.toHaveBeenCalled();
     });
 
