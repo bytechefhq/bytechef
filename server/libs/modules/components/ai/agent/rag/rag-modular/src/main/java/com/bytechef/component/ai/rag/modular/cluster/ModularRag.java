@@ -96,18 +96,10 @@ public class ModularRag {
                     clusterElement.getComponentName(), clusterElement.getComponentVersion(),
                     clusterElement.getClusterElementName());
 
-            ComponentConnection componentConnection = componentConnections.get(clusterElement.getWorkflowNodeName());
-
-            Map<String, ?> connectionParameters = Map.of();
-
-            if (componentConnection != null) {
-                connectionParameters = componentConnection.getParameters();
-            }
-
             documentPostProcessors.add(
                 documentPostProcessorFunction.apply(
                     ParametersFactory.create(clusterElement.getParameters()),
-                    ParametersFactory.create(connectionParameters)));
+                    getConnectionParameters(clusterElement, componentConnections)));
         }
 
         return documentPostProcessors;
@@ -123,13 +115,10 @@ public class ModularRag {
                     clusterElement.getComponentName(), clusterElement.getComponentVersion(),
                     clusterElement.getClusterElementName());
 
-                ComponentConnection componentConnection =
-                    componentConnections.get(clusterElement.getWorkflowNodeName());
-
                 try {
                     return documentJoinerFunction.apply(
                         ParametersFactory.create(clusterElement.getParameters()),
-                        ParametersFactory.create(componentConnection.getParameters()));
+                        getConnectionParameters(clusterElement, componentConnections));
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
@@ -148,14 +137,10 @@ public class ModularRag {
                         clusterElement.getComponentName(), clusterElement.getComponentVersion(),
                         clusterElement.getClusterElementName());
 
-                ComponentConnection componentConnection =
-                    componentConnections.get(clusterElement.getWorkflowNodeName());
-
                 try {
                     return documentRetrieverFunction.apply(
                         ParametersFactory.create(clusterElement.getParameters()),
-                        ParametersFactory.create(
-                            componentConnection == null ? Map.of() : componentConnection.getParameters()),
+                        getConnectionParameters(clusterElement, componentConnections),
                         ParametersFactory.create(clusterElement.getExtensions()), componentConnections);
                 } catch (Exception e) {
                     throw new RuntimeException(e);
@@ -174,13 +159,10 @@ public class ModularRag {
                     clusterElement.getComponentName(), clusterElement.getComponentVersion(),
                     clusterElement.getClusterElementName());
 
-                ComponentConnection componentConnection =
-                    componentConnections.get(clusterElement.getWorkflowNodeName());
-
                 try {
                     return queryAugmenterFunction.apply(
                         ParametersFactory.create(clusterElement.getParameters()),
-                        ParametersFactory.create(componentConnection.getParameters()));
+                        getConnectionParameters(clusterElement, componentConnections));
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
@@ -198,13 +180,10 @@ public class ModularRag {
                     clusterElement.getComponentName(), clusterElement.getComponentVersion(),
                     clusterElement.getClusterElementName());
 
-                ComponentConnection componentConnection =
-                    componentConnections.get(clusterElement.getWorkflowNodeName());
-
                 try {
                     return queryExpanderFunction.apply(
                         ParametersFactory.create(clusterElement.getParameters()),
-                        ParametersFactory.create(componentConnection.getParameters()),
+                        getConnectionParameters(clusterElement, componentConnections),
                         ParametersFactory.create(clusterElement.getExtensions()), componentConnections);
                 } catch (Exception e) {
                     throw new RuntimeException(e);
@@ -227,15 +206,21 @@ public class ModularRag {
                     clusterElement.getComponentName(), clusterElement.getComponentVersion(),
                     clusterElement.getClusterElementName());
 
-            ComponentConnection componentConnection = componentConnections.get(clusterElement.getWorkflowNodeName());
-
             queryTransformers.add(
                 queryTransformerFunction.apply(
                     ParametersFactory.create(clusterElement.getParameters()),
-                    ParametersFactory.create(componentConnection.getParameters()),
+                    getConnectionParameters(clusterElement, componentConnections),
                     ParametersFactory.create(clusterElement.getExtensions()), componentConnections));
         }
 
         return queryTransformers;
+    }
+
+    private static Parameters getConnectionParameters(
+        ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections) {
+
+        ComponentConnection componentConnection = componentConnections.get(clusterElement.getWorkflowNodeName());
+
+        return ParametersFactory.create(componentConnection == null ? Map.of() : componentConnection.getParameters());
     }
 }
