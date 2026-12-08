@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.copilot.config;
 
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.config.ApplicationProperties.Ai.Copilot.Embedding.Provider;
 import com.bytechef.pgvector.util.PgVectorSchemaUtils;
@@ -51,7 +52,7 @@ import org.springframework.web.client.RestClient;
     jdbcAggregateOperationsRef = "pgVectorJdbcAggregateTemplate",
     transactionManagerRef = "pgVectorTransactionManager")
 @EnableConfigurationProperties(PgVectorStoreProperties.class)
-@ConditionalOnProperty(prefix = "bytechef.ai.copilot", name = "enabled", havingValue = "true")
+@ConditionalOnCopilot
 public class CopilotPgVectorConfiguration {
 
     @Bean

@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.copilot.config;
 
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.copilot.domain.CopilotVectorStore;
 import com.bytechef.ai.copilot.service.CopilotVectorStoreService;
 import com.knuddels.jtokkit.api.EncodingType;
@@ -40,7 +41,6 @@ import org.springframework.ai.embedding.TokenCountBatchingStrategy;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
@@ -52,7 +52,7 @@ import org.springframework.core.io.support.ResourcePatternResolver;
  * @author Marko Kriskovic
  */
 @Configuration
-@ConditionalOnProperty(prefix = "bytechef.ai.copilot", name = "enabled", havingValue = "true")
+@ConditionalOnCopilot
 class CopilotVectorStoreLoaderConfiguration {
 
     private static final String CATEGORY = "category";

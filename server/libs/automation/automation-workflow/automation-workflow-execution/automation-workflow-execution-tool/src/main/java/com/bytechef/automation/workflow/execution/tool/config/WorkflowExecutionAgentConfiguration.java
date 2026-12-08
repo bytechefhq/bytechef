@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.workflow.execution.tool.config;
 
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
 import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
@@ -32,7 +33,6 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
@@ -41,7 +41,7 @@ import org.springframework.core.io.Resource;
  * @author Marko Kriskovic
  */
 @Configuration
-@ConditionalOnProperty(prefix = "bytechef.ai.copilot", name = "enabled", havingValue = "true")
+@ConditionalOnCopilot
 public class WorkflowExecutionAgentConfiguration {
 
     private final WorkflowValidatorTools workflowValidatorTools;

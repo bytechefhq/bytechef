@@ -18,11 +18,11 @@ package com.bytechef.ai.copilot.config;
 
 import com.bytechef.ai.agent.AgentStateConstants;
 import com.bytechef.ai.copilot.advisor.EnvironmentAwareQuestionAnswerAdvisor;
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.copilot.util.SourceRegistry;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.vectorstore.VectorStore;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -30,7 +30,7 @@ import org.springframework.context.annotation.Configuration;
  * @author Marko Kriskovic
  */
 @Configuration
-@ConditionalOnProperty(prefix = "bytechef.ai.copilot", name = "enabled", havingValue = "true")
+@ConditionalOnCopilot
 public class CopilotConfiguration {
 
     @Bean

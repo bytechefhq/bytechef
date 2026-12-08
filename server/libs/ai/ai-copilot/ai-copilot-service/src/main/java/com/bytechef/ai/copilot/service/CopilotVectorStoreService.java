@@ -16,17 +16,17 @@
 
 package com.bytechef.ai.copilot.service;
 
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.copilot.domain.CopilotVectorStore;
 import com.bytechef.ai.copilot.repository.CopilotVectorStoreRepository;
 import java.util.List;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
  * @author Marko Kriskovic
  */
 @Service
-@ConditionalOnProperty(prefix = "bytechef.ai.copilot", name = "enabled", havingValue = "true")
+@ConditionalOnCopilot
 public class CopilotVectorStoreService {
     private final CopilotVectorStoreRepository repository;
 

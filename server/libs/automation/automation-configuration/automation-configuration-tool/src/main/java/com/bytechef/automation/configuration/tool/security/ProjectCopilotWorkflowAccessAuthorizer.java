@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.configuration.tool.security;
 
+import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
 
 import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
@@ -26,7 +27,6 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnCoordinator
-@ConditionalOnProperty(prefix = "bytechef.ai.copilot", name = "enabled", havingValue = "true")
+@ConditionalOnCopilot
 public class ProjectCopilotWorkflowAccessAuthorizer implements CopilotWorkflowAccessAuthorizer {
 
     private final @Nullable PermissionService permissionService;
