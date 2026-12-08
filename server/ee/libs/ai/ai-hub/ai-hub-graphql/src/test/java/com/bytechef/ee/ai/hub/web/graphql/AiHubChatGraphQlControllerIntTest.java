@@ -21,6 +21,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -134,6 +135,29 @@ class AiHubChatGraphQlControllerIntTest {
         response.path("aiHubChatMessages[0].timestamp")
             .entity(Long.class)
             .isEqualTo(timestamp.toEpochMilli());
+    }
+
+    @Test
+    void testActiveRunIdReturnsTheRunInFlight() {
+        when(aiHubChatFacade.fetchActiveRunId(WORKSPACE_ID, CHAT_ID)).thenReturn(Optional.of("run-1"));
+
+        graphQlTester
+            .document("{ aiHubChatActiveRunId(workspaceId: \"7\", id: \"42\") }")
+            .execute()
+            .path("aiHubChatActiveRunId")
+            .entity(String.class)
+            .isEqualTo("run-1");
+    }
+
+    @Test
+    void testActiveRunIdIsNullWithoutATurnInFlight() {
+        when(aiHubChatFacade.fetchActiveRunId(WORKSPACE_ID, CHAT_ID)).thenReturn(Optional.empty());
+
+        graphQlTester
+            .document("{ aiHubChatActiveRunId(workspaceId: \"7\", id: \"42\") }")
+            .execute()
+            .path("aiHubChatActiveRunId")
+            .valueIsNull();
     }
 
     @Test

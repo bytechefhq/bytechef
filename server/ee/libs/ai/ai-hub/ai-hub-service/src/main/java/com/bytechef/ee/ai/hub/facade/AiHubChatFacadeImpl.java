@@ -157,6 +157,14 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
     @Override
     @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    public Optional<String> fetchActiveRunId(long workspaceId, long id) {
+        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
+
+        return inFlightAiHubRunRegistry.fetchActiveRunId(aiHubChat.getThreadId());
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
     public AiHubChat generateChatTitle(long workspaceId, long id) {
         AiHubChat existing = aiHubChatService.getChat(id, workspaceId);
 
