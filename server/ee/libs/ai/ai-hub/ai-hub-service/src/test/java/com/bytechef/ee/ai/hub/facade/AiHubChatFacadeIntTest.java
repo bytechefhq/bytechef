@@ -478,15 +478,77 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
+    public void testNewTurnTellsTheAgentThatItsPendingApprovalWasSuperseded() {
+        AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        createSession(THREAD_ID);
+
+        appendEvent(THREAD_ID, "event-100", toolCallMessage("deleteWorkflow"), Instant.ofEpochMilli(100));
+
+        AiHubToolApproval pendingApproval = savePendingApproval(aiHubChat.getId());
+
+        List<String> userTextsWhenAgentRan = new ArrayList<>();
+
+        when(askAgent.runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class))).thenAnswer(invocation -> {
+            userTextsWhenAgentRan.addAll(activeUserTexts());
+
+            return null;
+        });
+
+        startTurn(Mode.ASK, agUiParameters("run-1"));
+
+        assertThat(userTextsWhenAgentRan).singleElement()
+            .asString()
+            .startsWith("[tool-approval #" + pendingApproval.getId() + " superseded]\nTool: deleteWorkflow\n")
+            .contains("the tool did not run");
+    }
+
+    @Test
+    public void testNewTurnExpiresAPendingApprovalPastItsDeadlineAndSaysSo() {
+        AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        createSession(THREAD_ID);
+
+        appendEvent(THREAD_ID, "event-100", toolCallMessage("deleteWorkflow"), Instant.ofEpochMilli(100));
+
+        AiHubToolApproval overdueApproval = savePendingApproval(aiHubChat.getId());
+
+        overdueApproval.setExpiresAt(Instant.now()
+            .minusSeconds(1));
+
+        AiHubToolApproval savedOverdueApproval = aiHubToolApprovalRepository.save(overdueApproval);
+
+        startTurn(Mode.ASK, agUiParameters("run-1"));
+
+        assertThat(getApprovalStatus(savedOverdueApproval.getId())).isEqualTo(AiHubToolApproval.Status.EXPIRED);
+        assertThat(activeUserTexts()).singleElement()
+            .asString()
+            .startsWith("[tool-approval #" + savedOverdueApproval.getId() + " expired]\nTool: deleteWorkflow\n");
+    }
+
+    @Test
+    public void testNewTurnWithoutThePendingToolCallInHistoryAddsNoNotice() {
+        AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        createSession(THREAD_ID);
+
+        savePendingApproval(aiHubChat.getId());
+
+        startTurn(Mode.ASK, agUiParameters("run-1"));
+
+        assertThat(activeUserTexts()).isEmpty();
+    }
+
+    @Test
     public void testFailureBeforeTheAgentStartsReleasesTheChat() {
         saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
 
-        AiHubChatFacade failingSupersedeChatFacade = chatFacade(
-            aiHubChatService, new FailingSupersedeToolApprovalService(aiHubToolApprovalRepository),
+        AiHubChatFacade failingCloseChatFacade = chatFacade(
+            aiHubChatService, new FailingCloseToolApprovalService(aiHubToolApprovalRepository),
             List.of(askAgent, buildAgent));
 
         assertThatThrownBy(
-            () -> failingSupersedeChatFacade.startTurn(
+            () -> failingCloseChatFacade.startTurn(
                 WORKSPACE_ID, Mode.ASK, THREAD_ID, null, agUiParameters("run-1")))
                     .isInstanceOf(IllegalStateException.class);
 
@@ -615,6 +677,23 @@ public class AiHubChatFacadeIntTest {
         aiHubChatFacade.startTurn(WORKSPACE_ID, mode, THREAD_ID, null, agUiParameters);
     }
 
+    private List<String> activeUserTexts() {
+        return aiHubSessionMemory.sessionService()
+            .getEvents(THREAD_ID, EventFilter.active())
+            .stream()
+            .map(SessionEvent::getMessage)
+            .filter(UserMessage.class::isInstance)
+            .map(Message::getText)
+            .toList();
+    }
+
+    private static AssistantMessage toolCallMessage(String toolName) {
+        return AssistantMessage.builder()
+            .content("")
+            .toolCalls(List.of(new AssistantMessage.ToolCall("call-1", "function", toolName, "{}")))
+            .build();
+    }
+
     private void appendEvent(String threadId, String eventId, Message message, Instant timestamp) {
         aiHubSessionMemory.sessionService()
             .appendEvent(SessionEvent.builder()
@@ -713,14 +792,14 @@ public class AiHubChatFacadeIntTest {
         return user;
     }
 
-    private static class FailingSupersedeToolApprovalService extends AiHubToolApprovalServiceImpl {
+    private static class FailingCloseToolApprovalService extends AiHubToolApprovalServiceImpl {
 
-        FailingSupersedeToolApprovalService(AiHubToolApprovalRepository aiHubToolApprovalRepository) {
+        FailingCloseToolApprovalService(AiHubToolApprovalRepository aiHubToolApprovalRepository) {
             super(aiHubToolApprovalRepository);
         }
 
         @Override
-        public int supersedePending(long chatId) {
+        public List<AiHubToolApproval> closePending(long chatId) {
             throw new IllegalStateException("database down");
         }
     }

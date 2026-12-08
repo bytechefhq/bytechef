@@ -20,6 +20,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -58,6 +59,28 @@ public class AiHubToolApprovalServiceImpl implements AiHubToolApprovalService {
     }
 
     @Override
+    public List<AiHubToolApproval> closePending(long chatId) {
+        aiHubToolApprovalRepository.findChatIdForUpdate(chatId);
+
+        List<AiHubToolApproval> pendingApprovals =
+            aiHubToolApprovalRepository.findAllByChatIdAndStatus(chatId, AiHubToolApproval.Status.PENDING.ordinal());
+
+        Instant now = Instant.now(clock);
+
+        List<AiHubToolApproval> closedApprovals = new ArrayList<>(pendingApprovals.size());
+
+        for (AiHubToolApproval pendingApproval : pendingApprovals) {
+            pendingApproval.setStatus(
+                pendingApproval.isExpired(now) ? AiHubToolApproval.Status.EXPIRED
+                    : AiHubToolApproval.Status.SUPERSEDED);
+
+            closedApprovals.add(aiHubToolApprovalRepository.save(pendingApproval));
+        }
+
+        return closedApprovals;
+    }
+
+    @Override
     @Audited(event = AiHubAuditEvents.AI_HUB_TOOL_APPROVAL_REQUESTED, data = {
         @AuditData(key = "approvalId", value = "#result?.id"),
         @AuditData(key = "chatId", value = "#aiHubToolApproval.chatId"),
@@ -87,6 +110,42 @@ public class AiHubToolApprovalServiceImpl implements AiHubToolApprovalService {
     }
 
     @Override
+    public Optional<AiHubToolApproval> expirePending(long approvalId) {
+        Optional<AiHubToolApproval> approvalOptional = aiHubToolApprovalRepository.findById(approvalId);
+
+        if (approvalOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        AiHubToolApproval aiHubToolApproval = approvalOptional.get();
+
+        aiHubToolApprovalRepository.findChatIdForUpdate(aiHubToolApproval.getChatId());
+
+        Instant now = Instant.now(clock);
+
+        Optional<AiHubToolApproval> lockedApprovalOptional = aiHubToolApprovalRepository.findById(approvalId)
+            .filter(lockedApproval -> lockedApproval.getStatus() == AiHubToolApproval.Status.PENDING)
+            .filter(lockedApproval -> lockedApproval.isExpired(now));
+
+        if (lockedApprovalOptional.isEmpty()) {
+            return Optional.empty();
+        }
+
+        AiHubToolApproval lockedApproval = lockedApprovalOptional.get();
+
+        lockedApproval.setStatus(AiHubToolApproval.Status.EXPIRED);
+
+        return Optional.of(aiHubToolApprovalRepository.save(lockedApproval));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AiHubToolApproval> getExpiredPendingApprovals() {
+        return aiHubToolApprovalRepository.findAllByStatusAndExpiresAtBefore(
+            AiHubToolApproval.Status.PENDING.ordinal(), Instant.now(clock));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<AiHubToolApproval> list(long chatId) {
         return aiHubToolApprovalRepository.findAllByChatIdOrderByCreatedDateDesc(chatId);
@@ -103,20 +162,6 @@ public class AiHubToolApprovalServiceImpl implements AiHubToolApprovalService {
     @Override
     public AiHubToolApproval save(AiHubToolApproval aiHubToolApproval) {
         return aiHubToolApprovalRepository.save(aiHubToolApproval);
-    }
-
-    @Override
-    public int supersedePending(long chatId) {
-        List<AiHubToolApproval> pendingApprovals =
-            aiHubToolApprovalRepository.findAllByChatIdAndStatus(chatId, AiHubToolApproval.Status.PENDING.ordinal());
-
-        for (AiHubToolApproval pendingApproval : pendingApprovals) {
-            pendingApproval.setStatus(AiHubToolApproval.Status.SUPERSEDED);
-
-            aiHubToolApprovalRepository.save(pendingApproval);
-        }
-
-        return pendingApprovals.size();
     }
 
     @Override

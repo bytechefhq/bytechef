@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.repository;
 
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jdbc.repository.query.Query;
@@ -27,6 +28,8 @@ public interface AiHubToolApprovalRepository extends CrudRepository<AiHubToolApp
     Optional<AiHubToolApproval> findFirstByChatIdAndStatus(long chatId, int status);
 
     List<AiHubToolApproval> findAllByChatIdAndStatus(long chatId, int status);
+
+    List<AiHubToolApproval> findAllByStatusAndExpiresAtBefore(int status, Instant expiresAt);
 
     @Query("SELECT id FROM ai_hub_chat WHERE id = :chatId FOR UPDATE")
     Optional<Long> findChatIdForUpdate(long chatId);

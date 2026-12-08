@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.service;
 
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -21,6 +22,8 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public interface AiHubChatService {
+
+    void appendToolApprovalNotice(AiHubToolApproval aiHubToolApproval);
 
     AiHubChat create(long workspaceId, long userId, int environment, String threadId);
 

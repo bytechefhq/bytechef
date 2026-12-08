@@ -841,6 +841,69 @@ public class AiHubChatServiceIntTest {
         assertThat(aiHubChatService.bulkArchiveWorkflowChatAiHubChats(WORKSPACE_ID, USER_ID, 0)).isZero();
     }
 
+    @Test
+    public void testAppendToolApprovalNoticeTellsTheAgentThatTheHeldCallWillNotRun() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        createSession(THREAD_ID);
+
+        appendEvent(THREAD_ID, "event-100", toolCallMessage("call-1"), Instant.ofEpochMilli(100));
+
+        AiHubToolApproval aiHubToolApproval =
+            saveApproval(aiHubChat.getId(), AiHubToolApproval.Status.EXPIRED, "call-1");
+
+        aiHubChatService.appendToolApprovalNotice(aiHubToolApproval);
+
+        List<SessionEvent> activeEvents = aiHubSessionMemory.sessionService()
+            .getEvents(THREAD_ID, EventFilter.active());
+
+        assertThat(activeEvents).hasSize(2);
+
+        SessionEvent noticeEvent = activeEvents.getLast();
+
+        assertThat(noticeEvent.getMessage()).isInstanceOf(UserMessage.class);
+        assertThat(noticeEvent.getMessage()
+            .getText()).isEqualTo(
+                "[tool-approval #" + aiHubToolApproval.getId()
+                    + " expired]\nTool: deleteWorkflow\nNobody decided before the "
+                    + "approval expired, so the tool did not run. Request it again only if the user still wants it.");
+    }
+
+    @Test
+    public void testAppendToolApprovalNoticeSkipsAnApprovalWhoseCallIsNoLongerInTheChat() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        createSession(THREAD_ID);
+
+        appendEvent(THREAD_ID, "event-100", toolCallMessage("call-other"), Instant.ofEpochMilli(100));
+
+        aiHubChatService
+            .appendToolApprovalNotice(saveApproval(aiHubChat.getId(), AiHubToolApproval.Status.SUPERSEDED, "call-1"));
+
+        assertThat(activeEventIds()).containsExactly("event-100");
+    }
+
+    @Test
+    public void testAppendToolApprovalNoticeSkipsADeletedChat() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.DELETED);
+
+        createSession(THREAD_ID);
+
+        appendEvent(THREAD_ID, "event-100", toolCallMessage("call-1"), Instant.ofEpochMilli(100));
+
+        aiHubChatService
+            .appendToolApprovalNotice(saveApproval(aiHubChat.getId(), AiHubToolApproval.Status.EXPIRED, "call-1"));
+
+        assertThat(activeEventIds()).containsExactly("event-100");
+    }
+
+    private static AssistantMessage toolCallMessage(String toolCallId) {
+        return AssistantMessage.builder()
+            .content("")
+            .toolCalls(List.of(new AssistantMessage.ToolCall(toolCallId, "function", "deleteWorkflow", "{}")))
+            .build();
+    }
+
     private long givenActiveEvents() {
         AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
 

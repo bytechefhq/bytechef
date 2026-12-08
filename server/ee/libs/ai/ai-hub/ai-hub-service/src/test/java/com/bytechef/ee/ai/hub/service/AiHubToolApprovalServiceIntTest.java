@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
@@ -157,14 +158,17 @@ public class AiHubToolApprovalServiceIntTest {
     }
 
     @Test
-    public void testSupersedePendingFlipsEveryPendingRow() {
+    public void testClosePendingSupersedesEveryPendingRowBeforeItsDeadline() {
         AiHubToolApproval firstApproval = aiHubToolApprovalService.createPending(buildApproval(chatId));
         AiHubToolApproval secondApproval = savePending(chatId);
         AiHubToolApproval otherChatApproval = aiHubToolApprovalService.createPending(buildApproval(otherChatId));
 
-        int superseded = aiHubToolApprovalService.supersedePending(chatId);
+        List<AiHubToolApproval> supersededApprovals = aiHubToolApprovalService.closePending(chatId);
 
-        assertThat(superseded).isEqualTo(2);
+        assertThat(supersededApprovals).extracting(AiHubToolApproval::getId)
+            .containsExactlyInAnyOrder(firstApproval.getId(), secondApproval.getId());
+        assertThat(supersededApprovals).extracting(AiHubToolApproval::getStatus)
+            .containsOnly(AiHubToolApproval.Status.SUPERSEDED);
 
         List<AiHubToolApproval> chatApprovals = aiHubToolApprovalService.list(chatId);
 
@@ -178,7 +182,7 @@ public class AiHubToolApprovalServiceIntTest {
     }
 
     @Test
-    public void testSupersedePendingWithNoPendingRowsSavesNothing() {
+    public void testClosePendingWithNoPendingRowsSavesNothing() {
         AiHubToolApproval approvedApproval = buildApproval(chatId);
 
         approvedApproval.setStatus(AiHubToolApproval.Status.APPROVED);
@@ -187,14 +191,97 @@ public class AiHubToolApprovalServiceIntTest {
 
         AiHubToolApproval saved = aiHubToolApprovalRepository.save(approvedApproval);
 
-        int superseded = aiHubToolApprovalService.supersedePending(chatId);
-
-        assertThat(superseded).isZero();
+        assertThat(aiHubToolApprovalService.closePending(chatId)).isEmpty();
 
         AiHubToolApproval persisted = aiHubToolApprovalService.get(saved.getId());
 
         assertThat(persisted.getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
         assertThat(persisted.getVersion()).isEqualTo(saved.getVersion());
+    }
+
+    @Test
+    public void testClosePendingExpiresAPendingRowPastItsDeadline() {
+        AiHubToolApproval overdueApproval = saveApproval(
+            chatId, AiHubToolApproval.Status.PENDING, Instant.now(clock)
+                .minusSeconds(1));
+        AiHubToolApproval currentApproval = savePending(chatId);
+
+        List<AiHubToolApproval> closedApprovals = aiHubToolApprovalService.closePending(chatId);
+
+        assertThat(closedApprovals).extracting(AiHubToolApproval::getId, AiHubToolApproval::getStatus)
+            .containsExactlyInAnyOrder(
+                tuple(overdueApproval.getId(), AiHubToolApproval.Status.EXPIRED),
+                tuple(currentApproval.getId(), AiHubToolApproval.Status.SUPERSEDED));
+        assertThat(aiHubToolApprovalService.get(overdueApproval.getId())
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.EXPIRED);
+    }
+
+    @Test
+    public void testGetExpiredPendingApprovalsReturnsOnlyPendingRowsPastTheirDeadline() {
+        AiHubToolApproval expiredPendingApproval = saveApproval(
+            chatId, AiHubToolApproval.Status.PENDING, Instant.now(clock)
+                .minusSeconds(1));
+
+        saveApproval(chatId, AiHubToolApproval.Status.APPROVED, Instant.now(clock)
+            .minusSeconds(1));
+        saveApproval(otherChatId, AiHubToolApproval.Status.PENDING, Instant.now(clock)
+            .plusSeconds(600));
+
+        assertThat(aiHubToolApprovalService.getExpiredPendingApprovals()).extracting(AiHubToolApproval::getId)
+            .containsExactly(expiredPendingApproval.getId());
+    }
+
+    @Test
+    public void testExpirePendingMarksAnOverduePendingApprovalExpired() {
+        AiHubToolApproval aiHubToolApproval = saveApproval(
+            chatId, AiHubToolApproval.Status.PENDING, Instant.now(clock)
+                .minusSeconds(1));
+
+        AiHubToolApproval expiredApproval = aiHubToolApprovalService.expirePending(aiHubToolApproval.getId())
+            .orElseThrow();
+
+        assertThat(expiredApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.EXPIRED);
+        assertThat(aiHubToolApprovalService.get(aiHubToolApproval.getId())
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.EXPIRED);
+    }
+
+    @Test
+    public void testExpirePendingLeavesAnApprovalBeforeItsDeadline() {
+        AiHubToolApproval aiHubToolApproval = saveApproval(
+            chatId, AiHubToolApproval.Status.PENDING, Instant.now(clock)
+                .plusSeconds(600));
+
+        assertThat(aiHubToolApprovalService.expirePending(aiHubToolApproval.getId())).isEmpty();
+
+        AiHubToolApproval persisted = aiHubToolApprovalService.get(aiHubToolApproval.getId());
+
+        assertThat(persisted.getStatus()).isEqualTo(AiHubToolApproval.Status.PENDING);
+        assertThat(persisted.getVersion()).isEqualTo(aiHubToolApproval.getVersion());
+    }
+
+    @Test
+    public void testExpirePendingLeavesADecidedApproval() {
+        AiHubToolApproval aiHubToolApproval = saveApproval(
+            chatId, AiHubToolApproval.Status.REJECTED, Instant.now(clock)
+                .minusSeconds(1));
+
+        assertThat(aiHubToolApprovalService.expirePending(aiHubToolApproval.getId())).isEmpty();
+        assertThat(aiHubToolApprovalService.get(aiHubToolApproval.getId())
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.REJECTED);
+    }
+
+    @Test
+    public void testExpirePendingIgnoresAnUnknownApproval() {
+        assertThat(aiHubToolApprovalService.expirePending(Long.MAX_VALUE)).isEmpty();
+    }
+
+    private AiHubToolApproval saveApproval(long chatId, AiHubToolApproval.Status status, Instant expiresAt) {
+        AiHubToolApproval aiHubToolApproval = buildApproval(chatId);
+
+        aiHubToolApproval.setStatus(status);
+        aiHubToolApproval.setExpiresAt(expiresAt);
+
+        return aiHubToolApprovalRepository.save(aiHubToolApproval);
     }
 
     private AiHubToolApproval savePending(long chatId) {

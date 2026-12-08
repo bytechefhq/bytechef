@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.service;
 
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * @version ee
@@ -17,15 +18,19 @@ import java.util.List;
  */
 public interface AiHubToolApprovalService {
 
+    List<AiHubToolApproval> closePending(long chatId);
+
     AiHubToolApproval createPending(AiHubToolApproval aiHubToolApproval);
+
+    Optional<AiHubToolApproval> expirePending(long approvalId);
+
+    List<AiHubToolApproval> getExpiredPendingApprovals();
 
     List<AiHubToolApproval> list(long chatId);
 
     AiHubToolApproval get(long approvalId);
 
     AiHubToolApproval save(AiHubToolApproval aiHubToolApproval);
-
-    int supersedePending(long chatId);
 
     void recordToolCallId(long chatId, long approvalId, String toolCallId);
 }

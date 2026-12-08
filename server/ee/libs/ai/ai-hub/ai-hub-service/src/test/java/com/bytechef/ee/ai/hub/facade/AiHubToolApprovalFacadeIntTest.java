@@ -62,8 +62,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.session.CreateSessionRequest;
+import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.tool.ToolCallback;
@@ -247,6 +249,8 @@ public class AiHubToolApprovalFacadeIntTest {
 
         assertThat(persistedApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.EXPIRED);
         assertThat(persistedApproval.getDecidedByUserId()).isNull();
+        assertThat(lastActiveMessageText()).startsWith(
+            "[tool-approval #" + savedApproval.getId() + " expired]\nTool: " + TOOL_NAME + "\n");
 
         verify(gatedDelegate, never()).call(anyString(), any());
         verify(buildAgent, never()).runAgent(any(), any());
@@ -537,6 +541,17 @@ public class AiHubToolApprovalFacadeIntTest {
         return new AiHubToolApprovalFacadeImpl(
             aiHubToolApprovalService, aiHubChatService, userService, aiHubAgents, aiHubContinuationStarter,
             securityContextRehydrator, transactionManager, clock);
+    }
+
+    private String lastActiveMessageText() {
+        List<SessionEvent> activeEvents = aiHubSessionMemory.sessionService()
+            .getEvents(THREAD_ID, EventFilter.active());
+
+        SessionEvent lastEvent = activeEvents.getLast();
+
+        Message message = lastEvent.getMessage();
+
+        return message.getText();
     }
 
     private void appendToolCall(String toolName, String arguments) {
