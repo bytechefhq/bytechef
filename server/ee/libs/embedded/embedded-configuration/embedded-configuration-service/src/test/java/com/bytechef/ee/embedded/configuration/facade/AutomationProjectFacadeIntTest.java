@@ -654,6 +654,36 @@ class AutomationProjectFacadeIntTest {
     }
 
     @Test
+    void testGetProjectWorkflowProjectIdAndGetProjectReachOnlyEmbeddedAutomations() {
+        long automationProjectId = automationProjectFacade.createProject("Scoped", "", null, List.of(), null);
+
+        String automationWorkflowUuid = automationProjectFacade.createProjectWorkflow(automationProjectId, null, null);
+
+        assertThat(automationProjectFacade.getProjectWorkflowProjectId(
+            projectWorkflowService.getLastWorkflowId(automationWorkflowUuid))).isEqualTo(automationProjectId);
+
+        Project project = new Project();
+
+        project.setName("Plain " + UUID.randomUUID());
+        project.setWorkspaceId(Workspace.DEFAULT_WORKSPACE_ID);
+
+        long plainProjectId = projectService.create(project)
+            .getId();
+
+        Workflow workflow = workflowService.create(
+            "{\"label\":\"Plain\",\"tasks\":[]}", Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+        projectWorkflowService.addWorkflow(plainProjectId, 1, workflow.getId());
+
+        assertThatThrownBy(() -> automationProjectFacade.getProjectWorkflowProjectId(workflow.getId()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("is not an automation project");
+        assertThatThrownBy(() -> automationProjectFacade.getProject(plainProjectId))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("is not an automation project");
+    }
+
+    @Test
     void testCreateProjectWorkflow() {
         long projectId = automationProjectFacade.createProject("Onboarding", "", null, List.of(), null);
 

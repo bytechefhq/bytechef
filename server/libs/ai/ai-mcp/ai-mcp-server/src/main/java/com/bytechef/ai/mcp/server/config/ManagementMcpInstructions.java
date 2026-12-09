@@ -53,7 +53,9 @@ final class ManagementMcpInstructions {
             fixes the environment; otherwise ask the user which one to use and pass it on every such call. Call \
             listWorkspaces first to find the workspace id. Tools that take a project or workflow id act on \
             that object directly. An Embedded API key reaches only the Embedded integration and automation \
-            tools and the component lookups; a workspace API key reaches only the automation tools.""";
+            tools and the component, task and documentation lookups, and has no workspace: start with \
+            listIntegrations or listEmbeddedAutomations instead. A workspace API key reaches only the \
+            automation tools and those lookups.""";
     }
 
     private static String search() {

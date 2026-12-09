@@ -97,7 +97,7 @@ class EmbeddedAgentToolContributorConfiguration {
                     ? workflowEditorEmbeddedBuildFactoryProvider.getIfAvailable() : null,
                 chatClientFactory -> new ProjectWorkflowAgentToolCallback(
                     chatClientFactory, chatModelResolver, TOOL_NAME, DESCRIPTION, AGENT_TYPE))
-                        .withoutWorkspaceScope()
+                        .forEmbedded()
                         .withInstructions(toolNames -> toolNames.contains("updateIntegrationWorkflow")
                             ? BUILD_EMBEDDED_INTEGRATION_WORKFLOW_INSTRUCTIONS : null));
 
@@ -114,7 +114,7 @@ class EmbeddedAgentToolContributorConfiguration {
                             chatClientFactory, chatModelResolver, AUTOMATION_TOOL_NAME, AUTOMATION_DESCRIPTION,
                             AUTOMATION_AGENT_TYPE),
                         automationProjectFacade))
-                            .withoutWorkspaceScope()
+                            .forEmbedded()
                             .withInstructions(toolNames -> toolNames.contains("updateEmbeddedAutomationWorkflow")
                                 ? BUILD_EMBEDDED_AUTOMATION_WORKFLOW_INSTRUCTIONS : null));
         }
