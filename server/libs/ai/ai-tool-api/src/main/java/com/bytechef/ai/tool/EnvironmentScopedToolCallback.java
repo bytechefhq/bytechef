@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.tool;
+package com.bytechef.ai.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.ai.tool.context.ToolEnvironmentContext;
+import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
@@ -77,16 +79,16 @@ public class EnvironmentScopedToolCallback implements ToolCallback {
             long environmentId;
 
             try {
-                environmentId = AutomationToolInvocationContext.resolveEnvironmentId(
+                environmentId = ToolEnvironmentContext.resolveEnvironmentId(
                     requestedEnvironment, toolContext);
             } catch (UnknownEnvironmentException exception) {
                 return ToolErrors.toolError(exception.getMessage());
             }
 
-            Map<String, Object> forwardedContext = AutomationToolInvocationContext.withEnvironment(
+            Map<String, Object> forwardedContext = ToolEnvironmentContext.withEnvironment(
                 toolContext, environmentId);
 
-            return AutomationToolInvocationContext.callInEnvironment(
+            return ToolEnvironmentContext.callInEnvironment(
                 environmentId, () -> delegate.call(JsonUtils.write(inputNode), new ToolContext(forwardedContext)));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);

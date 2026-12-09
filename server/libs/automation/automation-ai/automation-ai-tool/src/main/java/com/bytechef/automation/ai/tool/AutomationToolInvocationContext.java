@@ -18,14 +18,12 @@ package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
+import com.bytechef.ai.tool.context.ToolEnvironmentContext;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
-import com.bytechef.platform.configuration.context.EnvironmentContext;
-import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
@@ -134,58 +132,7 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
     }
 
     public static long resolveEnvironmentId(@Nullable String requestedEnvironment, @Nullable ToolContext toolContext) {
-        ApiKeyBoundPrincipal apiKeyBoundPrincipal = ApiKeyBoundPrincipal.fetchCurrent()
-            .orElse(null);
-
-        if (requestedEnvironment != null && !requestedEnvironment.isBlank()) {
-            Environment environment = toEnvironment(requestedEnvironment);
-
-            if (apiKeyBoundPrincipal != null && environment != apiKeyBoundPrincipal.environment()) {
-                throw new UnknownEnvironmentException(
-                    "Environment " + environment + " is not the environment " + apiKeyBoundPrincipal.environment() +
-                        " this API key belongs to.");
-            }
-
-            return environment.ordinal();
-        }
-
-        Object contextEnvironmentValue = getContextValue(toolContext, TOOL_CONTEXT_ENVIRONMENT_ID_KEY);
-
-        if (contextEnvironmentValue == null) {
-            contextEnvironmentValue = getContextValue(
-                toolContext, AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY);
-        }
-
-        if (contextEnvironmentValue == null) {
-            if (apiKeyBoundPrincipal != null) {
-                Environment apiKeyEnvironment = apiKeyBoundPrincipal.environment();
-
-                return apiKeyEnvironment.ordinal();
-            }
-
-            Environment boundEnvironment = EnvironmentContext.fetchCurrentEnvironment();
-
-            if (boundEnvironment == null) {
-                throw new UnknownEnvironmentException(
-                    "environment is required - ask the user which environment to work in (DEVELOPMENT, STAGING " +
-                        "or PRODUCTION) and pass it as environment.");
-            }
-
-            return boundEnvironment.ordinal();
-        }
-
-        Long contextEnvironmentId = asLong(contextEnvironmentValue);
-
-        if (contextEnvironmentId == null || contextEnvironmentId < 0 ||
-            contextEnvironmentId >= Environment.values().length) {
-
-            throw new UnknownEnvironmentException(
-                "The environment of this conversation could not be determined (invalid environment id '" +
-                    contextEnvironmentValue + "'). Supply environment (DEVELOPMENT, STAGING, or PRODUCTION) " +
-                    "explicitly.");
-        }
-
-        return contextEnvironmentId;
+        return ToolEnvironmentContext.resolveEnvironmentId(requestedEnvironment, toolContext);
     }
 
     public static Map<String, Object> toForwardedContext(
@@ -210,36 +157,11 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
     }
 
     public static <T> T callInEnvironment(long environmentId, Supplier<T> call) {
-        Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
-
-        EnvironmentContext.set(Math.toIntExact(environmentId));
-
-        try {
-            return call.get();
-        } finally {
-            if (previousEnvironment == null) {
-                EnvironmentContext.clear();
-            } else {
-                EnvironmentContext.set(previousEnvironment);
-            }
-        }
+        return ToolEnvironmentContext.callInEnvironment(environmentId, call);
     }
 
     public static Map<String, Object> withEnvironment(@Nullable ToolContext toolContext, long environmentId) {
-        Map<String, Object> forwardedContext = new HashMap<>();
-
-        if (toolContext != null) {
-            forwardedContext.putAll(toolContext.getContext());
-        }
-
-        forwardedContext.put(TOOL_CONTEXT_ENVIRONMENT_ID_KEY, environmentId);
-        forwardedContext.putAll(
-            AgentToolInvocationContext.builder()
-                .environmentId(environmentId)
-                .build()
-                .toToolContext());
-
-        return forwardedContext;
+        return ToolEnvironmentContext.withEnvironment(toolContext, environmentId);
     }
 
     private static @Nullable Long asLong(@Nullable Object value) {
@@ -266,27 +188,5 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
         log.warn("Ignoring tool context value of unsupported type {}", valueClass.getName());
 
         return null;
-    }
-
-    private static @Nullable Object getContextValue(@Nullable ToolContext toolContext, String key) {
-        if (toolContext == null) {
-            return null;
-        }
-
-        Map<String, Object> map = toolContext.getContext();
-
-        return map == null ? null : map.get(key);
-    }
-
-    private static Environment toEnvironment(String requestedEnvironment) {
-        for (Environment environment : Environment.values()) {
-            if (environment.name()
-                .equals(requestedEnvironment.toUpperCase(Locale.ROOT))) {
-                return environment;
-            }
-        }
-
-        throw new UnknownEnvironmentException(
-            "Unknown environment '" + requestedEnvironment + "'. Supported: DEVELOPMENT, STAGING, PRODUCTION");
     }
 }

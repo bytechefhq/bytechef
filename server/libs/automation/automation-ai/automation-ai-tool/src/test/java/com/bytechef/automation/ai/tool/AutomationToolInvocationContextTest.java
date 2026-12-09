@@ -23,6 +23,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.platform.configuration.context.EnvironmentContext;

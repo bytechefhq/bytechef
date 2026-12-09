@@ -17,7 +17,7 @@
 package com.bytechef.automation.ai.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
-import com.bytechef.automation.ai.tool.EnvironmentScopedToolCallback;
+import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.platform.ai.tool.SearchDocsTools;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import java.util.Arrays;

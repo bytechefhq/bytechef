@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.tool;
+package com.bytechef.ai.tool;
 
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.tool.ToolErrors;
@@ -24,12 +24,12 @@ import org.springframework.ai.tool.execution.ToolExecutionException;
 /**
  * @author Ivica Cardic
  */
-final class DelegateToolErrors {
+public final class DelegateToolErrors {
 
     private DelegateToolErrors() {
     }
 
-    static String toToolError(Class<?> sourceClass, String toolName, RuntimeException exception) {
+    public static String toToolError(Class<?> sourceClass, String toolName, RuntimeException exception) {
         RuntimeException failure = exception;
 
         if (exception instanceof ToolExecutionException && exception.getCause() instanceof RuntimeException cause) {

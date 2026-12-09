@@ -49,6 +49,7 @@ dependencies {
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-api")) {
         isTransitive = false
     }
+    testImplementation(project(":server:libs:ai:ai-tool-api"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-tool"))
     testImplementation(project(":server:libs:config:app-config"))

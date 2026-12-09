@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.tool;
+package com.bytechef.ai.tool.exception;
 
 /**
  * @author Ivica Cardic
