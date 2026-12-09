@@ -195,7 +195,7 @@ describe('McpServer', () => {
 
         expect(configuration).toHaveAttribute(
             'data-api-key-source',
-            'an Embedded API key created under Settings → API Keys (it reaches only the integration tools, in its own environment)'
+            'an Embedded API key created under Settings → API Keys (it reaches only the Embedded integration and automation tools, in its own environment)'
         );
         expect(configuration).toHaveAttribute(
             'data-api-key-alternative',
