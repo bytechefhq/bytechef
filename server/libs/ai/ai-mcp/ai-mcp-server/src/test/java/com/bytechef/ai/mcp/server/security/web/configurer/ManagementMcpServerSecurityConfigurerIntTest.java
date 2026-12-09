@@ -203,7 +203,7 @@ class ManagementMcpServerSecurityConfigurerIntTest {
         }
 
         @Test
-        void testRequestWithEmbeddedApiKeyIsRejected() throws Exception {
+        void testRequestWithEmbeddedApiKeyIsAccepted() throws Exception {
             mockApiKey(PlatformType.EMBEDDED, Environment.PRODUCTION);
 
             mockMvc
@@ -211,6 +211,20 @@ class ManagementMcpServerSecurityConfigurerIntTest {
                     MockMvcRequestBuilders.post("/api/management/%s/mcp".formatted(MCP_SERVER_SECRET_KEY))
                         .servletPath("/api/management/%s/mcp".formatted(MCP_SERVER_SECRET_KEY))
                         .header("Authorization", "Bearer " + API_SECRET_KEY))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isOk());
+        }
+
+        @Test
+        void testRequestWithEmbeddedApiKeyOfAnotherEnvironmentIsRejected() throws Exception {
+            mockApiKey(PlatformType.EMBEDDED, Environment.PRODUCTION);
+
+            mockMvc
+                .perform(
+                    MockMvcRequestBuilders.post("/api/management/%s/mcp".formatted(MCP_SERVER_SECRET_KEY))
+                        .servletPath("/api/management/%s/mcp".formatted(MCP_SERVER_SECRET_KEY))
+                        .header("Authorization", "Bearer " + API_SECRET_KEY)
+                        .header("X-ENVIRONMENT", "DEVELOPMENT"))
                 .andExpect(MockMvcResultMatchers.status()
                     .isUnauthorized());
         }
@@ -360,7 +374,7 @@ class ManagementMcpServerSecurityConfigurerIntTest {
         }
 
         @Test
-        void testCanonicalEndpointRejectsEmbeddedApiKey() throws Exception {
+        void testCanonicalEndpointAcceptsEmbeddedApiKey() throws Exception {
             mockApiKey(CANONICAL_API_SECRET_KEY, PlatformType.EMBEDDED, Environment.PRODUCTION);
 
             mockMvc
@@ -369,7 +383,7 @@ class ManagementMcpServerSecurityConfigurerIntTest {
                         .servletPath(CANONICAL_MCP_PATH)
                         .header("Authorization", "Bearer " + CANONICAL_API_SECRET_KEY))
                 .andExpect(MockMvcResultMatchers.status()
-                    .isUnauthorized());
+                    .isOk());
         }
 
         @Test
@@ -446,7 +460,7 @@ class ManagementMcpServerSecurityConfigurerIntTest {
         }
 
         @Test
-        void testEmbeddedApiKeyPublishesAFailureUnderTheApiKeyFingerprint() throws Exception {
+        void testEmbeddedApiKeyOfAnotherEnvironmentPublishesAFailureUnderTheApiKeyFingerprint() throws Exception {
             mockApiKey(PlatformType.EMBEDDED, Environment.PRODUCTION);
 
             McpApiKeyCredentials mcpApiKeyCredentials = new McpApiKeyCredentials(
@@ -456,7 +470,8 @@ class ManagementMcpServerSecurityConfigurerIntTest {
                 .perform(
                     MockMvcRequestBuilders.post("/api/management/%s/mcp".formatted(MCP_SERVER_SECRET_KEY))
                         .servletPath("/api/management/%s/mcp".formatted(MCP_SERVER_SECRET_KEY))
-                        .header("Authorization", "Bearer " + API_SECRET_KEY))
+                        .header("Authorization", "Bearer " + API_SECRET_KEY)
+                        .header("X-ENVIRONMENT", "DEVELOPMENT"))
                 .andExpect(MockMvcResultMatchers.status()
                     .isUnauthorized());
 

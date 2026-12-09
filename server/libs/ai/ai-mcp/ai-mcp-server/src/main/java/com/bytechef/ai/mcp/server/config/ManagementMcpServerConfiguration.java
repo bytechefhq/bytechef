@@ -18,6 +18,7 @@ package com.bytechef.ai.mcp.server.config;
 
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.mcp.server.tool.PlatformTypeGatedToolCallback;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
@@ -188,7 +189,13 @@ public class ManagementMcpServerConfiguration {
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
         for (McpServerToolCallbackContributor contributor : mcpServerToolCallbackContributors) {
-            toolCallbacks.addAll(contributor.getToolCallbacks());
+            for (ToolCallback toolCallback : contributor.getToolCallbacks()) {
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                toolCallbacks.add(
+                    new PlatformTypeGatedToolCallback(
+                        toolCallback, contributor.getPlatformTypes(toolDefinition.name())));
+            }
         }
 
         return ToolCallbackProvider.from(toolCallbacks);
