@@ -43,20 +43,19 @@ const McpAutomationProjectConfigurationListItem = ({
                         </span>
                     </span>
 
-                    {newerVersionAvailable && (
-                        <Badge className="mr-3" label="Newer version available" styleType="warning-filled" />
-                    )}
+                    <div className="mr-4 flex shrink-0 items-center gap-8">
+                        {newerVersionAvailable && <Badge label="Newer version available" styleType="warning-filled" />}
 
-                    <Badge
-                        className="mr-3"
-                        label={`V${mcpAutomationProjectConfiguration.projectVersion}`}
-                        styleType="secondary-filled"
-                        weight="semibold"
-                    />
+                        {!mcpAutomationProjectConfiguration.automationProjectConfigurationEnabled && (
+                            <Badge label="Turned off" styleType="secondary-filled" weight="semibold" />
+                        )}
 
-                    {!mcpAutomationProjectConfiguration.automationProjectConfigurationEnabled && (
-                        <Badge label="Turned off" styleType="secondary-filled" weight="semibold" />
-                    )}
+                        <Badge
+                            label={`V${mcpAutomationProjectConfiguration.projectVersion}`}
+                            styleType="secondary-filled"
+                            weight="semibold"
+                        />
+                    </div>
 
                     <McpAutomationProjectConfigurationListItemDropdownMenu
                         mcpAutomationProjectConfiguration={mcpAutomationProjectConfiguration}
