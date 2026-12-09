@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.tool;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.exception.ExecutionException;
+import java.util.NoSuchElementException;
 import org.slf4j.Logger;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -36,6 +37,12 @@ final class EmbeddedToolFailures {
             return new ExecutionException(
                 failureMessage + ": not permitted, the current user lacks permission for this operation", exception,
                 errorType);
+        }
+
+        if (exception instanceof IllegalArgumentException || exception instanceof NoSuchElementException) {
+            log.debug("{}: {}: {}", invocation, failureMessage, exception.getMessage());
+
+            return new ExecutionException(failureMessage + ": " + exception.getMessage(), exception, errorType);
         }
 
         log.error("{}: {}", invocation, failureMessage, exception);

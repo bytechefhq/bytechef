@@ -26,13 +26,19 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.domain.ApiKey;
+import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
@@ -112,6 +118,45 @@ class PlatformTypeGatedToolCallbackTest {
         when(delegate.call("{}")).thenReturn("ok");
 
         assertThat(gated("listIntegrations", Set.of(PlatformType.EMBEDDED)).call("{}")).isEqualTo("ok");
+    }
+
+    @Test
+    void testAdminApiKeyIsNotGated() {
+        ApiKey apiKey = new ApiKey();
+
+        apiKey.setId(3L);
+        apiKey.setSecretKey(String.valueOf(UUID.randomUUID()));
+
+        TestingAuthenticationToken authentication = new TestingAuthenticationToken(
+            new McpApiKeyEntity(apiKey, "admin@localhost.com", List.of()), null, List.of());
+
+        authentication.setAuthenticated(true);
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(authentication);
+
+        when(delegate.call("{}")).thenReturn("ok");
+
+        assertThat(gated("listIntegrations", Set.of(PlatformType.EMBEDDED)).call("{}")).isEqualTo("ok");
+    }
+
+    @Test
+    void testCallWithoutAnAuthenticatedCallerIsRefused() {
+        ToolCallback toolCallback = gated("listProjects", Set.of(PlatformType.AUTOMATION));
+
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("listProjects could not verify the caller");
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(
+                new AnonymousAuthenticationToken(
+                    "key", "anonymousUser", List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))));
+
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .isInstanceOf(IllegalStateException.class);
+
+        verify(delegate, never()).call(anyString());
     }
 
     private void authenticateWithEmbeddedApiKey() {
