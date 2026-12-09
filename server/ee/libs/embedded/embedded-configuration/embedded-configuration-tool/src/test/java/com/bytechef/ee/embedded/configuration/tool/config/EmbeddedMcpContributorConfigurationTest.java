@@ -12,10 +12,20 @@ import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
+import com.bytechef.automation.configuration.facade.ProjectFacade;
+import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
+import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
+import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
+import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
+import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationScopedToolCallback;
+import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationWorkflowTools;
+import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.constant.PlatformType;
 import java.util.Map;
 import java.util.Set;
@@ -91,9 +101,40 @@ class EmbeddedMcpContributorConfigurationTest {
     }
 
     @Test
-    void testServesNothingWithoutTheIntegrationTools() {
+    void testServesTheEmbeddedAutomationToolsScopedToOneAutomation() {
+        Map<String, ToolCallback> toolCallbacksByName = toolCallbacksByName();
+
+        assertThat(toolCallbacksByName.keySet())
+            .contains(
+                "listEmbeddedAutomations", "getEmbeddedAutomation", "createEmbeddedAutomation",
+                "publishEmbeddedAutomation", "createEmbeddedAutomationWorkflow", "getEmbeddedAutomationWorkflow",
+                "listEmbeddedAutomationWorkflows", "updateEmbeddedAutomationWorkflow")
+            .doesNotContain("createProjectWorkflow", "saveWorkflowTestConnection");
+        assertThat(toolCallbacksByName.get("getEmbeddedAutomationWorkflow"))
+            .isInstanceOf(EmbeddedAutomationScopedToolCallback.class);
+        assertThat(toolCallbacksByName.get("createEmbeddedAutomationWorkflow"))
+            .isInstanceOf(EnvironmentScopedToolCallback.class);
+        assertThat(toolCallbacksByName.get("updateEmbeddedAutomationWorkflow")
+            .getToolDefinition()
+            .description()).contains("getEmbeddedAutomationWorkflow")
+                .doesNotContainPattern("\\bgetWorkflow\\b");
+        assertThat(contributor.getPlatformTypes("updateEmbeddedAutomationWorkflow"))
+            .containsExactly(PlatformType.EMBEDDED);
+    }
+
+    @Test
+    void testInstructionsDescribeAuthoringTheEmbeddedAutomationWorkflowDirectly() {
+        assertThat(contributor.getInstructions(Set.of("createEmbeddedAutomationWorkflow")))
+            .singleElement()
+            .asString()
+            .contains("updateEmbeddedAutomationWorkflow", "listEmbeddedAutomations");
+    }
+
+    @Test
+    void testServesNothingWithoutTheEmbeddedTools() {
         McpServerToolCallbackContributor emptyContributor = new EmbeddedMcpContributorConfiguration()
-            .embeddedMcpContributor(emptyProvider(), emptyProvider());
+            .embeddedMcpContributor(emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(),
+                emptyProvider());
 
         assertThat(emptyContributor.getToolCallbacks()).isEmpty();
     }
@@ -110,11 +151,22 @@ class EmbeddedMcpContributorConfigurationTest {
             Map.of(
                 "integrationTools", new IntegrationTools(mock(IntegrationFacade.class)),
                 "integrationWorkflowTools",
-                new IntegrationWorkflowTools(mock(IntegrationWorkflowFacade.class), emptyProvider())));
+                new IntegrationWorkflowTools(mock(IntegrationWorkflowFacade.class), emptyProvider()),
+                "automationProjectFacade", mock(AutomationProjectFacade.class),
+                "embeddedAutomationTools", new EmbeddedAutomationTools(mock(AutomationProjectFacade.class)),
+                "projectWorkflowTools",
+                new ProjectWorkflowTools(
+                    mock(ComponentDefinitionFacade.class), mock(ProjectFacade.class),
+                    mock(ProjectWorkflowFacade.class), mock(ScopedProjectGuard.class), emptyProvider(),
+                    emptyProvider(), emptyProvider(), mock(WorkspaceConnectionFacade.class),
+                    mock(WorkspaceFacade.class))));
 
         return new EmbeddedMcpContributorConfiguration().embeddedMcpContributor(
+            beanFactory.getBeanProvider(AutomationProjectFacade.class),
+            beanFactory.getBeanProvider(EmbeddedAutomationTools.class),
             beanFactory.getBeanProvider(IntegrationTools.class),
-            beanFactory.getBeanProvider(IntegrationWorkflowTools.class));
+            beanFactory.getBeanProvider(IntegrationWorkflowTools.class),
+            beanFactory.getBeanProvider(ProjectWorkflowTools.class));
     }
 
     @SuppressWarnings("unchecked")
