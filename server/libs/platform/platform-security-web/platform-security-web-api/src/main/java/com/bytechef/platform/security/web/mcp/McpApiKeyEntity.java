@@ -122,6 +122,15 @@ public class McpApiKeyEntity implements ApiKeyBoundPrincipalSource, ApiKeyEntity
         return Optional.of(new ApiKeyBoundPrincipal(environment, workspaceId));
     }
 
+    @Override
+    public Optional<Environment> fetchApiKeyEnvironment() {
+        if (type == PlatformType.EMBEDDED) {
+            return Optional.ofNullable(environment);
+        }
+
+        return fetchApiKeyBoundPrincipal().map(ApiKeyBoundPrincipal::environment);
+    }
+
     public @Nullable Environment getEnvironment() {
         return environment;
     }
