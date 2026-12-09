@@ -126,13 +126,13 @@ describe('ApiCollectionListItem', () => {
     it('hides the Promote to environment menu item when fewer than two environments exist', () => {
         hoisted.environmentsResult.data = {environments: [{id: '0', name: 'Development'}]};
 
-        render(<ApiCollectionListItem apiCollection={apiCollection} />);
+        render(<ApiCollectionListItem apiCollection={apiCollection} onSelect={vi.fn()} selected={false} />);
 
         expect(screen.queryByText('Promote to environment…')).not.toBeInTheDocument();
     });
 
     it('shows the Promote to environment menu item when at least two environments exist', () => {
-        render(<ApiCollectionListItem apiCollection={apiCollection} />);
+        render(<ApiCollectionListItem apiCollection={apiCollection} onSelect={vi.fn()} selected={false} />);
 
         expect(screen.getByText('Promote to environment…')).toBeInTheDocument();
     });
@@ -140,7 +140,7 @@ describe('ApiCollectionListItem', () => {
     it('mounts the dialog on click and unmounts it on close, passing the correct resourceType and ids', async () => {
         const user = userEvent.setup();
 
-        render(<ApiCollectionListItem apiCollection={apiCollection} />);
+        render(<ApiCollectionListItem apiCollection={apiCollection} onSelect={vi.fn()} selected={false} />);
 
         expect(screen.queryByTestId('environment-promotion-dialog')).not.toBeInTheDocument();
 
@@ -163,7 +163,7 @@ describe('ApiCollectionListItem', () => {
     it('invalidates the apiCollections query when onPromoted fires', async () => {
         const user = userEvent.setup();
 
-        render(<ApiCollectionListItem apiCollection={apiCollection} />);
+        render(<ApiCollectionListItem apiCollection={apiCollection} onSelect={vi.fn()} selected={false} />);
 
         await user.click(screen.getByText('Promote to environment…'));
         await user.click(screen.getByText('promote'));
@@ -174,7 +174,13 @@ describe('ApiCollectionListItem', () => {
     it('does not render the dialog when the collection has no environmentId', async () => {
         const user = userEvent.setup();
 
-        render(<ApiCollectionListItem apiCollection={{...apiCollection, environmentId: undefined}} />);
+        render(
+            <ApiCollectionListItem
+                apiCollection={{...apiCollection, environmentId: undefined}}
+                onSelect={vi.fn()}
+                selected={false}
+            />
+        );
 
         await user.click(screen.getByText('Promote to environment…'));
 

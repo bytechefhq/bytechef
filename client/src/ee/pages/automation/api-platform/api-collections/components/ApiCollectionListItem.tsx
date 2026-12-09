@@ -2,7 +2,6 @@ import AlertDialog from '@/components/AlertDialog';
 import Badge from '@/components/Badge/Badge';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {CollapsibleTrigger} from '@/components/ui/collapsible';
 import ApiCollectionDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionDialog';
 import ApiCollectionEndpointDialog from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionEndpointDialog';
 import ApiCollectionListItemDropDownMenu from '@/ee/pages/automation/api-platform/api-collections/components/ApiCollectionListItemDropDownMenu';
@@ -14,20 +13,22 @@ import {ApiCollectionTagKeys} from '@/ee/shared/mutations/automation/apiCollecti
 import {useDeleteApiCollectionMutation} from '@/ee/shared/mutations/automation/apiCollections.mutations';
 import {ApiCollectionKeys} from '@/ee/shared/mutations/automation/apiCollections.queries';
 import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
-import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import TagList from '@/shared/components/TagList';
 import {PromotionResourceType, useEnvironmentsQuery} from '@/shared/middleware/graphql';
 import {useEnableProjectDeploymentMutation} from '@/shared/mutations/automation/projectDeployments.mutations';
 import {useGetProjectDeploymentQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useQueryClient} from '@tanstack/react-query';
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useMemo, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 interface ApiCollectionListItemProps {
     apiCollection: ApiCollection;
+    onSelect: () => void;
+    selected: boolean;
     tags?: Tag[];
 }
 
-const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps) => {
+const ApiCollectionListItem = ({apiCollection, onSelect, selected, tags}: ApiCollectionListItemProps) => {
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showApiEndpointDialog, setShowApiEndpointDialog] = useState(false);
@@ -37,8 +38,6 @@ const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps
     const setApiCollectionEnabled = useApiCollectionsEnabledStore(
         ({setApiCollectionEnabled}) => setApiCollectionEnabled
     );
-
-    const endpointsCollapsibleTriggerRef = useRef<HTMLButtonElement | null>(null);
 
     const apiCollectionTagIds = apiCollection.tags?.map((tag) => tag.id);
 
@@ -77,30 +76,28 @@ const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps
         },
     });
 
-    const handleApiCollectionListItemClick = useCallback((event: React.MouseEvent) => {
-        const target = event.target as HTMLElement;
+    const handleApiCollectionListItemClick = useCallback(
+        (event: React.MouseEvent) => {
+            const target = event.target as HTMLElement;
 
-        const interactiveSelectors = [
-            '[data-interactive]',
-            '.dropdown-menu-item',
-            '[data-radix-dropdown-menu-item]',
-            '[data-radix-dropdown-menu-trigger]',
-            '[data-radix-collapsible-trigger]',
-            'button',
-            'input',
-            'svg',
-        ].join(', ');
+            const interactiveSelectors = [
+                '[data-interactive]',
+                '.dropdown-menu-item',
+                '[data-radix-dropdown-menu-item]',
+                '[data-radix-dropdown-menu-trigger]',
+                'button',
+                'input',
+                'svg',
+            ].join(', ');
 
-        if (target.closest(interactiveSelectors)) {
-            return;
-        }
+            if (target.closest(interactiveSelectors)) {
+                return;
+            }
 
-        if (endpointsCollapsibleTriggerRef.current?.contains(target)) {
-            return;
-        }
-
-        endpointsCollapsibleTriggerRef.current?.click();
-    }, []);
+            onSelect();
+        },
+        [onSelect]
+    );
 
     const handleOnCheckedChange = (value: boolean) => {
         enableProjectDeploymentMutation.mutate(
@@ -135,19 +132,21 @@ const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps
     return (
         <>
             <div
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover"
+                aria-current={selected ? 'true' : undefined}
+                className={twMerge(
+                    'mb-2 flex w-full cursor-pointer items-center justify-between rounded border border-border/50 px-3 hover:bg-surface-neutral-primary-hover',
+                    selected && 'bg-surface-neutral-primary-hover'
+                )}
                 onClick={(event) => handleApiCollectionListItemClick(event)}
                 role="presentation"
             >
-                <ListItemExpandButton label="Toggle API collection" />
-
-                <div className="flex flex-1 items-center py-1 group-data-[state='open']:border-none">
+                <div className="flex flex-1 items-center py-1">
                     <div className="flex-1">
                         <div className="flex items-center justify-between">
                             <div className="flex w-full items-center justify-between">
                                 {apiCollection.description ? (
                                     <Tooltip>
-                                        <TooltipTrigger>
+                                        <TooltipTrigger onClick={onSelect}>
                                             <span className="mr-2 text-base font-semibold">{apiCollection.name}</span>
                                         </TooltipTrigger>
 
@@ -161,16 +160,17 @@ const ApiCollectionListItem = ({apiCollection, tags}: ApiCollectionListItemProps
 
                         <div className="mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex items-center">
-                                <CollapsibleTrigger
-                                    className="group mr-4 flex text-xs font-semibold text-content-neutral-secondary"
-                                    ref={endpointsCollapsibleTriggerRef}
+                                <button
+                                    className="mr-4 flex text-xs font-semibold text-content-neutral-secondary"
+                                    onClick={onSelect}
+                                    type="button"
                                 >
                                     <span className="mr-1">
                                         {apiCollection.endpoints?.length === 1
                                             ? `1 endpoint`
                                             : `${apiCollection.endpoints?.length} endpoints`}
                                     </span>
-                                </CollapsibleTrigger>
+                                </button>
 
                                 <div onClick={(event) => event.preventDefault()} role="presentation">
                                     {apiCollection.tags && (
