@@ -68,11 +68,13 @@ const McpServerSheet = ({copilotSource, onOpenChange, open, ...mcpServerTabsProp
                 </div>
 
                 {copilotEnabled && (
-                    <CopilotPanel
-                        className="h-full rounded-r-md border-l border-l-border/50"
-                        onClose={handleCopilotClose}
-                        open={copilotPanelOpen}
-                    />
+                    <div className="shrink-0">
+                        <CopilotPanel
+                            className="h-full rounded-r-md border-l border-l-border/50"
+                            onClose={handleCopilotClose}
+                            open={copilotPanelOpen}
+                        />
+                    </div>
                 )}
             </SheetContent>
         </Sheet>
