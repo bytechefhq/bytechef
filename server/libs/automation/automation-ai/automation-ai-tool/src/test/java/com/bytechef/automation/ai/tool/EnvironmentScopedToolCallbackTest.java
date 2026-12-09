@@ -54,7 +54,7 @@ class EnvironmentScopedToolCallbackTest {
     }
 
     @Test
-    void testDefinitionAddsAnOptionalEnvironmentProperty() {
+    void testDefinitionAddsAnEnvironmentPropertyTheSchemaDoesNotRequire() {
         ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
         JsonNode schemaNode = jsonMapper.readTree(toolDefinition.inputSchema());
@@ -67,12 +67,22 @@ class EnvironmentScopedToolCallbackTest {
     }
 
     @Test
-    void testForwardsDevelopmentWhenEnvironmentIsAbsent() {
+    void testAsksForTheEnvironmentWhenNothingFixesIt() {
         String result = toolCallback.call("{\"workflowId\":\"w\"}");
+
+        assertThat(result).contains("environment is required - ask the user");
+        assertThat(delegate.capturedContext).isNull();
+    }
+
+    @Test
+    void testUsesTheChatEnvironmentWhenNoneIsRequested() {
+        String result = toolCallback.call(
+            "{\"workflowId\":\"w\"}",
+            new ToolContext(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L)));
 
         assertThat(result).isEqualTo("done");
         assertThat(delegate.capturedContext)
-            .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 0L);
+            .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L);
         assertThat(delegate.capturedInput).isEqualTo("{\"workflowId\":\"w\"}");
     }
 
@@ -110,7 +120,7 @@ class EnvironmentScopedToolCallbackTest {
             new ExecutionException(
                 "Nothing was saved: 1 validation error(s)", ProjectWorkflowErrorType.UPDATE_WORKFLOW));
 
-        String result = toolCallback.call("{\"workflowId\":\"w\"}");
+        String result = toolCallback.call("{\"workflowId\":\"w\",\"environment\":\"DEVELOPMENT\"}");
 
         assertThat(jsonMapper.readTree(result)
             .path("error")
@@ -122,7 +132,7 @@ class EnvironmentScopedToolCallbackTest {
         delegate.failure = new ToolExecutionException(
             delegate.getToolDefinition(), new IllegalStateException("secret"));
 
-        String result = toolCallback.call("{\"workflowId\":\"w\"}");
+        String result = toolCallback.call("{\"workflowId\":\"w\",\"environment\":\"DEVELOPMENT\"}");
 
         assertThat(result)
             .contains("IllegalStateException")
@@ -131,7 +141,8 @@ class EnvironmentScopedToolCallbackTest {
 
     @Test
     void testKeepsExistingContextEntries() {
-        toolCallback.call("{\"workflowId\":\"w\"}", new ToolContext(Map.of("exchange", "x")));
+        toolCallback.call(
+            "{\"workflowId\":\"w\",\"environment\":\"DEVELOPMENT\"}", new ToolContext(Map.of("exchange", "x")));
 
         assertThat(delegate.capturedContext).containsEntry("exchange", "x");
     }

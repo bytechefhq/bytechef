@@ -40,9 +40,13 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -77,6 +81,16 @@ class ScriptToolsTest {
 
     @Nested
     class ScopedProjectTest {
+
+        @BeforeEach
+        void beforeEach() {
+            EnvironmentContext.set(Environment.DEVELOPMENT);
+        }
+
+        @AfterEach
+        void afterEach() {
+            EnvironmentContext.clear();
+        }
 
         @Test
         void testUpdateScriptComponentCodeRejectsAWorkflowOfAnotherProject() {

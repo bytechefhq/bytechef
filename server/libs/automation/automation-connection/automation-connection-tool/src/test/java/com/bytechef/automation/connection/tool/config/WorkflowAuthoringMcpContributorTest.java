@@ -112,7 +112,7 @@ class WorkflowAuthoringMcpContributorTest {
             getToolCallbacks(new StaticListableBeanFactory(beans), workspaceFacade), "lookupPropertyOptions");
 
         String result = lookupToolCallback.call(
-            "{\"workspaceId\":42,\"kind\":\"ACTION\",\"componentName\":\"slack\",\"operationName\":"
+            "{\"workspaceId\":42,\"environment\":\"DEVELOPMENT\",\"kind\":\"ACTION\",\"componentName\":\"slack\",\"operationName\":"
                 + "\"sendMessage\",\"propertyName\":\"channel\",\"connectionId\":99}");
 
         assertThat(result).contains("Connection 99", "listConnections");

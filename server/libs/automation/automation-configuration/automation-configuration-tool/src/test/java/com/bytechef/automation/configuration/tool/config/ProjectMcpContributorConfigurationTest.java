@@ -49,14 +49,15 @@ class ProjectMcpContributorConfigurationTest {
     }
 
     @Test
-    void testWrapsOnlyTheWorkflowScopedWritesWithAnEnvironment() {
+    void testWrapsTheToolsThatValidateOrBindInAnEnvironment() {
         List<ToolCallback> toolCallbacks = createContributor(true).getToolCallbacks();
 
         assertThat(toolCallbacks)
             .filteredOn(toolCallback -> toolCallback instanceof EnvironmentScopedToolCallback)
             .extracting(toolCallback -> toolCallback.getToolDefinition()
                 .name())
-            .containsExactlyInAnyOrder("updateWorkflow", "saveWorkflowTestConnection");
+            .containsExactlyInAnyOrder(
+                "checkWorkflow", "createProjectWorkflow", "saveWorkflowTestConnection", "updateWorkflow");
     }
 
     @Test

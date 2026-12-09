@@ -87,7 +87,7 @@ class McpServerMcpContributorConfigurationTest {
                     .name()))
                 .findFirst()
                 .orElseThrow()
-                .call("{\"workspaceId\": 7}");
+                .call("{\"workspaceId\": 7, \"environment\": \"DEVELOPMENT\"}");
 
             assertThat(result).isEqualTo("[]");
             verify(workspaceMcpServerFacade).getWorkspaceMcpServers(7L);

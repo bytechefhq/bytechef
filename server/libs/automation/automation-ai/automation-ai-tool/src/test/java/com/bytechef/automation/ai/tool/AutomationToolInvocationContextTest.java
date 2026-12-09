@@ -22,8 +22,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import java.util.List;
@@ -177,11 +179,35 @@ class AutomationToolInvocationContextTest {
         }
 
         @Test
-        void testDefaultsToDevelopmentWhenContextCarriesNoEnvironment() {
-            assertThat(AutomationToolInvocationContext.resolveEnvironmentId(null, null))
-                .isEqualTo(Environment.DEVELOPMENT.ordinal());
-            assertThat(AutomationToolInvocationContext.resolveEnvironmentId(null, new ToolContext(Map.of("x", "y"))))
-                .isEqualTo(Environment.DEVELOPMENT.ordinal());
+        void testAsksForTheEnvironmentWhenNothingFixesIt() {
+            ToolContext toolContext = new ToolContext(Map.of("x", "y"));
+
+            assertThatThrownBy(() -> AutomationToolInvocationContext.resolveEnvironmentId(null, null))
+                .isInstanceOf(UnknownEnvironmentException.class)
+                .hasMessageStartingWith("environment is required - ask the user");
+            assertThatThrownBy(() -> AutomationToolInvocationContext.resolveEnvironmentId(null, toolContext))
+                .isInstanceOf(UnknownEnvironmentException.class);
+        }
+
+        @Test
+        void testUsesTheEnvironmentBoundToTheThreadWhenTheContextCarriesNone() {
+            EnvironmentContext.set(Environment.STAGING);
+
+            try {
+                assertThat(AutomationToolInvocationContext.resolveEnvironmentId(null, null))
+                    .isEqualTo(Environment.STAGING.ordinal());
+            } finally {
+                EnvironmentContext.clear();
+            }
+        }
+
+        @Test
+        void testAgentToolEnvironmentKeyIsUsedWhenTheScopedKeyIsAbsent() {
+            ToolContext toolContext = new ToolContext(
+                Map.of(AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L));
+
+            assertThat(AutomationToolInvocationContext.resolveEnvironmentId(null, toolContext))
+                .isEqualTo(Environment.PRODUCTION.ordinal());
         }
 
         @Test
@@ -245,6 +271,19 @@ class AutomationToolInvocationContextTest {
             assertThatThrownBy(() -> AutomationToolInvocationContext.resolveWorkspaceId(7L, null, workspaceFacade))
                 .isInstanceOf(WorkspaceNotAccessibleException.class)
                 .hasMessageContaining("not accessible");
+        }
+
+        @Test
+        void testTheApiKeyEnvironmentWinsOverTheEnvironmentBoundToTheThread() {
+            bindApiKey(Environment.STAGING, 7L);
+            EnvironmentContext.set(Environment.PRODUCTION);
+
+            try {
+                assertThat(AutomationToolInvocationContext.resolveEnvironmentId(null, null))
+                    .isEqualTo(Environment.STAGING.ordinal());
+            } finally {
+                EnvironmentContext.clear();
+            }
         }
 
         @Test

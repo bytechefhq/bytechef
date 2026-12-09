@@ -111,7 +111,7 @@ class WorkspaceScopedSubAgentToolCallbackTest {
                 "\"required\": [\"mcpServerId\"]}");
 
         String result = new WorkspaceScopedSubAgentToolCallback(schemaDelegate, workspaceFacade).call(
-            "{\"mcpServerId\": 5, \"workspaceId\": 42}");
+            "{\"mcpServerId\": 5, \"workspaceId\": 42, \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(result).isEqualTo("done");
         assertThat(new HashMap<String, Object>(JsonUtils.readMap(schemaDelegate.capturedInput)))
@@ -123,7 +123,8 @@ class WorkspaceScopedSubAgentToolCallbackTest {
         "\"42\"", "\" 42 \"", "42.0"
     })
     void testNumericStringAndIntegralWorkspaceIdsAreAccepted(String workspaceIdJson) {
-        String result = toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": " + workspaceIdJson + "}");
+        String result = toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": " + workspaceIdJson
+            + ", \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(result).isEqualTo("done");
         assertThat(delegate.capturedContext)
@@ -135,7 +136,8 @@ class WorkspaceScopedSubAgentToolCallbackTest {
         "42.5", "\"42.5\"", "true", "[42]", "{\"id\": 42}"
     })
     void testFractionalAndNonNumericWorkspaceIdsAreRejected(String workspaceIdJson) {
-        String result = toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": " + workspaceIdJson + "}");
+        String result = toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": " + workspaceIdJson
+            + ", \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(result)
             .contains("error")
@@ -165,7 +167,8 @@ class WorkspaceScopedSubAgentToolCallbackTest {
 
     @Test
     void testExplicitWorkspaceIdIsForwardedToDelegateContext() {
-        String result = toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42}");
+        String result =
+            toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(result).isEqualTo("done");
         assertThat(delegate.capturedContext)
@@ -197,12 +200,11 @@ class WorkspaceScopedSubAgentToolCallbackTest {
     }
 
     @Test
-    void testDefaultsEnvironmentToDevelopmentWhenOmitted() {
-        toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42}");
+    void testOmittedEnvironmentWithoutAnApiKeyOrChatEnvironmentAsksForOne() {
+        String result = toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42}");
 
-        assertThat(delegate.capturedContext)
-            .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 0L)
-            .containsEntry(AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 0L);
+        assertThat(result).contains("environment is required - ask the user");
+        assertThat(delegate.capturedContext).isNull();
     }
 
     @Test
@@ -239,7 +241,8 @@ class WorkspaceScopedSubAgentToolCallbackTest {
 
     @Test
     void testForwardsWorkspaceIdUnderAgentToolInvocationContextKeyToo() {
-        String result = toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42}");
+        String result =
+            toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(result).isEqualTo("done");
         assertThat(delegate.capturedContext)
@@ -250,7 +253,10 @@ class WorkspaceScopedSubAgentToolCallbackTest {
     void testChatWorkspaceIsUsedWhenNoWorkspaceIdIsGiven() {
         String result = toolCallback.call(
             "{\"request\": \"list servers\"}",
-            new ToolContext(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 7L)));
+            new ToolContext(
+                Map.of(
+                    AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 7L,
+                    AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 0L)));
 
         assertThat(result).isEqualTo("done");
         assertThat(delegate.capturedContext)
@@ -308,7 +314,8 @@ class WorkspaceScopedSubAgentToolCallbackTest {
         WorkspaceScopedSubAgentToolCallback copilotToolCallback =
             new WorkspaceScopedSubAgentToolCallback(copilotDelegate, workspaceFacade);
 
-        String result = copilotToolCallback.call("{\"request\": \"list tables\", \"workspaceId\": 43}");
+        String result = copilotToolCallback
+            .call("{\"request\": \"list tables\", \"workspaceId\": 43, \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(result).isEqualTo("delegated");
         assertThat(copilotToolCallback.getToolDefinition()
@@ -327,7 +334,7 @@ class WorkspaceScopedSubAgentToolCallbackTest {
         ToolCallback failingDelegate = new FailingDelegate(exception);
 
         String result = new WorkspaceScopedSubAgentToolCallback(failingDelegate, workspaceFacade).call(
-            "{\"request\": \"list servers\", \"workspaceId\": 42}");
+            "{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"DEVELOPMENT\"}");
 
         Map<String, ?> resultMap = JsonUtils.readMap(result);
 
@@ -340,7 +347,7 @@ class WorkspaceScopedSubAgentToolCallbackTest {
         ToolCallback failingDelegate = new FailingDelegate(new IllegalStateException("secret"));
 
         String result = new WorkspaceScopedSubAgentToolCallback(failingDelegate, workspaceFacade).call(
-            "{\"request\": \"list servers\", \"workspaceId\": 42}");
+            "{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(result).contains("IllegalStateException")
             .doesNotContain("secret");

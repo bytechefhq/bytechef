@@ -307,6 +307,17 @@ class ManagementMcpWorkflowAuthoringIntTest {
     }
 
     @Test
+    void testListConnectionsAsksForTheEnvironmentWhenTheSignedInCallerOmitsIt() {
+        authenticate(memberLogin, AuthorityConstants.USER);
+
+        ToolResult listResult = callToolAsIs(
+            "listConnections", Map.of("workspaceId", workspaceId, "componentName", "slack"));
+
+        assertThat(listResult.error()).isTrue();
+        assertThat(listResult.text()).startsWith("environment is required - ask the user");
+    }
+
+    @Test
     void testLookupPropertyOptionsResolvesOptionsWithAConnectionOfTheCallersWorkspace() {
         doReturn(List.of(new Option(ComponentDsl.option("general", SLACK_CHANNEL_ID))))
             .when(actionDefinitionFacade)
@@ -398,6 +409,31 @@ class ManagementMcpWorkflowAuthoringIntTest {
     }
 
     private ToolResult callTool(String name, Map<String, ?> input) {
+        ToolCallback toolCallback = toolCallbacks.get(name);
+
+        assertThat(toolCallback).as(name)
+            .isNotNull();
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        Map<String, ?> inputSchemaMap = JsonUtils.readMap(toolDefinition.inputSchema());
+
+        Object propertiesValue = inputSchemaMap.get("properties");
+
+        if (propertiesValue instanceof Map<?, ?> propertiesMap && propertiesMap.containsKey("environment") &&
+            !input.containsKey("environment")) {
+
+            Map<String, Object> inputWithEnvironment = new HashMap<>(input);
+
+            inputWithEnvironment.put("environment", Environment.DEVELOPMENT.name());
+
+            return callToolAsIs(name, inputWithEnvironment);
+        }
+
+        return callToolAsIs(name, input);
+    }
+
+    private ToolResult callToolAsIs(String name, Map<String, ?> input) {
         ToolCallback toolCallback = toolCallbacks.get(name);
 
         assertThat(toolCallback).as(name)

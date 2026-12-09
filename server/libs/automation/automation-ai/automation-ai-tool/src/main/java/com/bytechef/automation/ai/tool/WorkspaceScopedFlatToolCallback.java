@@ -130,7 +130,8 @@ public class WorkspaceScopedFlatToolCallback implements ToolCallback {
             Map<String, Object> forwardedContext = AutomationToolInvocationContext.toForwardedContext(
                 toolContext, resolvedWorkspaceId, environmentId);
 
-            return delegate.call(JsonUtils.write(inputNode), new ToolContext(forwardedContext));
+            return AutomationToolInvocationContext.callInEnvironment(
+                environmentId, () -> delegate.call(JsonUtils.write(inputNode), new ToolContext(forwardedContext)));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (RuntimeException exception) {
@@ -225,8 +226,8 @@ public class WorkspaceScopedFlatToolCallback implements ToolCallback {
                 .put("type", "string")
                 .put(
                     "description",
-                    "Target environment: DEVELOPMENT, STAGING, or PRODUCTION. Optional - defaults to the chat's "
-                        + "environment, or DEVELOPMENT.");
+                    "Target environment: DEVELOPMENT, STAGING, or PRODUCTION. Required unless the API key or the chat "
+                        + "already fixes it; ask the user which one to use, never guess.");
         }
 
         return JsonUtils.write(schemaObjectNode);

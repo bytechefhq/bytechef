@@ -42,7 +42,7 @@ public class ProjectMcpContributorConfiguration {
     private static final Set<String> EXCLUDED_TOOL_NAMES = Set.of("getProjectStatus", "searchProjects");
 
     private static final Set<String> ENVIRONMENT_SCOPED_TOOL_NAMES = Set.of(
-        "updateWorkflow", "saveWorkflowTestConnection");
+        "checkWorkflow", "createProjectWorkflow", "saveWorkflowTestConnection", "updateWorkflow");
 
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)

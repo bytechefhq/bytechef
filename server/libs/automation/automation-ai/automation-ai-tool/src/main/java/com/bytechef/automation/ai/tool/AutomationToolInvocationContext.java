@@ -20,12 +20,14 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.authentication.ApiKeyBoundPrincipal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -150,10 +152,26 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
         Object contextEnvironmentValue = getContextValue(toolContext, TOOL_CONTEXT_ENVIRONMENT_ID_KEY);
 
         if (contextEnvironmentValue == null) {
-            Environment environment = apiKeyBoundPrincipal == null
-                ? Environment.DEVELOPMENT : apiKeyBoundPrincipal.environment();
+            contextEnvironmentValue = getContextValue(
+                toolContext, AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY);
+        }
 
-            return environment.ordinal();
+        if (contextEnvironmentValue == null) {
+            if (apiKeyBoundPrincipal != null) {
+                Environment apiKeyEnvironment = apiKeyBoundPrincipal.environment();
+
+                return apiKeyEnvironment.ordinal();
+            }
+
+            Environment boundEnvironment = EnvironmentContext.fetchCurrentEnvironment();
+
+            if (boundEnvironment == null) {
+                throw new UnknownEnvironmentException(
+                    "environment is required - ask the user which environment to work in (DEVELOPMENT, STAGING " +
+                        "or PRODUCTION) and pass it as environment.");
+            }
+
+            return boundEnvironment.ordinal();
         }
 
         Long contextEnvironmentId = asLong(contextEnvironmentValue);
@@ -189,6 +207,22 @@ public record AutomationToolInvocationContext(@Nullable Long workspaceId, @Nulla
                 .toToolContext());
 
         return forwardedContext;
+    }
+
+    public static <T> T callInEnvironment(long environmentId, Supplier<T> call) {
+        Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
+
+        EnvironmentContext.set(Math.toIntExact(environmentId));
+
+        try {
+            return call.get();
+        } finally {
+            if (previousEnvironment == null) {
+                EnvironmentContext.clear();
+            } else {
+                EnvironmentContext.set(previousEnvironment);
+            }
+        }
     }
 
     public static Map<String, Object> withEnvironment(@Nullable ToolContext toolContext, long environmentId) {

@@ -17,9 +17,12 @@
 package com.bytechef.automation.configuration.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.ai.tool.UnknownEnvironmentException;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
@@ -72,6 +75,8 @@ class PersistedWorkflowCheckerTest {
 
     @Test
     void testReportsWarningsSeparatelyFromErrors() {
+        EnvironmentContext.set(Environment.DEVELOPMENT);
+
         when(workflowValidatorFacade.validateWorkflowById("wf-1", Environment.DEVELOPMENT.ordinal())).thenReturn(
             new WorkflowValidationResult(
                 List.of("Missing required connection: Email"),
@@ -90,10 +95,12 @@ class PersistedWorkflowCheckerTest {
     }
 
     @Test
-    void testValidatesAgainstDevelopmentWithoutARunEnvironment() {
-        when(workflowValidatorFacade.validateWorkflowById("wf-1", Environment.DEVELOPMENT.ordinal()))
-            .thenReturn(new WorkflowValidationResult(List.of(), List.of()));
+    void testAsksForTheEnvironmentWithoutARunEnvironment() {
+        PersistedWorkflowChecker persistedWorkflowChecker = new PersistedWorkflowChecker(workflowValidatorFacade);
 
-        assertThat(new PersistedWorkflowChecker(workflowValidatorFacade).check("wf-1")).isEmpty();
+        assertThatThrownBy(() -> persistedWorkflowChecker.check("wf-1"))
+            .isInstanceOf(UnknownEnvironmentException.class);
+
+        verifyNoInteractions(workflowValidatorFacade);
     }
 }

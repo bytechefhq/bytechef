@@ -31,13 +31,16 @@ import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -48,6 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class WorkspaceScopedFlatToolCallbackTest {
 
     private static final String CREATE_MCP_SERVER_SCHEMA =
@@ -116,7 +120,7 @@ class WorkspaceScopedFlatToolCallbackTest {
         assertThat(propertiesNode.has("workspaceId")).isTrue();
         assertThat(propertiesNode.path(ENVIRONMENT_FIELD)
             .path("description")
-            .asString()).contains("or DEVELOPMENT");
+            .asString()).contains("ask the user which one to use");
     }
 
     @Test
@@ -207,11 +211,22 @@ class WorkspaceScopedFlatToolCallbackTest {
     }
 
     @Test
-    void testDefaultsEnvironmentToDevelopmentWhenOmitted() {
-        toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42}");
+    void testOmittedEnvironmentWithoutAnApiKeyOrChatEnvironmentAsksForOne() {
+        String result =
+            toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42}");
 
-        assertThat(delegate.capturedContext)
-            .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 0L);
+        assertThat(jsonMapper.readTree(result)
+            .path("error")
+            .asString()).startsWith("environment is required - ask the user");
+        assertThat(delegate.capturedContext).isNull();
+    }
+
+    @Test
+    void testDelegateRunsWithTheResolvedEnvironmentBound() {
+        toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42, \"environment\": \"STAGING\"}");
+
+        assertThat(delegate.boundEnvironment).isEqualTo(Environment.STAGING);
+        assertThat(EnvironmentContext.fetchCurrentEnvironment()).isNull();
     }
 
     @Test
@@ -280,7 +295,8 @@ class WorkspaceScopedFlatToolCallbackTest {
     @Test
     void testEmptyInputToolIsHandledWithoutError() {
         String result = toolCallback.call(
-            "{}", new ToolContext(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 9L)));
+            "{\"environment\": \"DEVELOPMENT\"}",
+            new ToolContext(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 9L)));
 
         assertThat(result).isEqualTo("done");
         assertThat(delegate.capturedContext)
@@ -293,7 +309,8 @@ class WorkspaceScopedFlatToolCallbackTest {
             delegate.getToolDefinition(),
             new ExecutionException("Workflow w was not found", ProjectWorkflowErrorType.UPDATE_WORKFLOW));
 
-        String result = toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42}");
+        String result =
+            toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42, \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(jsonMapper.readTree(result)
             .path("error")
@@ -306,7 +323,8 @@ class WorkspaceScopedFlatToolCallbackTest {
 
         delegate.failure = exception;
 
-        String result = toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42}");
+        String result =
+            toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42, \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(jsonMapper.readTree(result)
             .path("error")
@@ -318,7 +336,8 @@ class WorkspaceScopedFlatToolCallbackTest {
         delegate.failure = new ToolExecutionException(
             delegate.getToolDefinition(), new IllegalStateException("secret"));
 
-        String result = toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42}");
+        String result =
+            toolCallback.call("{\"name\": \"my server\", \"workspaceId\": 42, \"environment\": \"DEVELOPMENT\"}");
 
         assertThat(result)
             .contains("IllegalStateException")
@@ -331,6 +350,7 @@ class WorkspaceScopedFlatToolCallbackTest {
         private Map<String, Object> capturedContext;
         private String capturedInput;
         private RuntimeException failure;
+        private Environment boundEnvironment;
 
         private ContextCapturingDelegate(String inputSchema) {
             this.inputSchema = inputSchema;
@@ -354,6 +374,7 @@ class WorkspaceScopedFlatToolCallbackTest {
         public String call(String toolInput, ToolContext toolContext) {
             capturedInput = toolInput;
             capturedContext = toolContext == null ? null : toolContext.getContext();
+            boundEnvironment = EnvironmentContext.fetchCurrentEnvironment();
 
             if (failure != null) {
                 throw failure;
