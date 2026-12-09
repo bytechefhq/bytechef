@@ -45,7 +45,12 @@ const WorkflowTriggerAndComponentsRow = ({
     workflowComponentDefinitions,
     workflowTaskDispatcherDefinitions,
 }: WorkflowTriggerAndComponentsRowProps) => {
-    const runsManually = workflow.triggers?.length === 0 && (workflow.workflowTriggerComponentNames?.length ?? 0) === 0;
+    const workflowTriggerComponentNames = workflow.workflowTriggerComponentNames ?? [];
+
+    const runsManually =
+        !workflow.triggers?.[0] &&
+        (workflowTriggerComponentNames[0] === MANUAL_COMPONENT_NAME ||
+            (workflow.triggers?.length === 0 && workflowTriggerComponentNames.length === 0));
 
     const triggerFromWorkflow = runsManually ? MANUAL_TRIGGER : workflow.triggers?.[0];
     const triggerComponentName = runsManually ? MANUAL_COMPONENT_NAME : workflow.workflowTriggerComponentNames?.[0];
