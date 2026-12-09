@@ -36,7 +36,7 @@ class PendingSubflowRequestTest {
     @Test
     void testJsonRoundTrip() {
         PendingSubflowRequest pendingSubflowRequest = new PendingSubflowRequest(
-            "wf-123", "newWorkflowCall", Map.of("amount", 42));
+            "req-1", "wf-123", "newWorkflowCall", Map.of("amount", 42));
 
         PendingSubflowRequest roundTripped = JsonUtils.read(
             JsonUtils.write(pendingSubflowRequest), PendingSubflowRequest.class);
@@ -58,9 +58,9 @@ class PendingSubflowRequestTest {
 
     @Test
     void testRejectsBlankIdentifiers() {
-        assertThatThrownBy(() -> new PendingSubflowRequest(" ", "newWorkflowCall", Map.of()))
+        assertThatThrownBy(() -> new PendingSubflowRequest("req-1", " ", "newWorkflowCall", Map.of()))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new PendingSubflowRequest("wf-123", "", Map.of()))
+        assertThatThrownBy(() -> new PendingSubflowRequest("req-1", "wf-123", "", Map.of()))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -70,12 +70,23 @@ class PendingSubflowRequestTest {
 
         inputs.put("amount", 42);
 
-        PendingSubflowRequest pendingSubflowRequest = new PendingSubflowRequest("wf-123", "newWorkflowCall", inputs);
+        PendingSubflowRequest pendingSubflowRequest =
+            new PendingSubflowRequest("req-1", "wf-123", "newWorkflowCall", inputs);
 
         inputs.put("amount", 43);
 
         assertThat(pendingSubflowRequest.inputs()).isEqualTo(Map.of("amount", 42));
         assertThatThrownBy(() -> ((Map<String, Object>) pendingSubflowRequest.inputs()).put("other", 1))
             .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void testReadsLegacyJsonWithoutRequestId() {
+        PendingSubflowRequest pendingSubflowRequest = JsonUtils.read(
+            "{\"workflowId\":\"wf-123\",\"inputsName\":\"newWorkflowCall\",\"inputs\":{\"amount\":42}}",
+            PendingSubflowRequest.class);
+
+        assertThat(pendingSubflowRequest.requestId()).isNull();
+        assertThat(pendingSubflowRequest.workflowId()).isEqualTo("wf-123");
     }
 }

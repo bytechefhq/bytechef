@@ -1,0 +1,18 @@
+---
+label: "Agent whose tool calls several sub-workflows in one round"
+inputs:
+- name: "subflows"
+  type: "string"
+  required: true
+- name: "maxParallelAgentSubflows"
+  type: "integer"
+  required: true
+outputs:
+- name: "toolResult"
+  value: "${callTools}"
+tasks:
+- name: "callTools"
+  type: "parallelAgentTool/v1"
+  parameters:
+    subflows: "${subflows}"
+    maxParallelAgentSubflows: "${maxParallelAgentSubflows}"

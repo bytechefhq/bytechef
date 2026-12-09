@@ -67,19 +67,24 @@ import com.bytechef.atlas.worker.message.route.TaskWorkerMessageRoute;
 import com.bytechef.atlas.worker.task.handler.DefaultTaskHandlerResolver;
 import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.atlas.worker.task.handler.TaskHandlerResolverChain;
+import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.message.broker.memory.AsyncMessageBroker;
 import com.bytechef.message.broker.memory.MemoryMessageBroker;
 import com.bytechef.message.event.MessageEvent;
 import com.bytechef.message.route.MessageRoute;
+import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages;
 import com.bytechef.platform.worker.task.SuspendTaskExecutionPostOutputProcessor;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
+import com.bytechef.platform.workflow.execution.SubflowBatch;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
@@ -100,25 +105,32 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.env.Environment;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -132,14 +144,18 @@ class AgentSubflowLauncherIntTest {
     private static final String AGENT_WORKFLOW = "agent-subflow-bridge-agent";
     private static final String AGENT_TWO_CALLS_WORKFLOW = "agent-subflow-bridge-agent-two-calls";
     private static final String BEFORE_SUSPEND_TASK = "beforeSuspend";
+    private static final String DUPLICATE_REQUEST_ID_SUBFLOW = "duplicate-request-id";
     private static final String FAILING_SUBFLOW = "agent-subflow-bridge-failing";
     private static final String FAST_SUBFLOW = "agent-subflow-bridge-fast";
     private static final String LOST_REQUEST_SUBFLOW = "agent-subflow-bridge-lost-request";
     private static final Duration JOB_STATUS_TIMEOUT = Duration.ofSeconds(20);
     private static final int MAX_DEPTH = 3;
+    private static final String MISSING_REQUEST_ID_SUBFLOW = "missing-request-id";
     private static final String MISSING_SUBFLOW = "agent-subflow-bridge-missing";
     private static final String NESTING_SUBFLOW = "agent-subflow-bridge-nesting";
+    private static final String PARALLEL_AGENT_WORKFLOW = "agent-subflow-bridge-parallel-agent";
     private static final String REQUEST_APPROVAL_TASK = "requestApproval";
+    private static final String SLOW_SUSPENDING_SUBFLOW = "agent-subflow-bridge-slow-suspending";
     private static final String SUSPENDING_SUBFLOW = "agent-subflow-bridge-suspending";
 
     @Autowired
@@ -376,6 +392,134 @@ class AgentSubflowLauncherIntTest {
     }
 
     /**
+     * The batch form of {@link #testSubflowThatSuspendsBeforeItsStopLandsIsCancelled}: a child of the agent's batch
+     * suspends after the agent's cancel sent it a stop, which the coordinator then rejects. The child's suspend must
+     * still end in a cancel.
+     */
+    @Test
+    void testBatchChildThatSuspendsBeforeItsStopLandsIsCancelled() throws InterruptedException {
+        Rig rig = new Rig();
+
+        CountDownLatch suspendTaskRunningLatch = new CountDownLatch(1);
+        CountDownLatch agentCancelledLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendedLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendHandledLatch = new CountDownLatch(1);
+        CountDownLatch subflowStopHandledLatch = new CountDownLatch(1);
+
+        rig.beforeTaskHandlerReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                suspendTaskRunningLatch.countDown();
+
+                await(agentCancelledLatch);
+            }
+        });
+        rig.afterCompletionReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                subflowSuspendedLatch.countDown();
+            }
+        });
+        rig.beforeStopReference.set(jobId -> await(subflowSuspendedLatch));
+        rig.afterStopReference.set(jobId -> subflowStopHandledLatch.countDown());
+        rig.afterApplicationEventReference.set(applicationEvent -> {
+            if (applicationEvent instanceof JobStatusApplicationEvent jobStatusApplicationEvent &&
+                jobStatusApplicationEvent.isSuspended() &&
+                rig.launchedSubflowJobIds.contains(jobStatusApplicationEvent.getJobId())) {
+
+                subflowSuspendHandledLatch.countDown();
+            }
+        });
+
+        long agentJobId = rig.startParallelAgent(List.of(SUSPENDING_SUBFLOW), 10, Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        await(suspendTaskRunningLatch);
+
+        rig.awaitBatchWithChildJobIds(agentJobId, 1);
+
+        assertEquals(
+            requestId(0),
+            MapUtils.getString(
+                rig.jobService.getJob(subflowJobId)
+                    .getMetadata(),
+                SubflowRequestConstants.AGENT_REQUEST_ID));
+
+        assertTrue(rig.jobResumeFacade.cancelSubflowWait(agentJobId));
+
+        agentCancelledLatch.countDown();
+
+        await(subflowSuspendHandledLatch);
+        await(subflowStopHandledLatch);
+
+        assertSubflowCancelled(rig, agentJobId, subflowJobId, getJobResumeId(rig, subflowJobId));
+    }
+
+    @Test
+    void testBatchChildOfAFailedAgentThatSuspendsBeforeItsStopLandsIsCancelled() throws InterruptedException {
+        Rig rig = new Rig();
+
+        CountDownLatch suspendTaskRunningLatch = new CountDownLatch(1);
+        CountDownLatch agentFailedLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendedLatch = new CountDownLatch(1);
+        CountDownLatch subflowSuspendHandledLatch = new CountDownLatch(1);
+        CountDownLatch subflowStopHandledLatch = new CountDownLatch(1);
+        CountDownLatch subflowStopReceivedLatch = new CountDownLatch(1);
+
+        rig.beforeTaskHandlerReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                suspendTaskRunningLatch.countDown();
+
+                await(agentFailedLatch);
+            }
+        });
+        rig.afterCompletionReference.set(taskExecution -> {
+            if (REQUEST_APPROVAL_TASK.equals(taskExecution.getName())) {
+                subflowSuspendedLatch.countDown();
+            }
+        });
+        rig.beforeStopReference.set(jobId -> {
+            subflowStopReceivedLatch.countDown();
+
+            await(subflowSuspendedLatch);
+        });
+        rig.afterStopReference.set(jobId -> subflowStopHandledLatch.countDown());
+        rig.afterApplicationEventReference.set(applicationEvent -> {
+            if (applicationEvent instanceof JobStatusApplicationEvent jobStatusApplicationEvent &&
+                jobStatusApplicationEvent.isSuspended() &&
+                rig.launchedSubflowJobIds.contains(jobStatusApplicationEvent.getJobId())) {
+
+                subflowSuspendHandledLatch.countDown();
+            }
+        });
+
+        long agentJobId = rig.startParallelAgent(List.of(SUSPENDING_SUBFLOW), 10, Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        await(suspendTaskRunningLatch);
+
+        rig.awaitBatchWithChildJobIds(agentJobId, 1);
+
+        Job agentJob = rig.jobService.getJob(agentJobId);
+
+        agentJob.setEndDate(Instant.now());
+        agentJob.setStatus(Job.Status.FAILED);
+
+        rig.jobService.update(agentJob);
+
+        rig.eventPublisher.publishEvent(new JobStatusApplicationEvent(agentJobId, Job.Status.FAILED));
+
+        await(subflowStopReceivedLatch);
+
+        agentFailedLatch.countDown();
+
+        await(subflowSuspendHandledLatch);
+        await(subflowStopHandledLatch);
+
+        assertSubflowCancelled(rig, agentJobId, Job.Status.FAILED, subflowJobId, getJobResumeId(rig, subflowJobId));
+    }
+
+    /**
      * The sub-workflow's suspend task completes and its completion is recorded; the stop of the cancelled agent's
      * sub-workflow then lands before the coordinator hands that completion to the suspend handler. The coordinator must
      * drop the completion, so the stopped sub-workflow neither suspends nor fails.
@@ -542,7 +686,7 @@ class AgentSubflowLauncherIntTest {
         Map<String, ?> toolResult = MapUtils.getMap(rig.awaitJobOutputs(agentJobId), "toolResult");
 
         assertEquals("failed", toolResult.get("status"));
-        assertEquals(AgentSubflowLauncher.LOST_REQUEST_ERROR, toolResult.get("error"));
+        assertEquals(AgentSubflowMessages.LOST_REQUEST_ERROR, toolResult.get("error"));
         assertTrue(rig.launchedSubflowJobIds.isEmpty());
     }
 
@@ -587,6 +731,610 @@ class AgentSubflowLauncherIntTest {
         assertEquals(Map.of("result", "nesting done"), toolResult.get("result"));
     }
 
+    @Test
+    void testBatchLaunchesOneChildPerRequestWithItsRequestIdAndTheSameDepth() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(FAST_SUBFLOW, FAST_SUBFLOW, FAST_SUBFLOW), 10, Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, 1));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> subflowOutcomes = rig.awaitSubflowOutcomes(agentJobId);
+
+        assertEquals(Set.of(requestId(0), requestId(1), requestId(2)), subflowOutcomes.keySet());
+
+        for (Object subflowOutcome : subflowOutcomes.values()) {
+            assertEquals(Map.of("status", "completed", "result", Map.of("result", "done")), subflowOutcome);
+        }
+
+        assertEquals(3, rig.launchedSubflowJobIds.size());
+
+        Job agentJob = rig.jobService.getJob(agentJobId);
+        Set<String> childRequestIds = new HashSet<>();
+
+        for (long subflowJobId : rig.launchedSubflowJobIds) {
+            Map<String, ?> subflowMetadata = rig.jobService.getJob(subflowJobId)
+                .getMetadata();
+
+            childRequestIds.add(MapUtils.getString(subflowMetadata, SubflowRequestConstants.AGENT_REQUEST_ID));
+
+            assertEquals(agentJobId, MapUtils.getLong(subflowMetadata, SubflowRequestConstants.AGENT_JOB_ID));
+            assertNotNull(MapUtils.getString(subflowMetadata, SubflowRequestConstants.AGENT_JOB_RESUME_ID));
+            assertEquals(2, MapUtils.getInteger(subflowMetadata, SubflowRequestConstants.SUBFLOW_DEPTH));
+        }
+
+        assertEquals(Set.of(requestId(0), requestId(1), requestId(2)), childRequestIds);
+        assertEquals(1, rig.launchedSubflowJobIds.stream()
+            .map(subflowJobId -> MapUtils.getString(
+                rig.jobService.getJob(subflowJobId)
+                    .getMetadata(),
+                SubflowRequestConstants.AGENT_JOB_RESUME_ID))
+            .distinct()
+            .count());
+        assertFalse(JobSuspends.fetchSubflowJobId(agentJob)
+            .isPresent());
+    }
+
+    @Test
+    void testBatchRecordsEveryChildJobIdInItsLedger() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(List.of(SUSPENDING_SUBFLOW, SUSPENDING_SUBFLOW), 10, Map.of());
+
+        long firstSubflowJobId = rig.awaitLaunchedSubflowJob(0);
+        long secondSubflowJobId = rig.awaitLaunchedSubflowJob(1);
+
+        rig.awaitJobStatus(firstSubflowJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(secondSubflowJobId, Job.Status.STOPPED);
+
+        SubflowBatch subflowBatch = rig.awaitBatchWithChildJobIds(agentJobId, 2);
+
+        assertEquals(Set.of(firstSubflowJobId, secondSubflowJobId), Set.copyOf(subflowBatch.runningChildJobIds()));
+        assertEquals(List.of(requestId(0), requestId(1)), List.copyOf(subflowBatch.entries()
+            .keySet()));
+    }
+
+    @Test
+    void testTooDeepBatchLaunchesNothingAndAnswersEveryCallWithTheDepthError() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(FAST_SUBFLOW, FAST_SUBFLOW), 10, Map.of(SubflowRequestConstants.SUBFLOW_DEPTH, MAX_DEPTH));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> subflowOutcomes = rig.awaitSubflowOutcomes(agentJobId);
+
+        Map<String, String> depthFailure = Map.of(
+            "status", "failed", "error", AgentSubflowLauncher.tooDeepError(MAX_DEPTH));
+
+        assertEquals(Map.of(requestId(0), depthFailure, requestId(1), depthFailure), subflowOutcomes);
+        assertTrue(rig.launchedSubflowJobIds.isEmpty());
+    }
+
+    @Test
+    void testBatchWithARepeatedRequestIdLaunchesNothingAndResumesWithTheLostRequestError()
+        throws InterruptedException {
+
+        assertMalformedBatchResumesWithTheLostRequestError(List.of(FAST_SUBFLOW, DUPLICATE_REQUEST_ID_SUBFLOW));
+    }
+
+    @Test
+    void testBatchWithARequestWithoutARequestIdLaunchesNothingAndResumesWithTheLostRequestError()
+        throws InterruptedException {
+
+        assertMalformedBatchResumesWithTheLostRequestError(List.of(FAST_SUBFLOW, MISSING_REQUEST_ID_SUBFLOW));
+    }
+
+    @Test
+    void testPartialLaunchFailureRecordsTheErrorAndLaunchesTheRest() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(List.of(FAST_SUBFLOW, MISSING_SUBFLOW, FAST_SUBFLOW), 10, Map.of());
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> subflowOutcomes = rig.awaitSubflowOutcomes(agentJobId);
+
+        assertEquals(
+            Map.of("status", "completed", "result", Map.of("result", "done")), subflowOutcomes.get(requestId(0)));
+        assertEquals(
+            Map.of("status", "completed", "result", Map.of("result", "done")), subflowOutcomes.get(requestId(2)));
+
+        Map<String, ?> failedOutcome = MapUtils.getRequiredMap(subflowOutcomes, requestId(1));
+
+        assertEquals("failed", failedOutcome.get("status"));
+        assertTrue(
+            ((String) failedOutcome.get("error")).contains("no principal found"),
+            "Expected the launch failure in the outcome, got: " + failedOutcome);
+        assertEquals(2, rig.launchedSubflowJobIds.size());
+    }
+
+    @Test
+    void testLaunchFailureIsRecordedInTheSameWriteAsTheChildJobIds() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(List.of(SUSPENDING_SUBFLOW, MISSING_SUBFLOW), 10, Map.of());
+
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        rig.awaitJobStatus(subflowJobId, Job.Status.STOPPED);
+        rig.awaitBatchWithChildJobIds(agentJobId, 1);
+
+        SubflowBatch childJobIdsWrite = rig.writtenSubflowBatches.stream()
+            .filter(subflowBatch -> subflowBatch.entries()
+                .get(requestId(0))
+                .childJobId() != null)
+            .findFirst()
+            .orElseThrow();
+
+        SubflowBatch.Entry failedEntry = childJobIdsWrite.entries()
+            .get(requestId(1));
+
+        assertEquals(SubflowBatch.State.DONE, failedEntry.state(), "The launch failure must land with the child ids");
+        assertTrue(
+            Objects.requireNonNull(failedEntry.error())
+                .contains("no principal found"),
+            "Expected the launch failure in the ledger, got: " + failedEntry);
+        assertEquals(1, rig.writtenSubflowBatches.stream()
+            .filter(subflowBatch -> subflowBatch.entries()
+                .get(requestId(1))
+                .state() == SubflowBatch.State.PENDING)
+            .count(), "Only the claim may hold the failed request as pending");
+
+        rig.resumeJob(subflowJobId, Map.of("decision", "approved"));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> subflowOutcomes = rig.awaitSubflowOutcomes(agentJobId);
+
+        assertEquals("completed", MapUtils.getRequiredMap(subflowOutcomes, requestId(0))
+            .get("status"));
+        assertEquals("failed", MapUtils.getRequiredMap(subflowOutcomes, requestId(1))
+            .get("status"));
+    }
+
+    @Test
+    void testTotalLaunchFailureResumesTheAgentAtOnce() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(List.of(MISSING_SUBFLOW, MISSING_SUBFLOW), 10, Map.of());
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> subflowOutcomes = rig.awaitSubflowOutcomes(agentJobId);
+
+        assertEquals(Set.of(requestId(0), requestId(1)), subflowOutcomes.keySet());
+
+        for (Object subflowOutcome : subflowOutcomes.values()) {
+            Map<?, ?> failedOutcome = (Map<?, ?>) subflowOutcome;
+
+            assertEquals("failed", failedOutcome.get("status"));
+            assertTrue(
+                ((String) failedOutcome.get("error")).contains("no principal found"),
+                "Expected the launch failure in the outcome, got: " + failedOutcome);
+        }
+
+        assertTrue(rig.launchedSubflowJobIds.isEmpty());
+    }
+
+    @Test
+    void testRepeatedSuspendEventLaunchesTheBatchOnce() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(List.of(SUSPENDING_SUBFLOW, SUSPENDING_SUBFLOW), 10, Map.of());
+
+        long firstSubflowJobId = rig.awaitLaunchedSubflowJob(0);
+        long secondSubflowJobId = rig.awaitLaunchedSubflowJob(1);
+
+        rig.awaitJobStatus(firstSubflowJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(secondSubflowJobId, Job.Status.STOPPED);
+
+        rig.taskCoordinator.onApplicationEvent(JobStatusApplicationEvent.suspended(agentJobId));
+
+        assertEquals(List.of(firstSubflowJobId, secondSubflowJobId), rig.launchedSubflowJobIds);
+
+        rig.resumeJob(firstSubflowJobId, Map.of("decision", "approved"));
+        rig.resumeJob(secondSubflowJobId, Map.of("decision", "approved"));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        assertEquals(Set.of(requestId(0), requestId(1)), rig.awaitSubflowOutcomes(agentJobId)
+            .keySet());
+        assertEquals(List.of(firstSubflowJobId, secondSubflowJobId), rig.launchedSubflowJobIds);
+    }
+
+    @Test
+    void testLegacySingleRequestStillLaunchesAndResumes() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(List.of(FAST_SUBFLOW), 1, Map.of());
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> toolResult = MapUtils.getMap(rig.awaitJobOutputs(agentJobId), "toolResult");
+
+        assertEquals(Map.of("status", "completed", "result", Map.of("result", "done")), toolResult);
+        assertEquals(1, rig.launchedSubflowJobIds.size());
+
+        Map<String, ?> subflowMetadata = rig.jobService.getJob(rig.launchedSubflowJobIds.getFirst())
+            .getMetadata();
+
+        assertFalse(subflowMetadata.containsKey(SubflowRequestConstants.AGENT_REQUEST_ID));
+        assertFalse(rig.jobService.getJob(agentJobId)
+            .getMetadata()
+            .containsKey(MetadataConstants.SUBFLOW_BATCH));
+    }
+
+    @Test
+    void testBatchLaunchedWhileTheAgentIsCancelledStopsEveryChild() throws InterruptedException {
+        Rig rig = new Rig();
+
+        AtomicBoolean cancelled = new AtomicBoolean();
+
+        rig.afterLaunchReference.set(agentJobId -> {
+            if (cancelled.getAndSet(true)) {
+                return;
+            }
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            JobSuspends.closeCancelledSubflowWait(agentJob);
+
+            agentJob.setStatus(Job.Status.CANCELLED);
+
+            rig.jobService.update(agentJob);
+        });
+
+        // The children stay on their first step until they are stopped, so the stop always finds them running.
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            long firstSubflowJobId = rig.awaitLaunchedSubflowJob(0);
+            long secondSubflowJobId = rig.awaitLaunchedSubflowJob(1);
+
+            for (long subflowJobId : List.of(firstSubflowJobId, secondSubflowJobId)) {
+                Job subflowJob = rig.awaitJobEnded(subflowJobId);
+
+                assertFalse(
+                    JobSuspends.isAwaitingSubflow(subflowJob)
+                        || subflowJob.getMetadata(MetadataConstants.JOB_RESUME_ID) != null,
+                    "The sub-workflow of a cancelled agent must be stopped, not left suspended");
+            }
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+
+        assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(agentJobId)
+            .getStatus());
+    }
+
+    @Test
+    void testStoppingTheAgentThroughTheStopPathEndsEveryChildAndNeverResumes() throws InterruptedException {
+        Rig rig = new Rig();
+
+        // The slow children stay on their first step until the test releases them, so the stop finds them running.
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(FAST_SUBFLOW, SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            SubflowBatch subflowBatch = rig.awaitBatchWithChildJobIds(agentJobId, 2);
+
+            String agentJobResumeId = subflowBatch.jobResumeId();
+
+            rig.stopJob(agentJobId);
+
+            for (long childJobId : subflowBatch.runningChildJobIds()) {
+                Job childJob = rig.awaitJobEnded(childJobId);
+
+                assertNotNull(childJob.getEndDate(), "Every running sub-workflow of the batch must be stopped");
+            }
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            assertEquals(Job.Status.CANCELLED, agentJob.getStatus());
+            assertEquals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+
+            rig.slowStepLatch.countDown();
+
+            AgentJobResumer agentJobResumer = rig.createAgentJobResumer();
+
+            List<Long> childJobIds = subflowBatch.runningChildJobIds();
+
+            for (int index = 0; index < childJobIds.size(); index++) {
+                assertFalse(
+                    agentJobResumer.record(
+                        agentJobId, agentJobResumeId, requestId(index + 1), childJobIds.get(index), Job.Status.STOPPED,
+                        null),
+                    "A cancelled agent must never be resumed by its batch");
+            }
+
+            agentJob = rig.jobService.getJob(agentJobId);
+
+            assertEquals(Job.Status.CANCELLED, agentJob.getStatus());
+            assertEquals(null, agentJob.getOutputs());
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testFailedAgentStopsItsRunningChildren() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            SubflowBatch subflowBatch = rig.awaitBatchWithChildJobIds(agentJobId, 2);
+
+            String agentJobResumeId = subflowBatch.jobResumeId();
+
+            // A parallel branch of the agent's workflow fails while the agent waits: the coordinator fails the job and
+            // publishes its FAILED status.
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            agentJob.setEndDate(Instant.now());
+            agentJob.setStatus(Job.Status.FAILED);
+
+            rig.jobService.update(agentJob);
+
+            rig.eventPublisher.publishEvent(new JobStatusApplicationEvent(agentJobId, Job.Status.FAILED));
+
+            for (long childJobId : subflowBatch.runningChildJobIds()) {
+                rig.awaitJobEnded(childJobId);
+            }
+
+            agentJob = rig.jobService.getJob(agentJobId);
+
+            assertEquals(Job.Status.FAILED, agentJob.getStatus());
+            assertEquals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+
+            // The consumed resume id makes any later record of the batch a no-op, even one that would close it.
+
+            AgentJobResumer agentJobResumer = rig.createAgentJobResumer();
+
+            List<Long> childJobIds = subflowBatch.runningChildJobIds();
+
+            for (int index = 0; index < childJobIds.size(); index++) {
+                assertFalse(
+                    agentJobResumer.record(
+                        agentJobId, agentJobResumeId, requestId(index), childJobIds.get(index), Job.Status.COMPLETED,
+                        null));
+            }
+
+            agentJob = rig.jobService.getJob(agentJobId);
+
+            assertEquals(Job.Status.FAILED, agentJob.getStatus());
+            assertEquals(null, agentJob.getMetadata(MetadataConstants.CLAIMED_JOB_RESUME_ID));
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testLaunchWriteThatFindsNoBatchStopsTheChildrenAndFailsTheAgent() throws InterruptedException {
+        Rig rig = new Rig();
+
+        AtomicBoolean removed = new AtomicBoolean();
+
+        rig.afterLaunchReference.set(agentJobId -> {
+            if (removed.getAndSet(true)) {
+                return;
+            }
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            Map<String, Object> metadata = new HashMap<>(agentJob.getMetadata());
+
+            metadata.remove(MetadataConstants.SUBFLOW_BATCH);
+
+            agentJob.setMetadata(metadata);
+
+            rig.jobService.update(agentJob);
+        });
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            rig.awaitLaunchedSubflowJob(1);
+
+            assertAgentFailedAndChildrenStopped(rig, agentJobId, "lost its sub-workflow batch");
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testLaunchWriteThatExhaustsItsRetriesStopsTheChildrenAndFailsTheAgent() throws InterruptedException {
+        Rig rig = new Rig();
+
+        // Every write of a waiting agent that would record a child id in its ledger loses to a concurrent writer.
+
+        rig.beforeSaveReference.set(job -> {
+            if (job.getStatus() == Job.Status.STOPPED && SubflowBatch.fetch(job)
+                .map(subflowBatch -> !subflowBatch.runningChildJobIds()
+                    .isEmpty())
+                .orElse(false)) {
+
+                throw new OptimisticLockingFailureException("Job %d lost the write".formatted(job.getId()));
+            }
+        });
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            rig.awaitLaunchedSubflowJob(1);
+
+            assertAgentFailedAndChildrenStopped(rig, agentJobId, "could not be recorded after");
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testBatchCompletionWithoutATaskExecutionToResumeFailsTheAgentAndStopsItsSiblings()
+        throws InterruptedException {
+
+        Rig rig = new Rig();
+
+        AtomicBoolean removed = new AtomicBoolean();
+
+        // The id is removed after the slow child is created and before the fast one is, so the fast child's
+        // completion always finds it missing.
+
+        rig.afterLaunchReference.set(agentJobId -> {
+            if (removed.getAndSet(true)) {
+                return;
+            }
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            Map<String, Object> metadata = new HashMap<>(agentJob.getMetadata());
+
+            metadata.remove(MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+            agentJob.setMetadata(metadata);
+
+            rig.jobService.update(agentJob);
+        });
+
+        long agentJobId = rig.startParallelAgent(List.of(SLOW_SUSPENDING_SUBFLOW, FAST_SUBFLOW), 10, Map.of());
+
+        try {
+            rig.awaitLaunchedSubflowJob(1);
+
+            Job agentJob = rig.awaitJobStatus(agentJobId, Job.Status.FAILED);
+
+            assertFailedWith(agentJob, MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+            rig.awaitJobEnded(rig.launchedSubflowJobIds.get(0));
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testChildEventOnACorruptBatchFailsTheAgentAndStopsItsSiblings() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(SLOW_SUSPENDING_SUBFLOW, SLOW_SUSPENDING_SUBFLOW), 10, Map.of());
+
+        try {
+            SubflowBatch subflowBatch = rig.awaitBatchWithChildJobIds(agentJobId, 2);
+
+            List<Long> childJobIds = subflowBatch.runningChildJobIds();
+
+            Job agentJob = rig.jobService.getJob(agentJobId);
+
+            Map<String, Object> metadata = new HashMap<>(agentJob.getMetadata());
+            Map<String, Object> storedBatch = new HashMap<>(
+                MapUtils.getRequiredMap(metadata, MetadataConstants.SUBFLOW_BATCH, Object.class));
+            Map<String, Object> entries = new HashMap<>(
+                MapUtils.getRequiredMap(storedBatch, "entries", Object.class));
+            String corruptRequestId = entries.keySet()
+                .iterator()
+                .next();
+            Map<String, Object> corruptEntry = new HashMap<>(
+                MapUtils.getRequiredMap(entries, corruptRequestId, Object.class));
+
+            corruptEntry.put("state", "BOGUS");
+            entries.put(corruptRequestId, corruptEntry);
+            storedBatch.put("entries", entries);
+            metadata.put(MetadataConstants.SUBFLOW_BATCH, storedBatch);
+
+            agentJob.setMetadata(metadata);
+
+            rig.jobService.update(agentJob);
+
+            // A child event now finds a ledger it cannot read.
+
+            rig.stopJob(childJobIds.get(0));
+
+            agentJob = rig.awaitJobStatus(agentJobId, Job.Status.FAILED);
+
+            assertFailedWith(agentJob, "missing or unreadable");
+
+            for (long childJobId : childJobIds) {
+                rig.awaitJobEnded(childJobId);
+            }
+        } finally {
+            rig.slowStepLatch.countDown();
+        }
+    }
+
+    @Test
+    void testLaunchClaimThatLosesToAnUnrelatedWriteIsRetriedAndLaunches() throws InterruptedException {
+        Rig rig = new Rig();
+
+        AtomicBoolean interfered = new AtomicBoolean();
+
+        // Just before the launch claim lands, an unrelated writer (a label change) bumps the agent's version.
+
+        rig.beforeSaveReference.set(job -> {
+            Object resumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
+
+            if (resumeId == null ||
+                !resumeId.equals(job.getMetadata(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID)) ||
+                SubflowBatch.fetch(job)
+                    .isEmpty()
+                ||
+                interfered.getAndSet(true)) {
+
+                return;
+            }
+
+            Job concurrentCopy = rig.jobService.getJob(Objects.requireNonNull(job.getId()));
+
+            concurrentCopy.setLabel("concurrently updated");
+
+            rig.jobService.update(concurrentCopy);
+        });
+
+        long agentJobId = rig.startParallelAgent(List.of(FAST_SUBFLOW, FAST_SUBFLOW), 10, Map.of());
+
+        Map<String, ?> subflowOutcomes = rig.awaitSubflowOutcomes(agentJobId);
+
+        assertTrue(interfered.get(), "The claim must have met the concurrent write");
+        assertEquals(2, subflowOutcomes.size());
+        assertEquals(2, rig.launchedSubflowJobIds.size());
+        assertEquals(Job.Status.COMPLETED, rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED)
+            .getStatus());
+    }
+
+    private static void assertAgentFailedAndChildrenStopped(Rig rig, long agentJobId, String reason)
+        throws InterruptedException {
+
+        Job agentJob = rig.awaitJobStatus(agentJobId, Job.Status.FAILED);
+
+        assertFailedWith(agentJob, reason);
+
+        for (long childJobId : rig.launchedSubflowJobIds) {
+            rig.awaitJobEnded(childJobId);
+        }
+    }
+
+    private static void assertFailedWith(Job agentJob, String reason) {
+        ExecutionError executionError = agentJob.getError();
+
+        assertNotNull(executionError, "The failed agent must carry an error");
+
+        String message = Objects.requireNonNull(executionError.getMessage(), "The agent's error has no message");
+
+        assertTrue(
+            message.contains("Agent job " + agentJob.getId()) && message.contains(reason),
+            "Unexpected error of the failed agent: " + message);
+        assertNotNull(agentJob.getEndDate());
+    }
+
     private static void assertSubflowStopped(Rig rig, long agentJobId, long subflowJobId) {
         Job subflowJob = rig.jobService.getJob(subflowJobId);
 
@@ -605,11 +1353,17 @@ class AgentSubflowLauncherIntTest {
     }
 
     private static void assertSubflowCancelled(Rig rig, long agentJobId, long subflowJobId, String subflowJobResumeId) {
+        assertSubflowCancelled(rig, agentJobId, Job.Status.CANCELLED, subflowJobId, subflowJobResumeId);
+    }
+
+    private static void assertSubflowCancelled(
+        Rig rig, long agentJobId, Job.Status agentJobStatus, long subflowJobId, String subflowJobResumeId) {
+
         Job subflowJob = rig.jobService.getJob(subflowJobId);
 
         assertEquals(
             Job.Status.CANCELLED, subflowJob.getStatus(),
-            "The suspended sub-workflow of a cancelled agent must be cancelled");
+            "The suspended sub-workflow of a " + agentJobStatus + " agent must be cancelled");
         assertNotNull(subflowJob.getEndDate());
         assertEquals(subflowJobResumeId, subflowJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
         assertEquals(subflowJobResumeId, subflowJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
@@ -620,7 +1374,7 @@ class AgentSubflowLauncherIntTest {
         assertEquals(JobResumeOutcome.GONE, rig.jobResumeFacade.resumeExpiredJob(subflowJobResumeId));
         assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(subflowJobId)
             .getStatus());
-        assertEquals(Job.Status.CANCELLED, rig.jobService.getJob(agentJobId)
+        assertEquals(agentJobStatus, rig.jobService.getJob(agentJobId)
             .getStatus());
     }
 
@@ -653,6 +1407,26 @@ class AgentSubflowLauncherIntTest {
         rig.jobService.update(agentJob);
     }
 
+    private void assertMalformedBatchResumesWithTheLostRequestError(List<String> subflowNames)
+        throws InterruptedException {
+
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(subflowNames, 10, Map.of());
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        // A flat failure: the agent answers every pending call of the batch with the lost-request error, since it
+        // cannot tell which call the outcome belongs to.
+        assertEquals(
+            Map.of("status", "failed", "error", AgentSubflowMessages.LOST_REQUEST_ERROR),
+            MapUtils.getRequiredMap(rig.awaitJobOutputs(agentJobId), "toolResult"));
+        assertTrue(rig.launchedSubflowJobIds.isEmpty());
+        assertFalse(
+            SubflowBatch.fetch(rig.jobService.getJob(agentJobId))
+                .isPresent());
+    }
+
     private static Object callSubflowAsAgentTool(TaskExecution taskExecution) {
         Object resumeData = taskExecution.getMetadata()
             .get(MetadataConstants.RESUME_DATA);
@@ -670,8 +1444,69 @@ class AgentSubflowLauncherIntTest {
         return new ActionContext.Suspend(
             Map.of(
                 MetadataConstants.SUBFLOW_RESUME, true, SubflowRequestConstants.PENDING_SUBFLOW,
-                new PendingSubflowRequest(encodeWorkflowId(subflowName), "newWorkflowCall", Map.of("amount", 5))),
+                new PendingSubflowRequest(null, encodeWorkflowId(subflowName), "newWorkflowCall", Map.of("amount", 5))),
             null);
+    }
+
+    /**
+     * Registers one sub-workflow call per name in {@code subflows}, writing the suspend keys the workflow component's
+     * sub-workflow tools write for the given {@code maxParallelAgentSubflows}.
+     */
+    private static Object callSubflowsAsAgentTools(TaskExecution taskExecution) {
+        Object resumeData = taskExecution.getMetadata()
+            .get(MetadataConstants.RESUME_DATA);
+
+        if (resumeData != null) {
+            return resumeData;
+        }
+
+        Map<String, ?> parameters = taskExecution.getParameters();
+
+        int maxParallelAgentSubflows = MapUtils.getRequiredInteger(parameters, "maxParallelAgentSubflows");
+        String[] subflowNames = MapUtils.getRequiredString(parameters, "subflows")
+            .split(",");
+
+        List<PendingSubflowRequest> pendingSubflowRequests = new ArrayList<>();
+        List<String> requestIds = new ArrayList<>();
+
+        for (int index = 0; index < subflowNames.length; index++) {
+            String subflowName = subflowNames[index];
+
+            // The malformed names write a request that repeats the previous call's request id, or has none, and call
+            // the fast sub-workflow.
+            String pendingRequestId = switch (subflowName) {
+                case DUPLICATE_REQUEST_ID_SUBFLOW -> requestId(index - 1);
+                case MISSING_REQUEST_ID_SUBFLOW -> null;
+                default -> requestId(index);
+            };
+            String workflowName = DUPLICATE_REQUEST_ID_SUBFLOW.equals(subflowName) ||
+                MISSING_REQUEST_ID_SUBFLOW.equals(subflowName) ? FAST_SUBFLOW : subflowName;
+
+            pendingSubflowRequests.add(
+                new PendingSubflowRequest(
+                    pendingRequestId, encodeWorkflowId(workflowName), "newWorkflowCall", Map.of("amount", index)));
+            requestIds.add(requestId(index));
+        }
+
+        Map<String, Object> continueParameters = new HashMap<>();
+
+        continueParameters.put(MetadataConstants.SUBFLOW_RESUME, true);
+        continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOWS, pendingSubflowRequests);
+
+        if (maxParallelAgentSubflows > 1) {
+            continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULTS, requestIds);
+        }
+
+        if (pendingSubflowRequests.size() == 1) {
+            continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOW, pendingSubflowRequests.getFirst());
+            continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULT, requestIds.getFirst());
+        }
+
+        return new ActionContext.Suspend(continueParameters, null);
+    }
+
+    private static String requestId(int index) {
+        return "request-" + index;
     }
 
     private static Object suspendUntilResumed(TaskExecution taskExecution) {
@@ -740,6 +1575,8 @@ class AgentSubflowLauncherIntTest {
             new AtomicReference<>();
         private final AtomicReference<LongConsumer> beforeStopReference = new AtomicReference<>();
         private final AtomicReference<Consumer<TaskExecution>> beforeTaskHandlerReference = new AtomicReference<>();
+        private final AtomicReference<Consumer<Job>> beforeSaveReference = new AtomicReference<>();
+        private final ApplicationEventPublisher eventPublisher;
         private final AtomicReference<String> firstErrorReference = new AtomicReference<>();
         private final AtomicReference<Long> grandchildJobIdReference = new AtomicReference<>();
         private final JobFacade jobFacade;
@@ -748,15 +1585,19 @@ class AgentSubflowLauncherIntTest {
         private final List<Long> launchedSubflowJobIds = new CopyOnWriteArrayList<>();
         private final AsyncMessageBroker messageBroker;
         private final List<TaskExecutionErrorEvent> publishedTaskErrorEvents = new CopyOnWriteArrayList<>();
+        private final CountDownLatch slowStepLatch = new CountDownLatch(1);
+        private final List<SubflowBatch> writtenSubflowBatches = new CopyOnWriteArrayList<>();
         private final TaskCoordinator taskCoordinator;
         private final TaskExecutionService taskExecutionService;
-        private final TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
+        private final TaskStateFacade taskStateFacade = new PersistingTaskStateFacade(new InMemoryTaskStateFacade());
 
         private Rig() {
             InMemoryTaskExecutionRepository taskExecutionRepository =
                 new NonPersistentHandledFlagTaskExecutionRepository();
 
-            jobService = new JobServiceImpl(new InMemoryJobRepository(taskExecutionRepository, new JsonMapper()));
+            jobService = new JobServiceImpl(
+                new VersionedInMemoryJobRepository(
+                    taskExecutionRepository, new JsonMapper(), beforeSaveReference, writtenSubflowBatches));
 
             taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
 
@@ -764,10 +1605,12 @@ class AgentSubflowLauncherIntTest {
 
             messageBroker = new AsyncMessageBroker(environment);
 
-            ApplicationEventPublisher eventPublisher = createEventPublisher(messageBroker, publishedTaskErrorEvents);
+            eventPublisher = createEventPublisher(messageBroker, publishedTaskErrorEvents);
 
             jobFacade = new JobFacadeImpl(
                 eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService);
+
+            // The real stop path, wired to the rig's services: the transactions are the rig's plain in-memory writes.
 
             StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
 
@@ -775,6 +1618,13 @@ class AgentSubflowLauncherIntTest {
                 eventPublisher, beanFactory.getBeanProvider(ApprovalTokens.class), jobFacade, jobService,
                 beanFactory.getBeanProvider(MeterRegistry.class), TransactionOperations.withoutTransaction(),
                 taskExecutionService, taskStateFacade);
+
+            StaticListableBeanFactory jobResumeFacadeBeanFactory = new StaticListableBeanFactory();
+
+            jobResumeFacadeBeanFactory.addBean("jobResumeFacade", jobResumeFacade);
+
+            ObjectProvider<JobResumeFacade> jobResumeFacadeProvider = jobResumeFacadeBeanFactory.getBeanProvider(
+                JobResumeFacade.class);
 
             ChildJobPrincipalFactory childJobPrincipalFactory = new RecordingChildJobPrincipalFactory(
                 jobFacade, afterLaunchReference, grandchildJobIdReference, launchedSubflowJobIds);
@@ -824,8 +1674,11 @@ class AgentSubflowLauncherIntTest {
 
             List<ApplicationEventListener> applicationEventListeners = List.of(
                 new AgentSubflowLauncher(
-                    childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, MAX_DEPTH, taskStateFacade),
-                new AgentSubflowResumeListener(jobFacade, jobService, taskExecutionService, taskFileStorage),
+                    eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
+                    MAX_DEPTH, taskExecutionService, taskFileStorage, taskStateFacade),
+                new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
+                new AgentSubflowResumeListener(
+                    eventPublisher, jobFacade, jobService, taskExecutionService, taskFileStorage),
                 new SubflowJobStatusEventListener(
                     SpelEvaluator.create(), eventPublisher, jobService, taskExecutionService, taskFileStorage),
                 new TaskStartedApplicationEventListener(taskExecutionService, taskDispatcherChain, jobService));
@@ -911,6 +1764,8 @@ class AgentSubflowLauncherIntTest {
         private Map<String, TaskHandler<?>> createTaskHandlerMap() {
             return Map.of(
                 "agentTool/v1", AgentSubflowLauncherIntTest::callSubflowAsAgentTool,
+                "parallelAgentTool/v1", AgentSubflowLauncherIntTest::callSubflowsAsAgentTools,
+                "slow/v1", taskExecution -> awaitSlowStepRelease(),
                 "suspend/v1", taskExecution -> {
                     runHook(beforeTaskHandlerReference, taskExecution);
 
@@ -930,6 +1785,48 @@ class AgentSubflowLauncherIntTest {
         long startAgent(String workflowName, Map<String, ?> inputs, Map<String, ?> metadata) {
             return jobFacade.createJob(
                 new JobParametersDTO(encodeWorkflowId(workflowName), inputs, metadata));
+        }
+
+        long startParallelAgent(List<String> subflowNames, int maxParallelAgentSubflows, Map<String, ?> metadata) {
+            return startAgent(
+                PARALLEL_AGENT_WORKFLOW,
+                Map.of(
+                    "subflows", String.join(",", subflowNames), "maxParallelAgentSubflows", maxParallelAgentSubflows),
+                metadata);
+        }
+
+        Map<String, ?> awaitSubflowOutcomes(long agentJobId) throws InterruptedException {
+            Map<String, ?> toolResult = MapUtils.getRequiredMap(awaitJobOutputs(agentJobId), "toolResult");
+
+            return MapUtils.getRequiredMap(toolResult, MetadataConstants.SUBFLOW_OUTCOMES);
+        }
+
+        SubflowBatch awaitBatchWithChildJobIds(long agentJobId, int count) throws InterruptedException {
+            Instant deadline = Instant.now()
+                .plus(JOB_STATUS_TIMEOUT);
+
+            while (true) {
+                Job agentJob = jobService.getJob(agentJobId);
+
+                Optional<SubflowBatch> subflowBatch = SubflowBatch.fetch(agentJob);
+
+                if (subflowBatch.isPresent() && subflowBatch.get()
+                    .runningChildJobIds()
+                    .size() == count) {
+
+                    return subflowBatch.get();
+                }
+
+                if (Instant.now()
+                    .isAfter(deadline)) {
+
+                    throw new AssertionError(
+                        "Agent job %d never recorded %d child jobs, its metadata is %s%s".formatted(
+                            agentJobId, count, agentJob.getMetadata(), describeFirstError()));
+                }
+
+                Thread.sleep(10);
+            }
         }
 
         long awaitLaunchedSubflowJob(int index) throws InterruptedException {
@@ -967,6 +1864,32 @@ class AgentSubflowLauncherIntTest {
                     throw new AssertionError(
                         "Job %d never reached %s, it is %s%s".formatted(
                             jobId, status, job.getStatus(), describeFirstError()));
+                }
+
+                Thread.sleep(10);
+            }
+        }
+
+        Job awaitJobEnded(long jobId) throws InterruptedException {
+            Instant deadline = Instant.now()
+                .plus(JOB_STATUS_TIMEOUT);
+
+            while (true) {
+                Job job = jobService.getJob(jobId);
+
+                if (job.getStatus() == Job.Status.CANCELLED ||
+                    (job.getStatus() == Job.Status.STOPPED && job.getEndDate() != null &&
+                        job.getMetadata(MetadataConstants.JOB_RESUME_ID) == null)) {
+
+                    return job;
+                }
+
+                if (Instant.now()
+                    .isAfter(deadline)) {
+
+                    throw new AssertionError(
+                        "Job %d was never stopped, it is %s with metadata %s%s".formatted(
+                            jobId, job.getStatus(), job.getMetadata(), describeFirstError()));
                 }
 
                 Thread.sleep(10);
@@ -1014,6 +1937,21 @@ class AgentSubflowLauncherIntTest {
             }
         }
 
+        AgentJobResumer createAgentJobResumer() {
+            return new AgentJobResumer(
+                new AgentJobFailer(eventPublisher, jobService), jobFacade, jobService,
+                new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
+        }
+
+        /**
+         * Stops a job as {@code JobApiController.stopJob} does.
+         */
+        void stopJob(long jobId) {
+            if (!jobResumeFacade.cancelApproval(jobId) && !jobResumeFacade.cancelSubflowWait(jobId)) {
+                jobFacade.stopJob(jobId);
+            }
+        }
+
         void resumeJob(long jobId, Map<String, ?> data) {
             jobFacade.resumeJob(
                 jobId,
@@ -1030,6 +1968,21 @@ class AgentSubflowLauncherIntTest {
                 .filter(taskExecution -> Objects.equals(jobId, taskExecution.getJobId()))
                 .map(taskExecution -> String.valueOf(taskExecution.getError()))
                 .toList();
+        }
+
+        private String awaitSlowStepRelease() {
+            try {
+                if (!slowStepLatch.await(JOB_STATUS_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                    throw new IllegalStateException("The slow step was never released");
+                }
+            } catch (InterruptedException exception) {
+                Thread.currentThread()
+                    .interrupt();
+
+                throw new IllegalStateException("Interrupted while the slow step waited", exception);
+            }
+
+            return "slow step done";
         }
 
         private String describeFirstError() {
@@ -1089,6 +2042,112 @@ class AgentSubflowLauncherIntTest {
         @Override
         public void handle(TaskExecution taskExecution) {
             throw new UnsupportedOperationException();
+        }
+    }
+
+    /**
+     * Stores every value as its JSON form, as the persistent task state does, so a reader gets maps, not the records
+     * that were saved.
+     */
+    private record PersistingTaskStateFacade(TaskStateFacade taskStateFacade) implements TaskStateFacade {
+
+        @Override
+        public void delete(JobResumeId jobResumeId) {
+            taskStateFacade.delete(jobResumeId);
+        }
+
+        @Override
+        public <T> Optional<T> fetchValue(JobResumeId jobResumeId) {
+            return taskStateFacade.fetchValue(jobResumeId);
+        }
+
+        @Override
+        public <T> Optional<T> fetchUnlockedValue(JobResumeId jobResumeId) {
+            return taskStateFacade.fetchUnlockedValue(jobResumeId);
+        }
+
+        @Override
+        public void save(JobResumeId jobResumeId, Object value) {
+            taskStateFacade.save(
+                jobResumeId,
+                ConvertUtils.convertValue(ConvertUtils.convertValue(value, Object.class), value.getClass()));
+        }
+    }
+
+    /**
+     * Rejects a write made from an out-of-date copy of a job, as the versioned writes of the JDBC repository do, so
+     * concurrent writers of the agent job race here as they do in production.
+     */
+    private static final class VersionedInMemoryJobRepository extends InMemoryJobRepository {
+
+        private static final String VERSION = "version";
+
+        private final AtomicReference<Consumer<Job>> beforeSaveReference;
+        private final List<SubflowBatch> writtenSubflowBatches;
+
+        private VersionedInMemoryJobRepository(
+            InMemoryTaskExecutionRepository inMemoryTaskExecutionRepository, JsonMapper jsonMapper,
+            AtomicReference<Consumer<Job>> beforeSaveReference, List<SubflowBatch> writtenSubflowBatches) {
+
+            super(inMemoryTaskExecutionRepository, jsonMapper);
+
+            this.beforeSaveReference = beforeSaveReference;
+            this.writtenSubflowBatches = writtenSubflowBatches;
+        }
+
+        /**
+         * Runs the rig's save hook, which may write the job concurrently or throw, then saves with a version check.
+         */
+        @Override
+        public synchronized Job save(Job job) {
+            Consumer<Job> beforeSave = beforeSaveReference.get();
+
+            if (beforeSave != null && !job.isNew()) {
+                beforeSave.accept(job);
+            }
+
+            if (!job.isNew()) {
+                Optional<Job> storedJob = findById(job.getId());
+
+                if (storedJob.isPresent() && storedJob.get()
+                    .getVersion() != job.getVersion()) {
+
+                    throw new OptimisticLockingFailureException(
+                        "Job %d was updated concurrently".formatted(job.getId()));
+                }
+            }
+
+            ReflectionTestUtils.setField(job, VERSION, job.getVersion() + 1);
+
+            Job savedJob = super.save(job);
+
+            SubflowBatch.fetch(savedJob)
+                .ifPresent(writtenSubflowBatches::add);
+
+            return savedJob;
+        }
+
+        @Override
+        public synchronized int updateStatusAndClearEndDateIfCurrentStatus(
+            long id, int currentStatus, int newStatus) {
+
+            Optional<Job> storedJob = findById(id);
+
+            if (storedJob.isEmpty() || storedJob.get()
+                .getStatus()
+                .ordinal() != currentStatus) {
+
+                return 0;
+            }
+
+            Job job = storedJob.get();
+
+            job.setEndDate(null);
+            job.setStatus(Job.Status.values()[newStatus]);
+
+            save(job);
+
+            return 1;
         }
     }
 

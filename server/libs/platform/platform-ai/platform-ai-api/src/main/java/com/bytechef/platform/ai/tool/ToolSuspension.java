@@ -18,8 +18,11 @@ package com.bytechef.platform.ai.tool;
 
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -36,6 +39,10 @@ import org.jspecify.annotations.Nullable;
 public final class ToolSuspension {
 
     public static final String SUSPENDED_TOOL_RESULT = "__BYTECHEF_SUSPENDED_TOOL_RESULT__";
+
+    public static final String SUSPENDED_TOOL_RESULTS = "__BYTECHEF_SUSPENDED_TOOL_RESULTS__";
+
+    public static final String DEFERRED_TOOL_RESULT_SENTINEL = "__BYTECHEF_TOOL_DEFERRED__";
 
     private static final String SUSPENDED_TOOL_RESULT_PREFIX = "__BYTECHEF_TOOL_SUSPENDED__:";
 
@@ -54,7 +61,7 @@ public final class ToolSuspension {
                 "A tool must suspend the agent's action context before it returns the suspended tool result.");
         }
 
-        String suspendedToolResult = SUSPENDED_TOOL_RESULT_PREFIX + UUID.randomUUID();
+        String suspendedToolResult = newSuspendedToolResult();
 
         Map<String, Object> continueParameters = new HashMap<>(suspend.continueParameters());
 
@@ -63,6 +70,64 @@ public final class ToolSuspension {
         actionContext.suspend(new Suspend(continueParameters, suspend.expiresAt()));
 
         return suspendedToolResult;
+    }
+
+    /**
+     * No suspend side effect.
+     */
+    public static String newSuspendedToolResult() {
+        return SUSPENDED_TOOL_RESULT_PREFIX + UUID.randomUUID();
+    }
+
+    /**
+     * Returned instead of suspending while a sub-workflow batch is open; the call is issued again after the batch
+     * resumes.
+     */
+    public static String deferredToolResult() {
+        return DEFERRED_TOOL_RESULT_SENTINEL;
+    }
+
+    public static boolean isDeferredToolResult(@Nullable String toolResult) {
+        return DEFERRED_TOOL_RESULT_SENTINEL.equals(toolResult) ||
+            ("\"" + DEFERRED_TOOL_RESULT_SENTINEL + "\"").equals(toolResult);
+    }
+
+    /**
+     * The list of a batch, or the single legacy marker.
+     */
+    public static List<String> getSuspendedToolResults(@Nullable Suspend suspend) {
+        if (suspend == null) {
+            return List.of();
+        }
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        if (continueParameters.get(SUSPENDED_TOOL_RESULTS) instanceof List<?> markers) {
+            List<String> suspendedToolResults = new ArrayList<>();
+
+            for (Object marker : markers) {
+                if (marker instanceof String string) {
+                    suspendedToolResults.add(string);
+                }
+            }
+
+            return suspendedToolResults;
+        }
+
+        String suspendedToolResult = getSuspendedToolResult(suspend);
+
+        return suspendedToolResult == null ? List.of() : List.of(suspendedToolResult);
+    }
+
+    public static boolean isSubflowBatch(@Nullable Suspend suspend) {
+        if (suspend == null) {
+            return false;
+        }
+
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        return Boolean.TRUE.equals(continueParameters.get(MetadataConstants.SUBFLOW_RESUME)) &&
+            continueParameters.get(SUSPENDED_TOOL_RESULTS) != null;
     }
 
     public static @Nullable String getSuspendedToolResult(@Nullable Suspend suspend) {
@@ -91,7 +156,13 @@ public final class ToolSuspension {
     }
 
     public static boolean isSuspendedToolResult(@Nullable String toolResult, @Nullable Suspend suspend) {
-        return isSuspendedToolResult(toolResult, getSuspendedToolResult(suspend));
+        for (String suspendedToolResult : getSuspendedToolResults(suspend)) {
+            if (isSuspendedToolResult(toolResult, suspendedToolResult)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static boolean isSuspendedToolResult(@Nullable String toolResult, @Nullable String suspendedToolResult) {

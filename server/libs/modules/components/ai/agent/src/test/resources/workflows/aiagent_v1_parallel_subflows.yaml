@@ -1,0 +1,33 @@
+---
+label: "AI agent calls a short and a long sub-workflow in one round"
+outputs:
+- name: "answer"
+  value: "${aiAgent_1}"
+tasks:
+- name: "aiAgent_1"
+  type: "aiAgent/v1/chat"
+  parameters:
+    format: "SIMPLE"
+    response:
+      responseFormat: "TEXT"
+    userPrompt: "Check order 42 and refund it"
+  clusterElements:
+    model:
+      name: "model_1"
+      type: "testModel/v1/model"
+      parameters: {}
+    tools:
+    - name: "callWorkflow_1"
+      type: "workflow/v1/callWorkflow"
+      parameters:
+        inputs:
+          orderId: 42
+        toolName: "callShortSubflow"
+        workflowUuid: "short"
+    - name: "callWorkflow_2"
+      type: "workflow/v1/callWorkflow"
+      parameters:
+        inputs:
+          orderId: 42
+        toolName: "callLongSubflow"
+        workflowUuid: "long"

@@ -131,12 +131,32 @@ public class ClusterElementCallObservingToolCallback implements DelegatingToolCa
             throw exception;
         }
 
-        if (ToolSuspension.isSuspendedToolResult(result, suspendSupplier.get())) {
-            recorder.callSuspended(jobId, taskExecutionId, ref);
-        } else {
+        Suspend suspend = suspendSupplier.get();
+
+        if (ToolSuspension.isSubflowBatch(suspend) && ToolSuspension.isDeferredToolResult(result)) {
+            recorder.callDiscarded(taskExecutionId, ref);
+
+            return result;
+        }
+
+        String suspendedToolResult = findSuspendedToolResult(result, suspend);
+
+        if (suspendedToolResult == null) {
             recorder.callCompleted(jobId, taskExecutionId, ref, result);
+        } else {
+            recorder.callSuspended(jobId, taskExecutionId, suspendedToolResult, ref);
         }
 
         return result;
+    }
+
+    private static @Nullable String findSuspendedToolResult(@Nullable String result, @Nullable Suspend suspend) {
+        for (String suspendedToolResult : ToolSuspension.getSuspendedToolResults(suspend)) {
+            if (ToolSuspension.isSuspendedToolResult(result, suspendedToolResult)) {
+                return suspendedToolResult;
+            }
+        }
+
+        return null;
     }
 }

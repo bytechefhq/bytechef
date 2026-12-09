@@ -6,6 +6,7 @@ dependencies {
     implementation("org.apache.commons:commons-lang3")
     implementation("org.springframework:spring-core")
     implementation(project(":server:libs:core:commons:commons-util"))
+    implementation(project(":server:libs:platform:platform-component:platform-component-api"))
 
     testImplementation(project(":server:libs:test:test-support"))
 }

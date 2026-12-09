@@ -34,17 +34,18 @@ import reactor.core.publisher.Flux;
 
 /**
  * The tool calls a resumed turn runs before the model is asked again. When the model called several tools in one round
- * and one of them suspended the agent, {@link SuspendableToolCallingManager} did not execute the others; on resume
- * their results are replaced with {@link #DEFERRED_TOOL_RESULT} and the calls are issued again, as the model's next
- * round, so they run (and a gated one raises its own approval) without depending on the model to repeat them.
+ * and one of them suspended the agent, {@link SuspendableToolCallingManager} did not execute the calls that came after
+ * it; on resume their results are replaced with {@link #DEFERRED_TOOL_RESULT} and the calls are issued again, as the
+ * model's next round, so they run (and a gated one raises its own approval) without depending on the model to repeat
+ * them.
  *
  * @author Ivica Cardic
  */
 public record DeferredToolCallReplay(List<Message> conversation, List<AssistantMessage.ToolCall> toolCalls) {
 
     public static final String DEFERRED_TOOL_RESULT =
-        "Deferred: not executed in this round because another tool call in it paused the conversation for a human " +
-            "response. It was issued again once that response arrived; its result follows.";
+        "Deferred: not executed in this round because another tool call in it paused the conversation (for a " +
+            "sub-workflow or a human response). It was issued again once the conversation resumed; its result follows.";
 
     static final String REPLAYED_TOOL_CALL_ID_SUFFIX = "_deferred";
 

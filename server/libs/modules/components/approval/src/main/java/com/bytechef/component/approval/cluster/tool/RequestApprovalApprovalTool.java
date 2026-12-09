@@ -69,6 +69,10 @@ public class RequestApprovalApprovalTool {
                 ActionContext actionContext = clusterElementContextAware.toActionContext(
                     APPROVAL, 1, "requestApproval", null);
 
+                if (ToolSuspension.isSubflowBatch(((ActionContextAware) actionContext).getSuspend())) {
+                    return ToolSuspension.deferredToolResult();
+                }
+
                 try {
                     performFunction.apply(inputParameters, componentConnections, extensions, actionContext);
                 } catch (Exception exception) {

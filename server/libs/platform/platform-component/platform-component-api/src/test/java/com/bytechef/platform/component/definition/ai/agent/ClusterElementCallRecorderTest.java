@@ -93,6 +93,45 @@ class ClusterElementCallRecorderTest {
     }
 
     @Test
+    void testDiscardedCallLeavesNoTrace() {
+        recorder.callDiscarded(10, start(recorder, null));
+
+        ClusterElementCallDrain drain = recorder.drain(10);
+
+        assertTrue(drain.calls()
+            .isEmpty());
+        assertTrue(drain.records()
+            .isEmpty());
+    }
+
+    @Test
+    void testDiscardedCallKeepsAFailedNode() {
+        recorder.callFailed(1, 10, start(recorder, null), "boom");
+        recorder.callDiscarded(10, start(recorder, null));
+
+        ClusterElementCallDrain drain = recorder.drain(10);
+
+        assertEquals(1, drain.records()
+            .size());
+        assertEquals(Status.FAILED, drain.calls()
+            .get("httpClient_1")
+            .status());
+    }
+
+    @Test
+    void testDiscardedCallKeepsAnotherInFlightCall() {
+        ClusterElementCallRef inFlight = start(recorder, null);
+
+        recorder.callDiscarded(10, start(recorder, null));
+        recorder.callCompleted(1, 10, inFlight, null);
+
+        assertEquals(Status.COMPLETED, recorder.drain(10)
+            .calls()
+            .get("httpClient_1")
+            .status());
+    }
+
+    @Test
     void testDrainRemoves() {
         start(recorder, null);
 
@@ -427,11 +466,11 @@ class ClusterElementCallRecorderTest {
     void testSuspendedCallIsFoundAndStoredAsSuspended() {
         ClusterElementCallRef ref = start(recorder, null);
 
-        recorder.callSuspended(1, 10, ref);
+        recorder.callSuspended(1, 10, "marker-1", ref);
 
-        assertEquals(ref, recorder.findSuspendedCall(10)
+        assertEquals(ref, recorder.findSuspendedCall(10, "marker-1")
             .orElseThrow());
-        assertTrue(recorder.findSuspendedCall(11)
+        assertTrue(recorder.findSuspendedCall(11, "marker-1")
             .isEmpty());
 
         assertEquals(ClusterElementCallRecord.Status.SUSPENDED, recorder.drain(10)
@@ -618,13 +657,38 @@ class ClusterElementCallRecorderTest {
     }
 
     @Test
+    void testKeepsOneSuspendedRefPerMarker() {
+        ClusterElementCallRef first = start(recorder, "{}");
+        ClusterElementCallRef second = start(recorder, "{}");
+
+        recorder.callSuspended(1, 10, "marker-1", first);
+        recorder.callSuspended(1, 10, "marker-2", second);
+
+        assertEquals(first, recorder.findSuspendedCall(10, "marker-1")
+            .orElseThrow());
+        assertEquals(second, recorder.findSuspendedCall(10, "marker-2")
+            .orElseThrow());
+        assertTrue(recorder.findSuspendedCall(10, "marker-3")
+            .isEmpty());
+        assertTrue(recorder.findSuspendedCall(11, "marker-1")
+            .isEmpty());
+
+        recorder.callCompleted(1, 10, first, "{\"done\":true}");
+
+        assertTrue(recorder.findSuspendedCall(10, "marker-1")
+            .isEmpty());
+        assertEquals(second, recorder.findSuspendedCall(10, "marker-2")
+            .orElseThrow());
+    }
+
+    @Test
     void testCallDeniedEndsASuspendedCallAsDenied() {
         ClusterElementCallRef ref = start(recorder, "{\"text\":\"hi\"}");
 
-        recorder.callSuspended(1, 10, ref);
+        recorder.callSuspended(1, 10, "marker-1", ref);
         recorder.callDenied(1, 10, ref, "Denied by reviewer: not now");
 
-        assertTrue(recorder.findSuspendedCall(10)
+        assertTrue(recorder.findSuspendedCall(10, "marker-1")
             .isEmpty());
 
         ClusterElementCallDrain drain = recorder.drain(10);
@@ -646,10 +710,10 @@ class ClusterElementCallRecorderTest {
     void testCallApprovedKeepsTheApprovalOnTheSuspendedCallWithoutAListener() {
         ClusterElementCallRef ref = start(recorder, "{\"text\":\"hi\"}");
 
-        recorder.callSuspended(1, 10, ref);
+        recorder.callSuspended(1, 10, "marker-1", ref);
         recorder.callApproved(1, 10, ref, "{\"approved\":true,\"approvedBy\":\"jane\",\"comment\":\"ship it\"}");
 
-        assertTrue(recorder.findSuspendedCall(10)
+        assertTrue(recorder.findSuspendedCall(10, "marker-1")
             .isEmpty());
 
         ClusterElementCallDrain drain = recorder.drain(10);

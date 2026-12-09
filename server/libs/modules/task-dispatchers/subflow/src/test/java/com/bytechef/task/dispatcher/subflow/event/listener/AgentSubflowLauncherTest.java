@@ -26,6 +26,8 @@ import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -41,6 +43,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
@@ -59,6 +63,9 @@ class AgentSubflowLauncherTest {
     private ChildJobPrincipalFactory childJobPrincipalFactory;
 
     @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    @Mock
     private JobFacade jobFacade;
 
     @Mock
@@ -68,14 +75,25 @@ class AgentSubflowLauncherTest {
     private JobService jobService;
 
     @Mock
+    private TaskExecutionService taskExecutionService;
+
+    @Mock
+    private TaskFileStorage taskFileStorage;
+
+    @Mock
     private TaskStateFacade taskStateFacade;
 
     private AgentSubflowLauncher agentSubflowLauncher;
 
     @BeforeEach
     void beforeEach() {
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
+        beanFactory.addBean("jobResumeFacade", jobResumeFacade);
+
         agentSubflowLauncher = new AgentSubflowLauncher(
-            childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, 3, taskStateFacade);
+            eventPublisher, childJobPrincipalFactory, jobFacade, beanFactory.getBeanProvider(JobResumeFacade.class),
+            jobService, 3, taskExecutionService, taskFileStorage, taskStateFacade);
     }
 
     @Test

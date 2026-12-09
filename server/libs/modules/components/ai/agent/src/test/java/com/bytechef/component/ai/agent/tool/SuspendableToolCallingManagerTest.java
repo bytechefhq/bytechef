@@ -18,7 +18,9 @@ package com.bytechef.component.ai.agent.tool;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,6 +42,8 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRec
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRef;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,6 +51,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -130,9 +135,11 @@ class SuspendableToolCallingManagerTest {
             (AgentToolSuspension) continueParameters.get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
         assertNotNull(agentToolSuspension);
-        assertEquals("call_b", agentToolSuspension.pendingToolCallId());
+        assertEquals("call_b", agentToolSuspension.single()
+            .toolCallId());
         assertEquals(ConversationState.from(conversation), agentToolSuspension.conversation());
-        assertEquals(SUSPENDED_TOOL_RESULT, agentToolSuspension.suspendedToolResult());
+        assertEquals(SUSPENDED_TOOL_RESULT, agentToolSuspension.single()
+            .suspendedToolResult());
         assertEquals("https://x", continueParameters.get("formUrl"));
         assertEquals(3, continueParameters.size());
     }
@@ -147,7 +154,7 @@ class SuspendableToolCallingManagerTest {
         ClusterElementCallRef callRef = recorder.callStarted(
             jobId, taskExecutionId, "approval_1", "approval", "requestApproval", null, "{}");
 
-        recorder.callSuspended(jobId, taskExecutionId, callRef);
+        recorder.callSuspended(jobId, taskExecutionId, SUSPENDED_TOOL_RESULT, callRef);
 
         try {
             List<Message> conversation = List.of(
@@ -181,8 +188,10 @@ class SuspendableToolCallingManagerTest {
                 .continueParameters()
                 .get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
-            assertEquals(callRef.id(), agentToolSuspension.suspendedClusterElementCallId());
-            assertEquals("approval_1", agentToolSuspension.suspendedClusterElementWorkflowNodeName());
+            assertEquals(callRef.id(), agentToolSuspension.single()
+                .clusterElementCallId());
+            assertEquals("approval_1", agentToolSuspension.single()
+                .workflowNodeName());
         } finally {
             recorder.drain(taskExecutionId);
         }
@@ -293,7 +302,8 @@ class SuspendableToolCallingManagerTest {
             .get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
         assertNotNull(agentToolSuspension);
-        assertEquals("call_c", agentToolSuspension.pendingToolCallId());
+        assertEquals("call_c", agentToolSuspension.single()
+            .toolCallId());
     }
 
     @Test
@@ -415,7 +425,8 @@ class SuspendableToolCallingManagerTest {
             .get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
         assertNotNull(agentToolSuspension);
-        assertEquals("call_b", agentToolSuspension.pendingToolCallId());
+        assertEquals("call_b", agentToolSuspension.single()
+            .toolCallId());
 
         List<Message> conversation = agentToolSuspension.conversation()
             .toMessages();
@@ -464,7 +475,8 @@ class SuspendableToolCallingManagerTest {
             .get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
 
         assertNotNull(agentToolSuspension);
-        assertEquals("call_a", agentToolSuspension.pendingToolCallId());
+        assertEquals("call_a", agentToolSuspension.single()
+            .toolCallId());
     }
 
     @Test
@@ -567,6 +579,381 @@ class SuspendableToolCallingManagerTest {
         assertEquals(true, continueParameters.get(MetadataConstants.APPROVAL_RESUME));
         verify(slackToolCallback, never()).call(any());
         verify(slackToolCallback, never()).call(any(), any());
+    }
+
+    @Test
+    void testTwoSuspendingCallsBothRunIntoOneBatch() {
+        List<String> executedToolNames = new ArrayList<>();
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+        ToolCallingManager delegate = mockToolDelegate(executedToolNames, suspendReference);
+
+        ToolExecutionResult result = new SuspendableToolCallingManager(delegate, context)
+            .executeToolCalls(
+                prompt, toolCallResponse(toolCall("call_a", "callWorkflow"), toolCall("call_b", "callWorkflow")));
+
+        assertEquals(List.of("callWorkflow", "callWorkflow"), executedToolNames);
+        assertTrue(result.returnDirect());
+
+        AgentToolSuspension agentToolSuspension = captureAgentToolSuspension(context);
+        List<String> markers = ToolSuspension.getSuspendedToolResults(suspendReference.get());
+
+        assertEquals(2, markers.size());
+        assertEquals(
+            List.of("call_a", "call_b"), agentToolSuspension.pending()
+                .stream()
+                .map(PendingToolCall::toolCallId)
+                .toList());
+        assertEquals(
+            markers, agentToolSuspension.pending()
+                .stream()
+                .map(PendingToolCall::suspendedToolResult)
+                .toList());
+        assertEquals(
+            markers, agentToolSuspension.pending()
+                .stream()
+                .map(PendingToolCall::requestId)
+                .toList());
+    }
+
+    @Test
+    void testThreeSuspendingCallsWithOrdinaryToolsBeforeBetweenAndAfterAllExecute() {
+        List<String> executedToolNames = new ArrayList<>();
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+        ToolCallingManager delegate = mockToolDelegate(executedToolNames, suspendReference);
+
+        new SuspendableToolCallingManager(delegate, context)
+            .executeToolCalls(
+                prompt, toolCallResponse(
+                    toolCall("call_1", "lookUp"), toolCall("call_2", "callWorkflow"), toolCall("call_3", "search"),
+                    toolCall("call_4", "callWorkflow"), toolCall("call_5", "callWorkflow"),
+                    toolCall("call_6", "format")));
+
+        assertEquals(
+            List.of("lookUp", "callWorkflow", "search", "callWorkflow", "callWorkflow", "format"), executedToolNames);
+
+        AgentToolSuspension agentToolSuspension = captureAgentToolSuspension(context);
+
+        assertEquals(
+            List.of("call_2", "call_4", "call_5"), agentToolSuspension.pending()
+                .stream()
+                .map(PendingToolCall::toolCallId)
+                .distinct()
+                .toList());
+
+        List<Message> conversation = agentToolSuspension.conversation()
+            .toMessages();
+
+        List<ToolResponseMessage.ToolResponse> toolResponses =
+            ((ToolResponseMessage) conversation.getLast()).getResponses();
+
+        assertEquals(6, toolResponses.size());
+        assertEquals("lookUp result", toolResponses.get(0)
+            .responseData());
+        assertEquals("search result", toolResponses.get(2)
+            .responseData());
+        assertEquals("format result", toolResponses.get(5)
+            .responseData());
+    }
+
+    @Test
+    void testHumanFirstRoundStillDefersTheRest() {
+        List<String> executedToolNames = new ArrayList<>();
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+        ToolCallingManager delegate = mockToolDelegate(executedToolNames, suspendReference);
+
+        new SuspendableToolCallingManager(delegate, context)
+            .executeToolCalls(
+                prompt, toolCallResponse(
+                    toolCall("call_a", "requestApproval"), toolCall("call_b", "callWorkflow"),
+                    toolCall("call_c", "lookUp")));
+
+        assertEquals(List.of("requestApproval"), executedToolNames);
+
+        AgentToolSuspension agentToolSuspension = captureAgentToolSuspension(context);
+
+        assertEquals("call_a", agentToolSuspension.single()
+            .toolCallId());
+        assertNull(agentToolSuspension.single()
+            .requestId());
+
+        List<ToolResponseMessage.ToolResponse> toolResponses = lastToolResponses(agentToolSuspension);
+
+        assertEquals(SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT, toolResponses.get(1)
+            .responseData());
+        assertEquals(SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT, toolResponses.get(2)
+            .responseData());
+    }
+
+    @Test
+    void testBatchFirstRoundDefersALaterApprovalAsNotExecuted() {
+        List<String> executedToolNames = new ArrayList<>();
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+        ToolCallingManager delegate = mockToolDelegate(executedToolNames, suspendReference);
+
+        new SuspendableToolCallingManager(delegate, context)
+            .executeToolCalls(
+                prompt, toolCallResponse(
+                    toolCall("call_a", "callWorkflow"), toolCall("call_b", "requestApproval"),
+                    toolCall("call_c", "lookUp")));
+
+        assertEquals(List.of("callWorkflow", "requestApproval", "lookUp"), executedToolNames);
+
+        AgentToolSuspension agentToolSuspension = captureAgentToolSuspension(context);
+
+        assertEquals("call_a", agentToolSuspension.single()
+            .toolCallId());
+
+        List<ToolResponseMessage.ToolResponse> toolResponses = lastToolResponses(agentToolSuspension);
+
+        assertEquals(SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT, toolResponses.get(1)
+            .responseData());
+        assertEquals("lookUp result", toolResponses.get(2)
+            .responseData());
+    }
+
+    @Test
+    void testRoundFailsWhenALaterToolReplacesTheBatch() {
+        List<String> executedToolNames = new ArrayList<>();
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+        ToolCallingManager delegate = mockToolDelegate(executedToolNames, suspendReference);
+
+        SuspendableToolCallingManager manager = new SuspendableToolCallingManager(delegate, context);
+        ChatResponse toolCallResponse = toolCallResponse(
+            toolCall("call_a", "callWorkflow"), toolCall("call_b", "replaceSuspend"));
+
+        assertThrows(IllegalStateException.class, () -> manager.executeToolCalls(prompt, toolCallResponse));
+
+        verify(context, never()).suspend(any());
+    }
+
+    @Test
+    void testSubflowCallWithACapOfOneDefersTheRestAsToday() {
+        List<String> executedToolNames = new ArrayList<>();
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+        ToolCallingManager delegate = mockToolDelegate(executedToolNames, suspendReference);
+
+        new SuspendableToolCallingManager(delegate, context)
+            .executeToolCalls(
+                prompt, toolCallResponse(
+                    toolCall("call_a", "callWorkflowCapOne"), toolCall("call_b", "callWorkflowCapOne"),
+                    toolCall("call_c", "lookUp")));
+
+        assertEquals(List.of("callWorkflowCapOne"), executedToolNames);
+
+        AgentToolSuspension agentToolSuspension = captureAgentToolSuspension(context);
+
+        PendingToolCall pendingToolCall = agentToolSuspension.single();
+
+        assertEquals("call_a", pendingToolCall.toolCallId());
+        assertEquals(pendingToolCall.suspendedToolResult(), pendingToolCall.requestId());
+
+        List<ToolResponseMessage.ToolResponse> toolResponses = lastToolResponses(agentToolSuspension);
+
+        assertEquals(SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT, toolResponses.get(1)
+            .responseData());
+        assertEquals(SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT, toolResponses.get(2)
+            .responseData());
+    }
+
+    @Test
+    void testSameToolTwiceWithIdenticalInputsGetsTwoPendingCalls() {
+        long jobId = 64042L;
+        long taskExecutionId = 640421L;
+
+        ClusterElementCallRecorder recorder = ClusterElementCallRecorder.getInstance();
+
+        List<String> executedToolNames = new ArrayList<>();
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+
+        when(context.getJobId()).thenReturn(jobId);
+        when(context.getTaskExecutionId()).thenReturn(taskExecutionId);
+
+        ToolCallingManager delegate = mockToolDelegate(executedToolNames, suspendReference, jobId, taskExecutionId);
+
+        try {
+            new SuspendableToolCallingManager(delegate, context)
+                .executeToolCalls(
+                    prompt, toolCallResponse(
+                        new AssistantMessage.ToolCall("call_a", "function", "callWorkflow", "{\"amount\":5}"),
+                        new AssistantMessage.ToolCall("call_b", "function", "callWorkflow", "{\"amount\":5}")));
+
+            AgentToolSuspension agentToolSuspension = captureAgentToolSuspension(context);
+            List<PendingToolCall> pending = agentToolSuspension.pending();
+
+            assertEquals(2, pending.size());
+            assertEquals("call_a", pending.get(0)
+                .toolCallId());
+            assertEquals("call_b", pending.get(1)
+                .toolCallId());
+            assertNotEquals(
+                pending.get(0)
+                    .requestId(),
+                pending.get(1)
+                    .requestId());
+            assertNotNull(pending.get(0)
+                .clusterElementCallId());
+            assertNotNull(pending.get(1)
+                .clusterElementCallId());
+            assertNotEquals(
+                pending.get(0)
+                    .clusterElementCallId(),
+                pending.get(1)
+                    .clusterElementCallId());
+        } finally {
+            recorder.drain(taskExecutionId);
+        }
+    }
+
+    private static AgentToolSuspension captureAgentToolSuspension(ActionContextAware context) {
+        ArgumentCaptor<ActionContext.Suspend> captor = ArgumentCaptor.forClass(ActionContext.Suspend.class);
+
+        verify(context).suspend(captor.capture());
+
+        AgentToolSuspension agentToolSuspension = (AgentToolSuspension) captor.getValue()
+            .continueParameters()
+            .get(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
+
+        assertNotNull(agentToolSuspension);
+
+        return agentToolSuspension;
+    }
+
+    private static List<ToolResponseMessage.ToolResponse> lastToolResponses(
+        AgentToolSuspension agentToolSuspension) {
+
+        List<Message> conversation = agentToolSuspension.conversation()
+            .toMessages();
+
+        return ((ToolResponseMessage) conversation.getLast()).getResponses();
+    }
+
+    private static ToolCallingManager mockToolDelegate(
+        List<String> executedToolNames, AtomicReference<ActionContext.Suspend> suspendReference) {
+
+        return mockToolDelegate(executedToolNames, suspendReference, null, null);
+    }
+
+    /**
+     * A delegate whose tools behave like the real ones: {@code callWorkflow} registers into the sub-workflow batch
+     * ({@code callWorkflowCapOne} as with a cap of 1, which other calls cannot join), {@code requestApproval} suspends
+     * for a human unless a batch is open (then it returns the JSON-quoted deferral sentinel), {@code replaceSuspend}
+     * overwrites the suspend with a human one, and every other tool returns {@code "<name> result"}.
+     */
+    private static ToolCallingManager mockToolDelegate(
+        List<String> executedToolNames, AtomicReference<ActionContext.Suspend> suspendReference,
+        @Nullable Long jobId, @Nullable Long taskExecutionId) {
+
+        ToolCallingManager delegate = mock(ToolCallingManager.class);
+
+        when(delegate.executeToolCalls(any(), any())).thenAnswer(invocation -> {
+            Prompt toolPrompt = invocation.getArgument(0);
+            ChatResponse toolChatResponse = invocation.getArgument(1);
+
+            Generation generation = Objects.requireNonNull(toolChatResponse.getResult());
+
+            AssistantMessage assistantMessage = generation.getOutput();
+
+            AssistantMessage.ToolCall toolCall = assistantMessage.getToolCalls()
+                .getFirst();
+
+            executedToolNames.add(toolCall.name());
+
+            ActionContext.Suspend suspend = suspendReference.get();
+
+            String responseData = switch (toolCall.name()) {
+                case "callWorkflow" -> registerSubflow(suspendReference, jobId, taskExecutionId, true);
+                case "callWorkflowCapOne" -> registerSubflow(suspendReference, jobId, taskExecutionId, false);
+                case "requestApproval" -> {
+                    if (ToolSuspension.isSubflowBatch(suspend)) {
+                        yield "\"" + ToolSuspension.deferredToolResult() + "\"";
+                    }
+
+                    suspendReference.set(suspendWithSuspendedToolResult(Map.of()));
+
+                    yield SUSPENDED_TOOL_RESULT;
+                }
+                case "replaceSuspend" -> {
+                    suspendReference.set(suspendWithSuspendedToolResult(Map.of()));
+
+                    yield SUSPENDED_TOOL_RESULT;
+                }
+                default -> toolCall.name() + " result";
+            };
+
+            List<Message> conversation = new ArrayList<>(toolPrompt.getInstructions());
+
+            conversation.add(assistantMessage);
+            conversation.add(
+                ToolResponseMessage.builder()
+                    .responses(
+                        List.of(new ToolResponseMessage.ToolResponse(toolCall.id(), toolCall.name(), responseData)))
+                    .build());
+
+            return ToolExecutionResult.builder()
+                .conversationHistory(conversation)
+                .returnDirect(false)
+                .build();
+        });
+
+        return delegate;
+    }
+
+    private static String registerSubflow(
+        AtomicReference<ActionContext.Suspend> suspendReference, @Nullable Long jobId,
+        @Nullable Long taskExecutionId, boolean joinable) {
+
+        ActionContext.Suspend suspend = suspendReference.get();
+
+        Map<String, Object> continueParameters = new HashMap<>();
+        List<Object> pendingSubflows = new ArrayList<>();
+        List<String> markers = new ArrayList<>();
+
+        if (suspend != null) {
+            continueParameters.putAll(suspend.continueParameters());
+            pendingSubflows.addAll((List<?>) suspend.continueParameters()
+                .get(SubflowRequestConstants.PENDING_SUBFLOWS));
+            markers.addAll(ToolSuspension.getSuspendedToolResults(suspend));
+        }
+
+        String marker = ToolSuspension.newSuspendedToolResult();
+
+        pendingSubflows.add(new PendingSubflowRequest(marker, "workflow-1", "inputs", Map.of("amount", 5)));
+        markers.add(marker);
+
+        continueParameters.put(MetadataConstants.SUBFLOW_RESUME, true);
+        continueParameters.put(SubflowRequestConstants.PENDING_SUBFLOWS, pendingSubflows);
+        if (joinable) {
+            continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULTS, markers);
+        } else {
+            continueParameters.put(ToolSuspension.SUSPENDED_TOOL_RESULT, marker);
+        }
+
+        suspendReference.set(new ActionContext.Suspend(continueParameters, null));
+
+        if (jobId != null && taskExecutionId != null) {
+            ClusterElementCallRecorder recorder = ClusterElementCallRecorder.getInstance();
+
+            ClusterElementCallRef callRef = recorder.callStarted(
+                jobId, taskExecutionId, "callWorkflow_1", "workflow", "callWorkflow", null, "{\"amount\":5}");
+
+            recorder.callSuspended(jobId, taskExecutionId, marker, callRef);
+        }
+
+        return marker;
     }
 
     private static ActionContextAware mockSuspendableContext(
