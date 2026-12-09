@@ -14,13 +14,16 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.ai.tool.config;
+package com.bytechef.automation.ai.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.automation.ai.tool.EnvironmentScopedToolCallback;
 import com.bytechef.platform.ai.tool.SearchDocsTools;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
+import java.util.Arrays;
 import java.util.List;
 import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -47,8 +50,12 @@ public class SearchDocsMcpContributorConfiguration {
                 return List.of();
             }
 
-            return List.of(
-                ToolCallbacks.from(new SearchDocsTools(embeddingProviderStatusProvider, copilotPgVectorStore)));
+            ToolCallback[] toolCallbacks = ToolCallbacks.from(
+                new SearchDocsTools(embeddingProviderStatusProvider, copilotPgVectorStore));
+
+            return Arrays.stream(toolCallbacks)
+                .<ToolCallback>map(EnvironmentScopedToolCallback::new)
+                .toList();
         };
     }
 }

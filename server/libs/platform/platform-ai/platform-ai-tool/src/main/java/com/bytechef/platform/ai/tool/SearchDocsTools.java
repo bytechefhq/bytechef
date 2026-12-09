@@ -16,6 +16,8 @@
 
 package com.bytechef.platform.ai.tool;
 
+import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.ai.tool.exception.SearchDocsToolErrorType;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -57,9 +59,10 @@ public class SearchDocsTools {
         Environment environment = EnvironmentContext.getCurrentEnvironment();
 
         if (!embeddingProviderStatusProvider.isEmbeddingActive(environment.ordinal())) {
-            throw new IllegalStateException(
+            throw new ExecutionException(
                 "Documentation search is unavailable: this environment has no default embedding model. An admin " +
-                    "can set one in Settings > AI.");
+                    "can set one in Settings > AI.",
+                SearchDocsToolErrorType.SEARCH_DOCS);
         }
 
         List<Document> documents = vectorStore.similaritySearch(

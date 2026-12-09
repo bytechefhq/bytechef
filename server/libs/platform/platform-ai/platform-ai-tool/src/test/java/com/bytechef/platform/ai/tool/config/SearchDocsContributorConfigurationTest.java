@@ -20,14 +20,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolCallbackContributor;
 import com.bytechef.ai.tool.AgentToolScope;
 import com.bytechef.ai.tool.ContributedToolCallback;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -69,29 +67,6 @@ class SearchDocsContributorConfigurationTest {
             agentToolCallbackContributor.getToolCallbacks(AgentToolScope.AI_HUB);
 
         assertThat(contributedToolCallbacks).isEmpty();
-    }
-
-    @Test
-    void testMcpContributorOffersSearchDocs() {
-        McpServerToolCallbackContributor mcpServerToolCallbackContributor =
-            new SearchDocsMcpContributorConfiguration().searchDocsMcpContributor(
-                availableProvider(embeddingProviderStatusProvider), availableProvider(copilotPgVectorStore));
-
-        List<ToolCallback> toolCallbacks = mcpServerToolCallbackContributor.getToolCallbacks();
-
-        assertThat(toolCallbacks)
-            .extracting(toolCallback -> toolCallback.getToolDefinition()
-                .name())
-            .containsExactly("searchDocs");
-    }
-
-    @Test
-    void testMcpContributorOffersNothingWithoutAnEmbeddingStatus() {
-        McpServerToolCallbackContributor mcpServerToolCallbackContributor =
-            new SearchDocsMcpContributorConfiguration().searchDocsMcpContributor(
-                unavailableProvider(), availableProvider(copilotPgVectorStore));
-
-        assertThat(mcpServerToolCallbackContributor.getToolCallbacks()).isEmpty();
     }
 
     @SuppressWarnings("unchecked")

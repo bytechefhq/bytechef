@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.SearchDocsTools.DocsExcerpt;
 import com.bytechef.platform.ai.tool.SearchDocsTools.DocsSearch;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
@@ -99,7 +100,7 @@ class SearchDocsToolsTest {
         when(embeddingProviderStatusProvider.isEmbeddingActive(Environment.DEVELOPMENT.ordinal())).thenReturn(false);
 
         assertThatThrownBy(() -> searchDocsTools.searchDocs("how do approvals work"))
-            .isInstanceOf(IllegalStateException.class)
+            .isInstanceOf(ExecutionException.class)
             .hasMessageContaining("no default embedding model");
 
         verifyNoInteractions(vectorStore);
