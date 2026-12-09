@@ -49,6 +49,7 @@ class EmbeddedAgentToolContributorConfigurationTest {
         assertThat(definition.agentType()).isEqualTo(EmbeddedAgentType.BUILD_EMBEDDED_INTEGRATION_WORKFLOW);
         assertThat(definition.scopes()).containsExactly(AgentToolScope.MANAGEMENT_MCP);
         assertThat(definition.workspaceScoped()).isFalse();
+        assertThat(definition.embedded()).isTrue();
         assertThat(definition.instructions(Set.of("updateIntegrationWorkflow")))
             .contains("Call buildEmbeddedIntegrationWorkflow only when the user asks for it");
         assertThat(definition.instructions(Set.of("buildEmbeddedIntegrationWorkflow"))).isNull();
@@ -113,6 +114,7 @@ class EmbeddedAgentToolContributorConfigurationTest {
         assertThat(definition.agentType()).isEqualTo(EmbeddedAgentType.BUILD_EMBEDDED_AUTOMATION_WORKFLOW);
         assertThat(definition.scopes()).containsExactly(AgentToolScope.MANAGEMENT_MCP);
         assertThat(definition.workspaceScoped()).isFalse();
+        assertThat(definition.embedded()).isTrue();
         assertThat(definition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
         assertThat(definition.instructions(Set.of("updateEmbeddedAutomationWorkflow")))
             .contains("Call buildEmbeddedAutomationWorkflow only when the user asks for it");

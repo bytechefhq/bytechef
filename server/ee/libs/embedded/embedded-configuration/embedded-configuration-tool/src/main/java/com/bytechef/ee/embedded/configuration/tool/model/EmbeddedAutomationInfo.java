@@ -25,8 +25,8 @@ public record EmbeddedAutomationInfo(
     @JsonProperty("published") @JsonPropertyDescription("Whether a version has been published to connected users") boolean published,
     @JsonProperty("last_published_version") @JsonPropertyDescription("The last published version, if any") @Nullable Integer lastPublishedVersion,
     @JsonProperty("last_published_date") @JsonPropertyDescription("When the last version was published, if ever") @Nullable Instant lastPublishedDate,
-    @JsonProperty("unpublished_changes") @JsonPropertyDescription("Whether the draft has changes since the last published version") boolean unpublishedChanges,
-    @JsonProperty("configuration_count") @JsonPropertyDescription("How many configurations release this automation to connected users") int configurationCount) {
+    @JsonProperty("unpublished_changes") @JsonPropertyDescription("Whether the draft has changes since the last published version; true when no version has been published") boolean unpublishedChanges,
+    @JsonProperty("configuration_count") @JsonPropertyDescription("How many configurations, across all environments, release this automation to connected users") int configurationCount) {
 
     public static EmbeddedAutomationInfo of(AutomationProjectDTO automationProjectDTO) {
         return new EmbeddedAutomationInfo(
