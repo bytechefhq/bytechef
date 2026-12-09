@@ -136,8 +136,8 @@ const ExternalInvocationsTable = ({
                 <TableHead className={EXECUTIONS_TABLE_HEAD_CLASS_NAME}>Date</TableHead>
 
                 {onViewJob && (
-                    <TableHead className={twMerge(EXECUTIONS_TABLE_HEAD_CLASS_NAME, PINNED_HEAD_CLASS_NAME, 'w-px')}>
-                        Actions
+                    <TableHead className={twMerge(EXECUTIONS_TABLE_HEAD_CLASS_NAME, PINNED_HEAD_CLASS_NAME)}>
+                        <span className="sr-only">Actions</span>
                     </TableHead>
                 )}
             </TableRow>

@@ -47,7 +47,8 @@ describe('EmbeddedWorkflowExecutionsTable', () => {
     it('renders a pinned Actions column with the execution menu', () => {
         render(<EmbeddedWorkflowExecutionsTable data={data} />);
 
-        expect(screen.getByText('Actions').closest('th')).toHaveClass('sticky', 'right-0');
+        expect(screen.getByText('Actions')).toHaveClass('sr-only');
+        expect(screen.getByText('Actions').closest('th')).toHaveClass('sticky', 'right-0', 'w-px');
         expect(screen.getByText('execution menu').closest('td')).toHaveClass('sticky', 'right-0');
     });
 

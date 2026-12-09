@@ -64,7 +64,7 @@ export function getWorkflowExecutionColumns<TData extends RowData & ExecutionRow
                     onView={() => onView(row.index)}
                 />
             ),
-            header: 'Actions',
+            header: () => <span className="sr-only">Actions</span>,
             id: 'actions',
         }),
     ];
