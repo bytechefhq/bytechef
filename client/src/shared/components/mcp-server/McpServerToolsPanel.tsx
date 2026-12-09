@@ -6,6 +6,7 @@ import {ReactNode} from 'react';
 import {McpServerToolsContentProps} from './McpServerTabs';
 
 interface McpServerToolsPanelProps extends Omit<McpServerToolsContentProps, 'mcpServer' | 'mcpServerToolsTabEnabled'> {
+    addWorkflowsLabel?: string;
     componentList: ReactNode;
     isComponentListEmpty: boolean;
     isServerListEmpty?: boolean;
@@ -17,6 +18,7 @@ interface McpServerToolsPanelProps extends Omit<McpServerToolsContentProps, 'mcp
 
 const McpServerToolsPanel = ({
     activeToolsTab,
+    addWorkflowsLabel = 'Add Workflows',
     componentList,
     isComponentListEmpty,
     isServerListEmpty = true,
@@ -64,12 +66,12 @@ const McpServerToolsPanel = ({
                 button={
                     workflowEmptyStateAction ? (
                         <div className="flex items-center gap-2">
-                            <Button label="Add Workflows" onClick={onAddWorkflowsClick} />
+                            <Button label={addWorkflowsLabel} onClick={onAddWorkflowsClick} />
 
                             {workflowEmptyStateAction}
                         </div>
                     ) : (
-                        <Button label="Add Workflows" onClick={onAddWorkflowsClick} />
+                        <Button label={addWorkflowsLabel} onClick={onAddWorkflowsClick} />
                     )
                 }
                 icon={<WorkflowIcon className="size-24 text-stroke-neutral-tertiary" />}

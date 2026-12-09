@@ -1,33 +1,45 @@
-import McpToolListSkeleton from '@/pages/platform/mcp-servers/components/McpToolListSkeleton';
+import Button from '@/components/Button/Button';
 import {McpServer} from '@/shared/middleware/graphql';
+import {PlusIcon} from 'lucide-react';
 
+import McpWorkflowToolsSection from '../McpWorkflowToolsSection';
 import McpIntegrationInstanceConfigurationListItem from './McpIntegrationInstanceConfigurationListItem';
 import useMcpIntegrationInstanceConfigurationList from './hooks/useMcpIntegrationInstanceConfigurationList';
 
 interface McpIntegrationInstanceConfigurationListProps {
     mcpServer: McpServer;
+    onAddIntegrationsClick: () => void;
 }
 
-const McpIntegrationInstanceConfigurationList = ({mcpServer}: McpIntegrationInstanceConfigurationListProps) => {
+const McpIntegrationInstanceConfigurationList = ({
+    mcpServer,
+    onAddIntegrationsClick,
+}: McpIntegrationInstanceConfigurationListProps) => {
     const {isLoading, mcpIntegrationInstanceConfigurations} = useMcpIntegrationInstanceConfigurationList(mcpServer.id!);
 
-    if (isLoading) {
-        return <McpToolListSkeleton />;
-    }
-
-    if (!mcpIntegrationInstanceConfigurations?.length) {
-        return <></>;
-    }
-
     return (
-        <div className="divide-y divide-stroke-neutral-primary">
-            {mcpIntegrationInstanceConfigurations.map((mcpIntegrationInstanceConfiguration) => (
+        <McpWorkflowToolsSection
+            action={
+                <Button
+                    icon={<PlusIcon />}
+                    label="Add Integrations"
+                    onClick={onAddIntegrationsClick}
+                    size="sm"
+                    variant="secondary"
+                />
+            }
+            emptyMessage="No integrations added to this server."
+            isEmpty={!mcpIntegrationInstanceConfigurations?.length}
+            isLoading={isLoading}
+            title="Integrations"
+        >
+            {mcpIntegrationInstanceConfigurations?.map((mcpIntegrationInstanceConfiguration) => (
                 <McpIntegrationInstanceConfigurationListItem
                     key={mcpIntegrationInstanceConfiguration.id}
                     mcpIntegrationInstanceConfiguration={mcpIntegrationInstanceConfiguration}
                 />
             ))}
-        </div>
+        </McpWorkflowToolsSection>
     );
 };
 

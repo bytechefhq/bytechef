@@ -4,7 +4,7 @@ import {render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import McpServerToolsContent from './McpServerToolsContent';
+import McpServerToolsContent from '../McpServerToolsContent';
 
 const hoisted = vi.hoisted(() => ({
     useMcpAutomationProjectConfigurationList: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock(
     () => ({default: hoisted.useMcpAutomationProjectConfigurationList})
 );
 
-vi.mock('../mcp-automation-project-configuration-list/McpAutomationProjectConfigurationDialog', () => ({
+vi.mock('../../mcp-automation-project-configuration-list/McpAutomationProjectConfigurationDialog', () => ({
     default: ({triggerNode}: {triggerNode?: ReactNode}) => triggerNode,
 }));
 
@@ -32,17 +32,20 @@ vi.mock('@/ee/pages/embedded/mcp-servers/components/mcp-component-list/hooks/use
 
 vi.mock('@/shared/components/mcp-server/McpServerToolsPanel', () => ({
     default: ({
+        addWorkflowsLabel,
         isComponentListEmpty,
         isWorkflowListEmpty,
         workflowEmptyStateAction,
         workflowList,
     }: {
+        addWorkflowsLabel?: string;
         isComponentListEmpty: boolean;
         isWorkflowListEmpty: boolean;
         workflowEmptyStateAction?: ReactNode;
         workflowList: ReactNode;
     }) => (
         <div
+            data-add-workflows-label={addWorkflowsLabel}
             data-component-list-empty={String(isComponentListEmpty)}
             data-testid="mcp-server-tools-panel"
             data-workflow-list-empty={String(isWorkflowListEmpty)}
@@ -54,22 +57,26 @@ vi.mock('@/shared/components/mcp-server/McpServerToolsPanel', () => ({
     ),
 }));
 
-vi.mock('../mcp-component-list/McpComponentList', () => ({
+vi.mock('../../mcp-component-list/McpComponentList', () => ({
     default: () => null,
 }));
 
-vi.mock('../mcp-integration-instance-configuration-list/McpIntegrationInstanceConfigurationList', () => ({
-    default: () => <div data-testid="integration-configurations-section" />,
+vi.mock('../../mcp-integration-instance-configuration-list/McpIntegrationInstanceConfigurationList', () => ({
+    default: ({onAddIntegrationsClick}: {onAddIntegrationsClick: () => void}) => (
+        <button data-testid="integration-configurations-section" onClick={onAddIntegrationsClick} type="button">
+            Add Integrations
+        </button>
+    ),
 }));
 
-vi.mock('../mcp-automation-project-configuration-list/McpAutomationProjectConfigurationList', () => ({
+vi.mock('../../mcp-automation-project-configuration-list/McpAutomationProjectConfigurationList', () => ({
     default: () => <div data-testid="automations-section" />,
 }));
 
 const mcpServer = {id: '5', name: 'Server'} as McpServer;
 
-const renderToolsContent = () =>
-    render(<McpServerToolsContent {...({mcpServer} as unknown as McpServerToolsContentProps)} />);
+const renderToolsContent = (onAddWorkflowsClick = vi.fn()) =>
+    render(<McpServerToolsContent {...({mcpServer, onAddWorkflowsClick} as unknown as McpServerToolsContentProps)} />);
 
 describe('McpServerToolsContent', () => {
     beforeEach(() => {
@@ -154,5 +161,28 @@ describe('McpServerToolsContent', () => {
         renderToolsContent();
 
         expect(screen.getByTestId('mcp-server-tools-panel')).toHaveAttribute('data-workflow-list-empty', 'false');
+    });
+
+    it('opens the integration workflows dialog from the Integrations section', () => {
+        hoisted.useMcpComponentList.mockReturnValue({data: undefined, isMcpComponentsLoading: true});
+
+        const onAddWorkflowsClick = vi.fn();
+
+        renderToolsContent(onAddWorkflowsClick);
+
+        screen.getByTestId('integration-configurations-section').click();
+
+        expect(onAddWorkflowsClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('labels the empty state button after integrations', () => {
+        hoisted.useMcpComponentList.mockReturnValue({data: undefined, isMcpComponentsLoading: true});
+
+        renderToolsContent();
+
+        expect(screen.getByTestId('mcp-server-tools-panel')).toHaveAttribute(
+            'data-add-workflows-label',
+            'Add Integrations'
+        );
     });
 });

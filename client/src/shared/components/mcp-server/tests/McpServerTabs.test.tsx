@@ -36,7 +36,7 @@ const FakeToolsContent = ({activeToolsTab, onAddComponentClick, onAddWorkflowsCl
     </div>
 );
 
-const renderTabs = (mcpServerToolsTabEnabled?: boolean) =>
+const renderTabs = (mcpServerToolsTabEnabled?: boolean, workflowsAddButtonHidden?: boolean) =>
     render(
         <McpServerTabs
             connectContent={<div>Connect content</div>}
@@ -45,6 +45,7 @@ const renderTabs = (mcpServerToolsTabEnabled?: boolean) =>
             mcpServerToolsTabEnabled={mcpServerToolsTabEnabled}
             toolsContent={FakeToolsContent}
             workflowDialog={FakeWorkflowDialog}
+            workflowsAddButtonHidden={workflowsAddButtonHidden}
         />
     );
 
@@ -116,6 +117,17 @@ describe('McpServerTabs', () => {
             'Workflow Tools (0)',
             'Connect',
         ]);
+    });
+
+    it('leaves the Add button out of the Workflow Tools tab when its sections carry their own', async () => {
+        renderTabs(false, true);
+
+        expect(screen.getByRole('button', {name: 'Add Component'})).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
+
+        expect(screen.getByText('Showing workflows')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Add Workflows'})).not.toBeInTheDocument();
     });
 
     it('hides the Add button on the Connect tab', async () => {
