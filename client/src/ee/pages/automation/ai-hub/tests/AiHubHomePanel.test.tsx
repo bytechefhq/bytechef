@@ -1,6 +1,7 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import AiHubHomePanel from '@/ee/pages/automation/ai-hub/AiHubHomePanel';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {type AiHubWorkflowChatI} from '@/ee/pages/automation/ai-hub/hooks/useAiHubChatLaunchers';
 import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -19,7 +20,7 @@ const {catalogQueryRef, defaultModelQueryRef, launchersRef, modelPickerPropsRef,
     launchersRef: {
         current: {
             onSelectWorkflowChat: vi.fn(),
-            workflowChats: [] as {label: string; workflowExecutionId: string}[],
+            workflowChats: [] as AiHubWorkflowChatI[],
         },
     },
     modelPickerPropsRef: {
@@ -141,7 +142,14 @@ describe('AiHubHomePanel', () => {
         defaultModelQueryRef.current = {data: {aiDefaultModel: null}, isPending: false};
         launchersRef.current = {
             onSelectWorkflowChat: vi.fn(),
-            workflowChats: [{label: 'Support - Answer tickets', workflowExecutionId: 'w-1'}],
+            workflowChats: [
+                {
+                    label: 'Support - Answer tickets',
+                    projectName: 'Support',
+                    workflowExecutionId: 'w-1',
+                    workflowLabel: 'Answer tickets',
+                },
+            ],
         };
 
         const user = userEvent.setup();
@@ -154,6 +162,8 @@ describe('AiHubHomePanel', () => {
         await user.click(screen.getByRole('button', {name: 'Support - Answer tickets'}));
 
         expect(launchersRef.current.onSelectWorkflowChat).toHaveBeenCalledWith('w-1', 'Support - Answer tickets');
+        expect(screen.getByRole('heading', {name: 'Or start a workflow chat'})).toBeInTheDocument();
+        expect(screen.getByText('Answer tickets')).toBeInTheDocument();
     });
 
     it('lists no workflow chats when there are none to start', () => {
@@ -161,7 +171,7 @@ describe('AiHubHomePanel', () => {
 
         renderHome();
 
-        expect(screen.queryByText(/Workflow chats run your workflows/)).toBeNull();
+        expect(screen.queryByRole('heading', {name: 'Or start a workflow chat'})).toBeNull();
     });
 
     describe('model picker', () => {
