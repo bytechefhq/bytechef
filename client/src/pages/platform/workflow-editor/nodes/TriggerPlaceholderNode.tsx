@@ -24,7 +24,7 @@ const TriggerPlaceholderNode = ({id}: {data: NodeDataType; id: string}) => {
             sourceNodeId={id}
         >
             <div
-                className="nodrag relative mx-2 flex size-12 cursor-pointer items-center justify-center rounded-md border-2 border-dashed border-stroke-neutral-tertiary bg-surface-neutral-primary text-content-neutral-secondary shadow-none hover:scale-105 hover:border-stroke-brand-secondary-hover hover:text-content-neutral-primary"
+                className="nodrag relative mx-2 flex size-8 cursor-pointer items-center justify-center rounded-md border-2 border-dashed border-stroke-neutral-tertiary bg-surface-neutral-primary text-content-neutral-secondary shadow-none hover:scale-105 hover:border-stroke-brand-secondary-hover hover:text-content-neutral-primary"
                 title="Click to add a trigger"
                 {...dropzoneHandlers}
             >
@@ -38,7 +38,11 @@ const TriggerPlaceholderNode = ({id}: {data: NodeDataType; id: string}) => {
                     )}
                 />
 
-                <PlusIcon className="size-6" />
+                <PlusIcon className="size-4" />
+
+                <span className="absolute top-full left-1/2 mt-1 -translate-x-1/2 text-xs whitespace-nowrap text-content-neutral-secondary">
+                    Add trigger
+                </span>
 
                 {isDropzoneActive && <DropzoneHighlight />}
 

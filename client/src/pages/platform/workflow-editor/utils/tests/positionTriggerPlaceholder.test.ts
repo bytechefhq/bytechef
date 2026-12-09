@@ -21,7 +21,7 @@ describe('positionTriggerPlaceholder', () => {
 
         expect(slot.position.x).toBe(554);
 
-        expect(slot.position.y).toBe(62);
+        expect(slot.position.y).toBe(70);
     });
 
     it('follows a longer label further out in TB', () => {
@@ -56,7 +56,7 @@ describe('positionTriggerPlaceholder', () => {
 
         expect(slot.position.y).toBe(436);
 
-        expect(slot.position.x).toBe(104);
+        expect(slot.position.x).toBe(112);
     });
 
     it('places the slot one gap past a lone trigger', () => {

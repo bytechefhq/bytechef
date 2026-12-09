@@ -32,6 +32,20 @@ describe('TriggerPlaceholderNode', () => {
         expect(screen.getByTitle('Click to add a trigger')).toBeInTheDocument();
     });
 
+    it('renders as a smaller slot captioned "Add trigger" so it reads apart from the add-step slot', () => {
+        render(
+            <ReactFlowProvider>
+                <TriggerPlaceholderNode data={{label: '+'} as NodeDataType} id={TRIGGER_PLACEHOLDER_NODE_ID} />
+            </ReactFlowProvider>
+        );
+
+        const slot = screen.getByTitle('Click to add a trigger');
+
+        expect(slot).toHaveClass('size-8');
+        expect(slot).not.toHaveClass('size-12');
+        expect(slot).toHaveTextContent('Add trigger');
+    });
+
     const renderSlotConnector = () => {
         const {container} = render(
             <ReactFlowProvider>
