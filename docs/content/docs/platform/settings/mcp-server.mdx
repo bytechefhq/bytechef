@@ -70,7 +70,7 @@ Tools that act on an object by its id, such as an MCP server or a deployment, ch
 
 An admin can create an API key in Embedded mode under **Settings** → **API Keys** and send it as a Bearer header. The key belongs to one environment and fixes it, like a workspace key, but it has no workspace:
 
-- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest), the Embedded automation tools (`listEmbeddedAutomations`, `createEmbeddedAutomationWorkflow`, `updateEmbeddedAutomationWorkflow`, `publishEmbeddedAutomation`, `buildEmbeddedAutomationWorkflow` and the rest) and the component, task and documentation lookups. Any other tool is refused.
+- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest), the Embedded automation tools (`listEmbeddedAutomations`, `createEmbeddedAutomationWorkflow`, `updateEmbeddedAutomationWorkflow`, `publishEmbeddedAutomation`, `buildEmbeddedAutomationWorkflow` and the rest), the Embedded code workflow tools (`listIntegrationCodeWorkflows`, `getIntegrationCodeWorkflowSource`, `createIntegrationCodeWorkflow`, `updateIntegrationCodeWorkflowSource`) and the component, task and documentation lookups. Any other tool is refused.
 - The integration and automation tools require a tenant admin, so the key works only while its owner is one.
 - An `X-ENVIRONMENT` header must match the key's environment, or the request is rejected with `401`.
 
@@ -257,6 +257,19 @@ Projects that belong to [Embedded](/platform/embedded/get-started) are out of re
 | `searchWorkflows` | Search the workflows of one project, or of every project in a workspace, by keyword |
 | `saveWorkflowTestConnection` | Select or create the connection a workflow uses when it is tested, in the current environment |
 
+### Code workflows (Enterprise Edition)
+
+A code workflow is a project whose workflows are written as one JavaScript or Python source file. These tools need a tenant admin.
+
+| Tool | Description |
+|---|---|
+| `listCodeWorkflows` | List the code workflow projects, with their ids and languages |
+| `getCodeWorkflowSource` | Get the source of a code workflow project |
+| `createCodeWorkflow` | Create an empty code workflow project in a workspace, in `JAVASCRIPT` or `PYTHON` |
+| `updateCodeWorkflowSource` | Replace the source of a code workflow project's draft; the source is compiled first and nothing is saved if it fails |
+
+Publish a code workflow project with `publishProject`, like any other project.
+
 ### Workspace resources
 
 | Group | Tools |
@@ -273,6 +286,7 @@ Some capabilities are exposed as a single delegate tool that takes a natural-lan
 
 | Tool | Description |
 |---|---|
+| `buildCodeWorkflow` | Writes and saves the source of a code workflow project from a natural-language request (Enterprise Edition) |
 | `buildWorkflow` | Designs, edits, debugs or explains a workflow. Give it a `projectId` to create a new workflow or a `workflowId` to change one. It looks up components, actions, triggers, task dispatchers, cluster elements and script code itself, so the server has no separate tools for them |
 | `importWorkflow` | Converts a workflow definition from another tool (n8n, Make, Zapier, Workato, …) into a ByteChef workflow. Give it a `projectId` to create a new workflow or a `workflowId` to convert into an existing one, never both |
 | `authorSkill` | Lists, explains, creates or updates skills |
