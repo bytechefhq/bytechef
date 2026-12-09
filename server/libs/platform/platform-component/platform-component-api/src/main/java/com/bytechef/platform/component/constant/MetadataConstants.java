@@ -26,6 +26,11 @@ public class MetadataConstants {
     public static final String APPROVAL_RESUME = "__BYTECHEF_APPROVAL_RESUME__";
     public static final String CALLABLE_RESPONSE = "__callableResponse";
     public static final String CANCELLED_JOB_RESUME_ID = "cancelledJobResumeId";
+
+    /**
+     * The resume id whose batch resume was claimed.
+     */
+    public static final String CLAIMED_JOB_RESUME_ID = "__BYTECHEF_CLAIMED_JOB_RESUME_ID__";
     public static final String CONNECTION_IDS = "connectionIds";
     public static final String CONSUMED_APPROVAL_IDS = "consumedApprovalIds";
     public static final String CONSUMED_JOB_RESUME_ID = "consumedJobResumeId";
@@ -42,6 +47,8 @@ public class MetadataConstants {
     public static final String STREAMING_RESUME = "__BYTECHEF_STREAMING_RESUME__";
 
     public static final String STREAMED_EXECUTION = "__BYTECHEF_STREAMED_EXECUTION__";
+    public static final String SUBFLOW_BATCH = "__BYTECHEF_SUBFLOW_BATCH__";
+    public static final String SUBFLOW_OUTCOMES = "__BYTECHEF_SUBFLOW_OUTCOMES__";
     public static final String SUBFLOW_RESUME = "__BYTECHEF_SUBFLOW_RESUME__";
 
     /**

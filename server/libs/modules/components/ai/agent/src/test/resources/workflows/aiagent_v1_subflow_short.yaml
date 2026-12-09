@@ -1,0 +1,10 @@
+---
+label: "Sub-workflow that completes at once"
+outputs:
+- name: "result"
+  value: "${shortStep}"
+tasks:
+- name: "shortStep"
+  type: "testSubflowStep/v1/complete"
+  parameters:
+    value: "order 42 is paid"

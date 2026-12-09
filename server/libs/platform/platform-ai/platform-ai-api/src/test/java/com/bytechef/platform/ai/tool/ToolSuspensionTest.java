@@ -26,6 +26,7 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -36,6 +37,50 @@ import org.mockito.ArgumentCaptor;
 class ToolSuspensionTest {
 
     private static final Instant EXPIRES_AT = Instant.parse("2026-10-04T00:00:00Z");
+
+    @Test
+    void testIsSuspendedToolResultMatchesEveryMarkerOfABatch() {
+        String first = ToolSuspension.newSuspendedToolResult();
+        String second = ToolSuspension.newSuspendedToolResult();
+
+        Suspend suspend = new Suspend(Map.of(ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of(first, second)), null);
+
+        assertThat(ToolSuspension.getSuspendedToolResults(suspend)).containsExactly(first, second);
+        assertThat(ToolSuspension.isSuspendedToolResult(first, suspend)).isTrue();
+        assertThat(ToolSuspension.isSuspendedToolResult("\"" + second + "\"", suspend)).isTrue();
+        assertThat(ToolSuspension.isSuspendedToolResult("other", suspend)).isFalse();
+        assertThat(first).isNotEqualTo(second);
+    }
+
+    @Test
+    void testGetSuspendedToolResultsFallsBackToTheLegacyKey() {
+        Suspend suspend = new Suspend(Map.of(ToolSuspension.SUSPENDED_TOOL_RESULT, "legacy"), null);
+
+        assertThat(ToolSuspension.getSuspendedToolResults(suspend)).containsExactly("legacy");
+        assertThat(ToolSuspension.getSuspendedToolResults(null)).isEmpty();
+        assertThat(ToolSuspension.getSuspendedToolResults(new Suspend(Map.of(), null))).isEmpty();
+    }
+
+    @Test
+    void testIsDeferredToolResultMatchesTheJsonQuotedSentinel() {
+        assertThat(ToolSuspension.isDeferredToolResult("\"__BYTECHEF_TOOL_DEFERRED__\"")).isTrue();
+        assertThat(ToolSuspension.isDeferredToolResult(ToolSuspension.deferredToolResult())).isTrue();
+        assertThat(ToolSuspension.isDeferredToolResult("other")).isFalse();
+        assertThat(ToolSuspension.isDeferredToolResult(null)).isFalse();
+    }
+
+    @Test
+    void testIsSubflowBatchNeedsTheResumeFlagAndTheMarkers() {
+        assertThat(
+            ToolSuspension.isSubflowBatch(
+                new Suspend(
+                    Map.of(
+                        "__BYTECHEF_SUBFLOW_RESUME__", true, ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of("m")),
+                    null))).isTrue();
+        assertThat(ToolSuspension.isSubflowBatch(new Suspend(Map.of("__BYTECHEF_SUBFLOW_RESUME__", true), null)))
+            .isFalse();
+        assertThat(ToolSuspension.isSubflowBatch(null)).isFalse();
+    }
 
     @Test
     void testIsToolSuspensionFailure() {

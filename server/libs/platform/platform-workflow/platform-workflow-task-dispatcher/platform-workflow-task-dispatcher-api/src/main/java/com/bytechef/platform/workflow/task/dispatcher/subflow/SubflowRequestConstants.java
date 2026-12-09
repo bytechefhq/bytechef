@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.workflow.task.dispatcher.subflow;
 
+import com.bytechef.platform.component.constant.MetadataConstants;
 import java.util.List;
 
 /**
@@ -25,16 +26,21 @@ public final class SubflowRequestConstants {
 
     public static final String PENDING_SUBFLOW = "__BYTECHEF_PENDING_SUBFLOW__";
 
+    public static final String PENDING_SUBFLOWS = "__BYTECHEF_PENDING_SUBFLOWS__";
+
     public static final String AGENT_JOB_ID = "__BYTECHEF_AGENT_JOB_ID__";
 
     public static final String AGENT_JOB_RESUME_ID = "__BYTECHEF_AGENT_JOB_RESUME_ID__";
+
+    public static final String AGENT_REQUEST_ID = "__BYTECHEF_AGENT_REQUEST_ID__";
 
     public static final String LAUNCHED_SUBFLOW_RESUME_ID = "__BYTECHEF_LAUNCHED_SUBFLOW_RESUME_ID__";
 
     public static final String SUBFLOW_DEPTH = "__BYTECHEF_SUBFLOW_DEPTH__";
 
     public static final List<String> AGENT_LINK_KEYS = List.of(
-        AGENT_JOB_ID, AGENT_JOB_RESUME_ID, LAUNCHED_SUBFLOW_RESUME_ID);
+        AGENT_JOB_ID, AGENT_JOB_RESUME_ID, AGENT_REQUEST_ID, LAUNCHED_SUBFLOW_RESUME_ID,
+        MetadataConstants.SUBFLOW_BATCH, MetadataConstants.SUBFLOW_JOB);
 
     private SubflowRequestConstants() {
     }

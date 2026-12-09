@@ -126,7 +126,8 @@ public class WorkflowCallWorkflowTool {
                 return ERROR_RESOLVE_FAILED_PREFIX + SubflowToolSupport.describe(exception);
             }
 
-            return SubflowToolSupport.suspendForSubflow(actionContextAware, subflow, inputs);
+            return SubflowToolSupport.suspendForSubflow(
+                actionContextAware, subflow, inputs, subflowSyncExecutor.getMaxParallelAgentSubflows(), TOOL_LABEL);
         };
     }
 

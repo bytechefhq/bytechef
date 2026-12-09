@@ -121,6 +121,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         WorkflowService workflowService) {
 
         int maxSubflowDepth = getMaxSubflowDepth(applicationProperties);
+        int maxParallelAgentSubflows = getMaxParallelAgentSubflows(applicationProperties);
 
         AsyncMessageBroker asyncMessageBroker = new AsyncMessageBroker(environment);
 
@@ -191,6 +192,11 @@ public class WorkflowSubflowSyncExecutorConfiguration {
             }
 
             @Override
+            public int getMaxParallelAgentSubflows() {
+                return maxParallelAgentSubflows;
+            }
+
+            @Override
             public boolean isSyncJob(long jobId) {
                 return jobService.fetchJob(jobId)
                     .map(job -> MapUtils.getBoolean(job.getMetadata(), MetadataConstants.SYNC_EXECUTION, false))
@@ -220,6 +226,14 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         }
 
         return childJobPrincipalFactory.fetchPrincipalLinkedTarget(callerJobId, workflowId);
+    }
+
+    private static int getMaxParallelAgentSubflows(ApplicationProperties applicationProperties) {
+        ApplicationProperties.Workflow workflow = applicationProperties.getWorkflow();
+        ApplicationProperties.Workflow.Execution execution = workflow.getExecution();
+        ApplicationProperties.Workflow.Execution.Agent agent = execution.getAgent();
+
+        return agent.getMaxParallelAgentSubflows();
     }
 
     private static int getMaxSubflowDepth(ApplicationProperties applicationProperties) {

@@ -123,6 +123,10 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
             return EDITOR_ENVIRONMENT_RESULT.formatted(getName());
         }
 
+        if (ToolSuspension.isSubflowBatch(((ActionContextAware) actionContext).getSuspend())) {
+            return ToolSuspension.deferredToolResult();
+        }
+
         Instant now = Instant.now();
 
         Instant expiresAt =

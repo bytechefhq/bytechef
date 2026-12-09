@@ -157,6 +157,9 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
         };
     }
 
+    /**
+     * {@code toolExecutions} is listed only in the editor without a job id.
+     */
     private static @Nullable Object toOutput(
         ModelUtils.ChatActionResult chatActionResult, List<ToolExecutionEvent> toolExecutionEvents,
         ActionContext context) {

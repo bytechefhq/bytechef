@@ -42,6 +42,7 @@ import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLin
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
@@ -132,6 +133,26 @@ class RequestApprovalApprovalToolTest {
         assertEquals(RequestApprovalApprovalTool.EDITOR_ENVIRONMENT_RESULT, result);
         verify(clusterElementContextAware, never()).toActionContext("approval", 1, "requestApproval", null);
         verify(actionContextAware, never()).suspend(any(Suspend.class));
+    }
+
+    @Test
+    void testDefersWithoutPerformingWhileASubflowBatchIsOpen() throws Exception {
+        when(clusterElementContextAware.isEditorEnvironment()).thenReturn(false);
+        when(actionContextAware.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        suspendReference.set(
+            new Suspend(
+                Map.of(
+                    MetadataConstants.SUBFLOW_RESUME, true,
+                    ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of("marker-1")),
+                null));
+
+        Object result = getToolFunction().apply(
+            inputParameters, connectionParameters, extensions, Map.of(), clusterElementContextAware);
+
+        assertTrue(ToolSuspension.isDeferredToolResult((String) result));
+        verify(actionContextAware, never()).suspend(any(Suspend.class));
+        verify(actionContextAware, never()).getApprovalLinks(any());
     }
 
     @Test

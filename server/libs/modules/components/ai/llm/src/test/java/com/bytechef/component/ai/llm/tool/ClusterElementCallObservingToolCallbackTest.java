@@ -25,6 +25,9 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCall;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallDrain;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent.Type;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -220,7 +223,7 @@ class ClusterElementCallObservingToolCallbackTest {
 
         assertThat(getTypes()).containsExactly(Type.STARTED);
 
-        ClusterElementCallRef suspendedRef = recorder.findSuspendedCall(10)
+        ClusterElementCallRef suspendedRef = recorder.findSuspendedCall(10, "suspended-result")
             .orElseThrow();
 
         List<ClusterElementCallRecord> records = recorder.drain(10)
@@ -231,6 +234,73 @@ class ClusterElementCallObservingToolCallbackTest {
             .status()).isEqualTo(Status.SUSPENDED);
         assertThat(records.getFirst()
             .id()).isEqualTo(suspendedRef.id());
+    }
+
+    @Test
+    void testDeferredResultRecordsNoCall() {
+        when(delegate.call("{}")).thenReturn(ToolSuspension.deferredToolResult());
+
+        String result = createToolCallback(createSubflowBatchSuspend()).call("{}");
+
+        assertThat(ToolSuspension.isDeferredToolResult(result)).isTrue();
+        assertThat(getTypes()).doesNotContain(Type.COMPLETED);
+
+        ClusterElementCallDrain drain = recorder.drain(10);
+
+        assertThat(drain.records()).isEmpty();
+        assertThat(drain.calls()).isEmpty();
+    }
+
+    @Test
+    void testDeferredResultKeepsTheOtherCallsOfTheNode() {
+        when(delegate.call("{\"q\":1}")).thenReturn("result");
+        when(delegate.call("{\"q\":2}")).thenReturn("\"" + ToolSuspension.deferredToolResult() + "\"");
+
+        ToolCallback toolCallback = createToolCallback(createSubflowBatchSuspend());
+
+        toolCallback.call("{\"q\":1}");
+        toolCallback.call("{\"q\":2}");
+
+        ClusterElementCallDrain drain = recorder.drain(10);
+
+        assertThat(drain.records()).hasSize(1);
+        assertThat(drain.records()
+            .getFirst()
+            .input()).isEqualTo("{\"q\":1}");
+        assertThat(drain.calls()
+            .get("httpClient_1")
+            .status()).isEqualTo(ClusterElementCall.Status.COMPLETED);
+    }
+
+    @Test
+    void testDeferredSentinelWithoutAnOpenBatchIsRecordedAsCompleted() {
+        when(delegate.call("{}")).thenReturn(ToolSuspension.deferredToolResult());
+
+        String result = createToolCallback(null).call("{}");
+
+        assertThat(result).isEqualTo(ToolSuspension.deferredToolResult());
+        assertThat(getTypes()).containsExactly(Type.STARTED, Type.COMPLETED);
+
+        List<ClusterElementCallRecord> records = recorder.drain(10)
+            .records();
+
+        assertThat(records).hasSize(1);
+        assertThat(records.getFirst()
+            .status()).isEqualTo(Status.COMPLETED);
+        assertThat(records.getFirst()
+            .output()).isEqualTo(ToolSuspension.deferredToolResult());
+    }
+
+    @Test
+    void testDeferredSentinelUnderANonBatchSuspendIsRecordedAsCompleted() {
+        Suspend suspend = new Suspend(
+            Map.of(ToolSuspension.SUSPENDED_TOOL_RESULT, "suspended-result"), Instant.parse("2026-10-24T10:00:00Z"));
+
+        when(delegate.call("{}")).thenReturn("\"" + ToolSuspension.deferredToolResult() + "\"");
+
+        createToolCallback(suspend).call("{}");
+
+        assertThat(getTypes()).containsExactly(Type.STARTED, Type.COMPLETED);
     }
 
     @Test
@@ -308,6 +378,14 @@ class ClusterElementCallObservingToolCallbackTest {
         assertThat(
             ClusterElementCallObservingToolCallback.wrap(
                 toolCallbacks, "httpClient_1", "httpClient", mock(ActionContext.class))).isSameAs(toolCallbacks);
+    }
+
+    private static Suspend createSubflowBatchSuspend() {
+        return new Suspend(
+            Map.of(
+                MetadataConstants.SUBFLOW_RESUME, true,
+                ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of("suspended-result")),
+            Instant.parse("2026-10-24T10:00:00Z"));
     }
 
     private ToolCallback createToolCallback(Suspend suspend) {

@@ -24,5 +24,7 @@ bytechef:
       agent:
         # Maximum nesting depth of sub-workflows called by AI agent tools default: 10
         max-subflow-depth: 10
+        # Maximum number of sub-workflow calls of one model round that an AI agent runs in parallel default: 10
+        max-parallel-agent-subflows: 10
     output-storage:
       provider: JDBC

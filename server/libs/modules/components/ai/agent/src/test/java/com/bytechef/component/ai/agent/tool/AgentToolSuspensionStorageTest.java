@@ -44,6 +44,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -162,6 +163,43 @@ class AgentToolSuspensionStorageTest {
             .containsKey(AgentToolSuspensionStorage.DATA_STORAGE_KEY_CONTINUE_PARAMETER_KEY);
     }
 
+    @Test
+    void testStoresAndFetchesSeveralPendingCalls() {
+        String suspendedToolResultA = createSuspendedToolResult();
+        String suspendedToolResultB = createSuspendedToolResult();
+
+        AgentToolSuspension agentToolSuspension = new AgentToolSuspension(
+            ConversationState.from(
+                List.of(
+                    new UserMessage("Run both"),
+                    ToolResponseMessage.builder()
+                        .responses(
+                            List.of(
+                                new ToolResponseMessage.ToolResponse("call_a", "flowA", suspendedToolResultA),
+                                new ToolResponseMessage.ToolResponse("call_b", "flowB", suspendedToolResultB)))
+                        .build())),
+            List.of(
+                new PendingToolCall("call_a", suspendedToolResultA, "marker_a", "cluster_a", "node_a"),
+                new PendingToolCall("call_b", suspendedToolResultB, "marker_b", null, null)));
+
+        Map<String, Object> continueParameters = new HashMap<>();
+        ArgumentCaptor<Object> valueCaptor = ArgumentCaptor.forClass(Object.class);
+
+        AgentToolSuspensionStorage.put(continueParameters, agentToolSuspension, actionContextAware);
+
+        verify(data).put(eq(Scope.CURRENT_EXECUTION), anyString(), valueCaptor.capture());
+
+        String dataStorageKey = (String) continueParameters.get(
+            AgentToolSuspensionStorage.DATA_STORAGE_KEY_CONTINUE_PARAMETER_KEY);
+
+        when(data.fetch(Scope.CURRENT_EXECUTION, dataStorageKey)).thenReturn(Optional.of(valueCaptor.getValue()));
+
+        AgentToolSuspension fetched = AgentToolSuspensionStorage.fetch(
+            ParametersFactory.create(continueParameters), actionContextAware);
+
+        assertThat(fetched).isEqualTo(agentToolSuspension);
+    }
+
     private static String createSuspendedToolResult() {
         ActionContextAware actionContext = mock(ActionContextAware.class);
 
@@ -183,6 +221,6 @@ class AgentToolSuspensionStorageTest {
 
         return new AgentToolSuspension(
             ConversationState.from(List.of(new UserMessage("Refund order 42"), assistantMessage, toolResponseMessage)),
-            "call_1", SUSPENDED_TOOL_RESULT, null, null);
+            List.of(new PendingToolCall("call_1", SUSPENDED_TOOL_RESULT, null, null, null)));
     }
 }

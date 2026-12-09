@@ -1,0 +1,11 @@
+---
+label: "Sub-workflow whose first step runs until the test releases it, then suspends"
+inputs:
+- name: "amount"
+  type: "integer"
+  required: false
+tasks:
+- name: "slowStep"
+  type: "slow/v1"
+- name: "requestApproval"
+  type: "suspend/v1"

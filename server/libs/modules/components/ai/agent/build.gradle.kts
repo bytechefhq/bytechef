@@ -7,6 +7,7 @@ dependencies {
 
     implementation(project(":server:libs:modules:components:ai:llm"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-api"))
+    implementation(project(":server:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-api"))
 
     testImplementation("io.micrometer:micrometer-tracing")
     testImplementation("org.awaitility:awaitility")
@@ -23,6 +24,8 @@ dependencies {
     testImplementation(project(":server:libs:core:message:message-broker:message-broker-memory"))
     testImplementation(project(":server:libs:modules:components:ai:agent:guardrails"))
     testImplementation(project(":server:libs:modules:components:approval"))
+    testImplementation(project(":server:libs:modules:components:workflow"))
+    testImplementation(project(":server:libs:modules:task-dispatchers:subflow"))
     testImplementation(project(":server:libs:modules:task-dispatchers:suspend"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-test-int-support"))
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-service"))

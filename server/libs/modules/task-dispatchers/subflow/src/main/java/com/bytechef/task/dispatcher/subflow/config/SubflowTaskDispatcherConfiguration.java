@@ -29,9 +29,11 @@ import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
+import com.bytechef.task.dispatcher.subflow.event.listener.AgentBatchFailureListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowResumeListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -73,9 +75,18 @@ public class SubflowTaskDispatcherConfiguration {
     public static class AgentSubflowBridgeConfiguration {
 
         @Bean
+        AgentBatchFailureListener agentBatchFailureListener(
+            JobFacade jobFacade, ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService) {
+
+            return new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService);
+        }
+
+        @Bean
         AgentSubflowLauncher agentSubflowLauncher(
-            ApplicationProperties applicationProperties, ChildJobPrincipalFactory childJobPrincipalFactory,
-            JobFacade jobFacade, JobResumeFacade jobResumeFacade, JobService jobService,
+            ApplicationEventPublisher eventPublisher, ApplicationProperties applicationProperties,
+            ChildJobPrincipalFactory childJobPrincipalFactory, JobFacade jobFacade,
+            ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService,
+            TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
             TaskStateFacade taskStateFacade) {
 
             ApplicationProperties.Workflow workflow = applicationProperties.getWorkflow();
@@ -83,16 +94,17 @@ public class SubflowTaskDispatcherConfiguration {
             ApplicationProperties.Workflow.Execution.Agent agent = execution.getAgent();
 
             return new AgentSubflowLauncher(
-                childJobPrincipalFactory, jobFacade, jobResumeFacade, jobService, agent.getMaxSubflowDepth(),
-                taskStateFacade);
+                eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
+                agent.getMaxSubflowDepth(), taskExecutionService, taskFileStorage, taskStateFacade);
         }
 
         @Bean
         AgentSubflowResumeListener agentSubflowResumeListener(
-            JobFacade jobFacade, JobService jobService, TaskExecutionService taskExecutionService,
-            TaskFileStorage taskFileStorage) {
+            ApplicationEventPublisher eventPublisher, JobFacade jobFacade, JobService jobService,
+            TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
 
-            return new AgentSubflowResumeListener(jobFacade, jobService, taskExecutionService, taskFileStorage);
+            return new AgentSubflowResumeListener(
+                eventPublisher, jobFacade, jobService, taskExecutionService, taskFileStorage);
         }
     }
 }

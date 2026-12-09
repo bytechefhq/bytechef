@@ -276,9 +276,14 @@ class AiAgentUtilsAskUserQuestionToolTest {
         ActionContextAware actionContextAware = mock(ActionContextAware.class);
 
         when(delegate.getToolDefinition()).thenReturn(createToolDefinition());
-        when(delegate.call(eq("input"), any(ToolContext.class))).thenReturn("real-delegate-result");
-        when(actionContextAware.getSuspend())
-            .thenReturn(new ActionContext.Suspend(Map.of("questions", "q1"), null));
+        AtomicReference<Suspend> currentSuspend = new AtomicReference<>();
+
+        when(delegate.call(eq("input"), any(ToolContext.class))).thenAnswer(invocation -> {
+            currentSuspend.set(new ActionContext.Suspend(Map.of("questions", "q1"), null));
+
+            return "real-delegate-result";
+        });
+        when(actionContextAware.getSuspend()).thenAnswer(invocation -> currentSuspend.get());
 
         ToolContext toolContext = new ToolContext(
             new AiAgentToolContext(actionContextAware, new SseTransport()).toMap());
@@ -319,6 +324,58 @@ class AiAgentUtilsAskUserQuestionToolTest {
 
         assertEquals("real-delegate-result", result,
             "Without a suspend, the delegate's real result must pass through.");
+    }
+
+    @Test
+    void testDefersWhileASubflowBatchIsOpen() {
+        ToolCallback delegate = mock(ToolCallback.class);
+        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+
+        when(delegate.getToolDefinition()).thenReturn(createToolDefinition());
+        when(actionContextAware.getSuspend())
+            .thenReturn(
+                new ActionContext.Suspend(
+                    Map.of(
+                        MetadataConstants.SUBFLOW_RESUME, true,
+                        ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of("marker-1")),
+                    null));
+
+        ToolContext toolContext = new ToolContext(
+            new AiAgentToolContext(actionContextAware, new SseTransport()).toMap());
+
+        AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback callback =
+            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate);
+
+        String result = callback.call("input", toolContext);
+
+        assertTrue(ToolSuspension.isDeferredToolResult(result));
+        verify(delegate, never()).call(any(), any());
+        verify(actionContextAware, never()).suspend(any());
+    }
+
+    @Test
+    void testReturnsTheDelegateResultWhenTheDelegateDidNotSuspend() {
+        ToolCallback delegate = mock(ToolCallback.class);
+        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+
+        when(delegate.getToolDefinition()).thenReturn(createToolDefinition());
+        when(delegate.call(eq("input"), any(ToolContext.class))).thenReturn("real-delegate-result");
+
+        // A suspend that was already present before the call and is left untouched by the delegate (here one that is
+        // not an open sub-workflow batch) must not be taken for a suspension of this tool call.
+        when(actionContextAware.getSuspend())
+            .thenReturn(new ActionContext.Suspend(Map.of(ToolSuspension.SUSPENDED_TOOL_RESULTS, List.of("m")), null));
+
+        ToolContext toolContext = new ToolContext(
+            new AiAgentToolContext(actionContextAware, new SseTransport()).toMap());
+
+        AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback callback =
+            new AiAgentUtilsAskUserQuestionTool.ToolContextAwareToolCallback(delegate);
+
+        String result = callback.call("input", toolContext);
+
+        assertEquals("real-delegate-result", result);
+        verify(actionContextAware, never()).suspend(any());
     }
 
     @Test

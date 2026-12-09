@@ -1,0 +1,12 @@
+---
+label: "Sub-workflow that suspends until it is resumed"
+outputs:
+- name: "result"
+  value: "${afterResume}"
+tasks:
+- name: "awaitApproval"
+  type: "testSubflowStep/v1/suspend"
+- name: "afterResume"
+  type: "testSubflowStep/v1/complete"
+  parameters:
+    value: "order 42 is refunded"

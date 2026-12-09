@@ -16,6 +16,8 @@
 
 package com.bytechef.task.dispatcher.subflow.event.listener;
 
+import static com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages.LOST_REQUEST_ERROR;
+
 import com.bytechef.atlas.coordinator.event.ApplicationEvent;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
@@ -23,13 +25,18 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.ActionContext.Suspend;
+import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.JobSuspends;
+import com.bytechef.platform.workflow.execution.SubflowBatch;
+import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
@@ -37,15 +44,23 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalF
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 
 /**
@@ -53,36 +68,35 @@ import org.springframework.dao.OptimisticLockingFailureException;
  */
 public class AgentSubflowLauncher implements ApplicationEventListener {
 
-    public static final String LOST_REQUEST_ERROR =
-        "Error: the sub-workflow request was lost before the sub-workflow could start.";
-
     private static final Logger log = LoggerFactory.getLogger(AgentSubflowLauncher.class);
 
     private static final int MAX_RECORD_ATTEMPTS = 3;
 
-    private static final int MAX_STOP_SUBFLOW_ATTEMPTS = 5;
-
+    private final AgentJobFailer agentJobFailer;
     private final AgentJobResumer agentJobResumer;
     private final ChildJobPrincipalFactory childJobPrincipalFactory;
-    private final JobFacade jobFacade;
-    private final JobResumeFacade jobResumeFacade;
     private final JobService jobService;
     private final int maxDepth;
+    private final SubflowJobStopper subflowJobStopper;
     private final TaskStateFacade taskStateFacade;
 
     @SuppressFBWarnings("EI2")
     public AgentSubflowLauncher(
-        ChildJobPrincipalFactory childJobPrincipalFactory, JobFacade jobFacade, JobResumeFacade jobResumeFacade,
-        JobService jobService, int maxDepth, TaskStateFacade taskStateFacade) {
+        ApplicationEventPublisher eventPublisher, ChildJobPrincipalFactory childJobPrincipalFactory,
+        JobFacade jobFacade, ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService,
+        int maxDepth, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
+        TaskStateFacade taskStateFacade) {
 
         Validate.isTrue(maxDepth >= 1, "maxDepth must be at least 1, was %d", maxDepth);
 
-        this.agentJobResumer = new AgentJobResumer(jobFacade, jobService);
+        this.agentJobFailer = new AgentJobFailer(eventPublisher, jobService);
+        this.agentJobResumer = new AgentJobResumer(
+            agentJobFailer, jobFacade, jobService,
+            new SubflowOutcomeReader(jobService, taskExecutionService, taskFileStorage));
         this.childJobPrincipalFactory = childJobPrincipalFactory;
-        this.jobFacade = jobFacade;
-        this.jobResumeFacade = jobResumeFacade;
         this.jobService = jobService;
         this.maxDepth = maxDepth;
+        this.subflowJobStopper = new SubflowJobStopper(jobFacade, jobResumeFacadeProvider, jobService);
         this.taskStateFacade = taskStateFacade;
     }
 
@@ -106,7 +120,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         long jobId = jobStatusApplicationEvent.getJobId();
 
         try {
-            if (cancelSuspendOfCancelledAgentSubflow(jobId)) {
+            if (cancelSuspendOfEndedAgentSubflow(jobId)) {
                 return;
             }
 
@@ -116,30 +130,27 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         }
     }
 
-    /**
-     * The agent's cancel is written before it reads the child and the child's suspend before this event, so one of the
-     * two always sees the other.
-     */
-    private boolean cancelSuspendOfCancelledAgentSubflow(long jobId) {
+    private boolean cancelSuspendOfEndedAgentSubflow(long jobId) {
         Job job = jobService.getJob(jobId);
 
         Optional<AgentSubflowLink> agentSubflowLinkOptional = AgentSubflowLink.fromMetadata(job.getMetadata());
 
-        if (agentSubflowLinkOptional.isEmpty() || !isAgentCancelled(agentSubflowLinkOptional.get())) {
+        if (agentSubflowLinkOptional.isEmpty() || !isAgentCancelledOrFailed(agentSubflowLinkOptional.get())) {
             return false;
         }
 
-        log.info(
-            "Sub-workflow job {} suspended after its agent job {} was cancelled; cancelling it", jobId,
-            agentSubflowLinkOptional.get()
-                .agentJobId());
+        AgentSubflowLink agentSubflowLink = agentSubflowLinkOptional.get();
 
-        cancelOrStopSubflowJob(jobId);
+        log.info(
+            "Sub-workflow job {} suspended after its agent job {} was cancelled or failed; cancelling it", jobId,
+            agentSubflowLink.agentJobId());
+
+        subflowJobStopper.stop(agentSubflowLink.agentJobId(), jobId);
 
         return true;
     }
 
-    private boolean isAgentCancelled(AgentSubflowLink agentSubflowLink) {
+    private boolean isAgentCancelledOrFailed(AgentSubflowLink agentSubflowLink) {
         Optional<Job> agentJobOptional = jobService.fetchJob(agentSubflowLink.agentJobId());
 
         if (agentJobOptional.isEmpty()) {
@@ -148,69 +159,13 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
 
         Job agentJob = agentJobOptional.get();
 
+        if (agentJob.getStatus() == Job.Status.FAILED) {
+            return true;
+        }
+
         return agentJob.getStatus() == Job.Status.CANCELLED &&
             Objects.equals(
                 agentSubflowLink.agentJobResumeId(), agentJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
-    }
-
-    private void cancelOrStopSubflowJob(long subflowJobId) {
-        for (int attempt = 1;; attempt++) {
-            try {
-                cancelOrStopSubflowJobOnce(subflowJobId);
-
-                return;
-            } catch (OptimisticLockingFailureException exception) {
-                if (attempt == MAX_STOP_SUBFLOW_ATTEMPTS) {
-                    log.warn(
-                        "Sub-workflow job {} kept changing while it was cancelled; gave up after {} attempts",
-                        subflowJobId, attempt, exception);
-
-                    return;
-                }
-
-                log.debug(
-                    "Sub-workflow job {} changed while it was cancelled, attempt {}; retrying", subflowJobId, attempt);
-
-                if (!backOff()) {
-                    return;
-                }
-            }
-        }
-    }
-
-    private void cancelOrStopSubflowJobOnce(long subflowJobId) {
-        try {
-            if (jobResumeFacade.cancelSuspendedJob(subflowJobId)) {
-                return;
-            }
-        } catch (UnsupportedOperationException exception) {
-            log.warn(
-                "This node cannot cancel suspended sub-workflow job {}; sending it a stop instead", subflowJobId);
-        }
-
-        Job.Status subflowJobStatus = jobService.getJob(subflowJobId)
-            .getStatus();
-
-        if (subflowJobStatus == Job.Status.CREATED || subflowJobStatus == Job.Status.STARTED) {
-            jobFacade.stopJob(subflowJobId);
-        }
-    }
-
-    @SuppressFBWarnings(value = "PREDICTABLE_RANDOM", justification = "Jitter for a retry backoff")
-    private static boolean backOff() {
-        ThreadLocalRandom threadLocalRandom = ThreadLocalRandom.current();
-
-        try {
-            Thread.sleep(threadLocalRandom.nextLong(20, 101));
-
-            return true;
-        } catch (InterruptedException exception) {
-            Thread currentThread = Thread.currentThread();
-
-            currentThread.interrupt();
-
-            return false;
-        }
     }
 
     private void launchSubflow(long agentJobId) {
@@ -227,10 +182,38 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             return;
         }
 
+        Suspend suspend;
+
+        try {
+            suspend = fetchSuspend(agentJobResumeId);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to read the sub-workflow request of agent job {} for suspend {}", agentJobId, agentJobResumeId,
+                exception);
+
+            resumeWithFailure(agentJobId, agentJobResumeId, LOST_REQUEST_ERROR);
+
+            return;
+        }
+
+        if (ToolSuspension.isSubflowBatch(suspend)) {
+            launchSubflowBatch(agentJob, agentJobResumeId, Objects.requireNonNull(suspend));
+        } else {
+            launchSingleSubflow(agentJob, agentJobResumeId, suspend);
+        }
+    }
+
+    private void launchSingleSubflow(Job agentJob, String agentJobResumeId, @Nullable Suspend suspend) {
+        long agentJobId = Objects.requireNonNull(agentJob.getId());
+
         PendingSubflowRequest pendingSubflowRequest;
 
         try {
-            pendingSubflowRequest = fetchPendingSubflowRequest(agentJobResumeId);
+            pendingSubflowRequest = suspend == null
+                ? null
+                : MapUtils.get(
+                    suspend.continueParameters(), SubflowRequestConstants.PENDING_SUBFLOW,
+                    PendingSubflowRequest.class);
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to read the sub-workflow request of agent job {} for suspend {}", agentJobId, agentJobResumeId,
@@ -253,7 +236,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             return;
         }
 
-        int depth = MapUtils.getInteger(agentJob.getMetadata(), SubflowRequestConstants.SUBFLOW_DEPTH, 0) + 1;
+        int depth = getChildDepth(agentJob);
 
         if (depth > maxDepth) {
             log.warn(
@@ -265,111 +248,421 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             return;
         }
 
-        if (!claimLaunch(agentJob, agentJobResumeId)) {
+        if (!claimLaunch(agentJob, agentJobResumeId, null)) {
             return;
         }
 
+        long subflowJobId;
+
         try {
-            long subflowJobId = childJobPrincipalFactory.createPrincipalLinkedJob(
-                agentJobId, createJobParameters(pendingSubflowRequest, agentJobId, agentJobResumeId, depth));
-
-            if (log.isDebugEnabled()) {
-                log.debug("Launched sub-workflow job {} for suspended agent job {}", subflowJobId, agentJobId);
-            }
-
-            recordSubflowJob(agentJobId, agentJobResumeId, subflowJobId);
+            subflowJobId = childJobPrincipalFactory.createPrincipalLinkedJob(
+                agentJobId,
+                createJobParameters(
+                    pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, null), depth));
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to launch sub-workflow '{}' for agent job {}", pendingSubflowRequest.workflowId(), agentJobId,
                 exception);
 
-            resumeWithFailure(
-                agentJobId, agentJobResumeId,
-                "Error: could not start sub-workflow '%s': %s".formatted(
-                    pendingSubflowRequest.workflowId(), exception.getMessage()));
+            resumeWithFailure(agentJobId, agentJobResumeId, couldNotStartError(pendingSubflowRequest, exception));
+
+            return;
+        }
+
+        if (log.isDebugEnabled()) {
+            log.debug("Launched sub-workflow job {} for suspended agent job {}", subflowJobId, agentJobId);
+        }
+
+        try {
+            recordSubflowJob(agentJobId, agentJobResumeId, subflowJobId);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to record sub-workflow job {} on agent job {}; cancelling the agent will not stop it",
+                subflowJobId, agentJobId, exception);
+        }
+    }
+
+    private void launchSubflowBatch(Job agentJob, String agentJobResumeId, Suspend suspend) {
+        long agentJobId = Objects.requireNonNull(agentJob.getId());
+
+        List<PendingSubflowRequest> pendingSubflowRequests;
+
+        try {
+            pendingSubflowRequests = readPendingSubflowRequests(suspend);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to read the sub-workflow requests of agent job {} for suspend {}", agentJobId,
+                agentJobResumeId, exception);
+
+            resumeWithFailure(agentJobId, agentJobResumeId, LOST_REQUEST_ERROR);
+
+            return;
+        }
+
+        List<String> requestIds = pendingSubflowRequests.stream()
+            .map(pendingSubflowRequest -> Objects.requireNonNull(pendingSubflowRequest.requestId()))
+            .toList();
+
+        if (!claimLaunch(agentJob, agentJobResumeId, SubflowBatch.pending(agentJobResumeId, requestIds))) {
+            return;
+        }
+
+        int depth = getChildDepth(agentJob);
+
+        if (depth > maxDepth) {
+            log.warn(
+                "Refusing to launch {} sub-workflows for agent job {}: depth {} would exceed the maximum of {}",
+                requestIds.size(), agentJobId, depth, maxDepth);
+
+            Map<String, String> depthErrors = new LinkedHashMap<>();
+
+            for (String requestId : requestIds) {
+                depthErrors.put(requestId, tooDeepError(maxDepth));
+            }
+
+            recordLaunch(agentJobId, agentJobResumeId, Map.of(), depthErrors);
+
+            return;
+        }
+
+        Map<String, Long> childJobIds = new LinkedHashMap<>();
+        Map<String, String> launchErrors = new LinkedHashMap<>();
+
+        for (PendingSubflowRequest pendingSubflowRequest : pendingSubflowRequests) {
+            String requestId = Objects.requireNonNull(pendingSubflowRequest.requestId());
+
+            try {
+                long childJobId = childJobPrincipalFactory.createPrincipalLinkedJob(
+                    agentJobId,
+                    createJobParameters(
+                        pendingSubflowRequest, new AgentSubflowLink(agentJobId, agentJobResumeId, requestId), depth));
+
+                if (log.isDebugEnabled()) {
+                    log.debug(
+                        "Launched sub-workflow job {} for request {} of suspended agent job {}", childJobId, requestId,
+                        agentJobId);
+                }
+
+                childJobIds.put(requestId, childJobId);
+            } catch (RuntimeException exception) {
+                log.error(
+                    "Failed to launch sub-workflow '{}' for request {} of agent job {}",
+                    pendingSubflowRequest.workflowId(), requestId, agentJobId, exception);
+
+                launchErrors.put(requestId, couldNotStartError(pendingSubflowRequest, exception));
+            }
+        }
+
+        recordLaunch(agentJobId, agentJobResumeId, childJobIds, launchErrors);
+    }
+
+    private void recordLaunch(
+        long agentJobId, String agentJobResumeId, Map<String, Long> childJobIds, Map<String, String> launchErrors) {
+
+        try {
+            writeLaunch(agentJobId, agentJobResumeId, childJobIds, launchErrors);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to record the launch of agent job {} and suspend {}: sub-workflow jobs {} and launch " +
+                    "failures {} may not be in its batch; failing the agent",
+                agentJobId, agentJobResumeId, childJobIds.values(), launchErrors, exception);
+
+            giveUpOnLaunch(
+                agentJobId, agentJobResumeId, childJobIds,
+                "the launch of its sub-workflows could not be recorded: " + SubflowOutcomeReader.describe(exception));
+        }
+    }
+
+    private void giveUpOnLaunch(
+        long agentJobId, String agentJobResumeId, Map<String, Long> childJobIds, String reason) {
+
+        agentJobFailer.fail(agentJobId, agentJobResumeId, reason);
+
+        for (Long childJobId : childJobIds.values()) {
+            subflowJobStopper.stop(agentJobId, childJobId);
+        }
+    }
+
+    private void writeLaunch(
+        long agentJobId, String agentJobResumeId, Map<String, Long> childJobIds, Map<String, String> launchErrors) {
+
+        boolean finished = VersionedWriteRetries.retry(
+            () -> "recording the launch of agent job %d and suspend %s".formatted(agentJobId, agentJobResumeId),
+            attempt -> {
+                Job agentJob = jobService.getJob(agentJobId);
+
+                Optional<SubflowBatch> subflowBatchOptional = SubflowBatch.fetch(agentJob);
+
+                if (!isWaitingOn(agentJob, agentJobResumeId)) {
+                    stopUnfinishedChildJobs(
+                        agentJob, agentJobResumeId, subflowBatchOptional.orElse(null), childJobIds);
+
+                    return true;
+                }
+
+                if (subflowBatchOptional.isEmpty()) {
+                    log.error(
+                        "Agent job {} waits on suspend {} but has lost its sub-workflow batch; sub-workflow jobs {} " +
+                            "and launch failures {} are not recorded",
+                        agentJobId, agentJobResumeId, childJobIds.values(), launchErrors.keySet());
+
+                    giveUpOnLaunch(
+                        agentJobId, agentJobResumeId, childJobIds,
+                        "it lost its sub-workflow batch while the sub-workflows were launched");
+
+                    return true;
+                }
+
+                SubflowBatch subflowBatch = subflowBatchOptional.get();
+
+                for (Map.Entry<String, Long> childJobId : childJobIds.entrySet()) {
+                    subflowBatch = subflowBatch.withChildJobId(childJobId.getKey(), childJobId.getValue());
+                }
+
+                for (Map.Entry<String, String> launchError : launchErrors.entrySet()) {
+                    subflowBatch = subflowBatch.withDone(launchError.getKey(), null, null, launchError.getValue());
+                }
+
+                subflowBatch.writeTo(agentJob);
+
+                try {
+                    jobService.update(agentJob);
+                } catch (OptimisticLockingFailureException exception) {
+                    return false;
+                }
+
+                if (!launchErrors.isEmpty() && subflowBatch.isComplete()) {
+                    closeLaunchedBatch(agentJobId, agentJobResumeId, launchErrors);
+                }
+
+                return true;
+            });
+
+        if (!finished) {
+            log.error(
+                "Could not record the launch of agent job {} and suspend {}: sub-workflow jobs {} and launch " +
+                    "failures {} are not in its batch; failing the agent",
+                agentJobId, agentJobResumeId, childJobIds.values(), launchErrors);
+
+            giveUpOnLaunch(
+                agentJobId, agentJobResumeId, childJobIds,
+                "the launch of its sub-workflows could not be recorded after %d attempts".formatted(
+                    VersionedWriteRetries.MAX_ATTEMPTS));
+        }
+    }
+
+    private void closeLaunchedBatch(long agentJobId, String agentJobResumeId, Map<String, String> launchErrors) {
+        Map.Entry<String, String> launchError = launchErrors.entrySet()
+            .iterator()
+            .next();
+
+        if (agentJobResumer.record(
+            agentJobId, agentJobResumeId, launchError.getKey(), null, null, launchError.getValue())) {
+
+            return;
+        }
+
+        Job agentJob = jobService.getJob(agentJobId);
+
+        boolean consumed = Objects.equals(
+            agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+
+        if (consumed && (agentJob.getStatus() != Job.Status.STOPPED ||
+            Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CLAIMED_JOB_RESUME_ID)))) {
+
+            log.debug(
+                "The batch of agent job {} for suspend {} was closed by a completion", agentJobId, agentJobResumeId);
+
+            return;
+        }
+
+        log.error(
+            "Agent job {} has a complete sub-workflow batch for suspend {}, but it could not be resumed; failing it",
+            agentJobId, agentJobResumeId);
+
+        agentJobFailer.fail(
+            agentJobId, agentJobResumeId, "its sub-workflow batch is complete but the agent could not be resumed");
+    }
+
+    private void stopUnfinishedChildJobs(
+        Job agentJob, String agentJobResumeId, @Nullable SubflowBatch subflowBatch, Map<String, Long> childJobIds) {
+
+        Set<String> doneRequestIds = new HashSet<>();
+
+        if (subflowBatch != null) {
+            subflowBatch.entries()
+                .forEach((requestId, entry) -> {
+                    if (entry.state() == SubflowBatch.State.DONE) {
+                        doneRequestIds.add(requestId);
+                    }
+                });
+        }
+
+        for (Map.Entry<String, Long> childJobId : childJobIds.entrySet()) {
+            if (doneRequestIds.contains(childJobId.getKey())) {
+                continue;
+            }
+
+            log.info(
+                "Agent job {} ({}) no longer waits on suspend {} while its sub-workflow job {} was launched; " +
+                    "stopping it",
+                agentJob.getId(), agentJob.getStatus(), agentJobResumeId, childJobId.getValue());
+
+            subflowJobStopper.stop(Objects.requireNonNull(agentJob.getId()), childJobId.getValue());
         }
     }
 
     private void recordSubflowJob(long agentJobId, String agentJobResumeId, long subflowJobId) {
-        for (int attempt = 1; attempt <= MAX_RECORD_ATTEMPTS; attempt++) {
-            Job agentJob = jobService.getJob(agentJobId);
+        boolean finished = VersionedWriteRetries.retry(
+            MAX_RECORD_ATTEMPTS,
+            () -> "recording sub-workflow job %d on agent job %d".formatted(subflowJobId, agentJobId), attempt -> {
+                Job agentJob = jobService.getJob(agentJobId);
 
-            if (!JobSuspends.isAwaitingSubflow(agentJob) ||
-                !Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.JOB_RESUME_ID)) ||
-                Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID))) {
-
-                if (agentJob.getStatus() == Job.Status.CANCELLED) {
+                if (!isWaitingOn(agentJob, agentJobResumeId)) {
                     log.info(
-                        "Agent job {} was cancelled while its sub-workflow job {} was launched; stopping it",
-                        agentJobId, subflowJobId);
+                        "Agent job {} ({}) no longer waits on suspend {} while its sub-workflow job {} was launched; " +
+                            "stopping it unless it has ended",
+                        agentJobId, agentJob.getStatus(), agentJobResumeId, subflowJobId);
 
-                    cancelOrStopSubflowJob(subflowJobId);
+                    subflowJobStopper.stop(agentJobId, subflowJobId);
+
+                    return true;
                 }
 
-                return;
-            }
+                JobSuspends.setSubflowJob(agentJob, subflowJobId);
 
-            JobSuspends.setSubflowJob(agentJob, subflowJobId);
+                try {
+                    jobService.update(agentJob);
+                } catch (OptimisticLockingFailureException exception) {
+                    return false;
+                }
 
-            try {
-                jobService.update(agentJob);
+                return true;
+            });
 
-                return;
-            } catch (OptimisticLockingFailureException exception) {
-                log.debug(
-                    "Concurrent update while recording sub-workflow job {} on agent job {}, attempt {}",
-                    subflowJobId, agentJobId, attempt);
-            }
+        if (!finished) {
+            log.error(
+                "Could not record sub-workflow job {} on agent job {}; cancelling the agent will not stop it",
+                subflowJobId, agentJobId);
         }
-
-        log.error(
-            "Could not record sub-workflow job {} on agent job {}; cancelling the agent will not stop it",
-            subflowJobId, agentJobId);
     }
 
-    private boolean claimLaunch(Job agentJob, String agentJobResumeId) {
-        Map<String, Object> agentJobMetadata = new HashMap<>(agentJob.getMetadata());
+    private static boolean isWaitingOn(Job agentJob, String agentJobResumeId) {
+        return JobSuspends.isAwaitingSubflow(agentJob) &&
+            Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.JOB_RESUME_ID)) &&
+            !Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+    }
 
-        agentJobMetadata.put(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID, agentJobResumeId);
+    private boolean claimLaunch(Job agentJob, String agentJobResumeId, @Nullable SubflowBatch subflowBatch) {
+        long agentJobId = Objects.requireNonNull(agentJob.getId());
+        AtomicReference<Job> currentAgentJob = new AtomicReference<>(agentJob);
+        AtomicBoolean claimed = new AtomicBoolean();
+        AtomicReference<RuntimeException> failure = new AtomicReference<>();
 
-        agentJob.setMetadata(agentJobMetadata);
+        boolean finished = VersionedWriteRetries.retry(
+            () -> "claiming the sub-workflow launch of agent job %d and suspend %s".formatted(
+                agentJobId, agentJobResumeId),
+            attempt -> {
+                Job claimingAgentJob = currentAgentJob.get();
 
-        try {
-            jobService.update(agentJob);
-        } catch (OptimisticLockingFailureException exception) {
-            log.warn(
-                "Lost the sub-workflow launch for agent job {} and suspend {} to a concurrent update",
-                agentJob.getId(), agentJobResumeId, exception);
+                if (attempt > 1) {
+                    claimingAgentJob = jobService.getJob(agentJobId);
 
-            return false;
-        } catch (RuntimeException exception) {
-            log.error(
-                "Failed to claim the sub-workflow launch for agent job {} and suspend {}", agentJob.getId(),
-                agentJobResumeId, exception);
+                    currentAgentJob.set(claimingAgentJob);
 
-            return false;
+                    if (Objects.equals(
+                        agentJobResumeId,
+                        claimingAgentJob.getMetadata(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID)) ||
+                        !isWaitingOn(claimingAgentJob, agentJobResumeId)) {
+
+                        log.info(
+                            "Lost the sub-workflow launch for agent job {} and suspend {} to a concurrent update",
+                            agentJobId, agentJobResumeId);
+
+                        return true;
+                    }
+                }
+
+                Map<String, Object> agentJobMetadata = new HashMap<>(claimingAgentJob.getMetadata());
+
+                agentJobMetadata.put(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID, agentJobResumeId);
+
+                claimingAgentJob.setMetadata(agentJobMetadata);
+
+                if (subflowBatch != null) {
+                    subflowBatch.writeTo(claimingAgentJob);
+                }
+
+                try {
+                    jobService.update(claimingAgentJob);
+                } catch (OptimisticLockingFailureException exception) {
+                    return false;
+                } catch (RuntimeException exception) {
+                    failure.set(exception);
+
+                    return true;
+                }
+
+                claimed.set(true);
+
+                return true;
+            });
+
+        if (claimed.get()) {
+            return true;
         }
 
-        return true;
+        RuntimeException exception = failure.get();
+
+        if (exception != null) {
+            log.error(
+                "Failed to claim the sub-workflow launch for agent job {} and suspend {}; failing the agent",
+                agentJobId, agentJobResumeId, exception);
+
+            agentJobFailer.fail(
+                agentJobId, agentJobResumeId,
+                "the launch of its sub-workflows could not be claimed: " + SubflowOutcomeReader.describe(exception));
+        } else if (!finished) {
+            log.error(
+                "Could not claim the sub-workflow launch for agent job {} and suspend {} after {} attempts; failing " +
+                    "the agent",
+                agentJobId, agentJobResumeId, VersionedWriteRetries.MAX_ATTEMPTS);
+
+            agentJobFailer.fail(
+                agentJobId, agentJobResumeId, "the launch of its sub-workflows could not be claimed");
+        }
+
+        return false;
     }
 
     private void resumeWithFailure(long agentJobId, String agentJobResumeId, String error) {
         if (!agentJobResumer.resume(agentJobId, agentJobResumeId, new SubflowOutcome.Failed(error))) {
             log.error(
-                "Could not hand the failure '{}' back to agent job {} for suspend {}", error, agentJobId,
-                agentJobResumeId);
+                "Could not hand the failure '{}' back to agent job {} for suspend {}; failing the agent", error,
+                agentJobId, agentJobResumeId);
+
+            agentJobFailer.fail(agentJobId, agentJobResumeId, error);
         }
     }
 
+    private int getChildDepth(Job agentJob) {
+        return MapUtils.getInteger(agentJob.getMetadata(), SubflowRequestConstants.SUBFLOW_DEPTH, 0) + 1;
+    }
+
+    private static String couldNotStartError(
+        PendingSubflowRequest pendingSubflowRequest, RuntimeException exception) {
+
+        return "Error: could not start sub-workflow '%s': %s".formatted(
+            pendingSubflowRequest.workflowId(), SubflowOutcomeReader.describe(exception));
+    }
+
     private static JobParametersDTO createJobParameters(
-        PendingSubflowRequest pendingSubflowRequest, long agentJobId, String agentJobResumeId, int depth) {
+        PendingSubflowRequest pendingSubflowRequest, AgentSubflowLink agentSubflowLink, int depth) {
 
         Map<String, Object> subflowInputs = new HashMap<>();
 
         subflowInputs.put(pendingSubflowRequest.inputsName(), pendingSubflowRequest.inputs());
         subflowInputs.put(JobInputConstants.TRIGGER_NAME_INPUT, pendingSubflowRequest.inputsName());
-
-        AgentSubflowLink agentSubflowLink = new AgentSubflowLink(agentJobId, agentJobResumeId);
 
         Map<String, Object> subflowMetadata = new HashMap<>(agentSubflowLink.toMetadata());
 
@@ -378,16 +671,39 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         return new JobParametersDTO(pendingSubflowRequest.workflowId(), subflowInputs, subflowMetadata);
     }
 
-    private @Nullable PendingSubflowRequest fetchPendingSubflowRequest(String agentJobResumeId) {
+    private @Nullable Suspend fetchSuspend(String agentJobResumeId) {
         Optional<Object> suspendValue = taskStateFacade.fetchValue(JobResumeId.parse(agentJobResumeId));
 
-        if (suspendValue.isEmpty()) {
-            return null;
+        return suspendValue.map(value -> ConvertUtils.convertValue(value, Suspend.class))
+            .orElse(null);
+    }
+
+    private static List<PendingSubflowRequest> readPendingSubflowRequests(Suspend suspend) {
+        Map<String, ?> continueParameters = suspend.continueParameters();
+
+        if (!(continueParameters.get(SubflowRequestConstants.PENDING_SUBFLOWS) instanceof List<?> pendingSubflows) ||
+            pendingSubflows.isEmpty()) {
+
+            throw new IllegalStateException("The batch suspend has no sub-workflow requests");
         }
 
-        Suspend suspend = ConvertUtils.convertValue(suspendValue.get(), Suspend.class);
+        List<PendingSubflowRequest> pendingSubflowRequests = new ArrayList<>();
+        Set<String> requestIds = new HashSet<>();
 
-        return MapUtils.get(
-            suspend.continueParameters(), SubflowRequestConstants.PENDING_SUBFLOW, PendingSubflowRequest.class);
+        for (Object pendingSubflow : pendingSubflows) {
+            PendingSubflowRequest pendingSubflowRequest = ConvertUtils.convertValue(
+                pendingSubflow, PendingSubflowRequest.class);
+
+            String requestId = pendingSubflowRequest.requestId();
+
+            if (requestId == null || !requestIds.add(requestId)) {
+                throw new IllegalStateException(
+                    "The batch suspend has a sub-workflow request without a unique request id: " + requestId);
+            }
+
+            pendingSubflowRequests.add(pendingSubflowRequest);
+        }
+
+        return pendingSubflowRequests;
     }
 }
