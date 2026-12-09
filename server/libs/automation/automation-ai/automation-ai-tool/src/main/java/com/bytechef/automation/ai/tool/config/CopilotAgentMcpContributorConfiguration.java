@@ -26,6 +26,7 @@ import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
+import com.bytechef.platform.constant.PlatformType;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -48,6 +49,16 @@ public class CopilotAgentMcpContributorConfiguration {
         WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public Set<PlatformType> getPlatformTypes(String toolName) {
+                boolean outsideWorkspace = agentToolCatalog.getDefinitions(AgentToolScope.MANAGEMENT_MCP)
+                    .stream()
+                    .anyMatch(definition -> toolName.equals(definition.name()) && !definition.workspaceScoped());
+
+                return outsideWorkspace
+                    ? Set.of(PlatformType.AUTOMATION, PlatformType.EMBEDDED) : Set.of(PlatformType.AUTOMATION);
+            }
 
             @Override
             public List<ToolCallback> getToolCallbacks() {

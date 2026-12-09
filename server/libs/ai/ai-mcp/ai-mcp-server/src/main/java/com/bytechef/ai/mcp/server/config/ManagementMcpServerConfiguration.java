@@ -407,7 +407,13 @@ public class ManagementMcpServerConfiguration {
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
         for (McpServerToolCallbackContributor contributor : mcpServerToolCallbackContributors) {
-            toolCallbacks.addAll(contributor.getToolCallbacks());
+            for (ToolCallback toolCallback : contributor.getToolCallbacks()) {
+                ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                toolCallbacks.add(
+                    new PlatformTypeGatedToolCallback(
+                        toolCallback, contributor.getPlatformTypes(toolDefinition.name())));
+            }
         }
 
         return ToolCallbackProvider.from(toolCallbacks);

@@ -93,12 +93,27 @@ class ManagementMcpServerApiKeyAuthenticationProviderTest {
     }
 
     @Test
-    void testAuthenticateWithEmbeddedApiKeyFails() {
-        mockApiKey(PlatformType.EMBEDDED, Environment.PRODUCTION);
+    void testAuthenticateWithEmbeddedApiKeySucceedsWithItsEnvironmentAndNoWorkspace() {
+        mockApiKey(PlatformType.EMBEDDED, Environment.STAGING);
+
+        Authentication authentication = managementMcpServerApiKeyAuthenticationProvider.authenticate(
+            getUnauthenticatedToken(Environment.DEVELOPMENT, null, null));
+
+        assertThat(authentication.isAuthenticated()).isTrue();
+        assertThat(ApiKeyBoundPrincipal.fetch(authentication)).isEmpty();
+        assertThat(((McpApiKeyEntity) authentication.getPrincipal()).fetchApiKeyEnvironment())
+            .contains(Environment.STAGING);
+        verify(workspaceApiKeyService, never()).fetchApiKeyWorkspaceId(anyLong());
+        verify(apiKeyService).updateLastUsedDate(7L);
+    }
+
+    @Test
+    void testAuthenticateWithEmbeddedApiKeyOfAnotherEnvironmentFails() {
+        mockApiKey(PlatformType.EMBEDDED, Environment.DEVELOPMENT);
 
         assertThatExceptionOfType(BadCredentialsException.class).isThrownBy(
             () -> managementMcpServerApiKeyAuthenticationProvider.authenticate(
-                getUnauthenticatedToken(Environment.PRODUCTION, "server-secret")));
+                getUnauthenticatedToken(Environment.PRODUCTION, Environment.PRODUCTION, null)));
 
         verify(apiKeyService, never()).updateLastUsedDate(anyLong());
     }

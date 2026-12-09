@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.security.web.authentication;
 
+import com.bytechef.platform.configuration.domain.Environment;
 import java.util.Optional;
 
 /**
@@ -24,4 +25,8 @@ import java.util.Optional;
 public interface ApiKeyBoundPrincipalSource {
 
     Optional<ApiKeyBoundPrincipal> fetchApiKeyBoundPrincipal();
+
+    default Optional<Environment> fetchApiKeyEnvironment() {
+        return fetchApiKeyBoundPrincipal().map(ApiKeyBoundPrincipal::environment);
+    }
 }

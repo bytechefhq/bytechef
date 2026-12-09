@@ -97,18 +97,20 @@ public class ManagementMcpServerApiKeyAuthenticationProvider implements Authenti
 
         PlatformType type = mcpApiKeyEntity.getType();
 
-        if (type != null && type != PlatformType.AUTOMATION) {
-            throw new BadCredentialsException("Invalid API key");
-        }
-
         Environment requestedEnvironment = mcpApiKeyCredentials.getRequestedEnvironment();
 
-        if (type == PlatformType.AUTOMATION) {
+        if (type != null) {
+            if (mcpApiKeyEntity.getEnvironment() == null) {
+                throw new BadCredentialsException("Invalid API key");
+            }
+
             if (requestedEnvironment != null && requestedEnvironment != mcpApiKeyEntity.getEnvironment()) {
                 throw new BadCredentialsException("X-ENVIRONMENT does not match the API key environment");
             }
 
-            mcpApiKeyEntity = bindWorkspace(mcpApiKeyEntity);
+            if (type == PlatformType.AUTOMATION) {
+                mcpApiKeyEntity = bindWorkspace(mcpApiKeyEntity);
+            }
         } else if (requestedEnvironment != null) {
             mcpApiKeyEntity = mcpApiKeyEntity.withEnvironment(requestedEnvironment);
         }
