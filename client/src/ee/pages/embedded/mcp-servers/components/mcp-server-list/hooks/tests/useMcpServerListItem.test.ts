@@ -14,7 +14,7 @@ const hoisted = vi.hoisted(() => ({
 }));
 
 vi.mock('@/shared/components/mcp-server/hooks/useMcpServerListItemClick', () => ({
-    default: () => ({handleMcpServerListItemClick: vi.fn(), toolsCollapsibleTriggerRef: {current: null}}),
+    default: () => ({handleMcpServerListItemClick: vi.fn()}),
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({

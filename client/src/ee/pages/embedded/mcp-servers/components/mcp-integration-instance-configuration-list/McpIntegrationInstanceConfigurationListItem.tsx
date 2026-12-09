@@ -74,7 +74,7 @@ const McpIntegrationInstanceConfigurationListItem = ({
                     )}
 
                     <Tooltip>
-                        <TooltipTrigger className="flex shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
+                        <TooltipTrigger className="flex w-20 shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
                             {mcpIntegrationInstanceConfiguration.lastModifiedDate
                                 ? new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleDateString()
                                 : '-'}

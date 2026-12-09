@@ -1,14 +1,19 @@
-import {MODE, Source, useCopilotStore} from '@/shared/components/copilot/stores/useCopilotStore';
+import {
+    CopilotContextParametersType,
+    MODE,
+    Source,
+    useCopilotStore,
+} from '@/shared/components/copilot/stores/useCopilotStore';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useCallback, useRef, useState} from 'react';
 
-interface UseMcpServerSheetPropsI {
+interface UseListItemDetailsSheetPropsI {
+    copilotParameters?: CopilotContextParametersType;
     copilotSource?: Source;
-    mcpServerId: string;
     onOpenChange: (open: boolean) => void;
 }
 
-const useMcpServerSheet = ({copilotSource, mcpServerId, onOpenChange}: UseMcpServerSheetPropsI) => {
+const useListItemDetailsSheet = ({copilotParameters, copilotSource, onOpenChange}: UseListItemDetailsSheetPropsI) => {
     const [copilotPanelOpen, setCopilotPanelOpen] = useState(false);
 
     const conversationTokenRef = useRef<string | null>(null);
@@ -38,12 +43,12 @@ const useMcpServerSheet = ({copilotSource, mcpServerId, onOpenChange}: UseMcpSer
 
         setContext({
             mode: MODE.BUILD,
-            parameters: {mcpServerId},
+            parameters: copilotParameters ?? {},
             source: copilotSource,
         });
 
         setCopilotPanelOpen(true);
-    }, [copilotSource, mcpServerId, setContext]);
+    }, [copilotParameters, copilotSource, setContext]);
 
     const handleOpenChange = useCallback(
         (open: boolean) => {
@@ -65,4 +70,4 @@ const useMcpServerSheet = ({copilotSource, mcpServerId, onOpenChange}: UseMcpSer
     };
 };
 
-export default useMcpServerSheet;
+export default useListItemDetailsSheet;
