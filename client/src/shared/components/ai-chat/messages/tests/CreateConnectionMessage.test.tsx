@@ -98,6 +98,12 @@ describe('CreateConnectionMessage', () => {
         expect(screen.getByRole('button', {name: /connect slack/i})).toBeInTheDocument();
     });
 
+    it('says why it asks for the connection, since the turn ends at the card', async () => {
+        await renderMessage();
+
+        expect(screen.getByText('To continue, connect your Slack account.')).toBeInTheDocument();
+    });
+
     it('opens the ConnectionDialog when the Connect button is clicked', async () => {
         await renderMessage();
 
