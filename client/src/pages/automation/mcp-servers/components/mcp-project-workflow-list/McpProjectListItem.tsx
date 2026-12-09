@@ -3,6 +3,8 @@ import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tool
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import ProjectDeploymentDialog from '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialog';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
+import {useGetProjectVersionsQuery} from '@/shared/queries/automation/projectVersions.queries';
+import hasNewerPublishedVersion from '@/shared/util/hasNewerPublishedVersion';
 import {FolderIcon} from 'lucide-react';
 import {useState} from 'react';
 
@@ -29,6 +31,13 @@ const McpProjectListItem = ({mcpProject}: McpProjectListItemProps) => {
         showEditWorkflowsDialog,
     } = useMcpProjectListItem(mcpProject);
 
+    const {data: projectVersions} = useGetProjectVersionsQuery(
+        Number(mcpProject.project?.id),
+        mcpProject.project?.id != null
+    );
+
+    const newerVersionAvailable = hasNewerPublishedVersion(projectVersions, mcpProject.projectVersion);
+
     return (
         <>
             <Collapsible className="group" onOpenChange={setExpanded} open={expanded}>
@@ -50,12 +59,20 @@ const McpProjectListItem = ({mcpProject}: McpProjectListItemProps) => {
 
                     <div className="min-w-0 flex-1" />
 
+                    {newerVersionAvailable && (
+                        <Badge
+                            className="relative z-10 mr-3"
+                            label="Newer version available"
+                            styleType="warning-filled"
+                        />
+                    )}
+
                     {mcpProject.projectVersion && (
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <Badge
                                     className="relative z-10 mr-3"
-                                    label={`v${mcpProject.projectVersion}`}
+                                    label={`V${mcpProject.projectVersion}`}
                                     styleType="secondary-filled"
                                     weight="semibold"
                                 />

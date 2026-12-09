@@ -1,8 +1,10 @@
 import Badge from '@/components/Badge/Badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
+import {useGetIntegrationVersionsQuery} from '@/ee/shared/queries/embedded/integrationVersions.queries';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
+import hasNewerPublishedVersion from '@/shared/util/hasNewerPublishedVersion';
 import {ComponentIcon} from 'lucide-react';
 import {useState} from 'react';
 import InlineSVG from 'react-inlinesvg';
@@ -32,6 +34,16 @@ const McpIntegrationInstanceConfigurationListItem = ({
         !!mcpIntegrationInstanceConfiguration.integration?.componentName
     );
 
+    const {data: integrationVersions} = useGetIntegrationVersionsQuery(
+        Number(mcpIntegrationInstanceConfiguration.integration?.id),
+        mcpIntegrationInstanceConfiguration.integration?.id != null
+    );
+
+    const newerVersionAvailable = hasNewerPublishedVersion(
+        integrationVersions,
+        mcpIntegrationInstanceConfiguration.integrationVersion
+    );
+
     return (
         <>
             <Collapsible className="group" onOpenChange={setExpanded} open={expanded}>
@@ -52,12 +64,20 @@ const McpIntegrationInstanceConfigurationListItem = ({
                             `Integration ${mcpIntegrationInstanceConfiguration.integrationInstanceConfigurationId}`}
                     </span>
 
+                    {newerVersionAvailable && (
+                        <Badge
+                            className="relative z-10 mr-3"
+                            label="Newer version available"
+                            styleType="warning-filled"
+                        />
+                    )}
+
                     {mcpIntegrationInstanceConfiguration.integrationVersion && (
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <Badge
                                     className="relative z-10 mr-3"
-                                    label={`v${mcpIntegrationInstanceConfiguration.integrationVersion}`}
+                                    label={`V${mcpIntegrationInstanceConfiguration.integrationVersion}`}
                                     styleType="secondary-filled"
                                     weight="semibold"
                                 />

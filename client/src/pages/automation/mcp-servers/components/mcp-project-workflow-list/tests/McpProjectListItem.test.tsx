@@ -1,12 +1,20 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import McpProjectListItem from './McpProjectListItem';
-import {McpProjectItemType} from './hooks/useMcpProjectList';
+import McpProjectListItem from '../McpProjectListItem';
+import {McpProjectItemType} from '../hooks/useMcpProjectList';
 
-vi.mock('./hooks/useMcpProjectListItem', () => ({
+const hoisted = vi.hoisted(() => ({
+    projectVersions: [] as {status: string; version: number}[],
+}));
+
+vi.mock('@/shared/queries/automation/projectVersions.queries', () => ({
+    useGetProjectVersionsQuery: () => ({data: hoisted.projectVersions}),
+}));
+
+vi.mock('../hooks/useMcpProjectListItem', () => ({
     default: () => ({
         handleOnProjectDeploymentDialogClose: vi.fn(),
         mcpWorkflowUuids: [],
@@ -18,9 +26,9 @@ vi.mock('./hooks/useMcpProjectListItem', () => ({
     }),
 }));
 
-vi.mock('./McpProjectListItemDropdownMenu', () => ({default: () => <div>Project actions</div>}));
+vi.mock('../McpProjectListItemDropdownMenu', () => ({default: () => <div>Project actions</div>}));
 
-vi.mock('./McpProjectWorkflowList', () => ({
+vi.mock('../McpProjectWorkflowList', () => ({
     default: ({mcpProject}: {mcpProject: McpProjectItemType}) => <div>{`Workflow tools of ${mcpProject.id}`}</div>,
 }));
 
@@ -42,6 +50,39 @@ const renderListItem = (mcpProject: McpProjectItemType) =>
     );
 
 describe('McpProjectListItem', () => {
+    beforeEach(() => {
+        hoisted.projectVersions = [];
+    });
+
+    it('shows the project version with an upper-case V', () => {
+        renderListItem(createMcpProject({id: '5', name: 'Sales project'} as McpProjectItemType['project']));
+
+        expect(screen.getByText('V2')).toBeInTheDocument();
+        expect(screen.queryByText('Newer version available')).not.toBeInTheDocument();
+    });
+
+    it('shows that a newer version is available when a later version is published', () => {
+        hoisted.projectVersions = [
+            {status: 'PUBLISHED', version: 2},
+            {status: 'PUBLISHED', version: 3},
+        ];
+
+        renderListItem(createMcpProject({id: '5', name: 'Sales project'} as McpProjectItemType['project']));
+
+        expect(screen.getByText('Newer version available')).toBeInTheDocument();
+    });
+
+    it('does not show a newer version for a later draft', () => {
+        hoisted.projectVersions = [
+            {status: 'PUBLISHED', version: 2},
+            {status: 'DRAFT', version: 3},
+        ];
+
+        renderListItem(createMcpProject({id: '5', name: 'Sales project'} as McpProjectItemType['project']));
+
+        expect(screen.queryByText('Newer version available')).not.toBeInTheDocument();
+    });
+
     it('offers no project link and lists its workflow tools when expanded', async () => {
         const user = userEvent.setup();
 

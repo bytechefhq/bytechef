@@ -16,7 +16,9 @@ import ProjectDeploymentDialog from '@/pages/automation/project-deployments/comp
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {A2aServer, useDeleteA2aProjectMutation} from '@/shared/middleware/graphql';
 import {useGetProjectDeploymentQuery} from '@/shared/queries/automation/projectDeployments.queries';
+import {useGetProjectVersionsQuery} from '@/shared/queries/automation/projectVersions.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
+import hasNewerPublishedVersion from '@/shared/util/hasNewerPublishedVersion';
 import {useQueryClient} from '@tanstack/react-query';
 import {EditIcon, EllipsisVerticalIcon, FolderIcon, RefreshCwIcon, Trash2Icon} from 'lucide-react';
 import {useMemo, useState} from 'react';
@@ -51,6 +53,11 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
         showChangeProjectVersionDialog && a2aProject.projectDeploymentId != null
     );
 
+    const {data: projectVersions} = useGetProjectVersionsQuery(
+        Number(a2aProject.projectId),
+        a2aProject.projectId != null
+    );
+
     const deleteA2aProjectMutation = useDeleteA2aProjectMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ['a2aProjectsByServerId']});
@@ -63,6 +70,8 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
         () => projects?.find((project) => Number(project.id) === Number(a2aProject.projectId))?.name,
         [projects, a2aProject.projectId]
     );
+
+    const newerVersionAvailable = hasNewerPublishedVersion(projectVersions, a2aProject.projectVersion);
 
     const a2aWorkflowUuids = useMemo(
         () =>
@@ -101,9 +110,11 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
                     <div className="min-w-0 flex-1" />
 
                     <div className="relative z-10 mr-4 flex shrink-0 items-center gap-8">
+                        {newerVersionAvailable && <Badge label="Newer version available" styleType="warning-filled" />}
+
                         {a2aProject.projectVersion && (
                             <Badge
-                                label={`v${a2aProject.projectVersion}`}
+                                label={`V${a2aProject.projectVersion}`}
                                 styleType="secondary-filled"
                                 weight="semibold"
                             />
