@@ -63,11 +63,19 @@ vi.mock('@/ee/pages/embedded/mcp-servers/components/mcp-server-list/McpServerLis
 }));
 
 vi.mock('@/pages/automation/mcp-servers/components/mcp-server-list/McpServerToolsContent', () => ({
-    default: () => <div>Tools content</div>,
+    default: ({onAddWorkflowsClick}: {onAddWorkflowsClick: () => void}) => (
+        <button onClick={onAddWorkflowsClick} type="button">
+            Section Add Workflows
+        </button>
+    ),
 }));
 
 vi.mock('@/ee/pages/embedded/mcp-servers/components/mcp-server-list/McpServerToolsContent', () => ({
-    default: () => <div>Tools content</div>,
+    default: ({onAddWorkflowsClick}: {onAddWorkflowsClick: () => void}) => (
+        <button onClick={onAddWorkflowsClick} type="button">
+            Section Add Workflows
+        </button>
+    ),
 }));
 
 vi.mock('@/pages/automation/mcp-servers/components/mcp-server-list/hooks/useMcpServerList', () => ({
@@ -84,18 +92,21 @@ const editions: {
     componentDialogLabel: string;
     edition: string;
     mcpServerList: ComponentType<McpServerListPropsI>;
+    tabBarAddWorkflowsButton: boolean;
     workflowDialogLabel: string;
 }[] = [
     {
         componentDialogLabel: 'Project component dialog for 1',
         edition: 'automation',
         mcpServerList: AutomationMcpServerList,
+        tabBarAddWorkflowsButton: true,
         workflowDialogLabel: 'Project workflow dialog for mcpserver1',
     },
     {
         componentDialogLabel: 'Integration component dialog for 1',
         edition: 'embedded',
         mcpServerList: EmbeddedMcpServerList,
+        tabBarAddWorkflowsButton: false,
         workflowDialogLabel: 'Integration workflow dialog for mcpserver1',
     },
 ];
@@ -111,7 +122,7 @@ afterEach(() => {
 
 describe.each(editions)(
     '$edition McpServerList',
-    ({componentDialogLabel, mcpServerList: McpServerList, workflowDialogLabel}) => {
+    ({componentDialogLabel, mcpServerList: McpServerList, tabBarAddWorkflowsButton, workflowDialogLabel}) => {
         it('shows the server tabs only after the server row opens its details sheet', async () => {
             render(<McpServerList mcpServers={mcpServers} />);
 
@@ -132,13 +143,20 @@ describe.each(editions)(
             expect(screen.getByText(componentDialogLabel)).toBeInTheDocument();
         });
 
-        it('opens its own workflow dialog from the Workflow Tools tab Add Workflows button', async () => {
+        it('opens its own workflow dialog from the Workflow Tools tab', async () => {
             render(<McpServerList mcpServers={mcpServers} />);
 
             await userEvent.click(screen.getByRole('button', {name: 'mcpserver1'}));
 
             await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
-            await userEvent.click(screen.getByRole('button', {name: 'Add Workflows'}));
+
+            if (tabBarAddWorkflowsButton) {
+                await userEvent.click(screen.getByRole('button', {name: 'Add Workflows'}));
+            } else {
+                expect(screen.queryByRole('button', {name: 'Add Workflows'})).not.toBeInTheDocument();
+
+                await userEvent.click(screen.getByRole('button', {name: 'Section Add Workflows'}));
+            }
 
             expect(screen.getByText(workflowDialogLabel)).toBeInTheDocument();
         });

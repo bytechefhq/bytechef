@@ -113,6 +113,7 @@ const McpServerList = ({mcpServers, tags}: McpServerListProps) => {
                             tags={tags}
                             toolsContent={McpServerToolsContent}
                             workflowDialog={McpIntegrationInstanceConfigurationWorkflowDialog}
+                            workflowsAddButtonHidden
                         />
                     );
                 })}

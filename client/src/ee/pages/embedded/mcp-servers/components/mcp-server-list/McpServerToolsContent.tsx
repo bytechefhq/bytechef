@@ -12,6 +12,8 @@ import McpComponentList from '../mcp-component-list/McpComponentList';
 import McpIntegrationInstanceConfigurationList from '../mcp-integration-instance-configuration-list/McpIntegrationInstanceConfigurationList';
 
 const McpServerToolsContent = ({mcpServer, ...toolsContentProps}: McpServerToolsContentProps) => {
+    const {onAddWorkflowsClick} = toolsContentProps;
+
     const {data: componentData, isMcpComponentsLoading} = useMcpComponentList(mcpServer.id!);
     const {isLoading: isIntegrationsLoading, mcpIntegrationInstanceConfigurations} =
         useMcpIntegrationInstanceConfigurationList(mcpServer.id!);
@@ -28,6 +30,7 @@ const McpServerToolsContent = ({mcpServer, ...toolsContentProps}: McpServerTools
         <McpActivePopoverProvider>
             <McpServerToolsPanel
                 {...toolsContentProps}
+                addWorkflowsLabel="Add Integrations"
                 componentList={<McpComponentList mcpServer={mcpServer} />}
                 isComponentListEmpty={
                     !isMcpComponentsLoading && !componentData?.embeddedMcpComponentsByServerId?.length
@@ -41,7 +44,10 @@ const McpServerToolsContent = ({mcpServer, ...toolsContentProps}: McpServerTools
                 }
                 workflowList={
                     <>
-                        <McpIntegrationInstanceConfigurationList mcpServer={mcpServer} />
+                        <McpIntegrationInstanceConfigurationList
+                            mcpServer={mcpServer}
+                            onAddIntegrationsClick={onAddWorkflowsClick}
+                        />
 
                         <McpAutomationProjectConfigurationList mcpServer={mcpServer} />
                     </>

@@ -39,6 +39,7 @@ export interface McpServerTabsProps {
     toolsContent: ComponentType<McpServerToolsContentProps>;
     workflowDialog: ComponentType<McpServerWorkflowDialogProps>;
     workflowToolCount?: number;
+    workflowsAddButtonHidden?: boolean;
 }
 
 const McpServerTabs = ({
@@ -49,6 +50,7 @@ const McpServerTabs = ({
     toolsContent: ToolsContent,
     workflowDialog: WorkflowDialog,
     workflowToolCount = 0,
+    workflowsAddButtonHidden = false,
 }: McpServerTabsProps) => {
     const [activeTab, setActiveTab] = useState<McpServerToolsTabType | 'connect'>('components');
     const [mcpComponentDialogMode, setMcpComponentDialogMode] = useState<McpComponentDialogModeType>('components');
@@ -115,7 +117,7 @@ const McpServerTabs = ({
                         <TabsTrigger value="connect">Connect</TabsTrigger>
                     </TabsList>
 
-                    {currentTab !== 'connect' && (
+                    {currentTab !== 'connect' && !(currentTab === 'workflows' && workflowsAddButtonHidden) && (
                         <Button
                             icon={<PlusIcon />}
                             label={addButtonLabels[currentTab]}
