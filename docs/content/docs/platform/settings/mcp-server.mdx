@@ -41,7 +41,7 @@ Every request must carry a credential. Requests without one are rejected with `4
 | Who connects | Credential | Scope |
 |---|---|---|
 | A coding agent or other MCP client, yours or an admin's | [Sign in with ByteChef](#sign-in-with-bytechef-optional) (OAuth2), or your own [workspace API key](#workspace-api-key-coding-agents) in the Development environment | Your permissions. A workspace key is limited to one workspace and one environment. |
-| A coding agent that builds Embedded integrations (Enterprise Edition) | An [Embedded API key](#embedded-api-key-integration-builders) created by an admin | The admin's permissions, limited to the Embedded integration tools and the component lookups, in the key's environment. |
+| A coding agent that builds Embedded integrations or automations (Enterprise Edition) | An [Embedded API key](#embedded-api-key-integration-and-automation-builders) created by an admin | The admin's permissions, limited to the Embedded integration and automation tools and the component lookups, in the key's environment. |
 | An administration script that works across workspaces and environments | An [admin API key](#admin-api-key-administration-scripts) | Your permissions in every workspace and every environment. |
 
 A coding agent holds its credential in a configuration file or a process that runs untrusted input, so a leak is more likely there. With OAuth2 or a Development workspace key, a leaked agent credential exposes one workspace in one environment, not the whole account.
@@ -66,15 +66,15 @@ A workspace API key belongs to one workspace and one environment, and so does ev
 
 Tools that act on an object by its id, such as an MCP server or a deployment, check the object's workspace but not its environment.
 
-### Embedded API key (integration builders)
+### Embedded API key (integration and automation builders)
 
 An admin can create an API key in Embedded mode under **Settings** → **API Keys** and send it as a Bearer header. The key belongs to one environment and fixes it, like a workspace key, but it has no workspace:
 
-- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest) and the component, task and documentation lookups. Any other tool is refused.
-- The integration tools require a tenant admin, so the key works only while its owner is one.
+- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest), the Embedded automation tools (`listEmbeddedAutomations`, `createEmbeddedAutomationWorkflow`, `updateEmbeddedAutomationWorkflow`, `publishEmbeddedAutomation`, `buildEmbeddedAutomationWorkflow` and the rest) and the component, task and documentation lookups. Any other tool is refused.
+- The integration and automation tools require a tenant admin, so the key works only while its owner is one.
 - An `X-ENVIRONMENT` header must match the key's environment, or the request is rejected with `401`.
 
-A workspace API key, in turn, is refused by the integration tools.
+A workspace API key, in turn, is refused by the integration and automation tools.
 
 ### Admin API key (administration scripts)
 
@@ -225,7 +225,7 @@ The MCP server exposes the following tools to connected AI assistants.
 
 Tools that list, search or create things inside a workspace take a `workspaceId`. The assistant finds it with `listWorkspaces`; a call that needs a workspace and names none returns an error pointing there. Tools that take a project or workflow id act on that object directly, and your permissions in its workspace decide whether the call is allowed.
 
-Projects that belong to [Embedded](/platform/embedded/get-started) are out of reach of these tools: the automation catalog and the projects of your connected users are left out of listings and searches, and a call that names one of their projects or workflows fails as if it did not exist. Manage them from the Embedded pages instead.
+Projects that belong to [Embedded](/platform/embedded/get-started) are out of reach of these tools: the automation catalog and the projects of your connected users are left out of listings and searches, and a call that names one of their projects or workflows fails as if it did not exist. Manage them from the Embedded pages instead, or, for the automation catalog, with the Embedded automation tools and an [Embedded API key](#embedded-api-key-integration-and-automation-builders).
 
 ### Workspaces
 

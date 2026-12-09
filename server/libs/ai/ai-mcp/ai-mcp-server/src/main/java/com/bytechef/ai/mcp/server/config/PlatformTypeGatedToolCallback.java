@@ -75,7 +75,8 @@ final class PlatformTypeGatedToolCallback implements ToolCallback {
         ToolDefinition toolDefinition = delegate.getToolDefinition();
 
         String keyDescription = callerPlatformType == PlatformType.EMBEDDED
-            ? "an Embedded API key, which reaches only the Embedded integration tools and the component lookups"
+            ? "an Embedded API key, which reaches only the Embedded integration and automation tools and the " +
+                "component lookups"
             : "a workspace API key, which reaches only the automation tools";
 
         throw new IllegalArgumentException(

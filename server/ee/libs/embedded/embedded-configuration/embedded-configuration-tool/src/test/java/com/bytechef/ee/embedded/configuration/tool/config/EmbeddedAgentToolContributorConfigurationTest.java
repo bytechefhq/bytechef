@@ -17,7 +17,9 @@ import com.bytechef.ai.tool.catalog.AgentToolContributor;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
+import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAgentType;
+import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationScopedToolCallback;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -39,7 +41,7 @@ class EmbeddedAgentToolContributorConfigurationTest {
     void testContributesOneDefinitionWithExpectedNameAndAgentTypeKey() {
         List<AgentToolDefinition> definitions = definitionsWithProviderPresent();
 
-        assertThat(definitions).hasSize(1);
+        assertThat(definitions).hasSize(2);
 
         AgentToolDefinition definition = definitions.get(0);
 
@@ -65,7 +67,8 @@ class EmbeddedAgentToolContributorConfigurationTest {
     @Test
     void testChatClientFactoryIsNullForBuildWhenProviderHasNoBean() {
         AgentToolContributor contributor =
-            configuration.embeddedAgentToolContributor(emptyProvider(), emptyProvider());
+            configuration.embeddedAgentToolContributor(
+                emptyProvider(), emptyProvider(), present(mock(AutomationProjectFacade.class)), emptyProvider());
 
         List<AgentToolDefinition> definitions = contributor.getAgentToolDefinitions();
 
@@ -102,9 +105,39 @@ class EmbeddedAgentToolContributorConfigurationTest {
         assertThat(description).contains("embedded INTEGRATION workflows");
     }
 
+    @Test
+    void testContributesTheEmbeddedAutomationAgentConfinedToOneAutomation() {
+        AgentToolDefinition definition = definitionsWithProviderPresent().get(1);
+
+        assertThat(definition.name()).isEqualTo("buildEmbeddedAutomationWorkflow");
+        assertThat(definition.agentType()).isEqualTo(EmbeddedAgentType.BUILD_EMBEDDED_AUTOMATION_WORKFLOW);
+        assertThat(definition.scopes()).containsExactly(AgentToolScope.MANAGEMENT_MCP);
+        assertThat(definition.workspaceScoped()).isFalse();
+        assertThat(definition.chatClientFactory(AgentToolVariant.BUILD)).isNotNull();
+        assertThat(definition.instructions(Set.of("updateEmbeddedAutomationWorkflow")))
+            .contains("Call buildEmbeddedAutomationWorkflow only when the user asks for it");
+
+        ToolCallback toolCallback = definition.create(chatModel -> mock(ChatClient.class));
+
+        assertThat(toolCallback).isInstanceOf(EmbeddedAutomationScopedToolCallback.class);
+        assertThat(toolCallback.getToolDefinition()
+            .inputSchema()).contains("\"projectId\"");
+    }
+
+    @Test
+    void testOmitsTheEmbeddedAutomationAgentWithoutTheAutomationFacade() {
+        AgentToolContributor contributor = configuration.embeddedAgentToolContributor(
+            present(mock(AgentToolChatClientFactory.class)), present(mock(AgentToolChatClientFactory.class)),
+            emptyProvider(), present(mock(SubAgentChatModelResolver.class)));
+
+        assertThat(contributor.getAgentToolDefinitions()).extracting(AgentToolDefinition::name)
+            .containsExactly("buildEmbeddedIntegrationWorkflow");
+    }
+
     private List<AgentToolDefinition> definitionsWithProviderPresent() {
         AgentToolContributor contributor = configuration.embeddedAgentToolContributor(
-            present(mock(AgentToolChatClientFactory.class)), present(mock(SubAgentChatModelResolver.class)));
+            present(mock(AgentToolChatClientFactory.class)), present(mock(AgentToolChatClientFactory.class)),
+            present(mock(AutomationProjectFacade.class)), present(mock(SubAgentChatModelResolver.class)));
 
         return contributor.getAgentToolDefinitions();
     }
