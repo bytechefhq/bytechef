@@ -1,0 +1,5 @@
+Author Embedded automation workflows yourself with createEmbeddedAutomationWorkflow,
+updateEmbeddedAutomationWorkflow and the component, task and workflow instruction tools. Call
+buildEmbeddedAutomationWorkflow only when the user asks for it or the build is too large for your
+context: it hands a plain-language instruction to a server-side AI model and needs an AI provider
+enabled; if it reports none, author the Embedded automation workflow yourself.

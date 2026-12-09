@@ -1,0 +1,4 @@
+Agent tools (%s) run an inner AI agent and may take minutes; call them for judgment work, not for CRUD.
+Each call is independent and re-reads current state (e.g. the workflow) rather than remembering earlier
+calls, so iterate by calling the tool again with the next instruction and restate any context it still
+needs.

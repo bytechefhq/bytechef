@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.agent.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
 import com.bytechef.automation.ai.tool.WorkspaceScopedFlatToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
@@ -33,6 +34,11 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class AiAgentMcpContributorConfiguration {
+
+    private static final String AI_AGENT_INSTRUCTIONS = ToolInstructionsUtils.read("instructions_ai_agent_mcp.txt");
+
+    private static final String BUILD_AI_AGENT_INSTRUCTIONS =
+        ToolInstructionsUtils.read("instructions_build_ai_agent_mcp.txt");
 
     static final List<String> AI_AGENT_TOOL_NAMES = List.of(
         "listAiAgents", "getAiAgent", "createAiAgent", "updateAiAgent", "addAiAgentElement", "updateAiAgentElement",
@@ -85,35 +91,18 @@ public class AiAgentMcpContributorConfiguration {
     }
 
     static String buildAiAgentInstructions(Set<String> toolNames) {
-        String text =
-            """
-                To have the server build an AI Agent: createProject (if needed) → buildAiAgent with a \
-                plain-language instruction and the projectId for a new agent or the aiAgentId for an existing \
-                one; it looks up tools and connections itself. buildAiAgent runs a server-side AI model and needs \
-                an AI provider enabled""";
-
         if (toolNames.containsAll(AI_AGENT_TOOL_NAMES)) {
-            return text + "; if it reports none, build the agent yourself with the agent tools.";
+            return BUILD_AI_AGENT_INSTRUCTIONS + "; if it reports none, build the agent yourself with the agent tools.";
         }
 
-        return text + ".";
+        return BUILD_AI_AGENT_INSTRUCTIONS + ".";
     }
 
     private static String aiAgentInstructions(Set<String> toolNames) {
-        String text =
-            """
-                To build an AI Agent (a chat-first automation that runs on a model instead of a hand-built \
-                workflow) yourself, use the agent tools: listAiAgents and createAiAgent take a workspaceId; \
-                getAiAgent, updateAiAgent, addAiAgentElement, updateAiAgentElement, deleteAiAgentElement, \
-                addAiAgentChannel, deleteAiAgentChannel and updateAiAgentSettings act on an agent by id. \
-                searchAiAgentTools finds the componentName, componentVersion and actionName of a TOOL element and \
-                searchAiAgentReferences finds the referenceId of a skill or knowledge base. An agent's MODEL \
-                element needs a connectionId""";
-
         if (toolNames.contains("listConnections")) {
-            return text + "; find one with listConnections.";
+            return AI_AGENT_INSTRUCTIONS + "; find one with listConnections.";
         }
 
-        return text + ".";
+        return AI_AGENT_INSTRUCTIONS + ".";
     }
 }

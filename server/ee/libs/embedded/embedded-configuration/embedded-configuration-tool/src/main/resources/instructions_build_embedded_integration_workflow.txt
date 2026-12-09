@@ -1,0 +1,5 @@
+Author integration workflows yourself with createIntegrationWorkflow, updateIntegrationWorkflow and the
+component, task and workflow instruction tools. Call buildEmbeddedIntegrationWorkflow only when the user
+asks for it or the build is too large for your context: it hands a plain-language instruction to a
+server-side AI model and needs an AI provider enabled; if it reports none, author the integration
+workflow yourself.
