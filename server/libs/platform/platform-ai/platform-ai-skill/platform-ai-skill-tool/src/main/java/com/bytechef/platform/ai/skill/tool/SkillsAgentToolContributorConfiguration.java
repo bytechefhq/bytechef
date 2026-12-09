@@ -23,6 +23,7 @@ import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
+import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -37,8 +38,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class SkillsAgentToolContributorConfiguration {
 
-    static final String AUTHOR_SKILL_INSTRUCTIONS =
-        "Skills are read-only through the ordinary tools; author or change a skill with authorSkill.";
+    static final String AUTHOR_SKILL_INSTRUCTIONS = ToolInstructionsUtils.read("instructions_author_skill.txt");
 
     @Bean
     public AgentToolContributor skillsAgentToolContributor(

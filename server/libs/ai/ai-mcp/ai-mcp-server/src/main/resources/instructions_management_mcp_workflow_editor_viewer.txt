@@ -1,0 +1,1 @@
+getWorkflow shows a workflow's canvas (find its id by name with listWorkflows or searchWorkflows)

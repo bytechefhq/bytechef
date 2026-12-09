@@ -1,0 +1,6 @@
+To build an AI Agent (a chat-first automation that runs on a model instead of a hand-built workflow)
+yourself, use the agent tools: listAiAgents and createAiAgent take a workspaceId; getAiAgent,
+updateAiAgent, addAiAgentElement, updateAiAgentElement, deleteAiAgentElement, addAiAgentChannel,
+deleteAiAgentChannel and updateAiAgentSettings act on an agent by id. searchAiAgentTools finds the
+componentName, componentVersion and actionName of a TOOL element and searchAiAgentReferences finds the
+referenceId of a skill or knowledge base. An agent's MODEL element needs a connectionId

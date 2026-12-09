@@ -1,0 +1,8 @@
+Embedded automations: automation projects an admin publishes to connected users through the Automation
+Hub; they are not workspace projects, so the automation project tools do not reach them. Find them with
+listEmbeddedAutomations and listEmbeddedAutomationWorkflows. Author an Embedded automation workflow
+yourself: createEmbeddedAutomation (if needed) → createEmbeddedAutomationWorkflow →
+getWorkflowBuildInstructions and the component and task tools → updateEmbeddedAutomationWorkflow with the
+whole definition and the version getEmbeddedAutomationWorkflow returned. createEmbeddedAutomationWorkflow
+and updateEmbeddedAutomationWorkflow validate in an environment; publishEmbeddedAutomation releases a
+version.
