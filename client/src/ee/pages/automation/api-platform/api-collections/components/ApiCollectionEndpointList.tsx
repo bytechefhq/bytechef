@@ -30,7 +30,7 @@ const ApiCollectionEndpointList = ({
     const {data: projectDeployment} = useGetProjectDeploymentQuery(projectDeploymentId);
 
     return (
-        <div className="pt-3">
+        <div className="flex flex-1 flex-col">
             {apiCollectionEndpoints && apiCollectionEndpoints.length > 0 ? (
                 <>
                     <div className="mb-1 flex items-center justify-between">
@@ -68,7 +68,7 @@ const ApiCollectionEndpointList = ({
                     </ul>
                 </>
             ) : (
-                <div className="flex justify-center py-8">
+                <div className="flex flex-1 items-center justify-center py-8">
                     <EmptyList
                         button={
                             <ApiCollectionEndpointDialog

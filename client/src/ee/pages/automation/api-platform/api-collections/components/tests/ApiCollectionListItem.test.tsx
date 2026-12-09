@@ -49,10 +49,6 @@ vi.mock('@/pages/automation/project-deployments/components/project-deployment-di
     default: () => null,
 }));
 
-vi.mock('@/components/ui/collapsible', () => ({
-    CollapsibleTrigger: ({children}: {children: React.ReactNode}) => <button type="button">{children}</button>,
-}));
-
 vi.mock('@/components/Tooltip/Tooltip', () => ({
     Tooltip: ({children}: {children: React.ReactNode}) => <>{children}</>,
     TooltipContent: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
@@ -72,7 +68,7 @@ const apiCollection = {
 } as unknown as ApiCollection;
 
 const openDeleteDialog = async () => {
-    render(<ApiCollectionListItem apiCollection={apiCollection} />);
+    render(<ApiCollectionListItem apiCollection={apiCollection} onSelect={vi.fn()} selected={false} />);
 
     await userEvent.click(screen.getByRole('button', {name: 'Delete collection'}));
 
@@ -108,5 +104,51 @@ describe('ApiCollectionListItem delete dialog', () => {
 
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         expect(hoisted.deleteApiCollectionMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('ApiCollectionListItem selection', () => {
+    it('opens the details sheet when the row itself is clicked', async () => {
+        const onSelect = vi.fn();
+
+        render(<ApiCollectionListItem apiCollection={apiCollection} onSelect={onSelect} selected={false} />);
+
+        await userEvent.click(screen.getByText('Orders API'));
+
+        expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the details sheet from the endpoint count', async () => {
+        const onSelect = vi.fn();
+
+        render(<ApiCollectionListItem apiCollection={apiCollection} onSelect={onSelect} selected={false} />);
+
+        await userEvent.click(screen.getByRole('button', {name: '0 endpoints'}));
+
+        expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not open the details sheet when the actions menu is clicked', async () => {
+        const onSelect = vi.fn();
+
+        render(<ApiCollectionListItem apiCollection={apiCollection} onSelect={onSelect} selected={false} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Delete collection'}));
+
+        expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('marks the row as current while its details sheet is open', () => {
+        const {container} = render(
+            <ApiCollectionListItem apiCollection={apiCollection} onSelect={vi.fn()} selected={true} />
+        );
+
+        expect(container.querySelector('[aria-current="true"]')).toHaveTextContent('Orders API');
+    });
+
+    it('offers no expand toggle', () => {
+        render(<ApiCollectionListItem apiCollection={apiCollection} onSelect={vi.fn()} selected={false} />);
+
+        expect(screen.queryByRole('button', {name: 'Toggle API collection'})).not.toBeInTheDocument();
     });
 });
