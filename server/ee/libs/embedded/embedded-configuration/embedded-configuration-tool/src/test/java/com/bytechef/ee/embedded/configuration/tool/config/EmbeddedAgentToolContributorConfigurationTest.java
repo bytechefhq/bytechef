@@ -69,7 +69,8 @@ class EmbeddedAgentToolContributorConfigurationTest {
     void testChatClientFactoryIsNullForBuildWhenProviderHasNoBean() {
         AgentToolContributor contributor =
             configuration.embeddedAgentToolContributor(
-                emptyProvider(), emptyProvider(), present(mock(AutomationProjectFacade.class)), emptyProvider());
+                emptyProvider(), emptyProvider(), mock(AutomationProjectFacade.class),
+                mock(SubAgentChatModelResolver.class));
 
         List<AgentToolDefinition> definitions = contributor.getAgentToolDefinitions();
 
@@ -126,20 +127,10 @@ class EmbeddedAgentToolContributorConfigurationTest {
             .inputSchema()).contains("\"projectId\"");
     }
 
-    @Test
-    void testOmitsTheEmbeddedAutomationAgentWithoutTheAutomationFacade() {
-        AgentToolContributor contributor = configuration.embeddedAgentToolContributor(
-            present(mock(AgentToolChatClientFactory.class)), present(mock(AgentToolChatClientFactory.class)),
-            emptyProvider(), present(mock(SubAgentChatModelResolver.class)));
-
-        assertThat(contributor.getAgentToolDefinitions()).extracting(AgentToolDefinition::name)
-            .containsExactly("buildEmbeddedIntegrationWorkflow");
-    }
-
     private List<AgentToolDefinition> definitionsWithProviderPresent() {
         AgentToolContributor contributor = configuration.embeddedAgentToolContributor(
             present(mock(AgentToolChatClientFactory.class)), present(mock(AgentToolChatClientFactory.class)),
-            present(mock(AutomationProjectFacade.class)), present(mock(SubAgentChatModelResolver.class)));
+            mock(AutomationProjectFacade.class), mock(SubAgentChatModelResolver.class));
 
         return contributor.getAgentToolDefinitions();
     }

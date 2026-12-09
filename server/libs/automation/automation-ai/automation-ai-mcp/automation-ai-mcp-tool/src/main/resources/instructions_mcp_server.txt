@@ -1,0 +1,4 @@
+To expose workflows over MCP: createMcpServer(name, environment, enabled?), leaving enabled unset or
+false, since a server with any unmapped attached workflow cannot be enabled; then
+createMcpProject(mcpServerId, projectId, projectVersion, workflowIds) to attach a published project
+version's workflows (the server must already exist); then
