@@ -41,7 +41,7 @@ Every request must carry a credential. Requests without one are rejected with `4
 | Who connects | Credential | Scope |
 |---|---|---|
 | A coding agent or other MCP client, yours or an admin's | [Sign in with ByteChef](#sign-in-with-bytechef-optional) (OAuth2), or your own [workspace API key](#workspace-api-key-coding-agents) in the Development environment | Your permissions. A workspace key is limited to one workspace and one environment. |
-| A coding agent that builds Embedded integrations or automations (Enterprise Edition) | An [Embedded API key](#embedded-api-key-integration-and-automation-builders) created by an admin | The admin's permissions, limited to the Embedded integration and automation tools and the component lookups, in the key's environment. |
+| A coding agent that builds Embedded integrations or automations (Enterprise Edition) | An [Embedded API key](#embedded-api-key-integration-and-automation-builders) created by an admin | The admin's permissions, limited to the Embedded integration and automation tools and the component, task and documentation lookups, in the key's environment. |
 | An administration script that works across workspaces and environments | An [admin API key](#admin-api-key-administration-scripts) | Your permissions in every workspace and every environment. |
 
 A coding agent holds its credential in a configuration file or a process that runs untrusted input, so a leak is more likely there. With OAuth2 or a Development workspace key, a leaked agent credential exposes one workspace in one environment, not the whole account.

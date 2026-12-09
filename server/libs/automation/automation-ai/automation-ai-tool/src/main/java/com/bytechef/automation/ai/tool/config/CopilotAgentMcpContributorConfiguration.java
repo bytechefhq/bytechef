@@ -52,12 +52,11 @@ public class CopilotAgentMcpContributorConfiguration {
 
             @Override
             public Set<PlatformType> getPlatformTypes(String toolName) {
-                boolean outsideWorkspace = agentToolCatalog.getDefinitions(AgentToolScope.MANAGEMENT_MCP)
+                boolean embedded = agentToolCatalog.getDefinitions(AgentToolScope.MANAGEMENT_MCP)
                     .stream()
-                    .anyMatch(definition -> toolName.equals(definition.name()) && !definition.workspaceScoped());
+                    .anyMatch(definition -> toolName.equals(definition.name()) && definition.embedded());
 
-                return outsideWorkspace
-                    ? Set.of(PlatformType.AUTOMATION, PlatformType.EMBEDDED) : Set.of(PlatformType.AUTOMATION);
+                return embedded ? Set.of(PlatformType.EMBEDDED) : Set.of(PlatformType.AUTOMATION);
             }
 
             @Override

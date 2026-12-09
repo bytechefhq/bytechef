@@ -17,7 +17,11 @@
 package com.bytechef.ai.mcp.server.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
@@ -38,9 +42,11 @@ import com.bytechef.automation.data.table.tool.DataTableViewerMcpContributorConf
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
+import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.modelcontextprotocol.server.McpAsyncServer;
 import io.modelcontextprotocol.server.McpAsyncServerExchange;
@@ -61,6 +67,9 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import reactor.core.publisher.Hooks;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.dataformat.xml.XmlMapper;
@@ -435,31 +444,62 @@ class ManagementMcpServerConfigurationIntTest {
             when(workspaceDataTableFacade.listRows(7L, 50, 0, 0L)).thenReturn(
                 List.of(new DataTableRow(1L, Map.of("name", "Ada"))));
 
+            TestingAuthenticationToken authentication = new TestingAuthenticationToken("admin@localhost.com", null);
+
+            authentication.setAuthenticated(true);
+
+            SecurityContextHolder.getContext()
+                .setAuthentication(authentication);
+
             viewerApplicationContextRunner.run(context -> {
                 assertThat(context).hasNotFailed();
 
-                McpServerFeatures.AsyncToolSpecification toolSpecification = context
-                    .getBean(ManagementMcpServerConfiguration.class)
-                    .toolSpecifications()
-                    .stream()
-                    .filter(specification -> "queryDataTable".equals(specification.tool()
-                        .name()))
-                    .findFirst()
-                    .orElseThrow();
-
-                McpSchema.CallToolResult callToolResult = toolSpecification.callHandler()
-                    .apply(
-                        mock(McpAsyncServerExchange.class),
-                        McpSchema.CallToolRequest.builder()
-                            .name("queryDataTable")
-                            .arguments(Map.of("workspaceId", 42, "environment", "DEVELOPMENT", "dataTableId", "7"))
-                            .build())
-                    .block();
+                McpSchema.CallToolResult callToolResult = callQueryDataTable(
+                    context.getBean(ManagementMcpServerConfiguration.class));
 
                 assertThat(callToolResult.isError()).isNotEqualTo(Boolean.TRUE);
                 assertThat(callToolResult.structuredContent())
                     .isEqualTo(Map.of("rows", List.of(Map.of("name", "Ada"))));
             });
+        }
+
+        @Test
+        void testEmbeddedApiKeyIsRefusedAnAutomationToolAcrossTheReactiveDispatch() {
+            SecurityContextHolder.getContext()
+                .setAuthentication(
+                    TestMcpApiKeyAuthentications.getEmbeddedApiKeyAuthentication(Environment.DEVELOPMENT));
+
+            viewerApplicationContextRunner.run(context -> {
+                assertThat(context).hasNotFailed();
+
+                McpSchema.CallToolResult callToolResult = callQueryDataTable(
+                    context.getBean(ManagementMcpServerConfiguration.class));
+
+                assertThat(callToolResult.isError()).isTrue();
+                assertThat(JsonUtils.write(callToolResult.content()))
+                    .contains("queryDataTable is not available with an Embedded API key");
+                verify(workspaceDataTableFacade, never()).listRows(anyLong(), anyInt(), anyInt(), anyLong());
+            });
+        }
+
+        private McpSchema.CallToolResult callQueryDataTable(ManagementMcpServerConfiguration configuration) {
+            Hooks.enableAutomaticContextPropagation();
+
+            McpServerFeatures.AsyncToolSpecification toolSpecification = configuration.toolSpecifications()
+                .stream()
+                .filter(specification -> "queryDataTable".equals(specification.tool()
+                    .name()))
+                .findFirst()
+                .orElseThrow();
+
+            return toolSpecification.callHandler()
+                .apply(
+                    mock(McpAsyncServerExchange.class),
+                    McpSchema.CallToolRequest.builder()
+                        .name("queryDataTable")
+                        .arguments(Map.of("workspaceId", 42, "environment", "DEVELOPMENT", "dataTableId", "7"))
+                        .build())
+                .block();
         }
 
         private static Map<String, McpSchema.Tool> getTools(ManagementMcpServerConfiguration configuration) {
