@@ -19,12 +19,15 @@ import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.automation.configuration.tool.ScopedProjectGuard;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
+import com.bytechef.ee.embedded.configuration.facade.IntegrationCodeWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationScopedToolCallback;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationTools;
+import com.bytechef.ee.embedded.configuration.tool.IntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationWorkflowTools;
+import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationCodeWorkflowTools;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.constant.PlatformType;
 import java.util.Map;
@@ -131,10 +134,32 @@ class EmbeddedMcpContributorConfigurationTest {
     }
 
     @Test
+    void testServesTheEmbeddedCodeWorkflowTools() {
+        Map<String, ToolCallback> toolCallbacksByName = toolCallbacksByName();
+
+        assertThat(toolCallbacksByName.keySet())
+            .contains(
+                "listIntegrationCodeWorkflows", "getIntegrationCodeWorkflowSource", "createIntegrationCodeWorkflow",
+                "updateIntegrationCodeWorkflowSource");
+        assertThat(toolCallbacksByName.get("updateIntegrationCodeWorkflowSource"))
+            .isNotInstanceOf(EnvironmentScopedToolCallback.class);
+        assertThat(contributor.getPlatformTypes("createIntegrationCodeWorkflow"))
+            .containsExactly(PlatformType.EMBEDDED);
+    }
+
+    @Test
+    void testInstructionsDescribeWritingTheEmbeddedCodeWorkflowSourceDirectly() {
+        assertThat(contributor.getInstructions(Set.of("updateIntegrationCodeWorkflowSource")))
+            .singleElement()
+            .asString()
+            .contains("createIntegrationCodeWorkflow", "listIntegrationCodeWorkflows", "publishIntegration");
+    }
+
+    @Test
     void testServesNothingWithoutTheEmbeddedTools() {
         McpServerToolCallbackContributor emptyContributor = new EmbeddedMcpContributorConfiguration()
             .embeddedMcpContributor(emptyProvider(), emptyProvider(), emptyProvider(), emptyProvider(),
-                emptyProvider());
+                emptyProvider(), emptyProvider(), emptyProvider());
 
         assertThat(emptyContributor.getToolCallbacks()).isEmpty();
     }
@@ -154,6 +179,10 @@ class EmbeddedMcpContributorConfigurationTest {
                 new IntegrationWorkflowTools(mock(IntegrationWorkflowFacade.class), emptyProvider()),
                 "automationProjectFacade", mock(AutomationProjectFacade.class),
                 "embeddedAutomationTools", new EmbeddedAutomationTools(mock(AutomationProjectFacade.class)),
+                "integrationCodeWorkflowTools",
+                new IntegrationCodeWorkflowTools(mock(IntegrationCodeWorkflowFacade.class)),
+                "readIntegrationCodeWorkflowTools",
+                new ReadIntegrationCodeWorkflowTools(mock(IntegrationCodeWorkflowFacade.class)),
                 "projectWorkflowTools",
                 new ProjectWorkflowTools(
                     mock(ComponentDefinitionFacade.class), mock(ProjectFacade.class),
@@ -164,9 +193,11 @@ class EmbeddedMcpContributorConfigurationTest {
         return new EmbeddedMcpContributorConfiguration().embeddedMcpContributor(
             beanFactory.getBeanProvider(AutomationProjectFacade.class),
             beanFactory.getBeanProvider(EmbeddedAutomationTools.class),
+            beanFactory.getBeanProvider(IntegrationCodeWorkflowTools.class),
             beanFactory.getBeanProvider(IntegrationTools.class),
             beanFactory.getBeanProvider(IntegrationWorkflowTools.class),
-            beanFactory.getBeanProvider(ProjectWorkflowTools.class));
+            beanFactory.getBeanProvider(ProjectWorkflowTools.class),
+            beanFactory.getBeanProvider(ReadIntegrationCodeWorkflowTools.class));
     }
 
     @SuppressWarnings("unchecked")
