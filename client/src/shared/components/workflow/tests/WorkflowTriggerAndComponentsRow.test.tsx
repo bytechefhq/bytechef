@@ -93,6 +93,16 @@ describe('WorkflowTriggerAndComponentsRow', () => {
         expect(screen.getAllByLabelText('Workflow component icon')).toHaveLength(3);
     });
 
+    it('shows a workflow without a trigger as a manual one when the server names its trigger component manual', () => {
+        renderRow({triggers: [], workflowTriggerComponentNames: ['manual']});
+
+        expect(screen.getByText('Manual')).toBeInTheDocument();
+        expect(useGetComponentDefinitionQueryMock).toHaveBeenCalledWith(
+            {componentName: 'manual', componentVersion: 1},
+            true
+        );
+    });
+
     it('shows no trigger when the workflow does not carry its triggers', () => {
         renderRow({});
 
