@@ -14,8 +14,10 @@ import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationScopedToolCallback;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationTools;
+import com.bytechef.ee.embedded.configuration.tool.IntegrationCodeWorkflowTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationTools;
 import com.bytechef.ee.embedded.configuration.tool.IntegrationWorkflowTools;
+import com.bytechef.ee.embedded.configuration.tool.ReadIntegrationCodeWorkflowTools;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.constant.PlatformType;
 import java.util.ArrayList;
@@ -69,13 +71,18 @@ class EmbeddedMcpContributorConfiguration {
     private static final String AUTOMATION_INSTRUCTIONS =
         ToolInstructionsUtils.read("instructions_embedded_automation_mcp.txt");
 
+    private static final String CODE_WORKFLOW_INSTRUCTIONS =
+        ToolInstructionsUtils.read("instructions_embedded_code_workflow_mcp.txt");
+
     @Bean
     McpServerToolCallbackContributor embeddedMcpContributor(
         ObjectProvider<AutomationProjectFacade> automationProjectFacadeProvider,
         ObjectProvider<EmbeddedAutomationTools> embeddedAutomationToolsProvider,
+        ObjectProvider<IntegrationCodeWorkflowTools> integrationCodeWorkflowToolsProvider,
         ObjectProvider<IntegrationTools> integrationToolsProvider,
         ObjectProvider<IntegrationWorkflowTools> integrationWorkflowToolsProvider,
-        ObjectProvider<ProjectWorkflowTools> projectWorkflowToolsProvider) {
+        ObjectProvider<ProjectWorkflowTools> projectWorkflowToolsProvider,
+        ObjectProvider<ReadIntegrationCodeWorkflowTools> readIntegrationCodeWorkflowToolsProvider) {
 
         return new McpServerToolCallbackContributor() {
 
@@ -89,6 +96,10 @@ class EmbeddedMcpContributorConfiguration {
 
                 if (toolNames.contains("createEmbeddedAutomationWorkflow")) {
                     instructions.add(AUTOMATION_INSTRUCTIONS);
+                }
+
+                if (toolNames.contains("updateIntegrationCodeWorkflowSource")) {
+                    instructions.add(CODE_WORKFLOW_INSTRUCTIONS);
                 }
 
                 return instructions;
@@ -112,6 +123,16 @@ class EmbeddedMcpContributorConfiguration {
                             scopeToEnvironment(
                                 new McpNamedToolCallback(toolCallback, MCP_TOOL_NAMES, TOOL_NAME_PATTERN)));
                     }
+                }
+
+                IntegrationCodeWorkflowTools integrationCodeWorkflowTools =
+                    integrationCodeWorkflowToolsProvider.getIfAvailable();
+                ReadIntegrationCodeWorkflowTools readIntegrationCodeWorkflowTools =
+                    readIntegrationCodeWorkflowToolsProvider.getIfAvailable();
+
+                if (integrationCodeWorkflowTools != null && readIntegrationCodeWorkflowTools != null) {
+                    toolCallbacks.addAll(
+                        List.of(ToolCallbacks.from(integrationCodeWorkflowTools, readIntegrationCodeWorkflowTools)));
                 }
 
                 AutomationProjectFacade automationProjectFacade = automationProjectFacadeProvider.getIfAvailable();
