@@ -11,9 +11,11 @@ claude-code-plugin/
     .claude-plugin/plugin.json      plugin manifest (name, version, description, author)
     skills/
       bytechef-ai-agents/SKILL.md         create, configure and publish an AI Agent
+      bytechef-code-workflow-builder/SKILL.md  write, save and publish JavaScript and Python code workflows
       bytechef-embedded-automation-builder/SKILL.md  author and publish Embedded automation workflows
       bytechef-embedded-integration-builder/SKILL.md  author and publish Embedded integration workflows
       bytechef-mcp-setup/SKILL.md         connect a client to the management MCP server
+      bytechef-viewers/SKILL.md           open workflows, data tables, files and sources in viewers
       bytechef-workflow-builder/SKILL.md  author, save, connect and publish a workflow
 ```
 
