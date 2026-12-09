@@ -53,6 +53,7 @@ const PlaceholderNode = ({data, id}: {data: NodeDataType; id: string}) => {
     const isFinalPlaceholder = id === FINAL_PLACEHOLDER_NODE_ID;
     const rootClusterElementId = id.split('-')[0];
     const effectiveDirection = isClusterElement ? 'TB' : layoutDirection;
+    const finalPlaceholderCaption = workflow.tasks?.length ? 'Add step' : 'Add first step';
 
     const canPaste = useMemo(
         () => !isClusterElement && !!copiedNode && copiedWorkflowId === workflow.id,
@@ -137,6 +138,12 @@ const PlaceholderNode = ({data, id}: {data: NodeDataType; id: string}) => {
                             {...dropzoneHandlers}
                         >
                             {isFinalPlaceholder ? <PlusIcon className="size-6" /> : data.label}
+
+                            {isFinalPlaceholder && (
+                                <span className="absolute top-full left-1/2 mt-1 -translate-x-1/2 text-xs whitespace-nowrap text-content-neutral-secondary">
+                                    {finalPlaceholderCaption}
+                                </span>
+                            )}
 
                             {isDropzoneActive && <DropzoneHighlight />}
 

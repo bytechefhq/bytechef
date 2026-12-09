@@ -2,8 +2,9 @@ import {FINAL_PLACEHOLDER_NODE_ID} from '@/shared/constants';
 import {NodeDataType} from '@/shared/types';
 import {fireEvent, render, screen} from '@testing-library/react';
 import {ReactFlowProvider} from '@xyflow/react';
-import {describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
+import useWorkflowDataStore from '../../stores/useWorkflowDataStore';
 import {CANVAS_DRAG_DATA_TYPE, TRIGGER_DRAG_DATA_TYPE} from '../../utils/canvasDragData';
 import PlaceholderNode from '../PlaceholderNode';
 
@@ -23,6 +24,39 @@ const renderPlaceholder = (id: string) =>
     );
 
 describe('PlaceholderNode', () => {
+    const initialWorkflow = useWorkflowDataStore.getState().workflow;
+
+    afterEach(() => {
+        useWorkflowDataStore.setState({workflow: initialWorkflow});
+    });
+
+    it('captions the final placeholder "Add first step" while the workflow has no steps', () => {
+        useWorkflowDataStore.setState({workflow: {...initialWorkflow, tasks: []}});
+
+        renderPlaceholder(FINAL_PLACEHOLDER_NODE_ID);
+
+        expect(screen.getByTitle('Click to add a node')).toHaveTextContent('Add first step');
+    });
+
+    it('captions the final placeholder "Add step" once the workflow has a step', () => {
+        useWorkflowDataStore.setState({
+            workflow: {...initialWorkflow, tasks: [{name: 'httpClient_1', type: 'httpClient/v1/get'}]},
+        });
+
+        renderPlaceholder(FINAL_PLACEHOLDER_NODE_ID);
+
+        const placeholderBox = screen.getByTitle('Click to add a node');
+
+        expect(placeholderBox).toHaveTextContent('Add step');
+        expect(placeholderBox).not.toHaveTextContent('Add first step');
+    });
+
+    it('leaves an in-chain placeholder uncaptioned', () => {
+        renderPlaceholder('condition_1-placeholder');
+
+        expect(screen.getByTitle('Click to add a node')).not.toHaveTextContent(/Add/);
+    });
+
     it('renders the final placeholder as a dashed box with a plus icon', () => {
         renderPlaceholder(FINAL_PLACEHOLDER_NODE_ID);
 
