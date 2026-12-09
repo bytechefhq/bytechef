@@ -98,7 +98,7 @@ describe('McpComponentListItem', () => {
         expect(screen.getByText('No integration')).toBeInTheDocument();
         expect(screen.queryByText('Gmail Code')).not.toBeInTheDocument();
         expect(screen.getByText('googleMail')).toBeInTheDocument();
-        expect(screen.getByText('-')).toBeInTheDocument();
+        expect(screen.queryByText(/Modified at/)).not.toBeInTheDocument();
     });
 
     it('always shows the tools of the component', () => {

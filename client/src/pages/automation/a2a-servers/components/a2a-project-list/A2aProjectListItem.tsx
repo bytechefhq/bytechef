@@ -112,7 +112,7 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
                         )}
 
                         {a2aProject.lastModifiedDate && (
-                            <span className="text-xs text-content-neutral-secondary tabular-nums">
+                            <span className="min-w-52 text-right text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
                                 {`Modified at ${new Date(a2aProject.lastModifiedDate).toLocaleDateString()} ${new Date(a2aProject.lastModifiedDate).toLocaleTimeString()}`}
                             </span>
                         )}

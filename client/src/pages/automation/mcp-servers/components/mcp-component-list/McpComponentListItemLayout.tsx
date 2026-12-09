@@ -42,32 +42,27 @@ const McpComponentListItemLayout = ({
                 {subtitle && <span className="truncate text-xs text-content-neutral-secondary">{subtitle}</span>}
             </span>
 
-            {badges}
+            <div className="mr-4 flex shrink-0 items-center gap-8">
+                {badges}
 
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <Badge
-                        className="mr-3"
-                        label={`V${mcpComponent.componentVersion}`}
-                        styleType="outline-outline"
-                        weight="semibold"
-                    />
-                </TooltipTrigger>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Badge
+                            label={`V${mcpComponent.componentVersion}`}
+                            styleType="outline-outline"
+                            weight="semibold"
+                        />
+                    </TooltipTrigger>
 
-                <TooltipContent>Component Version</TooltipContent>
-            </Tooltip>
+                    <TooltipContent>Component Version</TooltipContent>
+                </Tooltip>
 
-            <Tooltip>
-                <TooltipTrigger className="flex w-20 shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
-                    {mcpComponent.lastModifiedDate ? new Date(mcpComponent.lastModifiedDate).toLocaleDateString() : '-'}
-                </TooltipTrigger>
-
-                <TooltipContent>
-                    {mcpComponent.lastModifiedDate
-                        ? `Modified at ${new Date(mcpComponent.lastModifiedDate).toLocaleDateString()} ${new Date(mcpComponent.lastModifiedDate).toLocaleTimeString()}`
-                        : 'Modified Date'}
-                </TooltipContent>
-            </Tooltip>
+                {mcpComponent.lastModifiedDate && (
+                    <span className="min-w-52 text-right text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
+                        {`Modified at ${new Date(mcpComponent.lastModifiedDate).toLocaleDateString()} ${new Date(mcpComponent.lastModifiedDate).toLocaleTimeString()}`}
+                    </span>
+                )}
+            </div>
 
             {dropdownMenu}
         </div>
