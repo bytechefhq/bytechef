@@ -76,7 +76,7 @@ Authorization: Bearer <your-admin-api-key>
 X-ENVIRONMENT: STAGING
 ```
 
-An admin API key has no environment of its own and works in every environment: the `X-ENVIRONMENT` header chooses one, and the audit log records it. Tools that work inside a workspace take their own `environment` argument, which defaults to Development. A key that belongs to a deactivated user is rejected. Because the key is bound to your user account, the script acts with your permissions, and you can revoke a single client by deleting its key without touching the server URL or other clients.
+An admin API key has no environment of its own and works in every environment: the `X-ENVIRONMENT` header chooses one, and the audit log records it. Tools that work inside a workspace take their own `environment` argument, which is required with an admin key or an OAuth sign-in: the agent asks you which environment to use. A key that belongs to a deactivated user is rejected. Because the key is bound to your user account, the script acts with your permissions, and you can revoke a single client by deleting its key without touching the server URL or other clients.
 
 Do not configure a coding agent with an admin API key. Use [Sign in with ByteChef](#sign-in-with-bytechef-optional) or a [workspace API key](#workspace-api-key-coding-agents) instead.
 

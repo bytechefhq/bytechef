@@ -18,12 +18,10 @@ package com.bytechef.automation.connection.tool;
 
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
-import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
@@ -61,7 +59,7 @@ public class ConnectionTools {
                 "workspaceId is required - supply workspaceId (call listWorkspaces to find it).");
         }
 
-        long environmentId = resolveEnvironmentId(toolContext);
+        long environmentId = AutomationToolInvocationContext.resolveEnvironmentId(null, toolContext);
 
         List<ConnectionDTO> connectionDTOs = workspaceConnectionFacade.getConnections(
             workspaceId, componentName, null, environmentId, null);
@@ -72,18 +70,6 @@ public class ConnectionTools {
                     connectionDTO.id(), connectionDTO.name(), connectionDTO.componentName(),
                     toEnvironmentName(connectionDTO.environmentId()), connectionDTO.active()))
             .toList();
-    }
-
-    private static long resolveEnvironmentId(ToolContext toolContext) {
-        Map<String, Object> context = toolContext.getContext();
-
-        if (context.containsKey(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY)) {
-            return AutomationToolInvocationContext.resolveEnvironmentId(null, toolContext);
-        }
-
-        Environment environment = EnvironmentContext.fetchCurrentEnvironment();
-
-        return environment == null ? Environment.DEVELOPMENT.ordinal() : environment.ordinal();
     }
 
     private static String toEnvironmentName(int environmentId) {

@@ -64,6 +64,8 @@ import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
+import com.bytechef.platform.configuration.context.EnvironmentContext;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -75,6 +77,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -151,6 +154,16 @@ class ProjectWorkflowToolsTest {
 
         @Mock
         private WorkflowValidatorFacade workflowValidatorFacade;
+
+        @BeforeEach
+        void beforeEach() {
+            EnvironmentContext.set(Environment.DEVELOPMENT);
+        }
+
+        @AfterEach
+        void afterEach() {
+            EnvironmentContext.clear();
+        }
 
         @Test
         void testCreateProjectWorkflowSavesNothingWhenTheDefinitionHasErrors() {
@@ -297,7 +310,7 @@ class ProjectWorkflowToolsTest {
         }
 
         @Test
-        void testUpdateWorkflowValidatesInDevelopmentWithoutAnyEnvironment() {
+        void testUpdateWorkflowValidatesInTheEnvironmentBoundToTheThread() {
             when(projectWorkflowFacade.getProjectWorkflow("wf-uuid-2")).thenReturn(buildDto("wf-uuid-2", 88L, 3));
             when(projectWorkflowFacade.updateWorkflow("wf-uuid-2", DEFINITION, 3))
                 .thenReturn(buildDto("wf-uuid-2", 88L, 4));

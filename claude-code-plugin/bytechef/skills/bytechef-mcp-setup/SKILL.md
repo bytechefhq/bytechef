@@ -119,10 +119,16 @@ reported by the tool itself, not as an HTTP error.
 ## Choosing an environment
 
 ByteChef keeps connections, deployments and test configuration per environment: `DEVELOPMENT`,
-`STAGING` or `PRODUCTION`. Tools that care take an optional `environment` argument, which defaults to
-`DEVELOPMENT`. Build and test in `DEVELOPMENT` unless the user asks otherwise, and use the same
-environment for every call in one build, so the connections listed and bound are the ones the
-workflow is saved and tested against.
+`STAGING` or `PRODUCTION`. Tools that care take an `environment` argument.
+
+- **API key:** the key belongs to one environment and fixes it. Leave `environment` out, or pass that
+  same one; any other environment is refused.
+- **OAuth sign-in:** nothing fixes the environment. Ask the user which one to work in before the first
+  call that needs it, and pass it on every such call; a call without it is refused. What the user may
+  do in that environment is still decided by their permissions on the server.
+
+Use the same environment for every call in one build, so the connections listed and bound are the
+ones the workflow is saved and tested against.
 
 ## Creating connections
 

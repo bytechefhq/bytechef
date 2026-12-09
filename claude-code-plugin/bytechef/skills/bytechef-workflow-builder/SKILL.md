@@ -93,9 +93,9 @@ re-apply your edit and retry.
   parameter the user still has to fill. The workflow is stored; resolve the warnings next or report
   them to the user.
 
-`updateWorkflow` takes an optional `environment` (`DEVELOPMENT`, `STAGING` or `PRODUCTION`, default
-`DEVELOPMENT`), which is the environment validation runs in. Use the same environment for the whole
-build.
+`updateWorkflow` takes an `environment` (`DEVELOPMENT`, `STAGING` or `PRODUCTION`), which is the
+environment validation runs in. An API key fixes it; over an OAuth sign-in ask the user and pass it.
+Use the same environment for the whole build.
 <!-- /transport -->
 
 ## Connections and test-connect

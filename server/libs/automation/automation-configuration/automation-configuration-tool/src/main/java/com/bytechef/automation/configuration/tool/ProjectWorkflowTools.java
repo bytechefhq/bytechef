@@ -41,8 +41,6 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.AllowedComponentNamesUtils;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
-import com.bytechef.platform.configuration.context.EnvironmentContext;
-import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -385,15 +383,7 @@ public class ProjectWorkflowTools {
     }
 
     private static int resolveValidationEnvironmentId(@Nullable ToolContext toolContext) {
-        Long environmentId = resolveEnvironmentId(toolContext);
-
-        if (environmentId != null) {
-            return environmentId.intValue();
-        }
-
-        Environment environment = EnvironmentContext.fetchCurrentEnvironment();
-
-        return environment == null ? Environment.DEVELOPMENT.ordinal() : environment.ordinal();
+        return Math.toIntExact(AutomationToolInvocationContext.resolveEnvironmentId(null, toolContext));
     }
 
     private static boolean hasTasks(@Nullable String definition) {

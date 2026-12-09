@@ -16,6 +16,7 @@
 
 package com.bytechef.automation.configuration.tool;
 
+import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -23,8 +24,6 @@ import com.bytechef.automation.configuration.tool.model.WorkflowInfo;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.tool.util.ToolUtils;
-import com.bytechef.platform.configuration.context.EnvironmentContext;
-import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -134,12 +133,10 @@ public class ScriptTools {
             return;
         }
 
-        Environment environment = EnvironmentContext.fetchCurrentEnvironment();
+        long environmentId = AutomationToolInvocationContext.resolveEnvironmentId(null, null);
 
         WorkflowValidatorFacade.WorkflowValidationResult workflowValidationResult =
-            workflowValidatorFacade.validateWorkflow(
-                definition, workflowId,
-                environment == null ? Environment.DEVELOPMENT.ordinal() : environment.ordinal());
+            workflowValidatorFacade.validateWorkflow(definition, workflowId, environmentId);
 
         List<String> errors = workflowValidationResult.savingErrors();
 

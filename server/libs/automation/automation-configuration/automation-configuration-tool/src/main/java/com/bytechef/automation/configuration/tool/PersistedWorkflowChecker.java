@@ -16,8 +16,7 @@
 
 package com.bytechef.automation.configuration.tool;
 
-import com.bytechef.platform.configuration.context.EnvironmentContext;
-import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade.NodeValidationIssue;
 import com.bytechef.platform.workflow.validator.WorkflowValidatorFacade.WorkflowIssueSeverity;
@@ -81,9 +80,7 @@ public class PersistedWorkflowChecker {
     }
 
     private WorkflowValidationResult validate(String workflowId) {
-        Environment environment = EnvironmentContext.fetchCurrentEnvironment();
-
-        long environmentId = environment == null ? Environment.DEVELOPMENT.ordinal() : environment.ordinal();
+        long environmentId = AutomationToolInvocationContext.resolveEnvironmentId(null, null);
 
         return workflowValidatorFacade.validateWorkflowById(workflowId, environmentId);
     }

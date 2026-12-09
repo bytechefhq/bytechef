@@ -86,7 +86,8 @@ public class EnvironmentScopedToolCallback implements ToolCallback {
             Map<String, Object> forwardedContext = AutomationToolInvocationContext.withEnvironment(
                 toolContext, environmentId);
 
-            return delegate.call(JsonUtils.write(inputNode), new ToolContext(forwardedContext));
+            return AutomationToolInvocationContext.callInEnvironment(
+                environmentId, () -> delegate.call(JsonUtils.write(inputNode), new ToolContext(forwardedContext)));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (RuntimeException exception) {
@@ -133,7 +134,8 @@ public class EnvironmentScopedToolCallback implements ToolCallback {
         propertiesObjectNode.putObject(ENVIRONMENT_FIELD)
             .put("type", "string")
             .put("description",
-                "Target environment: DEVELOPMENT, STAGING, or PRODUCTION. Optional - defaults to DEVELOPMENT.");
+                "Target environment: DEVELOPMENT, STAGING, or PRODUCTION. Required unless the API key or the chat "
+                    + "already fixes it; ask the user which one to use, never guess.");
 
         return JsonUtils.write(schemaObjectNode);
     }
