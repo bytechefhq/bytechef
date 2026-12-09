@@ -87,7 +87,9 @@ const CreateConnectionMessage = ({data}: DataMessagePartProps<CreateConnectionDa
     }
 
     return (
-        <div className="mt-2 flex w-full min-w-0 items-center gap-2">
+        <div className="mt-2 flex w-full min-w-0 flex-col items-start gap-2">
+            <p className="text-sm">To continue, connect your {data.componentLabel} account.</p>
+
             <Button label={`Connect ${data.componentLabel}`} onClick={() => setDialogOpen(true)} variant="outline" />
 
             {dialogOpen && (
