@@ -312,6 +312,18 @@ class AutomationToolInvocationContextTest {
                 .isEqualTo(Environment.STAGING.ordinal());
         }
 
+        @Test
+        void testEnvironmentDefaultsToTheEmbeddedApiKeyEnvironment() {
+            SecurityContextHolder.getContext()
+                .setAuthentication(TestMcpApiKeyAuthentications.getEmbeddedApiKeyAuthentication(Environment.STAGING));
+
+            assertThat(AutomationToolInvocationContext.resolveEnvironmentId(null, null))
+                .isEqualTo(Environment.STAGING.ordinal());
+            assertThatThrownBy(() -> AutomationToolInvocationContext.resolveEnvironmentId("PRODUCTION", null))
+                .isInstanceOf(UnknownEnvironmentException.class)
+                .hasMessageContaining("this API key belongs to");
+        }
+
         private static void bindApiKey(Environment environment, long workspaceId) {
             SecurityContextHolder.getContext()
                 .setAuthentication(

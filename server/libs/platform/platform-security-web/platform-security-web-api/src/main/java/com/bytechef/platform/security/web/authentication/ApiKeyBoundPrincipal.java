@@ -53,6 +53,26 @@ public record ApiKeyBoundPrincipal(Environment environment, long workspaceId) im
         return fetch(securityContext.getAuthentication());
     }
 
+    public static Optional<Environment> fetchCurrentEnvironment() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        Authentication authentication = securityContext.getAuthentication();
+
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return Optional.empty();
+        }
+
+        if (authentication.getPrincipal() instanceof ApiKeyBoundPrincipalSource apiKeyBoundPrincipalSource) {
+            return apiKeyBoundPrincipalSource.fetchApiKeyEnvironment();
+        }
+
+        if (authentication instanceof ApiKeyBoundPrincipalSource apiKeyBoundPrincipalSource) {
+            return apiKeyBoundPrincipalSource.fetchApiKeyEnvironment();
+        }
+
+        return Optional.empty();
+    }
+
     public static Optional<ApiKeyBoundPrincipal> fetch(@Nullable Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
             return Optional.empty();
