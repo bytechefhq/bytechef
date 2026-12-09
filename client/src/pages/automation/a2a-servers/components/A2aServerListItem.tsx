@@ -1,12 +1,9 @@
-import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
-
 import '@/shared/styles/dropdownMenu.css';
 import AlertDialog from '@/components/AlertDialog';
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import LoadingIcon from '@/components/LoadingIcon';
 import Switch from '@/components/Switch/Switch';
-import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -17,6 +14,7 @@ import {
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import BetaBadge from '@/shared/components/BetaBadge';
 import TagList from '@/shared/components/TagList';
+import ListItemDetailsSheet from '@/shared/components/list-item-details-sheet/ListItemDetailsSheet';
 import useMcpServerListItemClick from '@/shared/components/mcp-server/hooks/useMcpServerListItemClick';
 import EEVersion from '@/shared/edition/EEVersion';
 import {
@@ -29,8 +27,9 @@ import {
     useUpdateA2aServerTagsMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {EditIcon, EllipsisVerticalIcon, PlusIcon, RocketIcon, Trash2Icon} from 'lucide-react';
-import {Suspense, lazy, useState} from 'react';
+import {EditIcon, EllipsisVerticalIcon, NetworkIcon, PlusIcon, RocketIcon, Trash2Icon} from 'lucide-react';
+import {Suspense, lazy, useCallback, useState} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 import A2aServerConnect from './A2aServerConnect';
 import A2aServerDialog from './A2aServerDialog';
@@ -52,11 +51,14 @@ const A2aServerListItem = ({a2aServer, tags}: A2aServerListItemProps) => {
     const [addProjectDialogOpen, setAddProjectDialogOpen] = useState(false);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [editDialogOpen, setEditDialogOpen] = useState(false);
+    const [sheetOpen, setSheetOpen] = useState(false);
     const [showPromotionDialog, setShowPromotionDialog] = useState(false);
 
     const queryClient = useQueryClient();
 
-    const {handleMcpServerListItemClick, toolsCollapsibleTriggerRef} = useMcpServerListItemClick();
+    const handleSheetOpen = useCallback(() => setSheetOpen(true), []);
+
+    const {handleMcpServerListItemClick} = useMcpServerListItemClick(handleSheetOpen);
 
     const {a2aProjects} = useA2aProjectList(a2aServer.id);
 
@@ -101,22 +103,22 @@ const A2aServerListItem = ({a2aServer, tags}: A2aServerListItemProps) => {
     };
 
     return (
-        <Collapsible className="group mb-2 rounded border border-border/50">
+        <>
             <div
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover"
+                aria-current={sheetOpen ? 'true' : undefined}
+                className={twMerge(
+                    'mb-2 flex w-full cursor-pointer items-center justify-between rounded border border-border/50 px-3 hover:bg-surface-neutral-primary-hover',
+                    sheetOpen && 'bg-surface-neutral-primary-hover'
+                )}
                 onClick={handleMcpServerListItemClick}
                 role="presentation"
             >
-                <ListItemExpandButton label="Toggle A2A server" />
-
                 <div className="flex flex-1 items-center py-1">
                     <div className="flex-1">
                         <div className="flex min-h-6 items-center gap-2">
-                            <CollapsibleTrigger className="text-base font-semibold">
-                                <div className="flex items-center">
-                                    <span>{a2aServer.name}</span>
-                                </div>
-                            </CollapsibleTrigger>
+                            <button className="text-base font-semibold" onClick={handleSheetOpen} type="button">
+                                {a2aServer.name}
+                            </button>
 
                             {a2aServer.authenticationRequired && (
                                 <Badge label="Auth required" styleType="secondary-outline" />
@@ -124,12 +126,13 @@ const A2aServerListItem = ({a2aServer, tags}: A2aServerListItemProps) => {
                         </div>
 
                         <div className="mt-1 flex min-h-6 items-center gap-4">
-                            <CollapsibleTrigger
-                                className="group flex items-center gap-1 text-xs font-semibold text-muted-foreground"
-                                ref={toolsCollapsibleTriggerRef}
+                            <button
+                                className="flex items-center gap-1 text-xs font-semibold text-muted-foreground"
+                                onClick={handleSheetOpen}
+                                type="button"
                             >
                                 {workflowCount === 1 ? '1 skill' : `${workflowCount} skills`}
-                            </CollapsibleTrigger>
+                            </button>
 
                             <div data-interactive>
                                 <TagList
@@ -222,47 +225,54 @@ const A2aServerListItem = ({a2aServer, tags}: A2aServerListItemProps) => {
                 </div>
             </div>
 
-            <CollapsibleContent className="mt-1 mr-3 mb-3 ml-11">
-                <Tabs onValueChange={setActiveTab} value={activeTab}>
-                    <div className="flex items-center justify-between">
-                        <TabsList>
-                            <TabsTrigger value="projects">Workflow Skills</TabsTrigger>
+            {sheetOpen && (
+                <ListItemDetailsSheet
+                    icon={<NetworkIcon className="shrink-0" />}
+                    onOpenChange={setSheetOpen}
+                    open={sheetOpen}
+                    title={a2aServer.name}
+                >
+                    <Tabs className="flex-1" onValueChange={setActiveTab} value={activeTab}>
+                        <div className="flex items-center justify-between">
+                            <TabsList>
+                                <TabsTrigger value="projects">Workflow Skills</TabsTrigger>
 
-                            <TabsTrigger value="connect">Connect</TabsTrigger>
-                        </TabsList>
+                                <TabsTrigger value="connect">Connect</TabsTrigger>
+                            </TabsList>
 
-                        {activeTab === 'projects' && (
-                            <Button
-                                icon={<PlusIcon />}
-                                label="Add Workflows"
-                                onClick={() => setAddProjectDialogOpen(true)}
-                                size="sm"
-                                variant="secondary"
-                            />
-                        )}
-                    </div>
+                            {activeTab === 'projects' && (
+                                <Button
+                                    icon={<PlusIcon />}
+                                    label="Add Workflows"
+                                    onClick={() => setAddProjectDialogOpen(true)}
+                                    size="sm"
+                                    variant="secondary"
+                                />
+                            )}
+                        </div>
 
-                    <TabsContent className="pt-2" value="projects">
-                        <A2aProjectList a2aServer={a2aServer} />
-                    </TabsContent>
+                        <TabsContent className="pt-2" value="projects">
+                            <A2aProjectList a2aServer={a2aServer} />
+                        </TabsContent>
 
-                    <TabsContent className="max-w-(--breakpoint-lg) pt-3" value="connect">
-                        <A2aServerConnect a2aServer={a2aServer} />
-                    </TabsContent>
-                </Tabs>
-            </CollapsibleContent>
+                        <TabsContent className="max-w-(--breakpoint-lg) pt-3" value="connect">
+                            <A2aServerConnect a2aServer={a2aServer} />
+                        </TabsContent>
+                    </Tabs>
+
+                    <A2aServerWorkflowDialog
+                        a2aServer={a2aServer}
+                        onOpenChange={setAddProjectDialogOpen}
+                        open={addProjectDialogOpen}
+                    />
+                </ListItemDetailsSheet>
+            )}
 
             <A2aServerDialog
                 a2aServer={a2aServer}
                 onOpenChange={setEditDialogOpen}
                 open={editDialogOpen}
                 triggerNode={<span className="hidden" />}
-            />
-
-            <A2aServerWorkflowDialog
-                a2aServer={a2aServer}
-                onOpenChange={setAddProjectDialogOpen}
-                open={addProjectDialogOpen}
             />
 
             <AlertDialog
@@ -289,7 +299,7 @@ const A2aServerListItem = ({a2aServer, tags}: A2aServerListItemProps) => {
                     </Suspense>
                 </EEVersion>
             )}
-        </Collapsible>
+        </>
     );
 };
 

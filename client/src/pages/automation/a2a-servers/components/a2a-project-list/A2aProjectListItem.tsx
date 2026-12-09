@@ -1,10 +1,7 @@
-import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
-
 import '@/shared/styles/dropdownMenu.css';
 import AlertDialog from '@/components/AlertDialog';
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
-import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -33,7 +30,6 @@ interface A2aProjectListItemProps {
 }
 
 const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) => {
-    const [expanded, setExpanded] = useState(false);
     const [showChangeProjectVersionDialog, setShowChangeProjectVersionDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditSkillsDialog, setShowEditSkillsDialog] = useState(false);
@@ -94,13 +90,8 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
 
     return (
         <>
-            <Collapsible className="group" onOpenChange={setExpanded} open={expanded}>
-                <div className="relative flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
-                    <ListItemExpandButton
-                        className="mr-0 after:absolute after:inset-0"
-                        label={expanded ? 'Collapse project' : 'Expand project'}
-                    />
-
+            <div>
+                <div className="flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
                     <FolderIcon aria-hidden="true" className="size-6 shrink-0 text-content-neutral-secondary" />
 
                     <span className="min-w-0 truncate text-sm font-medium">
@@ -109,7 +100,7 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
 
                     <div className="min-w-0 flex-1" />
 
-                    <div className="relative z-10 mr-4 flex shrink-0 items-center gap-8">
+                    <div className="mr-4 flex shrink-0 items-center gap-8">
                         {newerVersionAvailable && <Badge label="Newer version available" styleType="warning-filled" />}
 
                         {a2aProject.projectVersion && (
@@ -127,7 +118,7 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
                         )}
                     </div>
 
-                    <div className="relative z-10">
+                    <div>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button
@@ -169,12 +160,10 @@ const A2aProjectListItem = ({a2aProject, a2aServer}: A2aProjectListItemProps) =>
                     </div>
                 </div>
 
-                <CollapsibleContent>
-                    <div className="px-3 py-2 pl-10">
-                        <A2aProjectWorkflowList a2aProject={a2aProject} projectName={projectName} />
-                    </div>
-                </CollapsibleContent>
-            </Collapsible>
+                <div className="px-3 py-2">
+                    <A2aProjectWorkflowList a2aProject={a2aProject} projectName={projectName} />
+                </div>
+            </div>
 
             <A2aServerWorkflowDialog
                 a2aProject={a2aProject}

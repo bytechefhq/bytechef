@@ -232,8 +232,6 @@ describe('A2aProjectList', () => {
 
         render(<A2aProjectList a2aServer={a2aServer} />, {wrapper: TooltipProvider});
 
-        await user.click(screen.getAllByRole('button', {name: 'Expand project'})[0]);
-
         expect(screen.getByTestId('trigger-and-components-row')).toHaveTextContent('webhook,slack');
 
         await user.click(screen.getByRole('button', {name: 'Lead intake'}));
@@ -352,20 +350,15 @@ describe('A2aProjectList', () => {
         expect(hoisted.invalidateQueries).toHaveBeenCalledWith({queryKey: ['a2aProjectsByServerId']});
     });
 
-    it('lists the workflows of a project once it is expanded', async () => {
-        const user = userEvent.setup();
-
+    it('always lists the workflows of every project', () => {
         const {container} = render(<A2aProjectList a2aServer={a2aServer} />, {wrapper: TooltipProvider});
 
-        expect(screen.queryByText('Lead intake')).not.toBeInTheDocument();
-
-        await user.click(screen.getAllByRole('button', {name: 'Expand project'})[0]);
-
+        expect(screen.queryByRole('button', {name: 'Expand project'})).not.toBeInTheDocument();
         expect(screen.getByText('Lead intake')).toBeInTheDocument();
         expect(container.querySelectorAll('svg.lucide-workflow')).toHaveLength(0);
         expect(screen.getByText('Skill: Qualify lead')).toBeInTheDocument();
         expect(screen.getByText('Follow up')).toBeInTheDocument();
-        expect(screen.queryByText('Triage')).not.toBeInTheDocument();
+        expect(screen.getByText('Triage')).toBeInTheDocument();
     });
 
     it('removes one workflow and keeps the rest of the project', async () => {
@@ -373,7 +366,6 @@ describe('A2aProjectList', () => {
 
         render(<A2aProjectList a2aServer={a2aServer} />, {wrapper: TooltipProvider});
 
-        await user.click(screen.getAllByRole('button', {name: 'Expand project'})[0]);
         await user.click(screen.getByRole('button', {name: 'Lead intake actions'}));
         await user.click(await screen.findByRole('menuitem', {name: 'Remove'}));
         await user.click(await screen.findByRole('button', {name: 'Delete'}));
@@ -393,7 +385,6 @@ describe('A2aProjectList', () => {
 
         render(<A2aProjectList a2aServer={a2aServer} />, {wrapper: TooltipProvider});
 
-        await user.click(screen.getAllByRole('button', {name: 'Expand project'})[1]);
         await user.click(screen.getByRole('button', {name: 'Triage actions'}));
         await user.click(await screen.findByRole('menuitem', {name: 'Remove'}));
         await user.click(await screen.findByRole('button', {name: 'Delete'}));
@@ -419,8 +410,6 @@ describe('A2aProjectList', () => {
 
         render(<A2aProjectList a2aServer={a2aServer} />, {wrapper: TooltipProvider});
 
-        await user.click(screen.getAllByRole('button', {name: 'Expand project'})[0]);
-
         expect(screen.getByRole('switch', {name: 'Enable Lead intake'})).toBeChecked();
         expect(screen.getByRole('switch', {name: 'Enable Follow up'})).not.toBeChecked();
 
@@ -434,7 +423,6 @@ describe('A2aProjectList', () => {
 
         render(<A2aProjectList a2aServer={a2aServer} />, {wrapper: TooltipProvider});
 
-        await user.click(screen.getAllByRole('button', {name: 'Expand project'})[0]);
         await user.click(screen.getByRole('button', {name: 'Lead intake actions'}));
         await user.click(await screen.findByRole('menuitem', {name: 'Edit'}));
 
@@ -446,8 +434,6 @@ describe('A2aProjectList', () => {
         const user = userEvent.setup();
 
         render(<A2aProjectList a2aServer={a2aServer} />, {wrapper: TooltipProvider});
-
-        await user.click(screen.getAllByRole('button', {name: 'Expand project'})[0]);
 
         const configureButton = screen.getByRole('button', {name: 'Configure Lead intake'});
 
@@ -477,8 +463,6 @@ describe('A2aProjectList', () => {
         const user = userEvent.setup();
 
         render(<A2aProjectList a2aServer={a2aServer} />, {wrapper: TooltipProvider});
-
-        await user.click(screen.getAllByRole('button', {name: 'Expand project'})[0]);
 
         for (const closeButtonName of ['Cancel', 'Close']) {
             await user.click(screen.getByRole('button', {name: 'Configure Lead intake'}));

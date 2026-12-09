@@ -58,7 +58,7 @@ const McpComponentListItemLayout = ({
             </Tooltip>
 
             <Tooltip>
-                <TooltipTrigger className="flex shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
+                <TooltipTrigger className="flex w-20 shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
                     {mcpComponent.lastModifiedDate ? new Date(mcpComponent.lastModifiedDate).toLocaleDateString() : '-'}
                 </TooltipTrigger>
 

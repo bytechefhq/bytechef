@@ -43,7 +43,7 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
     useApplicationInfoStore: (selector: (state: Record<string, unknown>) => unknown) =>
-        selector({application: {edition: hoisted.edition}}),
+        selector({ai: {copilot: {enabled: false}}, application: {edition: hoisted.edition}}),
 }));
 
 vi.mock('@/ee/shared/components/environment-promotion/EnvironmentPromotionDialog', () => ({
@@ -72,7 +72,7 @@ const a2aServer = {
     tags: [{id: '3', name: 'sales'}],
 } as A2aServer;
 
-const expandListItem = (user: ReturnType<typeof userEvent.setup>) =>
+const openDetailsSheet = (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole('button', {name: /2 skills/}));
 
 const renderListItem = (listedA2aServer: A2aServer = a2aServer, queryClient: QueryClient = new QueryClient()) =>
@@ -135,16 +135,12 @@ describe('A2aServerListItem', () => {
         expect(hoisted.deleteMutate).not.toHaveBeenCalled();
     });
 
-    it('offers to add workflows and lists the projects of the server', async () => {
+    it('offers to add workflows and lists the projects of the server in the details sheet', async () => {
         const user = userEvent.setup();
 
         renderListItem();
 
         expect(screen.queryByText('Project list')).not.toBeInTheDocument();
-
-        await expandListItem(user);
-
-        expect(screen.getByText('Project list')).toBeInTheDocument();
 
         await user.click(screen.getByRole('button', {name: 'Server actions'}));
 
@@ -152,11 +148,14 @@ describe('A2aServerListItem', () => {
         expect(screen.queryByRole('menuitem', {name: 'Manage Skills'})).not.toBeInTheDocument();
 
         await user.keyboard('{Escape}');
+        await openDetailsSheet(user);
+
+        expect(screen.getByText('Project list')).toBeInTheDocument();
 
         expect(screen.getByRole('button', {name: 'Add Workflows'})).toBeInTheDocument();
     });
 
-    it('expands when the row itself is clicked, like an MCP server row', async () => {
+    it('opens the details sheet when the row itself is clicked, like an MCP server row', async () => {
         const user = userEvent.setup();
 
         renderListItem();
@@ -168,7 +167,7 @@ describe('A2aServerListItem', () => {
         expect(await screen.findByRole('tab', {name: 'Connect'})).toBeInTheDocument();
     });
 
-    it('leaves the row a pointer shortcut and lets a keyboard user expand the server from its toggle', async () => {
+    it('leaves the row a pointer shortcut and lets a keyboard user open the details sheet from its skill count', async () => {
         const user = userEvent.setup();
 
         const {container} = renderListItem();
@@ -182,7 +181,7 @@ describe('A2aServerListItem', () => {
         expect(await screen.findByRole('tab', {name: 'Connect'})).toBeInTheDocument();
     });
 
-    it('does not expand when a tag is clicked', async () => {
+    it('does not open the details sheet when a tag is clicked', async () => {
         const user = userEvent.setup();
 
         renderListItem();
@@ -199,7 +198,7 @@ describe('A2aServerListItem', () => {
 
         expect(screen.queryByText(/agent-card\.json/)).not.toBeInTheDocument();
 
-        await expandListItem(user);
+        await openDetailsSheet(user);
         await user.click(screen.getByRole('tab', {name: 'Connect'}));
 
         const endpointUrl = `${window.location.origin}/api/automation/a2a/server-secret`;
@@ -213,7 +212,7 @@ describe('A2aServerListItem', () => {
 
         renderListItem({...a2aServer, secretKey: null});
 
-        await expandListItem(user);
+        await openDetailsSheet(user);
         await user.click(screen.getByRole('tab', {name: 'Connect'}));
 
         expect(await screen.findByText('This server has no URL yet.')).toBeInTheDocument();
