@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.embedded.configuration.tool;
 
-import com.bytechef.ee.embedded.configuration.dto.AutomationProjectDTO;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.tool.exception.EmbeddedAutomationToolErrorType;
 import com.bytechef.ee.embedded.configuration.tool.model.EmbeddedAutomationInfo;
@@ -80,9 +79,7 @@ public class EmbeddedAutomationTools {
             long projectId = automationProjectFacade.createProject(
                 name, StringUtils.defaultString(description), null, List.of(), null);
 
-            AutomationProjectDTO automationProjectDTO = automationProjectFacade.getProject(projectId);
-
-            return EmbeddedAutomationInfo.of(automationProjectDTO);
+            return new EmbeddedAutomationInfo(projectId, name, description, false, null, null, true, 0);
         } catch (RuntimeException exception) {
             throw EmbeddedToolFailures.toExecutionException(
                 log, "createEmbeddedAutomation(" + name + ")", "Failed to create Embedded automation", exception,
@@ -91,7 +88,7 @@ public class EmbeddedAutomationTools {
     }
 
     @Tool(
-        description = "Publish the current draft of an Embedded automation as a new version for connected users. Returns the published version number.")
+        description = "Publish the current draft of an Embedded automation as a new version for connected users. Returns a confirmation with the published version number.")
     public String publishEmbeddedAutomation(
         @ToolParam(description = "The ID of the Embedded automation to publish") long projectId,
         @ToolParam(

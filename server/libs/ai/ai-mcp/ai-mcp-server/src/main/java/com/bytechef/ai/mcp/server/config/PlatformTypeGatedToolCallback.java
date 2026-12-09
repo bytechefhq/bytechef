@@ -20,10 +20,13 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.mcp.McpApiKeyEntity;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.metadata.ToolMetadata;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -32,6 +35,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
  * @author Ivica Cardic
  */
 final class PlatformTypeGatedToolCallback implements ToolCallback {
+
+    private static final Logger log = LoggerFactory.getLogger(PlatformTypeGatedToolCallback.class);
 
     private final ToolCallback delegate;
     private final Set<PlatformType> platformTypes;
@@ -66,32 +71,41 @@ final class PlatformTypeGatedToolCallback implements ToolCallback {
     }
 
     private void checkCallerPlatformType() {
-        PlatformType callerPlatformType = fetchCallerPlatformType();
+        ToolDefinition toolDefinition = delegate.getToolDefinition();
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        Authentication authentication = securityContext.getAuthentication();
+
+        if (authentication == null || authentication instanceof AnonymousAuthenticationToken ||
+            !authentication.isAuthenticated()) {
+
+            log.warn("Refused tool {}: no authenticated caller is bound to the calling thread", toolDefinition.name());
+
+            throw new IllegalStateException(
+                toolDefinition.name() + " could not verify the caller. Try again later.");
+        }
+
+        if (!(authentication.getPrincipal() instanceof McpApiKeyEntity mcpApiKeyEntity)) {
+            return;
+        }
+
+        PlatformType callerPlatformType = mcpApiKeyEntity.getType();
 
         if (callerPlatformType == null || platformTypes.contains(callerPlatformType)) {
             return;
         }
 
-        ToolDefinition toolDefinition = delegate.getToolDefinition();
+        log.warn(
+            "Refused tool {} for API key {}: it serves {} keys, not {}", toolDefinition.name(),
+            mcpApiKeyEntity.getApiKeyId(), platformTypes, callerPlatformType);
 
         String keyDescription = callerPlatformType == PlatformType.EMBEDDED
             ? "an Embedded API key, which reaches only the Embedded integration and automation tools and the " +
-                "component lookups"
+                "component, task and documentation lookups"
             : "a workspace API key, which reaches only the automation tools";
 
         throw new IllegalArgumentException(
             toolDefinition.name() + " is not available with " + keyDescription + ".");
-    }
-
-    private static @Nullable PlatformType fetchCallerPlatformType() {
-        SecurityContext securityContext = SecurityContextHolder.getContext();
-
-        Authentication authentication = securityContext.getAuthentication();
-
-        if (authentication == null || !(authentication.getPrincipal() instanceof McpApiKeyEntity mcpApiKeyEntity)) {
-            return null;
-        }
-
-        return mcpApiKeyEntity.getType();
     }
 }
