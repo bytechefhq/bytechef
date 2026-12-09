@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261209000001-1" author="Ivica Cardic" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="SPRING_AI_CHAT_MEMORY"/>
+        </preConditions>
+
+        <sql>
+            ALTER TABLE SPRING_AI_CHAT_MEMORY ALTER COLUMN conversation_id TYPE VARCHAR(255);
+        </sql>
+
+        <rollback>
+            <sql>ALTER TABLE SPRING_AI_CHAT_MEMORY ALTER COLUMN conversation_id TYPE VARCHAR(36);</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
