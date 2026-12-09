@@ -1,0 +1,6 @@
+Embedded code workflow integrations: an integration whose workflows are one JavaScript or Python source
+file instead of a graph. Find them with listIntegrationCodeWorkflows and read one with
+getIntegrationCodeWorkflowSource. Write one yourself: createIntegrationCodeWorkflow (the component name
+and JAVASCRIPT or PYTHON) → write the whole source → updateIntegrationCodeWorkflowSource, which compiles
+the source first and saves nothing on an error, so fix it and save again. A save changes only the draft;
+publishIntegration releases a version.
