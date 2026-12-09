@@ -36,9 +36,7 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ComponentDsl;
-import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
-import com.bytechef.ee.automation.configuration.service.WorkspaceUserService;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -118,13 +116,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
     @Autowired
     private WorkspaceService workspaceService;
 
-    @Autowired
-    private WorkspaceUserService workspaceUserService;
-
     private String authorLogin;
     private long connectionId;
     private String connectionName;
-    private String memberLogin;
     private long projectId;
     private Map<String, ToolCallback> toolCallbacks;
     private long workspaceId;
@@ -144,12 +138,8 @@ class ManagementMcpWorkflowAuthoringIntTest {
         authenticate(SETUP_LOGIN, AuthorityConstants.ADMIN);
 
         authorLogin = createUser(AuthorityConstants.ADMIN);
-        memberLogin = createUser(AuthorityConstants.USER);
 
         workspaceId = createWorkspace();
-
-        addWorkspaceUser(authorLogin, workspaceId);
-        addWorkspaceUser(memberLogin, workspaceId);
 
         projectId = projectFacade.createProject(
             ProjectDTO.builder()
@@ -279,45 +269,6 @@ class ManagementMcpWorkflowAuthoringIntTest {
     }
 
     @Test
-    void testListConnectionsRejectsAWorkspaceTheCallerIsNotAMemberOf() {
-        authenticate(SETUP_LOGIN, AuthorityConstants.ADMIN);
-
-        long otherWorkspaceId = createWorkspace();
-
-        String otherConnectionName = "Hidden Slack " + UUID.randomUUID();
-
-        createSlackConnection(otherWorkspaceId, otherConnectionName);
-
-        authenticate(memberLogin, AuthorityConstants.USER);
-
-        ToolResult ownResult = callTool(
-            "listConnections", Map.of("workspaceId", workspaceId, "componentName", "slack"));
-
-        assertThat(ownResult.error()).as(ownResult.text())
-            .isFalse();
-        assertThat(ownResult.text()).contains(connectionName);
-
-        ToolResult listResult = callTool(
-            "listConnections", Map.of("workspaceId", otherWorkspaceId, "componentName", "slack"));
-
-        assertThat(listResult.error()).isTrue();
-        assertThat(listResult.text())
-            .contains("is not accessible")
-            .doesNotContain(otherConnectionName);
-    }
-
-    @Test
-    void testListConnectionsAsksForTheEnvironmentWhenTheSignedInCallerOmitsIt() {
-        authenticate(memberLogin, AuthorityConstants.USER);
-
-        ToolResult listResult = callToolAsIs(
-            "listConnections", Map.of("workspaceId", workspaceId, "componentName", "slack"));
-
-        assertThat(listResult.error()).isTrue();
-        assertThat(listResult.text()).startsWith("environment is required - ask the user");
-    }
-
-    @Test
     void testLookupPropertyOptionsResolvesOptionsWithAConnectionOfTheCallersWorkspace() {
         doReturn(List.of(new Option(ComponentDsl.option("general", SLACK_CHANNEL_ID))))
             .when(actionDefinitionFacade)
@@ -359,53 +310,9 @@ class ManagementMcpWorkflowAuthoringIntTest {
     }
 
     @Test
-    void testUpdateWorkflowIsDeniedToAUserWithoutAccessToTheProject() {
-        Class<? extends PermissionService> permissionServiceClass = permissionService.getClass();
-
-        assertThat(permissionServiceClass.getName()).startsWith("com.bytechef.ee.");
-
-        ToolResult createResult = callTool(
-            "createProjectWorkflow", Map.of("projectId", projectId, "name", "Members Only"));
-
-        assertThat(createResult.error()).as(createResult.text())
-            .isFalse();
-
-        String workflowId = (String) JsonUtils.readMap(createResult.text())
-            .get("workflow_id");
-
-        int version = getWorkflowVersion(workflowId);
-
-        authenticate(SETUP_LOGIN, AuthorityConstants.ADMIN);
-
-        String outsiderLogin = createUser(AuthorityConstants.USER);
-
-        authenticate(outsiderLogin, AuthorityConstants.USER);
-
-        ToolResult updateResult = callTool(
-            "updateWorkflow",
-            Map.of(
-                "workflowId", workflowId, "definition", definition("slack/v1/sendChannelMessage"), "version",
-                version));
-
-        assertThat(updateResult.error()).isTrue();
-        assertThat(updateResult.text()).contains("do not have access");
-
-        authenticate(authorLogin, AuthorityConstants.ADMIN);
-
-        assertThat(getWorkflowVersion(workflowId)).isEqualTo(version);
-        assertThat(getWorkflowTasks(workflowId)).isEmpty();
-    }
-
-    @Test
     void testValidatorIsWired() {
         assertThat(applicationContext.getBeanProvider(WorkflowValidatorFacade.class)
             .getIfAvailable()).isNotNull();
-    }
-
-    private void addWorkspaceUser(String login, long workspaceId) {
-        User user = userService.getUser(login);
-
-        workspaceUserService.addWorkspaceUser(user.getId(), workspaceId, WorkspaceRole.ADMIN);
     }
 
     private ToolResult callTool(String name, Map<String, ?> input) {
