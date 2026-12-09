@@ -3,6 +3,7 @@ import {create} from 'zustand';
 import {devtools, persist} from 'zustand/middleware';
 
 export interface AiHubTabI {
+    excludedFromContext?: boolean;
     id: string;
     name: string;
     projectId: string;
@@ -15,6 +16,10 @@ export interface OpenWorkflowTabArgsI {
     projectId: string;
     projectWorkflowId: number;
     workflowId: string;
+}
+
+export function isTabInContext(tab: AiHubTabI): boolean {
+    return tab.excludedFromContext !== true;
 }
 
 interface ChatTabsSnapshotI {
@@ -31,6 +36,7 @@ interface AiHubTabsStateI {
     closeTab: (tabId: string) => void;
     openTabs: AiHubTabI[];
     openWorkflowTab: (workflow: OpenWorkflowTabArgsI) => string;
+    removeTabFromContext: (tabId: string) => void;
     reset: () => void;
     rightPanelOpen: boolean;
     setActiveChatId: (chatId: number | undefined) => void;
@@ -91,7 +97,9 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                                 ...state,
                                 activeTabId: existing.id,
                                 openTabs: state.openTabs.map((tab) =>
-                                    tab.id === existing.id ? {...tab, name, projectWorkflowId, workflowId} : tab
+                                    tab.id === existing.id
+                                        ? {...tab, excludedFromContext: false, name, projectWorkflowId, workflowId}
+                                        : tab
                                 ),
                                 rightPanelOpen: true,
                             };
@@ -117,6 +125,13 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
 
                     return tabIdToReturn;
                 },
+                removeTabFromContext: (tabId) =>
+                    set((state) => ({
+                        ...state,
+                        openTabs: state.openTabs.map((tab) =>
+                            tab.id === tabId ? {...tab, excludedFromContext: true} : tab
+                        ),
+                    })),
                 reset: () =>
                     set({
                         activeChatId: undefined,

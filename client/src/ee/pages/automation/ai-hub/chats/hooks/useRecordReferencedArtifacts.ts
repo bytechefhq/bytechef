@@ -1,5 +1,5 @@
 import {AI_HUB_CHAT_ARTIFACTS_QUERY_KEY} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
-import {type AiHubTabI, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {type AiHubTabI, isTabInContext, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useRecordReferencedAiHubChatArtifactMutation} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef} from 'react';
@@ -37,7 +37,7 @@ export default function useRecordReferencedArtifacts(
             return;
         }
 
-        for (const tab of openTabs) {
+        for (const tab of openTabs.filter(isTabInContext)) {
             const dedupeKey = `${chatId}:${WORKFLOW_TYPE}:${tab.workflowId}`;
 
             if (seenRef.current.has(dedupeKey)) {

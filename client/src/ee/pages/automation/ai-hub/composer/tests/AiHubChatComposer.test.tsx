@@ -270,15 +270,32 @@ describe('AiHubChatComposer', () => {
             expect(chips).toHaveTextContent('Lead Sync');
         });
 
-        it('removing a chip closes its tab', () => {
+        it('removing a chip takes the workflow out of the context but keeps its tab open', () => {
             aiHubTabsStore.getState().openWorkflowTab(LEAD_SYNC_TAB);
 
             renderComposer();
 
             fireEvent.click(screen.getByRole('button', {name: 'Remove Lead Sync'}));
 
-            expect(aiHubTabsStore.getState().openTabs).toEqual([]);
+            const {openTabs} = aiHubTabsStore.getState();
+
+            expect(openTabs).toHaveLength(1);
+            expect(openTabs[0]).toMatchObject({excludedFromContext: true, name: 'Lead Sync'});
             expect(screen.queryByTestId('reference-chips')).toBeNull();
+        });
+
+        it('reopening a removed workflow puts its chip back', () => {
+            aiHubTabsStore.getState().openWorkflowTab(LEAD_SYNC_TAB);
+
+            renderComposer();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Remove Lead Sync'}));
+
+            act(() => {
+                aiHubTabsStore.getState().openWorkflowTab(LEAD_SYNC_TAB);
+            });
+
+            expect(screen.getByTestId('reference-chips')).toHaveTextContent('Lead Sync');
         });
     });
 

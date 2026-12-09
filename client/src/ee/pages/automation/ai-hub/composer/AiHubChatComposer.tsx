@@ -16,13 +16,13 @@ import {
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
-import {useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {isTabInContext, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ModeSwitch from '@/shared/components/ModeSwitch/ModeSwitch';
 import {useCancelAiHubRunMutation} from '@/shared/middleware/graphql';
 import {ComposerPrimitive, useAui} from '@assistant-ui/react';
 import {ArrowUpIcon, SquareIcon, XIcon} from 'lucide-react';
-import {KeyboardEvent, ReactNode, useCallback, useEffect, useRef} from 'react';
+import {KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, useRef} from 'react';
 
 interface AiHubChatComposerPropsI {
     modelPicker?: ReactNode;
@@ -40,8 +40,8 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const currentChatId = useAiHubChatsStore((state) => state.currentChatId);
     const isRunning = useAiHubRunStateStore((state) => isChatRunning(state, chatId));
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
-    const closeTab = useAiHubTabsStore((state) => state.closeTab);
     const openTabs = useAiHubTabsStore((state) => state.openTabs);
+    const removeTabFromContext = useAiHubTabsStore((state) => state.removeTabFromContext);
 
     const currentChat = useCurrentAiHubChat();
 
@@ -50,6 +50,8 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const aui = useAui();
 
     const isWorkflowChat = isWebhookBridgedChat(currentChat?.kind);
+
+    const contextTabs = useMemo(() => openTabs.filter(isTabInContext), [openTabs]);
 
     const handleCancelTurn = useCallback(() => {
         const runId = chatId != null ? aiHubRunStateStore.getState().runIdByChat[chatId] : undefined;
@@ -148,9 +150,9 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     return (
         <div className="mx-auto flex w-full max-w-[var(--thread-max-width,44rem)] flex-col gap-2 px-3 pb-2">
             <ComposerPrimitive.Root className="flex w-full flex-col rounded-2xl border border-border bg-muted/40 shadow-sm focus-within:border-foreground/20">
-                {openTabs.length > 0 && (
+                {contextTabs.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 px-3 pt-2" data-testid="reference-chips">
-                        {openTabs.map((tab) => (
+                        {contextTabs.map((tab) => (
                             <Badge
                                 className="flex items-center gap-1 bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-700 dark:bg-amber-950 dark:text-amber-300"
                                 key={tab.id}
@@ -163,7 +165,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                                 <button
                                     aria-label={`Remove ${tab.name}`}
                                     className="ml-0.5 rounded hover:opacity-75"
-                                    onClick={() => closeTab(tab.id)}
+                                    onClick={() => removeTabFromContext(tab.id)}
                                     type="button"
                                 >
                                     <XIcon className="size-3" />
