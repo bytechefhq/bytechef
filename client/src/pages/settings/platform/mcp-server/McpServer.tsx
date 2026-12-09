@@ -21,7 +21,7 @@ const AUTOMATION_API_KEY_SOURCE =
     'your own workspace API key created under Settings → API Keys (a Development key is best for building workflows)';
 
 const EMBEDDED_API_KEY_SOURCE =
-    'an Embedded API key created under Settings → API Keys (it reaches only the integration tools, in its own environment)';
+    'an Embedded API key created under Settings → API Keys (it reaches only the Embedded integration and automation tools, in its own environment)';
 
 const MANAGEMENT_MCP_SERVER_URL_QUERY_KEY = ['managementMcpServerUrl'];
 
