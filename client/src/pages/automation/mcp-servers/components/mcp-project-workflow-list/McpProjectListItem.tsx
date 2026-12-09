@@ -45,38 +45,29 @@ const McpProjectListItem = ({mcpProject}: McpProjectListItemProps) => {
 
                     <div className="min-w-0 flex-1" />
 
-                    {newerVersionAvailable && (
-                        <Badge className="mr-3" label="Newer version available" styleType="warning-filled" />
-                    )}
+                    <div className="mr-4 flex shrink-0 items-center gap-8">
+                        {newerVersionAvailable && <Badge label="Newer version available" styleType="warning-filled" />}
 
-                    {mcpProject.projectVersion && (
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Badge
-                                    className="mr-3"
-                                    label={`V${mcpProject.projectVersion}`}
-                                    styleType="secondary-filled"
-                                    weight="semibold"
-                                />
-                            </TooltipTrigger>
+                        {mcpProject.projectVersion && (
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Badge
+                                        label={`V${mcpProject.projectVersion}`}
+                                        styleType="secondary-filled"
+                                        weight="semibold"
+                                    />
+                                </TooltipTrigger>
 
-                            <TooltipContent>Project Version</TooltipContent>
-                        </Tooltip>
-                    )}
+                                <TooltipContent>Project Version</TooltipContent>
+                            </Tooltip>
+                        )}
 
-                    <Tooltip>
-                        <TooltipTrigger className="flex w-20 shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
-                            {mcpProject.lastModifiedDate
-                                ? new Date(mcpProject.lastModifiedDate).toLocaleDateString()
-                                : '-'}
-                        </TooltipTrigger>
-
-                        <TooltipContent>
-                            {mcpProject.lastModifiedDate
-                                ? `Modified at ${new Date(mcpProject.lastModifiedDate).toLocaleDateString()} ${new Date(mcpProject.lastModifiedDate).toLocaleTimeString()}`
-                                : 'Modified Date'}
-                        </TooltipContent>
-                    </Tooltip>
+                        {mcpProject.lastModifiedDate && (
+                            <span className="min-w-52 text-right text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
+                                {`Modified at ${new Date(mcpProject.lastModifiedDate).toLocaleDateString()} ${new Date(mcpProject.lastModifiedDate).toLocaleTimeString()}`}
+                            </span>
+                        )}
+                    </div>
 
                     <McpProjectListItemDropdownMenu
                         mcpProject={mcpProject}

@@ -54,38 +54,29 @@ const McpIntegrationInstanceConfigurationListItem = ({
                             `Integration ${mcpIntegrationInstanceConfiguration.integrationInstanceConfigurationId}`}
                     </span>
 
-                    {newerVersionAvailable && (
-                        <Badge className="mr-3" label="Newer version available" styleType="warning-filled" />
-                    )}
+                    <div className="mr-4 flex shrink-0 items-center gap-8">
+                        {newerVersionAvailable && <Badge label="Newer version available" styleType="warning-filled" />}
 
-                    {mcpIntegrationInstanceConfiguration.integrationVersion && (
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Badge
-                                    className="mr-3"
-                                    label={`V${mcpIntegrationInstanceConfiguration.integrationVersion}`}
-                                    styleType="secondary-filled"
-                                    weight="semibold"
-                                />
-                            </TooltipTrigger>
+                        {mcpIntegrationInstanceConfiguration.integrationVersion && (
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Badge
+                                        label={`V${mcpIntegrationInstanceConfiguration.integrationVersion}`}
+                                        styleType="secondary-filled"
+                                        weight="semibold"
+                                    />
+                                </TooltipTrigger>
 
-                            <TooltipContent>Integration Version</TooltipContent>
-                        </Tooltip>
-                    )}
+                                <TooltipContent>Integration Version</TooltipContent>
+                            </Tooltip>
+                        )}
 
-                    <Tooltip>
-                        <TooltipTrigger className="flex w-20 shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
-                            {mcpIntegrationInstanceConfiguration.lastModifiedDate
-                                ? new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleDateString()
-                                : '-'}
-                        </TooltipTrigger>
-
-                        <TooltipContent>
-                            {mcpIntegrationInstanceConfiguration.lastModifiedDate
-                                ? `Modified at ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleDateString()} ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleTimeString()}`
-                                : 'Modified Date'}
-                        </TooltipContent>
-                    </Tooltip>
+                        {mcpIntegrationInstanceConfiguration.lastModifiedDate && (
+                            <span className="min-w-52 text-right text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
+                                {`Modified at ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleDateString()} ${new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleTimeString()}`}
+                            </span>
+                        )}
+                    </div>
 
                     <McpIntegrationInstanceConfigurationListItemDropdownMenu
                         mcpIntegrationInstanceConfiguration={mcpIntegrationInstanceConfiguration}
