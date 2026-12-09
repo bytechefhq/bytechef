@@ -1,0 +1,1 @@
+Skills are read-only through the ordinary tools; author or change a skill with authorSkill.

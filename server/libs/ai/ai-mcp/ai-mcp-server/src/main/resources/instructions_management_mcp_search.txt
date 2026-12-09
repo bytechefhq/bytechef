@@ -1,0 +1,3 @@
+To find something, listProjects and listWorkflows take an optional query that matches names and
+descriptions; searchWorkflows without a projectId searches the workflows of every project in a workspace.
+getProject also reports publication state, the last version and deployments.

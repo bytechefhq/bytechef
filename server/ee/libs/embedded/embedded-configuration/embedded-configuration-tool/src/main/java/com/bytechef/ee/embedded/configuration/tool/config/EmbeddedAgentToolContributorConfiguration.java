@@ -15,6 +15,7 @@ import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
+import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowAgentToolCallback;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAgentType;
@@ -51,12 +52,8 @@ class EmbeddedAgentToolContributorConfiguration {
             automation projects). To edit an existing integration's workflow, include its workflowId in
             the request; to create a new integration, describe it in the request instead.""";
 
-    static final String BUILD_EMBEDDED_INTEGRATION_WORKFLOW_INSTRUCTIONS = """
-        Author integration workflows yourself with createIntegrationWorkflow, updateIntegrationWorkflow and the \
-        component, task and workflow instruction tools. Call buildEmbeddedIntegrationWorkflow only when the user \
-        asks for it or the build is too large for your context: it hands a plain-language instruction to a \
-        server-side AI model and needs an AI provider enabled; if it reports none, author the integration workflow \
-        yourself.""";
+    static final String BUILD_EMBEDDED_INTEGRATION_WORKFLOW_INSTRUCTIONS =
+        ToolInstructionsUtils.read("instructions_build_embedded_integration_workflow.txt");
 
     static final AgentType AUTOMATION_AGENT_TYPE = EmbeddedAgentType.BUILD_EMBEDDED_AUTOMATION_WORKFLOW;
 
@@ -70,12 +67,8 @@ class EmbeddedAgentToolContributorConfiguration {
             reaches no other project. Returns the updated workflow JSON plus a change rationale. To edit an
             existing workflow, include its workflowId in the request; to add one, describe it instead.""";
 
-    static final String BUILD_EMBEDDED_AUTOMATION_WORKFLOW_INSTRUCTIONS = """
-        Author Embedded automation workflows yourself with createEmbeddedAutomationWorkflow, \
-        updateEmbeddedAutomationWorkflow and the component, task and workflow instruction tools. Call \
-        buildEmbeddedAutomationWorkflow only when the user asks for it or the build is too large for your context: \
-        it hands a plain-language instruction to a server-side AI model and needs an AI provider enabled; if it \
-        reports none, author the Embedded automation workflow yourself.""";
+    static final String BUILD_EMBEDDED_AUTOMATION_WORKFLOW_INSTRUCTIONS =
+        ToolInstructionsUtils.read("instructions_build_embedded_automation_workflow.txt");
 
     @Bean
     AgentToolContributor embeddedAgentToolContributor(

@@ -1,0 +1,6 @@
+Embedded integrations: an integration wraps one component and owns integration workflows. Find them with
+listIntegrations, searchIntegrations, listIntegrationWorkflows and searchIntegrationWorkflows. Author an
+integration workflow yourself: createIntegration (if needed) → createIntegrationWorkflow →
+getWorkflowBuildInstructions and the component and task tools → updateIntegrationWorkflow with the whole
+definition and the version getIntegrationWorkflow returned. createIntegrationWorkflow and
+updateIntegrationWorkflow validate in an environment; publishIntegration releases a version.

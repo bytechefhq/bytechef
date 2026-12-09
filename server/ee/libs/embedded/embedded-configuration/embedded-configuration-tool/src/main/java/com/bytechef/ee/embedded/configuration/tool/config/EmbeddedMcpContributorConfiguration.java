@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.configuration.tool.config;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
 import com.bytechef.ai.tool.EnvironmentScopedToolCallback;
+import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowTools;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.tool.EmbeddedAutomationScopedToolCallback;
@@ -63,23 +64,10 @@ class EmbeddedMcpContributorConfiguration {
 
     private static final Pattern AUTOMATION_TOOL_NAME_PATTERN = toolNamePattern(AUTOMATION_MCP_TOOL_NAMES);
 
-    private static final String INSTRUCTIONS = """
-        Embedded integrations: an integration wraps one component and owns integration workflows. Find them \
-        with listIntegrations, searchIntegrations, listIntegrationWorkflows and searchIntegrationWorkflows. \
-        Author an integration workflow yourself: createIntegration (if needed) → createIntegrationWorkflow → \
-        getWorkflowBuildInstructions and the component and task tools → updateIntegrationWorkflow with the \
-        whole definition and the version getIntegrationWorkflow returned. createIntegrationWorkflow and \
-        updateIntegrationWorkflow validate in an environment; publishIntegration releases a version.""";
+    private static final String INSTRUCTIONS = ToolInstructionsUtils.read("instructions_embedded_integration_mcp.txt");
 
-    private static final String AUTOMATION_INSTRUCTIONS = """
-        Embedded automations: automation projects an admin publishes to connected users through the Automation \
-        Hub; they are not workspace projects, so the automation project tools do not reach them. Find them with \
-        listEmbeddedAutomations and listEmbeddedAutomationWorkflows. Author an Embedded automation workflow \
-        yourself: createEmbeddedAutomation (if needed) → createEmbeddedAutomationWorkflow → \
-        getWorkflowBuildInstructions and the component and task tools → updateEmbeddedAutomationWorkflow with the \
-        whole definition and the version getEmbeddedAutomationWorkflow returned. \
-        createEmbeddedAutomationWorkflow and updateEmbeddedAutomationWorkflow validate in an environment; \
-        publishEmbeddedAutomation releases a version.""";
+    private static final String AUTOMATION_INSTRUCTIONS =
+        ToolInstructionsUtils.read("instructions_embedded_automation_mcp.txt");
 
     @Bean
     McpServerToolCallbackContributor embeddedMcpContributor(
