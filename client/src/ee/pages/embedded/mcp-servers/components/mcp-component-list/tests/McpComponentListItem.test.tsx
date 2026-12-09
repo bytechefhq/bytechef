@@ -101,15 +101,11 @@ describe('McpComponentListItem', () => {
         expect(screen.getByText('-')).toBeInTheDocument();
     });
 
-    it('shows the tools of the component when it is expanded', async () => {
+    it('always shows the tools of the component', () => {
         renderItem(boundMcpComponent);
 
-        expect(screen.queryByTestId('mcp-component-tool-list')).not.toBeInTheDocument();
-
-        await userEvent.click(screen.getByRole('button', {name: 'Show tools'}));
-
         expect(screen.getByTestId('mcp-component-tool-list')).toHaveAttribute('data-embedded', 'true');
-        expect(screen.getByRole('button', {name: 'Hide tools'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Show tools'})).not.toBeInTheDocument();
     });
 
     it('opens the edit dialog from the dropdown menu', async () => {

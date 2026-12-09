@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {McpComponent, McpServer} from '@/shared/middleware/graphql';
-import {render, screen, userEvent} from '@/shared/util/test-utils';
+import {render, screen} from '@/shared/util/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpServerToolListItem from '../McpServerToolListItem';
@@ -80,7 +80,7 @@ describe('McpServerToolListItem', () => {
         expect(screen.getByTestId('row-icon')).toHaveTextContent('mcp-client.svg');
     });
 
-    it('summarizes and expands to the included tools', async () => {
+    it('summarizes and always lists the included tools', () => {
         renderRow({
             mcpComponent: mcpComponent({
                 mcpTools: [
@@ -95,8 +95,6 @@ describe('McpServerToolListItem', () => {
         });
 
         expect(screen.getByText('2 tools')).toBeInTheDocument();
-
-        await userEvent.click(screen.getByRole('button', {name: 'Show tools'}));
 
         expect(screen.getByText('Included tools')).toBeInTheDocument();
         expect(screen.getByText('notion-search')).toBeInTheDocument();

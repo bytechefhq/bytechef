@@ -1,12 +1,9 @@
 import Badge from '@/components/Badge/Badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
 import {useGetIntegrationVersionsQuery} from '@/ee/shared/queries/embedded/integrationVersions.queries';
-import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import hasNewerPublishedVersion from '@/shared/util/hasNewerPublishedVersion';
 import {ComponentIcon} from 'lucide-react';
-import {useState} from 'react';
 import InlineSVG from 'react-inlinesvg';
 
 import McpIntegrationInstanceConfigurationWorkflowDialog from '../McpIntegrationInstanceConfigurationWorkflowDialog';
@@ -22,8 +19,6 @@ interface McpIntegrationInstanceConfigurationListItemProps {
 const McpIntegrationInstanceConfigurationListItem = ({
     mcpIntegrationInstanceConfiguration,
 }: McpIntegrationInstanceConfigurationListItemProps) => {
-    const [expanded, setExpanded] = useState(false);
-
     const {setShowEditWorkflowsDialog, showEditWorkflowsDialog} = useMcpIntegrationInstanceConfigurationListItem();
 
     const {data: componentDefinition} = useGetComponentDefinitionQuery(
@@ -46,13 +41,8 @@ const McpIntegrationInstanceConfigurationListItem = ({
 
     return (
         <>
-            <Collapsible className="group" onOpenChange={setExpanded} open={expanded}>
-                <div className="relative flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
-                    <ListItemExpandButton
-                        className="mr-0 after:absolute after:inset-0"
-                        label={expanded ? 'Collapse integration' : 'Expand integration'}
-                    />
-
+            <div>
+                <div className="flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
                     {componentDefinition?.icon ? (
                         <InlineSVG className="size-6 shrink-0" src={componentDefinition.icon} />
                     ) : (
@@ -65,18 +55,14 @@ const McpIntegrationInstanceConfigurationListItem = ({
                     </span>
 
                     {newerVersionAvailable && (
-                        <Badge
-                            className="relative z-10 mr-3"
-                            label="Newer version available"
-                            styleType="warning-filled"
-                        />
+                        <Badge className="mr-3" label="Newer version available" styleType="warning-filled" />
                     )}
 
                     {mcpIntegrationInstanceConfiguration.integrationVersion && (
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <Badge
-                                    className="relative z-10 mr-3"
+                                    className="mr-3"
                                     label={`V${mcpIntegrationInstanceConfiguration.integrationVersion}`}
                                     styleType="secondary-filled"
                                     weight="semibold"
@@ -88,7 +74,7 @@ const McpIntegrationInstanceConfigurationListItem = ({
                     )}
 
                     <Tooltip>
-                        <TooltipTrigger className="relative z-10 flex shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
+                        <TooltipTrigger className="flex shrink-0 items-center justify-end text-xs whitespace-nowrap text-content-neutral-secondary tabular-nums">
                             {mcpIntegrationInstanceConfiguration.lastModifiedDate
                                 ? new Date(mcpIntegrationInstanceConfiguration.lastModifiedDate).toLocaleDateString()
                                 : '-'}
@@ -107,21 +93,19 @@ const McpIntegrationInstanceConfigurationListItem = ({
                     />
                 </div>
 
-                <CollapsibleContent>
-                    <div className="px-3 py-2 pl-10">
-                        <McpIntegrationInstanceConfigurationWorkflowList
-                            componentName={mcpIntegrationInstanceConfiguration.integration?.componentName || ''}
-                            integrationInstanceConfigurationName={
-                                mcpIntegrationInstanceConfiguration.integrationInstanceConfigurationName ?? undefined
-                            }
-                            integrationVersion={mcpIntegrationInstanceConfiguration.integrationVersion ?? undefined}
-                            mcpIntegrationInstanceConfigurationWorkflows={
-                                mcpIntegrationInstanceConfiguration.mcpIntegrationInstanceConfigurationWorkflows
-                            }
-                        />
-                    </div>
-                </CollapsibleContent>
-            </Collapsible>
+                <div className="px-3 py-2">
+                    <McpIntegrationInstanceConfigurationWorkflowList
+                        componentName={mcpIntegrationInstanceConfiguration.integration?.componentName || ''}
+                        integrationInstanceConfigurationName={
+                            mcpIntegrationInstanceConfiguration.integrationInstanceConfigurationName ?? undefined
+                        }
+                        integrationVersion={mcpIntegrationInstanceConfiguration.integrationVersion ?? undefined}
+                        mcpIntegrationInstanceConfigurationWorkflows={
+                            mcpIntegrationInstanceConfiguration.mcpIntegrationInstanceConfigurationWorkflows
+                        }
+                    />
+                </div>
+            </div>
 
             {showEditWorkflowsDialog && (
                 <McpIntegrationInstanceConfigurationWorkflowDialog

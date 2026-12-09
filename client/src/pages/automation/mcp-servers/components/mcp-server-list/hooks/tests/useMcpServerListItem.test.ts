@@ -32,7 +32,7 @@ describe('useMcpServerListItem', () => {
     });
 
     it('invalidates the workspace server list and tag queries after a tag update', () => {
-        renderHook(() => useMcpServerListItem({id: '1', name: 'Server', tags: []} as unknown as McpServer));
+        renderHook(() => useMcpServerListItem({id: '1', name: 'Server', tags: []} as unknown as McpServer, vi.fn()));
 
         hoisted.updateTagsOnSuccess?.();
 

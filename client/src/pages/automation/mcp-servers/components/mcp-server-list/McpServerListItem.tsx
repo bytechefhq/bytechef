@@ -2,9 +2,7 @@ import AlertDialog from '@/components/AlertDialog';
 import LoadingIcon from '@/components/LoadingIcon';
 import Switch from '@/components/Switch/Switch';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {CollapsibleTrigger} from '@/components/ui/collapsible';
 import McpServerDialog from '@/pages/automation/mcp-servers/components/McpServerDialog';
-import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import TagList from '@/shared/components/TagList';
 import McpServerListItemDropdownMenu from '@/shared/components/mcp-server/McpServerListItemDropdownMenu';
 import McpServerToolCounts from '@/shared/components/mcp-server/McpServerToolCounts';
@@ -12,6 +10,7 @@ import EEVersion from '@/shared/edition/EEVersion';
 import {McpServer, PromotionResourceType, Tag} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
 import {Suspense, lazy} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 import {McpProjectWorkflowItemType} from '../mcp-project-workflow-list/hooks/useMcpProjectList';
 import useMcpServerListItem from './hooks/useMcpServerListItem';
@@ -23,10 +22,12 @@ const EnvironmentPromotionDialog = lazy(
 interface McpServerListItemProps {
     mcpServer: McpServer;
     mcpProjectWorkflows?: McpProjectWorkflowItemType[];
+    onSelect: () => void;
+    selected: boolean;
     tags?: Tag[];
 }
 
-const McpServerListItem = ({mcpProjectWorkflows, mcpServer, tags}: McpServerListItemProps) => {
+const McpServerListItem = ({mcpProjectWorkflows, mcpServer, onSelect, selected, tags}: McpServerListItemProps) => {
     const {
         handleDeleteClick,
         handleMcpServerListItemClick,
@@ -41,42 +42,42 @@ const McpServerListItem = ({mcpProjectWorkflows, mcpServer, tags}: McpServerList
         showEditDialog,
         showPromoteToEnvironment,
         showPromotionDialog,
-        toolsCollapsibleTriggerRef,
         updateMcpServerTagsMutation,
-    } = useMcpServerListItem(mcpServer);
+    } = useMcpServerListItem(mcpServer, onSelect);
 
     const queryClient = useQueryClient();
 
     return (
         <>
             <div
-                className="flex w-full cursor-pointer items-center justify-between rounded-md px-3 hover:bg-surface-neutral-primary-hover"
+                aria-current={selected ? 'true' : undefined}
+                className={twMerge(
+                    'mb-2 flex w-full cursor-pointer items-center justify-between rounded border border-border/50 px-3 hover:bg-surface-neutral-primary-hover',
+                    selected && 'bg-surface-neutral-primary-hover'
+                )}
                 onClick={(event) => handleMcpServerListItemClick(event)}
                 role="presentation"
             >
-                <ListItemExpandButton label="Toggle MCP server" />
-
-                <div className="flex flex-1 items-center py-1 group-data-[state='open']:border-none">
+                <div className="flex flex-1 items-center py-1">
                     <div className="flex-1">
                         <div className="flex min-h-6 items-center justify-between">
-                            <CollapsibleTrigger className="text-base font-semibold">
-                                <div className="flex items-center">
-                                    <span>{mcpServer.name}</span>
-                                </div>
-                            </CollapsibleTrigger>
+                            <button className="text-base font-semibold" onClick={onSelect} type="button">
+                                {mcpServer.name}
+                            </button>
                         </div>
 
                         <div className="mt-1 min-h-6 sm:flex sm:items-center sm:justify-between">
                             <div className="flex items-center">
-                                <CollapsibleTrigger
-                                    className="group mr-4 flex text-xs font-semibold text-muted-foreground"
-                                    ref={toolsCollapsibleTriggerRef}
+                                <button
+                                    className="mr-4 flex text-xs font-semibold text-muted-foreground"
+                                    onClick={onSelect}
+                                    type="button"
                                 >
                                     <McpServerToolCounts
                                         mcpServer={mcpServer}
                                         workflowToolCount={mcpProjectWorkflows?.length || 0}
                                     />
-                                </CollapsibleTrigger>
+                                </button>
 
                                 <div onClick={(event) => event.preventDefault()} role="presentation">
                                     <TagList

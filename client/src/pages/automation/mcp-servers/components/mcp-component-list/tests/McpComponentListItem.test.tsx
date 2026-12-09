@@ -79,13 +79,10 @@ describe('McpComponentListItem', () => {
         expect(screen.queryByText('No integration')).not.toBeInTheDocument();
     });
 
-    it('shows the automation tools of the component, with their edit dialog, when it is expanded', async () => {
+    it('always shows the automation tools of the component, with their edit dialog', () => {
         renderItem();
 
-        expect(screen.queryByTestId('mcp-component-tool-list')).not.toBeInTheDocument();
-
-        await userEvent.click(screen.getByRole('button', {name: 'Show tools'}));
-
+        expect(screen.queryByRole('button', {name: 'Show tools'})).not.toBeInTheDocument();
         expect(screen.getByTestId('mcp-component-tool-list')).not.toHaveAttribute('data-embedded', 'true');
         expect(screen.getByTestId('mcp-component-dialog')).toBeInTheDocument();
     });

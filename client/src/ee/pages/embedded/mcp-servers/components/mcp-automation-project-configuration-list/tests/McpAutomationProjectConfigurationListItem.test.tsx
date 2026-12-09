@@ -1,6 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {render, screen} from '@/shared/util/test-utils';
-import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpAutomationProjectConfigurationListItem from '../McpAutomationProjectConfigurationListItem';
@@ -75,7 +74,7 @@ describe('McpAutomationProjectConfigurationListItem', () => {
         expect(screen.queryByText('Newer version available')).not.toBeInTheDocument();
     });
 
-    it('listItemMarksUnavailableWorkflow', async () => {
+    it('listItemMarksUnavailableWorkflow', () => {
         render(
             <TooltipProvider>
                 <McpAutomationProjectConfigurationListItem mcpAutomationProjectConfiguration={item} />
@@ -84,8 +83,6 @@ describe('McpAutomationProjectConfigurationListItem', () => {
 
         expect(screen.getByText('Onboarding')).toBeInTheDocument();
         expect(screen.getByText('Production config')).toBeInTheDocument();
-
-        await userEvent.click(screen.getByRole('button', {name: 'Expand automation'}));
 
         expect(screen.getByText('Workflow One')).toBeInTheDocument();
         expect(screen.getAllByText('Not available')).toHaveLength(1);

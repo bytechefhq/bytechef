@@ -51,10 +51,6 @@ vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
         selector({application: {edition: hoisted.edition}}),
 }));
 
-vi.mock('@/components/ui/collapsible', () => ({
-    CollapsibleTrigger: ({children}: {children: React.ReactNode}) => <button type="button">{children}</button>,
-}));
-
 vi.mock('@/components/Tooltip/Tooltip', () => ({
     Tooltip: ({children}: {children: React.ReactNode}) => <>{children}</>,
     TooltipContent: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
@@ -124,7 +120,7 @@ describe('McpServerListItem', () => {
     it('hides the Promote to environment menu item when fewer than two environments exist', () => {
         hoisted.environmentsResult.data = {environments: [{id: '0', name: 'Development'}]};
 
-        render(<McpServerListItem mcpServer={mcpServer} />);
+        render(<McpServerListItem mcpServer={mcpServer} onSelect={vi.fn()} selected={false} />);
 
         expect(screen.queryByText('Promote to environment…')).not.toBeInTheDocument();
     });
@@ -132,7 +128,7 @@ describe('McpServerListItem', () => {
     it('hides the Promote to environment menu item on CE even with multiple environments', () => {
         hoisted.edition = 'CE';
 
-        render(<McpServerListItem mcpServer={mcpServer} />);
+        render(<McpServerListItem mcpServer={mcpServer} onSelect={vi.fn()} selected={false} />);
 
         expect(screen.queryByText('Promote to environment…')).not.toBeInTheDocument();
     });
@@ -140,7 +136,7 @@ describe('McpServerListItem', () => {
     it('mounts the dialog on click and unmounts it on close, passing the correct resourceType and ids', async () => {
         const user = userEvent.setup();
 
-        render(<McpServerListItem mcpServer={mcpServer} />);
+        render(<McpServerListItem mcpServer={mcpServer} onSelect={vi.fn()} selected={false} />);
 
         expect(screen.queryByTestId('environment-promotion-dialog')).not.toBeInTheDocument();
 
@@ -163,12 +159,44 @@ describe('McpServerListItem', () => {
     it('invalidates the workspaceMcpServers query when onPromoted fires', async () => {
         const user = userEvent.setup();
 
-        render(<McpServerListItem mcpServer={mcpServer} />);
+        render(<McpServerListItem mcpServer={mcpServer} onSelect={vi.fn()} selected={false} />);
 
         await user.click(screen.getByText('Promote to environment…'));
 
         await user.click(await screen.findByText('promote'));
 
         expect(hoisted.invalidateQueriesMock).toHaveBeenCalledWith({queryKey: ['workspaceMcpServers']});
+    });
+
+    it('opens the server details when the server name or the row is clicked', async () => {
+        const user = userEvent.setup();
+        const onSelect = vi.fn();
+
+        render(<McpServerListItem mcpServer={mcpServer} onSelect={onSelect} selected={false} />);
+
+        await user.click(screen.getByRole('button', {name: 'My MCP Server'}));
+
+        expect(onSelect).toHaveBeenCalledTimes(1);
+
+        await user.click(screen.getAllByRole('presentation')[0]);
+
+        expect(onSelect).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not open the server details when a menu item is clicked', async () => {
+        const user = userEvent.setup();
+        const onSelect = vi.fn();
+
+        render(<McpServerListItem mcpServer={mcpServer} onSelect={onSelect} selected={false} />);
+
+        await user.click(screen.getByText('Promote to environment…'));
+
+        expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it('marks the row as current while its details are open', () => {
+        render(<McpServerListItem mcpServer={mcpServer} onSelect={vi.fn()} selected />);
+
+        expect(screen.getAllByRole('presentation')[0]).toHaveAttribute('aria-current', 'true');
     });
 });
