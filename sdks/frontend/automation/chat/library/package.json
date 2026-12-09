@@ -23,8 +23,8 @@
     "module": "./dist/index.js",
     "exports": {
         ".": {
-            "import": "./dist/index.js",
-            "types": "./dist/index.d.ts"
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
         },
         "./dist/style.css": {
             "style": "./dist/style.css",
@@ -39,6 +39,9 @@
         "dist"
     ],
     "types": "./dist/index.d.ts",
+    "publishConfig": {
+        "access": "public"
+    },
     "peerDependencies": {
         "react": "^19.2.3",
         "react-dom": "^19.2.3"
@@ -98,8 +101,8 @@
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "https://github.com/bytechefhq/bytechef.git",
-        "directory": "sdks/automation/chat/library"
+        "url": "git+https://github.com/bytechefhq/bytechef.git",
+        "directory": "sdks/frontend/automation/chat/library"
     },
     "keywords": [
         "bytechef",

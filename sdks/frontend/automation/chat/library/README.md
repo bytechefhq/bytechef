@@ -24,12 +24,12 @@ npm install @bytechef/chat
 ### Embeddable Chat
 
 ```tsx
-import {ByteChefChat} from '@bytechef/chat';
+import {AutomationChat} from '@bytechef/chat';
 import '@bytechef/chat/dist/style.css';
 
 function App() {
     return (
-        <ByteChefChat
+        <AutomationChat
             config={{
                 webhookUrl: 'https://your-bytechef-instance.com/webhooks/your-webhook-id/sse',
             }}
@@ -41,12 +41,12 @@ function App() {
 ### Modal Chat
 
 ```tsx
-import {ByteChefChatModal} from '@bytechef/chat';
+import {AutomationChatModal} from '@bytechef/chat';
 import '@bytechef/chat/dist/style.css';
 
 function App() {
     return (
-        <ByteChefChatModal
+        <AutomationChatModal
             config={{
                 webhookUrl: 'https://your-bytechef-instance.com/webhooks/your-webhook-id/sse',
                 title: 'Chat with us',
@@ -59,21 +59,45 @@ function App() {
 
 ## Configuration
 
-### ByteChefChatConfig
+### AutomationChatConfig
 
 ```typescript
-interface ByteChefChatConfig {
+interface AutomationChatConfig {
     /**
      * The full webhook URL to connect to
+     * If the URL ends with '/sse', SSE streaming will be used automatically
      */
     webhookUrl: string;
+
+    /**
+     * Welcome message title
+     * @default 'Hello there!'
+     */
+    title?: string;
+
+    /**
+     * Welcome message description
+     * @default 'How can I help you today?'
+     */
+    description?: string;
+
+    /**
+     * Optional suggestions to display in the welcome screen
+     */
+    suggestions?: Suggestion[];
 }
+
+type Suggestion = {
+    title: string;
+    label: string;
+    prompt: string;
+};
 ```
 
-### ByteChefChatModal Additional Props
+### AutomationChatModal Additional Props
 
 ```typescript
-interface ByteChefChatModalConfig extends ByteChefChatConfig {
+interface AutomationChatModalConfig extends AutomationChatConfig {
     /**
      * Modal title
      * @default 'Chat'
@@ -89,25 +113,23 @@ interface ByteChefChatModalConfig extends ByteChefChatConfig {
 
 ## Components
 
-### ByteChefChat
+### AutomationChat
 
 Full-page embeddable chat component.
 
 **Props:**
 
-- `config: ByteChefChatConfig` - Chat configuration
+- `config: AutomationChatConfig` - Chat configuration
 - `className?: string` - Custom CSS class
 - `header?: React.ReactNode` - Optional header component
 
-### ByteChefChatModal
+### AutomationChatModal
 
 Floating modal chat component.
 
 **Props:**
 
-- `config: ByteChefChatModalConfig` - Chat configuration
-- `trigger?: React.ReactNode` - Custom trigger button
-- `className?: string` - Custom CSS class
+- `config: AutomationChatModalConfig` - Chat configuration
 - `position?: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'` - Modal position
 
 ## Advanced Usage
@@ -115,7 +137,7 @@ Floating modal chat component.
 ### Custom Header
 
 ```tsx
-<ByteChefChat
+<AutomationChat
     config={config}
     header={
         <div className="p-4 border-b">
@@ -126,26 +148,20 @@ Floating modal chat component.
 />
 ```
 
-### Custom Trigger Button
-
-```tsx
-<ByteChefChatModal config={config} trigger={<button className="custom-button">Need Help?</button>} />
-```
-
 ### Using the Provider Directly
 
 ```tsx
-import {ByteChefChatProvider, Thread} from '@bytechef/chat';
+import {AutomationChatProvider, Thread} from '@bytechef/chat';
 
 function CustomChat() {
     return (
-        <ByteChefChatProvider config={config}>
+        <AutomationChatProvider config={config}>
             <div className="my-custom-layout">
                 <MyHeader />
                 <Thread />
                 <MyFooter />
             </div>
-        </ByteChefChatProvider>
+        </AutomationChatProvider>
     );
 }
 ```
@@ -203,7 +219,7 @@ Zustand store for chat state management.
 ```tsx
 import {useChatStore} from '@bytechef/chat';
 
-const {messages, setMessage, reset} = useChatStore();
+const {messages, reset} = useChatStore();
 ```
 
 ## API Reference

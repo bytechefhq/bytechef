@@ -15,7 +15,8 @@ export default defineConfig({
         tailwindcss(),
         libInjectCss(),
         dts({
-            exclude: ['**/*.stories.tsx', 'src/test', '**/*.test.tsx'],
+            entryRoot: 'src',
+            exclude: ['**/*.stories.tsx', 'src/test', '**/tests/**', '**/*.test.ts', '**/*.test.tsx'],
             tsconfigPath: 'tsconfig.app.json',
         }),
     ],
