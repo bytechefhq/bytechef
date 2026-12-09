@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 
 import com.agui.core.exception.AGUIException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.tool.agent.WorkflowEditorSpringAIAgent;
@@ -35,6 +36,7 @@ import com.bytechef.platform.workflow.tool.WorkflowValidatorTools;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
@@ -130,6 +132,33 @@ class EmbeddedCopilotConfigurationTest {
                 mock(SecurityContextRehydrator.class), emptyProvider());
 
         assertThat(workflowEditorSpringAIAgent.getAgentId()).isEqualTo("workflow_editor_embedded_build");
+    }
+
+    @Test
+    void testBuildSubAgentChatClientFactoryReturnsTheDefaultChatClientWithoutACandidateModel() {
+        ChatClient defaultChatClient = mock(ChatClient.class);
+
+        AgentToolChatClientFactory chatClientFactory =
+            embeddedCopilotConfiguration.workflowEditorEmbeddedBuildSubAgentChatClientFactory(
+                defaultChatClient, integrationTools, integrationWorkflowTools, mock(ComponentTools.class),
+                mock(TaskTools.class));
+
+        assertThat(chatClientFactory.get(null)).isSameAs(defaultChatClient);
+    }
+
+    @Test
+    void testBuildSubAgentChatClientFactoryRebuildsTheChatClientForACandidateModel() {
+        ChatClient defaultChatClient = mock(ChatClient.class);
+
+        AgentToolChatClientFactory chatClientFactory =
+            embeddedCopilotConfiguration.workflowEditorEmbeddedBuildSubAgentChatClientFactory(
+                defaultChatClient, integrationTools, integrationWorkflowTools, mock(ComponentTools.class),
+                mock(TaskTools.class));
+
+        ChatClient candidateChatClient = chatClientFactory.get(mock(ChatModel.class));
+
+        assertThat(candidateChatClient).isNotNull()
+            .isNotSameAs(defaultChatClient);
     }
 
     private static boolean isWriteToolName(String toolName) {

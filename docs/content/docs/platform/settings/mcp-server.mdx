@@ -41,6 +41,7 @@ Every request must carry a credential. Requests without one are rejected with `4
 | Who connects | Credential | Scope |
 |---|---|---|
 | A coding agent or other MCP client, yours or an admin's | [Sign in with ByteChef](#sign-in-with-bytechef-optional) (OAuth2), or your own [workspace API key](#workspace-api-key-coding-agents) in the Development environment | Your permissions. A workspace key is limited to one workspace and one environment. |
+| A coding agent that builds Embedded integrations (Enterprise Edition) | An [Embedded API key](#embedded-api-key-integration-builders) created by an admin | The admin's permissions, limited to the Embedded integration tools and the component lookups, in the key's environment. |
 | An administration script that works across workspaces and environments | An [admin API key](#admin-api-key-administration-scripts) | Your permissions in every workspace and every environment. |
 
 A coding agent holds its credential in a configuration file or a process that runs untrusted input, so a leak is more likely there. With OAuth2 or a Development workspace key, a leaked agent credential exposes one workspace in one environment, not the whole account.
@@ -65,7 +66,15 @@ A workspace API key belongs to one workspace and one environment, and so does ev
 
 Tools that act on an object by its id, such as an MCP server or a deployment, check the object's workspace but not its environment.
 
-Embedded API keys are rejected with `401`.
+### Embedded API key (integration builders)
+
+An admin can create an API key in Embedded mode under **Settings** → **API Keys** and send it as a Bearer header. The key belongs to one environment and fixes it, like a workspace key, but it has no workspace:
+
+- It reaches only the Embedded integration tools (`listIntegrations`, `createIntegrationWorkflow`, `updateIntegrationWorkflow`, `publishIntegration`, `buildEmbeddedIntegrationWorkflow` and the rest) and the component, task and documentation lookups. Any other tool is refused.
+- The integration tools require a tenant admin, so the key works only while its owner is one.
+- An `X-ENVIRONMENT` header must match the key's environment, or the request is rejected with `401`.
+
+A workspace API key, in turn, is refused by the integration tools.
 
 ### Admin API key (administration scripts)
 
