@@ -28,6 +28,7 @@ public enum EmbeddedAgentType implements AgentType {
     WORKFLOW_EDITOR_EMBEDDED_BUILD(EmbeddedCopilotSource.WORKFLOW_EDITOR_EMBEDDED, Mode.BUILD),
     CODE_WORKFLOW_EMBEDDED_ASK(EmbeddedCopilotSource.CODE_WORKFLOW_EMBEDDED, Mode.ASK),
     CODE_WORKFLOW_EMBEDDED_BUILD(EmbeddedCopilotSource.CODE_WORKFLOW_EMBEDDED, Mode.BUILD),
+    BUILD_EMBEDDED_AUTOMATION_WORKFLOW("buildEmbeddedAutomationWorkflow"),
     BUILD_EMBEDDED_INTEGRATION_WORKFLOW("buildEmbeddedIntegrationWorkflow");
 
     private final String key;

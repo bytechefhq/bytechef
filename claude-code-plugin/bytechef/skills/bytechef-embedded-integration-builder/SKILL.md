@@ -12,8 +12,9 @@ transports:
 <!-- transport: mcp uses: general -->
 ByteChef Embedded lets a SaaS product offer integrations to its own customers. An integration wraps
 one component (for example Slack) and owns integration workflows; the product's users enable it and
-connect their own accounts. Use this skill for integrations and their workflows. Automation projects
-and workflows are a different product area with their own tools; do not mix the two.
+connect their own accounts. Use this skill for integrations and their workflows. Automation projects,
+including the Embedded automation catalog, are a different product area with their own tools and
+skills; do not mix them.
 
 The integration tools need an Enterprise Edition server and a tenant admin: a signed-in admin, or an
 Embedded API key an admin created. An Embedded API key fixes the environment and reaches only the
