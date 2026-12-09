@@ -1,1 +1,1 @@
-{"name": "bytechef", "owner": {"name": "ByteChef"}, "plugins": [{"name": "bytechef", "source": "./claude-code-plugin/bytechef", "description": "Build ByteChef workflows and AI Agents from coding agents"}]}
+{"name": "bytechef", "owner": {"name": "ByteChef"}, "plugins": [{"name": "bytechef", "source": "./claude-code-plugin/bytechef", "description": "Build ByteChef workflows, code workflows, Embedded integrations and automations, and AI Agents from coding agents"}]}
