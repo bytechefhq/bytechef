@@ -680,7 +680,9 @@ export function useSwitchChat() {
                 return true;
             }
 
-            return showChat(chat, currentWorkspaceId, queryClient, () => navigate(`/automation/ai-hub/chats/${chat.id}`));
+            return showChat(chat, currentWorkspaceId, queryClient, () =>
+                navigate(`/automation/ai-hub/chats/${chat.id}`)
+            );
         },
         [currentWorkspaceId, navigate, queryClient]
     );
