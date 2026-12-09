@@ -361,7 +361,11 @@ const ProjectDeployments = () => {
                                                 arrivedDeploymentId={arrivedDeploymentId}
                                                 componentDefinitions={componentDefinitions}
                                                 defaultActiveTab={
-                                                    agentsFilter ? 'agents' : dataSyncsFilter ? 'dataSyncs' : 'workflows'
+                                                    agentsFilter
+                                                        ? 'agents'
+                                                        : dataSyncsFilter
+                                                          ? 'dataSyncs'
+                                                          : 'workflows'
                                                 }
                                                 newlyCreatedDeploymentId={expandedProjectDeploymentId}
                                                 project={project}
