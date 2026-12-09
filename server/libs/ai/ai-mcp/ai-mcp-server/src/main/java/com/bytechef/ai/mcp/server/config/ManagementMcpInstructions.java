@@ -49,10 +49,11 @@ final class ManagementMcpInstructions {
             ByteChef management server. Ordinary tools are deterministic CRUD; call them directly. \
             Tools that work within a workspace (listProjects, createProject, searchWorkflows without a \
             projectId, and the MCP server, deployment and knowledge-base tools) take a workspaceId, and several \
-            also take an environment (DEVELOPMENT, STAGING or PRODUCTION). A workspace API key fixes the \
-            environment; otherwise ask the user which one to use and pass it on every such call. Call \
+            also take an environment (DEVELOPMENT, STAGING or PRODUCTION). A workspace or Embedded API key \
+            fixes the environment; otherwise ask the user which one to use and pass it on every such call. Call \
             listWorkspaces first to find the workspace id. Tools that take a project or workflow id act on \
-            that object directly.""";
+            that object directly. An Embedded API key reaches only the Embedded integration tools and the \
+            component lookups; a workspace API key reaches only the automation tools.""";
     }
 
     private static String search() {

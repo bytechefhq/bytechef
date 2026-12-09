@@ -49,4 +49,20 @@ public final class TestMcpApiKeyAuthentications {
 
         return authentication;
     }
+
+    public static Authentication getEmbeddedApiKeyAuthentication(Environment environment) {
+        ApiKey apiKey = new ApiKey();
+
+        apiKey.setId(2L);
+        apiKey.setSecretKey(String.valueOf(UUID.randomUUID()));
+        apiKey.setType(PlatformType.EMBEDDED);
+        apiKey.setEnvironment(environment);
+
+        TestingAuthenticationToken authentication = new TestingAuthenticationToken(
+            new McpApiKeyEntity(apiKey, "user", List.of()), null, List.of());
+
+        authentication.setAuthenticated(true);
+
+        return authentication;
+    }
 }

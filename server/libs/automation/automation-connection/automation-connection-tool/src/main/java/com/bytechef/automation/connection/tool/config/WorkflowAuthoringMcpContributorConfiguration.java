@@ -32,6 +32,7 @@ import com.bytechef.platform.component.tool.LookupComponentPropertyOptionsToolCa
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
 import com.bytechef.platform.component.tool.ScopedConnectionGuard;
 import com.bytechef.platform.component.tool.TaskTools;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.tool.WorkflowInstructionTools;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,6 +71,29 @@ public class WorkflowAuthoringMcpContributorConfiguration {
         ObjectProvider<WorkspaceConnectionFacade> workspaceConnectionFacadeProvider, WorkspaceFacade workspaceFacade) {
 
         return new McpServerToolCallbackContributor() {
+
+            @Override
+            public Set<PlatformType> getPlatformTypes(String toolName) {
+                ComponentTools componentTools = componentToolsProvider.getIfAvailable();
+                TaskTools taskTools = taskToolsProvider.getIfAvailable();
+                WorkflowInstructionTools workflowInstructionTools = workflowInstructionToolsProvider.getIfAvailable();
+
+                if (componentTools == null || taskTools == null || workflowInstructionTools == null) {
+                    return Set.of(PlatformType.AUTOMATION);
+                }
+
+                for (ToolCallback toolCallback : ToolCallbacks.from(
+                    componentTools, taskTools, workflowInstructionTools)) {
+
+                    ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+                    if (toolName.equals(toolDefinition.name())) {
+                        return Set.of(PlatformType.AUTOMATION, PlatformType.EMBEDDED);
+                    }
+                }
+
+                return Set.of(PlatformType.AUTOMATION);
+            }
 
             @Override
             public List<String> getInstructions(Set<String> toolNames) {
