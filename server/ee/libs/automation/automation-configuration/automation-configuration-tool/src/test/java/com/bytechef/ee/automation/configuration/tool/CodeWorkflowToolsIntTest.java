@@ -372,13 +372,35 @@ class CodeWorkflowToolsIntTest {
             .orElseThrow();
     }
 
+    private void renameTable(String tableName) {
+        switch (tableName) {
+            case "code_workflow_container" -> jdbcTemplate.execute(
+                "ALTER TABLE code_workflow_container RENAME TO code_workflow_container_unavailable");
+            case "project" -> jdbcTemplate.execute("ALTER TABLE project RENAME TO project_unavailable");
+            case "project_code_workflow" -> jdbcTemplate.execute(
+                "ALTER TABLE project_code_workflow RENAME TO project_code_workflow_unavailable");
+            default -> throw new IllegalArgumentException("Unsupported table " + tableName);
+        }
+    }
+
+    private void restoreTable(String tableName) {
+        switch (tableName) {
+            case "code_workflow_container" -> jdbcTemplate.execute(
+                "ALTER TABLE code_workflow_container_unavailable RENAME TO code_workflow_container");
+            case "project" -> jdbcTemplate.execute("ALTER TABLE project_unavailable RENAME TO project");
+            case "project_code_workflow" -> jdbcTemplate.execute(
+                "ALTER TABLE project_code_workflow_unavailable RENAME TO project_code_workflow");
+            default -> throw new IllegalArgumentException("Unsupported table " + tableName);
+        }
+    }
+
     private ExecutionException withTableRenamed(String tableName, Runnable runnable) {
-        jdbcTemplate.execute("ALTER TABLE " + tableName + " RENAME TO " + tableName + "_unavailable");
+        renameTable(tableName);
 
         try {
             return catchThrowableOfType(ExecutionException.class, runnable::run);
         } finally {
-            jdbcTemplate.execute("ALTER TABLE " + tableName + "_unavailable RENAME TO " + tableName);
+            restoreTable(tableName);
         }
     }
 }
