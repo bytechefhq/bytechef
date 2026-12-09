@@ -1,0 +1,2 @@
+To import an external workflow (n8n, Make, Zapier, Workato): createProject (if needed) → importWorkflow
+with the source definition and the projectId for a new workflow or the workflowId for an existing one.

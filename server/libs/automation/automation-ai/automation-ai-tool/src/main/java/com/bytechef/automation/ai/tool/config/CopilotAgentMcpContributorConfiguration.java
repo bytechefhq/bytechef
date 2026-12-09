@@ -23,6 +23,7 @@ import com.bytechef.ai.tool.ask.SubAgentQuestionRenderer;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.automation.ai.tool.WorkspaceScopedSubAgentToolCallback;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
@@ -42,6 +43,9 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class CopilotAgentMcpContributorConfiguration {
+
+    private static final String AGENT_TOOLS_INSTRUCTIONS =
+        ToolInstructionsUtils.read("instructions_agent_tools_mcp.txt");
 
     @Bean
     McpServerToolCallbackContributor copilotAgentToolCallbackContributor(
@@ -112,9 +116,6 @@ public class CopilotAgentMcpContributorConfiguration {
             .map(AgentToolDefinition::name)
             .collect(Collectors.joining(", "));
 
-        return "Agent tools (" + names + ") run an inner AI agent and may take minutes; call them for judgment "
-            + "work, not for CRUD. Each call is independent and re-reads current state (e.g. the workflow) rather "
-            + "than remembering earlier calls, so iterate by calling the tool again with the next instruction and "
-            + "restate any context it still needs.";
+        return AGENT_TOOLS_INSTRUCTIONS.formatted(names);
     }
 }

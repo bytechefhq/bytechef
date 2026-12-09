@@ -1,0 +1,7 @@
+configureMcpServer(mcpServerId) to synthesize each attached workflow's tool mapping (tool name, tool
+description, fromAi(...) input expressions); then updateMcpServer(mcpServerId, enabled=true) to bring it
+online. That last call FAILS with a typed error naming the still-unmapped workflows if any attached
+workflow lacks a toolName or a required fromAi mapping; that is the enable-guard working as intended, not
+a bug, so call configureMcpServer again and retry. listMcpServers resolves a user-named server to its
+numeric id. configureMcpServer never creates the server, attaches workflows to it, or enables it; those
+are the flat tools above.

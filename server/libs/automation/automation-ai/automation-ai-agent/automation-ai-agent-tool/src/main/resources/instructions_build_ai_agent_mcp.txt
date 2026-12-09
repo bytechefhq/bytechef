@@ -1,0 +1,3 @@
+To have the server build an AI Agent: createProject (if needed) → buildAiAgent with a plain-language
+instruction and the projectId for a new agent or the aiAgentId for an existing one; it looks up tools and
+connections itself. buildAiAgent runs a server-side AI model and needs an AI provider enabled
