@@ -34,11 +34,7 @@ vi.mock('@/shared/components/PublishPopover', () => ({
     }: {
         onPublishSubmit: ({description, onSuccess}: {description?: string; onSuccess: () => void}) => void;
         title: string;
-    }) => (
-        <button onClick={() => onPublishSubmit({description: 'First release', onSuccess: () => {}})}>
-            {title}
-        </button>
-    ),
+    }) => <button onClick={() => onPublishSubmit({description: 'First release', onSuccess: () => {}})}>{title}</button>,
 }));
 
 const mockSettingsMenu = vi.fn();
