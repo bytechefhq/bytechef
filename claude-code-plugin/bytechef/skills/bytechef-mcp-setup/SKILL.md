@@ -36,7 +36,8 @@ Settings, Admin API Keys, and the client sends it on every request as
 `Authorization: Bearer <API key>`. Tool calls then run as the user who owns the key. The header works
 on `https://<host>/api/management/mcp` and on the secret-key URL a ByteChef admin may hand out,
 `https://<host>/api/management/<secretKey>/mcp`; the secret-key URL alone, without the header, is
-rejected. Treat both the key and the secret-key URL like passwords: keep them out of committed files
+rejected. An Embedded API key works too: it reaches only the Embedded integration tools and the
+component lookups. Treat both the key and the secret-key URL like passwords: keep them out of committed files
 and use the client's user-scope configuration or environment substitution.
 
 ## Claude Code
@@ -112,6 +113,8 @@ with its id. Tools that work within a workspace take that id as `workspaceId`; i
 than one workspace, ask which one to use rather than guessing.
 <!-- /transport -->
 
+With an Embedded API key there is no workspace: call `listIntegrations` as the smoke test instead.
+
 A 401 response means the OAuth sign-in did not complete, the API key is missing or invalid, or the
 secret key in a secret-key URL is wrong. Access to a workspace the user does not belong to is
 reported by the tool itself, not as an HTTP error.
@@ -121,7 +124,7 @@ reported by the tool itself, not as an HTTP error.
 ByteChef keeps connections, deployments and test configuration per environment: `DEVELOPMENT`,
 `STAGING` or `PRODUCTION`. Tools that care take an `environment` argument.
 
-- **API key:** the key belongs to one environment and fixes it. Leave `environment` out, or pass that
+- **Workspace or Embedded API key:** the key belongs to one environment and fixes it. Leave `environment` out, or pass that
   same one; any other environment is refused.
 - **OAuth sign-in:** nothing fixes the environment. Ask the user which one to work in before the first
   call that needs it, and pass it on every such call; a call without it is refused. What the user may

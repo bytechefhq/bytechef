@@ -11,6 +11,8 @@ import com.agui.core.exception.AGUIException;
 import com.agui.core.state.State;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
+import com.bytechef.ai.tool.advisor.ToolCallBudget;
+import com.bytechef.ai.tool.catalog.AgentToolChatClientFactory;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.tool.agent.WorkflowEditorSpringAIAgent;
@@ -37,6 +39,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
@@ -176,6 +179,40 @@ public class EmbeddedCopilotConfiguration {
                 wrapTools(
                     securityContextRehydrator,
                     List.of(integrationCodeWorkflowTools, readIntegrationCodeWorkflowTools)))
+            .build();
+    }
+
+    @Bean
+    ChatClient workflowEditorEmbeddedBuildSubAgentChatClient(
+        ChatModel chatModel, IntegrationTools integrationTools, IntegrationWorkflowTools integrationWorkflowTools,
+        ComponentTools componentTools, TaskTools taskTools) {
+
+        return buildWorkflowEditorEmbeddedBuildSubAgentChatClient(
+            chatModel, integrationTools, integrationWorkflowTools, componentTools, taskTools);
+    }
+
+    @Bean
+    AgentToolChatClientFactory workflowEditorEmbeddedBuildSubAgentChatClientFactory(
+        @Qualifier("workflowEditorEmbeddedBuildSubAgentChatClient") //
+        ChatClient workflowEditorEmbeddedBuildSubAgentChatClient,
+        IntegrationTools integrationTools, IntegrationWorkflowTools integrationWorkflowTools,
+        ComponentTools componentTools, TaskTools taskTools) {
+
+        return candidateChatModel -> candidateChatModel == null
+            ? workflowEditorEmbeddedBuildSubAgentChatClient
+            : buildWorkflowEditorEmbeddedBuildSubAgentChatClient(
+                candidateChatModel, integrationTools, integrationWorkflowTools, componentTools, taskTools);
+    }
+
+    private ChatClient buildWorkflowEditorEmbeddedBuildSubAgentChatClient(
+        ChatModel chatModel, IntegrationTools integrationTools, IntegrationWorkflowTools integrationWorkflowTools,
+        ComponentTools componentTools, TaskTools taskTools) {
+
+        return ToolCallBudget.chatClientBuilder(chatModel)
+            .defaultSystem(workflowEditorEmbeddedBuildSystemPrompt)
+            .defaultTools(
+                integrationTools, integrationWorkflowTools, componentTools, taskTools, workflowValidatorTools,
+                workflowInstructionTools)
             .build();
     }
 
