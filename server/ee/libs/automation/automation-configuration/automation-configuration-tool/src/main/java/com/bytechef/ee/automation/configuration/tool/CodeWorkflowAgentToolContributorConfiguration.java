@@ -14,6 +14,7 @@ import com.bytechef.ai.tool.catalog.AgentToolDefinition;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
 import com.bytechef.ai.tool.catalog.SimpleAgentToolDefinition;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
+import com.bytechef.ai.tool.util.ToolInstructionsUtils;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
 import java.util.Set;
@@ -32,6 +33,9 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnEEVersion
 public class CodeWorkflowAgentToolContributorConfiguration {
 
+    static final String BUILD_CODE_WORKFLOW_INSTRUCTIONS =
+        ToolInstructionsUtils.read("instructions_build_code_workflow.txt");
+
     @Bean
     public AgentToolContributor codeWorkflowAgentToolContributor(
         @Qualifier("codeWorkflowAskSubAgentChatClientFactory") ObjectProvider<AgentToolChatClientFactory> codeWorkflowAskFactoryProvider,
@@ -45,7 +49,9 @@ public class CodeWorkflowAgentToolContributorConfiguration {
                 "buildCodeWorkflow", CodeWorkflowAgentType.BUILD_CODE_WORKFLOW,
                 Set.of(AgentToolScope.AI_HUB, AgentToolScope.MANAGEMENT_MCP),
                 variant -> factoryForVariant(variant, codeWorkflowAskFactoryProvider, codeWorkflowBuildFactoryProvider),
-                chatClientFactory -> new CodeWorkflowAgentToolCallback(chatClientFactory, chatModelResolver)),
+                chatClientFactory -> new CodeWorkflowAgentToolCallback(chatClientFactory, chatModelResolver))
+                    .withInstructions(toolNames -> toolNames.contains("updateCodeWorkflowSource")
+                        ? BUILD_CODE_WORKFLOW_INSTRUCTIONS : null),
             new SimpleAgentToolDefinition(
                 "explainCodeWorkflow", CodeWorkflowAgentType.EXPLAIN_CODE_WORKFLOW,
                 Set.of(AgentToolScope.AI_HUB_ASK),
