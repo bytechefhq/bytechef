@@ -75,7 +75,7 @@ describe('McpComponentListItem', () => {
         expect(screen.getByText('Gmail')).toBeInTheDocument();
         expect(screen.queryByText('Gmail Code')).not.toBeInTheDocument();
         expect(screen.queryByText('No integration')).not.toBeInTheDocument();
-        expect(screen.getByText('v1')).toBeInTheDocument();
+        expect(screen.getByText('V1')).toBeInTheDocument();
     });
 
     it('shows no integration badge while the name of the bound integration loads', () => {

@@ -75,7 +75,7 @@ describe('McpComponentListItem', () => {
 
         expect(hoisted.useMcpComponentListItem).toHaveBeenCalledWith('affinity', 2);
         expect(screen.getByText('Affinity')).toBeInTheDocument();
-        expect(screen.getByText('v2')).toBeInTheDocument();
+        expect(screen.getByText('V2')).toBeInTheDocument();
         expect(screen.queryByText('No integration')).not.toBeInTheDocument();
     });
 

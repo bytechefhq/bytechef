@@ -1,7 +1,8 @@
 import Badge from '@/components/Badge/Badge';
 import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
 import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
-import {McpServer} from '@/shared/middleware/graphql';
+import {McpServer, useAutomationProjectVersionsQuery} from '@/shared/middleware/graphql';
+import hasNewerPublishedVersion from '@/shared/util/hasNewerPublishedVersion';
 import {WorkflowIcon} from 'lucide-react';
 import {useState} from 'react';
 
@@ -22,6 +23,15 @@ const McpAutomationProjectConfigurationListItem = ({
     const [expanded, setExpanded] = useState(false);
     const [showEditWorkflowsDialog, setShowEditWorkflowsDialog] = useState(false);
 
+    const {data: projectVersionsData} = useAutomationProjectVersionsQuery({
+        id: mcpAutomationProjectConfiguration.projectId,
+    });
+
+    const newerVersionAvailable = hasNewerPublishedVersion(
+        projectVersionsData?.automationProjectVersions,
+        mcpAutomationProjectConfiguration.projectVersion
+    );
+
     return (
         <>
             <Collapsible className="group" onOpenChange={setExpanded} open={expanded}>
@@ -41,9 +51,17 @@ const McpAutomationProjectConfigurationListItem = ({
                         </span>
                     </span>
 
+                    {newerVersionAvailable && (
+                        <Badge
+                            className="relative z-10 mr-3"
+                            label="Newer version available"
+                            styleType="warning-filled"
+                        />
+                    )}
+
                     <Badge
                         className="relative z-10 mr-3"
-                        label={`v${mcpAutomationProjectConfiguration.projectVersion}`}
+                        label={`V${mcpAutomationProjectConfiguration.projectVersion}`}
                         styleType="secondary-filled"
                         weight="semibold"
                     />

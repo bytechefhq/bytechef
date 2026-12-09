@@ -1,10 +1,21 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {render, screen} from '@/shared/util/test-utils';
 import userEvent from '@testing-library/user-event';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpAutomationProjectConfigurationListItem from '../McpAutomationProjectConfigurationListItem';
 import {McpAutomationProjectConfigurationItemType} from '../hooks/useMcpAutomationProjectConfigurationList';
+
+const hoisted = vi.hoisted(() => ({
+    automationProjectVersions: [] as {status: string; version: number}[],
+}));
+
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    useAutomationProjectVersionsQuery: () => ({
+        data: {automationProjectVersions: hoisted.automationProjectVersions},
+    }),
+}));
 
 vi.mock('../McpAutomationProjectConfigurationListItemDropdownMenu', () => ({default: () => null}));
 
@@ -23,7 +34,47 @@ const item = {
     ],
 } as McpAutomationProjectConfigurationItemType;
 
+const renderListItem = () =>
+    render(
+        <TooltipProvider>
+            <McpAutomationProjectConfigurationListItem mcpAutomationProjectConfiguration={item} />
+        </TooltipProvider>
+    );
+
 describe('McpAutomationProjectConfigurationListItem', () => {
+    beforeEach(() => {
+        hoisted.automationProjectVersions = [];
+    });
+
+    it('shows the project version with an upper-case V', () => {
+        renderListItem();
+
+        expect(screen.getByText('V2')).toBeInTheDocument();
+        expect(screen.queryByText('Newer version available')).not.toBeInTheDocument();
+    });
+
+    it('shows that a newer version is available when a later version is published', () => {
+        hoisted.automationProjectVersions = [
+            {status: 'PUBLISHED', version: 2},
+            {status: 'PUBLISHED', version: 3},
+        ];
+
+        renderListItem();
+
+        expect(screen.getByText('Newer version available')).toBeInTheDocument();
+    });
+
+    it('does not show a newer version for a later draft', () => {
+        hoisted.automationProjectVersions = [
+            {status: 'PUBLISHED', version: 2},
+            {status: 'DRAFT', version: 3},
+        ];
+
+        renderListItem();
+
+        expect(screen.queryByText('Newer version available')).not.toBeInTheDocument();
+    });
+
     it('listItemMarksUnavailableWorkflow', async () => {
         render(
             <TooltipProvider>

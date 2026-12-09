@@ -15,6 +15,7 @@ const hoisted = vi.hoisted(() => ({
     isError: false,
     isLoading: false,
     openProjectWorkflow: vi.fn(),
+    projectVersionsByProjectId: {} as Record<number, {status: string; version: number}[]>,
     updateEnabledMutate: vi.fn(),
     updateMutate: vi.fn(),
     updateParametersMutate: vi.fn(),
@@ -93,6 +94,10 @@ vi.mock('@/shared/queries/automation/projects.queries', () => ({
             {id: 6, name: 'Support project'},
         ],
     }),
+}));
+
+vi.mock('@/shared/queries/automation/projectVersions.queries', () => ({
+    useGetProjectVersionsQuery: (projectId: number) => ({data: hoisted.projectVersionsByProjectId[projectId]}),
 }));
 
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => {
@@ -201,6 +206,7 @@ describe('A2aProjectList', () => {
         hoisted.isError = false;
         hoisted.isLoading = false;
         hoisted.openProjectWorkflow.mockReset();
+        hoisted.projectVersionsByProjectId = {};
         hoisted.updateEnabledMutate.mockReset();
         hoisted.updateMutate.mockReset();
 
@@ -256,8 +262,26 @@ describe('A2aProjectList', () => {
 
         expect(screen.getByText('Sales project')).toBeInTheDocument();
         expect(screen.getByText('Support project')).toBeInTheDocument();
-        expect(screen.getByText('v2')).toBeInTheDocument();
+        expect(screen.getByText('V2')).toBeInTheDocument();
+        expect(screen.getByText('V1')).toBeInTheDocument();
         expect(screen.getAllByRole('button', {name: 'Project actions'})).toHaveLength(2);
+    });
+
+    it('shows that a newer version is available only for the project with a later published version', () => {
+        hoisted.projectVersionsByProjectId = {
+            5: [
+                {status: 'PUBLISHED', version: 2},
+                {status: 'PUBLISHED', version: 3},
+            ],
+            6: [
+                {status: 'PUBLISHED', version: 1},
+                {status: 'DRAFT', version: 2},
+            ],
+        };
+
+        render(<A2aProjectList a2aServer={a2aServer} />, {wrapper: TooltipProvider});
+
+        expect(screen.getAllByText('Newer version available')).toHaveLength(1);
     });
 
     it('shows a loading state', () => {
