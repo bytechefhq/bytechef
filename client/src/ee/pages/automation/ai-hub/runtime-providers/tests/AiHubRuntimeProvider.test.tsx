@@ -1357,6 +1357,23 @@ describe('buildStateToSend', () => {
         expect(state.activeTab).toEqual({id: 'wf-b', kind: 'workflow', name: 'B'});
     });
 
+    it('leaves the tabs removed from the context out of the state', () => {
+        aiHubTabsStore
+            .getState()
+            .openWorkflowTab({name: 'A', projectId: '1', projectWorkflowId: 1, workflowId: 'wf-a'});
+
+        const removedTabId = aiHubTabsStore
+            .getState()
+            .openWorkflowTab({name: 'B', projectId: '2', projectWorkflowId: 2, workflowId: 'wf-b'});
+
+        aiHubTabsStore.getState().removeTabFromContext(removedTabId);
+
+        const state = buildStateToSend({mode: MODE.BUILD, providerCatalog: undefined, workspaceId: 1});
+
+        expect(state.currentTabs).toEqual([{id: 'wf-a', kind: 'workflow', name: 'A'}]);
+        expect(state.activeTab).toBeNull();
+    });
+
     it('includes the current chat LLM selection only when both halves are set', () => {
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubChatsStore.getState().setChatLlmSelection(5, 'anthropic', 'claude');

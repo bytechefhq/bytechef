@@ -18,7 +18,7 @@ import {sanitizeAssistantMessages} from '@/ee/pages/automation/ai-hub/runtime-pr
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {generateMessageId} from '@/ee/pages/automation/ai-hub/stores/messageId';
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
-import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {aiHubTabsStore, isTabInContext} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {AskUserQuestionDataI} from '@/shared/components/ai-chat/messages/AskUserQuestionMessage';
@@ -742,7 +742,8 @@ export const buildStateToSend = ({
     const tabsState = aiHubTabsStore.getState();
     const chatsState = aiHubChatsStore.getState();
 
-    const activeTab = tabsState.openTabs.find((tab) => tab.id === tabsState.activeTabId);
+    const contextTabs = tabsState.openTabs.filter(isTabInContext);
+    const activeTab = contextTabs.find((tab) => tab.id === tabsState.activeTabId);
     const chatLlmSelection =
         chatsState.currentChatId != null ? chatsState.chatLlmSelections[chatsState.currentChatId] : undefined;
     const llmSelection =
@@ -754,7 +755,7 @@ export const buildStateToSend = ({
 
     const state: AiHubStateToSendI = {
         activeTab: activeTab ? {id: activeTab.workflowId, kind: 'workflow', name: activeTab.name} : null,
-        currentTabs: tabsState.openTabs.map((tab) => ({id: tab.workflowId, kind: 'workflow', name: tab.name})),
+        currentTabs: contextTabs.map((tab) => ({id: tab.workflowId, kind: 'workflow', name: tab.name})),
         environmentId: String(environmentStore.getState().currentEnvironmentId ?? 0),
         mode,
         parameters: {},
