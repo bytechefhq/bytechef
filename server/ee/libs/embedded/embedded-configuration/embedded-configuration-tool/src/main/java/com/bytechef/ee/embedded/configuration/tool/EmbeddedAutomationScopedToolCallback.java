@@ -16,12 +16,14 @@ import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.metadata.ToolMetadata;
+import org.springframework.security.access.AccessDeniedException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -109,6 +111,8 @@ public final class EmbeddedAutomationScopedToolCallback implements ToolCallback 
             projectId = resolveProjectId(inputNode);
         } catch (IllegalArgumentException exception) {
             return ToolErrors.toolError(exception.getMessage());
+        } catch (AccessDeniedException accessDeniedException) {
+            return ToolErrors.toolError("Embedded automations can be changed only by a tenant admin.");
         }
 
         if (projectIdParameterAdded) {
@@ -131,12 +135,16 @@ public final class EmbeddedAutomationScopedToolCallback implements ToolCallback 
     private long resolveProjectId(ObjectNode inputNode) {
         JsonNode workflowIdNode = inputNode.get(WORKFLOW_ID_FIELD);
 
-        String workflowId = workflowIdNode != null && workflowIdNode.isString() ? workflowIdNode.asString() : null;
+        if (workflowIdNode != null && !workflowIdNode.isNull() && !workflowIdNode.isString()) {
+            throw new IllegalArgumentException("workflowId must be a string.");
+        }
+
+        String workflowId = workflowIdNode == null || workflowIdNode.isNull() ? null : workflowIdNode.asString();
 
         if (StringUtils.isNotBlank(workflowId)) {
             try {
                 return automationProjectFacade.getProjectWorkflowProjectId(workflowId);
-            } catch (IllegalArgumentException exception) {
+            } catch (IllegalArgumentException | NoSuchElementException exception) {
                 throw new IllegalArgumentException(
                     "Embedded automation workflow " + workflowId + " was not found or you do not have access to it.",
                     exception);
@@ -145,7 +153,7 @@ public final class EmbeddedAutomationScopedToolCallback implements ToolCallback 
 
         JsonNode projectIdNode = inputNode.get(PROJECT_ID_FIELD);
 
-        if (projectIdNode == null || !projectIdNode.canConvertToLong()) {
+        if (projectIdNode == null || !projectIdNode.isIntegralNumber() || !projectIdNode.canConvertToLong()) {
             throw new IllegalArgumentException(
                 "Supply the projectId of an Embedded automation (from listEmbeddedAutomations).");
         }
@@ -154,7 +162,7 @@ public final class EmbeddedAutomationScopedToolCallback implements ToolCallback 
 
         try {
             automationProjectFacade.getProject(projectId);
-        } catch (IllegalArgumentException exception) {
+        } catch (IllegalArgumentException | NoSuchElementException exception) {
             throw new IllegalArgumentException(
                 "Embedded automation " + projectId + " was not found or you do not have access to it.", exception);
         }

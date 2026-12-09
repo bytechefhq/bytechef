@@ -16,16 +16,17 @@ connect their own accounts. Use this skill for integrations and their workflows.
 including the Embedded automation catalog, are a different product area with their own tools and
 skills; do not mix them.
 
-The integration tools need an Enterprise Edition server and a tenant admin: a signed-in admin, or an
-Embedded API key an admin created. An Embedded API key fixes the environment and reaches only the
-integration tools and the component lookups.
+The integration tools need an Enterprise Edition server and a tenant admin: a signed-in admin, an
+Embedded API key an admin created, or an admin API key. An Embedded API key fixes the environment and
+reaches only the Embedded integration and automation tools and the component, task and documentation
+lookups.
 <!-- /transport -->
 
 ## Find or create the integration
 
 <!-- transport: mcp uses: listIntegrations, searchIntegrations, getIntegration, createIntegration -->
 Call `listIntegrations` or `searchIntegrations` to find an existing integration, and `getIntegration`
-for its details. To start a new one, call `createIntegration` with the name of the component it
+for its details. To start a new one, call `createIntegration` with the name and version of the component it
 wraps, such as `slack`.
 <!-- /transport -->
 

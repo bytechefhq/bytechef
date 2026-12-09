@@ -19,9 +19,11 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.copilot.tool.context.ScopedProjectToolContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +32,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.security.access.AccessDeniedException;
+import tools.jackson.databind.JsonNode;
 
 /**
  * @version ee
@@ -124,8 +128,13 @@ class EmbeddedAutomationScopedToolCallbackTest {
 
         ToolDefinition toolDefinition = toolCallback.getToolDefinition();
 
-        assertThat(toolDefinition.inputSchema()).contains("\"projectId\"")
-            .contains("\"required\":[\"request\",\"projectId\"]");
+        JsonNode schemaNode = JsonUtils.readTree(toolDefinition.inputSchema());
+
+        assertThat(schemaNode.at("/properties/projectId/type")
+            .asString()).isEqualTo("integer");
+        assertThat(schemaNode.get("required")
+            .values()).extracting(JsonNode::asString)
+                .containsExactlyInAnyOrder("request", "projectId");
 
         toolCallback.call("{\"request\":\"add a step\",\"projectId\":5}", null);
 
@@ -142,6 +151,69 @@ class EmbeddedAutomationScopedToolCallbackTest {
 
         assertThatThrownBy(() -> toolCallback.call("{\"projectId\":6}", null))
             .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void testTheWorkflowDecidesTheScopeWhenBothIdsAreGiven() {
+        when(automationProjectFacade.getProjectWorkflowProjectId("workflow-1")).thenReturn(7L);
+
+        scopedToolCallback().call("{\"workflowId\":\"workflow-1\",\"projectId\":8}", null);
+
+        verify(automationProjectFacade, never()).getProject(any(Long.class));
+        assertThat(delegatedToolContext.get()
+            .getContext()).containsEntry(ScopedProjectToolContext.TOOL_CONTEXT_SCOPED_PROJECT_ID_KEY, 7L);
+        assertThat(delegatedInput.get()).contains("\"projectId\":8");
+    }
+
+    @Test
+    void testRefusesAWorkflowIdThatIsNotAString() {
+        String result = scopedToolCallback().call("{\"workflowId\":123,\"projectId\":7}", null);
+
+        assertThat(result).contains("workflowId must be a string");
+        assertThat(delegatedInput.get()).isNull();
+    }
+
+    @Test
+    void testRefusesAProjectIdThatIsNotAWholeNumber() {
+        assertThat(scopedToolCallback().call("{\"projectId\":9.5}", null))
+            .contains("Supply the projectId of an Embedded automation");
+        assertThat(scopedToolCallback().call("{\"projectId\":\"9\"}", null))
+            .contains("Supply the projectId of an Embedded automation");
+        assertThat(delegatedInput.get()).isNull();
+    }
+
+    @Test
+    void testAnUnknownProjectIsReportedAsNotFound() {
+        when(automationProjectFacade.getProject(11L)).thenThrow(new NoSuchElementException("Project 11 not found"));
+
+        assertThat(scopedToolCallback().call("{\"projectId\":11}", null))
+            .contains("Embedded automation 11 was not found");
+        assertThat(delegatedInput.get()).isNull();
+    }
+
+    @Test
+    void testACallerWhoIsNotATenantAdminIsRefused() {
+        when(automationProjectFacade.getProject(12L)).thenThrow(new AccessDeniedException("Access Denied"));
+
+        assertThat(scopedToolCallback().call("{\"projectId\":12}", null))
+            .contains("only by a tenant admin");
+        assertThat(delegatedInput.get()).isNull();
+    }
+
+    @Test
+    void testTheScopeOverridesAScopeAlreadyInTheCallersContext() {
+        scopedToolCallback().call(
+            "{\"projectId\":9}",
+            new ToolContext(
+                Map.of(
+                    ScopedProjectToolContext.TOOL_CONTEXT_SCOPED_PROJECT_ID_KEY, 99L,
+                    ScopedToolContextKeys.TOOL_CONTEXT_PROJECT_OWNER_KEY, "AUTOMATION")));
+
+        assertThat(delegatedToolContext.get()
+            .getContext()).containsEntry(ScopedProjectToolContext.TOOL_CONTEXT_SCOPED_PROJECT_ID_KEY, 9L)
+                .containsEntry(
+                    ScopedToolContextKeys.TOOL_CONTEXT_PROJECT_OWNER_KEY,
+                    ProjectOwner.EMBEDDED_AUTOMATION_PROJECT.name());
     }
 
     private ToolCallback scopedToolCallback() {

@@ -39,6 +39,7 @@ import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.tool.AutomationConfigurationAgentType;
 import com.bytechef.platform.ai.skill.tool.ReadSkillsTools;
 import com.bytechef.platform.ai.skill.tool.SkillsTools;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
@@ -182,7 +183,7 @@ class CopilotAgentMcpContributorConfigurationTest {
             intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP),
             new FakeAgentToolDefinition(
                 intelligentDefinition("buildEmbeddedIntegrationWorkflow", AgentToolScope.MANAGEMENT_MCP),
-                false));
+                false, true));
 
         McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
             emptyProvider(), agentToolCatalog, workspaceFacade);
@@ -200,6 +201,25 @@ class CopilotAgentMcpContributorConfigurationTest {
         assertThat(integrationToolCallback.getToolDefinition()
             .inputSchema()).contains("environment")
                 .doesNotContain("workspaceId");
+    }
+
+    @Test
+    void testOnlyEmbeddedAgentToolsServeEmbeddedApiKeys() {
+        AgentToolCatalog agentToolCatalog = catalogOf(
+            intelligentDefinition("buildWorkflow", AgentToolScope.MANAGEMENT_MCP),
+            new FakeAgentToolDefinition(
+                intelligentDefinition("buildCustomComponent", AgentToolScope.MANAGEMENT_MCP), false, false),
+            new FakeAgentToolDefinition(
+                intelligentDefinition("buildEmbeddedAutomationWorkflow", AgentToolScope.MANAGEMENT_MCP), false, true));
+
+        McpServerToolCallbackContributor contributor = configuration.copilotAgentToolCallbackContributor(
+            emptyProvider(), agentToolCatalog, workspaceFacade);
+
+        assertThat(contributor.getPlatformTypes("buildWorkflow")).containsExactly(PlatformType.AUTOMATION);
+        assertThat(contributor.getPlatformTypes("buildCustomComponent")).containsExactly(PlatformType.AUTOMATION);
+        assertThat(contributor.getPlatformTypes("buildEmbeddedAutomationWorkflow"))
+            .containsExactly(PlatformType.EMBEDDED);
+        assertThat(contributor.getPlatformTypes("readSkill")).containsExactly(PlatformType.AUTOMATION);
     }
 
     private static AgentToolDefinition intelligentDefinition(String name, AgentToolScope... scopes) {
@@ -254,8 +274,9 @@ class CopilotAgentMcpContributorConfigurationTest {
         private final ToolCallback toolCallback;
         private final @Nullable String instructions;
         private final boolean workspaceScoped;
+        private final boolean embedded;
 
-        private FakeAgentToolDefinition(AgentToolDefinition definition, boolean workspaceScoped) {
+        private FakeAgentToolDefinition(AgentToolDefinition definition, boolean workspaceScoped, boolean embedded) {
             FakeAgentToolDefinition fakeAgentToolDefinition = (FakeAgentToolDefinition) definition;
 
             this.name = fakeAgentToolDefinition.name;
@@ -264,6 +285,7 @@ class CopilotAgentMcpContributorConfigurationTest {
             this.toolCallback = fakeAgentToolDefinition.toolCallback;
             this.instructions = fakeAgentToolDefinition.instructions;
             this.workspaceScoped = workspaceScoped;
+            this.embedded = embedded;
         }
 
         private FakeAgentToolDefinition(
@@ -276,6 +298,7 @@ class CopilotAgentMcpContributorConfigurationTest {
             this.toolCallback = toolCallback;
             this.instructions = instructions;
             this.workspaceScoped = true;
+            this.embedded = false;
         }
 
         @Override
@@ -313,6 +336,11 @@ class CopilotAgentMcpContributorConfigurationTest {
         @Override
         public boolean workspaceScoped() {
             return workspaceScoped;
+        }
+
+        @Override
+        public boolean embedded() {
+            return embedded;
         }
     }
 }
