@@ -13,14 +13,24 @@ const useAiHubSettingsStore = create<AiHubSettingsStateI>()(
         persist(
             (set) => ({
                 artifactsCardCollapsed: false,
-                artifactsCardHidden: false,
+                artifactsCardHidden: true,
 
                 setArtifactsCardCollapsed: (artifactsCardCollapsed) => set({artifactsCardCollapsed}),
 
                 setArtifactsCardHidden: (artifactsCardHidden) => set({artifactsCardHidden}),
             }),
             {
+                migrate: (persistedState, version) => {
+                    const state = persistedState as AiHubSettingsStateI;
+
+                    if (version < 1) {
+                        return {...state, artifactsCardHidden: true};
+                    }
+
+                    return state;
+                },
                 name: 'bytechef.ai-hub-settings',
+                version: 1,
             }
         )
     )
