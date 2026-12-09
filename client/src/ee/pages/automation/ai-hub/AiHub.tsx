@@ -193,7 +193,7 @@ const AiHub = () => {
                 panel.expand();
             }
 
-            panel.resize('62');
+            panel.resize('68');
         } else {
             panel.collapse();
         }
