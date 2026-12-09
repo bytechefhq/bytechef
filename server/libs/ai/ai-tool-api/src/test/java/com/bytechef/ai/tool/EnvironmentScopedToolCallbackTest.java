@@ -14,12 +14,13 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.ai.tool;
+package com.bytechef.ai.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
-import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
+import com.bytechef.ai.tool.context.ScopedToolContextKeys;
+import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
@@ -78,11 +79,11 @@ class EnvironmentScopedToolCallbackTest {
     void testUsesTheChatEnvironmentWhenNoneIsRequested() {
         String result = toolCallback.call(
             "{\"workflowId\":\"w\"}",
-            new ToolContext(Map.of(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L)));
+            new ToolContext(Map.of(ScopedToolContextKeys.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L)));
 
         assertThat(result).isEqualTo("done");
         assertThat(delegate.capturedContext)
-            .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L);
+            .containsEntry(ScopedToolContextKeys.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 2L);
         assertThat(delegate.capturedInput).isEqualTo("{\"workflowId\":\"w\"}");
     }
 
@@ -91,7 +92,7 @@ class EnvironmentScopedToolCallbackTest {
         toolCallback.call("{\"workflowId\":\"w\",\"environment\":\"STAGING\"}");
 
         assertThat(delegate.capturedContext)
-            .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 1L)
+            .containsEntry(ScopedToolContextKeys.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 1L)
             .containsEntry(AgentToolInvocationContext.TOOL_CONTEXT_ENVIRONMENT_ID_KEY, 1L);
         assertThat(delegate.capturedInput).isEqualTo("{\"workflowId\":\"w\"}");
     }
@@ -118,7 +119,7 @@ class EnvironmentScopedToolCallbackTest {
         delegate.failure = new ToolExecutionException(
             delegate.getToolDefinition(),
             new ExecutionException(
-                "Nothing was saved: 1 validation error(s)", ProjectWorkflowErrorType.UPDATE_WORKFLOW));
+                "Nothing was saved: 1 validation error(s)", new TestErrorType()));
 
         String result = toolCallback.call("{\"workflowId\":\"w\",\"environment\":\"DEVELOPMENT\"}");
 
@@ -177,6 +178,13 @@ class EnvironmentScopedToolCallbackTest {
             }
 
             return "done";
+        }
+    }
+
+    private static final class TestErrorType extends AbstractErrorType {
+
+        private TestErrorType() {
+            super(EnvironmentScopedToolCallbackTest.class, 1);
         }
     }
 }
