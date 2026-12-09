@@ -98,6 +98,7 @@ const McpServerTabs = ({
     return (
         <>
             <Tabs
+                className="flex-1"
                 onValueChange={(value) => setActiveTab(value as McpServerToolsTabType | 'connect')}
                 value={currentTab}
             >
@@ -126,7 +127,7 @@ const McpServerTabs = ({
                 </div>
 
                 {toolsTabs.map((toolsTab) => (
-                    <TabsContent key={toolsTab} value={toolsTab}>
+                    <TabsContent className="flex flex-col" key={toolsTab} value={toolsTab}>
                         <ToolsContent
                             activeToolsTab={toolsTab}
                             mcpServer={mcpServer}

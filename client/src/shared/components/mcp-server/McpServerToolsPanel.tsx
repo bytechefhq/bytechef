@@ -30,7 +30,7 @@ const McpServerToolsPanel = ({
 }: McpServerToolsPanelProps) => {
     if (activeToolsTab === 'servers') {
         return isServerListEmpty ? (
-            <div className="flex justify-center py-8">
+            <div className="flex flex-1 items-center justify-center py-8">
                 <EmptyList
                     button={<Button label="Add MCP Server" onClick={onAddMcpServerClick} />}
                     icon={<ServerIcon className="size-24 text-stroke-neutral-tertiary" />}
@@ -45,7 +45,7 @@ const McpServerToolsPanel = ({
 
     if (activeToolsTab === 'components') {
         return isComponentListEmpty ? (
-            <div className="flex justify-center py-8">
+            <div className="flex flex-1 items-center justify-center py-8">
                 <EmptyList
                     button={<Button label="Add Component" onClick={onAddComponentClick} />}
                     icon={<ComponentIcon className="size-24 text-stroke-neutral-tertiary" />}
@@ -59,7 +59,7 @@ const McpServerToolsPanel = ({
     }
 
     return isWorkflowListEmpty ? (
-        <div className="flex justify-center py-8">
+        <div className="flex flex-1 items-center justify-center py-8">
             <EmptyList
                 button={
                     workflowEmptyStateAction ? (
