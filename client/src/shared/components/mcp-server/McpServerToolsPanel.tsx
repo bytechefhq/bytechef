@@ -65,7 +65,7 @@ const McpServerToolsPanel = ({
             <EmptyList
                 button={
                     workflowEmptyStateAction ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-center gap-2">
                             <Button label={addWorkflowsLabel} onClick={onAddWorkflowsClick} />
 
                             {workflowEmptyStateAction}
