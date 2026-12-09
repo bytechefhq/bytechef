@@ -3,7 +3,7 @@ import useMcpComponentListItem from '@/pages/automation/mcp-servers/components/m
 import {McpComponent, McpServer} from '@/shared/middleware/graphql';
 
 import McpComponentDialog from '../mcp-component-dialog/McpComponentDialog';
-import McpComponentCollapsible from './McpComponentCollapsible';
+import McpComponentListItemLayout from './McpComponentListItemLayout';
 import McpComponentToolList from './McpComponentToolList';
 
 const McpComponentListItem = ({mcpComponent, mcpServer}: {mcpComponent: McpComponent; mcpServer: McpServer}) => {
@@ -13,7 +13,7 @@ const McpComponentListItem = ({mcpComponent, mcpServer}: {mcpComponent: McpCompo
     );
 
     return (
-        <McpComponentCollapsible
+        <McpComponentListItemLayout
             dialog={
                 <McpComponentDialog
                     mcpComponent={mcpComponent}
@@ -45,7 +45,7 @@ const McpComponentListItem = ({mcpComponent, mcpServer}: {mcpComponent: McpCompo
                     />
                 )}
             />
-        </McpComponentCollapsible>
+        </McpComponentListItemLayout>
     );
 };
 

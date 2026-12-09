@@ -144,7 +144,7 @@ describe('McpComponentToolListItem', () => {
         expect(screen.getByTestId('active-popover-id')).toHaveTextContent('component-tool-42');
         expect(screen.getByText('tool-properties-popover')).toBeInTheDocument();
 
-        // Simulate the Collapsible card collapsing, which unmounts the tool item.
+        // Simulate the MCP server sheet closing, which unmounts the tool item.
         fireEvent.click(screen.getByText('collapse'));
 
         // The active popover must reset so re-expanding the card does not reopen it.

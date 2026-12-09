@@ -1,6 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {render, screen} from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpProjectListItem from '../McpProjectListItem';
@@ -83,16 +82,13 @@ describe('McpProjectListItem', () => {
         expect(screen.queryByText('Newer version available')).not.toBeInTheDocument();
     });
 
-    it('offers no project link and lists its workflow tools when expanded', async () => {
-        const user = userEvent.setup();
-
+    it('offers no project link and always lists its workflow tools', () => {
         renderListItem(createMcpProject({id: '5', name: 'Sales project'} as McpProjectItemType['project']));
 
         expect(screen.getByText('Sales project')).toBeInTheDocument();
 
         expect(screen.queryByRole('button', {name: 'Open project'})).not.toBeInTheDocument();
-
-        await user.click(screen.getByRole('button', {name: 'Expand project'}));
+        expect(screen.queryByRole('button', {name: 'Expand project'})).not.toBeInTheDocument();
 
         expect(screen.getByText('Workflow tools of 3')).toBeInTheDocument();
     });

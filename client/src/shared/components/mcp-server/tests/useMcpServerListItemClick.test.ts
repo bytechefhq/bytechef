@@ -57,4 +57,31 @@ describe('useMcpServerListItemClick', () => {
 
         expect(toolsCollapsibleTriggerElement.click).not.toHaveBeenCalled();
     });
+
+    it('calls onSelect instead of toggling the tools collapsible when the list item itself is clicked', () => {
+        const onSelect = vi.fn();
+
+        const {result} = renderHook(() => useMcpServerListItemClick(onSelect));
+
+        result.current.toolsCollapsibleTriggerRef.current = toolsCollapsibleTriggerElement;
+
+        result.current.handleMcpServerListItemClick(createClickEvent(listItemElement, listItemElement));
+
+        expect(onSelect).toHaveBeenCalledTimes(1);
+        expect(toolsCollapsibleTriggerElement.click).not.toHaveBeenCalled();
+    });
+
+    it('does not call onSelect when an interactive element inside the list item is clicked', () => {
+        const onSelect = vi.fn();
+
+        const {result} = renderHook(() => useMcpServerListItemClick(onSelect));
+
+        const switchElement = document.createElement('button');
+
+        listItemElement.appendChild(switchElement);
+
+        result.current.handleMcpServerListItemClick(createClickEvent(listItemElement, switchElement));
+
+        expect(onSelect).not.toHaveBeenCalled();
+    });
 });

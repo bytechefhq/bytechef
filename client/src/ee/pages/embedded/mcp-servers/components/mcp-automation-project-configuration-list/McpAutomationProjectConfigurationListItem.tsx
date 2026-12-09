@@ -1,6 +1,4 @@
 import Badge from '@/components/Badge/Badge';
-import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
-import ListItemExpandButton from '@/shared/components/ListItemExpandButton';
 import {McpServer, useAutomationProjectVersionsQuery} from '@/shared/middleware/graphql';
 import hasNewerPublishedVersion from '@/shared/util/hasNewerPublishedVersion';
 import {WorkflowIcon} from 'lucide-react';
@@ -20,7 +18,6 @@ const McpAutomationProjectConfigurationListItem = ({
     mcpAutomationProjectConfiguration,
     mcpServer,
 }: McpAutomationProjectConfigurationListItemProps) => {
-    const [expanded, setExpanded] = useState(false);
     const [showEditWorkflowsDialog, setShowEditWorkflowsDialog] = useState(false);
 
     const {data: projectVersionsData} = useAutomationProjectVersionsQuery({
@@ -34,13 +31,8 @@ const McpAutomationProjectConfigurationListItem = ({
 
     return (
         <>
-            <Collapsible className="group" onOpenChange={setExpanded} open={expanded}>
-                <div className="relative flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
-                    <ListItemExpandButton
-                        className="mr-0 after:absolute after:inset-0"
-                        label={expanded ? 'Collapse automation' : 'Expand automation'}
-                    />
-
+            <div>
+                <div className="flex items-center gap-2.5 rounded-md py-2.5 pl-3 hover:bg-surface-neutral-primary-hover">
                     <WorkflowIcon className="size-6 shrink-0 text-content-neutral-secondary" />
 
                     <span className="min-w-0 flex-1 truncate text-sm">
@@ -52,15 +44,11 @@ const McpAutomationProjectConfigurationListItem = ({
                     </span>
 
                     {newerVersionAvailable && (
-                        <Badge
-                            className="relative z-10 mr-3"
-                            label="Newer version available"
-                            styleType="warning-filled"
-                        />
+                        <Badge className="mr-3" label="Newer version available" styleType="warning-filled" />
                     )}
 
                     <Badge
-                        className="relative z-10 mr-3"
+                        className="mr-3"
                         label={`V${mcpAutomationProjectConfiguration.projectVersion}`}
                         styleType="secondary-filled"
                         weight="semibold"
@@ -76,19 +64,17 @@ const McpAutomationProjectConfigurationListItem = ({
                     />
                 </div>
 
-                <CollapsibleContent>
-                    <div className="divide-y divide-stroke-neutral-primary px-3 py-2 pl-10">
-                        {mcpAutomationProjectConfiguration.workflows.map((workflow) => (
-                            <McpAutomationProjectConfigurationWorkflowListItem
-                                environmentId={mcpServer?.environmentId}
-                                key={workflow.id}
-                                projectName={mcpAutomationProjectConfiguration.projectName}
-                                workflow={workflow}
-                            />
-                        ))}
-                    </div>
-                </CollapsibleContent>
-            </Collapsible>
+                <div className="divide-y divide-stroke-neutral-primary px-3 py-2">
+                    {mcpAutomationProjectConfiguration.workflows.map((workflow) => (
+                        <McpAutomationProjectConfigurationWorkflowListItem
+                            environmentId={mcpServer?.environmentId}
+                            key={workflow.id}
+                            projectName={mcpAutomationProjectConfiguration.projectName}
+                            workflow={workflow}
+                        />
+                    ))}
+                </div>
+            </div>
 
             {showEditWorkflowsDialog && mcpServer && (
                 <McpAutomationProjectConfigurationDialog

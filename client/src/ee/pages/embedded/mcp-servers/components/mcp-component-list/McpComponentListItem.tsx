@@ -1,8 +1,8 @@
 import Badge from '@/components/Badge/Badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import useMcpComponentListItem from '@/ee/pages/embedded/mcp-servers/components/mcp-component-list/hooks/useMcpComponentListItem';
-import McpComponentCollapsible from '@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentCollapsible';
 import McpComponentListItemDropdownMenu from '@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentListItemDropdownMenu';
+import McpComponentListItemLayout from '@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentListItemLayout';
 import McpComponentToolList from '@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentToolList';
 import {McpComponent, McpServer} from '@/shared/middleware/graphql';
 
@@ -13,19 +13,14 @@ const McpComponentListItem = ({mcpComponent, mcpServer}: {mcpComponent: McpCompo
         useMcpComponentListItem(mcpComponent.componentName, mcpComponent.componentVersion, mcpComponent.integrationId);
 
     return (
-        <McpComponentCollapsible
+        <McpComponentListItemLayout
             badges={
                 mcpComponent.integrationId ? (
                     !integrationName &&
                     integrationUnavailable && (
                         <Tooltip>
                             <TooltipTrigger asChild>
-                                <Badge
-                                    className="relative z-10"
-                                    label="Integration unavailable"
-                                    styleType="warning-filled"
-                                    weight="semibold"
-                                />
+                                <Badge label="Integration unavailable" styleType="warning-filled" weight="semibold" />
                             </TooltipTrigger>
 
                             <TooltipContent>
@@ -37,12 +32,7 @@ const McpComponentListItem = ({mcpComponent, mcpServer}: {mcpComponent: McpCompo
                 ) : (
                     <Tooltip>
                         <TooltipTrigger asChild>
-                            <Badge
-                                className="relative z-10"
-                                label="No integration"
-                                styleType="warning-filled"
-                                weight="semibold"
-                            />
+                            <Badge label="No integration" styleType="warning-filled" weight="semibold" />
                         </TooltipTrigger>
 
                         <TooltipContent>
@@ -86,7 +76,7 @@ const McpComponentListItem = ({mcpComponent, mcpServer}: {mcpComponent: McpCompo
                     />
                 )}
             />
-        </McpComponentCollapsible>
+        </McpComponentListItemLayout>
     );
 };
 

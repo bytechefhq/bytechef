@@ -8,7 +8,7 @@ import {
 import {useQueryClient} from '@tanstack/react-query';
 import {useState} from 'react';
 
-const useMcpServerListItem = (mcpServer: McpServer) => {
+const useMcpServerListItem = (mcpServer: McpServer, onSelect: () => void) => {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [isEnablePending, setIsEnablePending] = useState(false);
@@ -17,7 +17,7 @@ const useMcpServerListItem = (mcpServer: McpServer) => {
 
     const queryClient = useQueryClient();
 
-    const {handleMcpServerListItemClick, toolsCollapsibleTriggerRef} = useMcpServerListItemClick();
+    const {handleMcpServerListItemClick} = useMcpServerListItemClick(onSelect);
 
     const updateEmbeddedMcpServerMutation = useUpdateEmbeddedMcpServerMutation();
     const deleteEmbeddedMcpServerMutation = useDeleteEmbeddedMcpServerMutation();
@@ -72,7 +72,6 @@ const useMcpServerListItem = (mcpServer: McpServer) => {
         setShowEditDialog,
         showDeleteDialog,
         showEditDialog,
-        toolsCollapsibleTriggerRef,
         updateEmbeddedMcpServerTagsMutation,
     };
 };

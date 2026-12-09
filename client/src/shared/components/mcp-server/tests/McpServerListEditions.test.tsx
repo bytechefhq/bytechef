@@ -2,7 +2,7 @@ import EmbeddedMcpServerList from '@/ee/pages/embedded/mcp-servers/components/mc
 import AutomationMcpServerList from '@/pages/automation/mcp-servers/components/mcp-server-list/McpServerList';
 import {McpServer} from '@/shared/middleware/graphql';
 import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
-import {ComponentType, ReactNode} from 'react';
+import {ComponentType} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 interface McpServerListPropsI {
@@ -15,14 +15,12 @@ const hoisted = vi.hoisted(() => ({
         ({mcpServer, mcpServerId}: {mcpServer?: {name: string}; mcpServerId?: string}) => (
             <div role="dialog">{`${label} for ${mcpServerId ?? mcpServer?.name}`}</div>
         ),
-    renderChildren: ({children}: {children: ReactNode}) => <div>{children}</div>,
-    renderServerName: ({mcpServer}: {mcpServer: {name: string}}) => <div>{mcpServer.name}</div>,
+    renderServerName: ({mcpServer, onSelect}: {mcpServer: {name: string}; onSelect: () => void}) => (
+        <button onClick={onSelect} type="button">
+            {mcpServer.name}
+        </button>
+    ),
     useMcpServerList: (mcpServers: unknown[]) => ({createHandleRefresh: () => () => {}, sortedMcpServers: mcpServers}),
-}));
-
-vi.mock('@/components/ui/collapsible', () => ({
-    Collapsible: hoisted.renderChildren,
-    CollapsibleContent: hoisted.renderChildren,
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
@@ -114,8 +112,20 @@ afterEach(() => {
 describe.each(editions)(
     '$edition McpServerList',
     ({componentDialogLabel, mcpServerList: McpServerList, workflowDialogLabel}) => {
+        it('shows the server tabs only after the server row opens its details sheet', async () => {
+            render(<McpServerList mcpServers={mcpServers} />);
+
+            expect(screen.queryByRole('tab', {name: 'Connect'})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'mcpserver1'}));
+
+            expect(screen.getByRole('tab', {name: 'Connect'})).toBeInTheDocument();
+        });
+
         it('opens its own component dialog from the Tools tab Add Component button', async () => {
             render(<McpServerList mcpServers={mcpServers} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'mcpserver1'}));
 
             await userEvent.click(screen.getByRole('button', {name: 'Add Component'}));
 
@@ -125,6 +135,8 @@ describe.each(editions)(
         it('opens its own workflow dialog from the Workflow Tools tab Add Workflows button', async () => {
             render(<McpServerList mcpServers={mcpServers} />);
 
+            await userEvent.click(screen.getByRole('button', {name: 'mcpserver1'}));
+
             await userEvent.click(screen.getByRole('tab', {name: /^Workflow Tools/}));
             await userEvent.click(screen.getByRole('button', {name: 'Add Workflows'}));
 
@@ -133,6 +145,8 @@ describe.each(editions)(
 
         it('shows the server configuration on the Connect tab', async () => {
             render(<McpServerList mcpServers={mcpServers} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'mcpserver1'}));
 
             await userEvent.click(screen.getByRole('tab', {name: 'Connect'}));
 

@@ -6,7 +6,7 @@ import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/compo
 import {useMemo, useState} from 'react';
 
 import McpComponentDialog from '../mcp-component-dialog/McpComponentDialog';
-import McpComponentCollapsible from './McpComponentCollapsible';
+import McpComponentListItemLayout from './McpComponentListItemLayout';
 
 export interface McpServerToolCatalogEntryI {
     component?: string | null;
@@ -48,15 +48,8 @@ const McpServerToolListItem = ({
     const toolSelection = getMcpServerToolSelection(mcpComponent.mcpTools?.[0]?.parameters);
 
     return (
-        <McpComponentCollapsible
-            badges={
-                <Badge
-                    className="relative z-10"
-                    label={toolSelection.summary}
-                    styleType="secondary-filled"
-                    weight="semibold"
-                />
-            }
+        <McpComponentListItemLayout
+            badges={<Badge label={toolSelection.summary} styleType="secondary-filled" weight="semibold" />}
             dialog={
                 <McpComponentDialog
                     mcpComponent={mcpComponent}
@@ -93,7 +86,7 @@ const McpServerToolListItem = ({
                     </ul>
                 </fieldset>
             )}
-        </McpComponentCollapsible>
+        </McpComponentListItemLayout>
     );
 };
 

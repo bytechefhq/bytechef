@@ -2,13 +2,14 @@ import McpProjectWorkflowDialog from '@/pages/automation/mcp-servers/components/
 import McpComponentDialog from '@/pages/automation/mcp-servers/components/mcp-component-dialog/McpComponentDialog';
 import McpServerListItem from '@/pages/automation/mcp-servers/components/mcp-server-list/McpServerListItem';
 import {WorkflowReadOnlyProvider} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
-import McpServerCollapsibleItem from '@/shared/components/mcp-server/McpServerCollapsibleItem';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
+import McpServerSheet from '@/shared/components/mcp-server/McpServerSheet';
 import {McpServerTabsProps} from '@/shared/components/mcp-server/McpServerTabs';
 import McpConnectPanel from '@/shared/components/mcp-server/connect/McpConnectPanel';
 import useMcpServerCatalogTab from '@/shared/components/mcp-server/hooks/useMcpServerCatalogTab';
 import {McpServer, Tag, useMcpProjectsByServerIdQuery} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
-import {useMemo} from 'react';
+import {useMemo, useState} from 'react';
 
 import {McpProjectWorkflowItemType} from '../mcp-project-workflow-list/hooks/useMcpProjectList';
 import McpServerToolsContent from './McpServerToolsContent';
@@ -24,6 +25,8 @@ interface McpServerListEntryProps extends Omit<McpServerTabsProps, 'workflowTool
 }
 
 const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryProps) => {
+    const [sheetOpen, setSheetOpen] = useState(false);
+
     const {mcpServer} = mcpServerTabsProps;
 
     const {data: mcpProjectsData} = useMcpProjectsByServerIdQuery({
@@ -37,11 +40,25 @@ const McpServerListEntry = ({tags, ...mcpServerTabsProps}: McpServerListEntryPro
         .filter((workflow): workflow is NonNullable<typeof workflow> => workflow !== null);
 
     return (
-        <McpServerCollapsibleItem
-            {...mcpServerTabsProps}
-            header={<McpServerListItem mcpProjectWorkflows={mcpProjectWorkflows} mcpServer={mcpServer} tags={tags} />}
-            workflowToolCount={mcpProjectWorkflows.length}
-        />
+        <>
+            <McpServerListItem
+                mcpProjectWorkflows={mcpProjectWorkflows}
+                mcpServer={mcpServer}
+                onSelect={() => setSheetOpen(true)}
+                selected={sheetOpen}
+                tags={tags}
+            />
+
+            {sheetOpen && (
+                <McpServerSheet
+                    {...mcpServerTabsProps}
+                    copilotSource={Source.MCP_SERVER}
+                    onOpenChange={setSheetOpen}
+                    open={sheetOpen}
+                    workflowToolCount={mcpProjectWorkflows.length}
+                />
+            )}
+        </>
     );
 };
 

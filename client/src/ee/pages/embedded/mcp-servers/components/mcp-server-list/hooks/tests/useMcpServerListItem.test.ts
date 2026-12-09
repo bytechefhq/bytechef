@@ -44,7 +44,7 @@ describe('useMcpServerListItem', () => {
     });
 
     it('toggles the server through the embedded update mutation', () => {
-        const {result} = renderHook(() => useMcpServerListItem(mcpServer));
+        const {result} = renderHook(() => useMcpServerListItem(mcpServer, vi.fn()));
 
         act(() => {
             void result.current.handleOnCheckedChange(false);
@@ -57,7 +57,7 @@ describe('useMcpServerListItem', () => {
     });
 
     it('keeps the toggle pending until the embedded server update succeeds', () => {
-        const {result} = renderHook(() => useMcpServerListItem(mcpServer));
+        const {result} = renderHook(() => useMcpServerListItem(mcpServer, vi.fn()));
 
         act(() => {
             void result.current.handleOnCheckedChange(true);
@@ -74,14 +74,14 @@ describe('useMcpServerListItem', () => {
     });
 
     it('updates tags through the embedded tags mutation', () => {
-        const {result} = renderHook(() => useMcpServerListItem(mcpServer));
+        const {result} = renderHook(() => useMcpServerListItem(mcpServer, vi.fn()));
 
         expect(result.current.updateEmbeddedMcpServerTagsMutation).toBe(hoisted.tagsMutation);
         expect(result.current.mcpServerTagIds).toEqual(['10']);
     });
 
     it('refreshes the servers and the embedded tags after the tags are updated', () => {
-        renderHook(() => useMcpServerListItem(mcpServer));
+        renderHook(() => useMcpServerListItem(mcpServer, vi.fn()));
 
         act(() => hoisted.tagsMutationOptions!.onSuccess());
 
@@ -92,7 +92,7 @@ describe('useMcpServerListItem', () => {
     });
 
     it('deletes the server and closes the delete dialog', () => {
-        const {result} = renderHook(() => useMcpServerListItem(mcpServer));
+        const {result} = renderHook(() => useMcpServerListItem(mcpServer, vi.fn()));
 
         act(() => result.current.setShowDeleteDialog(true));
 
@@ -114,7 +114,7 @@ describe('useMcpServerListItem', () => {
     });
 
     it('invalidates the embedded server list and tag queries after a tag update', () => {
-        renderHook(() => useMcpServerListItem({id: '1', name: 'Server', tags: []} as unknown as McpServer));
+        renderHook(() => useMcpServerListItem({id: '1', name: 'Server', tags: []} as unknown as McpServer, vi.fn()));
 
         hoisted.updateTagsOnSuccess?.();
 
