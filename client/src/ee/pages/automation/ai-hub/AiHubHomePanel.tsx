@@ -1,4 +1,3 @@
-import Button from '@/components/Button/Button';
 import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSidebarToggle';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import AiHubChatComposer from '@/ee/pages/automation/ai-hub/composer/AiHubChatComposer';
@@ -11,6 +10,7 @@ import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedMo
 import {findAvailableRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
 import {useAiDefaultModelQuery, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
+import {ChevronRightIcon, MessageSquareIcon} from 'lucide-react';
 
 const AiHubHomePanel = () => {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
@@ -45,23 +45,61 @@ const AiHubHomePanel = () => {
                 {!isDefaultModelPending && !hasEnabledProvider ? (
                     <NoAiProvidersEmptyState description="Basil answers questions about your projects and builds workflows with a model from an AI provider. Enable a provider, such as OpenAI or Anthropic, for this environment to start chatting.">
                         {workflowChats.length > 0 && (
-                            <fieldset className="flex w-full max-w-md flex-col gap-2 border-0">
-                                <legend className="mb-2 text-sm text-content-neutral-secondary">
-                                    Workflow chats run your workflows and need no AI provider:
-                                </legend>
-
-                                {workflowChats.map((workflowChat) => (
-                                    <Button
-                                        key={workflowChat.workflowExecutionId}
-                                        onClick={() =>
-                                            onSelectWorkflowChat(workflowChat.workflowExecutionId, workflowChat.label)
-                                        }
-                                        variant="outline"
+                            <section
+                                aria-labelledby="ai-hub-workflow-chats-heading"
+                                className="flex w-full max-w-xl flex-col gap-2 text-left"
+                            >
+                                <div>
+                                    <h3
+                                        className="text-sm font-medium text-content-neutral-primary"
+                                        id="ai-hub-workflow-chats-heading"
                                     >
-                                        {workflowChat.label}
-                                    </Button>
-                                ))}
-                            </fieldset>
+                                        Or start a workflow chat
+                                    </h3>
+
+                                    <p className="text-xs text-content-neutral-secondary">
+                                        Workflow chats run your workflows, so they need no AI provider.
+                                    </p>
+                                </div>
+
+                                <ul className="w-full divide-y divide-stroke-neutral-secondary overflow-hidden rounded-lg border border-stroke-neutral-secondary bg-surface-neutral-primary">
+                                    {workflowChats.map((workflowChat) => (
+                                        <li key={workflowChat.workflowExecutionId}>
+                                            <button
+                                                aria-label={workflowChat.label}
+                                                className="grid w-full grid-cols-[20px_1fr_auto] items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-surface-neutral-primary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                                                onClick={() =>
+                                                    onSelectWorkflowChat(
+                                                        workflowChat.workflowExecutionId,
+                                                        workflowChat.label
+                                                    )
+                                                }
+                                                type="button"
+                                            >
+                                                <MessageSquareIcon
+                                                    aria-hidden="true"
+                                                    className="size-4 text-content-neutral-secondary"
+                                                />
+
+                                                <span className="flex min-w-0 flex-col">
+                                                    <span className="truncate font-medium text-content-neutral-primary">
+                                                        {workflowChat.workflowLabel}
+                                                    </span>
+
+                                                    <span className="truncate text-xs text-content-neutral-secondary">
+                                                        {workflowChat.projectName}
+                                                    </span>
+                                                </span>
+
+                                                <ChevronRightIcon
+                                                    aria-hidden="true"
+                                                    className="size-4 text-content-neutral-secondary"
+                                                />
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
                         )}
                     </NoAiProvidersEmptyState>
                 ) : (

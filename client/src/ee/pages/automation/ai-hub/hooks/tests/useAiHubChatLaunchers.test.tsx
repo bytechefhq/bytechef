@@ -92,10 +92,12 @@ describe('useAiHubChatLaunchers', () => {
         aiHubChatsStore.getState().setCurrentChatId(undefined);
     });
 
-    it('labels workflow chats as "project - workflow" with a hyphen', () => {
+    it('labels workflow chats as "project - workflow" with a hyphen and keeps both names', () => {
         const {result} = renderHook(() => useAiHubChatLaunchers(), {wrapper});
 
-        expect(result.current.workflowChats).toEqual([{label: 'Acme - Support', workflowExecutionId: 'exec-1'}]);
+        expect(result.current.workflowChats).toEqual([
+            {label: 'Acme - Support', projectName: 'Acme', workflowExecutionId: 'exec-1', workflowLabel: 'Support'},
+        ]);
     });
 
     it('lists no workflow chats and never runs the listing for a user without WORKFLOW_VIEW', () => {

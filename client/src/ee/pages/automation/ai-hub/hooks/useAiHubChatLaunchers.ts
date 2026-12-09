@@ -11,9 +11,14 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useCallback, useMemo} from 'react';
 import {useNavigate} from 'react-router-dom';
 
+export interface AiHubWorkflowChatI extends ModelPickerWorkflowChatI {
+    projectName: string;
+    workflowLabel: string;
+}
+
 export interface AiHubChatLaunchersI {
     onSelectWorkflowChat: (workflowExecutionId: string, label: string) => void;
-    workflowChats: ModelPickerWorkflowChatI[];
+    workflowChats: AiHubWorkflowChatI[];
 }
 
 export const useAiHubChatLaunchers = (): AiHubChatLaunchersI => {
@@ -38,7 +43,9 @@ export const useAiHubChatLaunchers = (): AiHubChatLaunchersI => {
         () =>
             (chatWorkflowsData?.workspaceChatWorkflows ?? []).map((chat) => ({
                 label: `${chat.projectName} - ${chat.workflowLabel}`,
+                projectName: chat.projectName,
                 workflowExecutionId: chat.workflowExecutionId,
+                workflowLabel: chat.workflowLabel,
             })),
         [chatWorkflowsData]
     );
