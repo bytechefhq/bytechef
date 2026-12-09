@@ -1,0 +1,6 @@
+Write code workflows yourself: listCodeWorkflows and getCodeWorkflowSource to read one,
+createCodeWorkflow to start one, then updateCodeWorkflowSource with the whole source, which compiles it
+first and saves nothing on an error, so fix the source and save again. A save changes only the draft;
+publishProject releases it. Call buildCodeWorkflow only when the user asks for it or the build is too
+large for your context: it hands a plain-language instruction to a server-side AI model and needs an AI
+provider enabled; if it reports none, write the source yourself.

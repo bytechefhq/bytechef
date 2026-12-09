@@ -103,6 +103,21 @@ class CodeWorkflowAgentToolContributorConfigurationTest {
             .name()).isEqualTo("explainCodeWorkflow");
     }
 
+    @Test
+    void testBuildCodeWorkflowPointsAtTheSourceToolsWhenTheyAreServed() {
+        AgentToolDefinition definition = definitionNamed(definitionsWithAllProvidersPresent(), "buildCodeWorkflow");
+
+        assertThat(definition.instructions(Set.of("updateCodeWorkflowSource")))
+            .contains("createCodeWorkflow", "updateCodeWorkflowSource", "buildCodeWorkflow");
+        assertThat(definition.instructions(Set.of("listProjects"))).isNull();
+    }
+
+    @Test
+    void testExplainCodeWorkflowHasNoInstructions() {
+        assertThat(definitionNamed(definitionsWithAllProvidersPresent(), "explainCodeWorkflow")
+            .instructions(Set.of("updateCodeWorkflowSource"))).isNull();
+    }
+
     private static List<AgentToolDefinition> definitionsWithAllProvidersPresent() {
         return new CodeWorkflowAgentToolContributorConfiguration()
             .codeWorkflowAgentToolContributor(
