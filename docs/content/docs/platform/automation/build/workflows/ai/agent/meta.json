@@ -4,6 +4,7 @@
   "description": "Build, evaluate, and protect AI agents in ByteChef",
   "pages": [
     "agent-utils",
+    "floo-mcp",
     "guardrails",
     "evals"
   ]
