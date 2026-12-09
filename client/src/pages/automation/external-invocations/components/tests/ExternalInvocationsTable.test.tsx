@@ -310,6 +310,7 @@ describe('ExternalInvocationsTable', () => {
         );
 
         expect(screen.getAllByRole('columnheader').at(-1)).toHaveTextContent('Actions');
+        expect(screen.getByText('Actions')).toHaveClass('sr-only');
         expect(screen.getByRole('button', {name: 'External invocation actions'})).toBeInTheDocument();
     });
 

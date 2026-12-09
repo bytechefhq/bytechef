@@ -33,7 +33,7 @@ interface ExecutionColumnI {
     singleSourceOnly?: boolean;
     cell: (execution: WorkflowExecution) => ReactNode;
     cellClassName?: string;
-    header: (depth: number, deploymentHeader: string) => string;
+    header: (depth: number, deploymentHeader: string) => ReactNode;
     headerClassName?: string;
     id: string;
     pinned?: boolean;
@@ -118,7 +118,7 @@ const columns: ExecutionColumnI[] = [
     {
         cell: (execution) => <WorkflowExecutionsDropdownMenu execution={execution} />,
         cellClassName: 'text-center',
-        header: () => 'Actions',
+        header: () => <span className="sr-only">Actions</span>,
         headerClassName: 'text-center',
         id: 'actions',
         pinned: true,

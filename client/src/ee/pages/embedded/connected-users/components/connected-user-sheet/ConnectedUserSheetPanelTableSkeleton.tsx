@@ -42,7 +42,7 @@ const ConnectedUserSheetPanelTableSkeleton = ({
                             )}
                             key={column.header}
                         >
-                            {column.header}
+                            {column.pinned ? <span className="sr-only">{column.header}</span> : column.header}
                         </TableHead>
                     ))}
                 </TableRow>

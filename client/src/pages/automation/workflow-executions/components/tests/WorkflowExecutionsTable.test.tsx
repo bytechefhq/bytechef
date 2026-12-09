@@ -111,6 +111,7 @@ describe('WorkflowExecutionsTable', () => {
         render(<WorkflowExecutionsTable workflowExecutions={[jobRow as any]} />);
 
         expect(screen.getByRole('columnheader', {name: 'Actions'})).toHaveClass('text-center');
+        expect(screen.getByText('Actions')).toHaveClass('sr-only');
         expect(screen.getByTestId('dropdown').closest('td')).toHaveClass('text-center');
         expect(screen.getByRole('columnheader', {name: 'Status'})).not.toHaveClass('text-center');
     });
