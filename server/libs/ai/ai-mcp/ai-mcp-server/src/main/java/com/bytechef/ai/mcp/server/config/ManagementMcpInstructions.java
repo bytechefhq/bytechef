@@ -52,8 +52,8 @@ final class ManagementMcpInstructions {
             also take an environment (DEVELOPMENT, STAGING or PRODUCTION). A workspace or Embedded API key \
             fixes the environment; otherwise ask the user which one to use and pass it on every such call. Call \
             listWorkspaces first to find the workspace id. Tools that take a project or workflow id act on \
-            that object directly. An Embedded API key reaches only the Embedded integration tools and the \
-            component lookups; a workspace API key reaches only the automation tools.""";
+            that object directly. An Embedded API key reaches only the Embedded integration and automation \
+            tools and the component lookups; a workspace API key reaches only the automation tools.""";
     }
 
     private static String search() {
