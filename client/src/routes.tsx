@@ -84,6 +84,7 @@ const Notifications = lazy(() => import('@/pages/settings/platform/notifications
 const Project = lazy(loadProject);
 const ProjectDeployments = lazy(() => import('@/pages/automation/project-deployments/ProjectDeployments'));
 const ProjectTemplate = lazy(() => import('@/pages/automation/template/project-template/ProjectTemplate'));
+const ProjectTemplateDetail = lazy(() => import('@/pages/automation/template/project-template/ProjectTemplateDetail'));
 const ProjectTemplates = lazy(() => import('@/pages/automation/templates/project-templates/ProjectTemplates'));
 const Projects = lazy(() => import('@/pages/automation/projects/Projects'));
 const Sessions = lazy(() => import('@/pages/account/settings/Sessions'));
@@ -725,7 +726,7 @@ export const getRouter = (queryClient: QueryClient) =>
                                         <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN, AUTHORITIES.USER]}>
                                             <PrebuiltTemplatesRoute>
                                                 <LazyLoadWrapper>
-                                                    <ProjectTemplate fromInternalFlow sharedProject={false} />
+                                                    <ProjectTemplateDetail />
                                                 </LazyLoadWrapper>
                                             </PrebuiltTemplatesRoute>
                                         </PrivateRoute>
