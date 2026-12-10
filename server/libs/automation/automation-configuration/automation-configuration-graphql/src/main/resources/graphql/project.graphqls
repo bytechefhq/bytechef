@@ -27,6 +27,7 @@ type ProjectTemplate {
     categories: [String!]!
     components: [ComponentDefinitionTuple!]!
     description: String
+    featured: Boolean!
     id: ID
     lastModifiedDate: String
     project: ProjectInfo

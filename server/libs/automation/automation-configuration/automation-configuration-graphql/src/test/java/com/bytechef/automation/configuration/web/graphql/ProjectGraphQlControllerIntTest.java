@@ -233,7 +233,8 @@ public class ProjectGraphQlControllerIntTest {
     void testProjectTemplate() {
         // Given
         ProjectTemplateDTO dto = new ProjectTemplateDTO(
-            "Alice", "alice@example.com", "DEV", null, List.of("cat1"), List.of(), "PT Desc", "tpl-1", Instant.now(),
+            "Alice", "alice@example.com", "DEV", null, List.of("cat1"), List.of(), "PT Desc", true, "tpl-1",
+            Instant.now(),
             new ProjectTemplateDTO.ProjectInfo("Proj One", "Proj Desc"), 1, "http://public-url",
             List.of(new ProjectTemplateDTO.WorkflowInfo("wf-1", "WF Label", "WF Desc")));
 
@@ -246,6 +247,7 @@ public class ProjectGraphQlControllerIntTest {
                     projectTemplate(id: \"tpl-1\", sharedProject: true) {
                         id
                         description
+                        featured
                         projectVersion
                         project { name }
                     }
@@ -258,6 +260,9 @@ public class ProjectGraphQlControllerIntTest {
             .path("projectTemplate.description")
             .entity(String.class)
             .isEqualTo("PT Desc")
+            .path("projectTemplate.featured")
+            .entity(Boolean.class)
+            .isEqualTo(true)
             .path("projectTemplate.projectVersion")
             .entity(Integer.class)
             .isEqualTo(1)
@@ -270,11 +275,11 @@ public class ProjectGraphQlControllerIntTest {
     void testPreBuiltProjectTemplates() {
         // Given
         ProjectTemplateDTO dto1 = new ProjectTemplateDTO(
-            null, null, null, null, List.of(), List.of(), "Desc 1", "tpl-1", Instant.now(),
+            null, null, null, null, List.of(), List.of(), "Desc 1", false, "tpl-1", Instant.now(),
             new ProjectTemplateDTO.ProjectInfo("P1", null), 1, null, List.of());
         ProjectTemplateDTO dto2 = new ProjectTemplateDTO(
             null, null, null, null, List.of(), List.of(),
-            "Desc 2", "tpl-2", Instant.now(),
+            "Desc 2", false, "tpl-2", Instant.now(),
             new ProjectTemplateDTO.ProjectInfo("P2", null), 1, null,
             List.of());
 

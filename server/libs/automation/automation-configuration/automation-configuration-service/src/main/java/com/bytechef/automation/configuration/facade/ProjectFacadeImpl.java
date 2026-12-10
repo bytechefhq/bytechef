@@ -395,8 +395,8 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
         return new ProjectTemplateDTO(
             template.authorName, template.authorEmail, template.authorRole, template.authorSocialLinks,
-            categories, componentDefinitions, template.description, id, template.lastModifiedDate, newProjectInfo,
-            template.projectVersion, publicUrl, workflowInfos);
+            categories, componentDefinitions, template.description, Boolean.TRUE.equals(template.featured), id,
+            template.lastModifiedDate, newProjectInfo, template.projectVersion, publicUrl, workflowInfos);
     }
 
     @Override
@@ -1060,12 +1060,17 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
     }
 
+    /**
+     * The template.json entry of a template zip. {@code featured} marks a template the gallery highlights; templates
+     * written before it existed leave it out, which reads as not featured.
+     */
     private record Template(
         String authorName, String authorRole, String authorEmail, String authorSocialLinks, List<String> categories,
-        String description, Instant lastModifiedDate, Integer projectVersion) {
+        String description, Boolean featured, Instant lastModifiedDate, Integer projectVersion) {
 
         public Template(String description, int lastProjectVersion) {
-            this(null, null, null, null, Collections.emptyList(), description, Instant.now(), lastProjectVersion);
+            this(
+                null, null, null, null, Collections.emptyList(), description, false, Instant.now(), lastProjectVersion);
         }
     }
 

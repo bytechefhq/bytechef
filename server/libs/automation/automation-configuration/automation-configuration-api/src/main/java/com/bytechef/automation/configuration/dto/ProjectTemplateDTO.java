@@ -27,7 +27,8 @@ import java.util.List;
 @SuppressFBWarnings("EI")
 public record ProjectTemplateDTO(
     String authorName, String authorEmail, String authorRole, String authorSocialLinks, List<String> categories,
-    List<ComponentDefinitionTuple> components, String description, String id, Instant lastModifiedDate,
+    List<ComponentDefinitionTuple> components, String description, boolean featured, String id,
+    Instant lastModifiedDate,
     ProjectInfo project, Integer projectVersion, String publicUrl, List<WorkflowInfo> workflows) {
 
     public record ComponentDefinitionTuple(String key, List<ComponentDefinition> value) {
