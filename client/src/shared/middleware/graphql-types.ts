@@ -6319,6 +6319,7 @@ export type WorkflowInfo = {
   description?: Maybe<Scalars['String']['output']>;
   id: Scalars['String']['output'];
   label: Scalars['String']['output'];
+  workflow: Workflow;
 };
 
 export enum WorkflowIssueKind {

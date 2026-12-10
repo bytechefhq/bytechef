@@ -885,7 +885,7 @@ export type ProjectTemplateQueryVariables = Exact<{
 }>;
 
 
-export type ProjectTemplateQuery = { projectTemplate: { description: string | null, projectVersion: number | null, publicUrl: string | null, components: Array<{ key: string | null, value: Array<{ icon: string | null, name: string, title: string | null, version: number | null, connection: { componentName: string, version: number } | null } | null> }>, project: { name: string } | null, workflows: Array<{ id: string, label: string }> } | null };
+export type ProjectTemplateQuery = { projectTemplate: { authorName: string | null, description: string | null, projectVersion: number | null, publicUrl: string | null, components: Array<{ key: string | null, value: Array<{ icon: string | null, name: string, title: string | null, version: number | null, connection: { authorizationRequired: boolean, componentName: string, version: number } | null } | null> }>, project: { name: string } | null, workflows: Array<{ description: string | null, id: string, label: string, workflow: { description: string | null, label: string, tasks: Array<{ clusterElements: any, clusterRoot: boolean, description: string | null, label: string | null, metadata: any, name: string, node: string | null, parameters: any, type: string }>, triggers: Array<{ description: string | null, label: string | null, name: string, parameters: any, type: string }> } }> } | null };
 
 export type ProjectVersionWorkflowChangeQueryVariables = Exact<{
   projectId: string | number;
@@ -6520,10 +6520,12 @@ export const useProjectByIdQuery = <
 export const ProjectTemplateDocument = new TypedDocumentString(`
     query projectTemplate($id: String!, $sharedProject: Boolean!) {
   projectTemplate(id: $id, sharedProject: $sharedProject) {
+    authorName
     components {
       key
       value {
         connection {
+          authorizationRequired
           componentName
           version
         }
@@ -6540,8 +6542,31 @@ export const ProjectTemplateDocument = new TypedDocumentString(`
     projectVersion
     publicUrl
     workflows {
+      description
       id
       label
+      workflow {
+        description
+        label
+        tasks {
+          clusterElements
+          clusterRoot
+          description
+          label
+          metadata
+          name
+          node
+          parameters
+          type
+        }
+        triggers {
+          description
+          label
+          name
+          parameters
+          type
+        }
+      }
     }
   }
 }
