@@ -10,13 +10,15 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubChatComposer from '../AiHubChatComposer';
 
-const {cancelRunMock, composerTextRef, currentChatKindRef, currentWorkspaceIdRef, setTextMock} = vi.hoisted(() => ({
-    cancelRunMock: vi.fn(),
-    composerTextRef: {current: ''},
-    currentChatKindRef: {current: 'STANDARD' as 'STANDARD' | 'WORKFLOW_CHAT'},
-    currentWorkspaceIdRef: {current: 3 as number | undefined},
-    setTextMock: vi.fn(),
-}));
+const {cancelRunMock, chatArtifactsRef, composerTextRef, currentChatKindRef, currentWorkspaceIdRef, setTextMock} =
+    vi.hoisted(() => ({
+        cancelRunMock: vi.fn(),
+        chatArtifactsRef: {current: [] as Array<{artifactId: string; type: string}>},
+        composerTextRef: {current: ''},
+        currentChatKindRef: {current: 'STANDARD' as 'STANDARD' | 'WORKFLOW_CHAT'},
+        currentWorkspaceIdRef: {current: 3 as number | undefined},
+        setTextMock: vi.fn(),
+    }));
 
 vi.mock('@assistant-ui/react', () => ({
     ComposerPrimitive: {
@@ -47,6 +49,16 @@ vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat', () => ({
     default: () => ({id: 7, kind: currentChatKindRef.current}),
 }));
 
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    useAiHubChatArtifactsByAiHubChatQuery: (
+        _variables: unknown,
+        options: {enabled: boolean; select: (data: {aiHubChatArtifactsByAiHubChat: unknown[]}) => unknown}
+    ) => ({
+        data: options.enabled ? options.select({aiHubChatArtifactsByAiHubChat: chatArtifactsRef.current}) : undefined,
+    }),
+}));
+
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: (selector: (state: {currentWorkspaceId: number | undefined}) => unknown) =>
         selector({currentWorkspaceId: currentWorkspaceIdRef.current}),
@@ -75,6 +87,7 @@ describe('AiHubChatComposer', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        chatArtifactsRef.current = [];
         composerTextRef.current = '';
         currentChatKindRef.current = 'STANDARD';
         currentWorkspaceIdRef.current = 3;
@@ -252,7 +265,20 @@ describe('AiHubChatComposer', () => {
             expect(chips).toHaveTextContent('Lead Sync');
         });
 
-        it('removing a chip takes the workflow out of the context but keeps its tab open', () => {
+        it('removing the chip of a resource not yet sent closes its tab', () => {
+            aiHubTabsStore.getState().openWorkflowTab(LEAD_SYNC_TAB);
+
+            renderComposer();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Remove Lead Sync'}));
+
+            expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+            expect(screen.queryByTestId('reference-chips')).toBeNull();
+        });
+
+        it('removing the chip of a recorded artifact takes it out of the context but keeps its tab open', () => {
+            chatArtifactsRef.current = [{artifactId: 'wf-3', type: 'WORKFLOW'}];
+
             aiHubTabsStore.getState().openWorkflowTab(LEAD_SYNC_TAB);
 
             renderComposer();
@@ -267,6 +293,8 @@ describe('AiHubChatComposer', () => {
         });
 
         it('reopening a removed workflow puts its chip back', () => {
+            chatArtifactsRef.current = [{artifactId: 'wf-3', type: 'WORKFLOW'}];
+
             aiHubTabsStore.getState().openWorkflowTab(LEAD_SYNC_TAB);
 
             renderComposer();

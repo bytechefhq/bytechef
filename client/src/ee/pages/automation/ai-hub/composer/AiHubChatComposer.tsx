@@ -5,6 +5,7 @@ import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCur
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {hasPendingToolApproval} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import AiHubComposer from '@/ee/pages/automation/ai-hub/composer/AiHubComposer';
+import useRemoveContextTab from '@/ee/pages/automation/ai-hub/composer/hooks/useRemoveContextTab';
 import {
     aiHubComposerStore,
     useAiHubComposerStore,
@@ -37,9 +38,9 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const isRunning = useAiHubRunStateStore((state) => isChatRunning(state, chatId));
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const openTabs = useAiHubTabsStore((state) => state.openTabs);
-    const removeTabFromContext = useAiHubTabsStore((state) => state.removeTabFromContext);
 
     const currentChat = useCurrentAiHubChat();
+    const removeContextTab = useRemoveContextTab();
 
     const aui = useAui();
 
@@ -143,7 +144,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                                 <button
                                     aria-label={`Remove ${tab.name}`}
                                     className="ml-0.5 rounded hover:opacity-75"
-                                    onClick={() => removeTabFromContext(tab.id)}
+                                    onClick={() => removeContextTab(tab)}
                                     type="button"
                                 >
                                     <XIcon className="size-3" />
