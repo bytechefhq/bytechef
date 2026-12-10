@@ -3,7 +3,7 @@ import LazyLoadSVG from '@/components/LazyLoadSVG/LazyLoadSVG';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import {Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle} from '@/components/ui/card';
 import {getTemplateCategoryLabel} from '@/pages/automation/templates/constants/templateCategories';
-import {Link} from 'react-router-dom';
+import {Link, useLocation} from 'react-router-dom';
 
 import type React from 'react';
 
@@ -19,6 +19,8 @@ interface TemplateCardProps {
 }
 
 export function TemplateCard({authorName, categories, description, icons, templateId, title}: TemplateCardProps) {
+    const {search} = useLocation();
+
     const hasExcessIcons = icons.length > MAX_VISIBLE_ICONS;
 
     if (hasExcessIcons) {
@@ -26,7 +28,7 @@ export function TemplateCard({authorName, categories, description, icons, templa
     }
 
     return (
-        <Link to={templateId}>
+        <Link state={{templatesSearch: search}} to={templateId}>
             <Card className="flex min-h-[230px] flex-col p-4 transition-all hover:border-primary/20 hover:shadow-lg">
                 <CardHeader className="px-0">
                     <div className="flex items-center justify-end">

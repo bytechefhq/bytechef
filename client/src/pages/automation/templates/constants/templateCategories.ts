@@ -5,6 +5,7 @@ export interface TemplateCategoryI {
 
 export const TEMPLATE_CATEGORIES: TemplateCategoryI[] = [
     {id: 'all', label: 'All'},
+    {id: 'getting-started', label: 'Getting started'},
     {id: 'ai', label: 'AI'},
     {id: 'sales', label: 'Sales'},
     {id: 'support', label: 'Support'},

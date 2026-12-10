@@ -1,15 +1,28 @@
 import {Input} from '@/components/Input/Input';
-import {useTemplatesStore} from '@/pages/automation/templates/stores/useTemplatesStore';
+import {useTemplatesFilters} from '@/pages/automation/templates/hooks/useTemplatesFilters';
 import {Search} from 'lucide-react';
-import {ChangeEvent} from 'react';
+import {ChangeEvent, useState} from 'react';
 import {useDebouncedCallback} from 'use-debounce';
 
 export function TemplatesLayoutContainerSearchBar({placeholder}: {placeholder: string}) {
-    const setQuery = useTemplatesStore((state) => state.setQuery);
+    const {query, setQuery} = useTemplatesFilters();
 
-    const handleInputChange = useDebouncedCallback((event: ChangeEvent<HTMLInputElement>) => {
-        setQuery(event.target.value);
-    }, 600);
+    const [inputValue, setInputValue] = useState(query ?? '');
+    const [syncedQuery, setSyncedQuery] = useState(query);
+
+    // The query can change without typing (Back, a shared link); show what the results are filtered by.
+    if (query !== syncedQuery) {
+        setSyncedQuery(query);
+        setInputValue(query ?? '');
+    }
+
+    const updateQuery = useDebouncedCallback((value: string) => setQuery(value), 600);
+
+    const handleInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+        setInputValue(event.target.value);
+
+        updateQuery(event.target.value);
+    };
 
     return (
         <div className="relative mx-auto max-w-2xl">
@@ -19,6 +32,7 @@ export function TemplatesLayoutContainerSearchBar({placeholder}: {placeholder: s
                 className="h-12 border-border bg-background pl-10"
                 onChange={handleInputChange}
                 placeholder={placeholder}
+                value={inputValue}
             />
         </div>
     );

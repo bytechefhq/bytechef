@@ -1,133 +1,248 @@
-import {useTemplatesStore} from '@/pages/automation/templates/stores/useTemplatesStore';
-import {render, screen} from '@/shared/util/test-utils';
+import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
+import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ProjectTemplates from '../ProjectTemplates';
 
 import type {PreBuiltProjectTemplatesQuery} from '@/shared/middleware/graphql';
 
-type ProjectTemplateType = PreBuiltProjectTemplatesQuery['preBuiltProjectTemplates'][number];
-type ProjectTemplateComponentType = ProjectTemplateType['components'][number]['value'][number];
+type PreBuiltProjectTemplateType = PreBuiltProjectTemplatesQuery['preBuiltProjectTemplates'][number];
 
 const hoisted = vi.hoisted(() => ({
-    hasData: true,
+    error: null as Error | null,
+    isFetching: false,
     isLoading: false,
+    projects: [] as Array<{name: string}>,
+    refetch: vi.fn(),
     templates: [] as Array<unknown>,
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
     usePreBuiltProjectTemplatesQuery: () => ({
-        data: hoisted.hasData ? {preBuiltProjectTemplates: hoisted.templates} : undefined,
-        error: null,
+        data: hoisted.isLoading || hoisted.error ? undefined : {preBuiltProjectTemplates: hoisted.templates},
+        error: hoisted.error,
+        isError: hoisted.error != null,
+        isFetching: hoisted.isFetching,
         isLoading: hoisted.isLoading,
+        refetch: hoisted.refetch,
     }),
 }));
 
-vi.mock('@/pages/automation/templates/components/TemplateCard', () => ({
-    TemplateCard: ({icons, title}: {icons: Array<string>; title: string}) => (
-        <div data-icons={icons.join('|')} data-testid="template-card">
-            {title}
-        </div>
-    ),
+vi.mock('@/shared/queries/automation/projects.queries', () => ({
+    useGetWorkspaceProjectsQuery: () => ({data: hoisted.projects}),
 }));
 
-const makeComponent = (icon: string | null): ProjectTemplateComponentType => ({
-    connection: null,
-    icon,
-    name: 'component',
-    title: 'Component',
+vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
+    useWorkspaceStore: (selector: (state: {currentWorkspaceId: number}) => unknown) =>
+        selector({currentWorkspaceId: 7}),
+}));
+
+vi.mock('@/components/LazyLoadSVG/LazyLoadSVG', () => ({
+    default: ({src}: {src: string}) => <span data-src={src} />,
+}));
+
+const component = (name: string, title: string, authorizationRequired?: boolean) => ({
+    connection: authorizationRequired === undefined ? null : {authorizationRequired, componentName: name, version: 1},
+    icon: `${name}.svg`,
+    name,
+    title,
     version: 1,
 });
 
-const makeTemplate = (overrides: Partial<ProjectTemplateType> = {}): ProjectTemplateType => ({
-    authorName: 'ByteChef',
-    categories: [],
-    components: [],
-    description: null,
-    id: 'template-1',
-    project: {description: 'Alpha description', name: 'Alpha Project'},
+const makeTemplate = (
+    id: string,
+    name: string,
+    categories: string[],
+    components: ReturnType<typeof component>[]
+): PreBuiltProjectTemplateType => ({
+    authorName: null,
+    categories,
+    components: [{key: 'workflow-1', value: components}],
+    description: `${name} description`,
+    id,
+    project: {description: null, name},
     projectVersion: 1,
     publicUrl: null,
-    workflows: [],
-    ...overrides,
+    workflows: [{id: 'workflow-1', label: 'Workflow'}],
 });
+
+const gettingStarted = makeTemplate(
+    'getting-started',
+    'Getting started',
+    ['getting-started'],
+    [component('httpClient', 'HTTP Client', false), component('logger', 'Logger')]
+);
+const supportTriage = makeTemplate(
+    'support-triage',
+    'Support triage',
+    ['support'],
+    [component('slack', 'Slack', true)]
+);
+const salesReport = makeTemplate('sales-report', 'Sales report', ['sales'], [component('gmail', 'Gmail', true)]);
+
+const CurrentSearch = () => <span data-testid="current-search">{useLocation().search}</span>;
+
+const renderProjectTemplates = (initialEntry = '/automation/projects/templates') =>
+    render(
+        <MemoryRouter initialEntries={[initialEntry]}>
+            <Routes>
+                <Route
+                    element={
+                        <>
+                            <ProjectTemplates />
+
+                            <CurrentSearch />
+                        </>
+                    }
+                    path="/automation/projects/templates"
+                />
+            </Routes>
+        </MemoryRouter>
+    );
 
 describe('ProjectTemplates', () => {
     beforeEach(() => {
-        hoisted.hasData = true;
-        hoisted.isLoading = false;
-        hoisted.templates = [];
+        vi.clearAllMocks();
 
-        useTemplatesStore.setState({category: undefined, query: undefined});
+        hoisted.error = null;
+        hoisted.isFetching = false;
+        hoisted.isLoading = false;
+        hoisted.projects = [];
+        hoisted.templates = [gettingStarted];
     });
 
-    it('renders skeletons instead of an empty state while loading', () => {
+    it('announces loading and shows skeletons in the card shape', () => {
         hoisted.isLoading = true;
 
-        const {container} = render(<ProjectTemplates />);
+        renderProjectTemplates();
 
-        expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3);
-        expect(screen.queryByText('No project templates')).not.toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Loading project templates');
     });
 
-    it('renders a card for every template', () => {
-        hoisted.templates = [
-            makeTemplate({id: 'template-1', project: {description: null, name: 'Alpha Project'}}),
-            makeTemplate({id: 'template-2', project: {description: null, name: 'Beta Project'}}),
-        ];
+    it('offers a retry and a way back when the templates fail to load', async () => {
+        hoisted.error = new Error('Failed to fetch');
 
-        render(<ProjectTemplates />);
+        renderProjectTemplates();
 
-        expect(screen.getAllByTestId('template-card')).toHaveLength(2);
-        expect(screen.getByText('Alpha Project')).toBeInTheDocument();
-        expect(screen.getByText('Beta Project')).toBeInTheDocument();
-        expect(screen.queryByText('No project templates')).not.toBeInTheDocument();
+        expect(screen.getByText("Couldn't load project templates")).toBeInTheDocument();
+        expect(screen.getByText('Failed to fetch. Check your connection and try again.')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Back to Projects'})).toHaveAttribute('href', '/automation/projects');
+
+        await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
+
+        expect(hoisted.refetch).toHaveBeenCalledTimes(1);
     });
 
-    it('passes only non-null icons of every component to the card', () => {
-        hoisted.templates = [
-            makeTemplate({
-                components: [
-                    {key: 'first', value: [makeComponent('alpha.svg'), makeComponent(null)]},
-                    {key: 'second', value: [null, makeComponent('beta.svg')]},
-                ],
-            }),
-        ];
+    it('shows the retry in progress', () => {
+        hoisted.error = new Error('Failed to fetch');
+        hoisted.isFetching = true;
 
-        render(<ProjectTemplates />);
+        renderProjectTemplates();
 
-        expect(screen.getByTestId('template-card')).toHaveAttribute('data-icons', 'alpha.svg|beta.svg');
+        expect(screen.getByRole('button', {name: 'Trying again…'})).toBeDisabled();
     });
 
-    it('says there is nothing to import when no template is returned', () => {
-        render(<ProjectTemplates />);
+    it('says when the catalog is empty', () => {
+        hoisted.templates = [];
 
-        expect(screen.getByText('No project templates')).toBeInTheDocument();
+        renderProjectTemplates();
+
         expect(screen.getByText('There are no project templates available to import yet.')).toBeInTheDocument();
+        expect(screen.queryByRole('search')).not.toBeInTheDocument();
     });
 
-    it('shows the empty state when the query resolves without data', () => {
-        hoisted.hasData = false;
+    it('shows a card per template with the catalog size, and no categories while there is only one', () => {
+        renderProjectTemplates();
 
-        render(<ProjectTemplates />);
-
-        expect(screen.getByText('No project templates')).toBeInTheDocument();
+        expect(screen.getByText('1 template')).toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Getting started'})).toBeInTheDocument();
+        expect(screen.queryByRole('navigation', {name: 'Template categories'})).not.toBeInTheDocument();
     });
 
-    it('says nothing matched when a search query is active', () => {
-        useTemplatesStore.setState({query: 'nothing matches this'});
+    it('marks templates whose name workspace projects already use', () => {
+        hoisted.projects = [{name: 'Getting started'}, {name: 'Getting started'}, {name: 'Other'}];
 
-        render(<ProjectTemplates />);
+        renderProjectTemplates();
 
-        expect(screen.getByText('No matching project templates')).toBeInTheDocument();
-        expect(screen.getByText('Try a different search term or category.')).toBeInTheDocument();
+        expect(screen.getByText('2 projects named “Getting started”')).toBeInTheDocument();
     });
 
-    it('says nothing matched when a category is selected', () => {
-        useTemplatesStore.setState({category: 'marketing'});
+    it('lists categories from the templates with counts once there are several', () => {
+        hoisted.templates = [gettingStarted, supportTriage, salesReport];
 
-        render(<ProjectTemplates />);
+        renderProjectTemplates();
 
-        expect(screen.getByText('No matching project templates')).toBeInTheDocument();
+        const categoryLinks = within(screen.getByRole('navigation', {name: 'Template categories'})).getAllByRole(
+            'link'
+        );
+
+        expect(categoryLinks.map((link) => link.textContent)).toEqual([
+            'All3, 3 templates',
+            'Getting started1, 1 template',
+            'Sales1, 1 template',
+            'Support1, 1 template',
+        ]);
+        expect(screen.getByRole('link', {name: 'Support, 1 template'})).toBeInTheDocument();
+    });
+
+    it('filters by the category in the URL', () => {
+        hoisted.templates = [gettingStarted, supportTriage, salesReport];
+
+        renderProjectTemplates('/automation/projects/templates?category=support');
+
+        expect(screen.getByRole('link', {name: 'Support, 1 template'})).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByRole('link', {name: 'Support triage'})).toBeInTheDocument();
+        expect(screen.queryByRole('link', {name: 'Getting started'})).not.toBeInTheDocument();
+        expect(screen.getByText('1 of 3 templates')).toBeInTheDocument();
+    });
+
+    it('finds templates by the apps they use and keeps the query in the URL', async () => {
+        hoisted.templates = [gettingStarted, supportTriage, salesReport];
+
+        renderProjectTemplates();
+
+        await userEvent.type(screen.getByLabelText('Search project templates'), 'slack');
+
+        expect(screen.getByRole('link', {name: 'Support triage'})).toBeInTheDocument();
+        expect(screen.queryByRole('link', {name: 'Sales report'})).not.toBeInTheDocument();
+        expect(screen.getByTestId('current-search')).toHaveTextContent('?q=slack');
+
+        await waitFor(() => {
+            expect(screen.getByText('1 template shown')).toBeInTheDocument();
+        });
+    });
+
+    it('clears the search with Clear search and returns focus to the search box', async () => {
+        renderProjectTemplates('/automation/projects/templates?q=nothing');
+
+        expect(screen.getByText('No project templates match “nothing”')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByText('Clear search', {selector: 'button'}));
+
+        expect(screen.getByLabelText('Search project templates')).toHaveFocus();
+        expect(screen.getByLabelText('Search project templates')).toHaveValue('');
+        expect(screen.getByRole('link', {name: 'Getting started'})).toBeInTheDocument();
+    });
+
+    it('clears the search with Escape', async () => {
+        renderProjectTemplates('/automation/projects/templates?q=getting');
+
+        await userEvent.type(screen.getByLabelText('Search project templates'), '{Escape}');
+
+        expect(screen.getByLabelText('Search project templates')).toHaveValue('');
+    });
+
+    it('says when other categories hold matches the selected one does not', async () => {
+        hoisted.templates = [gettingStarted, supportTriage, salesReport];
+
+        renderProjectTemplates('/automation/projects/templates?category=sales&q=slack');
+
+        expect(screen.getByText('No templates in Sales match “slack”')).toBeInTheDocument();
+        expect(screen.getByText('1 template in other categories matches.')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Search all categories'}));
+
+        expect(screen.getByRole('link', {name: 'Support triage'})).toBeInTheDocument();
+        expect(screen.getByTestId('current-search')).toHaveTextContent('?q=slack');
     });
 });

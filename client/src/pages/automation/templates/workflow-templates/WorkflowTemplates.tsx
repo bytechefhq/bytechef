@@ -2,18 +2,12 @@ import EmptyList from '@/components/EmptyList';
 import {Skeleton} from '@/components/ui/skeleton';
 import {TemplateCard} from '@/pages/automation/templates/components/TemplateCard';
 import TemplatesLayoutContainer from '@/pages/automation/templates/components/layout-container/TemplatesLayoutContainer';
-import {useTemplatesStore} from '@/pages/automation/templates/stores/useTemplatesStore';
+import {useTemplatesFilters} from '@/pages/automation/templates/hooks/useTemplatesFilters';
 import {usePreBuiltWorkflowTemplatesQuery} from '@/shared/middleware/graphql';
 import {LayoutTemplateIcon} from 'lucide-react';
-import {useShallow} from 'zustand/react/shallow';
 
 const WorkflowTemplates = () => {
-    const {category, query} = useTemplatesStore(
-        useShallow((state) => ({
-            category: state.category,
-            query: state.query,
-        }))
-    );
+    const {category, query} = useTemplatesFilters();
 
     const {data: {preBuiltWorkflowTemplates} = {}, isLoading} = usePreBuiltWorkflowTemplatesQuery({
         category,
