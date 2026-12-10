@@ -258,9 +258,26 @@ describe('useAiHubTabsStore', () => {
 
     describe('chatsSidebarCollapsed', () => {
         it('starts open (not collapsed), like the sidebar on every other page', () => {
+            expect(aiHubTabsStore.getInitialState().chatsSidebarCollapsed).toBe(false);
+        });
+
+        it('remembers the hidden flag across reloads', () => {
+            act(() => {
+                aiHubTabsStore.getState().setChatsSidebarCollapsed(true);
+            });
+
+            const persisted = JSON.parse(localStorage.getItem('bytechef.ai-hub.tabs') ?? '{}');
+
+            expect(persisted.state.chatsSidebarCollapsed).toBe(true);
+        });
+
+        it('keeps the hidden flag when the hub resets on a workspace or environment change', () => {
+            aiHubTabsStore.setState({chatsSidebarCollapsed: true, chatsSidebarPeeking: true});
+
             aiHubTabsStore.getState().reset();
 
-            expect(aiHubTabsStore.getState().chatsSidebarCollapsed).toBe(false);
+            expect(aiHubTabsStore.getState().chatsSidebarCollapsed).toBe(true);
+            expect(aiHubTabsStore.getState().chatsSidebarPeeking).toBe(false);
         });
 
         it('setChatsSidebarCollapsed toggles the hidden flag', () => {
