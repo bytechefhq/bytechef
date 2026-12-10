@@ -113,7 +113,9 @@ vi.mock('@/shared/mutations/automation/projects.mutations', async () => {
 vi.mock('@/pages/automation/project/loadProject', () => ({default: vi.fn()}));
 
 vi.mock('@/pages/automation/projects/components/project-list/ProjectList', () => ({
-    default: () => <div data-testid="project-list" />,
+    default: ({newlyCreatedProjectId}: {newlyCreatedProjectId?: number}) => (
+        <div data-newly-created-project-id={newlyCreatedProjectId ?? ''} data-testid="project-list" />
+    ),
 }));
 
 vi.mock('sonner', () => ({toast: vi.fn()}));
@@ -394,5 +396,32 @@ describe('Projects menus', () => {
 
             clickSpy.mockRestore();
         });
+    });
+});
+
+describe('Projects after a project template import', () => {
+    it('opens the imported project and clears the hand-off from the navigation state', async () => {
+        mockProjectsState.projects = [{id: 42, name: 'Getting started', workspaceId: 1}];
+
+        render(
+            <MemoryRouter
+                initialEntries={[{pathname: '/automation/projects', search: '', state: {newlyCreatedProjectId: 42}}]}
+            >
+                <QueryClientProvider client={queryClient}>
+                    <TooltipProvider>
+                        <Projects />
+                    </TooltipProvider>
+                </QueryClientProvider>
+            </MemoryRouter>
+        );
+
+        await waitFor(() => {
+            expect(screen.getByTestId('project-list')).toHaveAttribute('data-newly-created-project-id', '42');
+        });
+
+        expect(mockProjectsState.navigate).toHaveBeenCalledWith(
+            {pathname: '/automation/projects', search: ''},
+            {replace: true, state: null}
+        );
     });
 });
