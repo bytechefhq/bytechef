@@ -11,6 +11,8 @@ import com.bytechef.ee.ai.hub.advisor.AiHubTurnEndingToolResultAdvisor;
 import com.bytechef.ee.ai.hub.advisor.ResentUserMessageAdvisor;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,17 +43,21 @@ public class AiHubSessionMemory implements AutoCloseable {
 
     public static final String USER_MESSAGE_ID_PARAM = "ai_hub_user_message_id";
 
+    public static final String USER_MESSAGE_RESOURCES_PARAM = "ai_hub_user_message_resources";
+
+    public static final String REFERENCED_RESOURCES_METADATA_KEY = "referencedResources";
+
     private static final Logger log = LoggerFactory.getLogger(AiHubSessionMemory.class);
 
-    private final SessionRepository sessionRepository;
+    private final UserEventMetadataSessionRepository sessionRepository;
     private final SessionService sessionService;
     private final @Nullable AutoCloseable closeable;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AiHubSessionMemory(SessionRepository sessionRepository, @Nullable AutoCloseable closeable) {
-        this.sessionRepository = sessionRepository;
+        this.sessionRepository = new UserEventMetadataSessionRepository(sessionRepository);
         this.sessionService = DefaultSessionService.builder()
-            .sessionRepository(sessionRepository)
+            .sessionRepository(this.sessionRepository)
             .build();
         this.closeable = closeable;
     }
@@ -74,7 +80,18 @@ public class AiHubSessionMemory implements AutoCloseable {
         if (message.getMessageType() == MessageType.USER && userMessageId != null) {
             Optional<SessionEvent> storedEvent = findStoredEvent(request, userMessageId);
 
-            if (storedEvent.isEmpty() || isStoredCopy(storedEvent.get(), message)) {
+            if (storedEvent.isEmpty()) {
+                List<?> resources = userMessageResources(request);
+
+                if (!resources.isEmpty()) {
+                    sessionRepository.putPendingMetadata(
+                        userMessageId, Map.of(REFERENCED_RESOURCES_METADATA_KEY, resources));
+                }
+
+                return userMessageId;
+            }
+
+            if (isStoredCopy(storedEvent.get(), message)) {
                 return userMessageId;
             }
         }
@@ -116,6 +133,11 @@ public class AiHubSessionMemory implements AutoCloseable {
     private static @Nullable String userMessageId(ChatClientRequest request) {
         return request.context()
             .get(USER_MESSAGE_ID_PARAM) instanceof String userMessageId && isUuid(userMessageId) ? userMessageId : null;
+    }
+
+    private static List<?> userMessageResources(ChatClientRequest request) {
+        return request.context()
+            .get(USER_MESSAGE_RESOURCES_PARAM) instanceof List<?> resources ? resources : List.of();
     }
 
     private static boolean isUuid(String value) {

@@ -74,6 +74,13 @@ public interface AiHubChatService {
     }
 
     record AiHubChatMessage(
-        String id, String role, String content, Instant timestamp, @Nullable String toolEventsJson) {
+        String id, String role, String content, Instant timestamp, @Nullable String toolEventsJson,
+        @Nullable String referencedResourcesJson) {
+
+        public AiHubChatMessage(
+            String id, String role, String content, Instant timestamp, @Nullable String toolEventsJson) {
+
+            this(id, role, content, timestamp, toolEventsJson, null);
+        }
     }
 }

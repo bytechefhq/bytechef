@@ -165,6 +165,29 @@ class AiHubSpringAIAgentTest {
     }
 
     @Test
+    void testAdvisorParamsCarryTheContextResourcesOfTheUserMessage() throws AGUIException {
+        UserMessage userMessage = new UserMessage();
+
+        userMessage.setId("1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed");
+        userMessage.setContent("Rename this");
+
+        State state = verifiedState();
+
+        state.set(
+            "currentTabs",
+            List.of(
+                Map.of("id", "wf-1", "kind", "workflow", "name", "Lead Scoring"),
+                Map.of("id", "wf-2", "kind", "workflow")));
+
+        RunAgentInput input = new RunAgentInput(
+            "thread", "run", state, List.<BaseMessage>of(userMessage), List.of(), List.of(), null);
+
+        assertThat(createAgent().advisorParams(input)).containsEntry(
+            AiHubSessionMemory.USER_MESSAGE_RESOURCES_PARAM,
+            List.of(Map.of("id", "wf-1", "kind", "workflow", "name", "Lead Scoring")));
+    }
+
+    @Test
     void testEndsTurnOnAwaitingAnswerAndAwaitingApproval() throws AGUIException {
         AiHubSpringAIAgent aiHubSpringAIAgent = createAgent();
 
