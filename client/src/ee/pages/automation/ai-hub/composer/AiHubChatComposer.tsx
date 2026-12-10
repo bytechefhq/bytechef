@@ -133,17 +133,19 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                     <div className="flex flex-wrap gap-1.5 px-3 pt-2" data-testid="reference-chips">
                         {contextTabs.map((tab) => (
                             <Badge
-                                className="flex items-center gap-1 border-transparent bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                                className="flex max-w-80 min-w-0 items-center gap-1 border-transparent bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-700 dark:bg-amber-950 dark:text-amber-300"
                                 key={tab.id}
                                 styleType="outline-outline"
                             >
-                                <span className="font-medium">Workflow:</span>
+                                <span className="shrink-0 font-medium">Workflow:</span>
 
-                                <span>{tab.name}</span>
+                                <span className="min-w-0 truncate" title={tab.name}>
+                                    {tab.name}
+                                </span>
 
                                 <button
                                     aria-label={`Remove ${tab.name}`}
-                                    className="ml-0.5 rounded hover:opacity-75"
+                                    className="ml-0.5 shrink-0 cursor-pointer rounded hover:opacity-75"
                                     onClick={() => removeContextTab(tab)}
                                     type="button"
                                 >
