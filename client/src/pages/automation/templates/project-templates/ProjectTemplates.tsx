@@ -4,18 +4,22 @@ import {Skeleton} from '@/components/ui/skeleton';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useTemplatesFilters} from '@/pages/automation/templates/hooks/useTemplatesFilters';
 import ProjectTemplateCard from '@/pages/automation/templates/project-templates/components/ProjectTemplateCard';
+import ProjectTemplateFeaturedCard from '@/pages/automation/templates/project-templates/components/ProjectTemplateFeaturedCard';
 import ProjectTemplatesCategories from '@/pages/automation/templates/project-templates/components/ProjectTemplatesCategories';
 import ProjectTemplatesHeader from '@/pages/automation/templates/project-templates/components/ProjectTemplatesHeader';
 import {
+    GalleryProjectTemplateI,
     getGalleryCategories,
     matchesTemplateQuery,
     toGalleryProjectTemplate,
 } from '@/pages/automation/templates/project-templates/utils/projectTemplateGallery';
 import {usePreBuiltProjectTemplatesQuery} from '@/shared/middleware/graphql';
+import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
+import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {CircleAlertIcon, LayoutTemplateIcon, Loader2Icon, RefreshCwIcon, SearchIcon} from 'lucide-react';
-import {useMemo, useRef} from 'react';
-import {Link} from 'react-router-dom';
+import {useEffect, useId, useMemo, useRef} from 'react';
+import {Link, useLocation, useNavigate} from 'react-router-dom';
 
 const PROJECTS_PATH = '/automation/projects';
 
@@ -50,11 +54,18 @@ const getNoResultsCopy = (query: string, categoryLabel?: string, matchesInOtherC
 };
 
 const ProjectTemplates = () => {
+    const resultsRef = useRef<HTMLElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
+    const environments = useEnvironmentStore((state) => state.environments);
 
     const {category, query = '', setCategory, setQuery} = useTemplatesFilters();
+    const {search: locationSearch} = useLocation();
+    const navigate = useNavigate();
+    const featuredHeadingId = useId();
+    const allTemplatesHeadingId = useId();
 
     // The catalog is small, so it loads once and is searched and filtered here: that lets categories come from the
     // templates themselves and lets search match the apps a template uses.
@@ -68,6 +79,18 @@ const ProjectTemplates = () => {
     } = usePreBuiltProjectTemplatesQuery(undefined, {retry: 1});
 
     const {data: workspaceProjects} = useGetWorkspaceProjectsQuery({id: currentWorkspaceId!}, !!currentWorkspaceId);
+
+    // Connection status only matters when some template requires a connection.
+    const needsConnection = !!preBuiltProjectTemplates?.some((template) =>
+        template.components.some((workflowComponents) =>
+            workflowComponents.value.some((component) => component?.connection?.authorizationRequired)
+        )
+    );
+
+    const {data: workspaceConnections} = useGetWorkspaceConnectionsQuery(
+        {environmentId: currentEnvironmentId, id: currentWorkspaceId!},
+        !!currentWorkspaceId && needsConnection
+    );
 
     const templates = useMemo(
         () => (preBuiltProjectTemplates ?? []).filter((template) => template.id).map(toGalleryProjectTemplate),
@@ -89,6 +112,25 @@ const ProjectTemplates = () => {
         return counts;
     }, [workspaceProjects]);
 
+    const connectionCountsByComponentName = useMemo(() => {
+        const counts = new Map<string, number>();
+
+        workspaceConnections?.forEach((connection) =>
+            counts.set(connection.componentName, (counts.get(connection.componentName) ?? 0) + 1)
+        );
+
+        return counts;
+    }, [workspaceConnections]);
+
+    const environmentName = environments.find((environment) => environment.id === currentEnvironmentId)?.name;
+
+    const getMissingConnectionCount = (template: GalleryProjectTemplateI) =>
+        workspaceConnections
+            ? template.requiredConnections.filter(
+                  (requiredConnection) => !connectionCountsByComponentName.get(requiredConnection.componentName)
+              ).length
+            : undefined;
+
     const showCategories = categories.length > 1;
 
     const activeCategory = showCategories
@@ -103,6 +145,10 @@ const ProjectTemplates = () => {
     const matchesInOtherCategories = activeCategory && query && results.length === 0 ? searchMatches.length : 0;
 
     const filtered = !!query || !!activeCategory;
+
+    // Featured templates lead the page while browsing; once filtering, every match is an ordinary result.
+    const featuredTemplates = filtered ? [] : results.filter((template) => template.featured);
+    const gridTemplates = filtered ? results : results.filter((template) => !template.featured);
 
     let countLabel: string | undefined;
 
@@ -126,11 +172,42 @@ const ProjectTemplates = () => {
         searchInputRef.current?.focus();
     };
 
+    const openOnlyResult = () => {
+        if (results.length === 1) {
+            void navigate(results[0].id, {state: {templatesSearch: locationSearch}});
+        }
+    };
+
+    const focusFirstResult = () => resultsRef.current?.querySelector<HTMLAnchorElement>('a[href]')?.focus();
+
     let liveMessage = '';
 
     if (!isLoading && !isError && templates.length > 0) {
         liveMessage = results.length > 0 ? `${templatesLabel(results.length)} shown` : 'No project templates match';
     }
+
+    // "/" jumps to search from anywhere on the page, unless the user is already typing somewhere.
+    useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || !searchInputRef.current) {
+                return;
+            }
+
+            const target = event.target as HTMLElement | null;
+
+            if (target && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName))) {
+                return;
+            }
+
+            event.preventDefault();
+
+            searchInputRef.current.focus();
+        };
+
+        document.addEventListener('keydown', handleKeyDown);
+
+        return () => document.removeEventListener('keydown', handleKeyDown);
+    }, []);
 
     return (
         <div className="flex size-full flex-col overflow-y-auto bg-surface-main md:overflow-hidden">
@@ -138,6 +215,8 @@ const ProjectTemplates = () => {
                 countLabel={countLabel}
                 onClearQuery={clearQuery}
                 onQueryChange={(value) => setQuery(value || undefined)}
+                onSearchArrowDown={focusFirstResult}
+                onSearchEnter={openOnlyResult}
                 query={query}
                 searchInputRef={searchInputRef}
                 showSearch={!isError && (isLoading || templates.length > 0)}
@@ -234,18 +313,59 @@ const ProjectTemplates = () => {
                         />
                     )}
 
-                    <section aria-label="Project templates" className="min-w-0 flex-1 p-4 md:overflow-y-auto md:p-6">
-                        {results.length > 0 && (
-                            <ul className="grid max-w-5xl grid-cols-1 gap-4 lg:grid-cols-2">
-                                {results.map((template) => (
-                                    <li key={template.id}>
-                                        <ProjectTemplateCard
+                    <section
+                        aria-label="Project templates"
+                        className="min-w-0 flex-1 p-4 md:overflow-y-auto md:p-6"
+                        ref={resultsRef}
+                    >
+                        {featuredTemplates.length > 0 && (
+                            <section aria-labelledby={featuredHeadingId} className="mb-8 max-w-5xl">
+                                <h2
+                                    className="mb-3 text-sm font-semibold text-content-neutral-primary"
+                                    id={featuredHeadingId}
+                                >
+                                    Featured
+                                </h2>
+
+                                <div className="flex flex-col gap-4">
+                                    {featuredTemplates.map((template) => (
+                                        <ProjectTemplateFeaturedCard
+                                            environmentName={environmentName}
                                             existingProjectCount={projectCountsByName.get(template.name) ?? 0}
+                                            key={template.id}
+                                            missingConnectionCount={getMissingConnectionCount(template)}
                                             template={template}
                                         />
-                                    </li>
-                                ))}
-                            </ul>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
+
+                        {gridTemplates.length > 0 && (
+                            <section aria-labelledby={featuredTemplates.length > 0 ? allTemplatesHeadingId : undefined}>
+                                {featuredTemplates.length > 0 && (
+                                    <h2
+                                        className="mb-3 text-sm font-semibold text-content-neutral-primary"
+                                        id={allTemplatesHeadingId}
+                                    >
+                                        All templates
+                                    </h2>
+                                )}
+
+                                <ul className="grid max-w-5xl grid-cols-1 gap-4 lg:grid-cols-2">
+                                    {gridTemplates.map((template) => (
+                                        <li key={template.id}>
+                                            <ProjectTemplateCard
+                                                environmentName={environmentName}
+                                                existingProjectCount={projectCountsByName.get(template.name) ?? 0}
+                                                headingLevel={featuredTemplates.length > 0 ? 'h3' : 'h2'}
+                                                missingConnectionCount={getMissingConnectionCount(template)}
+                                                template={template}
+                                            />
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
                         )}
 
                         {results.length === 0 && (

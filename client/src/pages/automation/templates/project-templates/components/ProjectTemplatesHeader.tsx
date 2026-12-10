@@ -7,6 +7,10 @@ interface ProjectTemplatesHeaderProps {
     countLabel?: string;
     onClearQuery: () => void;
     onQueryChange: (query: string) => void;
+    /** ArrowDown from the search box moves into the results. */
+    onSearchArrowDown: () => void;
+    /** Enter in the search box opens the result when only one is left. */
+    onSearchEnter: () => void;
     query: string;
     searchInputRef: RefObject<HTMLInputElement | null>;
     showSearch: boolean;
@@ -16,6 +20,8 @@ const ProjectTemplatesHeader = ({
     countLabel,
     onClearQuery,
     onQueryChange,
+    onSearchArrowDown,
+    onSearchEnter,
     query,
     searchInputRef,
     showSearch,
@@ -27,6 +33,14 @@ const ProjectTemplatesHeader = ({
             event.preventDefault();
 
             onClearQuery();
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+
+            onSearchEnter();
+        } else if (event.key === 'ArrowDown') {
+            event.preventDefault();
+
+            onSearchArrowDown();
         }
     };
 
@@ -62,6 +76,7 @@ const ProjectTemplatesHeader = ({
                     />
 
                     <Input
+                        aria-keyshortcuts="/"
                         className="h-11 pr-10 pl-9 text-base sm:h-9 sm:text-sm [&::-webkit-search-cancel-button]:appearance-none"
                         id={searchInputId}
                         onChange={(event: ChangeEvent<HTMLInputElement>) => onQueryChange(event.target.value)}
@@ -71,6 +86,15 @@ const ProjectTemplatesHeader = ({
                         type="search"
                         value={query}
                     />
+
+                    {!query && (
+                        <kbd
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border border-stroke-neutral-secondary px-1.5 font-sans text-xs leading-5 text-content-neutral-secondary sm:block"
+                        >
+                            /
+                        </kbd>
+                    )}
 
                     {query && (
                         <button

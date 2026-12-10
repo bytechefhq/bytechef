@@ -27,6 +27,7 @@ const preBuiltTemplate = (overrides: Partial<PreBuiltProjectTemplateType> = {}):
         {key: 'workflow-2', value: [component('logger', 'Logger'), component('slack', 'Slack', true), null]},
     ],
     description: 'Learn ByteChef one workflow at a time.',
+    featured: true,
     id: 'template-1',
     project: {description: 'Project description', name: 'Getting started'},
     projectVersion: 1,
@@ -43,10 +44,12 @@ const galleryTemplate = (overrides: Partial<GalleryProjectTemplateI> = {}): Gall
     categoryIds: [],
     categoryLabels: [],
     description: null,
+    featured: false,
     id: 'template',
     name: 'Template',
     requiredConnections: [],
     workflowCount: 1,
+    workflowLabels: [],
     ...overrides,
 });
 
@@ -60,7 +63,7 @@ describe('toGalleryProjectTemplate', () => {
     it('lists only connections a component requires', () => {
         const template = toGalleryProjectTemplate(preBuiltTemplate());
 
-        expect(template.requiredConnections).toEqual(['Slack']);
+        expect(template.requiredConnections).toEqual([{componentName: 'slack', title: 'Slack'}]);
     });
 
     it('labels categories and counts workflows', () => {
@@ -69,6 +72,8 @@ describe('toGalleryProjectTemplate', () => {
         expect(template.categoryLabels).toEqual(['Getting started', 'AI']);
         expect(template.workflowCount).toBe(2);
         expect(template.name).toBe('Getting started');
+        expect(template.workflowLabels).toEqual(['First', 'Second']);
+        expect(template.featured).toBe(true);
     });
 
     it('prefers the template description and falls back to the project description', () => {
