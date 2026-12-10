@@ -1,5 +1,7 @@
 query automationGettingStarted($workspaceId: ID!) {
     automationGettingStarted(workspaceId: $workspaceId) {
+        aiHubAvailable
+        aiHubUsed
         completed
         deployed
         firstRun {
@@ -21,8 +23,10 @@ query automationGettingStarted($workspaceId: ID!) {
         }
         live
         loggerAdded
+        mcpUsed
         projectCreated
         published
+        workflowCompleted
         workflowCreated
     }
 }
