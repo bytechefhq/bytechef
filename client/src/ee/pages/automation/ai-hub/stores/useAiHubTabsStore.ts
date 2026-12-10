@@ -116,8 +116,8 @@ interface AiHubTabsStateI {
     chatsSidebarPeeking: boolean;
     closeTab: (tabId: string) => void;
     openAiAgentTab: (aiAgent: OpenAiAgentTabArgsI, options?: OpenTabOptionsI) => string;
-    openCodeWorkflowTab: (codeWorkflow: OpenCodeWorkflowTabArgsI) => string;
-    openCustomComponentTab: (customComponent: OpenCustomComponentTabArgsI) => string;
+    openCodeWorkflowTab: (codeWorkflow: OpenCodeWorkflowTabArgsI, options?: OpenTabOptionsI) => string;
+    openCustomComponentTab: (customComponent: OpenCustomComponentTabArgsI, options?: OpenTabOptionsI) => string;
     openDataTableTab: (dataTable: OpenDataTableTabArgsI, options?: OpenTabOptionsI) => string;
     openTabs: AiHubTabType[];
     openWorkflowTab: (workflow: OpenWorkflowTabArgsI, options?: OpenTabOptionsI) => string;
@@ -215,7 +215,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
 
                     return tabIdToReturn;
                 },
-                openCodeWorkflowTab: ({language, name, projectId}) => {
+                openCodeWorkflowTab: ({language, name, projectId}, {addToContext = true} = {}) => {
                     let tabIdToReturn = '';
 
                     set((state) => {
@@ -231,7 +231,12 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                                 activeTabId: existing.id,
                                 openTabs: state.openTabs.map((tab) =>
                                     tab.id === existing.id && tab.kind === 'codeWorkflow'
-                                        ? {...tab, excludedFromContext: false, language, name}
+                                        ? {
+                                              ...tab,
+                                              excludedFromContext: addToContext ? false : tab.excludedFromContext,
+                                              language,
+                                              name,
+                                          }
                                         : tab
                                 ),
                                 rightPanelOpen: true,
@@ -239,6 +244,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                         }
 
                         const newTab: AiHubCodeWorkflowTabI = {
+                            ...(addToContext ? {} : {excludedFromContext: true}),
                             id: getRandomId(),
                             kind: 'codeWorkflow',
                             language,
@@ -258,7 +264,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
 
                     return tabIdToReturn;
                 },
-                openCustomComponentTab: ({customComponentId, name}) => {
+                openCustomComponentTab: ({customComponentId, name}, {addToContext = true} = {}) => {
                     let tabIdToReturn = '';
 
                     set((state) => {
@@ -273,13 +279,20 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                                 ...state,
                                 activeTabId: existing.id,
                                 openTabs: state.openTabs.map((tab) =>
-                                    tab.id === existing.id ? {...tab, excludedFromContext: false, name} : tab
+                                    tab.id === existing.id
+                                        ? {
+                                              ...tab,
+                                              excludedFromContext: addToContext ? false : tab.excludedFromContext,
+                                              name,
+                                          }
+                                        : tab
                                 ),
                                 rightPanelOpen: true,
                             };
                         }
 
                         const newTab: AiHubCustomComponentTabI = {
+                            ...(addToContext ? {} : {excludedFromContext: true}),
                             customComponentId,
                             id: getRandomId(),
                             kind: 'customComponent',
