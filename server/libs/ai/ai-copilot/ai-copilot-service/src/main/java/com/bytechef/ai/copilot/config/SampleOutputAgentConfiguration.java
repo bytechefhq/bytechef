@@ -25,7 +25,6 @@ import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SampleOutputTools;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.agent.SampleOutputSpringAIAgent;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -52,9 +51,6 @@ public class SampleOutputAgentConfiguration {
     private final Resource promptSampleOutputBuildResource;
     private final State state = new State();
 
-    @SuppressFBWarnings({
-        "EI", "CT_CONSTRUCTOR_THROW"
-    })
     public SampleOutputAgentConfiguration(
         @Value("classpath:prompt_sample_output_ask.txt") Resource promptSampleOutputAskResource,
         @Value("classpath:prompt_sample_output_build.txt") Resource promptSampleOutputBuildResource) {
@@ -63,25 +59,9 @@ public class SampleOutputAgentConfiguration {
         this.promptSampleOutputBuildResource = promptSampleOutputBuildResource;
     }
 
-    private List<ToolCallback> wrapTools(SecurityContextRehydrator securityContextRehydrator, List<Object> tools) {
-        List<ToolCallback> toolCallbacks = new ArrayList<>();
-
-        for (Object tool : tools) {
-            if (tool instanceof ToolCallback toolCallback) {
-                toolCallbacks.add(RehydrateContextToolCallback.wrap(toolCallback, securityContextRehydrator));
-            } else {
-                for (ToolCallback toolCallback : ToolCallbacks.from(tool)) {
-                    toolCallbacks.add(RehydrateContextToolCallback.wrap(toolCallback, securityContextRehydrator));
-                }
-            }
-        }
-
-        return toolCallbacks;
-    }
-
     @Bean
     SampleOutputSpringAIAgent sampleOutputAskSpringAIAgent(
-        ChatMemory chatMemory, ChatModel chatModel, SecurityContextRehydrator securityContextRehydrator,
+        ChatMemory chatMemory, ChatModel chatModel,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
 
         return SampleOutputSpringAIAgent.builder()
@@ -89,7 +69,6 @@ public class SampleOutputAgentConfiguration {
             .chatMemory(chatMemory)
             .chatModel(chatModel)
             .systemMessage(getSystemPrompt(promptSampleOutputAskResource))
-            .toolCallbacks(wrapTools(securityContextRehydrator, List.of()))
             .state(state)
             .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
             .build();
@@ -100,14 +79,18 @@ public class SampleOutputAgentConfiguration {
         ChatMemory chatMemory, ChatModel chatModel, SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider) throws AGUIException {
 
-        List<Object> tools = new ArrayList<>(List.of(new SampleOutputTools()));
+        List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+        for (ToolCallback toolCallback : ToolCallbacks.from(new SampleOutputTools())) {
+            toolCallbacks.add(RehydrateContextToolCallback.wrap(toolCallback, securityContextRehydrator));
+        }
 
         return SampleOutputSpringAIAgent.builder()
             .agentId(PlatformAgentType.SAMPLE_OUTPUT_BUILD.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
             .systemMessage(getSystemPrompt(promptSampleOutputBuildResource))
-            .toolCallbacks(wrapTools(securityContextRehydrator, tools))
+            .toolCallbacks(toolCallbacks)
             .state(state)
             .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
             .build();
