@@ -36,7 +36,7 @@ the AI Hub implementation of `ToolArtifactRecorder`. `buildWorkflow` and `import
 a workflow (a no-op outside an AI Hub conversation), and `OpenWorkflowTabToolCallback` calls it when it opens one.
 Each artifact row has a type (what it is, `WORKFLOW` here) and an action (`CREATED`, `UPDATED` or `REFERENCED`).
 A chat holds one row per type and id: a later record updates it, and an agent write turns a `REFERENCED` row into
-the agent's action. Only `REFERENCED` rows can be removed from the card.
+the agent's action. Any row can be removed from the card; that removes only the list entry, never the resource.
 The client records a `WORKFLOW` reference through `useRecordReferencedArtifacts` when a tab opens from the picker.
 
 ## Tool sets and the three doors

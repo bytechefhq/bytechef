@@ -352,55 +352,53 @@ public class AiHubChatArtifactServiceIntTest {
     }
 
     @Test
-    public void testDeleteReferenceRemovesWorkflowReferencedRow() {
+    public void testDeleteRemovesReferencedRow() {
         AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
 
         AiHubChatArtifact referenced =
             saveArtifact(aiHubChat.getId(), AiHubChatArtifactType.WORKFLOW, AiHubChatArtifactAction.REFERENCED, "wf-1",
                 1);
 
-        aiHubChatArtifactService.deleteReference(referenced.getId(), WORKSPACE_ID);
+        aiHubChatArtifactService.delete(referenced.getId(), WORKSPACE_ID);
 
         assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isEmpty();
     }
 
     @Test
-    public void testDeleteReferenceIsIdempotentWhenRowIsGone() {
+    public void testDeleteIsIdempotentWhenRowIsGone() {
         AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
 
         AiHubChatArtifact referenced =
             saveArtifact(aiHubChat.getId(), AiHubChatArtifactType.WORKFLOW, AiHubChatArtifactAction.REFERENCED, "wf-1",
                 1);
 
-        aiHubChatArtifactService.deleteReference(referenced.getId(), WORKSPACE_ID);
-        aiHubChatArtifactService.deleteReference(referenced.getId(), WORKSPACE_ID);
+        aiHubChatArtifactService.delete(referenced.getId(), WORKSPACE_ID);
+        aiHubChatArtifactService.delete(referenced.getId(), WORKSPACE_ID);
 
         assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isEmpty();
     }
 
     @Test
-    public void testDeleteReferenceRefusesNonReferenceActions() {
+    public void testDeleteRemovesAgentCreatedRow() {
         AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
 
         AiHubChatArtifact created =
             saveArtifact(aiHubChat.getId(), AiHubChatArtifactType.WORKFLOW, AiHubChatArtifactAction.CREATED, "wf-1", 1);
 
-        assertThatThrownBy(() -> aiHubChatArtifactService.deleteReference(created.getId(), WORKSPACE_ID))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("CREATED");
+        aiHubChatArtifactService.delete(created.getId(), WORKSPACE_ID);
 
-        assertThat(aiHubChatArtifactRepository.findById(created.getId())).isPresent();
+        assertThat(aiHubChatArtifactRepository.findById(created.getId())).isEmpty();
     }
 
     @Test
-    public void testDeleteReferenceThrowsWhenChatNotViewable() {
+    public void testDeleteThrowsWhenChatNotViewable() {
         AiHubChat aiHubChat = saveChat(WORKSPACE_ID, THREAD_ID);
 
         AiHubChatArtifact referenced =
             saveArtifact(aiHubChat.getId(), AiHubChatArtifactType.WORKFLOW, AiHubChatArtifactAction.REFERENCED, "wf-1",
                 1);
 
-        assertThatThrownBy(() -> aiHubChatArtifactService.deleteReference(referenced.getId(), OTHER_WORKSPACE_ID))
+        assertThatThrownBy(() -> aiHubChatArtifactService.delete(referenced.getId(), OTHER_WORKSPACE_ID))
             .isInstanceOf(NotFoundException.class);
 
         assertThat(aiHubChatArtifactRepository.findById(referenced.getId())).isPresent();

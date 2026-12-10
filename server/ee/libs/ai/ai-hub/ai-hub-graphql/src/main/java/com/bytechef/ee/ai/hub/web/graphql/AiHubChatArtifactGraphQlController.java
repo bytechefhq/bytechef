@@ -58,7 +58,7 @@ public class AiHubChatArtifactGraphQlController {
 
     @MutationMapping
     public boolean deleteAiHubChatArtifact(@Argument DeleteAiHubChatArtifactInput input) {
-        aiHubChatArtifactFacade.deleteReferencedArtifact(input.workspaceId(), input.artifactId());
+        aiHubChatArtifactFacade.deleteArtifact(input.workspaceId(), input.artifactId());
 
         return true;
     }

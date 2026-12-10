@@ -30,7 +30,7 @@ public interface AiHubChatArtifactService {
         long chatId, long workspaceId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
         String artifactName, @Nullable Map<String, Object> metadata);
 
-    void deleteReference(long artifactId, long workspaceId);
+    void delete(long artifactId, long workspaceId);
 
     List<AiHubChatArtifact> listByChat(long chatId, long workspaceId);
 

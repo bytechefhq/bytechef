@@ -103,7 +103,7 @@ class AuditDataContractTest {
         Map.entry("A2aServerFacadeImpl.updateA2aServerTags", TAGS),
         Map.entry("A2aServerPromotionContributor.preview", PROMOTION_PREVIEW),
         Map.entry("A2aServerPromotionContributor.promote", RECORDED_BY_CALLER),
-        Map.entry("AiHubChatArtifactFacadeImpl.deleteReferencedArtifact", CHAT_ARTIFACT),
+        Map.entry("AiHubChatArtifactFacadeImpl.deleteArtifact", CHAT_ARTIFACT),
         Map.entry("AiHubChatArtifactFacadeImpl.recordReferencedArtifact", CHAT_ARTIFACT),
         Map.entry("AiHubChatFacadeImpl.attachTurn", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.bulkArchiveWorkflowChats", CHAT_METADATA),

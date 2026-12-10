@@ -35,8 +35,8 @@ public class AiHubChatArtifactFacadeImpl implements AiHubChatArtifactFacade {
     @Override
     @PreAuthorize("hasPermission(#artifactId, 'AiHubChatArtifact', 'AI_HUB_VIEW') and "
         + "isResourceOwner(#artifactId, 'AiHubChatArtifact')")
-    public void deleteReferencedArtifact(long workspaceId, long artifactId) {
-        aiHubChatArtifactService.deleteReference(artifactId, workspaceId);
+    public void deleteArtifact(long workspaceId, long artifactId) {
+        aiHubChatArtifactService.delete(artifactId, workspaceId);
     }
 
     @Override

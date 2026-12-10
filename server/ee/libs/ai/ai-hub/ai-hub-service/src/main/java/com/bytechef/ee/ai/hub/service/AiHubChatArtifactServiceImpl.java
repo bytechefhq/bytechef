@@ -149,7 +149,7 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
     }
 
     @Override
-    public void deleteReference(long artifactId, long workspaceId) {
+    public void delete(long artifactId, long workspaceId) {
         Optional<AiHubChatArtifact> artifactOptional = aiHubChatArtifactRepository.findById(artifactId);
 
         if (artifactOptional.isEmpty()) {
@@ -159,13 +159,6 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
         AiHubChatArtifact aiHubChatArtifact = artifactOptional.get();
 
         aiHubChatService.getChat(aiHubChatArtifact.getChatId(), workspaceId);
-
-        AiHubChatArtifactAction aiHubChatArtifactAction = aiHubChatArtifact.getAction();
-
-        if (aiHubChatArtifactAction != AiHubChatArtifactAction.REFERENCED) {
-            throw new IllegalArgumentException(
-                "Only referenced artifacts can be deleted via this surface; got action=" + aiHubChatArtifactAction);
-        }
 
         aiHubChatArtifactRepository.deleteById(artifactId);
     }
