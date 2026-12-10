@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.security.remote.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ee.platform.security.remote.grpc.proto.RemoteApiKey;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.domain.ApiKey;
@@ -45,6 +46,23 @@ class ApiKeyProtoMapperTest {
         assertThat(mappedApiKey.getSecretKey()).isEqualTo("secret-key");
         assertThat(mappedApiKey.getType()).isEqualTo(PlatformType.EMBEDDED);
         assertThat(mappedApiKey.getUserId()).isEqualTo(1L);
+    }
+
+    @Test
+    void testAdminApiKeyRoundTrip() {
+        ApiKey apiKey = new ApiKey();
+
+        apiKey.setName("Admin key");
+        apiKey.setSecretKey("secret-key");
+
+        RemoteApiKey remoteApiKey = ApiKeyProtoMapper.toRemoteApiKey(apiKey);
+
+        ApiKey mappedApiKey = ApiKeyProtoMapper.toApiKey(remoteApiKey);
+
+        assertThat(remoteApiKey.hasEnvironment()).isFalse();
+        assertThat(mappedApiKey.getEnvironment()).isNull();
+        assertThat(mappedApiKey.getType()).isNull();
+        assertThat(mappedApiKey.getSecretKey()).isEqualTo("secret-key");
     }
 
     @Test

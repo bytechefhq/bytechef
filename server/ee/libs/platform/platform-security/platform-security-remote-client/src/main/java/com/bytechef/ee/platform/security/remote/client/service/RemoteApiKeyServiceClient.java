@@ -13,20 +13,24 @@ import com.bytechef.ee.platform.security.remote.grpc.proto.ExistsRequest;
 import com.bytechef.ee.platform.security.remote.grpc.proto.FetchApiKeyBySecretKeyAndEnvironmentRequest;
 import com.bytechef.ee.platform.security.remote.grpc.proto.FetchApiKeyBySecretKeyRequest;
 import com.bytechef.ee.platform.security.remote.grpc.proto.FetchApiKeyResponse;
+import com.bytechef.ee.platform.security.remote.grpc.proto.GetAdminApiKeysRequest;
+import com.bytechef.ee.platform.security.remote.grpc.proto.GetAdminApiKeysResponse;
+import com.bytechef.ee.platform.security.remote.grpc.proto.RemoteApiKey;
 import com.bytechef.ee.platform.security.remote.grpc.proto.UpdateLastUsedDateRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.service.ApiKeyService;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Looks up API keys in the configuration microservice over gRPC. Only the lookups API key authentication needs are
- * remote.
+ * Looks up API keys in the configuration microservice over gRPC. Only the lookups that API key authentication needs and
+ * the admin API key list are remote.
  *
  * @version ee
  */
@@ -103,7 +107,16 @@ public class RemoteApiKeyServiceClient implements ApiKeyService {
 
     @Override
     public List<ApiKey> getAdminApiKeys() {
-        throw new UnsupportedOperationException();
+        GetAdminApiKeysResponse getAdminApiKeysResponse = getStub().getAdminApiKeys(
+            GetAdminApiKeysRequest.getDefaultInstance());
+
+        List<ApiKey> apiKeys = new ArrayList<>();
+
+        for (RemoteApiKey remoteApiKey : getAdminApiKeysResponse.getApiKeysList()) {
+            apiKeys.add(ApiKeyProtoMapper.toApiKey(remoteApiKey));
+        }
+
+        return apiKeys;
     }
 
     @Override
