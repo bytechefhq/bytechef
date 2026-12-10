@@ -257,7 +257,7 @@ export type AiHubChatMessagesQueryVariables = Exact<{
 }>;
 
 
-export type AiHubChatMessagesQuery = { aiHubChatMessages: Array<{ id: string, role: string, content: string, timestamp: any, toolEventsJson: string | null }> };
+export type AiHubChatMessagesQuery = { aiHubChatMessages: Array<{ id: string, role: string, content: string, referencedResourcesJson: string | null, timestamp: any, toolEventsJson: string | null }> };
 
 export type AiHubChatsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -4306,6 +4306,7 @@ export const AiHubChatMessagesDocument = new TypedDocumentString(`
     id
     role
     content
+    referencedResourcesJson
     timestamp
     toolEventsJson
   }
