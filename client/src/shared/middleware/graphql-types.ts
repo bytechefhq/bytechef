@@ -663,6 +663,8 @@ export enum AuthorizationType {
 
 export type AutomationGettingStarted = {
   __typename?: 'AutomationGettingStarted';
+  aiHubAvailable: Scalars['Boolean']['output'];
+  aiHubUsed: Scalars['Boolean']['output'];
   completed: Scalars['Boolean']['output'];
   deployed: Scalars['Boolean']['output'];
   firstRun?: Maybe<AutomationGettingStartedRun>;
@@ -670,8 +672,10 @@ export type AutomationGettingStarted = {
   lastFailedRun?: Maybe<AutomationGettingStartedRun>;
   live: Scalars['Boolean']['output'];
   loggerAdded: Scalars['Boolean']['output'];
+  mcpUsed: Scalars['Boolean']['output'];
   projectCreated: Scalars['Boolean']['output'];
   published: Scalars['Boolean']['output'];
+  workflowCompleted: Scalars['Boolean']['output'];
   workflowCreated: Scalars['Boolean']['output'];
 };
 

@@ -629,7 +629,7 @@ export type AutomationGettingStartedQueryVariables = Exact<{
 }>;
 
 
-export type AutomationGettingStartedQuery = { automationGettingStarted: { completed: boolean, deployed: boolean, httpClientAdded: boolean, live: boolean, loggerAdded: boolean, projectCreated: boolean, published: boolean, workflowCreated: boolean, firstRun: { date: string, errorMessage: string | null, jobId: string, projectDeploymentEnabled: boolean | null, projectDeploymentId: string, status: string } | null, lastFailedRun: { date: string, errorMessage: string | null, jobId: string, projectDeploymentEnabled: boolean | null, projectDeploymentId: string, status: string } | null } };
+export type AutomationGettingStartedQuery = { automationGettingStarted: { aiHubAvailable: boolean, aiHubUsed: boolean, completed: boolean, deployed: boolean, httpClientAdded: boolean, live: boolean, loggerAdded: boolean, mcpUsed: boolean, projectCreated: boolean, published: boolean, workflowCompleted: boolean, workflowCreated: boolean, firstRun: { date: string, errorMessage: string | null, jobId: string, projectDeploymentEnabled: boolean | null, projectDeploymentId: string, status: string } | null, lastFailedRun: { date: string, errorMessage: string | null, jobId: string, projectDeploymentEnabled: boolean | null, projectDeploymentId: string, status: string } | null } };
 
 export type AutomationGettingStartedCompletedQueryVariables = Exact<{
   workspaceId: string | number;
@@ -5637,6 +5637,8 @@ export const useA2aServersQuery = <
 export const AutomationGettingStartedDocument = new TypedDocumentString(`
     query automationGettingStarted($workspaceId: ID!) {
   automationGettingStarted(workspaceId: $workspaceId) {
+    aiHubAvailable
+    aiHubUsed
     completed
     deployed
     firstRun {
@@ -5658,8 +5660,10 @@ export const AutomationGettingStartedDocument = new TypedDocumentString(`
     }
     live
     loggerAdded
+    mcpUsed
     projectCreated
     published
+    workflowCompleted
     workflowCreated
   }
 }
