@@ -13,6 +13,7 @@ import {
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {ARTIFACT_OPEN_TOOL_NAMES} from '@/ee/pages/automation/ai-hub/messages/AiHubToolCallRenderer';
+import {parseReferencedResourcesJson} from '@/ee/pages/automation/ai-hub/messages/referencedResources';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
@@ -257,7 +258,15 @@ function mapServerMessages(messages: AiHubChatMessageType[]): ThreadMessageLike[
         });
 
         if (clientRole !== 'assistant') {
-            mapped.push({content: serverMessage.content, createdAt, id: serverMessage.id, role: clientRole});
+            const referencedResources = parseReferencedResourcesJson(serverMessage.referencedResourcesJson);
+
+            mapped.push({
+                content: serverMessage.content,
+                createdAt,
+                id: serverMessage.id,
+                role: clientRole,
+                ...(referencedResources.length > 0 ? {metadata: {custom: {referencedResources}}} : {}),
+            });
 
             if (toolParts.length > 0) {
                 mapped.push({content: toolParts, createdAt, id: `${serverMessage.id}-tools`, role: 'assistant'});

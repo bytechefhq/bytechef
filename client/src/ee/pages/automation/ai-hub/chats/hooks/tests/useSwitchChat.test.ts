@@ -17,6 +17,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 interface ChatMessageRowI {
     content: string;
     id: string;
+    referencedResourcesJson?: string | null;
     role: string;
     timestamp: number;
     toolEventsJson: string | null;
@@ -167,6 +168,25 @@ describe('useSwitchChat', () => {
         expect(navigateMock).toHaveBeenCalledWith('/automation/ai-hub/chats/7');
 
         aiHubChatsStore.setState({setCurrentChatId: originalSetId});
+    });
+
+    it('restores the resources a user message was sent with', async () => {
+        mockGetChatMessages.mockResolvedValue([
+            buildMessage({
+                id: 'event-with-resources',
+                referencedResourcesJson: JSON.stringify([{id: 'wf-1', kind: 'workflow', name: 'Lead Scoring'}]),
+            }),
+            buildMessage({id: 'event-without-resources'}),
+        ]);
+
+        await switchTo(buildChat());
+
+        const messages = aiHubStore.getState().messages;
+
+        expect(messages.find((message) => message.id === 'event-with-resources')?.metadata?.custom).toEqual({
+            referencedResources: [{id: 'wf-1', kind: 'workflow', name: 'Lead Scoring'}],
+        });
+        expect(messages.find((message) => message.id === 'event-without-resources')?.metadata).toBeUndefined();
     });
 
     it('marks the chat running with the run id the server reports in flight, so the provider reattaches', async () => {
