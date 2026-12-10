@@ -8,9 +8,25 @@ option java_multiple_files = true;
 option java_package = "com.bytechef.ee.platform.external.invocation.log.remote.grpc.proto";
 
 service ExternalInvocationLogRemoteService {
+  rpc FetchLastFailedExternalInvocationLog(ExternalInvocationLogRequest) returns (ExternalInvocationLogResult);
+  rpc HasExternalInvocationLog(ExternalInvocationLogRequest) returns (BoolResponse);
   rpc RecordExternalInvocation(RecordExternalInvocationRequest) returns (google.protobuf.Empty);
 }
 
 message RecordExternalInvocationRequest {
   bytes external_invocation_event = 1;
+}
+
+message ExternalInvocationLogRequest {
+  string type = 1;
+  int32 environment = 2;
+  optional string status = 3;
+}
+
+message ExternalInvocationLogResult {
+  optional bytes external_invocation_log = 1;
+}
+
+message BoolResponse {
+  bool value = 1;
 }

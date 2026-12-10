@@ -99,6 +99,17 @@ class RemoteProjectServiceClientIntTest {
     }
 
     @Test
+    void testFetchProject() {
+        Project project = automationConfigurationIntTestData.createProject("Fetched Project", workspace.getId());
+
+        assertThat(remoteProjectServiceClient.fetchProject(project.getId()))
+            .get()
+            .extracting(Project::getName)
+            .isEqualTo("Fetched Project");
+        assertThat(remoteProjectServiceClient.fetchProject(Long.MAX_VALUE)).isEmpty();
+    }
+
+    @Test
     void testGetProjectReturnsTheStoredProject() {
         Project project = automationConfigurationIntTestData.createProject("Live Project", workspace.getId());
 

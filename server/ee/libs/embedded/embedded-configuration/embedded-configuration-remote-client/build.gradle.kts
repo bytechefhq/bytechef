@@ -6,4 +6,7 @@ dependencies {
     implementation(project(":server:ee:libs:core:remote:remote-grpc"))
     implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-api"))
     implementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-remote-grpc"))
+
+    testImplementation("io.grpc:grpc-inprocess")
+    testImplementation(testFixtures(project(":server:ee:libs:core:remote:remote-grpc")))
 }

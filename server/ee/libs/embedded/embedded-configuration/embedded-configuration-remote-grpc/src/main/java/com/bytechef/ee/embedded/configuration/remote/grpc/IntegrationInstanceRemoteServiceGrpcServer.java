@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.configuration.remote.grpc;
 
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ComponentIntegrationInstanceRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserIntegrationInstancesRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
@@ -131,6 +132,15 @@ public class IntegrationInstanceRemoteServiceGrpcServer
                 integrationInstanceService.getIntegrationInstance(
                     request.getConnectedUserId(), request.getWorkflowId(),
                     EmbeddedConfigurationProtoMapper.toEnvironment(request.getEnvironment()))));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void existsByConnectionId(IdRequest request, StreamObserver<BoolResponse> responseObserver) {
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(integrationInstanceService.existsByConnectionId(request.getId()))
+                .build());
         responseObserver.onCompleted();
     }
 }

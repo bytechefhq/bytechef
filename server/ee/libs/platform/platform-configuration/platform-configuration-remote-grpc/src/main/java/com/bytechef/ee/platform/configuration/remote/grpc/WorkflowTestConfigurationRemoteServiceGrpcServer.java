@@ -10,11 +10,16 @@ package com.bytechef.ee.platform.configuration.remote.grpc;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.InputsResponse;
+import com.bytechef.ee.platform.configuration.remote.grpc.proto.RemoteWorkflowTestConfigurationConnection;
+import com.bytechef.ee.platform.configuration.remote.grpc.proto.RemoteWorkflowTestConfigurationConnections;
+import com.bytechef.ee.platform.configuration.remote.grpc.proto.WorkflowTestConfigurationConnectionsRequest;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.WorkflowTestConfigurationInputsRequest;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.WorkflowTestConfigurationRemoteServiceGrpc;
+import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -60,6 +65,30 @@ public class WorkflowTestConfigurationRemoteServiceGrpcServer
             BoolResponse.newBuilder()
                 .setValue(workflowTestConfigurationService.isConnectionUsed(request.getId()))
                 .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getWorkflowTestConfigurationConnections(
+        WorkflowTestConfigurationConnectionsRequest request,
+        StreamObserver<RemoteWorkflowTestConfigurationConnections> responseObserver) {
+
+        List<WorkflowTestConfigurationConnection> connections =
+            workflowTestConfigurationService.getWorkflowTestConfigurationConnections(
+                request.getWorkflowId(), request.getWorkflowNodeName(), request.getEnvironmentId());
+
+        RemoteWorkflowTestConfigurationConnections.Builder builder =
+            RemoteWorkflowTestConfigurationConnections.newBuilder();
+
+        for (WorkflowTestConfigurationConnection connection : connections) {
+            builder.addConnections(
+                RemoteWorkflowTestConfigurationConnection.newBuilder()
+                    .setConnectionId(connection.getConnectionId())
+                    .setWorkflowConnectionKey(connection.getWorkflowConnectionKey())
+                    .setWorkflowNodeName(connection.getWorkflowNodeName()));
+        }
+
+        responseObserver.onNext(builder.build());
         responseObserver.onCompleted();
     }
 }

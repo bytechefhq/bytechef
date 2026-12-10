@@ -7,6 +7,9 @@
 
 package com.bytechef.ee.platform.workflow.execution.remote.client.facade;
 
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.ApprovalInputErrors;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.PlatformWorkflowExecutionProtoMapper;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.JobResumeFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobRequest;
@@ -15,6 +18,7 @@ import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobSt
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingResponse;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.google.protobuf.Empty;
 import io.grpc.Status;
@@ -22,6 +26,7 @@ import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.BlockingClientCall;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -59,12 +64,26 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
     @Override
     public boolean cancelSuspendedJob(long jobId) {
-        throw new UnsupportedOperationException();
+        try {
+            BoolResponse boolResponse = getStub().cancelSuspendedJob(
+                IdRequest.newBuilder()
+                    .setId(jobId)
+                    .build());
+
+            return boolResponse.getValue();
+        } catch (StatusRuntimeException statusRuntimeException) {
+            throw toException(statusRuntimeException);
+        }
     }
 
     @Override
     public boolean isApprovalResumeId(String id) {
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub().isApprovalResumeId(
+            ResumeJobRequest.newBuilder()
+                .setId(id)
+                .build());
+
+        return boolResponse.getValue();
     }
 
     @Override
@@ -90,7 +109,18 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
     @Override
     public JobResumeOutcome resumeApproval(String token) {
-        throw new UnsupportedOperationException();
+        ResumeJobResponse resumeJobResponse;
+
+        try {
+            resumeJobResponse = getStub().resumeApproval(
+                ResumeJobRequest.newBuilder()
+                    .setId(token)
+                    .build());
+        } catch (StatusRuntimeException statusRuntimeException) {
+            throw toException(statusRuntimeException);
+        }
+
+        return JobResumeOutcome.valueOf(resumeJobResponse.getOutcome());
     }
 
     @Override
@@ -183,6 +213,17 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
         if (status.getCode() == Status.Code.ABORTED) {
             return new OptimisticLockingFailureException(status.getDescription(), statusRuntimeException);
+        }
+
+        Optional<ApprovalInputException> approvalInputExceptionOptional = ApprovalInputErrors.fetchException(
+            statusRuntimeException.getTrailers());
+
+        if (approvalInputExceptionOptional.isPresent()) {
+            ApprovalInputException approvalInputException = approvalInputExceptionOptional.get();
+
+            approvalInputException.initCause(statusRuntimeException);
+
+            return approvalInputException;
         }
 
         return statusRuntimeException;

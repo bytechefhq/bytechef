@@ -32,6 +32,7 @@ import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -185,6 +186,21 @@ class RemoteApiKeyServiceClientIntTest {
     }
 
     @Test
+    void testGetAdminApiKeysReturnsOnlyTheApiKeysWithoutAType() {
+        ApiKey adminApiKey = createApiKey(null, null);
+
+        createApiKey(Environment.PRODUCTION, PlatformType.AUTOMATION);
+
+        assertThat(remoteApiKeyServiceClient.getAdminApiKeys())
+            .singleElement()
+            .satisfies(fetchedApiKey -> {
+                assertThat(fetchedApiKey.getId()).isEqualTo(adminApiKey.getId());
+                assertThat(fetchedApiKey.getSecretKey()).isEqualTo(adminApiKey.getSecretKey());
+                assertThat(fetchedApiKey.getType()).isNull();
+            });
+    }
+
+    @Test
     void testUpdateLastUsedDateSetsTheLastUsedDateOfTheApiKey() {
         ApiKey apiKey = createApiKey(Environment.STAGING, PlatformType.AUTOMATION);
 
@@ -203,7 +219,7 @@ class RemoteApiKeyServiceClientIntTest {
             .isInstanceOf(UnsupportedOperationException.class);
     }
 
-    private ApiKey createApiKey(Environment environment, PlatformType type) {
+    private ApiKey createApiKey(@Nullable Environment environment, @Nullable PlatformType type) {
         ApiKey apiKey = new ApiKey();
 
         apiKey.setEnvironment(environment);

@@ -18,6 +18,7 @@ import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJob;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJobs;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.StaleJobsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdRequest;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdsRequest;
 import com.google.protobuf.Timestamp;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
@@ -133,6 +134,13 @@ public class JobRemoteServiceGrpcServer extends JobRemoteServiceGrpc.JobRemoteSe
     public void update(RemoteJob request, StreamObserver<RemoteJob> responseObserver) {
         responseObserver
             .onNext(atlasExecutionProtoMapper.toProto(jobService.update(atlasExecutionProtoMapper.toJob(request))));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void fetchLastWorkflowsJob(WorkflowIdsRequest request, StreamObserver<JobResult> responseObserver) {
+        responseObserver
+            .onNext(toJobResult(jobService.fetchLastWorkflowJob(List.copyOf(request.getWorkflowIdsList()))));
         responseObserver.onCompleted();
     }
 
