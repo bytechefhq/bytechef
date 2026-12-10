@@ -86,7 +86,9 @@ const openArtifactTab = (toolName: string, args: Record<string, unknown> | undef
         args?.customComponentId != null &&
         args.customComponentId !== ''
     ) {
-        aiHubTabsStore.getState().openCustomComponentTab({customComponentId: String(args.customComponentId), name});
+        aiHubTabsStore
+            .getState()
+            .openCustomComponentTab({customComponentId: String(args.customComponentId), name}, {addToContext: false});
     } else if (toolName === 'openCodeWorkflowTab' && args?.projectId != null && args.projectId !== '') {
         void openCodeWorkflowArtifactTab(
             String(args.projectId),
