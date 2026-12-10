@@ -73,4 +73,16 @@ public class ProjectRemoteServiceGrpcServer extends ProjectRemoteServiceGrpc.Pro
             automationConfigurationProtoMapper.toProto(projectService.getWorkflowProject(request.getWorkflowId())));
         responseObserver.onCompleted();
     }
+
+    @Override
+    public void fetchProject(IdRequest request, StreamObserver<ProjectResult> responseObserver) {
+        ProjectResult.Builder builder = ProjectResult.newBuilder();
+
+        projectService.fetchProject(request.getId())
+            .map(automationConfigurationProtoMapper::toProto)
+            .ifPresent(builder::setProject);
+
+        responseObserver.onNext(builder.build());
+        responseObserver.onCompleted();
+    }
 }

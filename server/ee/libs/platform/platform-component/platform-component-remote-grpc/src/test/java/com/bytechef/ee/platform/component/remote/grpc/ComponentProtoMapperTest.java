@@ -24,6 +24,7 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.schedule.ScheduleComponentHandler;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.TriggerDefinition;
@@ -60,7 +61,9 @@ class ComponentProtoMapperTest {
         List<ComponentDefinition> componentDefinitions = getComponentDefinitions();
 
         assertThat(componentDefinitions).extracting(ComponentDefinition::getName)
-            .contains("aiAgent", "dataMapper", "httpClient", "schedule", "webhook");
+            .contains("aiAgent", "dataMapper", "httpClient", "schedule", "telegram", "webhook");
+        assertThat(componentDefinitions).flatExtracting(ComponentDefinition::getAgentChannels)
+            .isNotEmpty();
 
         for (ComponentDefinition componentDefinition : componentDefinitions) {
             ComponentDefinition roundTripComponentDefinition = componentProtoMapper.toComponentDefinition(
@@ -138,6 +141,10 @@ class ComponentProtoMapperTest {
         assertThat(
             componentProtoMapper.toWebhookValidateResponse(componentProtoMapper.toProto(webhookValidateResponse)))
                 .isEqualTo(webhookValidateResponse);
+        assertThat(
+            componentProtoMapper.toWebhookValidateResponse(
+                componentProtoMapper.toProto(WebhookValidateResponse.ignore())))
+                    .isEqualTo(WebhookValidateResponse.ignore());
 
         WebhookRequest webhookRequest = new WebhookRequest(
             Map.of("Content-Type", List.of("application/json")), Map.of("q", List.of("1")),
@@ -191,7 +198,8 @@ class ComponentProtoMapperTest {
         }
 
         ComponentHandler aiAgentComponentHandler = new AiAgentComponentHandler(
-            mock(AiAgentToolFacade.class), mock(ClusterElementDefinitionService.class), mock(ToolCallingManager.class));
+            mock(AiAgentToolFacade.class), mock(ClusterElementDefinitionService.class), mock(ToolCallingManager.class),
+            List.of());
         ComponentHandler scheduleComponentHandler = new ScheduleComponentHandler(mock(TriggerScheduler.class));
 
         componentDefinitions.add(new ComponentDefinition(aiAgentComponentHandler.getDefinition()));
@@ -208,5 +216,19 @@ class ComponentProtoMapperTest {
             .filter(curOutputResponse -> curOutputResponse != null && curOutputResponse.outputSchema() != null)
             .findFirst()
             .orElseThrow();
+    }
+
+    @Test
+    void testMcpRemoteToolsRoundTrip() {
+        List<McpRemoteTool> mcpRemoteTools = List.of(
+            new McpRemoteTool(
+                "search", "Search", "Searches documents", Map.of("type", "object"), Map.of("type", "object"),
+                Map.of("readOnlyHint", true)),
+            new McpRemoteTool("ping", null, Map.of()));
+
+        assertThat(componentProtoMapper.toMcpRemoteTools(componentProtoMapper.toBytes(mcpRemoteTools)))
+            .isEqualTo(mcpRemoteTools);
+        assertThat(componentProtoMapper.toMcpRemoteTools(componentProtoMapper.toBytes(null)))
+            .isEmpty();
     }
 }

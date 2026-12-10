@@ -21,12 +21,14 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.configuration.service.WorkflowServiceImpl;
+import com.bytechef.atlas.execution.domain.Context;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.repository.jdbc.JdbcJobRepository;
 import com.bytechef.atlas.execution.repository.jdbc.JdbcTaskExecutionRepository;
 import com.bytechef.atlas.execution.repository.jdbc.converter.StringToWebhooksConverter;
 import com.bytechef.atlas.execution.repository.jdbc.converter.WebhooksToStringConverter;
+import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.ContextServiceImpl;
 import com.bytechef.atlas.execution.service.JobServiceImpl;
 import com.bytechef.atlas.execution.service.TaskExecutionServiceImpl;
@@ -49,6 +51,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
 import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO;
+import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionSource;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacadeImpl;
 import com.bytechef.cache.config.CacheConfiguration;
@@ -66,6 +69,7 @@ import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
+import com.bytechef.exception.NotFoundException;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
@@ -144,7 +148,16 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
     private ComponentDefinitionService componentDefinitionService;
 
     @Autowired
-    private EmbeddedProjectDeploymentIds embeddedProjectDeploymentIds;
+    private ContextService contextService;
+
+    @Autowired
+    private TaskFileStorage taskFileStorage;
+
+    @Autowired
+    private OwnedProjectDeploymentIds embeddedProjectDeploymentIds;
+
+    @Autowired
+    private OwnedProjectDeploymentIds mcpProjectDeploymentIds;
 
     @Autowired
     private ProjectWorkflowExecutionFacade facade;
@@ -228,6 +241,33 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
         server.shutdownNow();
 
         embeddedProjectDeploymentIds.clear();
+        mcpProjectDeploymentIds.clear();
+    }
+
+    @Test
+    void testGetWorkflowExecutionTaskExecution() {
+        Project project = createProject();
+
+        Job job = saveJob(createWorkflowId(project));
+
+        long taskExecutionId = Objects.requireNonNull(saveTaskExecution(job)
+            .getId());
+
+        contextService.push(
+            taskExecutionId, Context.Classname.TASK_EXECUTION,
+            taskFileStorage.storeContextValue(
+                taskExecutionId, Context.Classname.TASK_EXECUTION, Map.of("orderId", 7)));
+
+        ProjectDeployment projectDeployment = createProjectDeployment(project);
+
+        principalJobService.create(getId(job), getId(projectDeployment), PlatformType.AUTOMATION);
+
+        TaskExecutionDTO taskExecutionDTO =
+            remoteProjectWorkflowExecutionFacadeClient.getWorkflowExecutionTaskExecution(
+                getId(job), taskExecutionId);
+
+        assertThat(taskExecutionDTO.id()).isEqualTo(taskExecutionId);
+        assertThat(taskExecutionDTO.status()).isEqualTo(TaskExecution.Status.COMPLETED);
     }
 
     @Test
@@ -285,9 +325,81 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
     }
 
     @Test
+    void testGetWorkflowExecutionsOfASourceReturnsOnlyTheExecutionsOfItsDeployments() {
+        Project project = createProject();
+
+        String workflowId = createWorkflowId(project);
+
+        Job projectJob = saveJob(workflowId);
+        Job mcpJob = saveJob(workflowId);
+
+        ProjectDeployment projectDeployment = createProjectDeployment(project);
+        ProjectDeployment mcpProjectDeployment = createProjectDeployment(project);
+
+        mcpProjectDeploymentIds.add(getId(mcpProjectDeployment));
+
+        principalJobService.create(getId(projectJob), getId(projectDeployment), PlatformType.AUTOMATION);
+        principalJobService.create(getId(mcpJob), getId(mcpProjectDeployment), PlatformType.AUTOMATION);
+
+        Page<WorkflowExecutionDTO> page = remoteProjectWorkflowExecutionFacadeClient.getWorkflowExecutions(
+            false, null, WorkflowExecutionSource.MCP_SERVER, null, null, null, getId(project), null, null, null,
+            null, getId(workspace), 0);
+
+        assertThat(page.getContent())
+            .extracting(WorkflowExecutionDTO::id)
+            .containsExactly(mcpJob.getId());
+    }
+
+    @Test
     void testGetWorkflowExecutionOfAnUnknownJobFails() {
         assertThatThrownBy(() -> remoteProjectWorkflowExecutionFacadeClient.getWorkflowExecution(Long.MAX_VALUE, false))
             .isInstanceOf(StatusRuntimeException.class);
+    }
+
+    @Test
+    void testGetWorkspaceWorkflowExecutionsReturnsTheExecutionsOfTheWorkspace() {
+        Project project = createProject();
+
+        Job job = saveJob(createWorkflowId(project));
+
+        ProjectDeployment projectDeployment = createProjectDeployment(project);
+
+        principalJobService.create(getId(job), getId(projectDeployment), PlatformType.AUTOMATION);
+
+        long environmentId = Environment.DEVELOPMENT.ordinal();
+
+        Page<WorkflowExecutionDTO> page = remoteProjectWorkflowExecutionFacadeClient.getWorkspaceWorkflowExecutions(
+            getId(workspace), environmentId, Job.Status.STARTED, null, null, getId(project), null, null, 0);
+
+        assertThat(page.getContent())
+            .extracting(WorkflowExecutionDTO::id)
+            .containsExactly(job.getId());
+
+        WorkflowExecutionDTO workflowExecutionDTO =
+            remoteProjectWorkflowExecutionFacadeClient.getWorkspaceWorkflowExecution(
+                getId(workspace), environmentId, getId(job));
+
+        assertThat(workflowExecutionDTO.id()).isEqualTo(job.getId());
+    }
+
+    @Test
+    void testWorkflowExecutionOfAnotherWorkspaceIsNotFound() {
+        Project project = createProject();
+
+        Job job = saveJob(createWorkflowId(project));
+
+        principalJobService.create(getId(job), getId(createProjectDeployment(project)), PlatformType.AUTOMATION);
+
+        long environmentId = Environment.DEVELOPMENT.ordinal();
+
+        assertThatThrownBy(
+            () -> remoteProjectWorkflowExecutionFacadeClient.getWorkspaceWorkflowExecution(
+                getId(workspace) + 1, environmentId, getId(job)))
+                    .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(
+            () -> remoteProjectWorkflowExecutionFacadeClient.getWorkspaceWorkflowExecutions(
+                getId(workspace) + 1, environmentId, null, null, null, getId(project), null, null, 0))
+                    .isInstanceOf(NotFoundException.class);
     }
 
     private Project createProject() {
@@ -357,7 +469,7 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
         return taskExecutionRepository.save(taskExecution);
     }
 
-    static class EmbeddedProjectDeploymentIds {
+    static class OwnedProjectDeploymentIds {
 
         private final Set<Long> projectDeploymentIds = ConcurrentHashMap.newKeySet();
 
@@ -395,16 +507,29 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
     static class RemoteProjectWorkflowExecutionFacadeClientIntTestConfiguration {
 
         @Bean
-        EmbeddedProjectDeploymentIds embeddedProjectDeploymentIds() {
-            return new EmbeddedProjectDeploymentIds();
+        OwnedProjectDeploymentIds embeddedProjectDeploymentIds() {
+            return new OwnedProjectDeploymentIds();
         }
 
         @Bean
         ProjectDeploymentOwnerContributor embeddedProjectDeploymentOwnerContributor(
-            EmbeddedProjectDeploymentIds embeddedProjectDeploymentIds) {
+            OwnedProjectDeploymentIds embeddedProjectDeploymentIds) {
 
             return ProjectDeploymentOwnerContributor.of(
                 ProjectDeploymentOwner.EMBEDDED, embeddedProjectDeploymentIds::getConditionTemplate);
+        }
+
+        @Bean
+        OwnedProjectDeploymentIds mcpProjectDeploymentIds() {
+            return new OwnedProjectDeploymentIds();
+        }
+
+        @Bean
+        ProjectDeploymentOwnerContributor mcpProjectDeploymentOwnerContributor(
+            OwnedProjectDeploymentIds mcpProjectDeploymentIds) {
+
+            return ProjectDeploymentOwnerContributor.of(
+                ProjectDeploymentOwner.MCP_SERVER, mcpProjectDeploymentIds::getConditionTemplate);
         }
 
         @Bean

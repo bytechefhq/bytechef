@@ -11,10 +11,12 @@ import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
+import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
@@ -75,6 +77,13 @@ public class AutomationConfigurationGrpcServerConfiguration {
     }
 
     @Bean
+    ProjectOwnershipRemoteServiceGrpcServer projectOwnershipRemoteServiceGrpcServer(
+        ProjectOwnershipService projectOwnershipService) {
+
+        return new ProjectOwnershipRemoteServiceGrpcServer(projectOwnershipService);
+    }
+
+    @Bean
     ProjectRemoteServiceGrpcServer projectRemoteServiceGrpcServer(
         ProjectService projectService, AutomationConfigurationProtoMapper automationConfigurationProtoMapper) {
 
@@ -95,6 +104,14 @@ public class AutomationConfigurationGrpcServerConfiguration {
         SubflowAiAgentDataSource subflowAiAgentDataSource) {
 
         return new SubflowAiAgentDataSourceRemoteServiceGrpcServer(subflowAiAgentDataSource);
+    }
+
+    @Bean
+    SubflowDataSourceRemoteServiceGrpcServer subflowDataSourceRemoteServiceGrpcServer(
+        ObjectMapper objectMapper, SubflowDataSource subflowDataSource) {
+
+        return new SubflowDataSourceRemoteServiceGrpcServer(
+            subflowDataSource, new SubflowPropertyProtoMapper(objectMapper));
     }
 
     @Bean

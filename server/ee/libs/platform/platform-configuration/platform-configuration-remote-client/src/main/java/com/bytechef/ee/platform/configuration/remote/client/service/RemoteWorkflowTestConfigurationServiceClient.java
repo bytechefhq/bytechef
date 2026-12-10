@@ -11,6 +11,8 @@ import com.bytechef.ee.platform.configuration.remote.grpc.PlatformConfigurationP
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.InputsResponse;
+import com.bytechef.ee.platform.configuration.remote.grpc.proto.RemoteWorkflowTestConfigurationConnections;
+import com.bytechef.ee.platform.configuration.remote.grpc.proto.WorkflowTestConfigurationConnectionsRequest;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.WorkflowTestConfigurationInputsRequest;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.WorkflowTestConfigurationRemoteServiceGrpc;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.WorkflowTestConfigurationRemoteServiceGrpc.WorkflowTestConfigurationRemoteServiceBlockingStub;
@@ -93,7 +95,21 @@ public class RemoteWorkflowTestConfigurationServiceClient implements WorkflowTes
     public List<WorkflowTestConfigurationConnection> getWorkflowTestConfigurationConnections(
         String workflowId, String workflowNodeName, long environmentId) {
 
-        throw new UnsupportedOperationException();
+        RemoteWorkflowTestConfigurationConnections remoteWorkflowTestConfigurationConnections =
+            getStub().getWorkflowTestConfigurationConnections(
+                WorkflowTestConfigurationConnectionsRequest.newBuilder()
+                    .setEnvironmentId(environmentId)
+                    .setWorkflowId(workflowId)
+                    .setWorkflowNodeName(workflowNodeName)
+                    .build());
+
+        return remoteWorkflowTestConfigurationConnections.getConnectionsList()
+            .stream()
+            .map(
+                connection -> new WorkflowTestConfigurationConnection(
+                    connection.getConnectionId(), connection.getWorkflowConnectionKey(),
+                    connection.getWorkflowNodeName()))
+            .toList();
     }
 
     @Override

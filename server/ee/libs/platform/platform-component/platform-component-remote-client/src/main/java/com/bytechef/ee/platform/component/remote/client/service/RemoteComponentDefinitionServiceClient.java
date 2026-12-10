@@ -17,6 +17,8 @@ import com.bytechef.ee.platform.component.remote.grpc.proto.GetComponentDefiniti
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetComponentDefinitionVersionsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetComponentDefinitionsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetConnectionComponentDefinitionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteAgentChannelDefinition;
+import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteAgentChannelDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteComponentDefinition;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteComponentDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.SearchComponentDefinitionsRequest;
@@ -30,6 +32,7 @@ import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.google.protobuf.Empty;
 import com.google.protobuf.Message;
 import io.grpc.StatusRuntimeException;
 import java.time.Duration;
@@ -95,7 +98,10 @@ public class RemoteComponentDefinitionServiceClient implements ComponentDefiniti
 
     @Override
     public Optional<AgentChannelDefinition> fetchAgentChannelDefinition(String name) {
-        throw new UnsupportedOperationException();
+        return getAgentChannelDefinitions()
+            .stream()
+            .filter(agentChannelDefinition -> name.equals(agentChannelDefinition.getName()))
+            .findFirst();
     }
 
     @Override
@@ -126,7 +132,22 @@ public class RemoteComponentDefinitionServiceClient implements ComponentDefiniti
 
     @Override
     public List<AgentChannelDefinition> getAgentChannelDefinitions() {
-        throw new UnsupportedOperationException();
+        Map<String, AgentChannelDefinition> agentChannelDefinitions = new LinkedHashMap<>();
+
+        for (ServiceInstance serviceInstance : workerInstances.getInstances()) {
+            RemoteAgentChannelDefinitions remoteAgentChannelDefinitions = getStub(serviceInstance)
+                .getAgentChannelDefinitions(Empty.getDefaultInstance());
+
+            for (RemoteAgentChannelDefinition remoteAgentChannelDefinition : remoteAgentChannelDefinitions
+                .getAgentChannelDefinitionsList()) {
+
+                agentChannelDefinitions.putIfAbsent(
+                    remoteAgentChannelDefinition.getName(),
+                    componentProtoMapper.toAgentChannelDefinition(remoteAgentChannelDefinition));
+            }
+        }
+
+        return List.copyOf(agentChannelDefinitions.values());
     }
 
     @Override

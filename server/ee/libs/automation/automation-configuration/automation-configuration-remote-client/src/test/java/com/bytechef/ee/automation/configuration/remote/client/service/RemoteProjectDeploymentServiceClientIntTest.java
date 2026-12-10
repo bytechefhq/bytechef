@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.ee.automation.configuration.remote.client.config.AutomationConfigurationIntTestData;
 import com.bytechef.ee.automation.configuration.remote.client.config.AutomationConfigurationRemoteClientIntTestConfiguration;
@@ -29,6 +30,7 @@ import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +97,34 @@ class RemoteProjectDeploymentServiceClientIntTest {
         server.shutdownNow();
 
         automationConfigurationIntTestData.deleteAll();
+    }
+
+    @Test
+    void testGetOwnedProjectDeploymentIdsWithAndWithoutAnEnvironment() {
+        for (Environment environment : Arrays.asList(null, Environment.STAGING)) {
+            assertThat(
+                remoteProjectDeploymentServiceClient.getOwnedProjectDeploymentIds(
+                    ProjectDeploymentOwner.MCP_SERVER, environment, workspace.getId()))
+                        .isEqualTo(
+                            projectDeploymentService.getOwnedProjectDeploymentIds(
+                                ProjectDeploymentOwner.MCP_SERVER, environment, workspace.getId()));
+        }
+    }
+
+    @Test
+    void testFetchProjectDeployment() {
+        Project project = automationConfigurationIntTestData.createProject("Fetched", workspace.getId());
+
+        ProjectDeployment projectDeployment = automationConfigurationIntTestData.createProjectDeployment(
+            "Fetched Deployment", project.getId(), 1, Environment.STAGING, List.of());
+
+        assertThat(remoteProjectDeploymentServiceClient.fetchProjectDeployment(projectDeployment.getId()))
+            .get()
+            .extracting(ProjectDeployment::getName)
+            .isEqualTo("Fetched Deployment");
+        assertThat(remoteProjectDeploymentServiceClient.fetchProjectDeployment(Long.MAX_VALUE)).isEmpty();
+        assertThat(remoteProjectDeploymentServiceClient.getProjectDeploymentId(project.getId(), Environment.STAGING))
+            .isEqualTo(projectDeployment.getId());
     }
 
     @Test

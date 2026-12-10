@@ -128,6 +128,15 @@ class RemoteProjectWorkflowServiceClientIntTest {
     }
 
     @Test
+    void testGetProjectWorkflowByIdAndByWorkflowId() {
+        assertThat(remoteProjectWorkflowServiceClient.getProjectWorkflow(draftProjectWorkflow.getId())
+            .getWorkflowId()).isEqualTo(draftProjectWorkflow.getWorkflowId());
+        assertThat(
+            remoteProjectWorkflowServiceClient.getWorkflowProjectWorkflow(publishedProjectWorkflow.getWorkflowId())
+                .getId()).isEqualTo(publishedProjectWorkflow.getId());
+    }
+
+    @Test
     void testFetchProjectWorkflowWorkflowIdResolvesTheDeployedVersion() {
         assertThat(
             remoteProjectWorkflowServiceClient.fetchProjectWorkflowWorkflowId(

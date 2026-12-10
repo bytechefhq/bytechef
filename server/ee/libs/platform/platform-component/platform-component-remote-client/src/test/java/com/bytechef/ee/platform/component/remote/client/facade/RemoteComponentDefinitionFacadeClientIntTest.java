@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.component.remote.client.facade;
 
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.COMPONENT_NAME;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.config.ApplicationProperties;
@@ -16,6 +17,7 @@ import com.bytechef.ee.platform.component.remote.client.config.ComponentRemoteCl
 import com.bytechef.ee.platform.component.remote.client.config.ComponentWorker;
 import com.bytechef.ee.platform.component.remote.client.config.ComponentWorkerFactory;
 import com.bytechef.platform.component.domain.Option;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -62,7 +64,8 @@ class RemoteComponentDefinitionFacadeClientIntTest {
         componentWorker = componentWorkerFactory.start("worker-1");
 
         remoteComponentDefinitionFacadeClient = new RemoteComponentDefinitionFacadeClient(
-            applicationProperties, ComponentWorker.grpcChannels(componentWorker),
+            applicationProperties, mock(ComponentDefinitionService.class),
+            ComponentWorker.grpcChannels(componentWorker),
             ComponentWorker.discoveryClient(componentWorker), objectMapper);
     }
 

@@ -14,11 +14,14 @@ import com.bytechef.ee.platform.component.remote.grpc.proto.GetComponentDefiniti
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetComponentDefinitionVersionsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetComponentDefinitionsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetConnectionComponentDefinitionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteAgentChannelDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteComponentDefinition;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteComponentDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.SearchComponentDefinitionsRequest;
+import com.bytechef.platform.component.domain.AgentChannelDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.google.protobuf.Empty;
 import io.grpc.stub.StreamObserver;
 import java.util.List;
 import java.util.Optional;
@@ -133,6 +136,20 @@ public class ComponentDefinitionRemoteServiceGrpcServer
 
         responseObserver.onNext(
             toRemoteComponentDefinitions(componentDefinitionService.getComponentDefinitions(request.getQuery(), null)));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getAgentChannelDefinitions(
+        Empty request, StreamObserver<RemoteAgentChannelDefinitions> responseObserver) {
+
+        RemoteAgentChannelDefinitions.Builder builder = RemoteAgentChannelDefinitions.newBuilder();
+
+        for (AgentChannelDefinition agentChannelDefinition : componentDefinitionService.getAgentChannelDefinitions()) {
+            builder.addAgentChannelDefinitions(componentProtoMapper.toProto(agentChannelDefinition));
+        }
+
+        responseObserver.onNext(builder.build());
         responseObserver.onCompleted();
     }
 

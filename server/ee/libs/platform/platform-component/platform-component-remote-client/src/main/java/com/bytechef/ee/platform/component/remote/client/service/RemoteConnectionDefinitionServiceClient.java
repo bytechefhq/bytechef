@@ -137,17 +137,10 @@ public class RemoteConnectionDefinitionServiceClient implements ConnectionDefini
         String componentName, int connectionVersion, AuthorizationType authorizationType,
         Map<String, ?> connectionParameters) {
 
-        GetOAuth2AuthorizationParametersRequest.Builder builder = GetOAuth2AuthorizationParametersRequest.newBuilder()
-            .setComponentName(componentName)
-            .setConnectionVersion(connectionVersion)
-            .setConnectionParameters(componentProtoMapper.toBytes(connectionParameters));
-
-        if (authorizationType != null) {
-            builder.setAuthorizationType(authorizationType.name());
-        }
-
         RemoteOAuth2AuthorizationParameters remoteOAuth2AuthorizationParameters =
-            getStub(workerInstances.getInstance(componentName)).getOAuth2AuthorizationParameters(builder.build());
+            getStub(workerInstances.getInstance(componentName)).getOAuth2AuthorizationParameters(
+                toGetOAuth2AuthorizationParametersRequest(
+                    componentName, connectionVersion, authorizationType, connectionParameters));
 
         return componentProtoMapper.toOAuth2AuthorizationParameters(remoteOAuth2AuthorizationParameters);
     }
@@ -203,7 +196,12 @@ public class RemoteConnectionDefinitionServiceClient implements ConnectionDefini
         String componentName, int connectionVersion, AuthorizationType authorizationType,
         Map<String, ?> connectionParameters) {
 
-        throw new UnsupportedOperationException();
+        StringResponse stringResponse = getStub(workerInstances.getInstance(componentName))
+            .getProtectedResourceUrl(
+                toGetOAuth2AuthorizationParametersRequest(
+                    componentName, connectionVersion, authorizationType, connectionParameters));
+
+        return stringResponse.hasValue() ? Optional.of(stringResponse.getValue()) : Optional.empty();
     }
 
     @Override
@@ -263,5 +261,21 @@ public class RemoteConnectionDefinitionServiceClient implements ConnectionDefini
             .stream()
             .map(componentProtoMapper::toConnectionDefinition)
             .toList();
+    }
+
+    private GetOAuth2AuthorizationParametersRequest toGetOAuth2AuthorizationParametersRequest(
+        String componentName, int connectionVersion, AuthorizationType authorizationType,
+        Map<String, ?> connectionParameters) {
+
+        GetOAuth2AuthorizationParametersRequest.Builder builder = GetOAuth2AuthorizationParametersRequest.newBuilder()
+            .setComponentName(componentName)
+            .setConnectionVersion(connectionVersion)
+            .setConnectionParameters(componentProtoMapper.toBytes(connectionParameters));
+
+        if (authorizationType != null) {
+            builder.setAuthorizationType(authorizationType.name());
+        }
+
+        return builder.build();
     }
 }

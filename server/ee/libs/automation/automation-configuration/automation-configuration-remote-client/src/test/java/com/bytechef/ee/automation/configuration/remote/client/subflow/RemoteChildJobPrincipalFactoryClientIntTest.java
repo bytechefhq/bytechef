@@ -29,6 +29,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.ServerInterceptors;
@@ -181,5 +182,37 @@ class RemoteChildJobPrincipalFactoryClientIntTest {
             referenceJobId, new JobParametersDTO(linkedWorkflow.getId())))
                 .isInstanceOf(StatusRuntimeException.class)
                 .hasMessageContaining("no principal found for reference job " + referenceJobId);
+    }
+
+    @Test
+    void testFetchPrincipalLinkedTargetReturnsTheDeploymentAndWorkflowTheChildRunsUnder() {
+        Workspace workspace = automationConfigurationIntTestData.createWorkspace("workspace");
+
+        Project project = automationConfigurationIntTestData.createProject("Live Project", workspace.getId());
+
+        ProjectDeployment projectDeployment = automationConfigurationIntTestData.createProjectDeployment(
+            "Live Deployment", project.getId(), 1, Environment.PRODUCTION, List.of());
+
+        Workflow parentWorkflow = automationConfigurationIntTestData.createWorkflow("Parent");
+        Workflow childWorkflow = automationConfigurationIntTestData.createWorkflow("Child");
+
+        automationConfigurationIntTestData.createProjectDeploymentWorkflow(
+            projectDeployment.getId(), childWorkflow.getId(), true, Map.of(), List.of());
+
+        long parentJobId = principalJobFacade.createJob(
+            new JobParametersDTO(parentWorkflow.getId()), projectDeployment.getId(), PlatformType.AUTOMATION);
+
+        assertThat(remoteChildJobPrincipalFactoryClient.fetchPrincipalLinkedTarget(parentJobId, childWorkflow.getId()))
+            .contains(new ChildJobTarget(projectDeployment.getId(), childWorkflow.getId()));
+    }
+
+    @Test
+    void testFetchPrincipalLinkedTargetOfAReferenceWithoutAPrincipalIsEmpty() {
+        Workflow referenceWorkflow = automationConfigurationIntTestData.createWorkflow("Reference");
+
+        long referenceJobId = jobFacade.createJob(new JobParametersDTO(referenceWorkflow.getId()));
+
+        assertThat(remoteChildJobPrincipalFactoryClient.fetchPrincipalLinkedTarget(referenceJobId, "latest"))
+            .isEmpty();
     }
 }

@@ -10,6 +10,7 @@ package com.bytechef.ee.atlas.execution.remote.grpc;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.FailedLeafJobTaskExecutionsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteTaskExecution;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteTaskExecutions;
@@ -17,6 +18,7 @@ import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionRemoteServ
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -110,14 +112,44 @@ public class TaskExecutionRemoteServiceGrpcServer
 
     @Override
     public void fetchLastJobTaskExecution(IdRequest request, StreamObserver<TaskExecutionResult> responseObserver) {
-        Optional<TaskExecution> taskExecution = taskExecutionService.fetchLastJobTaskExecution(request.getId());
+        responseObserver.onNext(
+            toTaskExecutionResult(taskExecutionService.fetchLastJobTaskExecution(request.getId())));
+        responseObserver.onCompleted();
+    }
 
+    @Override
+    public void fetchLastFailedJobTaskExecution(
+        IdRequest request, StreamObserver<TaskExecutionResult> responseObserver) {
+
+        responseObserver.onNext(
+            toTaskExecutionResult(taskExecutionService.fetchLastFailedJobTaskExecution(request.getId())));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void fetchTaskExecution(IdRequest request, StreamObserver<TaskExecutionResult> responseObserver) {
+        responseObserver.onNext(toTaskExecutionResult(taskExecutionService.fetchTaskExecution(request.getId())));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getLatestAttemptFailedLeafJobTaskExecutions(
+        FailedLeafJobTaskExecutionsRequest request, StreamObserver<RemoteTaskExecutions> responseObserver) {
+
+        responseObserver.onNext(
+            atlasExecutionProtoMapper.toRemoteTaskExecutions(
+                taskExecutionService.getLatestAttemptFailedLeafJobTaskExecutions(
+                    request.getJobId(), List.copyOf(request.getSupersededTaskExecutionIdsList()),
+                    request.getPageNumber(), request.getPageSize())));
+        responseObserver.onCompleted();
+    }
+
+    private TaskExecutionResult toTaskExecutionResult(Optional<TaskExecution> taskExecutionOptional) {
         TaskExecutionResult.Builder builder = TaskExecutionResult.newBuilder();
 
-        taskExecution.ifPresent(
-            curTaskExecution -> builder.setTaskExecution(atlasExecutionProtoMapper.toProto(curTaskExecution)));
+        taskExecutionOptional.ifPresent(
+            taskExecution -> builder.setTaskExecution(atlasExecutionProtoMapper.toProto(taskExecution)));
 
-        responseObserver.onNext(builder.build());
-        responseObserver.onCompleted();
+        return builder.build();
     }
 }

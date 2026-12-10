@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.component.remote.client.service;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.COMPONENT_NAME;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.ITEM_HOOK_TRIGGER;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.NEW_ITEM_TRIGGER;
+import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.NEW_MESSAGE_TRIGGER;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.ee.platform.component.remote.client.config.ComponentRemoteClientIntTestConfiguration;
@@ -80,7 +81,7 @@ class RemoteTriggerDefinitionServiceClientIntTest {
             .isEqualTo(triggerDefinitionService.getTriggerDefinitions("webhook", 1));
         assertThat(remoteTriggerDefinitionServiceClient.getTriggerDefinitions(COMPONENT_NAME, 1))
             .extracting(TriggerDefinition::getName)
-            .containsExactly(NEW_ITEM_TRIGGER, ITEM_HOOK_TRIGGER);
+            .containsExactly(NEW_ITEM_TRIGGER, NEW_MESSAGE_TRIGGER, ITEM_HOOK_TRIGGER);
     }
 
     @Test
@@ -111,5 +112,35 @@ class RemoteTriggerDefinitionServiceClientIntTest {
             remoteTriggerDefinitionServiceClient.executeWorkflowNodeDescription(
                 COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, Map.of("status", "open")))
                     .isEqualTo("New open item");
+    }
+
+    @Test
+    void testTriggerDefinesConnectionMatchesTheWorker() {
+        assertThat(remoteTriggerDefinitionServiceClient.triggerDefinesConnection(COMPONENT_NAME, 1, NEW_ITEM_TRIGGER))
+            .isEqualTo(triggerDefinitionService.triggerDefinesConnection(COMPONENT_NAME, 1, NEW_ITEM_TRIGGER));
+    }
+
+    @Test
+    void testPropertyHasOptionsDataSourceOnlyForPropertiesWithAnOptionsFunction() {
+        assertThat(
+            remoteTriggerDefinitionServiceClient.propertyHasOptionsDataSource(
+                COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, "status"))
+                    .isTrue();
+        assertThat(
+            remoteTriggerDefinitionServiceClient.propertyHasOptionsDataSource(
+                COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, "filters"))
+                    .isFalse();
+    }
+
+    @Test
+    void testGetPropertyLookupDependsOnReturnsThePropertysDependencies() {
+        assertThat(
+            remoteTriggerDefinitionServiceClient.getPropertyLookupDependsOn(
+                COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, "workflow"))
+                    .containsExactly("status");
+        assertThat(
+            remoteTriggerDefinitionServiceClient.getPropertyLookupDependsOn(
+                COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, "status"))
+                    .isEmpty();
     }
 }

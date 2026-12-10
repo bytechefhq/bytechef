@@ -11,9 +11,11 @@ import com.bytechef.ee.embedded.configuration.domain.AppEvent;
 import com.bytechef.ee.embedded.configuration.remote.grpc.EmbeddedConfigurationProtoMapper;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.AppEventRemoteServiceGrpc;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteAppEvents;
 import com.bytechef.ee.embedded.configuration.service.AppEventService;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.google.protobuf.Empty;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -54,7 +56,12 @@ public class RemoteAppEventServiceClient implements AppEventService {
 
     @Override
     public List<AppEvent> getAppEvents() {
-        throw new UnsupportedOperationException();
+        RemoteAppEvents remoteAppEvents = getStub().getAppEvents(Empty.getDefaultInstance());
+
+        return remoteAppEvents.getAppEventsList()
+            .stream()
+            .map(embeddedConfigurationProtoMapper::toAppEvent)
+            .toList();
     }
 
     @Override

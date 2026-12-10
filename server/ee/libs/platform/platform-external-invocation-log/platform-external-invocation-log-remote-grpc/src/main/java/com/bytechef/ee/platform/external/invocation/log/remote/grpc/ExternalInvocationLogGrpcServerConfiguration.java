@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.external.invocation.log.remote.grpc;
 
+import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
@@ -27,9 +28,11 @@ public class ExternalInvocationLogGrpcServerConfiguration {
 
     @Bean
     ExternalInvocationLogRemoteServiceGrpcServer externalInvocationLogRemoteServiceGrpcServer(
-        ApplicationEventPublisher applicationEventPublisher, ObjectMapper objectMapper) {
+        ApplicationEventPublisher applicationEventPublisher, ExternalInvocationLogService externalInvocationLogService,
+        ObjectMapper objectMapper) {
 
         return new ExternalInvocationLogRemoteServiceGrpcServer(
-            applicationEventPublisher, new ExternalInvocationEventProtoMapper(objectMapper));
+            applicationEventPublisher, new ExternalInvocationEventProtoMapper(objectMapper),
+            externalInvocationLogService);
     }
 }

@@ -3,6 +3,8 @@ server:
 
 bytechef:
   edition: EE
+  encryption:
+    provider: FILESYSTEM
   message-broker:
     provider: MEMORY
   file-storage:

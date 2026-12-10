@@ -28,6 +28,7 @@ service ConnectionRemoteService {
 }
 
 service ConnectionFacadeRemoteService {
+  rpc CheckDeletable(IdRequest) returns (google.protobuf.Empty);
   rpc Create(CreateConnectionDTORequest) returns (IdResponse);
   rpc Delete(IdRequest) returns (google.protobuf.Empty);
   rpc ExecuteConnectionRefresh(IdRequest) returns (IntResponse);
@@ -35,10 +36,15 @@ service ConnectionFacadeRemoteService {
   rpc GetConnection(IdRequest) returns (RemoteConnectionDTO);
   rpc GetConnectionTags(TypeRequest) returns (RemoteTags);
   rpc GetConnectionsByIds(ConnectionIdsTypeRequest) returns (RemoteConnectionDTOs);
+  rpc GetReauthorizationParameters(ReauthorizationParametersRequest) returns (ParametersResponse);
+  rpc IsConnectionUsed(IdRequest) returns (BoolResponse);
   rpc ReplaceAuthorizationParameters(ConnectionParametersRequest) returns (google.protobuf.Empty);
+  rpc ReplaceVersionedAuthorizationParameters(VersionedConnectionParametersRequest) returns (google.protobuf.Empty);
   rpc ToConnectionDTOs(RemoteConnections) returns (RemoteConnectionDTOs);
   rpc Update(UpdateConnectionDTORequest) returns (google.protobuf.Empty);
+  rpc UpdateCredentials(VersionedConnectionParametersRequest) returns (google.protobuf.Empty);
   rpc UpdateTags(UpdateConnectionDTOTagsRequest) returns (google.protobuf.Empty);
+  rpc UpdateWithParameters(UpdateConnectionDTOWithParametersRequest) returns (google.protobuf.Empty);
 }
 
 message RemoteConnection {
@@ -214,4 +220,29 @@ message UpdateConnectionDTORequest {
   repeated RemoteTag tags = 3;
   int32 version = 4;
   bool keep_tags = 5;
+}
+
+message BoolResponse {
+  bool value = 1;
+}
+
+message ReauthorizationParametersRequest {
+  int64 id = 1;
+  string component_name = 2;
+  int32 connection_version = 3;
+}
+
+message ParametersResponse {
+  bytes parameters = 1;
+}
+
+message VersionedConnectionParametersRequest {
+  int64 connection_id = 1;
+  bytes parameters = 2;
+  int32 version = 3;
+}
+
+message UpdateConnectionDTOWithParametersRequest {
+  UpdateConnectionDTORequest connection = 1;
+  bytes connection_parameters = 2;
 }

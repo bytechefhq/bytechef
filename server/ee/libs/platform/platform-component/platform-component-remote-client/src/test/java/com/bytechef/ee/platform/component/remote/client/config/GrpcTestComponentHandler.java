@@ -8,6 +8,8 @@
 package com.bytechef.ee.platform.component.remote.client.config;
 
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.agentChannel;
+import static com.bytechef.component.definition.ComponentDsl.agentRequest;
 import static com.bytechef.component.definition.ComponentDsl.authorization;
 import static com.bytechef.component.definition.ComponentDsl.clusterElement;
 import static com.bytechef.component.definition.ComponentDsl.component;
@@ -30,6 +32,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
+import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Option;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
@@ -47,6 +50,9 @@ import com.bytechef.platform.component.definition.AbstractComponentDefinitionWra
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterRootComponentDefinition;
 import com.bytechef.platform.component.definition.TriggerContextAware;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
+import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -56,6 +62,7 @@ import java.util.Objects;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import org.jspecify.annotations.Nullable;
+import org.springframework.ai.tool.ToolCallback;
 
 /**
  * @version ee
@@ -64,11 +71,14 @@ import org.jspecify.annotations.Nullable;
  */
 public class GrpcTestComponentHandler implements ComponentHandler {
 
+    public static final String AGENT_CHANNEL = "grpcTestChannel";
     public static final String COMPONENT_NAME = "grpcTest";
     public static final String ECHO_ACTION = "echo";
     public static final String ITEM_HOOK_TRIGGER = "itemHook";
     public static final String LOOKUP_TOOL = "lookup";
+    public static final String MCP_TOOLS = "mcpTools";
     public static final String NEW_ITEM_TRIGGER = "newItem";
+    public static final String NEW_MESSAGE_TRIGGER = "newMessage";
     public static final int POLL_LIMIT = 3;
     public static final String SLOW_ECHO_ACTION = "slowEcho";
     public static final Instant WEBHOOK_EXPIRATION_DATE = Instant.parse("2099-01-01T00:00:00Z");
@@ -96,6 +106,9 @@ public class GrpcTestComponentHandler implements ComponentHandler {
                                 .authorizationUrl(
                                     (connectionParameters, context) -> "https://auth.grpc-test.example.com/authorize")
                                 .scopes((connectionParameters, context) -> Map.of("items.read", true))
+                                .protectedResourceUrl(
+                                    (connectionParameters, context) -> "https://" +
+                                        connectionParameters.getString("region", "eu") + ".grpc-test.example.com/mcp")
                                 .refresh(
                                     (connectionParameters, context) -> new RefreshTokenResponse(
                                         "refreshed-" + connectionParameters.getString(Authorization.REFRESH_TOKEN),
@@ -106,6 +119,7 @@ public class GrpcTestComponentHandler implements ComponentHandler {
                             string("status")
                                 .options(
                                     (ActionDefinition.OptionsFunction<String>) GrpcTestComponentHandler::statusOptions)))
+                .agentChannels(agentChannel(AGENT_CHANNEL, newMessageTrigger()))
                 .actions(
                     action(ECHO_ACTION)
                         .title("Echo")
@@ -119,7 +133,8 @@ public class GrpcTestComponentHandler implements ComponentHandler {
                                 .properties((ActionDefinition.PropertiesFunction) GrpcTestComponentHandler::fields),
                             string("workflow")
                                 .options(
-                                    (ActionDefinition.OptionsFunction<String>) GrpcTestComponentHandler::workflowOptions))
+                                    (ActionDefinition.OptionsFunction<String>) GrpcTestComponentHandler::workflowOptions)
+                                .optionsLookupDependsOn("name"))
                         .output(
                             (ActionDefinition.OutputFunction) (
                                 inputParameters, connectionParameters,
@@ -144,6 +159,7 @@ public class GrpcTestComponentHandler implements ComponentHandler {
                             }))
                 .triggers(
                     newItemTrigger(),
+                    newMessageTrigger(),
                     trigger(ITEM_HOOK_TRIGGER)
                         .title("Item hook")
                         .type(TriggerType.DYNAMIC_WEBHOOK)
@@ -202,7 +218,17 @@ public class GrpcTestComponentHandler implements ComponentHandler {
                         .workflowNodeDescription(
                             (ClusterElementDefinition.WorkflowNodeDescriptionFunction) (
                                 inputParameters,
-                                context) -> "Look up " + inputParameters.getString("query")))
+                                context) -> "Look up " + inputParameters.getString("query")),
+                    clusterElement(MCP_TOOLS)
+                        .title("MCP Tools")
+                        .type(BaseToolFunction.TOOLS)
+                        .properties(
+                            string("scope"),
+                            string("toolName")
+                                .options(
+                                    (ClusterElementDefinition.OptionsFunction<String>) GrpcTestComponentHandler::queryOptions)
+                                .optionsLookupDependsOn("scope"))
+                        .object(() -> (McpToolsProviderFunction) GrpcTestComponentHandler::mcpToolsProvider))
                 .unifiedApi(unifiedApi(UnifiedApiCategory.CRM)));
     }
 
@@ -319,7 +345,8 @@ public class GrpcTestComponentHandler implements ComponentHandler {
                     .properties((TriggerDefinition.PropertiesFunction) GrpcTestComponentHandler::filters),
                 string("workflow")
                     .options(
-                        (TriggerDefinition.OptionsFunction<String>) GrpcTestComponentHandler::workflowOptions),
+                        (TriggerDefinition.OptionsFunction<String>) GrpcTestComponentHandler::workflowOptions)
+                    .optionsLookupDependsOn("status"),
                 dynamicProperties("workflowFields")
                     .properties(
                         (TriggerDefinition.PropertiesFunction) GrpcTestComponentHandler::workflowFields))
@@ -411,6 +438,49 @@ public class GrpcTestComponentHandler implements ComponentHandler {
                 .toLowerCase()
                 .contains(searchText.toLowerCase()))
             .toList();
+    }
+
+    @SuppressWarnings("PMD.UnusedFormalParameter")
+    private static McpToolsProvider mcpToolsProvider(
+        Parameters inputParameters, Parameters connectionParameters, Context context) {
+
+        String scope = inputParameters.getString("scope", "all");
+
+        return new McpToolsProvider() {
+
+            @Override
+            public ToolCallback[] getToolCallbacks() {
+                return new ToolCallback[0];
+            }
+
+            @Override
+            public List<McpRemoteTool> listTools() {
+                return List.of(
+                    new McpRemoteTool(
+                        scope + "-search", "Search", "Searches " + scope, Map.of("type", "object"),
+                        Map.of("type", "object"), Map.of("readOnlyHint", true)));
+            }
+
+            @Override
+            public Map<String, Object> callTool(String name, Map<String, Object> arguments) {
+                return Map.of("content", List.of(Map.of("type", "text", "text", name + ":" + arguments.get("query"))));
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+    }
+
+    private static ModifiableTriggerDefinition newMessageTrigger() {
+        return trigger(NEW_MESSAGE_TRIGGER)
+            .title("New message")
+            .type(TriggerType.STATIC_WEBHOOK)
+            .output()
+            .agentRequest(
+                agentRequest()
+                    .conversationId("channelId")
+                    .message("text"));
     }
 
     private static class GrpcTestComponentDefinition extends AbstractComponentDefinitionWrapper

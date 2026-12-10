@@ -9,18 +9,22 @@ package com.bytechef.ee.automation.workflow.execution.remote.grpc;
 
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO;
+import com.bytechef.automation.workflow.execution.dto.WorkflowExecutionSource;
 import com.bytechef.ee.automation.configuration.remote.grpc.AutomationConfigurationProtoMapper;
 import com.bytechef.ee.automation.workflow.execution.remote.grpc.proto.GetWorkflowExecutionsRequest;
 import com.bytechef.ee.automation.workflow.execution.remote.grpc.proto.RemoteWorkflowExecution;
 import com.bytechef.ee.automation.workflow.execution.remote.grpc.proto.RemoteWorkflowExecutionPage;
+import com.bytechef.ee.automation.workflow.execution.remote.grpc.proto.TaskExecutionResponse;
 import com.bytechef.ee.platform.configuration.remote.grpc.PlatformConfigurationProtoMapper;
 import com.bytechef.ee.remote.grpc.JsonBytes;
 import com.bytechef.platform.workflow.execution.dto.FocusPathElementDTO;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
+import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
 import com.bytechef.platform.workflow.execution.dto.TriggerExecutionDTO;
 import com.google.protobuf.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -38,6 +42,7 @@ public class WorkflowExecutionProtoMapper {
 
     private static final TypeReference<List<FocusPathElementDTO>> FOCUS_PATH_TYPE_REFERENCE = new TypeReference<>() {};
     private static final TypeReference<JobDTO> JOB_DTO_TYPE_REFERENCE = new TypeReference<>() {};
+    private static final TypeReference<TaskExecutionDTO> TASK_EXECUTION_DTO_TYPE_REFERENCE = new TypeReference<>() {};
     private static final TypeReference<TriggerExecutionDTO> TRIGGER_EXECUTION_DTO_TYPE_REFERENCE =
         new TypeReference<>() {};
 
@@ -63,6 +68,12 @@ public class WorkflowExecutionProtoMapper {
             ? PageRequest.of(remoteWorkflowExecutionPage.getPageNumber(), pageSize) : Pageable.unpaged();
 
         return new PageImpl<>(workflowExecutionDTOs, pageable, remoteWorkflowExecutionPage.getTotalElements());
+    }
+
+    public TaskExecutionResponse toProto(TaskExecutionDTO taskExecutionDTO) {
+        return TaskExecutionResponse.newBuilder()
+            .setTaskExecution(jsonBytes.write(taskExecutionDTO))
+            .build();
     }
 
     public RemoteWorkflowExecution toProto(WorkflowExecutionDTO workflowExecutionDTO) {
@@ -119,7 +130,8 @@ public class WorkflowExecutionProtoMapper {
     }
 
     public GetWorkflowExecutionsRequest toProto(
-        @Nullable Boolean embedded, @Nullable Long environmentId, Job.@Nullable Status jobStatus,
+        @Nullable Boolean embedded, @Nullable Long environmentId,
+        @Nullable WorkflowExecutionSource workflowExecutionSource, Job.@Nullable Status jobStatus,
         @Nullable Instant jobStartDate, @Nullable Instant jobEndDate, @Nullable Long projectId,
         @Nullable Long projectDeploymentId, @Nullable Long connectedUserId, @Nullable String workflowId,
         @Nullable Integer projectVersion, long workspaceId, int pageNumber) {
@@ -134,6 +146,10 @@ public class WorkflowExecutionProtoMapper {
 
         if (environmentId != null) {
             builder.setEnvironmentId(environmentId);
+        }
+
+        if (workflowExecutionSource != null) {
+            builder.setWorkflowExecutionSource(workflowExecutionSource.name());
         }
 
         if (jobStatus != null) {
@@ -177,6 +193,12 @@ public class WorkflowExecutionProtoMapper {
         }
 
         return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
+    }
+
+    public TaskExecutionDTO toTaskExecutionDTO(TaskExecutionResponse taskExecutionResponse) {
+        return Objects.requireNonNull(
+            jsonBytes.read(taskExecutionResponse.getTaskExecution(), TASK_EXECUTION_DTO_TYPE_REFERENCE),
+            "taskExecution");
     }
 
     public WorkflowExecutionDTO toWorkflowExecutionDTO(RemoteWorkflowExecution remoteWorkflowExecution) {
