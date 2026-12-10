@@ -190,6 +190,33 @@ class RemoteIntegrationInstanceConfigurationServiceClientIntTest {
     }
 
     @Test
+    void testFetchIntegrationInstanceConfigurationFindsItByUuidOnlyInItsEnvironment() {
+        long integrationId = createIntegration();
+
+        IntegrationInstanceConfiguration integrationInstanceConfiguration = createConfiguration(
+            integrationId, Environment.PRODUCTION, Map.of("apiKey", "secret"));
+
+        assertThat(
+            remoteIntegrationInstanceConfigurationServiceClient.fetchIntegrationInstanceConfiguration(
+                integrationInstanceConfiguration.getUuid(), Environment.PRODUCTION))
+                    .hasValueSatisfying(
+                        remoteIntegrationInstanceConfiguration -> assertThat(remoteIntegrationInstanceConfiguration)
+                            .usingRecursiveComparison()
+                            .ignoringCollectionOrder()
+                            .isEqualTo(
+                                integrationInstanceConfigurationService.getIntegrationInstanceConfiguration(
+                                    integrationInstanceConfiguration.getId())));
+        assertThat(
+            remoteIntegrationInstanceConfigurationServiceClient.fetchIntegrationInstanceConfiguration(
+                integrationInstanceConfiguration.getUuid(), Environment.STAGING))
+                    .isEmpty();
+        assertThat(
+            remoteIntegrationInstanceConfigurationServiceClient.fetchIntegrationInstanceConfiguration(
+                UUID.randomUUID(), Environment.PRODUCTION))
+                    .isEmpty();
+    }
+
+    @Test
     void testIsIntegrationInstanceConfigurationEnabledReflectsTheStoredFlag() {
         long integrationId = createIntegration();
 

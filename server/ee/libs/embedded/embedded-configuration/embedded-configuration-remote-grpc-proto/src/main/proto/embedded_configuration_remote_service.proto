@@ -18,6 +18,8 @@ service IntegrationRemoteService {
 }
 
 service IntegrationInstanceConfigurationRemoteService {
+  rpc FetchIntegrationInstanceConfiguration(IntegrationInstanceConfigurationUuidRequest)
+      returns (IntegrationInstanceConfigurationResult);
   rpc GetIntegrationInstanceConfiguration(IdRequest) returns (RemoteIntegrationInstanceConfiguration);
   rpc GetIntegrationInstanceConfigurations(IdsRequest) returns (RemoteIntegrationInstanceConfigurations);
   rpc GetIntegrationInstanceConfigurationsByFilter(IntegrationInstanceConfigurationsFilterRequest)
@@ -130,6 +132,15 @@ message ConfigurationWorkflowRequest {
   string workflow_id = 2;
   optional string workflow_node_name = 3;
   optional string workflow_connection_key = 4;
+}
+
+message IntegrationInstanceConfigurationUuidRequest {
+  string uuid = 1;
+  int32 environment = 2;
+}
+
+message IntegrationInstanceConfigurationResult {
+  optional RemoteIntegrationInstanceConfiguration integration_instance_configuration = 1;
 }
 
 message IntegrationInstanceConfigurationsFilterRequest {

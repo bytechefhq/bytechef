@@ -7,10 +7,13 @@
 
 package com.bytechef.ee.embedded.configuration.remote.grpc;
 
+import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdsRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceConfigurationRemoteServiceGrpc;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceConfigurationResult;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceConfigurationUuidRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceConfigurationsFilterRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceConfiguration;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.RemoteIntegrationInstanceConfigurations;
@@ -18,6 +21,8 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigu
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * @version ee
@@ -37,6 +42,27 @@ public class IntegrationInstanceConfigurationRemoteServiceGrpcServer
 
         this.embeddedConfigurationProtoMapper = embeddedConfigurationProtoMapper;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
+    }
+
+    @Override
+    public void fetchIntegrationInstanceConfiguration(
+        IntegrationInstanceConfigurationUuidRequest request,
+        StreamObserver<IntegrationInstanceConfigurationResult> responseObserver) {
+
+        Optional<IntegrationInstanceConfiguration> integrationInstanceConfigurationOptional =
+            integrationInstanceConfigurationService.fetchIntegrationInstanceConfiguration(
+                UUID.fromString(request.getUuid()),
+                EmbeddedConfigurationProtoMapper.toEnvironment(request.getEnvironment()));
+
+        IntegrationInstanceConfigurationResult.Builder builder = IntegrationInstanceConfigurationResult.newBuilder();
+
+        if (integrationInstanceConfigurationOptional.isPresent()) {
+            builder.setIntegrationInstanceConfiguration(
+                embeddedConfigurationProtoMapper.toProto(integrationInstanceConfigurationOptional.get()));
+        }
+
+        responseObserver.onNext(builder.build());
+        responseObserver.onCompleted();
     }
 
     @Override
