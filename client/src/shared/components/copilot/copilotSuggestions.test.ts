@@ -1,0 +1,69 @@
+import {COPILOT_SUGGESTIONS, getCopilotSuggestions} from '@/shared/components/copilot/copilotSuggestions';
+import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
+import {describe, expect, it} from 'vitest';
+
+const prompts = (source: Source | undefined) => getCopilotSuggestions(source).map((suggestion) => suggestion.prompt);
+
+describe('getCopilotSuggestions', () => {
+    it('keeps the workflow editor suggestions for the workflow editor', () => {
+        expect(prompts(Source.WORKFLOW_EDITOR)).toEqual([
+            'Describe what this workflow does end-to-end.',
+            'Which properties of this action are required?',
+            'Search for an action that can send an email',
+            'How do I implement conditional branching in workflows?',
+        ]);
+    });
+
+    it('shares the workflow editor suggestions with the embedded workflow editor', () => {
+        expect(getCopilotSuggestions(Source.WORKFLOW_EDITOR_EMBEDDED)).toBe(
+            getCopilotSuggestions(Source.WORKFLOW_EDITOR)
+        );
+    });
+
+    it('offers schema suggestions in the JSON schema builder', () => {
+        expect(prompts(Source.JSON_SCHEMA_BUILDER)).toContain('Explain this schema field by field.');
+        expect(prompts(Source.JSON_SCHEMA_BUILDER)).toContain('Add a required email property to this schema.');
+    });
+
+    it('offers sample data suggestions for sample output', () => {
+        expect(prompts(Source.SAMPLE_OUTPUT)).toEqual([
+            'Generate a realistic sample output for this step.',
+            'Add a few more items to this array.',
+            'Explain the structure of this sample output.',
+        ]);
+    });
+
+    it('never offers workflow editor suggestions outside the workflow editor', () => {
+        const workflowEditorPrompts = prompts(Source.WORKFLOW_EDITOR);
+
+        Object.entries(COPILOT_SUGGESTIONS)
+            .filter(([source]) => source !== Source.WORKFLOW_EDITOR && source !== Source.WORKFLOW_EDITOR_EMBEDDED)
+            .forEach(([, suggestions]) => {
+                suggestions?.forEach((suggestion) => {
+                    expect(workflowEditorPrompts).not.toContain(suggestion.prompt);
+                });
+            });
+    });
+
+    it('gives every source with suggestions three or four of them, each split into title and label', () => {
+        Object.values(COPILOT_SUGGESTIONS).forEach((suggestions) => {
+            expect(suggestions?.length).toBeGreaterThanOrEqual(3);
+            expect(suggestions?.length).toBeLessThanOrEqual(4);
+
+            suggestions?.forEach((suggestion) => {
+                expect(suggestion.title).toBeTruthy();
+                expect(suggestion.label).toBeTruthy();
+                expect(suggestion.prompt).toBeTruthy();
+            });
+        });
+    });
+
+    it('returns no suggestions for a source without an entry', () => {
+        expect(getCopilotSuggestions(Source.DATA_TABLE)).toEqual([]);
+        expect(getCopilotSuggestions(Source.KNOWLEDGE_BASE)).toEqual([]);
+    });
+
+    it('returns no suggestions without a source', () => {
+        expect(getCopilotSuggestions(undefined)).toEqual([]);
+    });
+});
