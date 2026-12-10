@@ -7,8 +7,11 @@ import ProjectTemplate from '../ProjectTemplate';
 const hoisted = vi.hoisted(() => ({
     captureProjectCreatedFromTemplate: vi.fn(),
     captureProjectWorkflowCreatedFromTemplate: vi.fn(),
+    isPending: false,
     mutate: vi.fn(),
     navigate: vi.fn(),
+    toast: vi.fn(),
+    workspaces: [{id: 7, name: 'Marketing Ops'}] as Array<{id: number; name: string}> | undefined,
 }));
 
 vi.mock('react-router-dom', async () => {
@@ -26,6 +29,24 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
         selector({currentWorkspaceId: 7}),
 }));
 
+vi.mock('@/shared/stores/useAuthenticationStore', () => ({
+    useAuthenticationStore: (selector: (state: {account: {id: number}}) => unknown) => selector({account: {id: 3}}),
+}));
+
+vi.mock('@/shared/queries/automation/workspaces.queries', () => ({
+    useGetUserWorkspacesQuery: () => ({data: hoisted.workspaces}),
+}));
+
+vi.mock('sonner', () => ({toast: hoisted.toast}));
+
+vi.mock('@/pages/automation/template/components/WorkflowTemplatePreview', () => ({
+    default: ({workflow}: {workflow: {label: string; tasks: Array<{label?: string}>}}) => (
+        <div data-testid="workflow-preview">
+            {workflow.label}: {workflow.tasks.map((task) => task.label).join(', ')}
+        </div>
+    ),
+}));
+
 vi.mock('@/shared/hooks/useAnalytics', () => ({
     useAnalytics: () => ({
         captureProjectCreatedFromTemplate: hoisted.captureProjectCreatedFromTemplate,
@@ -34,8 +55,9 @@ vi.mock('@/shared/hooks/useAnalytics', () => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useImportProjectTemplateMutation: (options: {onSuccess: () => void}) => ({
-        mutate: hoisted.mutate.mockImplementation(() => options.onSuccess()),
+    useImportProjectTemplateMutation: (options: {onSuccess: (data: {importProjectTemplate: string}) => void}) => ({
+        isPending: hoisted.isPending,
+        mutate: hoisted.mutate.mockImplementation(() => options.onSuccess({importProjectTemplate: '42'})),
     }),
     useProjectTemplateQuery: () => ({
         data: {
@@ -47,8 +69,29 @@ vi.mock('@/shared/middleware/graphql', () => ({
                 description: 'Template description',
                 project: {name: 'Template Project'},
                 workflows: [
-                    {id: 'workflow-1', label: 'First Workflow'},
-                    {id: 'workflow-2', label: 'Second Workflow'},
+                    {
+                        id: 'workflow-1',
+                        label: 'First Workflow',
+                        workflow: {
+                            description: null,
+                            label: 'First Workflow',
+                            tasks: [
+                                {
+                                    description: null,
+                                    label: 'Log it',
+                                    name: 'logger_1',
+                                    node: null,
+                                    type: 'logger/v1/info',
+                                },
+                            ],
+                            triggers: [],
+                        },
+                    },
+                    {
+                        id: 'workflow-2',
+                        label: 'Second Workflow',
+                        workflow: {description: null, label: 'Second Workflow', tasks: [], triggers: []},
+                    },
                 ],
             },
         },
@@ -58,13 +101,16 @@ vi.mock('@/shared/middleware/graphql', () => ({
 const renderProjectTemplate = () =>
     render(
         <MemoryRouter>
-            <ProjectTemplate fromInternalFlow />
+            <ProjectTemplate />
         </MemoryRouter>
     );
 
 describe('ProjectTemplate', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+
+        hoisted.isPending = false;
+        hoisted.workspaces = [{id: 7, name: 'Marketing Ops'}];
     });
 
     it('should import the template into the current workspace', async () => {
@@ -82,6 +128,53 @@ describe('ProjectTemplate', () => {
 
         expect(hoisted.captureProjectCreatedFromTemplate).toHaveBeenCalledTimes(1);
         expect(hoisted.captureProjectWorkflowCreatedFromTemplate).toHaveBeenCalledTimes(2);
-        expect(hoisted.navigate).toHaveBeenCalledWith('/automation/projects');
+        expect(hoisted.navigate).toHaveBeenCalledWith('/automation/projects', {state: {newlyCreatedProjectId: 42}});
+    });
+
+    it('should confirm the created project by name after a successful import', async () => {
+        renderProjectTemplate();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Import now'}));
+
+        expect(hoisted.toast).toHaveBeenCalledWith('Project "Template Project" created with 2 workflows.');
+    });
+
+    it('should name the workspace the project will be created in', () => {
+        renderProjectTemplate();
+
+        expect(screen.getByText('Marketing Ops')).toBeInTheDocument();
+    });
+
+    it('should fall back to the current workspace when its name is unknown', () => {
+        hoisted.workspaces = undefined;
+
+        renderProjectTemplate();
+
+        expect(screen.getByText('Creates a new project in your current workspace.')).toBeInTheDocument();
+    });
+
+    it('should disable the import button while the import is running', () => {
+        hoisted.isPending = true;
+
+        renderProjectTemplate();
+
+        expect(screen.getByRole('button', {name: 'Importing…'})).toBeDisabled();
+    });
+
+    it('should preview the first workflow of the template by default', () => {
+        renderProjectTemplate();
+
+        expect(screen.getByTestId('workflow-preview')).toHaveTextContent('First Workflow: Log it');
+        expect(screen.getByRole('button', {name: /First Workflow/})).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('should preview the workflow the user selects', async () => {
+        renderProjectTemplate();
+
+        await userEvent.click(screen.getByRole('button', {name: /Second Workflow/}));
+
+        expect(screen.getByTestId('workflow-preview')).toHaveTextContent('Second Workflow:');
+        expect(screen.getByRole('button', {name: /Second Workflow/})).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', {name: /First Workflow/})).toHaveAttribute('aria-pressed', 'false');
     });
 });

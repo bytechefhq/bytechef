@@ -1,26 +1,19 @@
 import Button from '@/components/Button/Button';
-import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ComponentRow from '@/pages/automation/template/components/ComponentRow';
 import TemplateLayoutContainer from '@/pages/automation/template/components/TemplateLayoutContainer';
-import WorkflowPreviewSvg from '@/pages/automation/template/workflow-template/components/WorkflowPreviewSvg';
-import {useAnalytics} from '@/shared/hooks/useAnalytics';
-import {useImportProjectTemplateMutation, useProjectTemplateQuery} from '@/shared/middleware/graphql';
-import {useState} from 'react';
-import {useNavigate, useParams} from 'react-router-dom';
+import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
+import {useProjectTemplateImport} from '@/pages/automation/template/project-template/hooks/useProjectTemplateImport';
+import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
+import {useProjectTemplateQuery} from '@/shared/middleware/graphql';
+import {Loader2Icon} from 'lucide-react';
+import {useMemo, useState} from 'react';
+import {useParams} from 'react-router-dom';
+import {twMerge} from 'tailwind-merge';
 
-const ProjectTemplate = ({
-    fromInternalFlow,
-    sharedProject = false,
-}: {
-    fromInternalFlow?: boolean;
-    sharedProject?: boolean;
-}) => {
+const ProjectTemplate = ({sharedProject = false}: {sharedProject?: boolean}) => {
     const [connectedComponents, setConnectedComponents] = useState<string[]>([]);
+    const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | undefined>();
 
-    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
-
-    const {captureProjectCreatedFromTemplate, captureProjectWorkflowCreatedFromTemplate} = useAnalytics();
-    const navigate = useNavigate();
     const {id} = useParams();
 
     const {data: {projectTemplate} = {}} = useProjectTemplateQuery({
@@ -28,31 +21,31 @@ const ProjectTemplate = ({
         sharedProject,
     });
 
-    const importProjectTemplateMutation = useImportProjectTemplateMutation({
-        onSuccess: () => {
-            captureProjectCreatedFromTemplate();
+    const projectName = projectTemplate?.project?.name;
 
-            projectTemplate?.workflows.forEach(() => captureProjectWorkflowCreatedFromTemplate());
-
-            void navigate('/automation/projects');
-        },
+    const {currentWorkspaceName, importPending, importProjectTemplate} = useProjectTemplateImport({
+        projectName,
+        sharedProject,
+        templateId: id!,
+        workflowCount: projectTemplate?.workflows.length ?? 0,
     });
 
-    const handleClick = () => {
-        importProjectTemplateMutation.mutate({
-            id: id!,
-            sharedProject,
-            workspaceId: currentWorkspaceId?.toString() ?? '',
-        });
-    };
+    const previewedTemplateWorkflow =
+        projectTemplate?.workflows.find((workflow) => workflow.id === selectedWorkflowId) ??
+        projectTemplate?.workflows[0];
+
+    const previewWorkflow = useMemo(
+        () => (previewedTemplateWorkflow ? toPreviewWorkflow(previewedTemplateWorkflow.workflow) : undefined),
+        [previewedTemplateWorkflow]
+    );
 
     return (
-        <TemplateLayoutContainer fromInternalFlow={fromInternalFlow}>
+        <TemplateLayoutContainer>
             <div className="flex w-7/12 flex-col space-y-5 p-6">
                 <div>
-                    <h1 className="mb-1 text-xl font-semibold text-primary">{projectTemplate?.project?.name}</h1>
+                    <h1 className="mb-1 text-xl font-semibold text-primary">{projectName}</h1>
 
-                    <p className="text-sm leading-relaxed text-muted-foreground">
+                    <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
                         {projectTemplate?.description || 'No description available.'}
                     </p>
                 </div>
@@ -67,9 +60,27 @@ const ProjectTemplate = ({
                                     (component) => component!.key === workflow!.id
                                 )!.value;
 
+                                const previewed = workflow.id === previewedTemplateWorkflow?.id;
+
                                 return (
                                     <div className="flex-1 space-y-4" key={workflow?.id}>
-                                        <h3 className="font-semibold">{workflow?.label}</h3>
+                                        <h3>
+                                            <button
+                                                aria-pressed={previewed}
+                                                className={twMerge(
+                                                    'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left font-semibold hover:bg-surface-neutral-primary-hover focus-visible:ring-2 focus-visible:ring-stroke-brand-focus focus-visible:outline-none',
+                                                    previewed && 'bg-surface-brand-secondary text-content-brand-primary'
+                                                )}
+                                                onClick={() => setSelectedWorkflowId(workflow.id)}
+                                                type="button"
+                                            >
+                                                {workflow?.label}
+
+                                                {previewed && (
+                                                    <span className="shrink-0 text-xs font-normal">In preview</span>
+                                                )}
+                                            </button>
+                                        </h3>
 
                                         <div className="space-y-3">
                                             {componentDefinitions.map((componentDefinition) => (
@@ -88,15 +99,41 @@ const ProjectTemplate = ({
                     )}
                 </div>
 
-                <div className="flex justify-start">
-                    <Button onClick={handleClick}>Import now</Button>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <Button
+                        disabled={importPending}
+                        icon={importPending ? <Loader2Icon className="animate-spin" /> : undefined}
+                        label={importPending ? 'Importing…' : 'Import now'}
+                        onClick={importProjectTemplate}
+                    />
+
+                    <p className="text-sm text-muted-foreground">
+                        {currentWorkspaceName ? (
+                            <>
+                                Creates a new project in the{' '}
+                                <span className="font-medium text-foreground">{currentWorkspaceName}</span> workspace.
+                            </>
+                        ) : (
+                            'Creates a new project in your current workspace.'
+                        )}
+                    </p>
                 </div>
             </div>
 
             <div className="flex w-5/12 flex-col bg-muted">
-                <div className="flex flex-1 items-center justify-center">
-                    <WorkflowPreviewSvg className="h-auto max-w-full opacity-90" />
-                </div>
+                {previewedTemplateWorkflow && previewWorkflow && (
+                    <>
+                        <p className="truncate border-b border-border px-4 py-2 text-sm">
+                            <span className="text-muted-foreground">Preview: </span>
+
+                            <span className="font-medium">{previewedTemplateWorkflow.label}</span>
+                        </p>
+
+                        <div className="min-h-0 flex-1">
+                            <WorkflowTemplatePreview key={previewedTemplateWorkflow.id} workflow={previewWorkflow} />
+                        </div>
+                    </>
+                )}
             </div>
         </TemplateLayoutContainer>
     );
