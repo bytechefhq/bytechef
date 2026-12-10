@@ -6,6 +6,7 @@ const WORKFLOW_EDITOR_SOURCES = [
     Source.WORKFLOW_EDITOR,
     Source.WORKFLOW_EDITOR_EMBEDDED,
     Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION,
+    Source.WORKFLOW_BUILDER_EMBEDDED,
 ];
 
 const prompts = (source: Source | undefined) => getCopilotSuggestions(source).map((suggestion) => suggestion.prompt);
@@ -66,6 +67,12 @@ describe('getCopilotSuggestions', () => {
 
     it('shares the workflow editor suggestions with the embedded automation editor', () => {
         expect(getCopilotSuggestions(Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION)).toBe(
+            getCopilotSuggestions(Source.WORKFLOW_EDITOR)
+        );
+    });
+
+    it('shares the workflow editor suggestions with the embedded workflow builder', () => {
+        expect(getCopilotSuggestions(Source.WORKFLOW_BUILDER_EMBEDDED)).toBe(
             getCopilotSuggestions(Source.WORKFLOW_EDITOR)
         );
     });
