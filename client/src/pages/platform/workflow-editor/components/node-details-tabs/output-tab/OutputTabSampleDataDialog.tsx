@@ -219,11 +219,13 @@ const OutputTabSampleDataDialog = ({
                 </DialogMain>
 
                 {copilotAvailable && (
-                    <CopilotPanel
-                        className="h-full rounded-r-lg border-l border-stroke-neutral-primary"
-                        onClose={handleCopilotClose}
-                        open={copilotPanelOpen}
-                    />
+                    <div className="flex">
+                        <CopilotPanel
+                            className="h-full rounded-r-lg border-l border-stroke-neutral-primary"
+                            onClose={handleCopilotClose}
+                            open={copilotPanelOpen}
+                        />
+                    </div>
                 )}
             </DialogContent>
         </Dialog>
