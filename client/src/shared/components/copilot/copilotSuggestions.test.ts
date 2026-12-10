@@ -100,6 +100,11 @@ describe('getCopilotSuggestions', () => {
         expect(prompts(Source.COMPONENT_RULE)).toContain('When should a rule run in the AFTER phase?');
     });
 
+    it('offers code suggestions for code workflows and custom components', () => {
+        expect(getCopilotSuggestions(Source.CODE_WORKFLOW_EMBEDDED)).toBe(getCopilotSuggestions(Source.CODE_WORKFLOW));
+        expect(prompts(Source.CUSTOM_COMPONENT)).toContain('Explain what this component does.');
+    });
+
     it('returns no suggestions for a source without an entry', () => {
         expect(getCopilotSuggestions(Source.DEPLOYMENT)).toEqual([]);
     });
