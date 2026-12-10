@@ -36,7 +36,7 @@ export interface OpenWorkflowTabArgsI {
     workflowId: string;
 }
 
-export interface OpenWorkflowTabOptionsI {
+export interface OpenTabOptionsI {
     addToContext?: boolean;
 }
 
@@ -60,9 +60,9 @@ interface AiHubTabsStateI {
     chatsSidebarCollapsed: boolean;
     chatsSidebarPeeking: boolean;
     closeTab: (tabId: string) => void;
-    openAiAgentTab: (aiAgent: OpenAiAgentTabArgsI) => string;
+    openAiAgentTab: (aiAgent: OpenAiAgentTabArgsI, options?: OpenTabOptionsI) => string;
     openTabs: AiHubTabType[];
-    openWorkflowTab: (workflow: OpenWorkflowTabArgsI, options?: OpenWorkflowTabOptionsI) => string;
+    openWorkflowTab: (workflow: OpenWorkflowTabArgsI, options?: OpenTabOptionsI) => string;
     removeTabFromContext: (tabId: string) => void;
     reset: () => void;
     rightPanelOpen: boolean;
@@ -110,7 +110,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                             openTabs,
                         };
                     }),
-                openAiAgentTab: ({aiAgentId, name}) => {
+                openAiAgentTab: ({aiAgentId, name}, {addToContext = true} = {}) => {
                     let tabIdToReturn = '';
 
                     set((state) => {
@@ -125,13 +125,20 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                                 ...state,
                                 activeTabId: existing.id,
                                 openTabs: state.openTabs.map((tab) =>
-                                    tab.id === existing.id ? {...tab, excludedFromContext: false, name} : tab
+                                    tab.id === existing.id
+                                        ? {
+                                              ...tab,
+                                              excludedFromContext: addToContext ? false : tab.excludedFromContext,
+                                              name,
+                                          }
+                                        : tab
                                 ),
                                 rightPanelOpen: true,
                             };
                         }
 
                         const newTab: AiHubAiAgentTabI = {
+                            ...(addToContext ? {} : {excludedFromContext: true}),
                             aiAgentId,
                             id: getRandomId(),
                             kind: 'aiAgent',

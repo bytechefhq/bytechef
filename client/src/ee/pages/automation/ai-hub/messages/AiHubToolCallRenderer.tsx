@@ -75,7 +75,7 @@ const openArtifactTab = (toolName: string, args: Record<string, unknown> | undef
     const name = typeof args?.name === 'string' && args.name ? args.name : 'Untitled';
 
     if (toolName === 'openAiAgentTab' && typeof args?.aiAgentId === 'string' && args.aiAgentId) {
-        aiHubTabsStore.getState().openAiAgentTab({aiAgentId: args.aiAgentId, name});
+        aiHubTabsStore.getState().openAiAgentTab({aiAgentId: args.aiAgentId, name}, {addToContext: false});
     } else if (
         toolName === 'openWorkflowTab' &&
         typeof args?.workflowId === 'string' &&
