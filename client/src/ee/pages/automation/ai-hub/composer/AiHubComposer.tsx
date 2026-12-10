@@ -26,12 +26,12 @@ const AiHubComposer = () => {
                     <TooltipTrigger asChild>
                         <button
                             aria-label="Add resources"
-                            className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                            className="flex h-7 min-w-7 items-center justify-center gap-1 rounded-full px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                             type="button"
                         >
                             <PlusIcon className="size-4" />
 
-                            {openTabCount > 0 && <span className="ml-1 text-xs">{openTabCount}</span>}
+                            {openTabCount > 0 && <span className="text-xs tabular-nums">{openTabCount}</span>}
                         </button>
                     </TooltipTrigger>
                 }
