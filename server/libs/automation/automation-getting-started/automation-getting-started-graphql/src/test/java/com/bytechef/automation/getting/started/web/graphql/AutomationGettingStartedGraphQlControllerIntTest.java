@@ -55,14 +55,17 @@ class AutomationGettingStartedGraphQlControllerIntTest {
     void testAutomationGettingStarted() {
         when(automationGettingStartedFacade.getAutomationGettingStarted(5L))
             .thenReturn(new AutomationGettingStartedDTO(
-                false, true, new AutomationGettingStartedRunDTO(1L, Job.Status.COMPLETED, RUN_DATE, null, 11L, true),
-                true, new AutomationGettingStartedRunDTO(2L, Job.Status.FAILED, RUN_DATE, "boom", 12L, null), false,
-                false, true, true, true));
+                true, false, false, true,
+                new AutomationGettingStartedRunDTO(1L, Job.Status.COMPLETED, RUN_DATE, null, 11L, true), true,
+                new AutomationGettingStartedRunDTO(2L, Job.Status.FAILED, RUN_DATE, "boom", 12L, null), false, false,
+                true, true, true, false, true));
 
         graphQlTester
             .document("""
                 query {
                     automationGettingStarted(workspaceId: 5) {
+                        aiHubAvailable
+                        aiHubUsed
                         completed
                         deployed
                         firstRun {
@@ -84,14 +87,28 @@ class AutomationGettingStartedGraphQlControllerIntTest {
                         }
                         live
                         loggerAdded
+                        mcpUsed
                         projectCreated
                         published
+                        workflowCompleted
                         workflowCreated
                     }
                 }
                 """)
             .execute()
+            .path("automationGettingStarted.aiHubAvailable")
+            .entity(Boolean.class)
+            .isEqualTo(true)
+            .path("automationGettingStarted.aiHubUsed")
+            .entity(Boolean.class)
+            .isEqualTo(false)
             .path("automationGettingStarted.completed")
+            .entity(Boolean.class)
+            .isEqualTo(false)
+            .path("automationGettingStarted.mcpUsed")
+            .entity(Boolean.class)
+            .isEqualTo(true)
+            .path("automationGettingStarted.workflowCompleted")
             .entity(Boolean.class)
             .isEqualTo(false)
             .path("automationGettingStarted.httpClientAdded")
@@ -146,7 +163,8 @@ class AutomationGettingStartedGraphQlControllerIntTest {
     void testAutomationGettingStartedWithoutRunsReturnsNull() {
         when(automationGettingStartedFacade.getAutomationGettingStarted(5L))
             .thenReturn(
-                new AutomationGettingStartedDTO(false, false, null, false, null, false, false, false, false, false));
+                new AutomationGettingStartedDTO(
+                    false, false, false, false, null, false, null, false, false, false, false, false, false, false));
 
         graphQlTester
             .document("""

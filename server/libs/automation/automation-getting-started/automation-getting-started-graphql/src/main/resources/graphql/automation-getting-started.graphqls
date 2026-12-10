@@ -4,6 +4,8 @@ extend type Query {
 }
 
 type AutomationGettingStarted {
+    aiHubAvailable: Boolean!
+    aiHubUsed: Boolean!
     completed: Boolean!
     deployed: Boolean!
     firstRun: AutomationGettingStartedRun
@@ -11,8 +13,10 @@ type AutomationGettingStarted {
     lastFailedRun: AutomationGettingStartedRun
     live: Boolean!
     loggerAdded: Boolean!
+    mcpUsed: Boolean!
     projectCreated: Boolean!
     published: Boolean!
+    workflowCompleted: Boolean!
     workflowCreated: Boolean!
 }
 

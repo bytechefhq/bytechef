@@ -47,6 +47,7 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.security.web.expression.PlatformUserSecurity;
 import com.bytechef.platform.user.domain.User;
@@ -412,6 +413,11 @@ class AiHubFacadeMethodSecurityTest {
         @Bean
         AiHubChatTitleGenerator chatTitleGenerator() {
             return mock(AiHubChatTitleGenerator.class);
+        }
+
+        @Bean
+        PropertyService propertyService() {
+            return mock(PropertyService.class);
         }
 
         @Bean

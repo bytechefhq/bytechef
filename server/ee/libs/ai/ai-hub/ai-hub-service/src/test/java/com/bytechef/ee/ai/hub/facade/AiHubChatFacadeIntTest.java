@@ -50,6 +50,7 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -670,7 +671,7 @@ public class AiHubChatFacadeIntTest {
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
             aiHubChatTitleGenerator, inFlightAiHubRunRegistry, new AiHubAgents(agents), aiHubToolApprovalService,
             userService,
-            projectDeploymentFacade, mock(WebhookBridgeAgent.class));
+            projectDeploymentFacade, mock(PropertyService.class), mock(WebhookBridgeAgent.class));
     }
 
     private void startTurn(Mode mode, AgUiParameters agUiParameters) {

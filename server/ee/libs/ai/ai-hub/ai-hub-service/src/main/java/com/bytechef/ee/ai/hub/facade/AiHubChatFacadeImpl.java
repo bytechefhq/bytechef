@@ -12,6 +12,8 @@ import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.getting.started.constant.AutomationGettingStartedConstants;
+import com.bytechef.automation.getting.started.signal.AutomationGettingStartedSignalRecorder;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
@@ -35,6 +37,7 @@ import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
@@ -72,6 +75,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
     private final AiHubAgents aiHubAgents;
     private final AiHubToolApprovalService aiHubToolApprovalService;
+    private final AutomationGettingStartedSignalRecorder aiHubUsedSignalRecorder;
     private final UserService userService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final WebhookBridgeAgent webhookBridgeAgent;
@@ -83,7 +87,8 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         AiHubChatTitleGenerator aiHubChatTitleGenerator, InFlightAiHubRunRegistry inFlightAiHubRunRegistry,
         AiHubAgents aiHubAgents,
         AiHubToolApprovalService aiHubToolApprovalService, UserService userService,
-        ProjectDeploymentFacade projectDeploymentFacade, WebhookBridgeAgent webhookBridgeAgent) {
+        ProjectDeploymentFacade projectDeploymentFacade, PropertyService propertyService,
+        WebhookBridgeAgent webhookBridgeAgent) {
 
         this.aiHubChatArtifactService = aiHubChatArtifactService;
         this.aiHubChatService = aiHubChatService;
@@ -92,6 +97,8 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         this.inFlightAiHubRunRegistry = inFlightAiHubRunRegistry;
         this.aiHubAgents = aiHubAgents;
         this.aiHubToolApprovalService = aiHubToolApprovalService;
+        this.aiHubUsedSignalRecorder = new AutomationGettingStartedSignalRecorder(
+            AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY, propertyService);
         this.userService = userService;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.webhookBridgeAgent = webhookBridgeAgent;
@@ -239,7 +246,11 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
             prepareParameters(agUiParameters, aiHubChat.getUserId(), workspaceId, threadId, resolvedEnvironmentId);
 
-            return aiHubChatStreamer.stream(agent, agUiParameters, run);
+            SseEmitter sseEmitter = aiHubChatStreamer.stream(agent, agUiParameters, run);
+
+            aiHubUsedSignalRecorder.record();
+
+            return sseEmitter;
         } catch (RuntimeException exception) {
             run.complete();
 
