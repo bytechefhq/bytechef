@@ -1,10 +1,37 @@
-import {fireEvent, render, resetAll, screen, userEvent, waitFor, windowResizeObserver} from '@/shared/util/test-utils';
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {
+    act,
+    fireEvent,
+    render,
+    resetAll,
+    screen,
+    userEvent,
+    waitFor,
+    windowResizeObserver,
+} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import OutputTabSampleDataDialog from './OutputTabSampleDataDialog';
 
+const hoisted = vi.hoisted(() => ({
+    onApply: undefined as ((value: string) => void) | undefined,
+}));
+
+vi.mock('./hooks/useSampleOutputCopilot', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('./hooks/useSampleOutputCopilot')>();
+
+    return {
+        useSampleOutputCopilot: (params: Parameters<typeof actual.useSampleOutputCopilot>[0]) => {
+            hoisted.onApply = params.onApply;
+
+            return actual.useSampleOutputCopilot(params);
+        },
+    };
+});
+
 vi.mock('@/shared/components/copilot/CopilotPanel', () => ({
-    default: () => <div data-testid="copilot-panel" />,
+    default: ({open}: {open: boolean}) => <div data-open={String(open)} data-testid="copilot-panel" />,
 }));
 
 // Mock the lazy-loaded Monaco Editor
@@ -46,7 +73,11 @@ afterEach(() => {
 });
 
 const renderDialog = (props: Partial<Parameters<typeof OutputTabSampleDataDialog>[0]> = {}) => {
-    return render(<OutputTabSampleDataDialog onClose={mockOnClose} onUpload={mockOnUpload} open={true} {...props} />);
+    return render(
+        <TooltipProvider>
+            <OutputTabSampleDataDialog onClose={mockOnClose} onUpload={mockOnUpload} open={true} {...props} />
+        </TooltipProvider>
+    );
 };
 
 describe('OutputTabSampleDataDialog', () => {
@@ -285,6 +316,103 @@ describe('OutputTabSampleDataDialog', () => {
 
             expect(mockOnFileUpload).toHaveBeenCalledWith(file);
             expect(mockOnUpload).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('copilot', () => {
+        beforeEach(() => {
+            applicationInfoStore.setState((state) => ({
+                ...state,
+                ai: {...state.ai, copilot: {enabled: true}},
+            }));
+        });
+
+        afterEach(() => {
+            applicationInfoStore.setState((state) => ({
+                ...state,
+                ai: {...state.ai, copilot: {enabled: false}},
+            }));
+        });
+
+        it('should not show the Copilot button when copilot is disabled', async () => {
+            applicationInfoStore.setState((state) => ({
+                ...state,
+                ai: {...state.ai, copilot: {enabled: false}},
+            }));
+
+            renderDialog();
+
+            await screen.findByRole('dialog');
+
+            expect(screen.queryByRole('button', {name: 'Copilot'})).not.toBeInTheDocument();
+            expect(screen.queryByTestId('copilot-panel')).not.toBeInTheDocument();
+        });
+
+        it('should not show the Copilot button in file upload mode', async () => {
+            renderDialog({fileUploadEnabled: true});
+
+            await screen.findByRole('dialog');
+
+            expect(screen.queryByRole('button', {name: 'Copilot'})).not.toBeInTheDocument();
+        });
+
+        it('should open and close the Copilot panel from the header button', async () => {
+            const user = userEvent.setup();
+
+            renderDialog({workflowId: 'workflow-1', workflowNodeName: 'openAi_1'});
+
+            const copilotButton = await screen.findByRole('button', {name: 'Copilot'});
+
+            expect(screen.getByTestId('copilot-panel')).toHaveAttribute('data-open', 'false');
+
+            await user.click(copilotButton);
+
+            expect(screen.getByTestId('copilot-panel')).toHaveAttribute('data-open', 'true');
+
+            await user.click(copilotButton);
+
+            expect(screen.getByTestId('copilot-panel')).toHaveAttribute('data-open', 'false');
+        });
+
+        it('should call onClose when the dialog is closed with copilot available', async () => {
+            const user = userEvent.setup();
+
+            renderDialog();
+
+            await user.click(await screen.findByRole('button', {name: 'Close'}));
+
+            expect(mockOnClose).toHaveBeenCalled();
+        });
+
+        it('should put a value applied by the Copilot into the editor', async () => {
+            renderDialog();
+
+            const editor = (await screen.findByTestId('mock-monaco-editor')) as HTMLTextAreaElement;
+
+            act(() => {
+                hoisted.onApply?.('{"applied":true}');
+            });
+
+            expect(editor.value).toBe('{"applied":true}');
+            expect(screen.getByRole('button', {name: 'Upload'})).toBeEnabled();
+
+            act(() => {
+                hoisted.onApply?.('not json');
+            });
+
+            expect(editor.value).toBe('not json');
+            expect(screen.getByRole('button', {name: 'Upload'})).toBeDisabled();
+        });
+
+        it('should clear the editor when its content is deleted', async () => {
+            renderDialog({placeholder: {key: 'value'}});
+
+            const editor = (await screen.findByTestId('mock-monaco-editor')) as HTMLTextAreaElement;
+
+            fireEvent.change(editor, {target: {value: ''}});
+
+            expect(editor.value).toBe('');
+            expect(screen.getByRole('button', {name: 'Upload'})).toBeDisabled();
         });
     });
 });
