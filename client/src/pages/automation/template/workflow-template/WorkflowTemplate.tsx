@@ -4,6 +4,7 @@ import ProjectDialog from '@/pages/automation/projects/components/ProjectDialog'
 import ComponentRow from '@/pages/automation/template/components/ComponentRow';
 import TemplateLayoutContainer from '@/pages/automation/template/components/TemplateLayoutContainer';
 import WorkflowTemplatePreview from '@/pages/automation/template/components/WorkflowTemplatePreview';
+import {toPreviewWorkflow} from '@/pages/automation/template/utils/toPreviewWorkflow';
 import ProjectsComboBox from '@/pages/automation/template/workflow-template/components/ProjectsComboBox';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
 import {useImportWorkflowTemplateMutation, useWorkflowTemplateQuery} from '@/shared/middleware/graphql';
@@ -63,29 +64,10 @@ const WorkflowTemplate = ({
         }
     };
 
-    const previewWorkflow = useMemo<Workflow | undefined>(() => {
-        const templateWorkflow = workflowTemplate?.workflow;
-
-        if (!templateWorkflow) {
-            return undefined;
-        }
-
-        return {
-            description: templateWorkflow.description ?? undefined,
-            label: templateWorkflow.label,
-            tasks: templateWorkflow.tasks.map((task) => ({
-                ...task,
-                description: task.description ?? undefined,
-                label: task.label ?? undefined,
-                node: task.node ?? undefined,
-            })),
-            triggers: templateWorkflow.triggers.map((trigger) => ({
-                ...trigger,
-                description: trigger.description ?? undefined,
-                label: trigger.label ?? undefined,
-            })),
-        };
-    }, [workflowTemplate?.workflow]);
+    const previewWorkflow = useMemo<Workflow | undefined>(
+        () => (workflowTemplate?.workflow ? toPreviewWorkflow(workflowTemplate.workflow) : undefined),
+        [workflowTemplate?.workflow]
+    );
 
     return (
         <TemplateLayoutContainer fromInternalFlow={fromInternalFlow}>
