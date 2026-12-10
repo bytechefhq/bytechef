@@ -37,12 +37,15 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
         return;
     }
 
-    aiHubTabsStore.getState().openWorkflowTab({
-        name: artifact.artifactName,
-        projectId: String(projectId),
-        projectWorkflowId: Number(metadata['projectWorkflowId'] ?? 0),
-        workflowId: artifact.artifactId,
-    });
+    aiHubTabsStore.getState().openWorkflowTab(
+        {
+            name: artifact.artifactName,
+            projectId: String(projectId),
+            projectWorkflowId: Number(metadata['projectWorkflowId'] ?? 0),
+            workflowId: artifact.artifactId,
+        },
+        {addToContext: false}
+    );
 }
 
 export function isArtifactRemovable(artifact: AiHubChatArtifactI): boolean {
