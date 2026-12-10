@@ -695,7 +695,7 @@ public class ProjectFacadeIntTest {
 
             zipOutputStream.putNextEntry(new ZipEntry("template.json"));
 
-            String templateJson = "{\"description\":\"PB description\",\"projectVersion\":1}";
+            String templateJson = "{\"description\":\"PB description\",\"featured\":true,\"projectVersion\":1}";
 
             zipOutputStream.write(templateJson.getBytes(StandardCharsets.UTF_8));
 
@@ -730,6 +730,7 @@ public class ProjectFacadeIntTest {
 
         assertThat(projectTemplateDTO).isNotNull();
         assertThat(projectTemplateDTO.description()).isEqualTo("PB description");
+        assertThat(projectTemplateDTO.featured()).isTrue();
         assertThat(projectTemplateDTO.project()
             .name()).isEqualTo("PB Project");
         assertThat(projectTemplateDTO.workflows()).hasSize(1);
@@ -792,6 +793,7 @@ public class ProjectFacadeIntTest {
 
         assertThat(projectTemplateDTO).isNotNull();
         assertThat(projectTemplateDTO.description()).isEqualTo("Shared description");
+        assertThat(projectTemplateDTO.featured()).isFalse();
 
         ProjectTemplateDTO.ProjectInfo projectInfo = projectTemplateDTO.project();
 
