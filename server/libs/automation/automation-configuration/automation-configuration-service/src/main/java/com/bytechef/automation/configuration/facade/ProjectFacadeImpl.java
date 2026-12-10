@@ -66,11 +66,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -89,6 +92,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpClientErrorException;
 
 /**
  * @author Ivica Cardic
@@ -357,6 +361,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
     @Override
     @Transactional(readOnly = true)
+    @Nullable
     public ProjectTemplateDTO getProjectTemplate(String id, boolean sharedProject) {
         byte[] data;
 
@@ -373,7 +378,11 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 throw new RuntimeException("Failed to import shared project", e);
             }
         } else {
-            data = preBuiltTemplateService.getPrebuiltTemplateData(id);
+            try {
+                data = preBuiltTemplateService.getPrebuiltTemplateData(id);
+            } catch (HttpClientErrorException.NotFound notFound) {
+                return null;
+            }
         }
 
         TemplateFiles templateFiles = readTemplate(data, true);
@@ -409,6 +418,10 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 try {
                     ProjectTemplateDTO projectTemplateDTO = getProjectTemplate(
                         EncodingUtils.base64EncodeToString(fileItem.path()), false);
+
+                    if (projectTemplateDTO == null) {
+                        return null;
+                    }
 
                     if (StringUtils.isEmpty(query) && StringUtils.isEmpty(category)) {
                         return projectTemplateDTO;
@@ -885,15 +898,36 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
     private List<Workflow> getWorkflows(TemplateFiles templateFiles) {
         List<Workflow> workflows = new ArrayList<>();
+        List<String> workflowJsons = templateFiles.workflowJsons;
 
-        for (String workflowJson : templateFiles.workflowJsons) {
+        for (int index = 0; index < workflowJsons.size(); index++) {
+            String workflowJson = workflowJsons.get(index);
+
             workflows.add(
                 new Workflow(
-                    String.valueOf(UUID.randomUUID()), JsonUtils.read(workflowJson, String.class),
+                    getTemplateWorkflowId(index, workflowJson), JsonUtils.read(workflowJson, String.class),
                     Workflow.Format.JSON));
         }
 
         return workflows;
+    }
+
+    /**
+     * A template workflow's id stays the same for the same template, so a client can keep a workflow selected across
+     * fetches: the first 8 bytes of a SHA-256 of its position and definition (the position keeps two identical
+     * workflows apart).
+     */
+    private static String getTemplateWorkflowId(int index, String workflowJson) {
+        try {
+            MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
+
+            byte[] digest = messageDigest.digest((index + ":" + workflowJson).getBytes(StandardCharsets.UTF_8));
+
+            return HexFormat.of()
+                .formatHex(digest, 0, 8);
+        } catch (NoSuchAlgorithmException noSuchAlgorithmException) {
+            throw new IllegalStateException("SHA-256 is not available", noSuchAlgorithmException);
+        }
     }
 
     private static WorkflowInfo toWorkflowInfo(
