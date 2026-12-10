@@ -123,8 +123,8 @@ In the workflow editor, fields that Copilot can fill show a **sparkle** button. 
 
 | Generator | Where | What it produces |
 |---|---|---|
-| **Value** | Any text property | A plain value for the field, using only data that exists in earlier steps |
-| **Formula** | Properties that accept expressions | A single `=` expression, validated against the workflow's expression evaluator and the available functions |
+| **Value** | Text properties and plain value fields, such as numbers, of a step, except on AI Agent tools | A value for the field. If the property accepts data pills, Copilot uses an earlier step's output (`${nodeName.path}`) when one fits and a constant otherwise; elsewhere it returns a constant |
+| **Formula** | A property switched to formula mode, inline or in the expanded formula editor | A single `=` expression, validated against the workflow's expression evaluator and the available functions |
 | **JSON Schema** | The JSON Schema builder | A valid JSON Schema object for structured or typed properties |
 | **Sample output** | A node's Sample Output editor | A realistic sample output (JSON object or array) for the step |
 | **Description** | The Description field of a workflow or node | A concise description of the workflow or the selected step |
