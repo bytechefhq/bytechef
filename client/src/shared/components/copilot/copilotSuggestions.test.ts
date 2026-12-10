@@ -2,6 +2,12 @@ import {COPILOT_SUGGESTIONS, getCopilotSuggestions} from '@/shared/components/co
 import {Source} from '@/shared/components/copilot/stores/useCopilotStore';
 import {describe, expect, it} from 'vitest';
 
+const WORKFLOW_EDITOR_SOURCES = [
+    Source.WORKFLOW_EDITOR,
+    Source.WORKFLOW_EDITOR_EMBEDDED,
+    Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION,
+];
+
 const prompts = (source: Source | undefined) => getCopilotSuggestions(source).map((suggestion) => suggestion.prompt);
 
 describe('getCopilotSuggestions', () => {
@@ -37,7 +43,7 @@ describe('getCopilotSuggestions', () => {
         const workflowEditorPrompts = prompts(Source.WORKFLOW_EDITOR);
 
         Object.entries(COPILOT_SUGGESTIONS)
-            .filter(([source]) => source !== Source.WORKFLOW_EDITOR && source !== Source.WORKFLOW_EDITOR_EMBEDDED)
+            .filter(([source]) => !WORKFLOW_EDITOR_SOURCES.includes(source as Source))
             .forEach(([, suggestions]) => {
                 suggestions?.forEach((suggestion) => {
                     expect(workflowEditorPrompts).not.toContain(suggestion.prompt);
@@ -56,6 +62,12 @@ describe('getCopilotSuggestions', () => {
                 expect(suggestion.prompt).toBeTruthy();
             });
         });
+    });
+
+    it('shares the workflow editor suggestions with the embedded automation editor', () => {
+        expect(getCopilotSuggestions(Source.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION)).toBe(
+            getCopilotSuggestions(Source.WORKFLOW_EDITOR)
+        );
     });
 
     it('returns no suggestions for a source without an entry', () => {
