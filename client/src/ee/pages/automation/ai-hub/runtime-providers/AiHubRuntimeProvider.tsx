@@ -41,6 +41,7 @@ import {
     AiHubChatsQuery,
     AiProviderCatalogQuery,
     useAiProviderCatalogQuery,
+    useCancelAiHubRunMutation,
     useCreateAiHubChatMutation,
     useResolveAiHubToolApprovalMutation,
     useTruncateAiHubChatMessagesMutation,
@@ -914,6 +915,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     );
     const createChatMutation = useCreateAiHubChatMutation();
     const generateChatTitleMutation = useGenerateAiHubChatTitle();
+    const cancelAiHubRunMutation = useCancelAiHubRunMutation();
     const resolveToolApprovalMutation = useResolveAiHubToolApprovalMutation();
     const truncateChatMessagesMutation = useTruncateAiHubChatMessagesMutation();
     const updateChatMutation = useUpdateAiHubChatMutation();
@@ -1558,6 +1560,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     };
 
     const onCancel = () => {
+        const runId = chatId != null ? aiHubRunStateStore.getState().runIdByChat[chatId] : undefined;
+        const currentChatId = aiHubChatsStore.getState().currentChatId;
+
         turnControllerRef.current?.abort();
         turnControllerRef.current = null;
 
@@ -1568,6 +1573,14 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
         if (chatId) {
             aiHubRunStateStore.getState().setChatRunning(chatId, false);
+        }
+
+        if (currentChatId != null && currentWorkspaceId != null) {
+            cancelAiHubRunMutation.mutate({
+                id: String(currentChatId),
+                runId,
+                workspaceId: String(currentWorkspaceId),
+            });
         }
 
         return Promise.resolve();

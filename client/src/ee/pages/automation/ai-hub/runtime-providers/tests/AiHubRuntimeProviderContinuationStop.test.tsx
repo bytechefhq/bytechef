@@ -16,6 +16,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AiHubRuntimeProvider} from '../AiHubRuntimeProvider';
 
 const hoisted = vi.hoisted(() => ({
+    cancelMutate: vi.fn(),
     resolveMutateAsync: vi.fn(),
 }));
 
@@ -26,6 +27,7 @@ vi.mock('@assistant-ui/react', () => ({
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    useCancelAiHubRunMutation: () => ({mutate: hoisted.cancelMutate}),
     useResolveAiHubToolApprovalMutation: () => ({mutateAsync: hoisted.resolveMutateAsync}),
 }));
 
@@ -191,5 +193,37 @@ describe('AiHubRuntimeProvider stopping an approval continuation', () => {
         });
 
         expect(aiHubRunStateStore.getState().runIdByChat['thread-1']).toBe('run-2');
+    });
+
+    it('asks the server to cancel the run Stop names', async () => {
+        aiHubRunStateStore.getState().setChatRunId('thread-1', 'run-7');
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <AiHubRuntimeProvider>{null}</AiHubRuntimeProvider>
+            </QueryClientProvider>
+        );
+
+        await act(async () => {
+            await getRuntimeOptions().onCancel();
+        });
+
+        expect(hoisted.cancelMutate).toHaveBeenCalledWith({id: '5', runId: 'run-7', workspaceId: '1'});
+    });
+
+    it('cancels only the client stream when no chat is open', async () => {
+        aiHubChatsStore.getState().setCurrentChatId(undefined);
+
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <AiHubRuntimeProvider>{null}</AiHubRuntimeProvider>
+            </QueryClientProvider>
+        );
+
+        await act(async () => {
+            await getRuntimeOptions().onCancel();
+        });
+
+        expect(hoisted.cancelMutate).not.toHaveBeenCalled();
     });
 });

@@ -27,6 +27,7 @@ const hoisted = vi.hoisted(() => ({
 vi.mock('@assistant-ui/react', () => ({
     AssistantRuntimeProvider: ({children}: {children: ReactNode}) => <div>{children}</div>,
     ComposerPrimitive: {
+        Cancel: ({children}: {children: ReactNode}) => <>{children}</>,
         Input: (props: Record<string, unknown>) => <textarea {...props} />,
         Root: ({children}: {children: ReactNode}) => <form>{children}</form>,
         Send: ({children}: {children: ReactNode}) => <>{children}</>,

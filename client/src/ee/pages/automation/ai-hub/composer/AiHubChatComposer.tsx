@@ -4,14 +4,12 @@ import {isWebhookBridgedChat} from '@/ee/pages/automation/ai-hub/chats/aiHubChat
 import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {hasPendingToolApproval} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
-import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import AiHubComposer from '@/ee/pages/automation/ai-hub/composer/AiHubComposer';
 import {
     aiHubComposerStore,
     useAiHubComposerStore,
 } from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
 import {
-    aiHubRunStateStore,
     isChatRunning,
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
@@ -19,7 +17,6 @@ import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubS
 import {isTabInContext, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ModeSwitch from '@/shared/components/ModeSwitch/ModeSwitch';
-import {useCancelAiHubRunMutation} from '@/shared/middleware/graphql';
 import {ComposerPrimitive, useAui} from '@assistant-ui/react';
 import {ArrowUpIcon, SquareIcon, XIcon} from 'lucide-react';
 import {KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, useRef} from 'react';
@@ -37,7 +34,6 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const mode = useAiHubStore((state) => state.mode);
     const pendingToolApproval = useAiHubStore((state) => hasPendingToolApproval(state.messages));
     const setMode = useAiHubStore((state) => state.setMode);
-    const currentChatId = useAiHubChatsStore((state) => state.currentChatId);
     const isRunning = useAiHubRunStateStore((state) => isChatRunning(state, chatId));
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const openTabs = useAiHubTabsStore((state) => state.openTabs);
@@ -45,29 +41,11 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
 
     const currentChat = useCurrentAiHubChat();
 
-    const cancelAiHubRunMutation = useCancelAiHubRunMutation();
-
     const aui = useAui();
 
     const isWorkflowChat = isWebhookBridgedChat(currentChat?.kind);
 
     const contextTabs = useMemo(() => openTabs.filter(isTabInContext), [openTabs]);
-
-    const handleCancelTurn = useCallback(() => {
-        const runId = chatId != null ? aiHubRunStateStore.getState().runIdByChat[chatId] : undefined;
-
-        aui.thread.cancelRun();
-
-        if (currentChatId == null || currentWorkspaceId == null) {
-            return;
-        }
-
-        cancelAiHubRunMutation.mutate({
-            id: String(currentChatId),
-            runId,
-            workspaceId: String(currentWorkspaceId),
-        });
-    }, [aui, cancelAiHubRunMutation, chatId, currentChatId, currentWorkspaceId]);
 
     const handleKeyDown = useCallback(
         (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -199,15 +177,16 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                         />
 
                         {isRunning ? (
-                            <Button
-                                aria-label="Stop generating"
-                                className="size-8 rounded-full"
-                                icon={<SquareIcon className="size-3.5 fill-current" />}
-                                onClick={handleCancelTurn}
-                                size="icon"
-                                type="button"
-                                variant="default"
-                            />
+                            <ComposerPrimitive.Cancel asChild>
+                                <Button
+                                    aria-label="Stop generating"
+                                    className="size-8 rounded-full"
+                                    icon={<SquareIcon className="size-3.5 fill-current" />}
+                                    size="icon"
+                                    type="button"
+                                    variant="default"
+                                />
+                            </ComposerPrimitive.Cancel>
                         ) : (
                             <ComposerPrimitive.Send asChild>
                                 <Button
