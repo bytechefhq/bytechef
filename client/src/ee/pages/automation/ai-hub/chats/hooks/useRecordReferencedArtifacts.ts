@@ -1,64 +1,47 @@
 import {AI_HUB_CHAT_ARTIFACTS_QUERY_KEY} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
-import {type AiHubTabI, isTabInContext, useAiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {type AiHubTabI, aiHubTabsStore, isTabInContext} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useRecordReferencedAiHubChatArtifactMutation} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {useEffect, useRef} from 'react';
-
-import {isWorkspaceIdKnown} from '../isWorkspaceIdKnown';
+import {useCallback, useRef} from 'react';
 
 const WORKFLOW_TYPE = 'WORKFLOW';
 
-export default function useRecordReferencedArtifacts(
-    chatId: number | undefined,
-    workspaceId: number | undefined,
-    enabled = true
-) {
-    const seenRef = useRef<Set<string>>(new Set());
-    const previousChatIdRef = useRef<number | undefined>(chatId);
-
-    const openTabs = useAiHubTabsStore((state) => state.openTabs);
-    const tabsActiveChatId = useAiHubTabsStore((state) => state.activeChatId);
+export default function useRecordReferencedArtifacts() {
+    const recordedKeysRef = useRef<Set<string>>(new Set());
 
     const queryClient = useQueryClient();
 
-    const recordMutation = useRecordReferencedAiHubChatArtifactMutation({
+    const {mutate: recordArtifact} = useRecordReferencedAiHubChatArtifactMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: AI_HUB_CHAT_ARTIFACTS_QUERY_KEY});
         },
     });
 
-    useEffect(() => {
-        if (previousChatIdRef.current !== chatId) {
-            seenRef.current = new Set();
-            previousChatIdRef.current = chatId;
-        }
+    return useCallback(
+        (chatId: number, workspaceId: number) => {
+            for (const tab of aiHubTabsStore.getState().openTabs.filter(isTabInContext)) {
+                const recordedKey = `${chatId}:${WORKFLOW_TYPE}:${tab.workflowId}`;
 
-        if (!enabled || chatId == null || tabsActiveChatId !== chatId || !isWorkspaceIdKnown(workspaceId)) {
-            return;
-        }
+                if (recordedKeysRef.current.has(recordedKey)) {
+                    continue;
+                }
 
-        for (const tab of openTabs.filter(isTabInContext)) {
-            const dedupeKey = `${chatId}:${WORKFLOW_TYPE}:${tab.workflowId}`;
+                recordedKeysRef.current.add(recordedKey);
 
-            if (seenRef.current.has(dedupeKey)) {
-                continue;
+                recordArtifact({
+                    input: {
+                        artifactId: tab.workflowId,
+                        artifactName: tab.name,
+                        chatId: String(chatId),
+                        metadataJson: JSON.stringify(toWorkflowMetadata(tab)),
+                        type: WORKFLOW_TYPE,
+                        workspaceId: String(workspaceId),
+                    },
+                });
             }
-
-            seenRef.current.add(dedupeKey);
-
-            recordMutation.mutate({
-                input: {
-                    artifactId: tab.workflowId,
-                    artifactName: tab.name,
-                    chatId: String(chatId),
-                    metadataJson: JSON.stringify(toWorkflowMetadata(tab)),
-                    type: WORKFLOW_TYPE,
-                    workspaceId: String(workspaceId),
-                },
-            });
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [enabled, openTabs, chatId, tabsActiveChatId, workspaceId]);
+        },
+        [recordArtifact]
+    );
 }
 
 function toWorkflowMetadata(tab: AiHubTabI): {projectId: string; projectWorkflowId: number} {

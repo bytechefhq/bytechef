@@ -6,8 +6,7 @@ import AiHubHomePanel from '@/ee/pages/automation/ai-hub/AiHubHomePanel';
 import AiHubPanel from '@/ee/pages/automation/ai-hub/AiHubPanel';
 import AiHubResourcePanel from '@/ee/pages/automation/ai-hub/AiHubResourcePanel';
 import AiHubChatsSidebar from '@/ee/pages/automation/ai-hub/chats/AiHubChatsSidebar';
-import {AI_HUB_CHATS_STALE_TIME, isWebhookBridgedChat, toChats} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
-import useRecordReferencedArtifacts from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
+import {AI_HUB_CHATS_STALE_TIME, toChats} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {useSwitchChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {aiHubChatsStore, useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
@@ -133,10 +132,6 @@ const AiHub = () => {
     useResetAiHubOnScopeChange();
 
     const chats = useMemo(() => [...(activeChats ?? []), ...(archivedChats ?? [])], [activeChats, archivedChats]);
-
-    const currentChatIsWorkflowChat = isWebhookBridgedChat(chats.find((chat) => chat.id === currentChatId)?.kind);
-
-    useRecordReferencedArtifacts(currentChatId, currentWorkspaceId, !currentChatIsWorkflowChat);
 
     const hasActiveChat = currentChatId != null || hasMessages;
     const peekChatsSidebar = chatsSidebarCollapsed && chatsSidebarPeeking;
