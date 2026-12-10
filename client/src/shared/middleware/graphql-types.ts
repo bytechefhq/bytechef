@@ -4183,6 +4183,7 @@ export type ProjectTemplate = {
   categories: Array<Scalars['String']['output']>;
   components: Array<ComponentDefinitionTuple>;
   description?: Maybe<Scalars['String']['output']>;
+  featured: Scalars['Boolean']['output'];
   id?: Maybe<Scalars['ID']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
   project?: Maybe<ProjectInfo>;
