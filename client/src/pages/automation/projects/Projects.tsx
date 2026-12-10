@@ -43,7 +43,7 @@ import {
     UploadIcon,
 } from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
-import {useNavigate, useSearchParams} from 'react-router-dom';
+import {useLocation, useNavigate, useSearchParams} from 'react-router-dom';
 import {toast} from 'sonner';
 
 import NewCodeWorkflowDialog from './components/NewCodeWorkflowDialog';
@@ -69,6 +69,7 @@ const Projects = () => {
 
     const [searchParams] = useSearchParams();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const {pathname, search, state: locationState} = useLocation();
     const navigate = useNavigate();
     const {captureEmptyStateAction, captureProjectImported} = useAnalytics();
 
@@ -145,6 +146,20 @@ const Projects = () => {
     const initialLoadComplete = useInitialLoadComplete(projectsIsLoading);
 
     const isFirstRun = !isFiltered && projects?.length === 0;
+
+    // A project template import hands over the project it created: open and mark it like a project made here, then
+    // drop the navigation state so a reload doesn't replay the arrival.
+    useEffect(() => {
+        const importedProjectId: number | undefined = locationState?.newlyCreatedProjectId;
+
+        if (!importedProjectId) {
+            return;
+        }
+
+        setNewlyCreatedProjectId(importedProjectId);
+
+        void navigate({pathname, search}, {replace: true, state: null});
+    }, [locationState, navigate, pathname, search]);
 
     useEffect(() => {
         void loadProject();
