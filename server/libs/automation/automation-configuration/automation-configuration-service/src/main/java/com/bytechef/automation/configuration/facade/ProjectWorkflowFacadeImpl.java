@@ -17,7 +17,6 @@
 package com.bytechef.automation.configuration.facade;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
-import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.audit.ProjectWorkflowAuditEvents;
 import com.bytechef.automation.configuration.domain.Project;
@@ -47,19 +46,16 @@ import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.configuration.cache.WorkflowCacheManager;
-import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChange;
 import com.bytechef.platform.configuration.dto.VersionWorkflowChanges;
 import com.bytechef.platform.configuration.dto.WorkflowDTO;
-import com.bytechef.platform.configuration.dto.WorkflowTaskDTO;
 import com.bytechef.platform.configuration.facade.WorkflowFacade;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacade;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
-import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplate;
 import com.bytechef.platform.githubproxy.client.model.WorkflowTemplateAuthor;
@@ -546,7 +542,8 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         return new WorkflowTemplateDTO(
             template.authorName, template.authorEmail, template.authorRole, template.authorSocialLinks,
             categories, componentDefinitions, template.description, id, template.lastModifiedDate,
-            template.projectVersion, publicUrl, toWorkflowDTO(workflow, componentDefinitions));
+            template.projectVersion, publicUrl,
+            ComponentDefinitionHelper.toWorkflowDTO(workflow, componentDefinitions));
     }
 
     @Override
@@ -671,7 +668,8 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
             author == null ? "" : author.name(), author == null ? "" : author.email(),
             author == null ? "" : author.role(), author == null ? "" : author.socialLinks(),
             toCategories(workflowTemplate.category()), componentDefinitions, workflowTemplate.description(),
-            workflowTemplate.slug(), null, null, publicUrl, toWorkflowDTO(workflow, componentDefinitions));
+            workflowTemplate.slug(), null, null, publicUrl,
+            ComponentDefinitionHelper.toWorkflowDTO(workflow, componentDefinitions));
     }
 
     private WorkflowTemplateDTO toWorkflowTemplateDTO(WorkflowTemplateSummary workflowTemplateSummary) {
@@ -686,26 +684,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
             "", "", "", "", toCategories(workflowTemplateSummary.category()),
             componentDefinitionHelper.getComponentDefinitions(workflowTemplateSummary.components()),
             workflowTemplateSummary.description(), workflowTemplateSummary.slug(), null, null, publicUrl,
-            toWorkflowDTO(workflow, List.of()));
-    }
-
-    private static WorkflowDTO toWorkflowDTO(Workflow workflow, List<ComponentDefinition> componentDefinitions) {
-        List<WorkflowTaskDTO> workflowTaskDTOs = CollectionUtils.map(
-            workflow.getTasks(true),
-            workflowTask -> new WorkflowTaskDTO(
-                workflowTask, isClusterRoot(workflowTask, componentDefinitions),
-                ClusterElementMap.of(workflowTask.getExtensions()), List.of()));
-
-        return new WorkflowDTO(workflow, workflowTaskDTOs, List.of());
-    }
-
-    private static boolean isClusterRoot(WorkflowTask workflowTask, List<ComponentDefinition> componentDefinitions) {
-        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTask.getType());
-
-        return componentDefinitions.stream()
-            .filter(Objects::nonNull)
-            .filter(componentDefinition -> Objects.equals(componentDefinition.getName(), workflowNodeType.name()))
-            .anyMatch(componentDefinition -> componentDefinition.isClusterRoot(workflowNodeType.operation()));
+            ComponentDefinitionHelper.toWorkflowDTO(workflow, List.of()));
     }
 
     private static List<String> toCategories(String category) {

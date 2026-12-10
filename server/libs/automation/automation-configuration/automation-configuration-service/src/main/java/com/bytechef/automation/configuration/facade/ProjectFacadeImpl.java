@@ -52,6 +52,7 @@ import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.service.CategoryService;
+import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
@@ -387,7 +388,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
         ProjectTemplateDTO.ProjectInfo newProjectInfo = new ProjectTemplateDTO.ProjectInfo(
             projectInfo.name, projectInfo.description);
         List<WorkflowInfo> workflowInfos = workflows.stream()
-            .map(workflow -> new WorkflowInfo(workflow.getId(), workflow.getLabel(), workflow.getDescription()))
+            .map(workflow -> toWorkflowInfo(workflow, componentDefinitions))
             .toList();
 
         List<String> categories = template.categories == null || template.categories.isEmpty()
@@ -893,6 +894,20 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
 
         return workflows;
+    }
+
+    private static WorkflowInfo toWorkflowInfo(
+        Workflow workflow, List<ComponentDefinitionTuple> componentDefinitionTuples) {
+
+        List<ComponentDefinition> workflowComponentDefinitions = componentDefinitionTuples.stream()
+            .filter(componentDefinitionTuple -> Objects.equals(componentDefinitionTuple.key(), workflow.getId()))
+            .findFirst()
+            .map(ComponentDefinitionTuple::value)
+            .orElse(List.of());
+
+        return new WorkflowInfo(
+            workflow.getId(), workflow.getLabel(), workflow.getDescription(),
+            ComponentDefinitionHelper.toWorkflowDTO(workflow, workflowComponentDefinitions));
     }
 
     private List<ComponentDefinitionTuple> getComponentDefinitions(List<Workflow> workflows) {
