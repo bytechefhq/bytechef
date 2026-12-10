@@ -86,24 +86,12 @@ const OutputTabSampleDataDialog = ({
 
     const copilotAvailable = ai.copilot.enabled && !fileUploadEnabled;
 
-    const handleEditorOnChange = (editorValue: string | undefined) => {
-        setRawValue(editorValue ?? '');
+    const placeholderValue =
+        placeholder !== undefined && Object.keys(placeholder).length > 0
+            ? JSON.stringify(placeholder, null, SPACE)
+            : '';
 
-        if (editorValue) {
-            try {
-                const parsed = JSON.parse(editorValue);
-
-                setParsedValue(parsed);
-                sampleOutputRef.current = parsed;
-            } catch {
-                setParsedValue(undefined);
-                sampleOutputRef.current = undefined;
-            }
-        } else {
-            setParsedValue(undefined);
-            sampleOutputRef.current = undefined;
-        }
-    };
+    const handleEditorOnChange = (editorValue: string | undefined) => applyValue(editorValue ?? '');
 
     const handleEditorOnMount = (editor: StandaloneCodeEditorType) => {
         setIsEditorMounted(true);
@@ -113,13 +101,9 @@ const OutputTabSampleDataDialog = ({
 
     const handleOpenChange = (isOpen: boolean) => {
         if (!isOpen) {
-            const hasPlaceholder = placeholder !== undefined && Object.keys(placeholder).length > 0;
-
-            setRawValue(hasPlaceholder ? JSON.stringify(placeholder, null, SPACE) : '');
-            setParsedValue(hasPlaceholder ? placeholder : undefined);
+            applyValue(placeholderValue);
             setSampleFile(null);
             setIsEditorMounted(false);
-            sampleOutputRef.current = hasPlaceholder ? placeholder : undefined;
 
             if (copilotAvailable) {
                 handleCopilotClose();
@@ -144,18 +128,8 @@ const OutputTabSampleDataDialog = ({
     const showEditorSkeleton = !isEditorMounted && !!rawValue;
 
     useEffect(() => {
-        if (placeholder !== undefined && Object.keys(placeholder).length) {
-            const stringified = JSON.stringify(placeholder, null, SPACE);
-
-            setRawValue(stringified);
-            setParsedValue(placeholder);
-            sampleOutputRef.current = placeholder;
-        } else {
-            setRawValue('');
-            setParsedValue(undefined);
-            sampleOutputRef.current = undefined;
-        }
-    }, [placeholder]);
+        applyValue(placeholderValue);
+    }, [applyValue, placeholderValue]);
 
     return (
         <Dialog modal={false} onOpenChange={handleOpenChange} open={open}>
