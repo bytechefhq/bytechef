@@ -18,8 +18,9 @@ import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/conne
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {CircleAlertIcon, LayoutTemplateIcon, Loader2Icon, RefreshCwIcon, SearchIcon} from 'lucide-react';
-import {useEffect, useId, useMemo, useRef} from 'react';
+import {useEffect, useId, useMemo, useRef, useState} from 'react';
 import {Link, useLocation, useNavigate} from 'react-router-dom';
+import {useDebouncedCallback} from 'use-debounce';
 
 const PROJECTS_PATH = '/automation/projects';
 
@@ -62,6 +63,12 @@ const ProjectTemplates = () => {
     const environments = useEnvironmentStore((state) => state.environments);
 
     const {category, query = '', setCategory, setQuery} = useTemplatesFilters();
+
+    // The search box keeps its own text and writes it to the URL after a pause: a box driven straight from the URL
+    // loses the cursor position, because the router applies URL changes in a transition.
+    const [searchText, setSearchText] = useState(query);
+
+    const lastWrittenQueryRef = useRef(query);
     const {search: locationSearch} = useLocation();
     const navigate = useNavigate();
     const featuredHeadingId = useId();
@@ -98,8 +105,8 @@ const ProjectTemplates = () => {
     );
 
     const searchMatches = useMemo(
-        () => templates.filter((template) => matchesTemplateQuery(template, query)),
-        [templates, query]
+        () => templates.filter((template) => matchesTemplateQuery(template, searchText)),
+        [templates, searchText]
     );
 
     const categories = useMemo(() => getGalleryCategories(templates, searchMatches), [templates, searchMatches]);
@@ -142,9 +149,9 @@ const ProjectTemplates = () => {
         : searchMatches;
 
     // Matches the selected category hides: say so instead of claiming nothing matches.
-    const matchesInOtherCategories = activeCategory && query && results.length === 0 ? searchMatches.length : 0;
+    const matchesInOtherCategories = activeCategory && searchText && results.length === 0 ? searchMatches.length : 0;
 
-    const filtered = !!query || !!activeCategory;
+    const filtered = !!searchText || !!activeCategory;
 
     // Featured templates lead the page while browsing; once filtering, every match is an ordinary result.
     const featuredTemplates = filtered ? [] : results.filter((template) => template.featured);
@@ -158,9 +165,27 @@ const ProjectTemplates = () => {
             : templatesLabel(templates.length);
     }
 
-    const noResultsCopy = getNoResultsCopy(query, activeCategory?.label, matchesInOtherCategories);
+    const noResultsCopy = getNoResultsCopy(searchText, activeCategory?.label, matchesInOtherCategories);
+
+    const writeQuery = useDebouncedCallback((value: string) => {
+        lastWrittenQueryRef.current = value;
+
+        setQuery(value || undefined);
+    }, 250);
+
+    const handleSearchTextChange = (value: string) => {
+        setSearchText(value);
+
+        writeQuery(value);
+    };
 
     const clearQuery = () => {
+        writeQuery.cancel();
+
+        setSearchText('');
+
+        lastWrittenQueryRef.current = '';
+
         setQuery(undefined);
 
         searchInputRef.current?.focus();
@@ -185,6 +210,15 @@ const ProjectTemplates = () => {
     if (!isLoading && !isError && templates.length > 0) {
         liveMessage = results.length > 0 ? `${templatesLabel(results.length)} shown` : 'No project templates match';
     }
+
+    // A query that changes without typing (Back, a shared link) is shown in the box.
+    useEffect(() => {
+        if (query !== lastWrittenQueryRef.current) {
+            lastWrittenQueryRef.current = query;
+
+            setSearchText(query);
+        }
+    }, [query]);
 
     // "/" jumps to search from anywhere on the page, unless the user is already typing somewhere.
     useEffect(() => {
@@ -214,10 +248,10 @@ const ProjectTemplates = () => {
             <ProjectTemplatesHeader
                 countLabel={countLabel}
                 onClearQuery={clearQuery}
-                onQueryChange={(value) => setQuery(value || undefined)}
+                onQueryChange={handleSearchTextChange}
                 onSearchArrowDown={focusFirstResult}
                 onSearchEnter={openOnlyResult}
-                query={query}
+                query={searchText}
                 searchInputRef={searchInputRef}
                 showSearch={!isError && (isLoading || templates.length > 0)}
             />
@@ -376,7 +410,7 @@ const ProjectTemplates = () => {
                                             <Button label="Search all categories" onClick={searchAllCategories} />
                                         )}
 
-                                        {query && (
+                                        {searchText && (
                                             <Button label="Clear search" onClick={clearQuery} variant="outline" />
                                         )}
                                     </div>

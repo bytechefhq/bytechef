@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
-import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
+import {MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter, useLocation} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ProjectTemplates from '../ProjectTemplates';
@@ -224,11 +224,11 @@ describe('ProjectTemplates', () => {
 
         expect(screen.getByRole('link', {name: 'Support triage'})).toBeInTheDocument();
         expect(screen.queryByRole('link', {name: 'Sales report'})).not.toBeInTheDocument();
-        expect(screen.getByTestId('current-search')).toHaveTextContent('?q=slack');
-
         await waitFor(() => {
-            expect(screen.getByText('1 template shown')).toBeInTheDocument();
+            expect(screen.getByTestId('current-search')).toHaveTextContent('?q=slack');
         });
+
+        expect(screen.getByText('1 template shown')).toBeInTheDocument();
     });
 
     it('clears the search with Clear search and returns focus to the search box', async () => {
@@ -346,5 +346,33 @@ describe('ProjectTemplates', () => {
         await userEvent.keyboard('{Enter}');
 
         expect(screen.getByText('Template page')).toBeInTheDocument();
+    });
+
+    it('keeps the cursor where the user types inside the search text', async () => {
+        const router = createMemoryRouter(
+            [
+                {
+                    element: (
+                        <TooltipProvider>
+                            <ProjectTemplates />
+                        </TooltipProvider>
+                    ),
+                    path: '/automation/projects/templates',
+                },
+            ],
+            {initialEntries: ['/automation/projects/templates?q=ac']}
+        );
+
+        render(<RouterProvider router={router} />);
+
+        const searchInput = await screen.findByLabelText('Search project templates');
+
+        await userEvent.type(searchInput, 'bx', {initialSelectionEnd: 1, initialSelectionStart: 1});
+
+        expect(searchInput).toHaveValue('abxc');
+
+        await waitFor(() => {
+            expect(router.state.location.search).toBe('?q=abxc');
+        });
     });
 });
