@@ -13,6 +13,7 @@ option java_package = "com.bytechef.ee.automation.configuration.remote.grpc.prot
 service ChildJobPrincipalFactoryRemoteService {
   rpc CreateChildJob(CreateChildJobRequest) returns (IdResponse);
   rpc CreatePrincipalLinkedJob(CreatePrincipalLinkedJobRequest) returns (IdResponse);
+  rpc FetchPrincipalLinkedTarget(FetchPrincipalLinkedTargetRequest) returns (FetchPrincipalLinkedTargetResponse);
 }
 
 service PermissionRemoteService {
@@ -89,6 +90,16 @@ message CreateChildJobRequest {
 message CreatePrincipalLinkedJobRequest {
   int64 reference_job_id = 1;
   bytechef.atlas.execution.remote.v1.RemoteJobParameters job_parameters = 2;
+}
+
+message FetchPrincipalLinkedTargetRequest {
+  int64 reference_job_id = 1;
+  string workflow_id = 2;
+}
+
+message FetchPrincipalLinkedTargetResponse {
+  optional int64 job_principal_id = 1;
+  optional string workflow_id = 2;
 }
 
 message ResolveSubflowRequest {

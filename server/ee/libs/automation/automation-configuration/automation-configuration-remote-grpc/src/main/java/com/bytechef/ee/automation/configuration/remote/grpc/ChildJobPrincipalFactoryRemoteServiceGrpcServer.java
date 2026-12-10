@@ -10,10 +10,14 @@ package com.bytechef.ee.automation.configuration.remote.grpc;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ChildJobPrincipalFactoryRemoteServiceGrpc;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.CreateChildJobRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.CreatePrincipalLinkedJobRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.FetchPrincipalLinkedTargetRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.FetchPrincipalLinkedTargetResponse;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdResponse;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
+import java.util.Optional;
 
 /**
  * @version ee
@@ -60,6 +64,24 @@ public class ChildJobPrincipalFactoryRemoteServiceGrpcServer
             IdResponse.newBuilder()
                 .setId(jobId)
                 .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void fetchPrincipalLinkedTarget(
+        FetchPrincipalLinkedTargetRequest request,
+        StreamObserver<FetchPrincipalLinkedTargetResponse> responseObserver) {
+
+        Optional<ChildJobTarget> childJobTargetOptional = childJobPrincipalFactory.fetchPrincipalLinkedTarget(
+            request.getReferenceJobId(), request.getWorkflowId());
+
+        FetchPrincipalLinkedTargetResponse.Builder builder = FetchPrincipalLinkedTargetResponse.newBuilder();
+
+        childJobTargetOptional.ifPresent(childJobTarget -> builder
+            .setJobPrincipalId(childJobTarget.jobPrincipalId())
+            .setWorkflowId(childJobTarget.workflowId()));
+
+        responseObserver.onNext(builder.build());
         responseObserver.onCompleted();
     }
 }
