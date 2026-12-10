@@ -48,6 +48,11 @@ public interface ProjectFacade {
 
     Set<Long> getOwnedProjectIds(Collection<Long> projectIds, Set<ProjectOwner> projectOwners);
 
+    /**
+     * Returns the template, or null when the pre-built template it names doesn't exist (for example, it was removed
+     * from the template repository after a link to it was shared).
+     */
+    @Nullable
     ProjectTemplateDTO getProjectTemplate(String id, boolean sharedProject);
 
     ProjectDTO getProject(long id);
