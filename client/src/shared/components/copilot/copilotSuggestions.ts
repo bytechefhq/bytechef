@@ -74,6 +74,50 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'How do I run this agent',
         },
     ],
+    [Source.ASSET_FILE]: [
+        {
+            label: 'with their sizes and types',
+            prompt: 'List my files with their sizes and types.',
+            title: 'List my files',
+        },
+        {
+            label: 'of a text file',
+            prompt: 'Summarize the contents of a text file in this workspace.',
+            title: 'Summarize the contents',
+        },
+        {
+            label: 'were added this week?',
+            prompt: 'Which files were added this week?',
+            title: 'Which files',
+        },
+        {
+            label: 'from a URL',
+            prompt: 'Create a file from a URL.',
+            title: 'Create a file',
+        },
+    ],
+    [Source.DATA_TABLE]: [
+        {
+            label: 'with their columns',
+            prompt: 'List my data tables with their columns.',
+            title: 'List my data tables',
+        },
+        {
+            label: 'of this table',
+            prompt: 'Describe the columns of this table.',
+            title: 'Describe the columns',
+        },
+        {
+            label: 'in this table',
+            prompt: 'Count the rows in this table.',
+            title: 'Count the rows',
+        },
+        {
+            label: 'with name and email columns',
+            prompt: 'Create a contacts table with name and email columns.',
+            title: 'Create a contacts table',
+        },
+    ],
     [Source.JSON_SCHEMA_BUILDER]: [
         {
             label: 'field by field',
@@ -96,6 +140,28 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'Suggest descriptions',
         },
     ],
+    [Source.KNOWLEDGE_BASE]: [
+        {
+            label: 'are in this knowledge base?',
+            prompt: 'What documents are in this knowledge base?',
+            title: 'What documents',
+        },
+        {
+            label: 'this knowledge base covers',
+            prompt: 'Summarize what this knowledge base covers.',
+            title: 'Summarize what',
+        },
+        {
+            label: 'for our refund policy',
+            prompt: 'Search this knowledge base for our refund policy.',
+            title: 'Search this knowledge base',
+        },
+        {
+            label: 'for product documentation',
+            prompt: 'Create a knowledge base for product documentation.',
+            title: 'Create a knowledge base',
+        },
+    ],
     [Source.MCP_SERVER]: [
         {
             label: 'the tools of this MCP server',
@@ -111,6 +177,50 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             label: 'that start with a verb',
             prompt: 'Use snake_case tool names that start with a verb.',
             title: 'Use snake_case tool names',
+        },
+    ],
+    [Source.PROJECT]: [
+        {
+            label: 'with their workflows',
+            prompt: 'List my projects with their workflows.',
+            title: 'List my projects',
+        },
+        {
+            label: 'are not published yet?',
+            prompt: 'Which projects are not published yet?',
+            title: 'Which projects',
+        },
+        {
+            label: 'that handles new leads',
+            prompt: 'Find the workflow that handles new leads.',
+            title: 'Find the workflow',
+        },
+        {
+            label: 'for onboarding new customers',
+            prompt: 'Create a project for onboarding new customers.',
+            title: 'Create a project',
+        },
+    ],
+    [Source.PROJECT_DEPLOYMENT]: [
+        {
+            label: 'and their environments',
+            prompt: 'List my project deployments and their environments.',
+            title: 'List my deployments',
+        },
+        {
+            label: 'are disabled?',
+            prompt: 'Which deployments are disabled?',
+            title: 'Which deployments',
+        },
+        {
+            label: 'of each project is deployed?',
+            prompt: 'Which version of each project is deployed?',
+            title: 'Which version',
+        },
+        {
+            label: 'of a project to production',
+            prompt: 'Deploy the latest version of a project to production.',
+            title: 'Deploy the latest version',
         },
     ],
     [Source.SAMPLE_OUTPUT]: [
