@@ -72,7 +72,9 @@ const variants: Record<VariantType, string> = {
     link: 'bg-transparent hover:bg-transparent active:bg-transparent text-content-neutral-primary hover:text-content-neutral-primary active:text-content-brand-primary hover:underline active:underline',
 };
 
-const basicStyles = 'shadow-none hover:shadow-none active:shadow-none';
+// A solid ring: the base button's 50% ring reads at ~1.5:1 on white, under the 3:1 WCAG 1.4.11 asks of a focus cue.
+const basicStyles =
+    'shadow-none hover:shadow-none active:shadow-none focus-visible:ring-2 focus-visible:ring-stroke-brand-focus';
 
 const DEFAULT_ICON_SIZE_CLASS = '[&_svg]:size-4';
 
