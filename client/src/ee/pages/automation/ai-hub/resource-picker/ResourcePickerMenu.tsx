@@ -155,7 +155,11 @@ const ResourcePickerMenu = ({
                     <CommandList>
                         {menuPath.length === 0 && !showsWorkflowProjects ? (
                             <CommandGroup>
-                                <CommandItem onSelect={() => navigateTo(['workflows'])} value="root-workflows">
+                                <CommandItem
+                                    className="cursor-pointer"
+                                    onSelect={() => navigateTo(['workflows'])}
+                                    value="root-workflows"
+                                >
                                     <WorkflowIcon className="mr-2 size-3.5" />
 
                                     <span className="flex-1">Workflows</span>
@@ -168,6 +172,7 @@ const ResourcePickerMenu = ({
                                 {menuPath.length > 0 && (
                                     <CommandGroup>
                                         <CommandItem
+                                            className="cursor-pointer"
                                             onSelect={() => navigateTo(menuPath.length === 2 ? ['workflows'] : [])}
                                             value="back-to-root"
                                         >
@@ -188,6 +193,7 @@ const ResourcePickerMenu = ({
 
                                         {filteredWorkflowProjects.map((project) => (
                                             <CommandItem
+                                                className="cursor-pointer"
                                                 key={`workflow-project-${project.id}`}
                                                 onSelect={() => navigateTo(['workflows', String(project.id)])}
                                                 value={`workflow-project-${project.id}-${project.name}`}
@@ -218,6 +224,7 @@ const ResourcePickerMenu = ({
                                             <>
                                                 {filteredWorkflows.slice(0, workflowsShowCount).map((workflow) => (
                                                     <CommandItem
+                                                        className="cursor-pointer"
                                                         key={`workflow-${workflow.id}`}
                                                         onSelect={() => handleSelectWorkflow(workflow)}
                                                         value={`workflow-${workflow.id}-${workflow.name}`}
@@ -230,6 +237,7 @@ const ResourcePickerMenu = ({
 
                                                 {filteredWorkflows.length > workflowsShowCount && (
                                                     <CommandItem
+                                                        className="cursor-pointer"
                                                         key="workflows-show-more"
                                                         onSelect={() =>
                                                             setWorkflowsShowCount(
