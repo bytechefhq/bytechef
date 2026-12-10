@@ -8,8 +8,10 @@
 package com.bytechef.ee.platform.component.remote.grpc;
 
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.ee.platform.component.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionRemoteServiceGrpc;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteWorkflowNodeDescriptionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.DefinitionPropertyRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetClusterElementDefinitionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetClusterElementDefinitionsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetClusterElementTypeRequest;
@@ -17,6 +19,7 @@ import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteClusterElement
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteClusterElementDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteClusterElementType;
 import com.bytechef.ee.platform.component.remote.grpc.proto.StringResponse;
+import com.bytechef.ee.platform.component.remote.grpc.proto.StringsResponse;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import io.grpc.stub.StreamObserver;
@@ -38,6 +41,19 @@ public class ClusterElementDefinitionRemoteServiceGrpcServer
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.componentProtoMapper = componentProtoMapper;
+    }
+
+    @Override
+    public void clusterElementDefinesConnection(
+        GetClusterElementDefinitionRequest request, StreamObserver<BoolResponse> responseObserver) {
+
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(
+                    clusterElementDefinitionService.clusterElementDefinesConnection(
+                        request.getComponentName(), request.getComponentVersion(), request.getClusterElementName()))
+                .build());
+        responseObserver.onCompleted();
     }
 
     @Override
@@ -84,16 +100,18 @@ public class ClusterElementDefinitionRemoteServiceGrpcServer
     public void getClusterElementDefinitions(
         GetClusterElementDefinitionsRequest request, StreamObserver<RemoteClusterElementDefinitions> responseObserver) {
 
-        ClusterElementType clusterElementType = componentProtoMapper.toClusterElementType(
-            request.getClusterElementType());
         List<ClusterElementDefinition> clusterElementDefinitions;
 
-        if (request.hasComponentName()) {
+        if (!request.hasClusterElementType()) {
             clusterElementDefinitions = clusterElementDefinitionService.getClusterElementDefinitions(
-                request.getComponentName(), request.getComponentVersion(), clusterElementType);
+                request.getComponentName(), request.getComponentVersion());
+        } else if (request.hasComponentName()) {
+            clusterElementDefinitions = clusterElementDefinitionService.getClusterElementDefinitions(
+                request.getComponentName(), request.getComponentVersion(),
+                componentProtoMapper.toClusterElementType(request.getClusterElementType()));
         } else {
             clusterElementDefinitions = clusterElementDefinitionService.getClusterElementDefinitions(
-                clusterElementType);
+                componentProtoMapper.toClusterElementType(request.getClusterElementType()));
         }
 
         RemoteClusterElementDefinitions.Builder builder = RemoteClusterElementDefinitions.newBuilder();
@@ -114,6 +132,34 @@ public class ClusterElementDefinitionRemoteServiceGrpcServer
             request.getRootComponentName(), request.getRootComponentVersion(), request.getClusterElementTypeName());
 
         responseObserver.onNext(componentProtoMapper.toProto(clusterElementType));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getPropertyLookupDependsOn(
+        DefinitionPropertyRequest request, StreamObserver<StringsResponse> responseObserver) {
+
+        responseObserver.onNext(
+            StringsResponse.newBuilder()
+                .addAllValues(
+                    clusterElementDefinitionService.getPropertyLookupDependsOn(
+                        request.getComponentName(), request.getComponentVersion(), request.getOperationName(),
+                        request.getPropertyName()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void propertyHasOptionsDataSource(
+        DefinitionPropertyRequest request, StreamObserver<BoolResponse> responseObserver) {
+
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(
+                    clusterElementDefinitionService.propertyHasOptionsDataSource(
+                        request.getComponentName(), request.getComponentVersion(), request.getOperationName(),
+                        request.getPropertyName()))
+                .build());
         responseObserver.onCompleted();
     }
 }

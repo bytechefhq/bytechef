@@ -112,4 +112,34 @@ class RemoteTriggerDefinitionServiceClientIntTest {
                 COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, Map.of("status", "open")))
                     .isEqualTo("New open item");
     }
+
+    @Test
+    void testTriggerDefinesConnectionMatchesTheWorker() {
+        assertThat(remoteTriggerDefinitionServiceClient.triggerDefinesConnection(COMPONENT_NAME, 1, NEW_ITEM_TRIGGER))
+            .isEqualTo(triggerDefinitionService.triggerDefinesConnection(COMPONENT_NAME, 1, NEW_ITEM_TRIGGER));
+    }
+
+    @Test
+    void testPropertyHasOptionsDataSourceOnlyForPropertiesWithAnOptionsFunction() {
+        assertThat(
+            remoteTriggerDefinitionServiceClient.propertyHasOptionsDataSource(
+                COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, "status"))
+                    .isTrue();
+        assertThat(
+            remoteTriggerDefinitionServiceClient.propertyHasOptionsDataSource(
+                COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, "filters"))
+                    .isFalse();
+    }
+
+    @Test
+    void testGetPropertyLookupDependsOnReturnsThePropertysDependencies() {
+        assertThat(
+            remoteTriggerDefinitionServiceClient.getPropertyLookupDependsOn(
+                COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, "workflow"))
+                    .containsExactly("status");
+        assertThat(
+            remoteTriggerDefinitionServiceClient.getPropertyLookupDependsOn(
+                COMPONENT_NAME, 1, NEW_ITEM_TRIGGER, "status"))
+                    .isEmpty();
+    }
 }

@@ -11,10 +11,12 @@ import com.bytechef.ee.platform.component.remote.grpc.proto.ActionDefinitionRemo
 import com.bytechef.ee.platform.component.remote.grpc.proto.ActionExecuteWorkflowNodeDescriptionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ComponentVersionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.DefinitionPropertyRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetActionDefinitionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteActionDefinition;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteActionDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.StringResponse;
+import com.bytechef.ee.platform.component.remote.grpc.proto.StringsResponse;
 import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import io.grpc.stub.StreamObserver;
@@ -35,6 +37,19 @@ public class ActionDefinitionRemoteServiceGrpcServer
 
         this.actionDefinitionService = actionDefinitionService;
         this.componentProtoMapper = componentProtoMapper;
+    }
+
+    @Override
+    public void actionDefinesConnection(
+        GetActionDefinitionRequest request, StreamObserver<BoolResponse> responseObserver) {
+
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(
+                    actionDefinitionService.actionDefinesConnection(
+                        request.getComponentName(), request.getComponentVersion(), request.getActionName()))
+                .build());
+        responseObserver.onCompleted();
     }
 
     @Override
@@ -83,6 +98,20 @@ public class ActionDefinitionRemoteServiceGrpcServer
     }
 
     @Override
+    public void getPropertyLookupDependsOn(
+        DefinitionPropertyRequest request, StreamObserver<StringsResponse> responseObserver) {
+
+        responseObserver.onNext(
+            StringsResponse.newBuilder()
+                .addAllValues(
+                    actionDefinitionService.getPropertyLookupDependsOn(
+                        request.getComponentName(), request.getComponentVersion(), request.getOperationName(),
+                        request.getPropertyName()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
     public void isDynamicOutputDefined(
         GetActionDefinitionRequest request, StreamObserver<BoolResponse> responseObserver) {
 
@@ -91,6 +120,20 @@ public class ActionDefinitionRemoteServiceGrpcServer
                 .setValue(
                     actionDefinitionService.isDynamicOutputDefined(
                         request.getComponentName(), request.getComponentVersion(), request.getActionName()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void propertyHasOptionsDataSource(
+        DefinitionPropertyRequest request, StreamObserver<BoolResponse> responseObserver) {
+
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(
+                    actionDefinitionService.propertyHasOptionsDataSource(
+                        request.getComponentName(), request.getComponentVersion(), request.getOperationName(),
+                        request.getPropertyName()))
                 .build());
         responseObserver.onCompleted();
     }

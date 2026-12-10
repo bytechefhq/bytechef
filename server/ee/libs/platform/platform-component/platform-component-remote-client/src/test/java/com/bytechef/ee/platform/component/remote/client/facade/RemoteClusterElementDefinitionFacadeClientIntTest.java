@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.component.remote.client.facade;
 
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.COMPONENT_NAME;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.LOOKUP_TOOL;
+import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.MCP_TOOLS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -18,6 +19,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.component.remote.client.config.ComponentRemoteClientIntTestConfiguration;
 import com.bytechef.ee.platform.component.remote.client.config.ComponentWorker;
 import com.bytechef.ee.platform.component.remote.client.config.ComponentWorkerFactory;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.connection.domain.Connection;
@@ -163,5 +165,34 @@ class RemoteClusterElementDefinitionFacadeClientIntTest {
                 .build());
 
         return connection.getId();
+    }
+
+    @Test
+    void testListMcpToolsReturnsTheProvidersTools() {
+        assertThat(
+            remoteClusterElementDefinitionFacadeClient.listMcpTools(
+                COMPONENT_NAME, 1, MCP_TOOLS, Map.of("scope", "docs"), null))
+                    .containsExactly(
+                        new McpRemoteTool(
+                            "docs-search", "Search", "Searches docs", Map.of("type", "object"),
+                            Map.of("type", "object"), Map.of("readOnlyHint", true)));
+    }
+
+    @Test
+    void testCallMcpToolReturnsTheToolsResult() {
+        assertThat(
+            remoteClusterElementDefinitionFacadeClient.callMcpTool(
+                COMPONENT_NAME, 1, MCP_TOOLS, Map.of("scope", "docs"), null, "docs-search",
+                Map.of("query", "release notes")))
+                    .isEqualTo(Map.of("content", List.of(Map.of("type", "text", "text", "docs-search:release notes"))));
+    }
+
+    @Test
+    void testListMcpToolsOfAClusterElementWithoutMcpToolsFailsWithItsMessage() {
+        assertThatThrownBy(
+            () -> remoteClusterElementDefinitionFacadeClient.listMcpTools(
+                COMPONENT_NAME, 1, LOOKUP_TOOL, Map.of(), null))
+                    .isInstanceOf(StatusRuntimeException.class)
+                    .hasMessageContaining("does not provide MCP tools");
     }
 }

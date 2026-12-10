@@ -11,15 +11,18 @@ import com.bytechef.component.definition.ClusterElementDefinition.ClusterElement
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.ee.platform.component.remote.client.WorkerInstances;
 import com.bytechef.ee.platform.component.remote.grpc.ComponentProtoMapper;
+import com.bytechef.ee.platform.component.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionRemoteServiceGrpc;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionRemoteServiceGrpc.ClusterElementDefinitionRemoteServiceBlockingStub;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteWorkflowNodeDescriptionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.DefinitionPropertyRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetClusterElementDefinitionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetClusterElementDefinitionsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetClusterElementTypeRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteClusterElementDefinition;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteClusterElementDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.StringResponse;
+import com.bytechef.ee.platform.component.remote.grpc.proto.StringsResponse;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -170,7 +173,14 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
     public boolean clusterElementDefinesConnection(
         String componentName, int componentVersion, String clusterElementName) {
 
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub(componentName).clusterElementDefinesConnection(
+            GetClusterElementDefinitionRequest.newBuilder()
+                .setComponentName(componentName)
+                .setComponentVersion(componentVersion)
+                .setClusterElementName(clusterElementName)
+                .build());
+
+        return boolResponse.getValue();
     }
 
     @Override
@@ -264,7 +274,17 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
 
     @Override
     public List<ClusterElementDefinition> getClusterElementDefinitions(String componentName, int componentVersion) {
-        throw new UnsupportedOperationException();
+        RemoteClusterElementDefinitions remoteClusterElementDefinitions = getStub(componentName)
+            .getClusterElementDefinitions(
+                GetClusterElementDefinitionsRequest.newBuilder()
+                    .setComponentName(componentName)
+                    .setComponentVersion(componentVersion)
+                    .build());
+
+        return remoteClusterElementDefinitions.getClusterElementDefinitionsList()
+            .stream()
+            .map(componentProtoMapper::toClusterElementDefinition)
+            .toList();
     }
 
     @Override
@@ -302,7 +322,10 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
     public List<String> getPropertyLookupDependsOn(
         String componentName, int componentVersion, String clusterElementName, String propertyName) {
 
-        throw new UnsupportedOperationException();
+        StringsResponse stringsResponse = getStub(componentName).getPropertyLookupDependsOn(
+            getDefinitionPropertyRequest(componentName, componentVersion, clusterElementName, propertyName));
+
+        return stringsResponse.getValuesList();
     }
 
     @Override
@@ -317,7 +340,10 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
     public boolean propertyHasOptionsDataSource(
         String componentName, int componentVersion, String clusterElementName, String propertyName) {
 
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub(componentName).propertyHasOptionsDataSource(
+            getDefinitionPropertyRequest(componentName, componentVersion, clusterElementName, propertyName));
+
+        return boolResponse.getValue();
     }
 
     @Override
@@ -350,6 +376,17 @@ public class RemoteClusterElementDefinitionServiceClient implements ClusterEleme
         return componentProtoMapper.toClusterElementDefinition(
             getStub(getClusterElementDefinitionRequest.getComponentName())
                 .getClusterElementDefinition(getClusterElementDefinitionRequest));
+    }
+
+    private static DefinitionPropertyRequest getDefinitionPropertyRequest(
+        String componentName, int componentVersion, String clusterElementName, String propertyName) {
+
+        return DefinitionPropertyRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setOperationName(clusterElementName)
+            .setPropertyName(propertyName)
+            .build();
     }
 
     private ClusterElementDefinitionRemoteServiceBlockingStub getStub(String componentName) {

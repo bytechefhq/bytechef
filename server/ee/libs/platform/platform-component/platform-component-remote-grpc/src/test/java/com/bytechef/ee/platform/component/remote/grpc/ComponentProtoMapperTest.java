@@ -24,6 +24,7 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.schedule.ScheduleComponentHandler;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.TriggerDefinition;
@@ -208,5 +209,19 @@ class ComponentProtoMapperTest {
             .filter(curOutputResponse -> curOutputResponse != null && curOutputResponse.outputSchema() != null)
             .findFirst()
             .orElseThrow();
+    }
+
+    @Test
+    void testMcpRemoteToolsRoundTrip() {
+        List<McpRemoteTool> mcpRemoteTools = List.of(
+            new McpRemoteTool(
+                "search", "Search", "Searches documents", Map.of("type", "object"), Map.of("type", "object"),
+                Map.of("readOnlyHint", true)),
+            new McpRemoteTool("ping", null, Map.of()));
+
+        assertThat(componentProtoMapper.toMcpRemoteTools(componentProtoMapper.toBytes(mcpRemoteTools)))
+            .isEqualTo(mcpRemoteTools);
+        assertThat(componentProtoMapper.toMcpRemoteTools(componentProtoMapper.toBytes(null)))
+            .isEmpty();
     }
 }

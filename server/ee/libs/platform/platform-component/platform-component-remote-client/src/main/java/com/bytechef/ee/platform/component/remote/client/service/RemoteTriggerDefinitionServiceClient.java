@@ -15,10 +15,12 @@ import com.bytechef.ee.platform.component.remote.client.WorkerInstances;
 import com.bytechef.ee.platform.component.remote.grpc.ComponentProtoMapper;
 import com.bytechef.ee.platform.component.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ComponentVersionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.DefinitionPropertyRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ExecuteWorkflowNodeDescriptionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetTriggerDefinitionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteTriggerDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.StringResponse;
+import com.bytechef.ee.platform.component.remote.grpc.proto.StringsResponse;
 import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerDefinitionRemoteServiceGrpc;
 import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerDefinitionRemoteServiceGrpc.TriggerDefinitionRemoteServiceBlockingStub;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
@@ -169,7 +171,10 @@ public class RemoteTriggerDefinitionServiceClient implements TriggerDefinitionSe
     public List<String> getPropertyLookupDependsOn(
         String componentName, int componentVersion, String triggerName, String propertyName) {
 
-        throw new UnsupportedOperationException();
+        StringsResponse stringsResponse = getStub(componentName).getPropertyLookupDependsOn(
+            getDefinitionPropertyRequest(componentName, componentVersion, triggerName, propertyName));
+
+        return stringsResponse.getValuesList();
     }
 
     @Override
@@ -214,12 +219,18 @@ public class RemoteTriggerDefinitionServiceClient implements TriggerDefinitionSe
     public boolean propertyHasOptionsDataSource(
         String componentName, int componentVersion, String triggerName, String propertyName) {
 
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub(componentName).propertyHasOptionsDataSource(
+            getDefinitionPropertyRequest(componentName, componentVersion, triggerName, propertyName));
+
+        return boolResponse.getValue();
     }
 
     @Override
     public boolean triggerDefinesConnection(String componentName, int componentVersion, String triggerName) {
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub(componentName).triggerDefinesConnection(
+            getTriggerDefinitionRequest(componentName, componentVersion, triggerName));
+
+        return boolResponse.getValue();
     }
 
     @Override
@@ -237,6 +248,17 @@ public class RemoteTriggerDefinitionServiceClient implements TriggerDefinitionSe
         ComponentConnection componentConnection, Long environmentId, PlatformType type, boolean editorEnvironment) {
 
         throw new UnsupportedOperationException();
+    }
+
+    private static DefinitionPropertyRequest getDefinitionPropertyRequest(
+        String componentName, int componentVersion, String triggerName, String propertyName) {
+
+        return DefinitionPropertyRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setOperationName(triggerName)
+            .setPropertyName(propertyName)
+            .build();
     }
 
     private TriggerDefinitionRemoteServiceBlockingStub getStub(String componentName) {

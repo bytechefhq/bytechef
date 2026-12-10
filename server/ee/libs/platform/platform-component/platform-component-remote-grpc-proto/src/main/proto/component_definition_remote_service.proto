@@ -20,18 +20,24 @@ service ComponentDefinitionRemoteService {
 }
 
 service ActionDefinitionRemoteService {
+  rpc ActionDefinesConnection(GetActionDefinitionRequest) returns (BoolResponse);
   rpc ExecuteWorkflowNodeDescription(ActionExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
   rpc GetActionDefinition(GetActionDefinitionRequest) returns (RemoteActionDefinition);
   rpc GetActionDefinitions(ComponentVersionRequest) returns (RemoteActionDefinitions);
+  rpc GetPropertyLookupDependsOn(DefinitionPropertyRequest) returns (StringsResponse);
   rpc IsDynamicOutputDefined(GetActionDefinitionRequest) returns (BoolResponse);
+  rpc PropertyHasOptionsDataSource(DefinitionPropertyRequest) returns (BoolResponse);
 }
 
 service TriggerDefinitionRemoteService {
   rpc ExecuteWorkflowNodeDescription(ExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
   rpc GetTriggerDefinition(GetTriggerDefinitionRequest) returns (RemoteTriggerDefinition);
+  rpc GetPropertyLookupDependsOn(DefinitionPropertyRequest) returns (StringsResponse);
   rpc GetTriggerDefinitions(ComponentVersionRequest) returns (RemoteTriggerDefinitions);
   rpc GetWebhookTriggerFlags(GetTriggerDefinitionRequest) returns (RemoteWebhookTriggerFlags);
   rpc IsDynamicOutputDefined(GetTriggerDefinitionRequest) returns (BoolResponse);
+  rpc PropertyHasOptionsDataSource(DefinitionPropertyRequest) returns (BoolResponse);
+  rpc TriggerDefinesConnection(GetTriggerDefinitionRequest) returns (BoolResponse);
 }
 
 service ConnectionDefinitionRemoteService {
@@ -68,17 +74,22 @@ service TriggerDefinitionFacadeRemoteService {
 }
 
 service ClusterElementDefinitionRemoteService {
+  rpc ClusterElementDefinesConnection(GetClusterElementDefinitionRequest) returns (BoolResponse);
   rpc ExecuteWorkflowNodeDescription(ClusterElementExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
   rpc GetClusterElementDefinition(GetClusterElementDefinitionRequest) returns (RemoteClusterElementDefinition);
   rpc GetClusterElementDefinitions(GetClusterElementDefinitionsRequest) returns (RemoteClusterElementDefinitions);
   rpc GetClusterElementType(GetClusterElementTypeRequest) returns (RemoteClusterElementType);
+  rpc GetPropertyLookupDependsOn(DefinitionPropertyRequest) returns (StringsResponse);
+  rpc PropertyHasOptionsDataSource(DefinitionPropertyRequest) returns (BoolResponse);
 }
 
 service ClusterElementDefinitionFacadeRemoteService {
+  rpc CallMcpTool(ClusterElementCallMcpToolRequest) returns (ValueResponse);
   rpc ExecuteDynamicProperties(ClusterElementExecuteDynamicPropertiesRequest) returns (RemoteProperties);
   rpc ExecuteOptions(ClusterElementExecuteOptionsRequest) returns (RemoteOptions);
   rpc ExecuteOutput(ClusterElementExecuteOutputRequest) returns (OutputResponseResult);
   rpc ExecuteTool(ClusterElementExecuteToolRequest) returns (ValueResponse);
+  rpc ListMcpTools(ClusterElementListMcpToolsRequest) returns (ValueResponse);
 }
 
 service CodeEditorScriptInputFacadeRemoteService {
@@ -323,6 +334,17 @@ message StringResponse {
 
 message ValueResponse {
   optional bytes value = 1;
+}
+
+message StringsResponse {
+  repeated string values = 1;
+}
+
+message DefinitionPropertyRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string operation_name = 3;
+  string property_name = 4;
 }
 
 message GetComponentDefinitionRequest {
@@ -659,6 +681,24 @@ message ClusterElementExecuteToolRequest {
   bytes input_parameters = 4;
   optional int64 connection_id = 5;
   bool editor_environment = 6;
+}
+
+message ClusterElementListMcpToolsRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+}
+
+message ClusterElementCallMcpToolRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+  string tool_name = 6;
+  bytes arguments = 7;
 }
 
 message GetUnifiedApiComponentDefinitionsRequest {

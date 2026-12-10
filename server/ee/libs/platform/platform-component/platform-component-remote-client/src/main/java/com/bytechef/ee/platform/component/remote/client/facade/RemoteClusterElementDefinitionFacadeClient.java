@@ -10,12 +10,14 @@ package com.bytechef.ee.platform.component.remote.client.facade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.component.remote.client.WorkerInstances;
 import com.bytechef.ee.platform.component.remote.grpc.ComponentProtoMapper;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementCallMcpToolRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionFacadeRemoteServiceGrpc.ClusterElementDefinitionFacadeRemoteServiceBlockingStub;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteDynamicPropertiesRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteOptionsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteOutputRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteToolRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementListMcpToolsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ValueResponse;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
@@ -186,7 +188,19 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         @Nullable Long connectionId) {
 
-        throw new UnsupportedOperationException();
+        ClusterElementListMcpToolsRequest.Builder builder = ClusterElementListMcpToolsRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setClusterElementName(clusterElementName)
+            .setInputParameters(componentProtoMapper.toBytes(inputParameters));
+
+        if (connectionId != null) {
+            builder.setConnectionId(connectionId);
+        }
+
+        ValueResponse valueResponse = getStub(componentName).listMcpTools(builder.build());
+
+        return componentProtoMapper.toMcpRemoteTools(valueResponse.getValue());
     }
 
     @Override
@@ -194,7 +208,23 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         @Nullable Long connectionId, String toolName, Map<String, Object> arguments) {
 
-        throw new UnsupportedOperationException();
+        ClusterElementCallMcpToolRequest.Builder builder = ClusterElementCallMcpToolRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setClusterElementName(clusterElementName)
+            .setInputParameters(componentProtoMapper.toBytes(inputParameters))
+            .setToolName(toolName)
+            .setArguments(componentProtoMapper.toBytes(arguments));
+
+        if (connectionId != null) {
+            builder.setConnectionId(connectionId);
+        }
+
+        ValueResponse valueResponse = getStub(componentName).callMcpTool(builder.build());
+
+        Map<String, Object> result = componentProtoMapper.toMap(valueResponse.getValue());
+
+        return result == null ? Map.of() : result;
     }
 
     private Object executeTool(ClusterElementExecuteToolRequest.Builder builder) {

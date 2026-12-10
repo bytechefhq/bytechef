@@ -7,15 +7,18 @@
 
 package com.bytechef.ee.platform.component.remote.grpc;
 
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementCallMcpToolRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteDynamicPropertiesRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteOptionsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteOutputRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteToolRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementListMcpToolsRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.OutputResponseResult;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteOptions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteProperties;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ValueResponse;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.domain.OutputResponse;
@@ -41,6 +44,23 @@ public class ClusterElementDefinitionFacadeRemoteServiceGrpcServer
 
         this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.componentProtoMapper = componentProtoMapper;
+    }
+
+    @Override
+    public void callMcpTool(ClusterElementCallMcpToolRequest request, StreamObserver<ValueResponse> responseObserver) {
+        Map<String, Object> arguments = componentProtoMapper.toMap(request.getArguments());
+
+        Map<String, Object> result = clusterElementDefinitionFacade.callMcpTool(
+            request.getComponentName(), request.getComponentVersion(), request.getClusterElementName(),
+            componentProtoMapper.toMap(request.getInputParameters()),
+            request.hasConnectionId() ? request.getConnectionId() : null, request.getToolName(),
+            arguments == null ? Map.of() : arguments);
+
+        responseObserver.onNext(
+            ValueResponse.newBuilder()
+                .setValue(componentProtoMapper.toBytes(result))
+                .build());
+        responseObserver.onCompleted();
     }
 
     @Override
@@ -123,6 +143,22 @@ public class ClusterElementDefinitionFacadeRemoteServiceGrpcServer
         responseObserver.onNext(
             ValueResponse.newBuilder()
                 .setValue(componentProtoMapper.toBytes(result))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void listMcpTools(
+        ClusterElementListMcpToolsRequest request, StreamObserver<ValueResponse> responseObserver) {
+
+        List<McpRemoteTool> mcpRemoteTools = clusterElementDefinitionFacade.listMcpTools(
+            request.getComponentName(), request.getComponentVersion(), request.getClusterElementName(),
+            componentProtoMapper.toMap(request.getInputParameters()),
+            request.hasConnectionId() ? request.getConnectionId() : null);
+
+        responseObserver.onNext(
+            ValueResponse.newBuilder()
+                .setValue(componentProtoMapper.toBytes(mcpRemoteTools))
                 .build());
         responseObserver.onCompleted();
     }
