@@ -174,22 +174,30 @@ const AiHubUserMessage: FC = () => {
     );
 };
 
-const AiHubAssistantMessage: FC = () => (
-    <MessagePrimitive.Root asChild>
-        <div
-            className="aui-cc-assistant-message relative mx-auto w-full max-w-[var(--thread-max-width)] py-3 last:mb-12"
-            data-role="assistant"
-        >
-            <div className="mx-3 text-sm leading-7 break-words text-foreground">
-                <AiHubMessageContent />
-            </div>
+const AiHubAssistantMessage: FC = () => {
+    const continuedByAssistant = useAuiState(
+        (state) => state.thread.messages[state.message.index + 1]?.role === 'assistant'
+    );
 
-            <div className="mx-2 mt-2 -mb-6 min-h-6">
-                <AiHubAssistantActionBar />
+    return (
+        <MessagePrimitive.Root asChild>
+            <div
+                className="aui-cc-assistant-message relative mx-auto w-full max-w-[var(--thread-max-width)] py-3 last:mb-12"
+                data-role="assistant"
+            >
+                <div className="mx-3 text-sm leading-7 break-words text-foreground">
+                    <AiHubMessageContent />
+                </div>
+
+                {!continuedByAssistant && (
+                    <div className="mx-2 mt-2 -mb-6 min-h-6">
+                        <AiHubAssistantActionBar />
+                    </div>
+                )}
             </div>
-        </div>
-    </MessagePrimitive.Root>
-);
+        </MessagePrimitive.Root>
+    );
+};
 
 export const AiHubMessageComponents = {
     AssistantMessage: AiHubAssistantMessage,
