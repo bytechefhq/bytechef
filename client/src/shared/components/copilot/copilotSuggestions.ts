@@ -74,6 +74,28 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'How do I run this agent',
         },
     ],
+    [Source.API_COLLECTION]: [
+        {
+            label: 'and their context paths',
+            prompt: 'List my API collections and their context paths.',
+            title: 'List my API collections',
+        },
+        {
+            label: 'are disabled?',
+            prompt: 'Which collections are disabled?',
+            title: 'Which collections',
+        },
+        {
+            label: 'does each collection expose?',
+            prompt: 'Which project does each collection expose?',
+            title: 'Which project',
+        },
+        {
+            label: 'for a project',
+            prompt: 'Create an API collection for a project.',
+            title: 'Create an API collection',
+        },
+    ],
     [Source.ASSET_FILE]: [
         {
             label: 'with their sizes and types',
@@ -94,6 +116,28 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             label: 'from a URL',
             prompt: 'Create a file from a URL.',
             title: 'Create a file',
+        },
+    ],
+    [Source.COMPONENT_RULE]: [
+        {
+            label: 'between BLOCK, REQUIRE_APPROVAL and TAG',
+            prompt: 'Explain the difference between BLOCK, REQUIRE_APPROVAL and TAG.',
+            title: 'Explain the difference',
+        },
+        {
+            label: 'to external domains',
+            prompt: 'Write a rule that blocks Gmail sends to external domains.',
+            title: 'Block Gmail sends',
+        },
+        {
+            label: 'before a Slack message is sent',
+            prompt: 'Write a rule that requires approval before a Slack message is sent.',
+            title: 'Require approval',
+        },
+        {
+            label: 'run in the AFTER phase?',
+            prompt: 'When should a rule run in the AFTER phase?',
+            title: 'When should a rule',
         },
     ],
     [Source.DATA_TABLE]: [
