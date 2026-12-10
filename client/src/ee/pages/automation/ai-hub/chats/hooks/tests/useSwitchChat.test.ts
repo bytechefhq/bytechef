@@ -89,13 +89,15 @@ const buildChat = (overrides: Partial<AiHubChatI> = {}): AiHubChatI => ({
     ...overrides,
 });
 
+const SENT_AT = new Date('2026-04-01T00:00:00Z');
+
 let builtMessageCount = 0;
 
 const buildMessage = (overrides: Partial<ChatMessageRowI>): ChatMessageRowI => ({
     content: 'hi',
     id: `event-${++builtMessageCount}`,
     role: 'user',
-    timestamp: Date.parse('2026-04-01T00:00:00Z'),
+    timestamp: SENT_AT.getTime(),
     toolEventsJson: null,
     ...overrides,
 });
@@ -288,9 +290,9 @@ describe('useSwitchChat', () => {
 
         expect(aiHubStore.getState().chatId).toBe('thread-target');
         expect(aiHubStore.getState().messages).toEqual([
-            {content: 'hi', id: 'event-user', role: 'user'},
-            {content: 'hello', id: 'event-assistant', role: 'assistant'},
-            {content: 'sys', id: 'event-system', role: 'system'},
+            {content: 'hi', createdAt: SENT_AT, id: 'event-user', role: 'user'},
+            {content: 'hello', createdAt: SENT_AT, id: 'event-assistant', role: 'assistant'},
+            {content: 'sys', createdAt: SENT_AT, id: 'event-system', role: 'system'},
         ]);
         expect(aiHubStore.getState().messagesLoading).toBe(false);
     });
@@ -342,6 +344,7 @@ describe('useSwitchChat', () => {
                     type: 'tool-call',
                 },
             ],
+            createdAt: SENT_AT,
             id: 'event-done',
             role: 'assistant',
         });
@@ -1175,7 +1178,7 @@ describe('useSwitchChat', () => {
             await switchTo(buildChat());
 
             expect(aiHubStore.getState().messages).toEqual([
-                {content: 'Opened.', id: 'event-opened', role: 'assistant'},
+                {content: 'Opened.', createdAt: SENT_AT, id: 'event-opened', role: 'assistant'},
             ]);
         });
     });
