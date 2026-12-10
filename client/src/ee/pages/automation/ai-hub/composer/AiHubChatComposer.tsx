@@ -126,7 +126,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     }, [resourcePickerOpen]);
 
     return (
-        <div className="mx-auto flex w-full max-w-[var(--thread-max-width,44rem)] flex-col gap-2 px-3 pb-2">
+        <div className="mx-auto flex w-full max-w-[var(--thread-max-width,44.5rem)] flex-col gap-2 px-3 pb-2">
             <ComposerPrimitive.Root className="flex w-full flex-col rounded-2xl border border-border bg-muted/40 shadow-sm focus-within:border-foreground/20">
                 {contextTabs.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 px-3 pt-2" data-testid="reference-chips">

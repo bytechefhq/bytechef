@@ -61,7 +61,7 @@ const AiHubThread: FC<AiHubThreadProps> = ({contentInsetRight = false, showSugge
     return (
         <ThreadPrimitive.Root
             className="aui-cc-thread-root @container flex h-full flex-col"
-            style={{['--thread-max-width' as string]: '44rem'}}
+            style={{['--thread-max-width' as string]: '44.5rem'}}
         >
             <ThreadPrimitive.Viewport
                 className={twMerge(
