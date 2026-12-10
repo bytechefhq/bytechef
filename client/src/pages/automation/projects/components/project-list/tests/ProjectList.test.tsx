@@ -2,7 +2,7 @@ import ProjectList from '@/pages/automation/projects/components/project-list/Pro
 import {ProjectListItemTabType} from '@/pages/automation/projects/components/project-list/ProjectListItemTabs';
 import {Project} from '@/shared/middleware/automation/configuration';
 import useRetainedListStateStore from '@/shared/stores/useRetainedListStateStore';
-import {fireEvent, render, screen} from '@/shared/util/test-utils';
+import {act, fireEvent, render, screen} from '@/shared/util/test-utils';
 import {MemoryRouter, useLocation} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -53,10 +53,18 @@ const CurrentSearch = () => {
     return <div>{`search: ${location.search}`}</div>;
 };
 
-const renderProjectList = (initialEntry: string | {pathname: string; search: string; state: unknown}) =>
+const renderProjectList = (
+    initialEntry: string | {pathname: string; search: string; state: unknown},
+    newlyCreatedProjectId?: number
+) =>
     render(
         <MemoryRouter initialEntries={[initialEntry]}>
-            <ProjectList projectGitConfigurations={[]} projects={projects} tags={[]} />
+            <ProjectList
+                newlyCreatedProjectId={newlyCreatedProjectId}
+                projectGitConfigurations={[]}
+                projects={projects}
+                tags={[]}
+            />
 
             <CurrentSearch />
         </MemoryRouter>
@@ -90,6 +98,33 @@ describe('ProjectList', () => {
         expect(scrolledElements[0]).toHaveTextContent('Leads tab deployments');
         expect(screen.getByText('search: ?categoryId=4')).toBeInTheDocument();
         expect(screen.getByText('Leads tab deployments')).toBeInTheDocument();
+    });
+
+    it('opens a newly created project, brings it into view and marks it until the mark fades', () => {
+        vi.useFakeTimers();
+
+        const scrolledElements: Element[] = [];
+
+        Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+            scrolledElements.push(this);
+        });
+
+        const {container} = renderProjectList('/automation/projects', 2);
+
+        const newProject = container.querySelector('[data-project-id="2"]');
+
+        expect(screen.getByText('Leads tab workflows')).toBeInTheDocument();
+        expect(scrolledElements).toEqual([newProject]);
+        expect(newProject).toHaveAttribute('data-arrived', 'true');
+        expect(container.querySelector('[data-project-id="1"]')).not.toHaveAttribute('data-arrived');
+
+        act(() => {
+            vi.advanceTimersByTime(1600);
+        });
+
+        expect(newProject).not.toHaveAttribute('data-arrived');
+
+        vi.useRealTimers();
     });
 
     it('starts with every row collapsed and no tab selected', () => {
