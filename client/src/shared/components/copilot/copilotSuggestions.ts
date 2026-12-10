@@ -5,6 +5,29 @@ export type CopilotSuggestionType = Exclude<SuggestionConfig, string>;
 
 const NO_SUGGESTIONS: CopilotSuggestionType[] = [];
 
+const CODE_WORKFLOW_SUGGESTIONS: CopilotSuggestionType[] = [
+    {
+        label: 'this code workflow does',
+        prompt: 'Explain what this code workflow does.',
+        title: 'Explain what',
+    },
+    {
+        label: 'in this code workflow',
+        prompt: 'Find bugs in this code workflow.',
+        title: 'Find bugs',
+    },
+    {
+        label: 'a component action from code?',
+        prompt: 'How do I call a component action from code?',
+        title: 'How do I call',
+    },
+    {
+        label: 'that posts the result to Slack',
+        prompt: 'Add a task that posts the result to Slack.',
+        title: 'Add a task',
+    },
+];
+
 const WORKFLOW_EDITOR_SUGGESTIONS: CopilotSuggestionType[] = [
     {
         label: 'does end-to-end.',
@@ -118,6 +141,8 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'Create a file',
         },
     ],
+    [Source.CODE_WORKFLOW]: CODE_WORKFLOW_SUGGESTIONS,
+    [Source.CODE_WORKFLOW_EMBEDDED]: CODE_WORKFLOW_SUGGESTIONS,
     [Source.COMPONENT_RULE]: [
         {
             label: 'between BLOCK, REQUIRE_APPROVAL and TAG',
@@ -138,6 +163,28 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             label: 'run in the AFTER phase?',
             prompt: 'When should a rule run in the AFTER phase?',
             title: 'When should a rule',
+        },
+    ],
+    [Source.CUSTOM_COMPONENT]: [
+        {
+            label: 'this component does',
+            prompt: 'Explain what this component does.',
+            title: 'Explain what',
+        },
+        {
+            label: 'that fetches a record by id',
+            prompt: 'Add an action that fetches a record by id.',
+            title: 'Add an action',
+        },
+        {
+            label: 'that uses an API key',
+            prompt: 'Add a connection that uses an API key.',
+            title: 'Add a connection',
+        },
+        {
+            label: 'to publish this component?',
+            prompt: 'What do I need to publish this component?',
+            title: 'What do I need',
         },
     ],
     [Source.DATA_TABLE]: [
