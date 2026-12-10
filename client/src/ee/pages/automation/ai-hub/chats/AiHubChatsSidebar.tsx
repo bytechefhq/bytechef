@@ -42,7 +42,7 @@ import {
     Trash2Icon,
     WorkflowIcon,
 } from 'lucide-react';
-import {type MouseEvent, useEffect, useMemo, useState} from 'react';
+import {type MouseEvent, useEffect, useMemo, useRef, useState} from 'react';
 import {Link, useLocation} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
@@ -68,6 +68,30 @@ const ChatsSidebarSkeleton = () => (
 const matchesSearch = (chat: AiHubChatI, lowerSearch: string) =>
     (chat.title ?? '').toLowerCase().includes(lowerSearch) ||
     (chat.lastPreview ?? '').toLowerCase().includes(lowerSearch);
+
+const ChatTitle = ({className, title}: {className?: string; title: string}) => {
+    const [tooltipOpen, setTooltipOpen] = useState(false);
+
+    const titleRef = useRef<HTMLSpanElement>(null);
+
+    const handleTooltipOpenChange = (open: boolean) => {
+        const element = titleRef.current;
+
+        setTooltipOpen(open && !!element && element.scrollWidth > element.clientWidth);
+    };
+
+    return (
+        <Tooltip onOpenChange={handleTooltipOpenChange} open={tooltipOpen}>
+            <TooltipTrigger asChild>
+                <span className={twMerge('truncate', className)} ref={titleRef}>
+                    {title}
+                </span>
+            </TooltipTrigger>
+
+            <TooltipContent side="right">{title}</TooltipContent>
+        </Tooltip>
+    );
+};
 
 interface ChatItemProps {
     chat: AiHubChatI;
@@ -141,7 +165,7 @@ const ChatItem = ({
                     <MessageSquareIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
 
-                <span className={twMerge('truncate', isCurrent && 'font-semibold')}>{getChatDisplayTitle(chat)}</span>
+                <ChatTitle className={twMerge(isCurrent && 'font-semibold')} title={getChatDisplayTitle(chat)} />
 
                 {isRunning && (
                     <Loader2Icon
