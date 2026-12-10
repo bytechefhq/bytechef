@@ -50,7 +50,7 @@ describe('AiHubArtifactRow', () => {
     it('opens the workflow in the resource panel on click', () => {
         renderRow(<AiHubArtifactRow artifact={buildArtifact()} />);
 
-        fireEvent.click(screen.getByRole('button', {name: /Lead Scoring/}));
+        fireEvent.click(screen.getByRole('button', {name: 'Lead Scoring'}));
 
         const state = aiHubTabsStore.getState();
 
@@ -59,7 +59,7 @@ describe('AiHubArtifactRow', () => {
         expect(state.rightPanelOpen).toBe(true);
     });
 
-    it('shows a remove affordance only for a referenced workflow', () => {
+    it('shows a remove affordance for agent-created and referenced artifacts alike', () => {
         const queryClient = new QueryClient();
 
         const {rerender} = render(
@@ -68,7 +68,7 @@ describe('AiHubArtifactRow', () => {
             </QueryClientProvider>
         );
 
-        expect(screen.queryByRole('button', {name: 'Remove Lead Scoring'})).toBeNull();
+        expect(screen.getByRole('button', {name: 'Remove Lead Scoring'})).toBeInTheDocument();
 
         rerender(
             <QueryClientProvider client={queryClient}>
@@ -77,6 +77,14 @@ describe('AiHubArtifactRow', () => {
         );
 
         expect(screen.getByRole('button', {name: 'Remove Lead Scoring'})).toBeInTheDocument();
+    });
+
+    it('removes an agent-created workflow from the list', () => {
+        renderRow(<AiHubArtifactRow artifact={buildArtifact()} />);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Remove Lead Scoring'}));
+
+        expect(mutateMock).toHaveBeenCalledWith({input: {artifactId: '3', workspaceId: '1'}});
     });
 
     it('removes a referenced workflow without opening it', () => {
@@ -117,7 +125,7 @@ describe('AiHubArtifactRow', () => {
     it('renders a non-clickable artifact as static text', () => {
         renderRow(<AiHubArtifactRow artifact={buildArtifact({metadataJson: null})} />);
 
-        expect(screen.queryByRole('button')).toBeNull();
+        expect(screen.queryByRole('button', {name: 'Lead Scoring'})).toBeNull();
         expect(screen.getByText('Lead Scoring')).toBeInTheDocument();
     });
 });

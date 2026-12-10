@@ -60,10 +60,6 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
     );
 }
 
-export function isArtifactRemovable(artifact: AiHubChatArtifactI): boolean {
-    return artifact.action === 'REFERENCED';
-}
-
 export function isArtifactClickable(artifact: AiHubChatArtifactI): boolean {
     if (!isWorkflowArtifactType(artifact.type)) {
         return false;
