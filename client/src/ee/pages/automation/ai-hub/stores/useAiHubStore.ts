@@ -49,7 +49,10 @@ export const aiHubStore = create<AiHubStateI>()(
         addMessage: (message) =>
             set((state) => ({
                 ...state,
-                messages: [...state.messages, message.id == null ? {...message, id: generateMessageId()} : message],
+                messages: [
+                    ...state.messages,
+                    {...message, createdAt: message.createdAt ?? new Date(), id: message.id ?? generateMessageId()},
+                ],
             })),
         appendToLastAssistantMessage: (text: string) =>
             set((state) => {
@@ -69,7 +72,12 @@ export const aiHubStore = create<AiHubStateI>()(
                     }
                 }
 
-                messages.push({content: text, id: generateMessageId(), role: 'assistant'} as ThreadMessageLike);
+                messages.push({
+                    content: text,
+                    createdAt: new Date(),
+                    id: generateMessageId(),
+                    role: 'assistant',
+                } as ThreadMessageLike);
 
                 return {...state, messages};
             }),
@@ -87,7 +95,7 @@ export const aiHubStore = create<AiHubStateI>()(
 
                 const truncated = state.messages.slice(0, index);
 
-                truncated.push({...target, content, id: messageId} as ThreadMessageLike);
+                truncated.push({...target, content, createdAt: new Date(), id: messageId} as ThreadMessageLike);
 
                 return {...state, messages: truncated};
             }),

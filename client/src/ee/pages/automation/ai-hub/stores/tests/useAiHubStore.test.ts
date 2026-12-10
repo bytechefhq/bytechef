@@ -16,7 +16,12 @@ describe('aiHubStore.appendToLastAssistantMessage', () => {
         const {messages} = aiHubStore.getState();
 
         expect(messages).toHaveLength(2);
-        expect(messages[1]).toEqual({content: 'Streaming reply', id: expect.any(String), role: 'assistant'});
+        expect(messages[1]).toEqual({
+            content: 'Streaming reply',
+            createdAt: expect.any(Date),
+            id: expect.any(String),
+            role: 'assistant',
+        });
     });
 
     it('extends the trailing string assistant of the current turn', () => {
@@ -52,7 +57,12 @@ describe('aiHubStore.appendToLastAssistantMessage', () => {
         expect(messages[0]).toEqual(priorAssistant);
         expect(messages[1]).toEqual(userMessage);
         expect(messages[2]).toEqual(artifactCard);
-        expect(messages[3]).toEqual({content: 'Resumed reply', id: expect.any(String), role: 'assistant'});
+        expect(messages[3]).toEqual({
+            content: 'Resumed reply',
+            createdAt: expect.any(Date),
+            id: expect.any(String),
+            role: 'assistant',
+        });
     });
 });
 
@@ -99,7 +109,9 @@ describe('aiHubStore', () => {
 
         aiHubStore.getState().editUserMessage(0, 'edited', 'user-1-edited');
 
-        expect(aiHubStore.getState().messages).toEqual([{content: 'edited', id: 'user-1-edited', role: 'user'}]);
+        expect(aiHubStore.getState().messages).toEqual([
+            {content: 'edited', createdAt: expect.any(Date), id: 'user-1-edited', role: 'user'},
+        ]);
     });
 
     it('editUserMessage ignores an index that does not point at a user message', () => {

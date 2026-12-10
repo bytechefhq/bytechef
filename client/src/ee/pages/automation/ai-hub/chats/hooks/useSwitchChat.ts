@@ -248,6 +248,8 @@ function mapServerMessages(messages: AiHubChatMessageType[]): ThreadMessageLike[
             return;
         }
 
+        const createdAt = new Date(Number(serverMessage.timestamp));
+
         const toolParts = buildRestoredToolParts(parseRestoredToolEvents(serverMessage.toolEventsJson), {
             allowInteractive: rowIndex >= lastUserRowIndex,
             followingUserText: followingUserTexts[rowIndex],
@@ -255,17 +257,17 @@ function mapServerMessages(messages: AiHubChatMessageType[]): ThreadMessageLike[
         });
 
         if (clientRole !== 'assistant') {
-            mapped.push({content: serverMessage.content, id: serverMessage.id, role: clientRole});
+            mapped.push({content: serverMessage.content, createdAt, id: serverMessage.id, role: clientRole});
 
             if (toolParts.length > 0) {
-                mapped.push({content: toolParts, id: `${serverMessage.id}-tools`, role: 'assistant'});
+                mapped.push({content: toolParts, createdAt, id: `${serverMessage.id}-tools`, role: 'assistant'});
             }
 
             return;
         }
 
         if (toolParts.length === 0) {
-            mapped.push({content: serverMessage.content, id: serverMessage.id, role: clientRole});
+            mapped.push({content: serverMessage.content, createdAt, id: serverMessage.id, role: clientRole});
 
             return;
         }
@@ -278,7 +280,7 @@ function mapServerMessages(messages: AiHubChatMessageType[]): ThreadMessageLike[
 
         parts.push(...toolParts);
 
-        mapped.push({content: parts, id: serverMessage.id, role: 'assistant'} as ThreadMessageLike);
+        mapped.push({content: parts, createdAt, id: serverMessage.id, role: 'assistant'} as ThreadMessageLike);
     });
 
     return mapped;

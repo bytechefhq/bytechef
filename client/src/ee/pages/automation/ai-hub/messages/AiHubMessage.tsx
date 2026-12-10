@@ -1,7 +1,8 @@
 import {TooltipIconButton} from '@/components/assistant-ui/tooltip-icon-button';
 import AiHubMessageContent from '@/ee/pages/automation/ai-hub/messages/AiHubMessageContent';
 import {ActionBarPrimitive, ComposerPrimitive, MessagePrimitive, useAuiState} from '@assistant-ui/react';
-import {CheckIcon, CopyIcon, PencilIcon, RefreshCwIcon} from 'lucide-react';
+import {format, isToday} from 'date-fns';
+import {CheckIcon, CopyIcon, DownloadIcon, PencilIcon, RefreshCwIcon} from 'lucide-react';
 import {FC} from 'react';
 
 const TOOL_APPROVAL_STATUS_PREFIX = '[tool-approval #';
@@ -48,12 +49,28 @@ const AiHubCopyButton: FC = () => (
     </ActionBarPrimitive.Copy>
 );
 
+const AiHubMessageTimestamp: FC = () => {
+    const createdAt = useAuiState((state) => state.message.createdAt);
+
+    return (
+        <time
+            className="px-1 text-xs whitespace-nowrap"
+            dateTime={createdAt.toISOString()}
+            title={format(createdAt, 'PPpp')}
+        >
+            {format(createdAt, isToday(createdAt) ? 'p' : 'MMM d, p')}
+        </time>
+    );
+};
+
 const AiHubUserActionBar: FC = () => (
     <ActionBarPrimitive.Root
         autohide="not-last"
         className="aui-cc-user-action-bar flex items-center justify-end gap-1 text-muted-foreground"
         hideWhenRunning
     >
+        <AiHubMessageTimestamp />
+
         <ActionBarPrimitive.Edit asChild>
             <TooltipIconButton className="aui-cc-user-action-edit" tooltip="Edit">
                 <PencilIcon />
@@ -67,16 +84,24 @@ const AiHubUserActionBar: FC = () => (
 const AiHubAssistantActionBar: FC = () => (
     <ActionBarPrimitive.Root
         autohide="not-last"
-        className="aui-cc-assistant-action-bar flex gap-1 text-muted-foreground"
+        className="aui-cc-assistant-action-bar flex items-center gap-1 text-muted-foreground"
         hideWhenRunning
     >
         <AiHubCopyButton />
+
+        <ActionBarPrimitive.ExportMarkdown asChild>
+            <TooltipIconButton tooltip="Download as Markdown">
+                <DownloadIcon />
+            </TooltipIconButton>
+        </ActionBarPrimitive.ExportMarkdown>
 
         <ActionBarPrimitive.Reload asChild>
             <TooltipIconButton tooltip="Refresh">
                 <RefreshCwIcon />
             </TooltipIconButton>
         </ActionBarPrimitive.Reload>
+
+        <AiHubMessageTimestamp />
     </ActionBarPrimitive.Root>
 );
 
