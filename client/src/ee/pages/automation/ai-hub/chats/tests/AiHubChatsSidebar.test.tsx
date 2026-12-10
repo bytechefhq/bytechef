@@ -150,6 +150,26 @@ describe('AiHubChatsSidebar', () => {
         expect(screen.queryByRole('img', {name: 'Workflow chat'})).toBeNull();
     });
 
+    it('shows the full chat title in a tooltip only when the title is cut off', async () => {
+        mockChatsDataRef.current = [
+            buildChat({id: 1, threadId: 'thread-1', title: 'A very long chat title that does not fit'}),
+            buildChat({id: 2, threadId: 'thread-2', title: 'Short'}),
+        ];
+
+        renderSidebar();
+
+        const longTitle = screen.getByText('A very long chat title that does not fit');
+
+        Object.defineProperty(longTitle, 'scrollWidth', {configurable: true, value: 400});
+        Object.defineProperty(longTitle, 'clientWidth', {configurable: true, value: 200});
+
+        await userEvent.hover(screen.getByText('Short'));
+        await userEvent.hover(longTitle);
+
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('A very long chat title that does not fit');
+        expect(screen.getAllByRole('tooltip')).toHaveLength(1);
+    });
+
     it('renders New Chat and nothing from the dropped menus', () => {
         renderSidebar();
 
