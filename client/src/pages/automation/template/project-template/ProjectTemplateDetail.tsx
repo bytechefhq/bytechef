@@ -142,7 +142,9 @@ const ProjectTemplateDetail = () => {
 
     const environmentName = environments.find((environment) => environment.id === currentEnvironmentId)?.name;
 
-    const previewedWorkflowId = selectedWorkflowId ?? workflows[0]?.id;
+    // Fall back to the first workflow when the selected one is no longer in the template (e.g. after a refetch).
+    const previewedWorkflowId =
+        workflows.find((workflow) => workflow.id === selectedWorkflowId)?.id ?? workflows[0]?.id;
 
     const previewedWorkflowItem = workflows.find((workflow) => workflow.id === previewedWorkflowId);
 
@@ -156,7 +158,8 @@ const ProjectTemplateDetail = () => {
         return <ProjectTemplateDetailSkeleton />;
     }
 
-    if (isError || !projectTemplate) {
+    // A failed background refetch keeps the template already shown; the error state is only for a page with nothing to show.
+    if (!projectTemplate) {
         const errorMessage = error instanceof Error && error.message ? error.message.replace(/\.$/, '') : undefined;
 
         return (
