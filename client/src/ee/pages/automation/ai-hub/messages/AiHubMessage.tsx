@@ -1,8 +1,9 @@
 import {TooltipIconButton} from '@/components/assistant-ui/tooltip-icon-button';
 import AiHubMessageContent from '@/ee/pages/automation/ai-hub/messages/AiHubMessageContent';
+import {useIsAnalyticsEnabled} from '@/shared/hooks/useAnalytics';
 import {ActionBarPrimitive, ComposerPrimitive, MessagePrimitive, useAuiState} from '@assistant-ui/react';
 import {format, isToday} from 'date-fns';
-import {CheckIcon, CopyIcon, DownloadIcon, PencilIcon, RefreshCwIcon} from 'lucide-react';
+import {CheckIcon, CopyIcon, DownloadIcon, PencilIcon, RefreshCwIcon, ThumbsDownIcon, ThumbsUpIcon} from 'lucide-react';
 import {FC} from 'react';
 
 const TOOL_APPROVAL_STATUS_PREFIX = '[tool-approval #';
@@ -81,29 +82,53 @@ const AiHubUserActionBar: FC = () => (
     </ActionBarPrimitive.Root>
 );
 
-const AiHubAssistantActionBar: FC = () => (
-    <ActionBarPrimitive.Root
-        autohide="not-last"
-        className="aui-cc-assistant-action-bar flex items-center gap-1 text-muted-foreground"
-        hideWhenRunning
-    >
-        <AiHubCopyButton />
+const FEEDBACK_BUTTON_CLASS_NAME = 'data-[submitted=true]:text-foreground data-[submitted=true]:[&_svg]:fill-current';
 
-        <ActionBarPrimitive.ExportMarkdown asChild>
-            <TooltipIconButton tooltip="Download as Markdown">
-                <DownloadIcon />
+const AiHubFeedbackButtons: FC = () => (
+    <>
+        <ActionBarPrimitive.FeedbackPositive asChild>
+            <TooltipIconButton className={FEEDBACK_BUTTON_CLASS_NAME} tooltip="Good response">
+                <ThumbsUpIcon />
             </TooltipIconButton>
-        </ActionBarPrimitive.ExportMarkdown>
+        </ActionBarPrimitive.FeedbackPositive>
 
-        <ActionBarPrimitive.Reload asChild>
-            <TooltipIconButton tooltip="Refresh">
-                <RefreshCwIcon />
+        <ActionBarPrimitive.FeedbackNegative asChild>
+            <TooltipIconButton className={FEEDBACK_BUTTON_CLASS_NAME} tooltip="Bad response">
+                <ThumbsDownIcon />
             </TooltipIconButton>
-        </ActionBarPrimitive.Reload>
-
-        <AiHubMessageTimestamp />
-    </ActionBarPrimitive.Root>
+        </ActionBarPrimitive.FeedbackNegative>
+    </>
 );
+
+const AiHubAssistantActionBar: FC = () => {
+    const analyticsEnabled = useIsAnalyticsEnabled();
+
+    return (
+        <ActionBarPrimitive.Root
+            autohide="not-last"
+            className="aui-cc-assistant-action-bar flex items-center gap-1 text-muted-foreground"
+            hideWhenRunning
+        >
+            <AiHubCopyButton />
+
+            <ActionBarPrimitive.ExportMarkdown asChild>
+                <TooltipIconButton tooltip="Download as Markdown">
+                    <DownloadIcon />
+                </TooltipIconButton>
+            </ActionBarPrimitive.ExportMarkdown>
+
+            <ActionBarPrimitive.Reload asChild>
+                <TooltipIconButton tooltip="Refresh">
+                    <RefreshCwIcon />
+                </TooltipIconButton>
+            </ActionBarPrimitive.Reload>
+
+            {analyticsEnabled && <AiHubFeedbackButtons />}
+
+            <AiHubMessageTimestamp />
+        </ActionBarPrimitive.Root>
+    );
+};
 
 const AiHubUserMessage: FC = () => {
     const content = useAuiState((state) => state.message.content);

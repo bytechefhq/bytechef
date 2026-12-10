@@ -1,0 +1,93 @@
+import {TooltipProvider} from '@/components/ui/tooltip';
+import {AiHubMessageComponents} from '@/ee/pages/automation/ai-hub/messages/AiHubMessage';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {
+    AssistantRuntimeProvider,
+    type FeedbackAdapter,
+    ThreadMessageLike,
+    ThreadPrimitive,
+    useExternalStoreRuntime,
+} from '@assistant-ui/react';
+import {render, screen, waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/ee/pages/automation/ai-hub/messages/AiHubMessageContent', () => ({
+    default: () => <div data-testid="message-content" />,
+}));
+
+const MESSAGES: ThreadMessageLike[] = [
+    {content: 'what does this workflow do?', id: 'user-1', role: 'user'},
+    {content: 'It posts new issues to Slack.', id: 'assistant-1', role: 'assistant'},
+];
+
+const Harness = ({feedback}: {feedback?: FeedbackAdapter}) => {
+    const runtime = useExternalStoreRuntime({
+        adapters: feedback ? {feedback} : undefined,
+        convertMessage: (message: ThreadMessageLike) => message,
+        isRunning: false,
+        messages: MESSAGES,
+        onNew: async () => {},
+    });
+
+    return (
+        <TooltipProvider>
+            <AssistantRuntimeProvider runtime={runtime}>
+                <ThreadPrimitive.Messages components={AiHubMessageComponents} />
+            </AssistantRuntimeProvider>
+        </TooltipProvider>
+    );
+};
+
+const setAnalyticsEnabled = (enabled: boolean) =>
+    applicationInfoStore.setState({
+        analytics: {
+            enabled,
+            postHog: enabled
+                ? {apiKey: 'test-key', host: 'https://posthog.test'}
+                : {apiKey: undefined, host: undefined},
+        },
+    });
+
+describe('AI Hub message feedback', () => {
+    beforeEach(() => {
+        setAnalyticsEnabled(true);
+    });
+
+    it('submits a positive rating for the reply and marks the button pressed', async () => {
+        const submit = vi.fn();
+
+        render(<Harness feedback={{submit}} />);
+
+        const goodResponseButton = screen.getByRole('button', {name: 'Good response'});
+
+        await userEvent.click(goodResponseButton);
+
+        expect(submit).toHaveBeenCalledWith(
+            expect.objectContaining({message: expect.objectContaining({id: 'assistant-1'}), type: 'positive'})
+        );
+
+        await waitFor(() =>
+            expect(screen.getByRole('button', {name: 'Good response'})).toHaveAttribute('aria-pressed', 'true')
+        );
+    });
+
+    it('submits a negative rating for the reply', async () => {
+        const submit = vi.fn();
+
+        render(<Harness feedback={{submit}} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Bad response'}));
+
+        expect(submit).toHaveBeenCalledWith(expect.objectContaining({type: 'negative'}));
+    });
+
+    it('offers no rating buttons when analytics is off', () => {
+        setAnalyticsEnabled(false);
+
+        render(<Harness />);
+
+        expect(screen.queryByRole('button', {name: 'Good response'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Bad response'})).not.toBeInTheDocument();
+    });
+});

@@ -1,12 +1,19 @@
 import {UserI} from '@/shared/models/user.model';
-import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {ApplicationInfoI, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {PostHog} from 'posthog-js';
 import {useRef} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
 export type EmptyStatePageType = 'connections' | 'deployments' | 'executions' | 'projects';
 
+export type AiHubMessageFeedbackRatingType = 'negative' | 'positive';
+
 export interface AnalyticsI {
+    captureAiHubMessageFeedback(
+        threadId: string | undefined,
+        messageId: string,
+        rating: AiHubMessageFeedbackRatingType
+    ): void;
     captureComponentUsed(name: string, actionName?: string, triggerName?: string): void;
     captureEmptyStateAction(page: EmptyStatePageType, action: string, stage?: string): void;
     captureIntegrationCreated(): void;
@@ -33,6 +40,12 @@ export interface AnalyticsI {
     identify(account: UserI): void;
     reset(): void;
 }
+
+export const isAnalyticsEnabled = (analytics: ApplicationInfoI['analytics']): boolean =>
+    analytics.enabled && Boolean(analytics.postHog.apiKey) && Boolean(analytics.postHog.host);
+
+export const useIsAnalyticsEnabled = (): boolean =>
+    useApplicationInfoStore((state) => isAnalyticsEnabled(state.analytics));
 
 export const identifyAccount = (posthog: PostHog, account: UserI, edition?: string) => {
     if (!account.uuid) {
@@ -82,6 +95,11 @@ export const useAnalytics = (): AnalyticsI => {
     };
 
     return {
+        captureAiHubMessageFeedback: (
+            threadId: string | undefined,
+            messageId: string,
+            rating: AiHubMessageFeedbackRatingType
+        ) => captureEvent('ai_hub_message_feedback', {messageId, rating, threadId}),
         captureComponentUsed: (componentName: string, actionName?: string, triggerName?: string) =>
             captureEvent('component_used', {actionName, componentName, triggerName}),
         captureEmptyStateAction: (page: EmptyStatePageType, action: string, stage?: string) =>
