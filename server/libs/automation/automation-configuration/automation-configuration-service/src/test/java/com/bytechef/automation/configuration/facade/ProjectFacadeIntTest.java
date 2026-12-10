@@ -68,6 +68,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
@@ -771,13 +772,16 @@ public class ProjectFacadeIntTest {
         when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
             .thenReturn(projectZip);
 
-        List<String> firstIds = projectFacade.getProjectTemplate("stable-id", false)
-            .workflows()
+        ProjectTemplateDTO firstProjectTemplateDTO = Objects.requireNonNull(
+            projectFacade.getProjectTemplate("stable-id", false));
+        ProjectTemplateDTO secondProjectTemplateDTO = Objects.requireNonNull(
+            projectFacade.getProjectTemplate("stable-id", false));
+
+        List<String> firstIds = firstProjectTemplateDTO.workflows()
             .stream()
             .map(ProjectTemplateDTO.WorkflowInfo::id)
             .toList();
-        List<String> secondIds = projectFacade.getProjectTemplate("stable-id", false)
-            .workflows()
+        List<String> secondIds = secondProjectTemplateDTO.workflows()
             .stream()
             .map(ProjectTemplateDTO.WorkflowInfo::id)
             .toList();
