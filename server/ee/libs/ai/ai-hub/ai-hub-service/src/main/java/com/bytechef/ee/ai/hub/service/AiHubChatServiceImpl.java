@@ -267,7 +267,8 @@ public class AiHubChatServiceImpl implements AiHubChatService {
                 event.getMessage()
                     .getText(),
                 event.getTimestamp(),
-                toolEvents.isEmpty() ? null : JsonUtils.write(toolEvents)));
+                toolEvents.isEmpty() ? null : JsonUtils.write(toolEvents),
+                referencedResourcesJson(event)));
         }
 
         return messages;
@@ -347,6 +348,23 @@ public class AiHubChatServiceImpl implements AiHubChatService {
                     "response", Objects.requireNonNullElse(toolResponse.responseData(), "")));
             }
         }
+    }
+
+    private static @Nullable String referencedResourcesJson(SessionEvent event) {
+        if (event.getMessageType() != MessageType.USER) {
+            return null;
+        }
+
+        Map<String, Object> metadata = event.getMetadata();
+
+        if (metadata == null
+            || !(metadata.get(AiHubSessionMemory.REFERENCED_RESOURCES_METADATA_KEY) instanceof List<?> resources)
+            || resources.isEmpty()) {
+
+            return null;
+        }
+
+        return JsonUtils.write(resources);
     }
 
     private static boolean isVisibleConversationEvent(SessionEvent event) {

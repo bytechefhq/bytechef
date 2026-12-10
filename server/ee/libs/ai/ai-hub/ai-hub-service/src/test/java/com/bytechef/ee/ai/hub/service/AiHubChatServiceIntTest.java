@@ -37,15 +37,18 @@ import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -75,6 +78,7 @@ import tools.jackson.databind.json.JsonMapper;
         "bytechef.edition=ee", "spring.liquibase.change-log=classpath:config/liquibase/ai-hub-testint.xml",
         "spring.liquibase.contexts=configuration"
     })
+@ExtendWith(ObjectMapperSetupExtension.class)
 @Import(PostgreSQLContainerConfiguration.class)
 public class AiHubChatServiceIntTest {
 
@@ -206,6 +210,33 @@ public class AiHubChatServiceIntTest {
         assertThat(message.id()).isEqualTo("event-1");
         assertThat(message.role()).isEqualTo("USER");
         assertThat(message.content()).isEqualTo("Hello");
+    }
+
+    @Test
+    public void testLoadMessagesReturnsTheResourcesStoredWithAUserMessage() {
+        AiHubChat aiHubChat = saveChat(WORKSPACE_ID, USER_ID, THREAD_ID, AiHubChatStatus.ACTIVE);
+
+        createSession(THREAD_ID);
+
+        aiHubSessionMemory.sessionService()
+            .appendEvent(SessionEvent.builder()
+                .id("event-1")
+                .sessionId(THREAD_ID)
+                .timestamp(Instant.parse("2026-04-23T10:00:00Z"))
+                .message(new UserMessage("Rename this"))
+                .metadata(
+                    AiHubSessionMemory.REFERENCED_RESOURCES_METADATA_KEY,
+                    List.of(Map.of("id", "wf-1", "kind", "workflow", "name", "Lead Scoring")))
+                .build());
+
+        appendEvent(THREAD_ID, "event-2", new AssistantMessage("Done"), Instant.parse("2026-04-23T10:00:01Z"));
+
+        List<AiHubChatMessage> messages = aiHubChatService.loadMessages(aiHubChat.getId(), WORKSPACE_ID);
+
+        assertThat(messages.getFirst()
+            .referencedResourcesJson()).contains("\"id\":\"wf-1\"", "\"name\":\"Lead Scoring\"");
+        assertThat(messages.getLast()
+            .referencedResourcesJson()).isNull();
     }
 
     @Test

@@ -53,6 +53,11 @@ type AiHubChatMessage {
     cards from it on reload.
     """
     toolEventsJson: String
+    """
+    Nullable JSON array of the resources that were in the chat context when this user row was sent, each
+    {id, kind, name}. The client shows them as chips with the message.
+    """
+    referencedResourcesJson: String
 }
 
 input AiHubChatPatchInput {

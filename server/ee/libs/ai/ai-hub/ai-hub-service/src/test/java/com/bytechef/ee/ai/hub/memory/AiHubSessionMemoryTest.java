@@ -21,6 +21,7 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.session.CreateSessionRequest;
+import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionEvent;
 
@@ -96,6 +97,49 @@ class AiHubSessionMemoryTest {
             .isNotEqualTo(USER_MESSAGE_ID);
     }
 
+    @Test
+    void testStoresTheContextResourcesOnANewUserMessage() {
+        List<Map<String, String>> resources = List.of(Map.of("id", "wf-1", "kind", "workflow", "name", "Lead Scoring"));
+
+        ChatClientRequest request = request(
+            Map.of(
+                ChatMemory.CONVERSATION_ID, SESSION_ID, AiHubSessionMemory.USER_MESSAGE_ID_PARAM, USER_MESSAGE_ID,
+                AiHubSessionMemory.USER_MESSAGE_RESOURCES_PARAM, resources));
+
+        String eventId = aiHubSessionMemory.requestEventId(request, new UserMessage("Rename this"));
+
+        append(eventId, new UserMessage("Rename this"));
+
+        assertThat(storedEvent().getMetadata())
+            .containsEntry(AiHubSessionMemory.REFERENCED_RESOURCES_METADATA_KEY, resources);
+    }
+
+    @Test
+    void testStoresNoResourcesOnAUserMessageSentWithoutContext() {
+        String eventId = aiHubSessionMemory.requestEventId(request(USER_MESSAGE_ID), new UserMessage("Rename this"));
+
+        append(eventId, new UserMessage("Rename this"));
+
+        assertThat(storedEvent().getMetadata())
+            .doesNotContainKey(AiHubSessionMemory.REFERENCED_RESOURCES_METADATA_KEY);
+    }
+
+    private void append(String eventId, Message message) {
+        aiHubSessionMemory.sessionService()
+            .appendEvent(SessionEvent.builder()
+                .id(eventId)
+                .sessionId(SESSION_ID)
+                .message(message)
+                .build());
+    }
+
+    private SessionEvent storedEvent() {
+        List<SessionEvent> events = aiHubSessionMemory.sessionService()
+            .getEvents(SESSION_ID, EventFilter.all());
+
+        return events.getFirst();
+    }
+
     private void append(Message message, boolean archived) {
         aiHubSessionMemory.sessionService()
             .appendEvent(SessionEvent.builder()
@@ -107,10 +151,14 @@ class AiHubSessionMemoryTest {
     }
 
     private static ChatClientRequest request(String userMessageId) {
+        return request(
+            Map.of(ChatMemory.CONVERSATION_ID, SESSION_ID, AiHubSessionMemory.USER_MESSAGE_ID_PARAM, userMessageId));
+    }
+
+    private static ChatClientRequest request(Map<String, Object> context) {
         return ChatClientRequest.builder()
             .prompt(new Prompt(List.of()))
-            .context(
-                Map.of(ChatMemory.CONVERSATION_ID, SESSION_ID, AiHubSessionMemory.USER_MESSAGE_ID_PARAM, userMessageId))
+            .context(context)
             .build();
     }
 }

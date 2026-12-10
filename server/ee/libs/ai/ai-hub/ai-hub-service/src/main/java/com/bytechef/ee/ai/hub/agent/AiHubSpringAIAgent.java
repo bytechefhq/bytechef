@@ -222,9 +222,37 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
 
         if (userMessageId != null && !userMessageId.isBlank()) {
             advisorParams.put(AiHubSessionMemory.USER_MESSAGE_ID_PARAM, userMessageId);
+
+            List<Map<String, String>> referencedResources = referencedResources(input.state());
+
+            if (!referencedResources.isEmpty()) {
+                advisorParams.put(AiHubSessionMemory.USER_MESSAGE_RESOURCES_PARAM, referencedResources);
+            }
         }
 
         return advisorParams;
+    }
+
+    static List<Map<String, String>> referencedResources(@Nullable State state) {
+        if (state == null || !(state.get("currentTabs") instanceof List<?> currentTabs)) {
+            return List.of();
+        }
+
+        List<Map<String, String>> referencedResources = new ArrayList<>();
+
+        for (Object currentTab : currentTabs) {
+            if (currentTab instanceof Map<?, ?> tabMap) {
+                String id = StringUtils.asString(tabMap.get("id"));
+                String kind = StringUtils.asString(tabMap.get("kind"));
+                String name = StringUtils.asString(tabMap.get("name"));
+
+                if (id != null && kind != null && name != null) {
+                    referencedResources.add(Map.of("id", id, "kind", kind, "name", name));
+                }
+            }
+        }
+
+        return referencedResources;
     }
 
     @Override
