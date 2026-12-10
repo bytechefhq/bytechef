@@ -18,7 +18,7 @@ export function isCustomComponentArtifactType(type: string): boolean {
 
 export async function openCodeWorkflowArtifactTab(projectId: string, name: string, language?: string): Promise<void> {
     if (language) {
-        aiHubTabsStore.getState().openCodeWorkflowTab({language, name, projectId});
+        aiHubTabsStore.getState().openCodeWorkflowTab({language, name, projectId}, {addToContext: false});
 
         return;
     }
@@ -32,7 +32,9 @@ export async function openCodeWorkflowArtifactTab(projectId: string, name: strin
             return;
         }
 
-        aiHubTabsStore.getState().openCodeWorkflowTab({language: project.codeWorkflowLanguage, name, projectId});
+        aiHubTabsStore
+            .getState()
+            .openCodeWorkflowTab({language: project.codeWorkflowLanguage, name, projectId}, {addToContext: false});
     } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
 
@@ -87,7 +89,10 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
     if (isCustomComponentArtifactType(artifact.type)) {
         aiHubTabsStore
             .getState()
-            .openCustomComponentTab({customComponentId: artifact.artifactId, name: artifact.artifactName});
+            .openCustomComponentTab(
+                {customComponentId: artifact.artifactId, name: artifact.artifactName},
+                {addToContext: false}
+            );
 
         return;
     }
