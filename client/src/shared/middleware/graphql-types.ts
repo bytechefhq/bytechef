@@ -373,6 +373,11 @@ export type AiHubChatMessage = {
    * was sent with, so the client addresses both loaded and live rows by the same id.
    */
   id: Scalars['String']['output'];
+  /**
+   * Nullable JSON array of the resources that were in the chat context when this user row was sent, each
+   * {id, kind, name}. The client shows them as chips with the message.
+   */
+  referencedResourcesJson?: Maybe<Scalars['String']['output']>;
   role: Scalars['String']['output'];
   timestamp: Scalars['Long']['output'];
   /**
@@ -2454,9 +2459,8 @@ export type Mutation = {
    */
   deleteAiHubChat: Scalars['Boolean']['output'];
   /**
-   * Removes a user-attached reference artifact (action REFERENCED) from a chat. Returns `true` on success or when the row was
-   * already gone (idempotent). Throws on ownership / workspace mismatch and on any other action -
-   * those are agent-driven audit rows that the user cannot delete via this surface.
+   * Removes an artifact row from a chat's artifact list, whatever its action. The resource itself is not touched.
+   * Returns `true` on success or when the row was already gone (idempotent). Throws on ownership / workspace mismatch.
    */
   deleteAiHubChatArtifact: Scalars['Boolean']['output'];
   deleteAiHubToolApprovalRule: Scalars['Boolean']['output'];
