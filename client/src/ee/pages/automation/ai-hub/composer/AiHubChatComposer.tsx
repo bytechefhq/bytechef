@@ -132,7 +132,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                     <div className="flex flex-wrap gap-1.5 px-3 pt-2" data-testid="reference-chips">
                         {contextTabs.map((tab) => (
                             <Badge
-                                className="flex items-center gap-1 bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-700 dark:bg-amber-950 dark:text-amber-300"
+                                className="flex items-center gap-1 border-transparent bg-amber-100 px-2 py-0.5 text-xs font-normal text-amber-700 dark:bg-amber-950 dark:text-amber-300"
                                 key={tab.id}
                                 styleType="outline-outline"
                             >
