@@ -18,12 +18,17 @@ package com.bytechef.automation.configuration.util;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
+import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.domain.ClusterElementMap;
+import com.bytechef.platform.configuration.dto.WorkflowDTO;
+import com.bytechef.platform.configuration.dto.WorkflowTaskDTO;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,5 +79,28 @@ public class ComponentDefinitionHelper {
         }
 
         return componentDefinitions;
+    }
+
+    /**
+     * Builds the read-only {@link WorkflowDTO} a template preview renders: its tasks, with cluster roots marked so the
+     * preview draws their cluster elements, and its triggers, which the GraphQL layer reads from the wrapped workflow.
+     */
+    public static WorkflowDTO toWorkflowDTO(Workflow workflow, List<ComponentDefinition> componentDefinitions) {
+        List<WorkflowTaskDTO> workflowTaskDTOs = CollectionUtils.map(
+            workflow.getTasks(true),
+            workflowTask -> new WorkflowTaskDTO(
+                workflowTask, isClusterRoot(workflowTask, componentDefinitions),
+                ClusterElementMap.of(workflowTask.getExtensions()), List.of()));
+
+        return new WorkflowDTO(workflow, workflowTaskDTOs, List.of());
+    }
+
+    private static boolean isClusterRoot(WorkflowTask workflowTask, List<ComponentDefinition> componentDefinitions) {
+        WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTask.getType());
+
+        return componentDefinitions.stream()
+            .filter(Objects::nonNull)
+            .filter(componentDefinition -> Objects.equals(componentDefinition.getName(), workflowNodeType.name()))
+            .anyMatch(componentDefinition -> componentDefinition.isClusterRoot(workflowNodeType.operation()));
     }
 }

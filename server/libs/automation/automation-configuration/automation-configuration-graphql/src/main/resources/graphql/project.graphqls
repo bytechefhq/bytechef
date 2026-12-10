@@ -57,4 +57,5 @@ type WorkflowInfo {
     description: String
     label: String!
     id: String!
+    workflow: Workflow!
 }
