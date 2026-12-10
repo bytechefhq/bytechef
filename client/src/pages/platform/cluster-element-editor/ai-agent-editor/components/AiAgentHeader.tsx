@@ -1,8 +1,8 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
+import CopilotIconButton from '@/shared/components/copilot/CopilotIconButton';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
-import {ExternalLinkIcon, FlaskConicalIcon, LayoutGridIcon, SparklesIcon, XIcon, ZapIcon} from 'lucide-react';
+import {ExternalLinkIcon, FlaskConicalIcon, LayoutGridIcon, XIcon, ZapIcon} from 'lucide-react';
 
 interface AiAgentHeaderProps {
     copilotEnabled?: boolean;
@@ -91,27 +91,7 @@ export default function AiAgentHeader({
                     </Tooltip>
                 )}
 
-                {copilotEnabled && onCopilotClick && (
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button
-                                className="relative [&_svg]:size-5"
-                                icon={
-                                    <>
-                                        <SparklesIcon />
-
-                                        <CopilotBetaTag />
-                                    </>
-                                }
-                                onClick={onCopilotClick}
-                                size="icon"
-                                variant="ghost"
-                            />
-                        </TooltipTrigger>
-
-                        <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
-                    </Tooltip>
-                )}
+                {copilotEnabled && onCopilotClick && <CopilotIconButton onClick={onCopilotClick} />}
 
                 {onClose && (
                     <Button icon={<XIcon />} onClick={onClose} size="icon" title="Close the canvas" variant="ghost" />
