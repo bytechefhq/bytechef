@@ -746,6 +746,12 @@ interface AiHubStateToSendI {
     workspaceId: string;
 }
 
+export const buildContextResources = (): Array<{id: string; kind: 'workflow'; name: string}> =>
+    aiHubTabsStore
+        .getState()
+        .openTabs.filter(isTabInContext)
+        .map((tab) => ({id: tab.workflowId, kind: 'workflow', name: tab.name}));
+
 export const buildStateToSend = ({
     mode,
     providerCatalog,
@@ -771,7 +777,7 @@ export const buildStateToSend = ({
 
     const state: AiHubStateToSendI = {
         activeTab: activeTab ? {id: activeTab.workflowId, kind: 'workflow', name: activeTab.name} : null,
-        currentTabs: contextTabs.map((tab) => ({id: tab.workflowId, kind: 'workflow', name: tab.name})),
+        currentTabs: buildContextResources(),
         environmentId: String(environmentStore.getState().currentEnvironmentId ?? 0),
         mode,
         parameters: {},
@@ -1361,7 +1367,19 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         const optimisticTurnMarker = getRandomId();
         const userMessageId = generateMessageId();
 
-        addMessage(stampOptimisticTurnMarker({content: input, id: userMessageId, role: 'user'}, optimisticTurnMarker));
+        const referencedResources = buildContextResources();
+
+        addMessage(
+            stampOptimisticTurnMarker(
+                {
+                    content: input,
+                    id: userMessageId,
+                    role: 'user',
+                    ...(referencedResources.length > 0 ? {metadata: {custom: {referencedResources}}} : {}),
+                },
+                optimisticTurnMarker
+            )
+        );
 
         markChatRunning(runId);
 

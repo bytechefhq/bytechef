@@ -6,6 +6,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 interface FakeMessageStateI {
     content: unknown[];
     createdAt: Date;
+    metadata?: {custom?: Record<string, unknown>};
 }
 
 const CREATED_AT = new Date(2026, 3, 1, 14, 32);
@@ -63,6 +64,36 @@ describe('AiHubUserMessage', () => {
         expect(screen.getByTestId('message-content')).toBeInTheDocument();
         expect(screen.queryByTestId('tool-approval-status-line')).not.toBeInTheDocument();
         expect(screen.queryByTestId('message-author')).not.toBeInTheDocument();
+    });
+
+    it('shows the resources the message was sent with above the bubble', () => {
+        messageStateRef.current = {
+            content: [{text: 'rename it', type: 'text'}],
+            createdAt: CREATED_AT,
+            metadata: {
+                custom: {
+                    referencedResources: [
+                        {id: 'wf-1', kind: 'workflow', name: 'Lead Scoring'},
+                        {id: 'wf-2', kind: 'dataTable', name: 'Leads'},
+                    ],
+                },
+            },
+        };
+
+        render(<UserMessage />);
+
+        const resources = screen.getByTestId('message-resources');
+
+        expect(resources).toHaveTextContent('Workflow:Lead Scoring');
+        expect(resources).toHaveTextContent('Data Table:Leads');
+    });
+
+    it('shows no resource row for a message sent without context', () => {
+        messageStateRef.current = {content: [{text: 'rename it', type: 'text'}], createdAt: CREATED_AT};
+
+        render(<UserMessage />);
+
+        expect(screen.queryByTestId('message-resources')).not.toBeInTheDocument();
     });
 
     it('offers copy and edit on an ordinary user message', () => {

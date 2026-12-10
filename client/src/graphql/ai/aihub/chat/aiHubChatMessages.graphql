@@ -3,6 +3,7 @@ query aiHubChatMessages($workspaceId: ID!, $id: ID!) {
         id
         role
         content
+        referencedResourcesJson
         timestamp
         toolEventsJson
     }

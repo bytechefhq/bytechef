@@ -289,6 +289,34 @@ describe('AiHubRuntimeProvider driven through the assistant-ui runtime', () => {
         ]);
     });
 
+    it('keeps the resources in context on the new user message after the composer clears them', async () => {
+        await loadChatAndRenderProvider();
+
+        act(() => {
+            aiHubTabsStore.getState().openWorkflowTab({
+                name: 'Lead Sync',
+                projectId: 'project-9',
+                projectWorkflowId: 42,
+                workflowId: 'wf-3',
+            });
+        });
+
+        await act(async () => {
+            getRuntime().thread.append({content: [{text: 'Rename it', type: 'text'}], role: 'user'});
+        });
+
+        await waitFor(() => expect(sentRunBodies).toHaveLength(1));
+
+        const sentMessage = aiHubStore
+            .getState()
+            .messages.find((message) => message.role === 'user' && message.content === 'Rename it');
+
+        expect(sentMessage?.metadata?.custom?.referencedResources).toEqual([
+            {id: 'wf-3', kind: 'workflow', name: 'Lead Sync'},
+        ]);
+        expect(aiHubTabsStore.getState().openTabs.filter(isTabInContext)).toHaveLength(0);
+    });
+
     it('records the resources in context as artifacts when a turn is sent, then clears them from the composer', async () => {
         await loadChatAndRenderProvider();
 

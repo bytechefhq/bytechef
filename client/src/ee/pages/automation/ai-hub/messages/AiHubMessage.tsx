@@ -1,5 +1,6 @@
 import {TooltipIconButton} from '@/components/assistant-ui/tooltip-icon-button';
 import AiHubMessageContent from '@/ee/pages/automation/ai-hub/messages/AiHubMessageContent';
+import AiHubMessageResources from '@/ee/pages/automation/ai-hub/messages/AiHubMessageResources';
 import {useIsAnalyticsEnabled} from '@/shared/hooks/useAnalytics';
 import {ActionBarPrimitive, ComposerPrimitive, MessagePrimitive, useAuiState} from '@assistant-ui/react';
 import {format, isToday} from 'date-fns';
@@ -158,6 +159,8 @@ const AiHubUserMessage: FC = () => {
                 data-role="user"
             >
                 <div className="col-start-2 flex min-w-0 flex-col items-end gap-1">
+                    <AiHubMessageResources />
+
                     <div className="rounded-2xl bg-muted px-4 py-2 text-sm break-words text-foreground">
                         <AiHubMessageContent />
                     </div>
