@@ -21,7 +21,7 @@ import {
 import {useAiDefaultModelQuery, useAiProviderCatalogQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {type SuggestionConfig} from '@assistant-ui/react';
-import {BotMessageSquareIcon, MessageSquareXIcon, XIcon} from 'lucide-react';
+import {MessageSquareXIcon, XIcon} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
@@ -173,9 +173,7 @@ export const CopilotPanelContent = ({className, headerClassName, onClose, source
                     headerClassName
                 )}
             >
-                <div className="flex items-center space-x-1">
-                    <BotMessageSquareIcon className="size-6" />
-
+                <div className="flex items-center gap-2">
                     <h4>AI Copilot</h4>
 
                     <BetaBadge />
