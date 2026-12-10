@@ -38,6 +38,12 @@ import {
 } from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {resolveRememberedModel} from '@/shared/components/ai/model-picker/resolveRememberedModel';
 import {
+    type AiHubMessageFeedbackRatingType,
+    type AnalyticsI,
+    useAnalytics,
+    useIsAnalyticsEnabled,
+} from '@/shared/hooks/useAnalytics';
+import {
     AiHubChatsQuery,
     AiProviderCatalogQuery,
     useAiProviderCatalogQuery,
@@ -59,6 +65,7 @@ import {
     AppendMessage,
     AssistantRuntimeProvider,
     type RespondToToolApprovalOptions,
+    type ThreadMessage,
     ThreadMessageLike,
     useExternalStoreRuntime,
 } from '@assistant-ui/react';
@@ -877,6 +884,7 @@ const isAbortError = (error: unknown, signal: AbortSignal) =>
     signal.aborted;
 
 export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>) {
+    const analyticsRef = useRef<AnalyticsI | null>(null);
     const continuationDisposerRef = useRef<(() => void) | null>(null);
     const reattachedTranscriptGenerationRef = useRef<number | null>(null);
     const turnControllerRef = useRef<AbortController | null>(null);
@@ -915,8 +923,13 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     );
     const createChatMutation = useCreateAiHubChatMutation();
     const generateChatTitleMutation = useGenerateAiHubChatTitle();
+    const analytics = useAnalytics();
+    const analyticsEnabled = useIsAnalyticsEnabled();
+
     const cancelAiHubRunMutation = useCancelAiHubRunMutation();
     const resolveToolApprovalMutation = useResolveAiHubToolApprovalMutation();
+
+    analyticsRef.current = analytics;
     const truncateChatMessagesMutation = useTruncateAiHubChatMessagesMutation();
     const updateChatMutation = useUpdateAiHubChatMutation();
 
@@ -1102,6 +1115,23 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     const projectedMessages = useMemo(
         () => projectToolApprovalParts(projectMessagesWithToolCalls(messages, Object.values(toolCalls))),
         [messages, toolCalls]
+    );
+
+    const feedbackAdapters = useMemo(
+        () =>
+            analyticsEnabled
+                ? {
+                      feedback: {
+                          submit: ({message, type}: {message: ThreadMessage; type: AiHubMessageFeedbackRatingType}) =>
+                              analyticsRef.current?.captureAiHubMessageFeedback(
+                                  useAiHubStore.getState().chatId,
+                                  message.id,
+                                  type
+                              ),
+                      },
+                  }
+                : undefined,
+        [analyticsEnabled]
     );
 
     const agent = useMemo(
@@ -1587,6 +1617,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     };
 
     const runtime = useExternalStoreRuntime({
+        adapters: feedbackAdapters,
         convertMessage,
         isRunning,
         messages: projectedMessages,
