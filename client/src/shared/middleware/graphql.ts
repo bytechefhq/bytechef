@@ -862,7 +862,7 @@ export type PreBuiltProjectTemplatesQueryVariables = Exact<{
 }>;
 
 
-export type PreBuiltProjectTemplatesQuery = { preBuiltProjectTemplates: Array<{ authorName: string | null, categories: Array<string>, description: string | null, id: string | null, projectVersion: number | null, publicUrl: string | null, components: Array<{ key: string | null, value: Array<{ icon: string | null, name: string, title: string | null, version: number | null, connection: { version: number } | null } | null> }>, project: { name: string, description: string | null } | null, workflows: Array<{ id: string, label: string }> }> };
+export type PreBuiltProjectTemplatesQuery = { preBuiltProjectTemplates: Array<{ authorName: string | null, categories: Array<string>, description: string | null, id: string | null, projectVersion: number | null, publicUrl: string | null, components: Array<{ key: string | null, value: Array<{ icon: string | null, name: string, title: string | null, version: number | null, connection: { authorizationRequired: boolean, componentName: string, version: number } | null } | null> }>, project: { name: string, description: string | null } | null, workflows: Array<{ id: string, label: string }> }> };
 
 export type PreBuiltWorkflowTemplatesQueryVariables = Exact<{
   query?: string | null | undefined;
@@ -6407,6 +6407,8 @@ export const PreBuiltProjectTemplatesDocument = new TypedDocumentString(`
       key
       value {
         connection {
+          authorizationRequired
+          componentName
           version
         }
         icon
