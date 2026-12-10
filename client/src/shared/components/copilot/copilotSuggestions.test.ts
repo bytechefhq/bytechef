@@ -81,9 +81,22 @@ describe('getCopilotSuggestions', () => {
         );
     });
 
+    it('offers suggestions on the project, deployment, data table, knowledge base and file pages', () => {
+        [
+            Source.ASSET_FILE,
+            Source.DATA_TABLE,
+            Source.KNOWLEDGE_BASE,
+            Source.PROJECT,
+            Source.PROJECT_DEPLOYMENT,
+        ].forEach((source) => {
+            expect(getCopilotSuggestions(source).length).toBeGreaterThanOrEqual(3);
+        });
+
+        expect(prompts(Source.DATA_TABLE)).toContain('Describe the columns of this table.');
+    });
+
     it('returns no suggestions for a source without an entry', () => {
-        expect(getCopilotSuggestions(Source.DATA_TABLE)).toEqual([]);
-        expect(getCopilotSuggestions(Source.KNOWLEDGE_BASE)).toEqual([]);
+        expect(getCopilotSuggestions(Source.DEPLOYMENT)).toEqual([]);
     });
 
     it('returns no suggestions without a source', () => {
