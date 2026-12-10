@@ -39,6 +39,8 @@ import com.bytechef.ee.embedded.getting.started.dto.LastFailedCallDTO;
 import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocationLog;
 import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.Property;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.security.constant.AuthorityConstants;
@@ -89,6 +91,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @EmbeddedGettingStartedIntTestConfigurationSharedMocks
 class EmbeddedGettingStartedFacadeIntTest {
 
+    private static final String COMPLETED_PROPERTY_KEY = "embedded.getting-started.completed";
     private static final long RUNNABLE_CONNECTED_USER_ID = 42L;
     private static final long LAST_ENABLED_CONNECTED_USER_ID = 4242L;
 
@@ -122,6 +125,9 @@ class EmbeddedGettingStartedFacadeIntTest {
     @Autowired
     private IntegrationWorkflowRepository integrationWorkflowRepository;
 
+    @Autowired
+    private PropertyService propertyService;
+
     @BeforeEach
     void beforeEach() {
         reset(externalInvocationLogService);
@@ -134,6 +140,8 @@ class EmbeddedGettingStartedFacadeIntTest {
         integrationInstanceConfigurationRepository.deleteAll();
         integrationWorkflowRepository.deleteAll();
         integrationRepository.deleteAll();
+
+        propertyService.delete(COMPLETED_PROPERTY_KEY, Property.Scope.EMBEDDED, null);
     }
 
     @Test
@@ -412,6 +420,25 @@ class EmbeddedGettingStartedFacadeIntTest {
         assertThat(embeddedGettingStartedDTO.testUserConnected()).isTrue();
         assertThat(embeddedGettingStartedDTO.testUserExternalId()).isEqualTo("external-user");
         assertThat(embeddedGettingStartedDTO.completed()).isTrue();
+    }
+
+    @Test
+    void testStaysCompletedAfterAConditionIsLost() {
+        authenticate(admin());
+
+        stubAllFourStepsHold(Environment.DEVELOPMENT);
+
+        assertThat(embeddedGettingStartedFacade.isEmbeddedGettingStartedCompleted()).isTrue();
+
+        when(apiKeyService.getApiKeys(Environment.DEVELOPMENT.ordinal(), PlatformType.EMBEDDED))
+            .thenReturn(List.of());
+
+        EmbeddedGettingStartedDTO embeddedGettingStartedDTO =
+            embeddedGettingStartedFacade.getEmbeddedGettingStarted();
+
+        assertThat(embeddedGettingStartedDTO.apiKeyCreated()).isFalse();
+        assertThat(embeddedGettingStartedDTO.completed()).isTrue();
+        assertThat(embeddedGettingStartedFacade.isEmbeddedGettingStartedCompleted()).isTrue();
     }
 
     @ParameterizedTest
