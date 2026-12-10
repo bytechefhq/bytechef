@@ -3,19 +3,12 @@ import {describe, expect, it, vi} from 'vitest';
 import useClusterElementsViewModeStore from '../useClusterElementsViewModeStore';
 
 describe('useClusterElementsViewModeStore', () => {
-    it('opens cluster elements in the editor dialog even when box mode was stored earlier', async () => {
-        window.localStorage.setItem(
-            'bytechef.cluster-elements-view-mode',
-            JSON.stringify({state: {clusterElementsViewMode: 'box'}, version: 0})
-        );
-
+    it('shows cluster elements inline by default', async () => {
         vi.resetModules();
 
         const {default: freshStore} = await import('../useClusterElementsViewModeStore');
 
-        expect(freshStore.getState().clusterElementsViewMode).toBe('dialog');
-
-        window.localStorage.removeItem('bytechef.cluster-elements-view-mode');
+        expect(freshStore.getState().clusterElementsViewMode).toBe('box');
     });
 
     it('switches between box mode and the dialog editor', () => {
