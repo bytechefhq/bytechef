@@ -2,7 +2,7 @@ import {AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {beforeEach, describe, expect, it} from 'vitest';
 
-import {handleArtifactQuickOpen, isArtifactClickable, isArtifactRemovable} from '../artifactOpen';
+import {handleArtifactQuickOpen, isArtifactClickable} from '../artifactOpen';
 
 function buildArtifact(overrides: Partial<AiHubChatArtifactI> = {}): AiHubChatArtifactI {
     return {
@@ -68,11 +68,5 @@ describe('artifactOpen', () => {
         expect(isArtifactClickable(buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'}))).toBe(true);
         expect(isArtifactClickable(buildArtifact({metadataJson: null}))).toBe(false);
         expect(isArtifactClickable(buildArtifact({action: 'CREATED', type: 'FILE'}))).toBe(false);
-    });
-
-    it('is removable only for a REFERENCED action', () => {
-        expect(isArtifactRemovable(buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'}))).toBe(true);
-        expect(isArtifactRemovable(buildArtifact({action: 'CREATED', type: 'WORKFLOW'}))).toBe(false);
-        expect(isArtifactRemovable(buildArtifact({action: 'UPDATED', type: 'WORKFLOW'}))).toBe(false);
     });
 });

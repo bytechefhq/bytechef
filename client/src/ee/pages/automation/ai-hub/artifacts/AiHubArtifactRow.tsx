@@ -3,7 +3,6 @@ import {
     closeArtifactTab,
     handleArtifactQuickOpen,
     isArtifactClickable,
-    isArtifactRemovable,
 } from '@/ee/pages/automation/ai-hub/artifacts/artifactOpen';
 import {AI_HUB_CHAT_ARTIFACTS_QUERY_KEY, AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -28,7 +27,6 @@ const AiHubArtifactRow = ({artifact}: AiHubArtifactRowPropsI) => {
     });
 
     const clickable = isArtifactClickable(artifact);
-    const removable = isArtifactRemovable(artifact);
 
     const handleRemove = () => {
         closeArtifactTab(artifact);
@@ -63,17 +61,15 @@ const AiHubArtifactRow = ({artifact}: AiHubArtifactRowPropsI) => {
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">{label}</div>
             )}
 
-            {removable && (
-                <button
-                    aria-label={`Remove ${artifact.artifactName}`}
-                    className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
-                    disabled={deleteMutation.isPending}
-                    onClick={handleRemove}
-                    type="button"
-                >
-                    <XIcon className="size-3" />
-                </button>
-            )}
+            <button
+                aria-label={`Remove ${artifact.artifactName}`}
+                className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
+                disabled={deleteMutation.isPending}
+                onClick={handleRemove}
+                type="button"
+            >
+                <XIcon className="size-3" />
+            </button>
         </div>
     );
 };

@@ -106,7 +106,7 @@ describe('AiHubArtifactsCard', () => {
     it('opens the workflow tab when a row is clicked', () => {
         renderCard();
 
-        fireEvent.click(screen.getByRole('button', {name: /Updated Flow/}));
+        fireEvent.click(screen.getByRole('button', {name: 'Updated Flow'}));
 
         const state = aiHubTabsStore.getState();
 
