@@ -302,4 +302,39 @@ describe('ProjectTemplateDetail', () => {
         expect(screen.getByText('Template not found')).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: 'Try again'})).not.toBeInTheDocument();
     });
+
+    it('keeps the loaded template on screen when a background refetch fails', () => {
+        hoisted.error = new Error('Failed to fetch');
+
+        renderProjectTemplateDetail();
+
+        expect(screen.getByRole('heading', {level: 1, name: 'Getting started'})).toBeInTheDocument();
+        expect(screen.queryByText("Couldn't load this template")).not.toBeInTheDocument();
+    });
+
+    it('falls back to the first workflow when the selected one is no longer in the template', async () => {
+        const {rerender} = renderProjectTemplateDetail();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Second Workflow'}));
+
+        const refetchedTemplate = makeProjectTemplate() as {workflows: Array<{id: string}>};
+
+        refetchedTemplate.workflows = refetchedTemplate.workflows.map((workflow) => ({
+            ...workflow,
+            id: `${workflow.id}-refetched`,
+        }));
+        hoisted.projectTemplate = refetchedTemplate;
+
+        rerender(
+            <MemoryRouter initialEntries={['/automation/projects/templates/template-1']}>
+                <Routes>
+                    <Route element={<ProjectTemplateDetail />} path="/automation/projects/templates/:id" />
+                </Routes>
+            </MemoryRouter>
+        );
+
+        expect(screen.getByRole('tab', {name: 'First Workflow'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', {name: 'First Workflow'})).toHaveAttribute('tabindex', '0');
+        expect(screen.getByTestId('workflow-preview')).toHaveTextContent('First Workflow: Get a quote');
+    });
 });
