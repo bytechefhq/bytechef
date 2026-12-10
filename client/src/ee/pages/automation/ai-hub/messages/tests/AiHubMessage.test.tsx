@@ -57,6 +57,15 @@ describe('AiHubUserMessage', () => {
         expect(screen.queryByTestId('tool-approval-status-line')).not.toBeInTheDocument();
         expect(screen.queryByTestId('message-author')).not.toBeInTheDocument();
     });
+
+    it('offers copy and edit on an ordinary user message', () => {
+        messageStateRef.current = {content: [{text: 'hello there', type: 'text'}]};
+
+        render(<UserMessage />);
+
+        expect(screen.getByRole('button', {name: 'Copy'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Edit'})).toBeInTheDocument();
+    });
 });
 
 describe('AiHubAssistantMessage', () => {

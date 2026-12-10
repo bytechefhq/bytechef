@@ -34,17 +34,33 @@ const AiHubEditComposer: FC = () => (
     </div>
 );
 
+const AiHubCopyButton: FC = () => (
+    <ActionBarPrimitive.Copy asChild>
+        <TooltipIconButton tooltip="Copy">
+            <MessagePrimitive.If copied>
+                <CheckIcon />
+            </MessagePrimitive.If>
+
+            <MessagePrimitive.If copied={false}>
+                <CopyIcon />
+            </MessagePrimitive.If>
+        </TooltipIconButton>
+    </ActionBarPrimitive.Copy>
+);
+
 const AiHubUserActionBar: FC = () => (
     <ActionBarPrimitive.Root
         autohide="not-last"
-        className="aui-cc-user-action-bar flex flex-col items-end"
+        className="aui-cc-user-action-bar flex items-center justify-end gap-1 text-muted-foreground"
         hideWhenRunning
     >
         <ActionBarPrimitive.Edit asChild>
-            <TooltipIconButton className="aui-cc-user-action-edit p-2" tooltip="Edit">
+            <TooltipIconButton className="aui-cc-user-action-edit" tooltip="Edit">
                 <PencilIcon />
             </TooltipIconButton>
         </ActionBarPrimitive.Edit>
+
+        <AiHubCopyButton />
     </ActionBarPrimitive.Root>
 );
 
@@ -54,17 +70,7 @@ const AiHubAssistantActionBar: FC = () => (
         className="aui-cc-assistant-action-bar flex gap-1 text-muted-foreground"
         hideWhenRunning
     >
-        <ActionBarPrimitive.Copy asChild>
-            <TooltipIconButton tooltip="Copy">
-                <MessagePrimitive.If copied>
-                    <CheckIcon />
-                </MessagePrimitive.If>
-
-                <MessagePrimitive.If copied={false}>
-                    <CopyIcon />
-                </MessagePrimitive.If>
-            </TooltipIconButton>
-        </ActionBarPrimitive.Copy>
+        <AiHubCopyButton />
 
         <ActionBarPrimitive.Reload asChild>
             <TooltipIconButton tooltip="Refresh">
@@ -101,12 +107,12 @@ const AiHubUserMessage: FC = () => {
                 className="aui-cc-user-message mx-auto grid w-full max-w-[var(--thread-max-width)] auto-rows-auto grid-cols-[minmax(72px,1fr)_auto] gap-y-2 px-3 py-3 first:mt-3 last:mb-2 [&:where(>*)]:col-start-2"
                 data-role="user"
             >
-                <div className="relative col-start-2 min-w-0">
+                <div className="col-start-2 flex min-w-0 flex-col items-end gap-1">
                     <div className="rounded-2xl bg-muted px-4 py-2 text-sm break-words text-foreground">
                         <AiHubMessageContent />
                     </div>
 
-                    <div className="absolute top-1/2 left-0 -translate-x-full -translate-y-1/2 pr-2">
+                    <div className="min-h-6">
                         <AiHubUserActionBar />
                     </div>
                 </div>
