@@ -22,6 +22,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Navigate} from 'react-router-dom';
 
 import {getAutomationNextSteps} from './automationNextSteps';
+import AutomationAiTrack from './components/AutomationAiTrack';
 import AutomationGettingStartedDismissButton from './components/AutomationGettingStartedDismissButton';
 import AutomationSetupDialogs from './components/AutomationSetupDialogs';
 import FirstRunStepContent from './components/FirstRunStepContent';
@@ -53,7 +54,9 @@ const COPY_VALUES: Record<string, string> = {
     log: LOG_QUOTE_DATA_PILL,
 };
 
-const INTRO = 'Build a workflow that fetches a random quote and logs it. No connections needed.';
+const INTRO = 'Build with AI, or build a workflow step by step. Either path completes Getting Started.';
+
+const WORKFLOW_TRACK_INTRO = 'Build a workflow that fetches a random quote and logs it. No connections needed.';
 
 const AutomationGettingStarted = () => {
     const [createdProjectId, setCreatedProjectId] = useState<number | undefined>();
@@ -116,7 +119,6 @@ const AutomationGettingStarted = () => {
     };
 
     const completed = !!status?.completed;
-    const firstRunExists = hasFirstRun(status);
 
     const toggleStep = useCallback((stepId: string, expanded: boolean) => {
         setStepExpandedOverrides((previousOverrides) => ({...previousOverrides, [stepId]: !expanded}));
@@ -273,13 +275,34 @@ const AutomationGettingStarted = () => {
                         description={INTRO}
                         position="main"
                         right={status && !completed && <AutomationGettingStartedDismissButton />}
-                        title={firstRunExists ? "You're set up" : 'Getting Started'}
+                        title={completed ? "You're set up" : 'Getting Started'}
                     />
                 }
                 leftSidebarOpen={false}
             >
                 <div className="mx-auto w-full max-w-3xl space-y-6 p-4">
-                    <JourneySteps aria-label="Setup steps" orientation="vertical" steps={steps} />
+                    {status && (
+                        <AutomationAiTrack
+                            aiHubAvailable={status.aiHubAvailable}
+                            aiHubUsed={status.aiHubUsed}
+                            mcpUsed={status.mcpUsed}
+                        />
+                    )}
+
+                    <section aria-labelledby="automation-workflow-track-title" className="space-y-3">
+                        <div>
+                            <h2
+                                className="font-semibold text-content-neutral-primary"
+                                id="automation-workflow-track-title"
+                            >
+                                Build a workflow step by step
+                            </h2>
+
+                            <p className="text-sm text-content-neutral-secondary">{WORKFLOW_TRACK_INTRO}</p>
+                        </div>
+
+                        <JourneySteps aria-label="Setup steps" orientation="vertical" steps={steps} />
+                    </section>
 
                     <hr className="border-stroke-neutral-secondary" />
 

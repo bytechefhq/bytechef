@@ -31,6 +31,13 @@ const hoisted = vi.hoisted(() => ({
 vi.mock('@/shared/middleware/graphql', () => ({
     useAutomationGettingStartedQuery: hoisted.useAutomationGettingStartedQueryMock,
     useEnvironmentsQuery: () => ({data: undefined}),
+    useManagementMcpServerCanonicalUrlQuery: () => ({
+        data: {managementMcpServerCanonicalUrl: 'http://localhost/api/management/mcp'},
+    }),
+}));
+
+vi.mock('@/shared/components/mcp-server/connect/McpConnectPanel', () => ({
+    default: ({mcpServerUrl}: {mcpServerUrl: string}) => <div>MCP connect panel {mcpServerUrl}</div>,
 }));
 
 vi.mock('@/shared/queries/automation/projects.queries', () => ({
@@ -70,6 +77,8 @@ vi.mock('@/shared/components/workflow-executions/WorkflowExecutionContentClipboa
 }));
 
 const baseStatus: StatusType = {
+    aiHubAvailable: false,
+    aiHubUsed: false,
     completed: false,
     deployed: false,
     firstRun: null,
@@ -77,8 +86,10 @@ const baseStatus: StatusType = {
     lastFailedRun: null,
     live: false,
     loggerAdded: false,
+    mcpUsed: false,
     projectCreated: false,
     published: false,
+    workflowCompleted: false,
     workflowCreated: false,
 };
 
@@ -318,7 +329,7 @@ describe('AutomationGettingStarted', () => {
         expect(getRefetchInterval(publishedStatus)).toBe(3000);
         expect(getRefetchInterval({...publishedStatus, lastFailedRun: failedRun})).toBe(3000);
         expect(getRefetchInterval({...publishedStatus, firstRun})).toBe(false);
-        expect(getRefetchInterval({...publishedStatus, completed: true})).toBe(false);
+        expect(getRefetchInterval({...publishedStatus, completed: true, workflowCompleted: true})).toBe(false);
         expect(getRefetchInterval(baseStatus)).toBe(false);
     });
 
@@ -379,8 +390,38 @@ describe('AutomationGettingStarted', () => {
         );
     });
 
+    it('shows the MCP step with its connect panel and hides the AI Hub step when the hub is unavailable', () => {
+        mockPage(baseStatus, 'createProject');
+
+        renderPage();
+
+        expect(screen.getByText('Connect an AI client over MCP')).toBeInTheDocument();
+        expect(screen.getByText('MCP connect panel http://localhost/api/management/mcp')).toBeInTheDocument();
+        expect(screen.queryByText('Build with the AI Hub')).not.toBeInTheDocument();
+    });
+
+    it('ticks the MCP step and opens the AI Hub step once a client called a tool', () => {
+        mockPage({...baseStatus, aiHubAvailable: true, mcpUsed: true}, 'createProject');
+
+        renderPage();
+
+        expect(screen.getByText('Client connected')).toBeInTheDocument();
+        expect(screen.queryByText(/MCP connect panel/)).not.toBeInTheDocument();
+        expect(screen.getByText('Build with the AI Hub')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Open AI Hub'})).toBeInTheDocument();
+    });
+
+    it('shows the page as set up when the AI track completed Getting Started', () => {
+        mockPage({...baseStatus, completed: true, mcpUsed: true}, 'createProject');
+
+        renderPage();
+
+        expect(screen.getAllByText("You're set up").length).toBeGreaterThan(0);
+        expect(screen.queryByText('Run received')).not.toBeInTheDocument();
+    });
+
     it('shows the first run without a Disable deployment button', () => {
-        mockPage({...baseStatus, completed: true, firstRun}, 'live');
+        mockPage({...baseStatus, completed: true, firstRun, workflowCompleted: true}, 'live');
 
         renderPage();
 
@@ -394,7 +435,12 @@ describe('AutomationGettingStarted', () => {
 
     it("shows success without disable when the run's deployment is gone", () => {
         mockPage(
-            {...baseStatus, completed: true, firstRun: {...firstRun, projectDeploymentEnabled: null}},
+            {
+                ...baseStatus,
+                completed: true,
+                firstRun: {...firstRun, projectDeploymentEnabled: null},
+                workflowCompleted: true,
+            },
             'createProject'
         );
 
@@ -406,7 +452,7 @@ describe('AutomationGettingStarted', () => {
 
         unmount();
 
-        mockPage({...baseStatus, completed: true}, 'createProject');
+        mockPage({...baseStatus, completed: true, workflowCompleted: true}, 'createProject');
 
         renderPage();
 
@@ -515,7 +561,7 @@ describe('AutomationGettingStarted', () => {
 
         expect(gettingStartedStore.getState().completions.automation).toBeUndefined();
 
-        mockPage({...baseStatus, completed: true, firstRun}, 'live');
+        mockPage({...baseStatus, completed: true, firstRun, workflowCompleted: true}, 'live');
 
         renderPage().unmount();
 

@@ -22,7 +22,7 @@ export const hasReachedStage = (stage: AutomationJourneyStageType, reachedStage:
     STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf(reachedStage);
 
 export const hasFirstRun = (status?: AutomationGettingStartedStatusType) =>
-    !!status && (status.firstRun != null || status.completed);
+    !!status && (status.firstRun != null || status.workflowCompleted);
 
 export function getAutomationGettingStartedSteps(
     journey: AutomationJourneyI,

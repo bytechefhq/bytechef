@@ -8,6 +8,7 @@ import {memo, useCallback, useEffect, useMemo, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 import {useShallow} from 'zustand/react/shallow';
 
+import CopilotEmptyWorkflowHint from '../components/CopilotEmptyWorkflowHint';
 import WorkflowNodesPopoverMenu from '../components/WorkflowNodesPopoverMenu';
 import useCanvasDropzone from '../hooks/useCanvasDropzone';
 import {useWorkflowEditor} from '../providers/workflowEditorProvider';
@@ -53,7 +54,8 @@ const PlaceholderNode = ({data, id}: {data: NodeDataType; id: string}) => {
     const isFinalPlaceholder = id === FINAL_PLACEHOLDER_NODE_ID;
     const rootClusterElementId = id.split('-')[0];
     const effectiveDirection = isClusterElement ? 'TB' : layoutDirection;
-    const finalPlaceholderCaption = workflow.tasks?.length ? 'Add step' : 'Add first step';
+    const workflowEmpty = !workflow.tasks?.length;
+    const finalPlaceholderCaption = workflowEmpty ? 'Add first step' : 'Add step';
 
     const canPaste = useMemo(
         () => !isClusterElement && !!copiedNode && copiedWorkflowId === workflow.id,
@@ -160,6 +162,8 @@ const PlaceholderNode = ({data, id}: {data: NodeDataType; id: string}) => {
                             />
                         </div>
                     </WorkflowNodesPopoverMenu>
+
+                    {isFinalPlaceholder && workflowEmpty && !!updateWorkflowMutation && <CopilotEmptyWorkflowHint />}
                 </div>
             </ContextMenuTrigger>
 

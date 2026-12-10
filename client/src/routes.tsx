@@ -506,11 +506,17 @@ export const redirectAutomationIndex = async (queryClient: QueryClient) => {
 
     const {ai, application} = applicationInfoStore.getState();
 
-    if (application?.edition === EditionType.EE && ai.hub.enabled) {
+    const automationIndexRedirectPath = await loadAutomationIndexRedirect(queryClient);
+
+    if (
+        application?.edition === EditionType.EE &&
+        ai.hub.enabled &&
+        automationIndexRedirectPath !== AUTOMATION_GETTING_STARTED_ROUTE_PATH
+    ) {
         return redirect('ai-hub');
     }
 
-    return redirect(await loadAutomationIndexRedirect(queryClient));
+    return redirect(automationIndexRedirectPath);
 };
 
 export const getRouter = (queryClient: QueryClient) =>

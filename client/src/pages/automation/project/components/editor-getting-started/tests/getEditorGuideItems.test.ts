@@ -10,6 +10,8 @@ const baseInput = {
 };
 
 const emptyStatus = {
+    aiHubAvailable: false,
+    aiHubUsed: false,
     completed: false,
     deployed: false,
     firstRun: null,
@@ -17,8 +19,10 @@ const emptyStatus = {
     lastFailedRun: null,
     live: false,
     loggerAdded: false,
+    mcpUsed: false,
     projectCreated: false,
     published: false,
+    workflowCompleted: false,
     workflowCreated: false,
 };
 
@@ -150,7 +154,9 @@ describe('getEditorGuideItems', () => {
 
     it('marks run done when a first run exists', () => {
         expect(doneById(baseInput).run).toBe(false);
-        expect(doneById({...baseInput, status: {...emptyStatus, completed: true}}).run).toBe(true);
+        expect(doneById({...baseInput, status: {...emptyStatus, completed: true, workflowCompleted: true}}).run).toBe(
+            true
+        );
     });
 
     it('marks every item done once a first run exists', () => {
