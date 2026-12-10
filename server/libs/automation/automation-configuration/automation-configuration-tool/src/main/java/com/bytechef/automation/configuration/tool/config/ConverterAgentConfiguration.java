@@ -44,7 +44,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
@@ -134,14 +133,13 @@ public class ConverterAgentConfiguration {
 
     @Bean
     ConverterSpringAIAgent converterBuildSpringAIAgent(
-        ChatMemory chatMemory, ChatModel chatModel, ProjectWorkflowTools projectWorkflowTools, TaskTools taskTools,
+        ChatModel chatModel, ProjectWorkflowTools projectWorkflowTools, TaskTools taskTools,
         ScriptTools scriptTools, SecurityContextRehydrator securityContextRehydrator,
         ObjectProvider<OverrideChatClientResolver> overrideChatClientResolverProvider)
         throws AGUIException {
 
         return ConverterSpringAIAgent.builder()
             .agentId(AutomationConfigurationAgentType.CONVERTER_BUILD.key())
-            .chatMemory(chatMemory)
             .chatModel(chatModel)
             .systemMessage(getSystemPrompt(promptConverterBuildResource))
             .state(state)

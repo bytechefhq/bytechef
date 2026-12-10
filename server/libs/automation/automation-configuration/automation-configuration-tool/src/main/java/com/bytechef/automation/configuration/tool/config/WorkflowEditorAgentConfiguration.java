@@ -233,7 +233,8 @@ public class WorkflowEditorAgentConfiguration {
         tools.addAll(getToolCallbacks(readProjectWorkflowTools, WORKFLOW_EDITOR_ASK_WORKFLOW_TOOL_NAMES));
         tools.addAll(interactivePickerToolCallbacks.read());
 
-        WorkflowEditorSpringAIAgent springAIAgent = WorkflowEditorSpringAIAgent.builder()
+        WorkflowEditorSpringAIAgent springAIAgent = WorkflowEditorSpringAIAgent.builder(
+            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator)
             .agentId(AutomationConfigurationAgentType.WORKFLOW_EDITOR_ASK.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
@@ -242,10 +243,6 @@ public class WorkflowEditorAgentConfiguration {
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .advisor(questionAnswerAdvisor)
             .advisor(new TokenUsageLoggerAdvisor(AutomationConfigurationAgentType.WORKFLOW_EDITOR_ASK.key()))
-            .workflowService(workflowService)
-            .workflowNodeOutputFacade(workflowNodeOutputFacade)
-            .permissionService(permissionService)
-            .securityContextRehydrator(securityContextRehydrator)
             .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
             .build();
 
@@ -271,7 +268,8 @@ public class WorkflowEditorAgentConfiguration {
         tools.addAll(workflowBuilderToolCallbacks());
         tools.addAll(interactivePickerToolCallbacks.write());
 
-        return WorkflowEditorSpringAIAgent.builder()
+        return WorkflowEditorSpringAIAgent.builder(
+            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator)
             .agentId(AutomationConfigurationAgentType.WORKFLOW_EDITOR_BUILD.key())
             .chatMemory(chatMemory)
             .chatModel(chatModel)
@@ -279,10 +277,6 @@ public class WorkflowEditorAgentConfiguration {
             .state(state)
             .toolCallbacks(wrapTools(securityContextRehydrator, tools))
             .advisor(new TokenUsageLoggerAdvisor(AutomationConfigurationAgentType.WORKFLOW_EDITOR_BUILD.key()))
-            .workflowService(workflowService)
-            .workflowNodeOutputFacade(workflowNodeOutputFacade)
-            .permissionService(permissionService)
-            .securityContextRehydrator(securityContextRehydrator)
             .overrideChatClientResolver(overrideChatClientResolverProvider.getIfAvailable())
             .build();
     }

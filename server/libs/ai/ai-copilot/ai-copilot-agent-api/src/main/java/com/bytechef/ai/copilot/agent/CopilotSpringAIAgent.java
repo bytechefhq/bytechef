@@ -18,12 +18,15 @@ package com.bytechef.ai.copilot.agent;
 
 import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.RunAgentInput;
+import com.agui.core.context.Context;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.AssistantMessage;
 import com.agui.core.message.BaseMessage;
+import com.agui.core.message.SystemMessage;
 import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.EventFactory;
+import com.agui.server.LocalAgent;
 import com.agui.spring.ai.SpringAIAgent;
 import com.bytechef.ai.agent.AgentRunErrorCode;
 import com.bytechef.ai.agent.AgentStateConstants;
@@ -42,14 +45,18 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.tool.ToolCallback;
 
 /**
@@ -71,6 +78,10 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         super(builder);
 
         this.overrideChatClientResolver = overrideChatClientResolver;
+    }
+
+    protected CopilotSpringAIAgent(Builder<?> builder) throws AGUIException {
+        this(builder, builder.overrideChatClientResolver);
     }
 
     @Override
@@ -98,6 +109,42 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider) {
 
         this.webSearchToolCallbackProvider = webSearchToolCallbackProvider;
+    }
+
+    protected static String labeledSection(String label, @Nullable Object value) {
+        return "%n%s:%n%s".formatted(label, value);
+    }
+
+    protected static SystemMessage toSystemMessage(String content) {
+        SystemMessage systemMessage = new SystemMessage();
+
+        systemMessage.setId(String.valueOf(UUID.randomUUID()));
+        systemMessage.setContent(content);
+
+        return systemMessage;
+    }
+
+    protected SystemMessage buildSystemMessage(State state, List<Context> contexts, String... sections) {
+        return toSystemMessage(systemMessageContent(state, contexts, sections));
+    }
+
+    protected String systemMessageContent(State state, List<Context> contexts, String... sections) {
+        String resolvedMessage = Objects.nonNull(this.systemMessageProvider)
+            ? this.systemMessageProvider.apply(this) : this.systemMessage;
+
+        StringBuilder content = new StringBuilder(String.valueOf(resolvedMessage));
+
+        for (String section : sections) {
+            content.append("%n%s".formatted(section));
+        }
+
+        List<String> contextStrings = contexts.stream()
+            .map(Context::toString)
+            .toList();
+
+        content.append("%n%nState:%n%s%n%nContext:%n%s%n".formatted(state, String.join("\n", contextStrings)));
+
+        return content.toString();
     }
 
     @Override
@@ -338,5 +385,123 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         }
 
         return tenantId;
+    }
+
+    @FunctionalInterface
+    public interface AgentFactory<A extends CopilotSpringAIAgent> {
+
+        A create(Builder<A> builder) throws AGUIException;
+    }
+
+    public static class Builder<A extends CopilotSpringAIAgent> extends SpringAIAgent.Builder {
+
+        private final AgentFactory<A> agentFactory;
+        private @Nullable OverrideChatClientResolver overrideChatClientResolver;
+
+        public Builder(AgentFactory<A> agentFactory) {
+            this.agentFactory = agentFactory;
+        }
+
+        public Builder<A> overrideChatClientResolver(@Nullable OverrideChatClientResolver overrideChatClientResolver) {
+            this.overrideChatClientResolver = overrideChatClientResolver;
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> chatModel(ChatModel chatModel) {
+            super.chatModel(chatModel);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> advisors(List<Advisor> advisors) {
+            super.advisors(advisors);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> advisor(Advisor advisor) {
+            super.advisor(advisor);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> tools(List<Object> tools) {
+            super.tools(tools);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> tool(Object tool) {
+            super.tool(tool);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> agentId(String agentId) {
+            super.agentId(agentId);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> state(State state) {
+            super.state(state);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> toolCallbacks(List<ToolCallback> toolCallbacks) {
+            super.toolCallbacks(toolCallbacks);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> toolCallback(ToolCallback toolCallback) {
+            super.toolCallback(toolCallback);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> systemMessage(String systemMessage) {
+            super.systemMessage(systemMessage);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> systemMessageProvider(Function<LocalAgent, String> systemMessageProvider) {
+            super.systemMessageProvider(systemMessageProvider);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> chatMemory(ChatMemory chatMemory) {
+            super.chatMemory(chatMemory);
+
+            return this;
+        }
+
+        @Override
+        public Builder<A> messages(List<BaseMessage> messages) {
+            super.messages(messages);
+
+            return this;
+        }
+
+        @Override
+        public A build() throws AGUIException {
+            return agentFactory.create(this);
+        }
     }
 }

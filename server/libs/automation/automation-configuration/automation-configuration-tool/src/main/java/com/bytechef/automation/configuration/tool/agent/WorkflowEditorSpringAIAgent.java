@@ -19,13 +19,9 @@ package com.bytechef.automation.configuration.tool.agent;
 import com.agui.core.agent.RunAgentInput;
 import com.agui.core.context.Context;
 import com.agui.core.exception.AGUIException;
-import com.agui.core.message.BaseMessage;
 import com.agui.core.message.SystemMessage;
 import com.agui.core.state.State;
-import com.agui.server.LocalAgent;
-import com.agui.spring.ai.SpringAIAgent;
 import com.bytechef.ai.agent.AgentStateConstants;
-import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.CopilotSpringAIAgent;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.util.CopilotToolContextUtils;
@@ -37,18 +33,10 @@ import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.configuration.dto.WorkflowNodeOutputDTO;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
 import com.bytechef.platform.security.util.SecurityUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.chat.client.advisor.api.Advisor;
-import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.tool.ToolCallback;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 
@@ -57,7 +45,7 @@ import org.springframework.security.core.Authentication;
  */
 public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
 
-    private static final String ADDITIONAL_RULES =
+    static final String ADDITIONAL_RULES =
         """
             ## Additional Rules
 
@@ -66,7 +54,7 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
             - If state.workflowExecutionError is not empty, there is an error and you must instruct the user on how to fix it. The user can't modify the code, only the input parameters. If it's impossible to fix the error, instruct the user to raise an issue on our GitHub https://github.com/bytechefhq/bytechef/issues.
             """;
 
-    private static final String ADDITIONAL_SYSTEM_PROMPT_HEADER =
+    static final String ADDITIONAL_SYSTEM_PROMPT_HEADER =
         """
             ## Additional Instructions (user-provided)
             The following are additional instructions provided by the integrating application. Apply them where \
@@ -78,12 +66,13 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
     private final PermissionService permissionService;
     private final SecurityContextRehydrator securityContextRehydrator;
 
-    protected WorkflowEditorSpringAIAgent(final Builder builder, final WorkflowService workflowService,
-        final WorkflowNodeOutputFacade workflowNodeOutputFacade, final PermissionService permissionService,
-        final SecurityContextRehydrator securityContextRehydrator)
+    protected WorkflowEditorSpringAIAgent(
+        Builder<WorkflowEditorSpringAIAgent> builder, WorkflowService workflowService,
+        WorkflowNodeOutputFacade workflowNodeOutputFacade, PermissionService permissionService,
+        SecurityContextRehydrator securityContextRehydrator)
         throws AGUIException {
 
-        super(builder, builder.overrideChatClientResolver);
+        super(builder);
 
         this.workflowService = workflowService;
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
@@ -91,8 +80,13 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
         this.securityContextRehydrator = securityContextRehydrator;
     }
 
-    public static Builder builder() {
-        return new Builder();
+    public static Builder<WorkflowEditorSpringAIAgent> builder(
+        WorkflowService workflowService, WorkflowNodeOutputFacade workflowNodeOutputFacade,
+        PermissionService permissionService, SecurityContextRehydrator securityContextRehydrator) {
+
+        return new Builder<>(
+            builder -> new WorkflowEditorSpringAIAgent(
+                builder, workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator));
     }
 
     @Override
@@ -128,24 +122,9 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
 
         contexts.add(new Context("Current Outputs", getSampleOutputs(previousWorkflowNodeOutputs)));
 
-        List<String> contextStrings = contexts.stream()
-            .map(Context::toString)
-            .toList();
+        String message = systemMessageContent(state, contexts, ADDITIONAL_RULES);
 
-        String resolvedMessage = Objects.nonNull(this.systemMessageProvider)
-            ? this.systemMessageProvider.apply(this) : this.systemMessage;
-
-        String message = "%s%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
-            resolvedMessage, ADDITIONAL_RULES, state, String.join("\n", contextStrings));
-
-        message = appendAdditionalSystemPrompt(message, state);
-
-        SystemMessage systemMessage = new SystemMessage();
-
-        systemMessage.setId(String.valueOf(UUID.randomUUID()));
-        systemMessage.setContent(message);
-
-        return systemMessage;
+        return toSystemMessage(appendAdditionalSystemPrompt(message, state));
     }
 
     static String appendAdditionalSystemPrompt(String message, State state) {
@@ -212,132 +191,5 @@ public class WorkflowEditorSpringAIAgent extends CopilotSpringAIAgent {
         }
 
         return stringBuilder.toString();
-    }
-
-    public static class Builder extends SpringAIAgent.Builder {
-
-        private WorkflowService workflowService;
-        private WorkflowNodeOutputFacade workflowNodeOutputFacade;
-        private PermissionService permissionService;
-        private SecurityContextRehydrator securityContextRehydrator;
-        private @Nullable OverrideChatClientResolver overrideChatClientResolver;
-
-        public Builder overrideChatClientResolver(@Nullable OverrideChatClientResolver overrideChatClientResolver) {
-            this.overrideChatClientResolver = overrideChatClientResolver;
-
-            return this;
-        }
-
-        public Builder chatModel(ChatModel chatModel) {
-            super.chatModel(chatModel);
-
-            return this;
-        }
-
-        public Builder advisors(List<Advisor> advisors) {
-            super.advisors(advisors);
-
-            return this;
-        }
-
-        public Builder advisor(Advisor advisor) {
-            super.advisor(advisor);
-
-            return this;
-        }
-
-        public Builder tools(List<Object> tools) {
-            super.tools(tools);
-
-            return this;
-        }
-
-        public SpringAIAgent.Builder tool(Object tool) {
-            super.tool(tool);
-
-            return this;
-        }
-
-        public Builder agentId(String agentId) {
-            super.agentId(agentId);
-
-            return this;
-        }
-
-        public Builder state(State state) {
-            super.state(state);
-
-            return this;
-        }
-
-        public Builder toolCallbacks(List<ToolCallback> toolCallbacks) {
-            super.toolCallbacks(toolCallbacks);
-
-            return this;
-        }
-
-        public Builder toolCallback(ToolCallback toolCallback) {
-            super.toolCallback(toolCallback);
-
-            return this;
-        }
-
-        public Builder systemMessage(String systemMessage) {
-            super.systemMessage(systemMessage);
-
-            return this;
-        }
-
-        public Builder systemMessageProvider(Function<LocalAgent, String> systemMessageProvider) {
-            super.systemMessageProvider(systemMessageProvider);
-
-            return this;
-        }
-
-        public Builder chatMemory(ChatMemory chatMemory) {
-            super.chatMemory(chatMemory);
-
-            return this;
-        }
-
-        public Builder messages(List<BaseMessage> messages) {
-            super.messages(messages);
-
-            return this;
-        }
-
-        @SuppressFBWarnings("EI_EXPOSE_REP2")
-        public Builder workflowService(final WorkflowService workflowService) {
-            this.workflowService = workflowService;
-
-            return this;
-        }
-
-        public Builder workflowNodeOutputFacade(final WorkflowNodeOutputFacade workflowNodeOutputFacade) {
-            this.workflowNodeOutputFacade = workflowNodeOutputFacade;
-
-            return this;
-        }
-
-        @SuppressFBWarnings("EI_EXPOSE_REP2")
-        public Builder permissionService(final PermissionService permissionService) {
-            this.permissionService = permissionService;
-
-            return this;
-        }
-
-        @SuppressFBWarnings("EI_EXPOSE_REP2")
-        public Builder securityContextRehydrator(final SecurityContextRehydrator securityContextRehydrator) {
-            this.securityContextRehydrator = securityContextRehydrator;
-
-            return this;
-        }
-
-        public WorkflowEditorSpringAIAgent build() throws AGUIException {
-
-            return new WorkflowEditorSpringAIAgent(
-                this, workflowService, this.workflowNodeOutputFacade, this.permissionService,
-                this.securityContextRehydrator);
-        }
     }
 }
