@@ -12,6 +12,8 @@ const failedRun = {
 };
 
 const tenantStatus: AutomationGettingStartedStatusType = {
+    aiHubAvailable: false,
+    aiHubUsed: false,
     completed: false,
     deployed: true,
     firstRun: null,
@@ -19,8 +21,10 @@ const tenantStatus: AutomationGettingStartedStatusType = {
     lastFailedRun: failedRun,
     live: true,
     loggerAdded: true,
+    mcpUsed: false,
     projectCreated: true,
     published: true,
+    workflowCompleted: false,
     workflowCreated: true,
 };
 
@@ -54,7 +58,7 @@ describe('scopeStatusToGuide', () => {
     });
 
     it('keeps a finished guide as it is', () => {
-        const completedStatus = {...tenantStatus, completed: true};
+        const completedStatus = {...tenantStatus, completed: true, workflowCompleted: true};
 
         expect(scopeStatusToGuide({hasGuideProject: false, hasGuideWorkflow: false, status: completedStatus})).toBe(
             completedStatus

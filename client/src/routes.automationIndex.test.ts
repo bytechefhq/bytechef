@@ -1,3 +1,4 @@
+import loadAutomationIndexRedirect from '@/pages/automation/getting-started/loadAutomationIndexRedirect';
 import {redirectAutomationIndex} from '@/routes';
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {QueryClient} from '@tanstack/react-query';
@@ -31,6 +32,22 @@ describe('redirectAutomationIndex', () => {
 
     it('redirects to the AI Hub on the EE edition with the AI Hub enabled', async () => {
         applicationInfoStore.setState(loadedInfo(EditionType.EE, true));
+
+        expect(await redirectTarget()).toBe('ai-hub');
+    });
+
+    it('redirects to Getting Started on the EE edition with the AI Hub enabled until it is completed', async () => {
+        applicationInfoStore.setState(loadedInfo(EditionType.EE, true));
+
+        vi.mocked(loadAutomationIndexRedirect).mockResolvedValueOnce('getting-started');
+
+        expect(await redirectTarget()).toBe('getting-started');
+    });
+
+    it('redirects to the AI Hub instead of deployments outside the development environment', async () => {
+        applicationInfoStore.setState(loadedInfo(EditionType.EE, true));
+
+        vi.mocked(loadAutomationIndexRedirect).mockResolvedValueOnce('deployments');
 
         expect(await redirectTarget()).toBe('ai-hub');
     });

@@ -11,6 +11,8 @@ import {describe, expect, it} from 'vitest';
 const GUIDE_HREF = '/automation/projects/3/project-workflows/9';
 
 const baseStatus: AutomationGettingStartedStatusType = {
+    aiHubAvailable: false,
+    aiHubUsed: false,
     completed: false,
     deployed: false,
     firstRun: null,
@@ -18,8 +20,10 @@ const baseStatus: AutomationGettingStartedStatusType = {
     lastFailedRun: null,
     live: false,
     loggerAdded: false,
+    mcpUsed: false,
     projectCreated: false,
     published: false,
+    workflowCompleted: false,
     workflowCreated: false,
 };
 

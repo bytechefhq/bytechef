@@ -127,7 +127,7 @@ export default function useEditorGettingStarted({
     const status = statusData?.automationGettingStarted;
     const statusLoaded = status !== undefined;
     const firstRunExists = hasFirstRun(status);
-    const completed = !!status?.completed;
+    const completed = !!status?.workflowCompleted;
 
     const visible = queriesEnabled && statusLoaded && incompleteAtLoad === true;
 
@@ -156,9 +156,9 @@ export default function useEditorGettingStarted({
 
     useEffect(() => {
         if (statusLoaded && isFetchedAfterMount && incompleteAtLoad === undefined && queriesEnabled) {
-            setIncompleteAtLoad(!firstRunExists);
+            setIncompleteAtLoad(!firstRunExists && !status?.completed);
         }
-    }, [firstRunExists, incompleteAtLoad, isFetchedAfterMount, queriesEnabled, statusLoaded]);
+    }, [firstRunExists, incompleteAtLoad, isFetchedAfterMount, queriesEnabled, status?.completed, statusLoaded]);
 
     useEffect(() => {
         if (queriesEnabled && incompleteAtLoad === true && firstRunExists && !completionInvalidatedRef.current) {

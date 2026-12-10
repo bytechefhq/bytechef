@@ -14,6 +14,7 @@ import useWorkflowIssuesSweep from '@/pages/platform/workflow-editor/hooks/useWo
 import useWorkflowIssuesValidation from '@/pages/platform/workflow-editor/hooks/useWorkflowIssuesValidation';
 import {useWorkflowLayout} from '@/pages/platform/workflow-editor/hooks/useWorkflowLayout';
 import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
+import {useCopilotEmptyWorkflowHintStore} from '@/pages/platform/workflow-editor/stores/useCopilotEmptyWorkflowHintStore';
 import useRightSidebarStore from '@/pages/platform/workflow-editor/stores/useRightSidebarStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
 import useWorkflowIssuesStore from '@/pages/platform/workflow-editor/stores/useWorkflowIssuesStore';
@@ -241,6 +242,14 @@ const WorkflowEditorLayout = ({
             void queryClient.invalidateQueries({queryKey: WorkflowTestConfigurationKeys.workflowTestConfigurations});
         });
     }, [projectId, projectWorkflowId, queryClient]);
+
+    useEffect(() => {
+        const {setAvailable} = useCopilotEmptyWorkflowHintStore.getState();
+
+        setAvailable(showCopilot);
+
+        return () => setAvailable(false);
+    }, [showCopilot]);
 
     useEffect(() => {
         if (clusterElementsCanvasOpen) {

@@ -13,6 +13,8 @@ const run = {
 };
 
 const baseStatus: AutomationGettingStartedStatusType = {
+    aiHubAvailable: false,
+    aiHubUsed: false,
     completed: false,
     deployed: false,
     firstRun: null,
@@ -20,8 +22,10 @@ const baseStatus: AutomationGettingStartedStatusType = {
     lastFailedRun: null,
     live: false,
     loggerAdded: false,
+    mcpUsed: false,
     projectCreated: false,
     published: false,
+    workflowCompleted: false,
     workflowCreated: false,
 };
 
@@ -55,7 +59,11 @@ describe('getAutomationGettingStartedSteps', () => {
     });
 
     it('keeps everything complete when the run was deleted after completion', () => {
-        const result = getAutomationGettingStartedSteps(publishJourney, {...baseStatus, completed: true});
+        const result = getAutomationGettingStartedSteps(publishJourney, {
+            ...baseStatus,
+            completed: true,
+            workflowCompleted: true,
+        });
 
         expect(result.firstRunState).toBe('done');
         expect(Object.values(result.stepStatuses)).toEqual(['complete', 'complete', 'complete', 'complete']);
