@@ -85,6 +85,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -92,6 +94,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.client.HttpClientErrorException;
 
 /**
  * @author Ivica Cardic
@@ -735,6 +738,62 @@ public class ProjectFacadeIntTest {
             .name()).isEqualTo("PB Project");
         assertThat(projectTemplateDTO.workflows()).hasSize(1);
         assertThat(projectTemplateDTO.components()).isNotNull();
+    }
+
+    @Test
+    public void testGetProjectTemplateKeepsWorkflowIdsAcrossCalls() {
+        byte[] projectZip;
+
+        try (ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+            ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
+
+            zipOutputStream.putNextEntry(new ZipEntry("template.json"));
+            zipOutputStream.write("{\"description\":\"Stable\",\"projectVersion\":1}".getBytes(StandardCharsets.UTF_8));
+            zipOutputStream.closeEntry();
+
+            zipOutputStream.putNextEntry(new ZipEntry("project.json"));
+            zipOutputStream.write("{\"name\":\"Stable Project\"}".getBytes(StandardCharsets.UTF_8));
+            zipOutputStream.closeEntry();
+
+            for (String workflowName : List.of("workflow-first.json", "workflow-second.json")) {
+                zipOutputStream.putNextEntry(new ZipEntry(workflowName));
+                zipOutputStream.write("\"{\\\"tasks\\\":[]}\"".getBytes(StandardCharsets.UTF_8));
+                zipOutputStream.closeEntry();
+            }
+
+            zipOutputStream.finish();
+
+            projectZip = byteArrayOutputStream.toByteArray();
+        } catch (Exception exception) {
+            throw new RuntimeException(exception);
+        }
+
+        when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
+            .thenReturn(projectZip);
+
+        List<String> firstIds = projectFacade.getProjectTemplate("stable-id", false)
+            .workflows()
+            .stream()
+            .map(ProjectTemplateDTO.WorkflowInfo::id)
+            .toList();
+        List<String> secondIds = projectFacade.getProjectTemplate("stable-id", false)
+            .workflows()
+            .stream()
+            .map(ProjectTemplateDTO.WorkflowInfo::id)
+            .toList();
+
+        assertThat(firstIds).hasSize(2)
+            .doesNotHaveDuplicates()
+            .isEqualTo(secondIds);
+    }
+
+    @Test
+    public void testGetProjectTemplateReturnsNullForMissingPreBuiltTemplate() {
+        when(preBuiltTemplateService.getPrebuiltTemplateData(any(String.class)))
+            .thenThrow(
+                HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", HttpHeaders.EMPTY, null, null));
+
+        assertThat(projectFacade.getProjectTemplate("missing-id", false)).isNull();
     }
 
     @Test
