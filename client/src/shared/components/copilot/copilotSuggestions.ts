@@ -152,6 +152,7 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'What makes',
         },
     ],
+    [Source.WORKFLOW_BUILDER_EMBEDDED]: WORKFLOW_EDITOR_SUGGESTIONS,
     [Source.WORKFLOW_CODE_EDITOR]: [
         {
             label: 'step by step',
