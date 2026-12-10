@@ -83,7 +83,7 @@ interface AiHubTabsStateI {
     chatsSidebarPeeking: boolean;
     closeTab: (tabId: string) => void;
     openAiAgentTab: (aiAgent: OpenAiAgentTabArgsI, options?: OpenTabOptionsI) => string;
-    openDataTableTab: (dataTable: OpenDataTableTabArgsI) => string;
+    openDataTableTab: (dataTable: OpenDataTableTabArgsI, options?: OpenTabOptionsI) => string;
     openTabs: AiHubTabType[];
     openWorkflowTab: (workflow: OpenWorkflowTabArgsI, options?: OpenTabOptionsI) => string;
     removeTabFromContext: (tabId: string) => void;
@@ -180,7 +180,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
 
                     return tabIdToReturn;
                 },
-                openDataTableTab: ({dataTableId, environmentId, name}) => {
+                openDataTableTab: ({dataTableId, environmentId, name}, {addToContext = true} = {}) => {
                     let tabIdToReturn = '';
 
                     set((state) => {
@@ -196,7 +196,12 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                                 activeTabId: existing.id,
                                 openTabs: state.openTabs.map((tab) =>
                                     tab.id === existing.id && tab.kind === 'dataTable'
-                                        ? {...tab, environmentId, excludedFromContext: false, name}
+                                        ? {
+                                              ...tab,
+                                              environmentId,
+                                              excludedFromContext: addToContext ? false : tab.excludedFromContext,
+                                              name,
+                                          }
                                         : tab
                                 ),
                                 rightPanelOpen: true,
@@ -204,6 +209,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                         }
 
                         const newTab: AiHubDataTableTabI = {
+                            ...(addToContext ? {} : {excludedFromContext: true}),
                             dataTableId,
                             environmentId,
                             id: getRandomId(),
