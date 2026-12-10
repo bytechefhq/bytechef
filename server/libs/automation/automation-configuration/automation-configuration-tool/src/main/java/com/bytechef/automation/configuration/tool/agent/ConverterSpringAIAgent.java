@@ -44,30 +44,19 @@ import com.agui.core.state.State;
 import com.agui.core.tool.ToolCall;
 import com.agui.core.type.EventType;
 import com.agui.server.EventFactory;
-import com.agui.server.LocalAgent;
-import com.agui.spring.ai.SpringAIAgent;
-import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.CopilotSpringAIAgent;
 import com.bytechef.ai.copilot.util.CopilotToolContextUtils;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.UUID;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
-import org.springframework.ai.chat.client.advisor.api.Advisor;
-import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.tool.ToolCallback;
 
 /**
  * @author Ivona Pavela
  */
 public class ConverterSpringAIAgent extends CopilotSpringAIAgent {
 
-    private static final String ADDITIONAL_RULES =
+    static final String ADDITIONAL_RULES =
         """
             ## Additional Rules
 
@@ -109,12 +98,12 @@ public class ConverterSpringAIAgent extends CopilotSpringAIAgent {
     private static final Pattern LABEL_PATTERN = Pattern.compile(
         "\\{\\s*\"label\"[\\s\\S]*\\}", Pattern.DOTALL);
 
-    protected ConverterSpringAIAgent(final Builder builder) throws AGUIException {
-        super(builder, builder.overrideChatClientResolver);
+    protected ConverterSpringAIAgent(Builder<ConverterSpringAIAgent> builder) throws AGUIException {
+        super(builder);
     }
 
-    public static Builder builder() {
-        return new Builder();
+    public static Builder<ConverterSpringAIAgent> builder() {
+        return new Builder<>(ConverterSpringAIAgent::new);
     }
 
     @Override
@@ -143,23 +132,7 @@ public class ConverterSpringAIAgent extends CopilotSpringAIAgent {
                     - credentials: optional authentication configs
                     """));
 
-        String resolvedMessage = Objects.nonNull(this.systemMessageProvider)
-            ? this.systemMessageProvider.apply(this)
-            : this.systemMessage;
-
-        String join = String.join("\n", contexts.stream()
-            .map(Context::toString)
-            .toList());
-
-        String message = "%s%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
-            resolvedMessage, ADDITIONAL_RULES, state, join);
-
-        SystemMessage systemMessage = new SystemMessage();
-
-        systemMessage.setId(String.valueOf(UUID.randomUUID()));
-        systemMessage.setContent(message);
-
-        return systemMessage;
+        return buildSystemMessage(state, contexts, ADDITIONAL_RULES);
     }
 
     private static String extractJson(String text) {
@@ -329,99 +302,6 @@ public class ConverterSpringAIAgent extends CopilotSpringAIAgent {
         @Override
         public void onNewToolCall(ToolCall toolCall) {
             delegate.onNewToolCall(toolCall);
-        }
-    }
-
-    public static class Builder extends SpringAIAgent.Builder {
-
-        private @Nullable OverrideChatClientResolver overrideChatClientResolver;
-
-        public Builder overrideChatClientResolver(@Nullable OverrideChatClientResolver overrideChatClientResolver) {
-            this.overrideChatClientResolver = overrideChatClientResolver;
-
-            return this;
-        }
-
-        public Builder chatModel(ChatModel chatModel) {
-            super.chatModel(chatModel);
-
-            return this;
-        }
-
-        public Builder advisors(List<Advisor> advisors) {
-            super.advisors(advisors);
-
-            return this;
-        }
-
-        public Builder advisor(Advisor advisor) {
-            super.advisor(advisor);
-
-            return this;
-        }
-
-        public Builder tools(List<Object> tools) {
-            super.tools(tools);
-
-            return this;
-        }
-
-        @Override
-        public Builder tool(Object tool) {
-            super.tool(tool);
-
-            return this;
-        }
-
-        public Builder agentId(String agentId) {
-            super.agentId(agentId);
-
-            return this;
-        }
-
-        public Builder state(State state) {
-            super.state(state);
-
-            return this;
-        }
-
-        public Builder toolCallbacks(List<ToolCallback> toolCallbacks) {
-            super.toolCallbacks(toolCallbacks);
-
-            return this;
-        }
-
-        public Builder toolCallback(ToolCallback toolCallback) {
-            super.toolCallback(toolCallback);
-
-            return this;
-        }
-
-        public Builder systemMessage(String systemMessage) {
-            super.systemMessage(systemMessage);
-
-            return this;
-        }
-
-        public Builder systemMessageProvider(Function<LocalAgent, String> systemMessageProvider) {
-            super.systemMessageProvider(systemMessageProvider);
-
-            return this;
-        }
-
-        public Builder chatMemory(ChatMemory chatMemory) {
-            super.chatMemory(null);
-
-            return this;
-        }
-
-        @Override
-        public Builder messages(List<BaseMessage> messages) {
-            return (Builder) super.messages(messages);
-        }
-
-        public ConverterSpringAIAgent build() throws AGUIException {
-            return new ConverterSpringAIAgent(this);
         }
     }
 }

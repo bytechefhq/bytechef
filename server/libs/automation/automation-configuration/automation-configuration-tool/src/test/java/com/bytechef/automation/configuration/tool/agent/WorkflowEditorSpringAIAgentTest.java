@@ -27,6 +27,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.agui.core.context.Context;
+import com.agui.core.message.SystemMessage;
 import com.agui.core.state.State;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -92,6 +94,41 @@ class WorkflowEditorSpringAIAgentTest {
             .doesNotThrowAnyException();
 
         verify(workflowService).getWorkflow("wf-1");
+    }
+
+    @Test
+    void testCreateSystemMessageContent() throws Exception {
+        stubAccessibleWorkflow();
+
+        State state = newState("wf-1", 7L);
+        List<Context> contexts = new ArrayList<>();
+
+        SystemMessage systemMessage = newAgent().createSystemMessage(state, contexts);
+
+        assertThat(contexts).extracting(Context::description)
+            .containsExactly("Current Workflow Definition", "Current Outputs");
+        assertThat(systemMessage.getContent()).isEqualTo(
+            "%s%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
+                "system", WorkflowEditorSpringAIAgent.ADDITIONAL_RULES, state, joinContexts(contexts)));
+        assertThat(systemMessage.getId()).isNotBlank();
+    }
+
+    @Test
+    void testCreateSystemMessageAppendsAdditionalSystemPrompt() throws Exception {
+        stubAccessibleWorkflow();
+
+        State state = newState("wf-1", 7L);
+
+        state.set(CopilotConstants.STATE_ADDITIONAL_SYSTEM_PROMPT, "  Prefer HTTP components.  ");
+
+        List<Context> contexts = new ArrayList<>();
+
+        SystemMessage systemMessage = newAgent().createSystemMessage(state, contexts);
+
+        assertThat(systemMessage.getContent()).isEqualTo(
+            "%s%n%s%n%nState:%n%s%n%nContext:%n%s%n".formatted(
+                "system", WorkflowEditorSpringAIAgent.ADDITIONAL_RULES, state, joinContexts(contexts)) +
+                "\n\n" + WorkflowEditorSpringAIAgent.ADDITIONAL_SYSTEM_PROMPT_HEADER + "\n\nPrefer HTTP components.");
     }
 
     @Test
@@ -185,21 +222,38 @@ class WorkflowEditorSpringAIAgentTest {
         verify(workflowService, never()).getWorkflow(anyString());
     }
 
+    private void stubAccessibleWorkflow() {
+        runSupplierInline();
+
+        when(permissionService.hasWorkflowScope("wf-1", "WORKFLOW_VIEW")).thenReturn(true);
+
+        Workflow workflow = mock(Workflow.class);
+
+        when(workflow.getDefinition()).thenReturn("{\"tasks\":[]}");
+        when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
+        when(workflowNodeOutputFacade.getPreviousWorkflowNodeOutputs("wf-1", null, 0)).thenReturn(List.of());
+    }
+
+    private static String joinContexts(List<Context> contexts) {
+        List<String> contextStrings = contexts.stream()
+            .map(Context::toString)
+            .toList();
+
+        return String.join("\n", contextStrings);
+    }
+
     private void runSupplierInline() {
         when(securityContextRehydrator.withUserSecurityContext(eq(7L), any()))
             .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
     }
 
     private WorkflowEditorSpringAIAgent newAgent() throws Exception {
-        return WorkflowEditorSpringAIAgent.builder()
+        return WorkflowEditorSpringAIAgent.builder(
+            workflowService, workflowNodeOutputFacade, permissionService, securityContextRehydrator)
             .agentId("test")
             .chatModel(mock(ChatModel.class))
             .systemMessage("system")
             .state(new State(new HashMap<>()))
-            .workflowService(workflowService)
-            .workflowNodeOutputFacade(workflowNodeOutputFacade)
-            .permissionService(permissionService)
-            .securityContextRehydrator(securityContextRehydrator)
             .build();
     }
 
