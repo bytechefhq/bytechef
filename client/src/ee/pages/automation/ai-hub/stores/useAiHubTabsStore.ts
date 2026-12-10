@@ -147,7 +147,6 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                     set({
                         activeChatId: undefined,
                         activeTabId: undefined,
-                        chatsSidebarCollapsed: false,
                         chatsSidebarPeeking: false,
                         openTabs: [],
                         rightPanelOpen: false,
@@ -211,6 +210,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                 partialize: (state) => ({
                     activeChatId: state.activeChatId,
                     activeTabId: state.activeTabId,
+                    chatsSidebarCollapsed: state.chatsSidebarCollapsed,
                     openTabs: state.openTabs,
                     rightPanelOpen: state.rightPanelOpen,
                     snapshotsByChatId: state.snapshotsByChatId,
