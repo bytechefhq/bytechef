@@ -20,7 +20,6 @@ import static com.bytechef.task.dispatcher.condition.constant.ConditionTaskDispa
 import static com.bytechef.task.dispatcher.condition.constant.ConditionTaskDispatcherConstants.RAW_EXPRESSION;
 
 import com.bytechef.atlas.execution.domain.TaskExecution;
-import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.task.dispatcher.condition.constant.ConditionTaskDispatcherConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -89,28 +88,22 @@ public class ConditionTaskUtils {
         CONDITION_TEMPLATES.put(
             ConditionTaskDispatcherConstants.STRING,
             Map.ofEntries(
-                Map.entry(ConditionTaskDispatcherConstants.Operation.EQUALS.name(), "'${value1}'.equals('${value2}')"),
+                Map.entry(ConditionTaskDispatcherConstants.Operation.EQUALS.name(), "${value1}.equals(${value2})"),
                 Map.entry(
                     ConditionTaskDispatcherConstants.Operation.EQUALS_IGNORE_CASE.name(),
-                    "'${value1}'.equalsIgnoreCase('${value2}')"),
+                    "${value1}.equalsIgnoreCase(${value2})"),
                 Map.entry(
-                    ConditionTaskDispatcherConstants.Operation.NOT_EQUALS.name(),
-                    "!'${value1}'.equals('${value2}')"),
+                    ConditionTaskDispatcherConstants.Operation.NOT_EQUALS.name(), "!${value1}.equals(${value2})"),
                 Map.entry(
-                    ConditionTaskDispatcherConstants.Operation.CONTAINS.name(),
-                    "'${value1}'.contains('${value2}')"),
+                    ConditionTaskDispatcherConstants.Operation.CONTAINS.name(), "${value1}.contains(${value2})"),
                 Map.entry(
-                    ConditionTaskDispatcherConstants.Operation.NOT_CONTAINS.name(),
-                    "!'${value1}'.contains('${value2}')"),
+                    ConditionTaskDispatcherConstants.Operation.NOT_CONTAINS.name(), "!${value1}.contains(${value2})"),
                 Map.entry(
-                    ConditionTaskDispatcherConstants.Operation.STARTS_WITH.name(),
-                    "'${value1}'.startsWith('${value2}')"),
+                    ConditionTaskDispatcherConstants.Operation.STARTS_WITH.name(), "${value1}.startsWith(${value2})"),
                 Map.entry(
-                    ConditionTaskDispatcherConstants.Operation.ENDS_WITH.name(),
-                    "'${value1}'.endsWith('${value2}')"),
-                Map.entry(ConditionTaskDispatcherConstants.Operation.EMPTY.name(), "'${value1}'.isEmpty()"),
-                Map.entry(
-                    ConditionTaskDispatcherConstants.Operation.REGEX.name(), "'${value1}' matches '${value2}'")));
+                    ConditionTaskDispatcherConstants.Operation.ENDS_WITH.name(), "${value1}.endsWith(${value2})"),
+                Map.entry(ConditionTaskDispatcherConstants.Operation.EMPTY.name(), "${value1}.isEmpty()"),
+                Map.entry(ConditionTaskDispatcherConstants.Operation.REGEX.name(), "${value1} matches ${value2}")));
     }
 
     // SPEL_INJECTION is suppressed because SpotBugs flags any non-constant string flowing into
@@ -202,11 +195,16 @@ public class ConditionTaskUtils {
                 replacement1 = "#" + variableName1;
                 replacement2 = "#" + variableName2;
             } else if (operandType.equals(ConditionTaskDispatcherConstants.STRING)) {
-                String value1 = MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_1, "");
-                String value2 = MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_2, "");
+                String variableName1 = "string" + variables.size();
+                String variableName2 = "string" + (variables.size() + 1);
 
-                replacement1 = EncodingUtils.urlEncode(value1);
-                replacement2 = EncodingUtils.urlEncode(value2);
+                variables.put(
+                    variableName1, MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_1, ""));
+                variables.put(
+                    variableName2, MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_2, ""));
+
+                replacement1 = "#" + variableName1;
+                replacement2 = "#" + variableName2;
             } else {
                 String value1 = MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_1, "");
                 String value2 = MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_2, "");
