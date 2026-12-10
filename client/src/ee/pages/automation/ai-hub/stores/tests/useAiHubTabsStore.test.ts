@@ -297,6 +297,19 @@ describe('useAiHubTabsStore', () => {
         expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(true);
     });
 
+    it('opens custom component and code workflow tabs outside the chat context when asked not to add them', () => {
+        act(() => {
+            aiHubTabsStore
+                .getState()
+                .openCustomComponentTab({customComponentId: 'cc-1', name: 'My Component'}, {addToContext: false});
+            aiHubTabsStore
+                .getState()
+                .openCodeWorkflowTab({language: 'python', name: 'Script', projectId: 'p-1'}, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs.map((tab) => tab.excludedFromContext)).toEqual([true, true]);
+    });
+
     describe('setActiveChatId home to chat hand-off', () => {
         it('inherits the open tabs and rightPanelOpen from home view when first chat is created', () => {
             const {result} = renderHook(() => useAiHubTabsStore());
