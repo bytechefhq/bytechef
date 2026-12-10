@@ -1234,6 +1234,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             recordReferencedArtifacts(turnChatId, currentWorkspaceId);
         }
 
+        const tabsState = aiHubTabsStore.getState();
+
+        tabsState.openTabs.filter(isTabInContext).forEach((tab) => tabsState.removeTabFromContext(tab.id));
+
         addMessage(stampOptimisticTurnMarker({content: '', role: 'assistant'}, optimisticTurnMarker));
 
         const subscriber = buildAiHubSubscriber({

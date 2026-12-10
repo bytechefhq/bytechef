@@ -2,6 +2,7 @@ import {useSwitchChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchC
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
+import {aiHubTabsStore, isTabInContext} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
@@ -23,6 +24,7 @@ interface ChatMessageRowI {
 
 const hoisted = vi.hoisted(() => ({
     getChatMessagesMock: vi.fn(),
+    recordArtifactMock: vi.fn(),
     runtimeRef: {current: undefined as AssistantRuntime | undefined},
     truncateMock: vi.fn(),
 }));
@@ -46,6 +48,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useCreateAiHubChatMutation: () => ({mutateAsync: vi.fn()}),
     useGenerateAiHubChatTitleMutation: () => ({mutate: vi.fn()}),
+    useRecordReferencedAiHubChatArtifactMutation: () => ({mutate: hoisted.recordArtifactMock}),
     useTruncateAiHubChatMessagesMutation: () => ({mutateAsync: hoisted.truncateMock}),
     useUpdateAiHubChatMutation: () => ({mutate: vi.fn()}),
 }));
@@ -134,7 +137,10 @@ const SERVER_ROWS: ChatMessageRowI[] = [
     },
 ];
 
-let sentRunBodies: Array<{messages: Array<{content: string; id: string; role: string}>}> = [];
+let sentRunBodies: Array<{
+    messages: Array<{content: string; id: string; role: string}>;
+    state: {currentTabs: unknown[]};
+}> = [];
 
 const finishedRunResponse = () => {
     const body = [
@@ -193,6 +199,9 @@ describe('AiHubRuntimeProvider driven through the assistant-ui runtime', () => {
         aiHubChatsStore.getState().reset();
         aiChatToolCallStore.setState({order: [], toolCalls: {}});
         aiHubStore.setState({chatId: 'thread-source', messages: []});
+        aiHubTabsStore.getState().reset();
+
+        hoisted.recordArtifactMock.mockReset();
 
         hoisted.getChatMessagesMock.mockResolvedValue(SERVER_ROWS);
 
@@ -278,5 +287,34 @@ describe('AiHubRuntimeProvider driven through the assistant-ui runtime', () => {
         expect(sentRunBodies[0].messages).toEqual([
             {content: 'Now rename it', id: '6f1c2a3b-4d5e-4f60-8a71-b2c3d4e5f605', role: 'user'},
         ]);
+    });
+
+    it('records the resources in context as artifacts when a turn is sent, then clears them from the composer', async () => {
+        await loadChatAndRenderProvider();
+
+        act(() => {
+            aiHubTabsStore.getState().openWorkflowTab({
+                name: 'Lead Sync',
+                projectId: 'project-9',
+                projectWorkflowId: 42,
+                workflowId: 'wf-3',
+            });
+        });
+
+        await act(async () => {
+            getRuntime().thread.getMessageById('6f1c2a3b-4d5e-4f60-8a71-b2c3d4e5f606').reload();
+        });
+
+        await waitFor(() => expect(sentRunBodies).toHaveLength(1));
+
+        expect(sentRunBodies[0].state.currentTabs).toEqual([{id: 'wf-3', kind: 'workflow', name: 'Lead Sync'}]);
+        expect(hoisted.recordArtifactMock).toHaveBeenCalledWith({
+            input: expect.objectContaining({artifactId: 'wf-3', chatId: '9', type: 'WORKFLOW', workspaceId: '1'}),
+        });
+
+        const {openTabs} = aiHubTabsStore.getState();
+
+        expect(openTabs).toHaveLength(1);
+        expect(openTabs.filter(isTabInContext)).toHaveLength(0);
     });
 });
