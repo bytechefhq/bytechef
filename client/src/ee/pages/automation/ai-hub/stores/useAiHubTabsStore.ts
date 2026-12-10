@@ -18,6 +18,10 @@ export interface OpenWorkflowTabArgsI {
     workflowId: string;
 }
 
+export interface OpenWorkflowTabOptionsI {
+    addToContext?: boolean;
+}
+
 export function isTabInContext(tab: AiHubTabI): boolean {
     return tab.excludedFromContext !== true;
 }
@@ -35,7 +39,7 @@ interface AiHubTabsStateI {
     chatsSidebarPeeking: boolean;
     closeTab: (tabId: string) => void;
     openTabs: AiHubTabI[];
-    openWorkflowTab: (workflow: OpenWorkflowTabArgsI) => string;
+    openWorkflowTab: (workflow: OpenWorkflowTabArgsI, options?: OpenWorkflowTabOptionsI) => string;
     removeTabFromContext: (tabId: string) => void;
     reset: () => void;
     rightPanelOpen: boolean;
@@ -84,7 +88,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                         };
                     }),
                 openTabs: [],
-                openWorkflowTab: ({name, projectId, projectWorkflowId, workflowId}) => {
+                openWorkflowTab: ({name, projectId, projectWorkflowId, workflowId}, {addToContext = true} = {}) => {
                     let tabIdToReturn = '';
 
                     set((state) => {
@@ -98,7 +102,13 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                                 activeTabId: existing.id,
                                 openTabs: state.openTabs.map((tab) =>
                                     tab.id === existing.id
-                                        ? {...tab, excludedFromContext: false, name, projectWorkflowId, workflowId}
+                                        ? {
+                                              ...tab,
+                                              excludedFromContext: addToContext ? false : tab.excludedFromContext,
+                                              name,
+                                              projectWorkflowId,
+                                              workflowId,
+                                          }
                                         : tab
                                 ),
                                 rightPanelOpen: true,
@@ -106,6 +116,7 @@ export const aiHubTabsStore = create<AiHubTabsStateI>()(
                         }
 
                         const newTab: AiHubTabI = {
+                            ...(addToContext ? {} : {excludedFromContext: true}),
                             id: getRandomId(),
                             name,
                             projectId,

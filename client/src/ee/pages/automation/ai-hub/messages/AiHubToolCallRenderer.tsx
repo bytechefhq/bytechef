@@ -79,12 +79,15 @@ const openArtifactTab = (toolName: string, args: Record<string, unknown> | undef
         args.projectId !== '' &&
         args?.projectWorkflowId != null
     ) {
-        aiHubTabsStore.getState().openWorkflowTab({
-            name,
-            projectId: String(args.projectId),
-            projectWorkflowId: Number(args.projectWorkflowId),
-            workflowId: args.workflowId,
-        });
+        aiHubTabsStore.getState().openWorkflowTab(
+            {
+                name,
+                projectId: String(args.projectId),
+                projectWorkflowId: Number(args.projectWorkflowId),
+                workflowId: args.workflowId,
+            },
+            {addToContext: false}
+        );
     }
 };
 
