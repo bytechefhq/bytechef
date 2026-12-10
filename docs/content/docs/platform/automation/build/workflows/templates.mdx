@@ -10,10 +10,10 @@ Templates are pre-built projects and workflows that you import into your workspa
 1. Go to **Projects**.
 2. Click the arrow next to **New Project** and select **From Template**.
 3. Find a template. Pick a category, or type in the search box (**Search by name, category or app**). Search matches the start of words in a template's name, description, categories and apps, so `slack` finds every template that uses Slack.
-4. Open a template. The template page lists its workflows and the components they use.
+4. Open a template. The template page shows a preview of each workflow and what to check before you import (see [The template page](#the-template-page)).
 5. Click **Import now**.
 
-The import creates a regular project that you can edit, publish and deploy.
+The import creates a regular project in your current workspace that you can edit, publish and deploy. ByteChef then opens **Projects**, scrolls to the new project and highlights it briefly, so you can tell it apart from projects with the same name.
 
 {/* TODO screenshot: project templates gallery - card grid with template titles, descriptions, and component icons */}
 
@@ -28,7 +28,7 @@ Featured templates appear in a wide card above the grid, with the list of workfl
 
 The category and search are part of the page URL, so you can share or bookmark a filtered view. When you go back from a template, the gallery returns with the same filter.
 
-### Keyboard shortcuts
+### Gallery keyboard shortcuts
 
 | Key | Action |
 |-----|--------|
@@ -36,6 +36,14 @@ The category and search are part of the page URL, so you can share or bookmark a
 | `Enter` (in the search box) | Open the template when the search leaves exactly one |
 | `↓` (in the search box) | Move focus to the first template |
 | `Esc` (in the search box) | Clear the search |
+
+### The template page
+
+- **Workflows.** One tab per workflow, with its description. The canvas shows the selected workflow as it will be imported: its trigger and every step. Use `↑` and `↓` to move between tabs and `Enter` or `Space` to open one.
+- **Before you import.** Each app that needs a connection, and whether you already have one for it in the current environment. An app without a connection shows **Not connected yet · set it up after import**; its steps won't run until you add one. A template without such apps shows **No connections needed**.
+- A warning when you already have a project with the template's name. Importing creates another one.
+
+While the import runs, the button shows the number of workflows being imported.
 
 ## Create a workflow from a template
 
