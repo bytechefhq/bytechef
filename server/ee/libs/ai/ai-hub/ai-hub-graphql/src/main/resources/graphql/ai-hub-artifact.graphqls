@@ -23,9 +23,8 @@ extend type Mutation {
     recordReferencedAiHubChatArtifact(input: RecordReferencedAiHubChatArtifactInput!): AiHubChatArtifact!
 
     """
-    Removes a user-attached reference artifact (action REFERENCED) from a chat. Returns `true` on success or when the row was
-    already gone (idempotent). Throws on ownership / workspace mismatch and on any other action -
-    those are agent-driven audit rows that the user cannot delete via this surface.
+    Removes an artifact row from a chat's artifact list, whatever its action. The resource itself is not touched.
+    Returns `true` on success or when the row was already gone (idempotent). Throws on ownership / workspace mismatch.
     """
     deleteAiHubChatArtifact(input: DeleteAiHubChatArtifactInput!): Boolean!
 }

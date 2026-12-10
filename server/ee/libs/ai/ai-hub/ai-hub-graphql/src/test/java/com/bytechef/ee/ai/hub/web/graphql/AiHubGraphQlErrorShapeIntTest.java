@@ -248,7 +248,7 @@ class AiHubGraphQlErrorShapeIntTest {
     void testDeletingANonReferenceArtifactIsABadRequest() {
         doThrow(new IllegalArgumentException("Only reference artifacts can be deleted"))
             .when(aiHubChatArtifactService)
-            .deleteReference(5L, 7L);
+            .delete(5L, 7L);
 
         graphQlTester
             .document(

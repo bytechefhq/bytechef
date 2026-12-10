@@ -290,16 +290,16 @@ class AiHubFacadeMethodSecurityTest {
     void testArtifactDeleteNeedsTheArtifactOwner() {
         when(permissionService.hasResourceScope(5L, "AiHubChatArtifact", "AI_HUB_VIEW")).thenReturn(true);
 
-        assertThatThrownBy(() -> aiHubChatArtifactFacade.deleteReferencedArtifact(WORKSPACE_ID, 5L))
+        assertThatThrownBy(() -> aiHubChatArtifactFacade.deleteArtifact(WORKSPACE_ID, 5L))
             .isInstanceOf(AccessDeniedException.class);
 
-        verify(aiHubChatArtifactService, never()).deleteReference(anyLong(), anyLong());
+        verify(aiHubChatArtifactService, never()).delete(anyLong(), anyLong());
 
         when(permissionService.isResourceOwner("AiHubChatArtifact", 5L)).thenReturn(true);
 
-        aiHubChatArtifactFacade.deleteReferencedArtifact(WORKSPACE_ID, 5L);
+        aiHubChatArtifactFacade.deleteArtifact(WORKSPACE_ID, 5L);
 
-        verify(aiHubChatArtifactService).deleteReference(5L, WORKSPACE_ID);
+        verify(aiHubChatArtifactService).delete(5L, WORKSPACE_ID);
     }
 
     @Test

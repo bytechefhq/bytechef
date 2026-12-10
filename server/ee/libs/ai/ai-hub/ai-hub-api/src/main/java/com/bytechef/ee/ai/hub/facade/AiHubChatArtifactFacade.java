@@ -18,7 +18,7 @@ import java.util.Map;
  */
 public interface AiHubChatArtifactFacade {
 
-    void deleteReferencedArtifact(long workspaceId, long artifactId);
+    void deleteArtifact(long workspaceId, long artifactId);
 
     AiHubChatArtifact recordReferencedArtifact(
         long workspaceId, long chatId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
