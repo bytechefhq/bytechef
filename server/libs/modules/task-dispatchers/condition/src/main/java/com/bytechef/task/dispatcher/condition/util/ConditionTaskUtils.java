@@ -40,16 +40,6 @@ import org.springframework.expression.spel.support.SimpleEvaluationContext;
 import tools.jackson.core.type.TypeReference;
 
 /**
- * Utility class for evaluating condition expressions in workflow condition dispatchers.
- *
- * <p>
- * <b>Security:</b> Expression evaluation runs against a {@link SimpleEvaluationContext} that disables Java type
- * references ({@code T(...)}), constructors, and bean references. Method resolution is limited to instance methods via
- * {@code withInstanceMethods()}, which blocks static methods as well as methods declared on {@link Object},
- * {@link Class}, and {@link ClassLoader}. This closes the SpEL-injection sink reported in
- * <a href="https://github.com/bytechefhq/bytechef/issues/5081">#5081</a> that was independent of the
- * {@code SpelEvaluator} hardening in #5035.
- *
  * @author Matija Petanjek
  */
 public class ConditionTaskUtils {
@@ -106,10 +96,6 @@ public class ConditionTaskUtils {
                 Map.entry(ConditionTaskDispatcherConstants.Operation.REGEX.name(), "${value1} matches ${value2}")));
     }
 
-    // SPEL_INJECTION is suppressed because SpotBugs flags any non-constant string flowing into
-    // SpelExpressionParser. The actual sink reported in #5081 is closed by evaluating against the
-    // SimpleEvaluationContext built below, which forbids T(...), constructors, bean references,
-    // and methods on Object/Class/ClassLoader.
     public static boolean resolveCase(TaskExecution conditionTaskExecution) {
         return resolveCase(conditionTaskExecution.getParameters());
     }
@@ -179,46 +165,33 @@ public class ConditionTaskUtils {
                 .get(operandType)
                 .get(MapUtils.getRequiredString(condition, ConditionTaskDispatcherConstants.OPERATION));
 
-            String replacement1;
-            String replacement2;
+            String variableName1 = "operand" + variables.size();
+            String variableName2 = "operand" + (variables.size() + 1);
 
-            if (operandType.equals(ConditionTaskDispatcherConstants.DATE_TIME)) {
-                Object value1 = MapUtils.get(condition, ConditionTaskDispatcherConstants.VALUE_1);
-                Object value2 = MapUtils.get(condition, ConditionTaskDispatcherConstants.VALUE_2);
-
-                String variableName1 = "dt" + variables.size();
-                String variableName2 = "dt" + (variables.size() + 1);
-
-                variables.put(variableName1, DateTimeOperandParser.parse(value1, "value1"));
-                variables.put(variableName2, DateTimeOperandParser.parse(value2, "value2"));
-
-                replacement1 = "#" + variableName1;
-                replacement2 = "#" + variableName2;
-            } else if (operandType.equals(ConditionTaskDispatcherConstants.STRING)) {
-                String variableName1 = "string" + variables.size();
-                String variableName2 = "string" + (variables.size() + 1);
-
-                variables.put(
-                    variableName1, MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_1, ""));
-                variables.put(
-                    variableName2, MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_2, ""));
-
-                replacement1 = "#" + variableName1;
-                replacement2 = "#" + variableName2;
-            } else {
-                String value1 = MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_1, "");
-                String value2 = MapUtils.getString(condition, ConditionTaskDispatcherConstants.VALUE_2, "");
-
-                replacement1 = value1;
-                replacement2 = value2;
-            }
+            variables.put(
+                variableName1, getOperand(condition, operandType, ConditionTaskDispatcherConstants.VALUE_1));
+            variables.put(
+                variableName2, getOperand(condition, operandType, ConditionTaskDispatcherConstants.VALUE_2));
 
             conditionExpressions.add(
                 conditionTemplate
-                    .replace("${value1}", replacement1)
-                    .replace("${value2}", replacement2));
+                    .replace("${value1}", "#" + variableName1)
+                    .replace("${value2}", "#" + variableName2));
         }
 
         return conditionExpressions;
+    }
+
+    private static Object getOperand(Map<String, ?> condition, String operandType, String operandName) {
+        return switch (operandType) {
+            case ConditionTaskDispatcherConstants.BOOLEAN -> ScalarOperandParser.parseBoolean(
+                MapUtils.get(condition, operandName), operandName);
+            case ConditionTaskDispatcherConstants.DATE_TIME -> DateTimeOperandParser.parse(
+                MapUtils.get(condition, operandName), operandName);
+            case ConditionTaskDispatcherConstants.NUMBER -> ScalarOperandParser.parseNumber(
+                MapUtils.get(condition, operandName), operandName);
+            case ConditionTaskDispatcherConstants.STRING -> MapUtils.getString(condition, operandName, "");
+            default -> throw new IllegalArgumentException("Unsupported condition operand type: " + operandType);
+        };
     }
 }
