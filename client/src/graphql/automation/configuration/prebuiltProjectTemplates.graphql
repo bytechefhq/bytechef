@@ -17,6 +17,7 @@ query preBuiltProjectTemplates($query: String, $category: String) {
             }
         }
         description
+        featured
         id
         project {
             name
