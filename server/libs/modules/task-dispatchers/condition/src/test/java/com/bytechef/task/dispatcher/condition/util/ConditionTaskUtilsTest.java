@@ -32,22 +32,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.expression.EvaluationException;
 
-/**
- * Tests for {@link ConditionTaskUtils}.
- *
- * <p>
- * Includes regression coverage for the SpEL-injection sink reported in
- * <a href="https://github.com/bytechefhq/bytechef/issues/5081">#5081</a>: the raw-expression path used to evaluate the
- * stored expression with a bare {@code SpelExpressionParser} and the default {@code StandardEvaluationContext},
- * permitting Java type references, constructors, and reflective navigation through {@code getClass()}.
- */
 @ExtendWith(ObjectMapperSetupExtension.class)
 public class ConditionTaskUtilsTest {
 
     @Test
     public void testRawExpressionRejectsTypeReference() {
-        // Builds the classic SpEL-injection payload without spelling the call literally,
-        // because some host-level write hooks scan source text for "exec(".
         String runCall = ".getRuntime()." + "exec" + "('id')";
         TaskExecution taskExecution = buildRawExpressionTask("T(java.lang.Runtime)" + runCall + " == null");
 
@@ -137,6 +126,51 @@ public class ConditionTaskUtilsTest {
                 Map.of("type", "number", "value1", "100", "value2", "200", "operation", "LESS"))));
 
         assertTrue(ConditionTaskUtils.resolveCase(taskExecution));
+    }
+
+    @Test
+    public void testBooleanConditionWithBooleanValues() {
+        assertTrue(resolveCase("boolean", "NOT_EQUALS", true, false));
+        assertTrue(resolveCase("boolean", "EQUALS", " TRUE ", true));
+        assertFalse(resolveCase("boolean", "EQUALS", "false", true));
+    }
+
+    @Test
+    public void testBooleanConditionRejectsExpressionInValue() {
+        IllegalArgumentException illegalArgumentException = assertThrows(
+            IllegalArgumentException.class, () -> resolveCase("boolean", "EQUALS", "true", "false || true"));
+
+        assertEquals(
+            "Condition operand value2 is not a boolean: false || true", illegalArgumentException.getMessage());
+    }
+
+    @Test
+    public void testNumberConditionWithMixedNumberTypes() {
+        assertTrue(resolveCase("number", "LESS", 100, 200.5));
+        assertTrue(resolveCase("number", "EQUALS", "1.0", 1));
+        assertTrue(resolveCase("number", "GREATER_EQUALS", " 2.50 ", 2.5));
+        assertTrue(resolveCase("number", "NOT_EQUALS", -1L, "1e0"));
+    }
+
+    @Test
+    public void testNumberConditionBeyondLongRange() {
+        assertTrue(resolveCase("number", "LESS", "12345678901234567890", "12345678901234567891"));
+    }
+
+    @Test
+    public void testNumberConditionRejectsExpressionInValue() {
+        IllegalArgumentException illegalArgumentException = assertThrows(
+            IllegalArgumentException.class, () -> resolveCase("number", "EQUALS", "1", "2 || true"));
+
+        assertEquals("Condition operand value2 is not a number: 2 || true", illegalArgumentException.getMessage());
+    }
+
+    @Test
+    public void testNumberConditionRejectsMissingValue() {
+        IllegalArgumentException illegalArgumentException = assertThrows(
+            IllegalArgumentException.class, () -> resolveCase("number", "EQUALS", "1", ""));
+
+        assertEquals("Condition operand value2 is not a number: ", illegalArgumentException.getMessage());
     }
 
     @Test
@@ -307,11 +341,14 @@ public class ConditionTaskUtilsTest {
     }
 
     private static boolean resolveStringCase(String operation, String value1, String value2) {
+        return resolveCase("string", operation, value1, value2);
+    }
+
+    private static boolean resolveCase(String type, String operation, Object value1, Object value2) {
         return ConditionTaskUtils.resolveCase(
             buildConditionsTask(
                 List.of(
-                    List.of(
-                        Map.of("type", "string", "operation", operation, "value1", value1, "value2", value2)))));
+                    List.of(Map.of("type", type, "operation", operation, "value1", value1, "value2", value2)))));
     }
 
     private static boolean resolveDateTimeCase(String operation, Object value1, Object value2) {
