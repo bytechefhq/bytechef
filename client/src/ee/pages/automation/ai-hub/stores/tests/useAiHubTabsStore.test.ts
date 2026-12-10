@@ -193,6 +193,23 @@ describe('useAiHubTabsStore', () => {
         expect(openTabs.find((openTab) => openTab.id === firstTabId)?.name).toBe('Renamed Agent');
     });
 
+    it('opens an AI Agent tab outside the chat context when asked not to add it', () => {
+        act(() => {
+            aiHubTabsStore.getState().openAiAgentTab(AI_AGENT_ONE, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(true);
+    });
+
+    it('keeps a reopened AI Agent tab in the context when it was already there', () => {
+        act(() => {
+            aiHubTabsStore.getState().openAiAgentTab(AI_AGENT_ONE);
+            aiHubTabsStore.getState().openAiAgentTab(AI_AGENT_ONE, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).not.toBe(true);
+    });
+
     describe('setActiveChatId home to chat hand-off', () => {
         it('inherits the open tabs and rightPanelOpen from home view when first chat is created', () => {
             const {result} = renderHook(() => useAiHubTabsStore());
