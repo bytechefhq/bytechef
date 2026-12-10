@@ -57,11 +57,14 @@ export function handleArtifactQuickOpen(artifact: AiHubChatArtifactI): void {
             return;
         }
 
-        aiHubTabsStore.getState().openDataTableTab({
-            dataTableId: artifact.artifactId,
-            environmentId,
-            name: artifact.artifactName,
-        });
+        aiHubTabsStore.getState().openDataTableTab(
+            {
+                dataTableId: artifact.artifactId,
+                environmentId,
+                name: artifact.artifactName,
+            },
+            {addToContext: false}
+        );
 
         return;
     }

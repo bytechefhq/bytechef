@@ -239,6 +239,14 @@ describe('useAiHubTabsStore', () => {
         expect(getTabResourceId(openTabs[0]!)).toBe('5');
     });
 
+    it('opens a data table tab outside the chat context when asked not to add it', () => {
+        act(() => {
+            aiHubTabsStore.getState().openDataTableTab(DATA_TABLE_ONE, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(true);
+    });
+
     describe('setActiveChatId home to chat hand-off', () => {
         it('inherits the open tabs and rightPanelOpen from home view when first chat is created', () => {
             const {result} = renderHook(() => useAiHubTabsStore());
