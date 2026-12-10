@@ -6,13 +6,15 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 interface FakeMessageStateI {
     content: unknown[];
     createdAt: Date;
+    index?: number;
     metadata?: {custom?: Record<string, unknown>};
 }
 
 const CREATED_AT = new Date(2026, 3, 1, 14, 32);
 
-const {messageStateRef} = vi.hoisted(() => ({
+const {messageStateRef, threadStateRef} = vi.hoisted(() => ({
     messageStateRef: {current: {content: [], createdAt: new Date()} as FakeMessageStateI},
+    threadStateRef: {current: {messages: [] as Array<{role: string}>}},
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/messages/AiHubMessageContent', () => ({
@@ -31,14 +33,19 @@ vi.mock('@assistant-ui/react', () => ({
         If: ({children}: {children: ReactNode}) => <>{children}</>,
         Root: ({children}: {children: ReactNode}) => <>{children}</>,
     },
-    useAuiState: (selector: (state: {message: FakeMessageStateI}) => unknown) =>
-        selector({message: messageStateRef.current}),
+    useAuiState: (
+        selector: (state: {
+            message: FakeMessageStateI & {index: number};
+            thread: {messages: Array<{role: string}>};
+        }) => unknown
+    ) => selector({message: {index: 0, ...messageStateRef.current}, thread: threadStateRef.current}),
 }));
 
 const {AssistantMessage, UserMessage} = AiHubMessageComponents;
 
 beforeEach(() => {
     messageStateRef.current = {content: [], createdAt: CREATED_AT};
+    threadStateRef.current = {messages: []};
 });
 
 describe('AiHubUserMessage', () => {
@@ -130,6 +137,24 @@ describe('AiHubUserMessage', () => {
 });
 
 describe('AiHubAssistantMessage', () => {
+    it('shows one action bar per turn, on the last assistant message of the turn', () => {
+        threadStateRef.current = {messages: [{role: 'user'}, {role: 'assistant'}, {role: 'assistant'}]};
+
+        messageStateRef.current = {content: [], createdAt: CREATED_AT, index: 1};
+
+        const {unmount} = render(<AssistantMessage />);
+
+        expect(screen.queryByRole('button', {name: 'Copy'})).not.toBeInTheDocument();
+
+        unmount();
+
+        messageStateRef.current = {content: [], createdAt: CREATED_AT, index: 2};
+
+        render(<AssistantMessage />);
+
+        expect(screen.getByRole('button', {name: 'Copy'})).toBeInTheDocument();
+    });
+
     it('renders the content and the copy / download / refresh action bar with the time', () => {
         render(<AssistantMessage />);
 
