@@ -3,10 +3,11 @@ import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {
-    type ApprovalResolutionContextI,
-    useApprovalResolution,
-} from '@/shared/components/ai-chat/approvalResolutionContext';
-import {AppendMessage, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
+    AppendMessage,
+    type RespondToToolApprovalOptions,
+    ThreadMessageLike,
+    useExternalStoreRuntime,
+} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -15,7 +16,6 @@ import {type MockInstance, afterEach, beforeEach, describe, expect, it, vi} from
 import {AiHubRuntimeProvider} from '../AiHubRuntimeProvider';
 
 const hoisted = vi.hoisted(() => ({
-    approvalResolutionRef: {current: null as ApprovalResolutionContextI | null},
     createChatMock: vi.fn(),
     resolveMutateAsync: vi.fn(),
     updateChatMock: vi.fn(),
@@ -61,18 +61,17 @@ const pendingApprovalMessage = {
     role: 'assistant',
 } as ThreadMessageLike;
 
-const ApprovalResolutionCapture = () => {
-    hoisted.approvalResolutionRef.current = useApprovalResolution();
-
-    return null;
-};
+const respondToToolApproval = (approved: boolean) =>
+    (
+        vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
+            onRespondToToolApproval: (options: RespondToToolApprovalOptions) => Promise<void>;
+        }
+    ).onRespondToToolApproval({approvalId: String(APPROVAL_ID), approved});
 
 const renderProvider = () =>
     render(
         <QueryClientProvider client={new QueryClient()}>
-            <AiHubRuntimeProvider>
-                <ApprovalResolutionCapture />
-            </AiHubRuntimeProvider>
+            <AiHubRuntimeProvider>{null}</AiHubRuntimeProvider>
         </QueryClientProvider>
     );
 
@@ -100,8 +99,6 @@ describe('AiHubRuntimeProvider when a response arrives after the user switched c
 
         aiHubRunStateStore.getState().reset();
         aiHubChatsStore.getState().reset();
-
-        hoisted.approvalResolutionRef.current = null;
 
         fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
     });
@@ -229,15 +226,13 @@ describe('AiHubRuntimeProvider when a response arrives after the user switched c
 
         renderProvider();
 
-        let resolutionPromise: Promise<unknown> | undefined;
+        let resolutionPromise: Promise<void> | undefined;
 
         act(() => {
-            resolutionPromise = hoisted.approvalResolutionRef.current!.resolveToolApproval!(APPROVAL_ID, true);
+            resolutionPromise = respondToToolApproval(true);
         });
 
         switchToOtherChat();
-
-        let resolution: unknown;
 
         await act(async () => {
             resolveDeferred.resolve({
@@ -247,10 +242,9 @@ describe('AiHubRuntimeProvider when a response arrives after the user switched c
                 },
             });
 
-            resolution = await resolutionPromise;
+            await resolutionPromise;
         });
 
-        expect(resolution).toEqual({executionError: null, status: 'APPROVED'});
         expect(aiHubStore.getState().messages).toEqual(OTHER_CHAT_MESSAGES);
         expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
     });

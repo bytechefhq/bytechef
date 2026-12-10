@@ -1,5 +1,7 @@
 import {ToolFallbackArgs, ToolFallbackResult} from '@/components/assistant-ui/tool-fallback';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
+import {isToolApprovalArtifact} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
+import AiHubToolApprovalCard from '@/ee/pages/automation/ai-hub/messages/AiHubToolApprovalCard';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {ToolCallEntryI, useAiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {type ToolCallMessagePartProps, useAuiState} from '@assistant-ui/react';
@@ -232,7 +234,12 @@ export const AiHubToolGroup = ({children, endIndex, startIndex}: PropsWithChildr
         () =>
             content
                 .slice(startIndex, endIndex + 1)
-                .filter((part) => part.type === 'tool-call' && !ARTIFACT_OPEN_META[part.toolName])
+                .filter(
+                    (part) =>
+                        part.type === 'tool-call' &&
+                        !ARTIFACT_OPEN_META[part.toolName] &&
+                        !isToolApprovalArtifact(part.artifact)
+                )
                 .map((part) => {
                     const toolCallPart = part as AiHubToolGroupPartI;
 
@@ -268,14 +275,29 @@ export const AiHubToolGroup = ({children, endIndex, startIndex}: PropsWithChildr
 };
 
 export const AiHubToolCallFallback = ({
+    approval,
     args,
     argsText,
+    artifact,
     isError,
+    respondToApproval,
     result,
     toolCallId,
     toolName,
 }: ToolCallMessagePartProps) => {
     const groupExpanded = useContext(ToolGroupExpandedContext);
+
+    if (approval && isToolApprovalArtifact(artifact)) {
+        return (
+            <AiHubToolApprovalCard
+                approval={approval}
+                args={args}
+                artifact={artifact}
+                respondToApproval={respondToApproval}
+                toolName={toolName}
+            />
+        );
+    }
 
     if (!groupExpanded && !ARTIFACT_OPEN_META[toolName]) {
         return null;

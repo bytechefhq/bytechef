@@ -8,6 +8,7 @@ import {showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {toToolApprovalConflictResolution} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {projectToolApprovalParts} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
 import {attachToInFlightRun} from '@/ee/pages/automation/ai-hub/runtime-providers/inFlightRunClient';
 import {
     aiHubRunStateStore,
@@ -20,7 +21,6 @@ import {generateMessageId} from '@/ee/pages/automation/ai-hub/stores/messageId';
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {aiHubTabsStore, isTabInContext} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {ApprovalResolutionContext} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {AskUserQuestionDataI} from '@/shared/components/ai-chat/messages/AskUserQuestionMessage';
 import {
     RUN_ERROR_CODE_ACCESS_DENIED,
@@ -53,7 +53,13 @@ import {getCookie} from '@/shared/util/cookie-utils';
 import {getRandomId} from '@/shared/util/random-utils';
 import {AgentSubscriber, HttpAgent} from '@ag-ui/client';
 import {contentToText} from '@ag-ui/core';
-import {AppendMessage, AssistantRuntimeProvider, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
+import {
+    AppendMessage,
+    AssistantRuntimeProvider,
+    type RespondToToolApprovalOptions,
+    ThreadMessageLike,
+    useExternalStoreRuntime,
+} from '@assistant-ui/react';
 import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import {ReactNode, useCallback, useEffect, useMemo, useRef} from 'react';
 import {toast} from 'sonner';
@@ -1029,7 +1035,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     );
 
     const resolveToolApproval = useCallback(
-        async (approvalId: number, approved: boolean, comment?: string) => {
+        async ({approvalId, approved, reason}: RespondToToolApprovalOptions): Promise<void> => {
             const currentChatId = useAiHubStore.getState().chatId;
 
             if (currentChatId == null || currentWorkspaceId == null) {
@@ -1040,9 +1046,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
             try {
                 result = await resolveToolApprovalMutation.mutateAsync({
-                    approvalId: String(approvalId),
+                    approvalId,
                     approved,
-                    comment,
+                    comment: reason,
                     workspaceId: String(currentWorkspaceId),
                 });
             } catch (error) {
@@ -1055,10 +1061,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 aiHubChatsStore.getState().clearActivityState(currentChatId);
 
                 if (isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
-                    useAiHubStore.getState().markToolApprovalResolved(approvalId, conflictResolution);
+                    useAiHubStore.getState().markToolApprovalResolved(Number(approvalId), conflictResolution);
                 }
 
-                return conflictResolution;
+                return;
             }
 
             aiHubChatsStore.getState().clearActivityState(currentChatId);
@@ -1066,10 +1072,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             const {approval, runId} = result.resolveAiHubToolApproval;
 
             if (!isRequestTargetStillFocused(currentChatId, currentWorkspaceId)) {
-                return {executionError: approval.executionError, status: approval.status};
+                return;
             }
 
-            useAiHubStore.getState().markToolApprovalResolved(approvalId, {
+            useAiHubStore.getState().markToolApprovalResolved(Number(approvalId), {
                 executionError: approval.executionError,
                 status: approval.status,
             });
@@ -1086,16 +1092,12 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     runId,
                 });
             }
-
-            return {executionError: approval.executionError, status: approval.status};
         },
         [addMessage, attachToContinuation, currentWorkspaceId, resolveToolApprovalMutation]
     );
 
-    const approvalResolution = useMemo(() => ({resolveToolApproval}), [resolveToolApproval]);
-
     const projectedMessages = useMemo(
-        () => projectMessagesWithToolCalls(messages, Object.values(toolCalls)),
+        () => projectToolApprovalParts(projectMessagesWithToolCalls(messages, Object.values(toolCalls))),
         [messages, toolCalls]
     );
 
@@ -1578,6 +1580,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         onEdit,
         onNew,
         onReload,
+        onRespondToToolApproval: resolveToolApproval,
     });
 
     useEffect(() => {
@@ -1627,9 +1630,5 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         };
     }, []);
 
-    return (
-        <ApprovalResolutionContext.Provider value={approvalResolution}>
-            <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
-        </ApprovalResolutionContext.Provider>
-    );
+    return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>;
 }
