@@ -81,6 +81,23 @@ describe('useAiHubTabsStore', () => {
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(2);
     });
 
+    it('opens a workflow tab outside the chat context when asked not to add it', () => {
+        act(() => {
+            aiHubTabsStore.getState().openWorkflowTab(WORKFLOW_ONE, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).toBe(true);
+    });
+
+    it('keeps a reopened workflow tab in the context when it was already there', () => {
+        act(() => {
+            aiHubTabsStore.getState().openWorkflowTab(WORKFLOW_ONE);
+            aiHubTabsStore.getState().openWorkflowTab(WORKFLOW_ONE, {addToContext: false});
+        });
+
+        expect(aiHubTabsStore.getState().openTabs[0]?.excludedFromContext).not.toBe(true);
+    });
+
     it('removes a tab and picks the neighboring tab as active', () => {
         const {result} = renderHook(() => useAiHubTabsStore());
 
