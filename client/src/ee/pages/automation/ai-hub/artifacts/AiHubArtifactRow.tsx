@@ -1,5 +1,6 @@
 import {getArtifactIcon} from '@/ee/pages/automation/ai-hub/artifacts/artifactIcons';
 import {
+    closeArtifactTab,
     handleArtifactQuickOpen,
     isArtifactClickable,
     isArtifactRemovable,
@@ -30,6 +31,8 @@ const AiHubArtifactRow = ({artifact}: AiHubArtifactRowPropsI) => {
     const removable = isArtifactRemovable(artifact);
 
     const handleRemove = () => {
+        closeArtifactTab(artifact);
+
         deleteMutation.mutate({
             input: {
                 artifactId: artifact.id,

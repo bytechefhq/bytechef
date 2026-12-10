@@ -88,6 +88,21 @@ describe('AiHubArtifactRow', () => {
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
     });
 
+    it('closes the removed workflow in the resource panel and leaves other tabs open', () => {
+        aiHubTabsStore
+            .getState()
+            .openWorkflowTab({name: 'Lead Scoring', projectId: '5', projectWorkflowId: 12, workflowId: 'wf-1'});
+        aiHubTabsStore
+            .getState()
+            .openWorkflowTab({name: 'Other', projectId: '6', projectWorkflowId: 13, workflowId: 'wf-2'});
+
+        renderRow(<AiHubArtifactRow artifact={buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'})} />);
+
+        fireEvent.click(screen.getByRole('button', {name: 'Remove Lead Scoring'}));
+
+        expect(aiHubTabsStore.getState().openTabs.map((tab) => tab.workflowId)).toEqual(['wf-2']);
+    });
+
     it('renders the open and remove controls as sibling buttons', () => {
         renderRow(<AiHubArtifactRow artifact={buildArtifact({action: 'REFERENCED', type: 'WORKFLOW'})} />);
 
