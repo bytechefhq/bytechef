@@ -1,9 +1,11 @@
 query projectTemplate($id: String!, $sharedProject: Boolean!) {
     projectTemplate(id: $id, sharedProject: $sharedProject) {
+        authorName
         components {
             key
             value {
                 connection {
+                    authorizationRequired
                     componentName
                     version
                 }
@@ -20,8 +22,31 @@ query projectTemplate($id: String!, $sharedProject: Boolean!) {
         projectVersion
         publicUrl
         workflows {
+            description
             id
             label
+            workflow {
+                description
+                label
+                tasks {
+                    clusterElements
+                    clusterRoot
+                    description
+                    label
+                    metadata
+                    name
+                    node
+                    parameters
+                    type
+                }
+                triggers {
+                    description
+                    label
+                    name
+                    parameters
+                    type
+                }
+            }
         }
     }
 }
