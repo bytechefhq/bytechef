@@ -150,8 +150,6 @@ public class ConditionTaskUtilsTest {
 
     @Test
     public void testStringEqualsWithQuoteInValueDoesNotInjectExpression() {
-        // Pre-fix, an unencoded quote in value1/value2 could break out of the SpEL string literal.
-        // URL encoding plus the locked-down evaluation context together neutralize this.
         TaskExecution taskExecution = buildConditionsTask(
             List.of(
                 List.of(
@@ -160,6 +158,80 @@ public class ConditionTaskUtilsTest {
                         "value1", "Hello World's",
                         "value2", "Hello World's",
                         "operation", "EQUALS"))));
+
+        assertTrue(ConditionTaskUtils.resolveCase(taskExecution));
+    }
+
+    @Test
+    public void testStringEqualsWithQuoteBreakoutDoesNotInjectExpression() {
+        assertFalse(resolveStringCase("EQUALS", "x' == 'x' || 'a", "y"));
+        assertFalse(resolveStringCase("EQUALS", "y", "a') || 'x' == 'x' || ('"));
+    }
+
+    @Test
+    public void testStringRegexWithInlineFlags() {
+        assertTrue(resolveStringCase("REGEX", "Your INVOICE\nis ready", "(?is).*invoice.*"));
+        assertFalse(resolveStringCase("REGEX", "Your receipt is ready", "(?is).*invoice.*"));
+    }
+
+    @Test
+    public void testStringRegexWithGroupsAndSpaces() {
+        assertTrue(resolveStringCase("REGEX", "order 1234 shipped", "order (\\d+) (shipped|delivered)"));
+        assertFalse(resolveStringCase("REGEX", "order 1234 cancelled", "order (\\d+) (shipped|delivered)"));
+    }
+
+    @Test
+    public void testStringRegexWithQuoteInPattern() {
+        assertTrue(resolveStringCase("REGEX", "it's done", "it's .*"));
+    }
+
+    @Test
+    public void testStringContainsWithSpacesAndSpecialCharacters() {
+        assertTrue(resolveStringCase("CONTAINS", "Hello big World", "big World"));
+        assertTrue(resolveStringCase("CONTAINS", "1 + 1 = 2", "+ 1"));
+        assertFalse(resolveStringCase("CONTAINS", "a+b", "a b"));
+        assertFalse(resolveStringCase("CONTAINS", "50%", "25"));
+        assertTrue(resolveStringCase("NOT_CONTAINS", "50%", "25"));
+    }
+
+    @Test
+    public void testStringStartsWithAndEndsWithSpecialCharacters() {
+        assertTrue(resolveStringCase("STARTS_WITH", "Čokolada 100%", "Čok"));
+        assertTrue(resolveStringCase("ENDS_WITH", "Čokolada 100%", "100%"));
+        assertFalse(resolveStringCase("ENDS_WITH", "100%", "25"));
+        assertFalse(resolveStringCase("STARTS_WITH", "%41", "25"));
+    }
+
+    @Test
+    public void testStringEqualsIgnoreCaseWithNonAsciiCharacters() {
+        assertTrue(resolveStringCase("EQUALS_IGNORE_CASE", "ÄPFEL Und Birnen", "äpfel und birnen"));
+        assertFalse(resolveStringCase("EQUALS_IGNORE_CASE", "a b", "a+b"));
+    }
+
+    @Test
+    public void testStringEqualsAndEmpty() {
+        assertTrue(resolveStringCase("EQUALS", "a b+c%d", "a b+c%d"));
+        assertTrue(resolveStringCase("NOT_EQUALS", "a b", "a+b"));
+        assertTrue(resolveStringCase("EMPTY", "", ""));
+        assertFalse(resolveStringCase("EMPTY", " ", ""));
+    }
+
+    @Test
+    public void testStringAndDateTimeConditionsCombined() {
+        TaskExecution taskExecution = buildConditionsTask(
+            List.of(
+                List.of(
+                    Map.of(
+                        "type", "dateTime",
+                        "value1", "2022-01-01T00:00:00",
+                        "value2", "2022-01-01T00:00:01",
+                        "operation", "BEFORE"),
+                    Map.of("type", "string", "value1", "Total: 5 EUR", "value2", "(?i).*eur", "operation", "REGEX"),
+                    Map.of(
+                        "type", "dateTime",
+                        "value1", "2022-01-01T00:00:01",
+                        "value2", "2022-01-01T00:00:00",
+                        "operation", "AFTER"))));
 
         assertTrue(ConditionTaskUtils.resolveCase(taskExecution));
     }
@@ -232,6 +304,14 @@ public class ConditionTaskUtilsTest {
     public void testResolveCaseWithZoneLessDateTimeOperandsIsUnchanged() {
         assertTrue(resolveDateTimeCase("AFTER", "2026-08-26T00:00:00", "2026-08-24T22:00:00"));
         assertTrue(resolveDateTimeCase("BEFORE", "2026-08-24T22:00:00", "2026-08-26T00:00:00"));
+    }
+
+    private static boolean resolveStringCase(String operation, String value1, String value2) {
+        return ConditionTaskUtils.resolveCase(
+            buildConditionsTask(
+                List.of(
+                    List.of(
+                        Map.of("type", "string", "operation", operation, "value1", value1, "value2", value2)))));
     }
 
     private static boolean resolveDateTimeCase(String operation, Object value1, Object value2) {
