@@ -5,23 +5,23 @@ import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {act, fireEvent, render, screen} from '@testing-library/react';
-import {ReactNode} from 'react';
+import {ReactElement, ReactNode, cloneElement} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubChatComposer from '../AiHubChatComposer';
 
-const {cancelAiHubRunMock, cancelRunMock, composerTextRef, currentChatKindRef, currentWorkspaceIdRef, setTextMock} =
-    vi.hoisted(() => ({
-        cancelAiHubRunMock: vi.fn(),
-        cancelRunMock: vi.fn(),
-        composerTextRef: {current: ''},
-        currentChatKindRef: {current: 'STANDARD' as 'STANDARD' | 'WORKFLOW_CHAT'},
-        currentWorkspaceIdRef: {current: 3 as number | undefined},
-        setTextMock: vi.fn(),
-    }));
+const {cancelRunMock, composerTextRef, currentChatKindRef, currentWorkspaceIdRef, setTextMock} = vi.hoisted(() => ({
+    cancelRunMock: vi.fn(),
+    composerTextRef: {current: ''},
+    currentChatKindRef: {current: 'STANDARD' as 'STANDARD' | 'WORKFLOW_CHAT'},
+    currentWorkspaceIdRef: {current: 3 as number | undefined},
+    setTextMock: vi.fn(),
+}));
 
 vi.mock('@assistant-ui/react', () => ({
     ComposerPrimitive: {
+        Cancel: ({children}: {children: ReactElement<{onClick?: () => void}>}) =>
+            cloneElement(children, {onClick: cancelRunMock}),
         Input: (props: Record<string, unknown>) => <textarea {...props} />,
         Root: ({children}: {children: ReactNode}) => <form data-testid="composer-root">{children}</form>,
         Send: ({children}: {children: ReactNode}) => <>{children}</>,
@@ -41,11 +41,6 @@ vi.mock('@/ee/pages/automation/ai-hub/resource-picker/ResourcePickerMenu', () =>
             {trigger}
         </div>
     ),
-}));
-
-vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
-    useCancelAiHubRunMutation: () => ({mutate: cancelAiHubRunMock}),
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat', () => ({
@@ -153,7 +148,7 @@ describe('AiHubChatComposer', () => {
         expect(screen.getByRole('textbox', {name: 'Message input'})).toBeEnabled();
     });
 
-    it('Stop cancels the client stream and calls cancelAiHubRun with the run id', () => {
+    it('Stop cancels the run through the runtime', () => {
         aiHubRunStateStore.setState({runIdByChat: {'thread-7': 'run-1'}, runningByChat: {'thread-7': true}});
 
         renderComposer();
@@ -161,19 +156,6 @@ describe('AiHubChatComposer', () => {
         fireEvent.click(screen.getByRole('button', {name: 'Stop generating'}));
 
         expect(cancelRunMock).toHaveBeenCalledTimes(1);
-        expect(cancelAiHubRunMock).toHaveBeenCalledWith({id: '7', runId: 'run-1', workspaceId: '3'});
-    });
-
-    it('Stop on the home view only cancels the client stream', () => {
-        aiHubChatsStore.setState({currentChatId: undefined});
-        aiHubRunStateStore.setState({runningByChat: {'thread-7': true}});
-
-        renderComposer();
-
-        fireEvent.click(screen.getByRole('button', {name: 'Stop generating'}));
-
-        expect(cancelRunMock).toHaveBeenCalledTimes(1);
-        expect(cancelAiHubRunMock).not.toHaveBeenCalled();
     });
 
     it('says that sending withdraws a pending tool approval', () => {
@@ -316,7 +298,7 @@ describe('AiHubChatComposer', () => {
             expect(aiHubComposerStore.getState().resourcePickerOpen).toBe(false);
         });
 
-        it('sends one cancelAiHubRun on Stop', () => {
+        it('cancels the run once on Stop', () => {
             aiHubRunStateStore.setState({runIdByChat: {'thread-7': 'run-1'}, runningByChat: {'thread-7': true}});
 
             renderComposer();
@@ -324,8 +306,6 @@ describe('AiHubChatComposer', () => {
             fireEvent.click(screen.getByRole('button', {name: 'Stop generating'}));
 
             expect(cancelRunMock).toHaveBeenCalledTimes(1);
-            expect(cancelAiHubRunMock).toHaveBeenCalledTimes(1);
-            expect(cancelAiHubRunMock).toHaveBeenCalledWith({id: '7', runId: 'run-1', workspaceId: '3'});
         });
     });
 });
