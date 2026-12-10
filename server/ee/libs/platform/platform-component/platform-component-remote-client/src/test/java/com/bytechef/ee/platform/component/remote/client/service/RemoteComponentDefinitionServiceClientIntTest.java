@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.component.remote.client.service;
 
+import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.AGENT_CHANNEL;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.COMPONENT_NAME;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,6 +20,7 @@ import com.bytechef.ee.platform.component.remote.client.config.ComponentWorker;
 import com.bytechef.ee.platform.component.remote.client.config.ComponentWorkerFactory;
 import com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ComponentDefinitionRemoteServiceGrpc;
+import com.bytechef.platform.component.domain.AgentChannelDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.filter.ComponentDefinitionFilter;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
@@ -76,6 +78,24 @@ class RemoteComponentDefinitionServiceClientIntTest {
     void afterEach() {
         componentWorkers.forEach(ComponentWorker::close);
         componentWorkers.clear();
+    }
+
+    @Test
+    void testAgentChannelDefinitionsAreMergedOverTheWorkers() {
+        RemoteComponentDefinitionServiceClient remoteComponentDefinitionServiceClient = createClient(
+            firstComponentWorker, secondComponentWorker);
+
+        List<AgentChannelDefinition> agentChannelDefinitions =
+            remoteComponentDefinitionServiceClient.getAgentChannelDefinitions();
+
+        assertThat(agentChannelDefinitions)
+            .extracting(AgentChannelDefinition::getName)
+            .containsExactly(AGENT_CHANNEL);
+        assertThat(agentChannelDefinitions.getFirst())
+            .extracting(AgentChannelDefinition::getComponentName, AgentChannelDefinition::getMessagePath)
+            .containsExactly(COMPONENT_NAME, "text");
+        assertThat(remoteComponentDefinitionServiceClient.fetchAgentChannelDefinition(AGENT_CHANNEL)).isPresent();
+        assertThat(remoteComponentDefinitionServiceClient.fetchAgentChannelDefinition("missing")).isEmpty();
     }
 
     @Test

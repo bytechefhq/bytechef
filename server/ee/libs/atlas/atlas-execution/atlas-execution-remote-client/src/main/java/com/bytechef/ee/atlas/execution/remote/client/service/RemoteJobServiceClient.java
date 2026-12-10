@@ -17,6 +17,7 @@ import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobResult;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.StaleJobsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdRequest;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdsRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
@@ -84,7 +85,12 @@ public class RemoteJobServiceClient implements JobService {
 
     @Override
     public Optional<Job> fetchLastWorkflowJob(List<String> workflowIds) {
-        throw new UnsupportedOperationException();
+        JobResult jobResult = getStub().fetchLastWorkflowsJob(
+            WorkflowIdsRequest.newBuilder()
+                .addAllWorkflowIds(workflowIds)
+                .build());
+
+        return toJob(jobResult);
     }
 
     @Override

@@ -13,6 +13,7 @@ import com.bytechef.ee.platform.configuration.remote.client.config.PlatformConfi
 import com.bytechef.ee.platform.configuration.remote.grpc.PlatformConfigurationProtoMapper;
 import com.bytechef.ee.platform.configuration.remote.grpc.WorkflowTestConfigurationRemoteServiceGrpcServer;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
+import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.repository.WorkflowTestConfigurationRepository;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import io.grpc.ManagedChannel;
@@ -83,6 +84,20 @@ class RemoteWorkflowTestConfigurationServiceClientIntTest {
         server.shutdownNow();
 
         workflowTestConfigurationRepository.deleteAll();
+    }
+
+    @Test
+    void testGetWorkflowTestConfigurationConnections() {
+        workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
+            WORKFLOW_ID, "airtable_1", "airtable", 7L, false, DEVELOPMENT_ENVIRONMENT_ID);
+
+        assertThat(
+            remoteWorkflowTestConfigurationServiceClient.getWorkflowTestConfigurationConnections(
+                WORKFLOW_ID, "airtable_1", DEVELOPMENT_ENVIRONMENT_ID))
+                    .containsExactly(new WorkflowTestConfigurationConnection(7L, "airtable", "airtable_1"));
+        assertThat(
+            remoteWorkflowTestConfigurationServiceClient.getWorkflowTestConfigurationConnections(
+                WORKFLOW_ID, "missing_1", DEVELOPMENT_ENVIRONMENT_ID)).isEmpty();
     }
 
     @Test

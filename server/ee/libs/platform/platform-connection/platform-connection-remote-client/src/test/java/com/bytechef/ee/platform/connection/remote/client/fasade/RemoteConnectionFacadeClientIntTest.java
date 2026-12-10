@@ -14,6 +14,7 @@ import static com.bytechef.ee.platform.connection.remote.client.config.Connectio
 import static com.bytechef.ee.platform.connection.remote.client.config.ConnectionRemoteClientIntTestConfiguration.REFRESHED_ACCESS_TOKEN;
 import static com.bytechef.ee.platform.connection.remote.client.config.ConnectionRemoteClientIntTestConfiguration.REFRESHED_EXPIRES_IN;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.component.definition.Authorization;
@@ -123,6 +124,40 @@ class RemoteConnectionFacadeClientIntTest {
         workflowTestConfigurationService.delete(WORKFLOW_ID);
         connectionRepository.deleteAll();
         tagRepository.deleteAll();
+    }
+
+    @Test
+    void testUpdateWithParametersMergesThemAsTheFacadeDoes() {
+        Connection connection = createConnection("Original", PlatformType.AUTOMATION, 0);
+
+        remoteConnectionFacadeClient.update(
+            connection.getId(), "Renamed", Map.of("region", "us"), List.of(new Tag("crm")), connection.getVersion());
+
+        Connection storedConnection = connectionService.getConnection(connection.getId());
+
+        assertThat(storedConnection.getName()).isEqualTo("Renamed");
+        assertThat(storedConnection.getParameters()
+            .get("region")).isEqualTo("us");
+        assertThat(storedConnection.getParameters()
+            .get(Authorization.CLIENT_SECRET)).isEqualTo("secret");
+        assertThat(tagService.getTags(storedConnection.getTagIds()))
+            .extracting(Tag::getName)
+            .containsExactly("crm");
+    }
+
+    @Test
+    void testIsConnectionUsedAndCheckDeletable() {
+        Connection connection = createConnection("Used", PlatformType.AUTOMATION, 0);
+
+        assertThat(remoteConnectionFacadeClient.isConnectionUsed(connection.getId())).isFalse();
+        assertThatCode(() -> remoteConnectionFacadeClient.checkDeletable(connection.getId()))
+            .doesNotThrowAnyException();
+
+        workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
+            WORKFLOW_ID, "trigger_1", "connection", connection.getId(), false, 0);
+
+        assertThat(remoteConnectionFacadeClient.isConnectionUsed(connection.getId()))
+            .isEqualTo(connectionFacade.isConnectionUsed(connection.getId()));
     }
 
     @Test
@@ -380,7 +415,7 @@ class RemoteConnectionFacadeClientIntTest {
     }
 
     @Test
-    void testReplaceAuthorizationParametersKeepsTheOtherParametersAndMarksCredentialsValid() {
+    void testReplaceAuthorizationParametersKeepsTheConnectionPropertiesAndMarksCredentialsValid() {
         Connection connection = createConnection("Reauthorized", PlatformType.AUTOMATION, 0);
 
         connectionService.updateConnectionCredentialStatus(connection.getId(), Connection.CredentialStatus.INVALID);
@@ -391,10 +426,7 @@ class RemoteConnectionFacadeClientIntTest {
         Connection storedConnection = connectionService.getConnection(connection.getId());
 
         assertThat(storedConnection.getParameters())
-            .isEqualTo(
-                Map.of(
-                    Authorization.ACCESS_TOKEN, "old-access-token", Authorization.CLIENT_ID, "new-client",
-                    Authorization.REFRESH_TOKEN, "old-refresh-token", "region", "eu"));
+            .isEqualTo(Map.of(Authorization.CLIENT_ID, "new-client", "region", "eu"));
         assertThat(storedConnection.getCredentialStatus()).isEqualTo(Connection.CredentialStatus.VALID);
     }
 

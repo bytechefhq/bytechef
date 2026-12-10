@@ -9,8 +9,10 @@ package com.bytechef.ee.embedded.configuration.remote.grpc;
 
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.automation.configuration.service.ConnectedUserWorkflowCopyResolver;
+import com.bytechef.ee.embedded.configuration.connecteduserworkflow.ConnectedUserRunResolver;
 import com.bytechef.ee.embedded.configuration.facade.AutomationProjectFacade;
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserProjectFacade;
+import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowReferenceFacade;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.service.AppEventService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
@@ -42,11 +44,11 @@ public class EmbeddedConfigurationGrpcServerConfiguration {
     }
 
     @Bean
-    AutomationWorkflowProjectFacadeRemoteServiceGrpcServer automationWorkflowProjectFacadeRemoteServiceGrpcServer(
+    AutomationProjectFacadeRemoteServiceGrpcServer automationProjectFacadeRemoteServiceGrpcServer(
         AutomationProjectFacade automationProjectFacade,
         EmbeddedConfigurationProtoMapper embeddedConfigurationProtoMapper) {
 
-        return new AutomationWorkflowProjectFacadeRemoteServiceGrpcServer(automationProjectFacade,
+        return new AutomationProjectFacadeRemoteServiceGrpcServer(automationProjectFacade,
             embeddedConfigurationProtoMapper);
     }
 
@@ -64,6 +66,21 @@ public class EmbeddedConfigurationGrpcServerConfiguration {
         ConnectedUserProjectFacade connectedUserProjectFacade) {
 
         return new ConnectedUserProjectFacadeRemoteServiceGrpcServer(connectedUserProjectFacade);
+    }
+
+    @Bean
+    ConnectedUserRunResolverRemoteServiceGrpcServer connectedUserRunResolverRemoteServiceGrpcServer(
+        ConnectedUserRunResolver connectedUserRunResolver) {
+
+        return new ConnectedUserRunResolverRemoteServiceGrpcServer(connectedUserRunResolver);
+    }
+
+    @Bean
+    ConnectedUserWorkflowReferenceFacadeRemoteServiceGrpcServer
+        connectedUserWorkflowReferenceFacadeRemoteServiceGrpcServer(
+            ConnectedUserWorkflowReferenceFacade connectedUserWorkflowReferenceFacade) {
+
+        return new ConnectedUserWorkflowReferenceFacadeRemoteServiceGrpcServer(connectedUserWorkflowReferenceFacade);
     }
 
     @Bean

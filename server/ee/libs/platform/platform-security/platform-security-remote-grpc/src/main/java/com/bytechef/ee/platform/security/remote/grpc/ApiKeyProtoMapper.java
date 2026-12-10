@@ -27,7 +27,9 @@ public final class ApiKeyProtoMapper {
     public static ApiKey toApiKey(RemoteApiKey remoteApiKey) {
         ApiKey apiKey = new ApiKey();
 
-        apiKey.setEnvironment(Environment.values()[remoteApiKey.getEnvironment()]);
+        if (remoteApiKey.hasEnvironment()) {
+            apiKey.setEnvironment(Environment.values()[remoteApiKey.getEnvironment()]);
+        }
 
         if (remoteApiKey.hasCreatedBy()) {
             apiKey.setCreatedBy(remoteApiKey.getCreatedBy());
@@ -63,10 +65,13 @@ public final class ApiKeyProtoMapper {
     }
 
     public static RemoteApiKey toRemoteApiKey(ApiKey apiKey) {
+        RemoteApiKey.Builder builder = RemoteApiKey.newBuilder();
+
         Environment environment = apiKey.getEnvironment();
 
-        RemoteApiKey.Builder builder = RemoteApiKey.newBuilder()
-            .setEnvironment(environment.ordinal());
+        if (environment != null) {
+            builder.setEnvironment(environment.ordinal());
+        }
 
         Long userId = apiKey.getUserId();
 

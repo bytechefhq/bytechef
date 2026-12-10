@@ -13,15 +13,21 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.ee.automation.configuration.remote.grpc.AutomationConfigurationProtoMapper;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdResponse;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdsRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdsResponse;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.OwnedProjectDeploymentIdsRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentRemoteServiceGrpc;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentResult;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentsFilterRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectEnvironmentRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -56,7 +62,17 @@ public class RemoteProjectDeploymentServiceClient implements ProjectDeploymentSe
 
     @Override
     public Optional<ProjectDeployment> fetchProjectDeployment(long id) {
-        throw new UnsupportedOperationException();
+        ProjectDeploymentResult projectDeploymentResult = getStub().fetchProjectDeployment(
+            IdRequest.newBuilder()
+                .setId(id)
+                .build());
+
+        if (!projectDeploymentResult.hasProjectDeployment()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            automationConfigurationProtoMapper.toProjectDeployment(projectDeploymentResult.getProjectDeployment()));
     }
 
     @Override
@@ -100,7 +116,13 @@ public class RemoteProjectDeploymentServiceClient implements ProjectDeploymentSe
 
     @Override
     public long getProjectDeploymentId(long projectId, Environment environment) {
-        throw new UnsupportedOperationException();
+        IdResponse idResponse = getStub().getProjectDeploymentId(
+            ProjectEnvironmentRequest.newBuilder()
+                .setEnvironment(environment.name())
+                .setProjectId(projectId)
+                .build());
+
+        return idResponse.getId();
     }
 
     @Override
@@ -154,9 +176,19 @@ public class RemoteProjectDeploymentServiceClient implements ProjectDeploymentSe
 
     @Override
     public List<Long> getOwnedProjectDeploymentIds(
-        ProjectDeploymentOwner projectDeploymentOwner, Environment environment, long workspaceId) {
+        ProjectDeploymentOwner projectDeploymentOwner, @Nullable Environment environment, long workspaceId) {
 
-        throw new UnsupportedOperationException();
+        OwnedProjectDeploymentIdsRequest.Builder builder = OwnedProjectDeploymentIdsRequest.newBuilder()
+            .setProjectDeploymentOwner(projectDeploymentOwner.name())
+            .setWorkspaceId(workspaceId);
+
+        if (environment != null) {
+            builder.setEnvironment(environment.name());
+        }
+
+        IdsResponse idsResponse = getStub().getOwnedProjectDeploymentIds(builder.build());
+
+        return List.copyOf(idsResponse.getIdsList());
     }
 
     @Override

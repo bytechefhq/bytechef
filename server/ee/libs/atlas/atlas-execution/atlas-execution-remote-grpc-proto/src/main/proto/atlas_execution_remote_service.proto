@@ -20,6 +20,7 @@ service JobFacadeRemoteService {
 service JobRemoteService {
   rpc FetchJob(IdRequest) returns (JobResult);
   rpc FetchLastWorkflowJob(WorkflowIdRequest) returns (JobResult);
+  rpc FetchLastWorkflowsJob(WorkflowIdsRequest) returns (JobResult);
   rpc FetchTaskExecutionJob(IdRequest) returns (JobResult);
   rpc GetChildJobIds(IdRequest) returns (Int64ListResponse);
   rpc GetJob(IdRequest) returns (RemoteJob);
@@ -36,9 +37,12 @@ service TaskExecutionRemoteService {
   rpc CancelIfUnfinished(IdRequest) returns (BoolResponse);
   rpc CompleteIfNotCancelled(IdRequest) returns (BoolResponse);
   rpc Create(RemoteTaskExecution) returns (RemoteTaskExecution);
+  rpc FetchLastFailedJobTaskExecution(IdRequest) returns (TaskExecutionResult);
   rpc FetchLastJobTaskExecution(IdRequest) returns (TaskExecutionResult);
+  rpc FetchTaskExecution(IdRequest) returns (TaskExecutionResult);
   rpc GetJobTaskExecutions(IdRequest) returns (RemoteTaskExecutions);
   rpc GetJobUnfinishedTaskExecutions(IdRequest) returns (RemoteTaskExecutions);
+  rpc GetLatestAttemptFailedLeafJobTaskExecutions(FailedLeafJobTaskExecutionsRequest) returns (RemoteTaskExecutions);
   rpc GetParentTaskExecutions(IdRequest) returns (RemoteTaskExecutions);
   rpc GetTaskExecution(IdRequest) returns (RemoteTaskExecution);
   rpc GetTaskExecutionForUpdate(IdRequest) returns (RemoteTaskExecution);
@@ -229,4 +233,15 @@ message RemoteFileEntry {
   optional string mime_type = 2;
   optional string name = 3;
   optional string url = 4;
+}
+
+message WorkflowIdsRequest {
+  repeated string workflow_ids = 1;
+}
+
+message FailedLeafJobTaskExecutionsRequest {
+  int64 job_id = 1;
+  repeated int64 superseded_task_execution_ids = 2;
+  int32 page_number = 3;
+  int32 page_size = 4;
 }

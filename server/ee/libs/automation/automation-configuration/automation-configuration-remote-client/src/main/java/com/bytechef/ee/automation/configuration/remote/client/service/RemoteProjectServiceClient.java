@@ -65,7 +65,7 @@ public class RemoteProjectServiceClient implements ProjectService {
 
     @Override
     public Optional<Project> fetchProject(long id) {
-        throw new UnsupportedOperationException();
+        return toProject(getStub().fetchProject(toIdRequest(id)));
     }
 
     @Override
@@ -75,10 +75,7 @@ public class RemoteProjectServiceClient implements ProjectService {
 
     @Override
     public Optional<Project> fetchWorkflowProject(String workflowId) {
-        ProjectResult projectResult = getStub().fetchWorkflowProject(toWorkflowIdRequest(workflowId));
-
-        return projectResult.hasProject()
-            ? Optional.of(automationConfigurationProtoMapper.toProject(projectResult.getProject())) : Optional.empty();
+        return toProject(getStub().fetchWorkflowProject(toWorkflowIdRequest(workflowId)));
     }
 
     @Override
@@ -178,6 +175,11 @@ public class RemoteProjectServiceClient implements ProjectService {
 
     private ProjectRemoteServiceBlockingStub getStub() {
         return ProjectRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONFIGURATION_APP));
+    }
+
+    private Optional<Project> toProject(ProjectResult projectResult) {
+        return projectResult.hasProject()
+            ? Optional.of(automationConfigurationProtoMapper.toProject(projectResult.getProject())) : Optional.empty();
     }
 
     private static IdRequest toIdRequest(long id) {

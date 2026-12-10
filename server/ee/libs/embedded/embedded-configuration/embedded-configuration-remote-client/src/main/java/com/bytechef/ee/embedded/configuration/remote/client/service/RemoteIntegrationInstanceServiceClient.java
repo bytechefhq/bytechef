@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.configuration.remote.client.service;
 
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.remote.grpc.EmbeddedConfigurationProtoMapper;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ComponentIntegrationInstanceRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserIntegrationInstancesRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
@@ -130,7 +131,12 @@ public class RemoteIntegrationInstanceServiceClient implements IntegrationInstan
 
     @Override
     public boolean existsByConnectionId(long connectionId) {
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub().existsByConnectionId(
+            IdRequest.newBuilder()
+                .setId(connectionId)
+                .build());
+
+        return boolResponse.getValue();
     }
 
     @Override

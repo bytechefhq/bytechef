@@ -12,6 +12,8 @@ bytechef:
   data-storage:
     provider: JDBC
   edition: EE
+  encryption:
+    provider: FILESYSTEM
   file-storage:
     filesystem:
       basedir: ${java.io.tmpdir}/bytechef/file-storage

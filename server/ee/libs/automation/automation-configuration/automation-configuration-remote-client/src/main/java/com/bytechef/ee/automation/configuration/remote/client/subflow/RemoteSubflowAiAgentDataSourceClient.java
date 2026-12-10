@@ -7,13 +7,18 @@
 
 package com.bytechef.ee.automation.configuration.remote.client.subflow;
 
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.CallableAgentsRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.RemoteCallableAiAgent;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.RemoteCallableAiAgents;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.RemoteResolvedAiAgent;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.ResolveAgentRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.SubflowAiAgentDataSourceRemoteServiceGrpc;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.SubflowAiAgentDataSourceRemoteServiceGrpc.SubflowAiAgentDataSourceRemoteServiceBlockingStub;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 
 /**
@@ -25,42 +30,60 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class RemoteSubflowAiAgentDataSourceClient implements SubflowAiAgentDataSource {
 
-    private static final String SUBFLOW_AI_AGENT_DATA_SOURCE = "/remote/subflow-ai-agent-data-source";
     private static final String CONFIGURATION_APP = "configuration-app";
 
-    private final LoadBalancedRestClient loadBalancedRestClient;
+    private final GrpcChannels grpcChannels;
 
-    @SuppressFBWarnings("EI")
-    public RemoteSubflowAiAgentDataSourceClient(LoadBalancedRestClient loadBalancedRestClient) {
-        this.loadBalancedRestClient = loadBalancedRestClient;
+    public RemoteSubflowAiAgentDataSourceClient(GrpcChannels grpcChannels) {
+        this.grpcChannels = grpcChannels;
     }
 
     @Override
     public List<CallableAiAgentEntry> getCallableAgents(@Nullable String callerWorkflowId, @Nullable String search) {
-        return loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(CONFIGURATION_APP)
-                .path(SUBFLOW_AI_AGENT_DATA_SOURCE + "/get-callable-agents")
-                .build(),
-            new GetCallableAgentsRequest(callerWorkflowId, search), new ParameterizedTypeReference<>() {});
+        CallableAgentsRequest.Builder builder = CallableAgentsRequest.newBuilder();
+
+        if (callerWorkflowId != null) {
+            builder.setCallerWorkflowId(callerWorkflowId);
+        }
+
+        if (search != null) {
+            builder.setSearch(search);
+        }
+
+        RemoteCallableAiAgents remoteCallableAiAgents = getStub().getCallableAgents(builder.build());
+
+        List<RemoteCallableAiAgent> agentsList = remoteCallableAiAgents.getAgentsList();
+
+        return agentsList.stream()
+            .map(
+                remoteCallableAiAgent -> new CallableAiAgentEntry(
+                    remoteCallableAiAgent.getAgentUuid(),
+                    remoteCallableAiAgent.hasTitle() ? remoteCallableAiAgent.getTitle() : null,
+                    remoteCallableAiAgent.hasDescription() ? remoteCallableAiAgent.getDescription() : null))
+            .toList();
     }
 
     @Override
     public ResolvedAiAgent resolveAgent(
         String agentUuid, @Nullable String callerWorkflowId, boolean editorEnvironment) {
 
-        return loadBalancedRestClient.post(
-            uriBuilder -> uriBuilder
-                .host(CONFIGURATION_APP)
-                .path(SUBFLOW_AI_AGENT_DATA_SOURCE + "/resolve-agent")
-                .build(),
-            new ResolveAgentRequest(agentUuid, callerWorkflowId, editorEnvironment), ResolvedAiAgent.class);
+        ResolveAgentRequest.Builder builder = ResolveAgentRequest.newBuilder()
+            .setAgentUuid(agentUuid)
+            .setEditorEnvironment(editorEnvironment);
+
+        if (callerWorkflowId != null) {
+            builder.setCallerWorkflowId(callerWorkflowId);
+        }
+
+        RemoteResolvedAiAgent remoteResolvedAiAgent = getStub().resolveAgent(builder.build());
+
+        return new ResolvedAiAgent(
+            remoteResolvedAiAgent.getWorkflowUuid(),
+            remoteResolvedAiAgent.hasName() ? remoteResolvedAiAgent.getName() : null,
+            remoteResolvedAiAgent.hasDescription() ? remoteResolvedAiAgent.getDescription() : null);
     }
 
-    public record GetCallableAgentsRequest(@Nullable String callerWorkflowId, @Nullable String search) {
-    }
-
-    public record ResolveAgentRequest(
-        String agentUuid, @Nullable String callerWorkflowId, boolean editorEnvironment) {
+    private SubflowAiAgentDataSourceRemoteServiceBlockingStub getStub() {
+        return SubflowAiAgentDataSourceRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONFIGURATION_APP));
     }
 }

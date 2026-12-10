@@ -1,5 +1,6 @@
 dependencies {
     api(project(":server:ee:libs:platform:platform-component:platform-component-remote-grpc-proto"))
+    api(project(":server:libs:platform:platform-ai:platform-ai-api"))
     api(project(":server:libs:platform:platform-component:platform-component-api"))
 
     implementation("org.springframework:spring-context")
@@ -15,8 +16,9 @@ dependencies {
     testImplementation(project(":server:libs:modules:components:data-mapper"))
     testImplementation(project(":server:libs:modules:components:http-client"))
     testImplementation(project(":server:libs:modules:components:schedule"))
+    testImplementation(project(":server:libs:modules:components:telegram"))
     testImplementation(project(":server:libs:modules:components:webhook"))
     testImplementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-api"))
-    testImplementation(project(":server:libs:platform:platform-tool-execution:platform-tool-execution-api"))
+    testImplementation(project(":server:libs:platform:platform-external-invocation:platform-external-invocation-api"))
     testImplementation(project(":server:libs:test:test-support"))
 }

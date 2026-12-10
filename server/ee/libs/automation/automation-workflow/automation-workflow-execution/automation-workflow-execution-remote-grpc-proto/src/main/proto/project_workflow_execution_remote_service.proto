@@ -13,7 +13,11 @@ service ProjectWorkflowExecutionRemoteService {
   rpc GetTriggerExecutionWorkflowExecution(GetTriggerExecutionWorkflowExecutionRequest)
       returns (RemoteWorkflowExecution);
   rpc GetWorkflowExecution(GetWorkflowExecutionRequest) returns (RemoteWorkflowExecution);
+  rpc GetWorkflowExecutionTaskExecution(GetWorkflowExecutionTaskExecutionRequest)
+      returns (TaskExecutionResponse);
   rpc GetWorkflowExecutions(GetWorkflowExecutionsRequest) returns (RemoteWorkflowExecutionPage);
+  rpc GetWorkspaceWorkflowExecution(GetWorkspaceWorkflowExecutionRequest) returns (RemoteWorkflowExecution);
+  rpc GetWorkspaceWorkflowExecutions(GetWorkflowExecutionsRequest) returns (RemoteWorkflowExecutionPage);
 }
 
 message GetTriggerExecutionWorkflowExecutionRequest {
@@ -23,6 +27,12 @@ message GetTriggerExecutionWorkflowExecutionRequest {
 message GetWorkflowExecutionRequest {
   int64 id = 1;
   bool lazy = 2;
+}
+
+message GetWorkspaceWorkflowExecutionRequest {
+  int64 workspace_id = 1;
+  int64 environment_id = 2;
+  int64 id = 3;
 }
 
 message GetWorkflowExecutionsRequest {
@@ -38,6 +48,7 @@ message GetWorkflowExecutionsRequest {
   optional int32 project_version = 10;
   int64 workspace_id = 11;
   int32 page_number = 12;
+  optional string workflow_execution_source = 13;
 }
 
 message RemoteWorkflowExecution {
@@ -57,4 +68,13 @@ message RemoteWorkflowExecutionPage {
   int32 page_number = 2;
   int32 page_size = 3;
   int64 total_elements = 4;
+}
+
+message GetWorkflowExecutionTaskExecutionRequest {
+  int64 id = 1;
+  int64 task_execution_id = 2;
+}
+
+message TaskExecutionResponse {
+  bytes task_execution = 1;
 }

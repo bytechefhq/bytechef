@@ -17,21 +17,28 @@ service ComponentDefinitionRemoteService {
   rpc GetConnectionComponentDefinition(GetConnectionComponentDefinitionRequest) returns (RemoteComponentDefinition);
   rpc HasComponentDefinition(GetComponentDefinitionRequest) returns (BoolResponse);
   rpc SearchComponentDefinitions(SearchComponentDefinitionsRequest) returns (RemoteComponentDefinitions);
+  rpc GetAgentChannelDefinitions(google.protobuf.Empty) returns (RemoteAgentChannelDefinitions);
 }
 
 service ActionDefinitionRemoteService {
+  rpc ActionDefinesConnection(GetActionDefinitionRequest) returns (BoolResponse);
   rpc ExecuteWorkflowNodeDescription(ActionExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
   rpc GetActionDefinition(GetActionDefinitionRequest) returns (RemoteActionDefinition);
   rpc GetActionDefinitions(ComponentVersionRequest) returns (RemoteActionDefinitions);
+  rpc GetPropertyLookupDependsOn(DefinitionPropertyRequest) returns (StringsResponse);
   rpc IsDynamicOutputDefined(GetActionDefinitionRequest) returns (BoolResponse);
+  rpc PropertyHasOptionsDataSource(DefinitionPropertyRequest) returns (BoolResponse);
 }
 
 service TriggerDefinitionRemoteService {
   rpc ExecuteWorkflowNodeDescription(ExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
   rpc GetTriggerDefinition(GetTriggerDefinitionRequest) returns (RemoteTriggerDefinition);
+  rpc GetPropertyLookupDependsOn(DefinitionPropertyRequest) returns (StringsResponse);
   rpc GetTriggerDefinitions(ComponentVersionRequest) returns (RemoteTriggerDefinitions);
   rpc GetWebhookTriggerFlags(GetTriggerDefinitionRequest) returns (RemoteWebhookTriggerFlags);
   rpc IsDynamicOutputDefined(GetTriggerDefinitionRequest) returns (BoolResponse);
+  rpc PropertyHasOptionsDataSource(DefinitionPropertyRequest) returns (BoolResponse);
+  rpc TriggerDefinesConnection(GetTriggerDefinitionRequest) returns (BoolResponse);
 }
 
 service ConnectionDefinitionRemoteService {
@@ -43,6 +50,7 @@ service ConnectionDefinitionRemoteService {
   rpc GetConnectionDefinition(GetConnectionDefinitionRequest) returns (RemoteConnectionDefinition);
   rpc GetConnectionDefinitions(google.protobuf.Empty) returns (RemoteConnectionDefinitions);
   rpc GetOAuth2AuthorizationParameters(GetOAuth2AuthorizationParametersRequest) returns (RemoteOAuth2AuthorizationParameters);
+  rpc GetProtectedResourceUrl(GetOAuth2AuthorizationParametersRequest) returns (StringResponse);
 }
 
 service ActionDefinitionFacadeRemoteService {
@@ -68,17 +76,22 @@ service TriggerDefinitionFacadeRemoteService {
 }
 
 service ClusterElementDefinitionRemoteService {
+  rpc ClusterElementDefinesConnection(GetClusterElementDefinitionRequest) returns (BoolResponse);
   rpc ExecuteWorkflowNodeDescription(ClusterElementExecuteWorkflowNodeDescriptionRequest) returns (StringResponse);
   rpc GetClusterElementDefinition(GetClusterElementDefinitionRequest) returns (RemoteClusterElementDefinition);
   rpc GetClusterElementDefinitions(GetClusterElementDefinitionsRequest) returns (RemoteClusterElementDefinitions);
   rpc GetClusterElementType(GetClusterElementTypeRequest) returns (RemoteClusterElementType);
+  rpc GetPropertyLookupDependsOn(DefinitionPropertyRequest) returns (StringsResponse);
+  rpc PropertyHasOptionsDataSource(DefinitionPropertyRequest) returns (BoolResponse);
 }
 
 service ClusterElementDefinitionFacadeRemoteService {
+  rpc CallMcpTool(ClusterElementCallMcpToolRequest) returns (ValueResponse);
   rpc ExecuteDynamicProperties(ClusterElementExecuteDynamicPropertiesRequest) returns (RemoteProperties);
   rpc ExecuteOptions(ClusterElementExecuteOptionsRequest) returns (RemoteOptions);
   rpc ExecuteOutput(ClusterElementExecuteOutputRequest) returns (OutputResponseResult);
   rpc ExecuteTool(ClusterElementExecuteToolRequest) returns (ValueResponse);
+  rpc ListMcpTools(ClusterElementListMcpToolsRequest) returns (ValueResponse);
 }
 
 service CodeEditorScriptInputFacadeRemoteService {
@@ -118,6 +131,31 @@ message RemoteComponentDefinition {
   optional string unified_api_category = 22;
   optional int32 version = 23;
   optional bool deprecated = 24;
+  repeated RemoteAgentChannelDefinition agent_channels = 25;
+}
+
+message RemoteAgentChannelDefinition {
+  optional string approval_channel_name = 1;
+  optional string attachments_path = 2;
+  optional string component_name = 3;
+  optional int32 component_version = 4;
+  optional string conversation_id_path = 5;
+  optional string description = 6;
+  optional string message_id_path = 7;
+  optional string message_path = 8;
+  optional string name = 9;
+  optional string reply_action_name = 10;
+  optional string reply_attachments_property = 11;
+  optional string reply_conversation_id_property = 12;
+  optional string reply_message_property = 13;
+  map<string, string> reply_channel_parameters = 14;
+  optional bytes reply_fixed_parameters = 15;
+  optional string reply_thread_id_property = 16;
+  optional string thread_id_path = 17;
+  optional string title = 18;
+  optional string trigger_name = 19;
+  optional bytes trigger_parameters = 20;
+  optional string typing_indicator_name = 21;
 }
 
 message ComponentDefinitionResult {
@@ -197,6 +235,7 @@ message RemoteClusterElementDefinition {
   optional RemoteClusterElementType type = 14;
   optional bool mcp_tools_provider = 15;
   optional bool tools_provider = 16;
+  optional string risk_level = 17;
 }
 
 message RemoteClusterElementDefinitions {
@@ -303,6 +342,7 @@ message RemoteWebhookValidateResponse {
   optional bytes body = 1;
   optional bytes headers = 2;
   int32 status = 3;
+  bool ignored = 4;
 }
 
 message OutputResponseResult {
@@ -323,6 +363,17 @@ message StringResponse {
 
 message ValueResponse {
   optional bytes value = 1;
+}
+
+message StringsResponse {
+  repeated string values = 1;
+}
+
+message DefinitionPropertyRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string operation_name = 3;
+  string property_name = 4;
 }
 
 message GetComponentDefinitionRequest {
@@ -482,6 +533,7 @@ message ActionExecutePerformRequest {
   optional bytes continue_parameters = 15;
   optional bytes resume_data = 16;
   optional google.protobuf.Timestamp suspend_expires_at = 17;
+  optional bytes ai_usage_context = 18;
 }
 
 message TriggerExecuteDynamicPropertiesRequest {
@@ -501,6 +553,8 @@ message TriggerExecuteDynamicWebhookRefreshRequest {
   string trigger_name = 3;
   bytes output_parameters = 4;
   optional int64 connection_id = 5;
+  optional string workflow_execution_id = 6;
+  int64 environment_id = 7;
 }
 
 message TriggerExecuteListenerRequest {
@@ -510,6 +564,7 @@ message TriggerExecuteListenerRequest {
   bytes input_parameters = 4;
   optional string workflow_execution_id = 5;
   optional int64 connection_id = 6;
+  int64 environment_id = 7;
 }
 
 message TriggerExecuteOptionsRequest {
@@ -557,6 +612,7 @@ message TriggerExecuteWebhookDisableRequest {
   optional string workflow_execution_id = 5;
   bytes output_parameters = 6;
   optional int64 connection_id = 7;
+  int64 environment_id = 8;
 }
 
 message TriggerExecuteWebhookResponseRequest {
@@ -588,6 +644,8 @@ message TriggerExecuteWebhookValidateRequest {
   bytes input_parameters = 4;
   optional RemoteWebhookRequest webhook_request = 5;
   optional int64 connection_id = 6;
+  optional int64 environment_id = 7;
+  optional string platform_type = 8;
 }
 
 message GetClusterElementDefinitionRequest {
@@ -663,6 +721,24 @@ message ClusterElementExecuteToolRequest {
   optional string platform_type = 8;
 }
 
+message ClusterElementListMcpToolsRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+}
+
+message ClusterElementCallMcpToolRequest {
+  string component_name = 1;
+  int32 component_version = 2;
+  string cluster_element_name = 3;
+  bytes input_parameters = 4;
+  optional int64 connection_id = 5;
+  string tool_name = 6;
+  bytes arguments = 7;
+}
+
 message GetUnifiedApiComponentDefinitionsRequest {
   optional string category = 1;
 }
@@ -686,4 +762,8 @@ message GetScriptInputParametersRequest {
   string source_cluster_element_name = 5;
   bytes source_input_parameters = 6;
   optional int64 source_connection_id = 7;
+}
+
+message RemoteAgentChannelDefinitions {
+  repeated RemoteAgentChannelDefinition agent_channel_definitions = 1;
 }

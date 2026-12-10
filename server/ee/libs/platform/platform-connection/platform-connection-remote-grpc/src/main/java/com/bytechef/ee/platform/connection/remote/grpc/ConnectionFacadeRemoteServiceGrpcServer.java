@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.connection.remote.grpc;
 
+import com.bytechef.ee.platform.connection.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionIdsTypeRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionParametersRequest;
@@ -15,6 +16,8 @@ import com.bytechef.ee.platform.connection.remote.grpc.proto.FindConnectionDTOsR
 import com.bytechef.ee.platform.connection.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.IdResponse;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.IntResponse;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.ParametersResponse;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.ReauthorizationParametersRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.RemoteConnectionDTO;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.RemoteConnectionDTOs;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.RemoteConnections;
@@ -22,6 +25,8 @@ import com.bytechef.ee.platform.connection.remote.grpc.proto.RemoteTags;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.TypeRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.UpdateConnectionDTORequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.UpdateConnectionDTOTagsRequest;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.UpdateConnectionDTOWithParametersRequest;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.VersionedConnectionParametersRequest;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
 import com.bytechef.platform.constant.PlatformType;
@@ -29,6 +34,7 @@ import com.google.protobuf.Empty;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @version ee
@@ -151,6 +157,71 @@ public class ConnectionFacadeRemoteServiceGrpcServer
     @Override
     public void updateTags(UpdateConnectionDTOTagsRequest request, StreamObserver<Empty> responseObserver) {
         connectionFacade.update(request.getId(), connectionProtoMapper.toTags(request.getTagsList()));
+
+        replyEmpty(responseObserver);
+    }
+
+    @Override
+    public void checkDeletable(IdRequest request, StreamObserver<Empty> responseObserver) {
+        connectionFacade.checkDeletable(request.getId());
+
+        replyEmpty(responseObserver);
+    }
+
+    @Override
+    public void getReauthorizationParameters(
+        ReauthorizationParametersRequest request, StreamObserver<ParametersResponse> responseObserver) {
+
+        Map<String, ?> parameters = connectionFacade.getReauthorizationParameters(
+            request.getId(), request.getComponentName(), request.getConnectionVersion());
+
+        responseObserver.onNext(
+            ParametersResponse.newBuilder()
+                .setParameters(connectionProtoMapper.toBytes(parameters))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void isConnectionUsed(IdRequest request, StreamObserver<BoolResponse> responseObserver) {
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(connectionFacade.isConnectionUsed(request.getId()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void replaceVersionedAuthorizationParameters(
+        VersionedConnectionParametersRequest request, StreamObserver<Empty> responseObserver) {
+
+        connectionFacade.replaceAuthorizationParameters(
+            request.getConnectionId(), connectionProtoMapper.toMap(request.getParameters()), request.getVersion());
+
+        replyEmpty(responseObserver);
+    }
+
+    @Override
+    public void updateCredentials(
+        VersionedConnectionParametersRequest request, StreamObserver<Empty> responseObserver) {
+
+        connectionFacade.updateCredentials(
+            request.getConnectionId(), connectionProtoMapper.toMap(request.getParameters()), request.getVersion());
+
+        replyEmpty(responseObserver);
+    }
+
+    @Override
+    public void updateWithParameters(
+        UpdateConnectionDTOWithParametersRequest request, StreamObserver<Empty> responseObserver) {
+
+        UpdateConnectionDTORequest connection = request.getConnection();
+
+        connectionFacade.update(
+            connection.getId(), connection.hasName() ? connection.getName() : null,
+            connectionProtoMapper.toMap(request.getConnectionParameters()),
+            connection.getKeepTags() ? null : connectionProtoMapper.toTags(connection.getTagsList()),
+            connection.getVersion());
 
         replyEmpty(responseObserver);
     }

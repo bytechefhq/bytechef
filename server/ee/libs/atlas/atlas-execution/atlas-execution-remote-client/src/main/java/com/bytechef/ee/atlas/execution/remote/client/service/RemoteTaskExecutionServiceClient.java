@@ -11,6 +11,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.FailedLeafJobTaskExecutionsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.TaskExecutionResult;
@@ -77,18 +78,12 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
 
     @Override
     public Optional<TaskExecution> fetchLastFailedJobTaskExecution(long jobId) {
-        throw new UnsupportedOperationException();
+        return toTaskExecution(getStub().fetchLastFailedJobTaskExecution(toIdRequest(jobId)));
     }
 
     @Override
     public Optional<TaskExecution> fetchLastJobTaskExecution(long jobId) {
-        TaskExecutionResult taskExecutionResult = getStub().fetchLastJobTaskExecution(toIdRequest(jobId));
-
-        if (!taskExecutionResult.hasTaskExecution()) {
-            return Optional.empty();
-        }
-
-        return Optional.of(atlasExecutionProtoMapper.toTaskExecution(taskExecutionResult.getTaskExecution()));
+        return toTaskExecution(getStub().fetchLastJobTaskExecution(toIdRequest(jobId)));
     }
 
     @Override
@@ -123,7 +118,7 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
 
     @Override
     public Optional<TaskExecution> fetchTaskExecution(long id) {
-        throw new UnsupportedOperationException();
+        return toTaskExecution(getStub().fetchTaskExecution(toIdRequest(id)));
     }
 
     @Override
@@ -161,7 +156,14 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
     public List<TaskExecution> getLatestAttemptFailedLeafJobTaskExecutions(
         long jobId, List<Long> supersededTaskExecutionIds, int pageNumber, int pageSize) {
 
-        throw new UnsupportedOperationException();
+        return atlasExecutionProtoMapper.toTaskExecutions(
+            getStub().getLatestAttemptFailedLeafJobTaskExecutions(
+                FailedLeafJobTaskExecutionsRequest.newBuilder()
+                    .setJobId(jobId)
+                    .addAllSupersededTaskExecutionIds(supersededTaskExecutionIds)
+                    .setPageNumber(pageNumber)
+                    .setPageSize(pageSize)
+                    .build()));
     }
 
     @Override
@@ -215,5 +217,13 @@ public class RemoteTaskExecutionServiceClient implements TaskExecutionService {
     @Override
     public TaskExecution update(long id, Consumer<TaskExecution> taskExecutionModifier) {
         throw new UnsupportedOperationException();
+    }
+
+    private Optional<TaskExecution> toTaskExecution(TaskExecutionResult taskExecutionResult) {
+        if (!taskExecutionResult.hasTaskExecution()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(atlasExecutionProtoMapper.toTaskExecution(taskExecutionResult.getTaskExecution()));
     }
 }

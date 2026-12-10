@@ -46,7 +46,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(
     classes = IntegrationIntTestConfiguration.class,
     properties = {
-        "bytechef.edition=EE", "spring.liquibase.contexts=configuration"
+        "bytechef.edition=EE", "spring.liquibase.contexts=configuration,execution"
     })
 @Import(PostgreSQLContainerConfiguration.class)
 @IntegrationIntTestConfigurationSharedMocks
@@ -187,6 +187,33 @@ class RemoteIntegrationInstanceConfigurationServiceClientIntTest {
         assertThat(remoteIntegrationInstanceConfigurationServiceClient.getIntegrationInstanceConfigurations(
             Environment.DEVELOPMENT, null, null))
                 .isEmpty();
+    }
+
+    @Test
+    void testFetchIntegrationInstanceConfigurationFindsItByUuidOnlyInItsEnvironment() {
+        long integrationId = createIntegration();
+
+        IntegrationInstanceConfiguration integrationInstanceConfiguration = createConfiguration(
+            integrationId, Environment.PRODUCTION, Map.of("apiKey", "secret"));
+
+        assertThat(
+            remoteIntegrationInstanceConfigurationServiceClient.fetchIntegrationInstanceConfiguration(
+                integrationInstanceConfiguration.getUuid(), Environment.PRODUCTION))
+                    .hasValueSatisfying(
+                        remoteIntegrationInstanceConfiguration -> assertThat(remoteIntegrationInstanceConfiguration)
+                            .usingRecursiveComparison()
+                            .ignoringCollectionOrder()
+                            .isEqualTo(
+                                integrationInstanceConfigurationService.getIntegrationInstanceConfiguration(
+                                    integrationInstanceConfiguration.getId())));
+        assertThat(
+            remoteIntegrationInstanceConfigurationServiceClient.fetchIntegrationInstanceConfiguration(
+                integrationInstanceConfiguration.getUuid(), Environment.STAGING))
+                    .isEmpty();
+        assertThat(
+            remoteIntegrationInstanceConfigurationServiceClient.fetchIntegrationInstanceConfiguration(
+                UUID.randomUUID(), Environment.PRODUCTION))
+                    .isEmpty();
     }
 
     @Test

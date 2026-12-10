@@ -13,6 +13,8 @@ import com.bytechef.ee.platform.security.remote.grpc.proto.ExistsResponse;
 import com.bytechef.ee.platform.security.remote.grpc.proto.FetchApiKeyBySecretKeyAndEnvironmentRequest;
 import com.bytechef.ee.platform.security.remote.grpc.proto.FetchApiKeyBySecretKeyRequest;
 import com.bytechef.ee.platform.security.remote.grpc.proto.FetchApiKeyResponse;
+import com.bytechef.ee.platform.security.remote.grpc.proto.GetAdminApiKeysRequest;
+import com.bytechef.ee.platform.security.remote.grpc.proto.GetAdminApiKeysResponse;
 import com.bytechef.ee.platform.security.remote.grpc.proto.UpdateLastUsedDateRequest;
 import com.bytechef.ee.platform.security.remote.grpc.proto.UpdateLastUsedDateResponse;
 import com.bytechef.platform.security.domain.ApiKey;
@@ -64,6 +66,20 @@ public class ApiKeyRemoteServiceGrpcServer extends ApiKeyRemoteServiceGrpc.ApiKe
         }
 
         complete(apiKey, responseObserver);
+    }
+
+    @Override
+    public void getAdminApiKeys(
+        GetAdminApiKeysRequest request, StreamObserver<GetAdminApiKeysResponse> responseObserver) {
+
+        GetAdminApiKeysResponse.Builder builder = GetAdminApiKeysResponse.newBuilder();
+
+        for (ApiKey apiKey : apiKeyService.getAdminApiKeys()) {
+            builder.addApiKeys(ApiKeyProtoMapper.toRemoteApiKey(apiKey));
+        }
+
+        responseObserver.onNext(builder.build());
+        responseObserver.onCompleted();
     }
 
     private static void complete(Optional<ApiKey> apiKey, StreamObserver<FetchApiKeyResponse> responseObserver) {

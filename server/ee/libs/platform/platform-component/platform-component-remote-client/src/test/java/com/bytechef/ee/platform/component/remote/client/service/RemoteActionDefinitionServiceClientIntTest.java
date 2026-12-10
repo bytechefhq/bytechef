@@ -106,4 +106,30 @@ class RemoteActionDefinitionServiceClientIntTest {
             .isInstanceOf(StatusRuntimeException.class)
             .hasMessageContaining("nope");
     }
+
+    @Test
+    void testActionDefinesConnectionMatchesTheWorker() {
+        assertThat(remoteActionDefinitionServiceClient.actionDefinesConnection(COMPONENT_NAME, 1, ECHO_ACTION))
+            .isEqualTo(actionDefinitionService.actionDefinesConnection(COMPONENT_NAME, 1, ECHO_ACTION));
+    }
+
+    @Test
+    void testPropertyHasOptionsDataSourceOnlyForPropertiesWithAnOptionsFunction() {
+        assertThat(
+            remoteActionDefinitionServiceClient.propertyHasOptionsDataSource(COMPONENT_NAME, 1, ECHO_ACTION, "name"))
+                .isTrue();
+        assertThat(
+            remoteActionDefinitionServiceClient.propertyHasOptionsDataSource(COMPONENT_NAME, 1, ECHO_ACTION, "count"))
+                .isFalse();
+    }
+
+    @Test
+    void testGetPropertyLookupDependsOnReturnsThePropertysDependencies() {
+        assertThat(
+            remoteActionDefinitionServiceClient.getPropertyLookupDependsOn(COMPONENT_NAME, 1, ECHO_ACTION, "workflow"))
+                .containsExactly("name");
+        assertThat(
+            remoteActionDefinitionServiceClient.getPropertyLookupDependsOn(COMPONENT_NAME, 1, ECHO_ACTION, "name"))
+                .isEmpty();
+    }
 }

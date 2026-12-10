@@ -35,6 +35,7 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-component:platform-component-api"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-test-int-support"))
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
+    testImplementation(project(":server:libs:platform:platform-file-storage:platform-file-storage-impl"))
     testImplementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-api"))
     testImplementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-impl"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-service"))

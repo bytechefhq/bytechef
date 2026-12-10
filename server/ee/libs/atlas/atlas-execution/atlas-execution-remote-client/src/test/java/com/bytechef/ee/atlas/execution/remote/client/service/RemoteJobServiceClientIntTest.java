@@ -33,6 +33,7 @@ import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
@@ -108,6 +109,19 @@ class RemoteJobServiceClientIntTest {
 
         taskExecutionRepository.deleteAll();
         jobRepository.deleteAll();
+    }
+
+    @Test
+    void testFetchLastWorkflowJobOfSeveralWorkflows() {
+        saveJob("workflow-1", Job.Status.COMPLETED);
+
+        long lastJobId = saveJob("workflow-2", Job.Status.COMPLETED);
+
+        assertThat(remoteJobServiceClient.fetchLastWorkflowJob(List.of("workflow-1", "workflow-2")))
+            .get()
+            .extracting(Job::getId)
+            .isEqualTo(lastJobId);
+        assertThat(remoteJobServiceClient.fetchLastWorkflowJob(List.of("workflow-3"))).isEmpty();
     }
 
     @Test

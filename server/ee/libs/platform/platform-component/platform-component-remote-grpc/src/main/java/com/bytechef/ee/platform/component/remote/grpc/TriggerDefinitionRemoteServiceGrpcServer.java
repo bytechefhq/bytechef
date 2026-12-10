@@ -9,12 +9,14 @@ package com.bytechef.ee.platform.component.remote.grpc;
 
 import com.bytechef.ee.platform.component.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ComponentVersionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.DefinitionPropertyRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ExecuteWorkflowNodeDescriptionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetTriggerDefinitionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteTriggerDefinition;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteTriggerDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteWebhookTriggerFlags;
 import com.bytechef.ee.platform.component.remote.grpc.proto.StringResponse;
+import com.bytechef.ee.platform.component.remote.grpc.proto.StringsResponse;
 import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerDefinitionRemoteServiceGrpc;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
@@ -53,6 +55,20 @@ public class TriggerDefinitionRemoteServiceGrpcServer
         }
 
         responseObserver.onNext(builder.build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getPropertyLookupDependsOn(
+        DefinitionPropertyRequest request, StreamObserver<StringsResponse> responseObserver) {
+
+        responseObserver.onNext(
+            StringsResponse.newBuilder()
+                .addAllValues(
+                    triggerDefinitionService.getPropertyLookupDependsOn(
+                        request.getComponentName(), request.getComponentVersion(), request.getOperationName(),
+                        request.getPropertyName()))
+                .build());
         responseObserver.onCompleted();
     }
 
@@ -102,6 +118,33 @@ public class TriggerDefinitionRemoteServiceGrpcServer
             BoolResponse.newBuilder()
                 .setValue(
                     triggerDefinitionService.isDynamicOutputDefined(
+                        request.getComponentName(), request.getComponentVersion(), request.getTriggerName()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void propertyHasOptionsDataSource(
+        DefinitionPropertyRequest request, StreamObserver<BoolResponse> responseObserver) {
+
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(
+                    triggerDefinitionService.propertyHasOptionsDataSource(
+                        request.getComponentName(), request.getComponentVersion(), request.getOperationName(),
+                        request.getPropertyName()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void triggerDefinesConnection(
+        GetTriggerDefinitionRequest request, StreamObserver<BoolResponse> responseObserver) {
+
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(
+                    triggerDefinitionService.triggerDefinesConnection(
                         request.getComponentName(), request.getComponentVersion(), request.getTriggerName()))
                 .build());
         responseObserver.onCompleted();

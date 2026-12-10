@@ -13,6 +13,8 @@ import com.bytechef.ee.embedded.configuration.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdsRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceConfigurationRemoteServiceGrpc;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceConfigurationResult;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceConfigurationUuidRequest;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IntegrationInstanceConfigurationsFilterRequest;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
@@ -59,7 +61,20 @@ public class RemoteIntegrationInstanceConfigurationServiceClient implements Inte
     public Optional<IntegrationInstanceConfiguration> fetchIntegrationInstanceConfiguration(
         UUID uuid, Environment environment) {
 
-        throw new UnsupportedOperationException();
+        IntegrationInstanceConfigurationResult integrationInstanceConfigurationResult =
+            getStub().fetchIntegrationInstanceConfiguration(
+                IntegrationInstanceConfigurationUuidRequest.newBuilder()
+                    .setUuid(uuid.toString())
+                    .setEnvironment(environment.ordinal())
+                    .build());
+
+        if (!integrationInstanceConfigurationResult.hasIntegrationInstanceConfiguration()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            embeddedConfigurationProtoMapper.toIntegrationInstanceConfiguration(
+                integrationInstanceConfigurationResult.getIntegrationInstanceConfiguration()));
     }
 
     @Override

@@ -14,6 +14,7 @@ import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsServ
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import io.grpc.BindableService;
 import java.util.List;
@@ -35,6 +36,9 @@ import org.springframework.core.env.Environment;
 public class WorkerApplicationIntTest {
 
     @Autowired
+    private ApprovalTokens approvalTokens;
+
+    @Autowired
     private ApplicationContext applicationContext;
 
     @Autowired
@@ -43,6 +47,11 @@ public class WorkerApplicationIntTest {
 
     @Autowired
     private Environment environment;
+
+    @Test
+    void testApprovalLinksCanBeSigned() {
+        assertThat(approvalTokens.toSignedTokenIfConfigured("resume-id")).isPresent();
+    }
 
     @Test
     public void testContextLoads() {

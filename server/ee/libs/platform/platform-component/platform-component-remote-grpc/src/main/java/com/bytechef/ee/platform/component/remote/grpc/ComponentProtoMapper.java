@@ -14,6 +14,7 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.ee.platform.component.remote.grpc.proto.OutputResponseResult;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteActionDefinition;
+import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteAgentChannelDefinition;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteClusterElementDefinition;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteClusterElementType;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteComponentConnection;
@@ -35,8 +36,11 @@ import com.bytechef.ee.platform.component.remote.grpc.proto.WebhookEnableOutputR
 import com.bytechef.ee.platform.component.remote.grpc.proto.WebhookResponseResult;
 import com.bytechef.ee.remote.grpc.JsonBytes;
 import com.bytechef.ee.remote.grpc.ProtoJsonMapper;
+import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.ActionDefinition;
+import com.bytechef.platform.component.domain.AgentChannelDefinition;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.ConnectionDefinition;
@@ -70,6 +74,9 @@ import tools.jackson.databind.ObjectMapper;
  */
 public class ComponentProtoMapper {
 
+    private static final TypeReference<AiUsageContext> AI_USAGE_CONTEXT_TYPE_REFERENCE = new TypeReference<>() {};
+    private static final TypeReference<List<McpRemoteTool>> MCP_REMOTE_TOOLS_TYPE_REFERENCE =
+        new TypeReference<>() {};
     private static final TypeReference<WebhookResponse> WEBHOOK_RESPONSE_TYPE_REFERENCE = new TypeReference<>() {};
 
     private final JsonBytes jsonBytes;
@@ -83,12 +90,22 @@ public class ComponentProtoMapper {
                 .build());
     }
 
+    public @Nullable AiUsageContext toAiUsageContext(ByteString bytes) {
+        return jsonBytes.read(bytes, AI_USAGE_CONTEXT_TYPE_REFERENCE);
+    }
+
     public ByteString toBytes(@Nullable Object value) {
         return jsonBytes.write(value);
     }
 
     public @Nullable Map<String, Object> toMap(ByteString bytes) {
         return jsonBytes.readMap(bytes);
+    }
+
+    public List<McpRemoteTool> toMcpRemoteTools(ByteString bytes) {
+        List<McpRemoteTool> mcpRemoteTools = jsonBytes.read(bytes, MCP_REMOTE_TOOLS_TYPE_REFERENCE);
+
+        return mcpRemoteTools == null ? List.of() : mcpRemoteTools;
     }
 
     public @Nullable Object toObject(ByteString bytes) {
@@ -181,6 +198,10 @@ public class ComponentProtoMapper {
         return toDomain(remoteActionDefinition, ActionDefinition.class);
     }
 
+    public AgentChannelDefinition toAgentChannelDefinition(RemoteAgentChannelDefinition remoteAgentChannelDefinition) {
+        return protoJsonMapper.toObject(remoteAgentChannelDefinition, AgentChannelDefinition.class);
+    }
+
     public ClusterElementDefinition toClusterElementDefinition(
         RemoteClusterElementDefinition remoteClusterElementDefinition) {
 
@@ -225,6 +246,10 @@ public class ComponentProtoMapper {
 
     public Property toProperty(RemoteProperty remoteProperty) {
         return toDomain(remoteProperty, Property.class);
+    }
+
+    public RemoteAgentChannelDefinition toProto(AgentChannelDefinition agentChannelDefinition) {
+        return protoJsonMapper.toProto(agentChannelDefinition, RemoteAgentChannelDefinition.newBuilder());
     }
 
     public RemoteActionDefinition toProto(ActionDefinition actionDefinition) {

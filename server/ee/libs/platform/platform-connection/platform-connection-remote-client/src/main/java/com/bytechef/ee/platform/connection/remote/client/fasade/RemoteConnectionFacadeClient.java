@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.connection.remote.client.fasade;
 
 import com.bytechef.ee.platform.connection.remote.grpc.ConnectionProtoMapper;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionFacadeRemoteServiceGrpc.ConnectionFacadeRemoteServiceBlockingStub;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.ConnectionIdsTypeRequest;
@@ -16,9 +17,13 @@ import com.bytechef.ee.platform.connection.remote.grpc.proto.CreateConnectionDTO
 import com.bytechef.ee.platform.connection.remote.grpc.proto.FindConnectionDTOsRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.IntResponse;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.ParametersResponse;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.ReauthorizationParametersRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.TypeRequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.UpdateConnectionDTORequest;
 import com.bytechef.ee.platform.connection.remote.grpc.proto.UpdateConnectionDTOTagsRequest;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.UpdateConnectionDTOWithParametersRequest;
+import com.bytechef.ee.platform.connection.remote.grpc.proto.VersionedConnectionParametersRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -50,7 +55,7 @@ public class RemoteConnectionFacadeClient implements ConnectionFacade {
 
     @Override
     public void checkDeletable(Long id) {
-        throw new UnsupportedOperationException();
+        getStub().checkDeletable(toIdRequest(id));
     }
 
     @Override
@@ -73,7 +78,9 @@ public class RemoteConnectionFacadeClient implements ConnectionFacade {
 
     @Override
     public boolean isConnectionUsed(long id) {
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub().isConnectionUsed(toIdRequest(id));
+
+        return boolResponse.getValue();
     }
 
     @Override
@@ -160,7 +167,14 @@ public class RemoteConnectionFacadeClient implements ConnectionFacade {
 
     @Override
     public Map<String, ?> getReauthorizationParameters(long id, String componentName, int connectionVersion) {
-        throw new UnsupportedOperationException();
+        ParametersResponse parametersResponse = getStub().getReauthorizationParameters(
+            ReauthorizationParametersRequest.newBuilder()
+                .setComponentName(componentName)
+                .setConnectionVersion(connectionVersion)
+                .setId(id)
+                .build());
+
+        return connectionProtoMapper.toMap(parametersResponse.getParameters());
     }
 
     @Override
@@ -175,6 +189,52 @@ public class RemoteConnectionFacadeClient implements ConnectionFacade {
 
     @Override
     public void update(long id, String name, List<Tag> tags, int version) {
+        getStub().update(toUpdateConnectionDTORequest(id, name, tags, version));
+    }
+
+    @Override
+    public void update(long id, String name, Map<String, ?> connectionParameters, List<Tag> tags, int version) {
+        getStub().updateWithParameters(
+            UpdateConnectionDTOWithParametersRequest.newBuilder()
+                .setConnection(toUpdateConnectionDTORequest(id, name, tags, version))
+                .setConnectionParameters(connectionProtoMapper.toBytes(connectionParameters))
+                .build());
+    }
+
+    @Override
+    public void replaceAuthorizationParameters(long id, Map<String, ?> parameters) {
+        ConnectionParametersRequest connectionParametersRequest = ConnectionParametersRequest.newBuilder()
+            .setConnectionId(id)
+            .setParameters(connectionProtoMapper.toBytes(parameters))
+            .build();
+
+        getStub().replaceAuthorizationParameters(connectionParametersRequest);
+    }
+
+    @Override
+    public void replaceAuthorizationParameters(long id, Map<String, ?> parameters, int version) {
+        getStub()
+            .replaceVersionedAuthorizationParameters(toVersionedConnectionParametersRequest(id, parameters, version));
+    }
+
+    @Override
+    public void updateCredentials(long id, Map<String, ?> parameters, int version) {
+        getStub().updateCredentials(toVersionedConnectionParametersRequest(id, parameters, version));
+    }
+
+    private ConnectionFacadeRemoteServiceBlockingStub getStub() {
+        return ConnectionFacadeRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONNECTION_APP));
+    }
+
+    private static IdRequest toIdRequest(long id) {
+        return IdRequest.newBuilder()
+            .setId(id)
+            .build();
+    }
+
+    private UpdateConnectionDTORequest toUpdateConnectionDTORequest(
+        long id, String name, List<Tag> tags, int version) {
+
         UpdateConnectionDTORequest.Builder builder = UpdateConnectionDTORequest.newBuilder()
             .setId(id)
             .setVersion(version);
@@ -189,41 +249,16 @@ public class RemoteConnectionFacadeClient implements ConnectionFacade {
             builder.addAllTags(connectionProtoMapper.toRemoteTagList(tags));
         }
 
-        getStub().update(builder.build());
+        return builder.build();
     }
 
-    @Override
-    public void update(long id, String name, Map<String, ?> connectionParameters, List<Tag> tags, int version) {
-        throw new UnsupportedOperationException();
-    }
+    private VersionedConnectionParametersRequest toVersionedConnectionParametersRequest(
+        long id, Map<String, ?> parameters, int version) {
 
-    @Override
-    public void replaceAuthorizationParameters(long id, Map<String, ?> parameters) {
-        ConnectionParametersRequest connectionParametersRequest = ConnectionParametersRequest.newBuilder()
+        return VersionedConnectionParametersRequest.newBuilder()
             .setConnectionId(id)
             .setParameters(connectionProtoMapper.toBytes(parameters))
+            .setVersion(version)
             .build();
-
-        getStub().replaceAuthorizationParameters(connectionParametersRequest);
-    }
-
-    private ConnectionFacadeRemoteServiceBlockingStub getStub() {
-        return ConnectionFacadeRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONNECTION_APP));
-    }
-
-    private static IdRequest toIdRequest(long id) {
-        return IdRequest.newBuilder()
-            .setId(id)
-            .build();
-    }
-
-    @Override
-    public void replaceAuthorizationParameters(long id, Map<String, ?> parameters, int version) {
-        throw new UnsupportedOperationException();
-    }
-
-    @Override
-    public void updateCredentials(long id, Map<String, ?> parameters, int version) {
-        throw new UnsupportedOperationException();
     }
 }

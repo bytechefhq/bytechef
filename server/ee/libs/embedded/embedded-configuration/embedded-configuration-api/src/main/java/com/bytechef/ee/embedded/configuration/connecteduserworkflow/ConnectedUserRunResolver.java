@@ -8,7 +8,9 @@
 package com.bytechef.ee.embedded.configuration.connecteduserworkflow;
 
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.constant.PlatformType;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -22,5 +24,13 @@ public interface ConnectedUserRunResolver {
      * @return the connected user the job belongs to, or empty when the job is not a connected user's (another platform
      *         type, or an administrator's own project)
      */
-    Optional<ConnectedUserRun> resolve(ActionContextAware actionContext);
+    default Optional<ConnectedUserRun> resolve(ActionContextAware actionContext) {
+        return resolve(
+            actionContext.getWorkflowId(), actionContext.getPlatformType(), actionContext.isEditorEnvironment(),
+            actionContext.getJobPrincipalId());
+    }
+
+    Optional<ConnectedUserRun> resolve(
+        @Nullable String workflowId, @Nullable PlatformType platformType, boolean editorEnvironment,
+        @Nullable Long jobPrincipalId);
 }

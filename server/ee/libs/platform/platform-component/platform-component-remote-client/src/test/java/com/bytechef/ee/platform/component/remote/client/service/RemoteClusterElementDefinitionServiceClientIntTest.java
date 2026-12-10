@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.component.remote.client.service;
 
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.COMPONENT_NAME;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.LOOKUP_TOOL;
+import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.MCP_TOOLS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -111,7 +112,7 @@ class RemoteClusterElementDefinitionServiceClientIntTest {
             remoteClusterElementDefinitionServiceClient.getClusterElementDefinitions(
                 COMPONENT_NAME, 1, BaseToolFunction.TOOLS))
                     .extracting(ClusterElementDefinition::getName)
-                    .containsExactly(LOOKUP_TOOL);
+                    .containsExactly(LOOKUP_TOOL, MCP_TOOLS);
     }
 
     @Test
@@ -142,6 +143,7 @@ class RemoteClusterElementDefinitionServiceClientIntTest {
         }
 
         expectedTuples.add(tuple(COMPONENT_NAME, 2, LOOKUP_TOOL));
+        expectedTuples.add(tuple(COMPONENT_NAME, 2, MCP_TOOLS));
 
         assertThat(
             mergingRemoteClusterElementDefinitionServiceClient.getClusterElementDefinitions(BaseToolFunction.TOOLS))
@@ -178,5 +180,44 @@ class RemoteClusterElementDefinitionServiceClientIntTest {
             remoteClusterElementDefinitionServiceClient.executeWorkflowNodeDescription(
                 COMPONENT_NAME, 1, LOOKUP_TOOL, Map.of("query", "customers")))
                     .isEqualTo("Look up customers");
+    }
+
+    @Test
+    void testGetComponentClusterElementDefinitionsOfAllTypes() {
+        assertThat(remoteClusterElementDefinitionServiceClient.getClusterElementDefinitions(COMPONENT_NAME, 1))
+            .extracting(ClusterElementDefinition::getName)
+            .containsExactlyInAnyOrder(LOOKUP_TOOL, MCP_TOOLS);
+    }
+
+    @Test
+    void testClusterElementDefinesConnectionMatchesTheWorker() {
+        assertThat(
+            remoteClusterElementDefinitionServiceClient.clusterElementDefinesConnection(COMPONENT_NAME, 1, LOOKUP_TOOL))
+                .isEqualTo(
+                    clusterElementDefinitionService.clusterElementDefinesConnection(COMPONENT_NAME, 1, LOOKUP_TOOL));
+    }
+
+    @Test
+    void testPropertyHasOptionsDataSourceOnlyForPropertiesWithAnOptionsFunction() {
+        assertThat(
+            remoteClusterElementDefinitionServiceClient.propertyHasOptionsDataSource(
+                COMPONENT_NAME, 1, LOOKUP_TOOL, "query"))
+                    .isTrue();
+        assertThat(
+            remoteClusterElementDefinitionServiceClient.propertyHasOptionsDataSource(
+                COMPONENT_NAME, 1, LOOKUP_TOOL, "columns"))
+                    .isFalse();
+    }
+
+    @Test
+    void testGetPropertyLookupDependsOnReturnsThePropertysDependencies() {
+        assertThat(
+            remoteClusterElementDefinitionServiceClient.getPropertyLookupDependsOn(
+                COMPONENT_NAME, 1, MCP_TOOLS, "toolName"))
+                    .containsExactly("scope");
+        assertThat(
+            remoteClusterElementDefinitionServiceClient.getPropertyLookupDependsOn(
+                COMPONENT_NAME, 1, LOOKUP_TOOL, "query"))
+                    .isEmpty();
     }
 }

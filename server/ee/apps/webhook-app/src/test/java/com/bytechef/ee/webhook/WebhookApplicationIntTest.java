@@ -10,6 +10,8 @@ package com.bytechef.ee.webhook;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.message.broker.MessageBroker;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import com.bytechef.test.config.testcontainers.RabbitMqContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -32,10 +34,18 @@ import org.springframework.test.context.TestPropertySource;
 public class WebhookApplicationIntTest {
 
     @Autowired
+    private ApprovalTokens approvalTokens;
+
+    @Autowired
     private ObjectProvider<AuditEventRepository> auditEventRepositoryProvider;
 
     @Autowired
     private Environment environment;
+
+    @Test
+    void testApprovalLinksCanBeSigned() {
+        assertThat(approvalTokens.toSignedTokenIfConfigured("resume-id")).isPresent();
+    }
 
     @Test
     void testAuditEventsAreSentToExecutionApp() {
@@ -60,6 +70,7 @@ public class WebhookApplicationIntTest {
     }
 
     @Nested
+    @Import(RabbitMqContainerConfiguration.class)
     @TestPropertySource(properties = "bytechef.message-broker.provider=amqp")
     class AmqpMessageBrokerProvider {
 

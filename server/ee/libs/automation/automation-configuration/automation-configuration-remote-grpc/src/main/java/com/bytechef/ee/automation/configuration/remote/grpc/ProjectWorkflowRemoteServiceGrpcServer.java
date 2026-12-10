@@ -13,9 +13,11 @@ import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdsRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.OptionalStringResponse;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectWorkflowRemoteServiceGrpc;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectWorkflowUuidRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.RemoteProjectWorkflow;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.RemoteProjectWorkflows;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.StringResponse;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.StringsResponse;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.WorkflowIdRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.WorkflowIdsRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.WorkflowUuidRequest;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -126,6 +128,23 @@ public class ProjectWorkflowRemoteServiceGrpcServer
         responseObserver.onNext(
             automationConfigurationProtoMapper.toRemoteProjectWorkflows(
                 projectWorkflowService.getWorkflowUuidProjectWorkflows(request.getWorkflowUuid())));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getProjectWorkflow(IdRequest request, StreamObserver<RemoteProjectWorkflow> responseObserver) {
+        responseObserver.onNext(
+            automationConfigurationProtoMapper.toProto(projectWorkflowService.getProjectWorkflow(request.getId())));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getWorkflowProjectWorkflow(
+        WorkflowIdRequest request, StreamObserver<RemoteProjectWorkflow> responseObserver) {
+
+        responseObserver.onNext(
+            automationConfigurationProtoMapper.toProto(
+                projectWorkflowService.getWorkflowProjectWorkflow(request.getWorkflowId())));
         responseObserver.onCompleted();
     }
 }

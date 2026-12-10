@@ -12,6 +12,8 @@ import com.bytechef.ee.automation.configuration.remote.grpc.AutomationConfigurat
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ChildJobPrincipalFactoryRemoteServiceGrpc;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.CreateChildJobRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.CreatePrincipalLinkedJobRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.FetchPrincipalLinkedTargetRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.FetchPrincipalLinkedTargetResponse;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdResponse;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -61,12 +63,25 @@ public class RemoteChildJobPrincipalFactoryClient implements ChildJobPrincipalFa
         return idResponse.getId();
     }
 
-    private ChildJobPrincipalFactoryRemoteServiceGrpc.ChildJobPrincipalFactoryRemoteServiceBlockingStub getStub() {
-        return ChildJobPrincipalFactoryRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONFIGURATION_APP));
-    }
-
     @Override
     public Optional<ChildJobTarget> fetchPrincipalLinkedTarget(long referenceJobId, String workflowId) {
-        throw new UnsupportedOperationException();
+        FetchPrincipalLinkedTargetResponse fetchPrincipalLinkedTargetResponse = getStub().fetchPrincipalLinkedTarget(
+            FetchPrincipalLinkedTargetRequest.newBuilder()
+                .setReferenceJobId(referenceJobId)
+                .setWorkflowId(workflowId)
+                .build());
+
+        if (!fetchPrincipalLinkedTargetResponse.hasJobPrincipalId()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            new ChildJobTarget(
+                fetchPrincipalLinkedTargetResponse.getJobPrincipalId(),
+                fetchPrincipalLinkedTargetResponse.getWorkflowId()));
+    }
+
+    private ChildJobPrincipalFactoryRemoteServiceGrpc.ChildJobPrincipalFactoryRemoteServiceBlockingStub getStub() {
+        return ChildJobPrincipalFactoryRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONFIGURATION_APP));
     }
 }

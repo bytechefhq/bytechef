@@ -16,9 +16,11 @@ import com.bytechef.ee.platform.component.remote.grpc.proto.ActionDefinitionRemo
 import com.bytechef.ee.platform.component.remote.grpc.proto.ActionExecuteWorkflowNodeDescriptionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ComponentVersionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.DefinitionPropertyRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.GetActionDefinitionRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteActionDefinitions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.StringResponse;
+import com.bytechef.ee.platform.component.remote.grpc.proto.StringsResponse;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.ActionDefinition;
@@ -57,7 +59,14 @@ public class RemoteActionDefinitionServiceClient implements ActionDefinitionServ
 
     @Override
     public boolean actionDefinesConnection(String componentName, int componentVersion, String actionName) {
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub(componentName).actionDefinesConnection(
+            GetActionDefinitionRequest.newBuilder()
+                .setComponentName(componentName)
+                .setComponentVersion(componentVersion)
+                .setActionName(actionName)
+                .build());
+
+        return boolResponse.getValue();
     }
 
     @Override
@@ -173,7 +182,10 @@ public class RemoteActionDefinitionServiceClient implements ActionDefinitionServ
     public List<String> getPropertyLookupDependsOn(
         String componentName, int componentVersion, String actionName, String propertyName) {
 
-        throw new UnsupportedOperationException();
+        StringsResponse stringsResponse = getStub(componentName).getPropertyLookupDependsOn(
+            getDefinitionPropertyRequest(componentName, componentVersion, actionName, propertyName));
+
+        return stringsResponse.getValuesList();
     }
 
     @Override
@@ -193,7 +205,21 @@ public class RemoteActionDefinitionServiceClient implements ActionDefinitionServ
     public boolean propertyHasOptionsDataSource(
         String componentName, int componentVersion, String actionName, String propertyName) {
 
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub(componentName).propertyHasOptionsDataSource(
+            getDefinitionPropertyRequest(componentName, componentVersion, actionName, propertyName));
+
+        return boolResponse.getValue();
+    }
+
+    private static DefinitionPropertyRequest getDefinitionPropertyRequest(
+        String componentName, int componentVersion, String actionName, String propertyName) {
+
+        return DefinitionPropertyRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setOperationName(actionName)
+            .setPropertyName(propertyName)
+            .build();
     }
 
     private ActionDefinitionRemoteServiceBlockingStub getStub(String componentName) {

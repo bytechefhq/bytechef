@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.configuration.remote.grpc;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
@@ -36,6 +37,13 @@ public class PlatformConfigurationGrpcServerConfiguration {
     @Bean
     PlatformConfigurationProtoMapper platformConfigurationProtoMapper(ObjectMapper objectMapper) {
         return new PlatformConfigurationProtoMapper(objectMapper);
+    }
+
+    @Bean
+    PropertyRemoteServiceGrpcServer propertyRemoteServiceGrpcServer(
+        PropertyService propertyService, PlatformConfigurationProtoMapper platformConfigurationProtoMapper) {
+
+        return new PropertyRemoteServiceGrpcServer(propertyService, platformConfigurationProtoMapper);
     }
 
     @Bean

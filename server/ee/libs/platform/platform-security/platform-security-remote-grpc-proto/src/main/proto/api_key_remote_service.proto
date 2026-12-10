@@ -11,6 +11,7 @@ service ApiKeyRemoteService {
   rpc Exists(ExistsRequest) returns (ExistsResponse);
   rpc FetchApiKeyBySecretKey(FetchApiKeyBySecretKeyRequest) returns (FetchApiKeyResponse);
   rpc FetchApiKeyBySecretKeyAndEnvironment(FetchApiKeyBySecretKeyAndEnvironmentRequest) returns (FetchApiKeyResponse);
+  rpc GetAdminApiKeys(GetAdminApiKeysRequest) returns (GetAdminApiKeysResponse);
   rpc UpdateLastUsedDate(UpdateLastUsedDateRequest) returns (UpdateLastUsedDateResponse);
 }
 
@@ -20,8 +21,8 @@ message RemoteApiKey {
   optional string secret_key = 3;
   // PlatformType ordinal, as stored
   optional int32 type = 4;
-  // Environment ordinal, as stored
-  int32 environment = 5;
+  // Environment ordinal, as stored; absent for an admin API key
+  optional int32 environment = 5;
   optional int64 user_id = 6;
   optional google.protobuf.Timestamp last_used_date = 7;
   optional string created_by = 8;
@@ -47,6 +48,13 @@ message FetchApiKeyBySecretKeyAndEnvironmentRequest {
 
 message FetchApiKeyResponse {
   optional RemoteApiKey api_key = 1;
+}
+
+message GetAdminApiKeysRequest {
+}
+
+message GetAdminApiKeysResponse {
+  repeated RemoteApiKey api_keys = 1;
 }
 
 message UpdateLastUsedDateRequest {

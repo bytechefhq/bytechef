@@ -10,10 +10,12 @@ package com.bytechef.ee.platform.configuration.remote.grpc;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.RemoteComponentConnection;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.RemoteComponentConnections;
+import com.bytechef.ee.platform.configuration.remote.grpc.proto.RemoteConfigurationProperty;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.RemoteWorkflow;
 import com.bytechef.ee.platform.configuration.remote.grpc.proto.RemoteWorkflows;
 import com.bytechef.ee.remote.grpc.JsonBytes;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
+import com.bytechef.platform.configuration.domain.Property;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Timestamp;
 import java.time.Instant;
@@ -21,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -32,6 +35,8 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 public class PlatformConfigurationProtoMapper {
+
+    private static final TypeReference<Property> PROPERTY_TYPE_REFERENCE = new TypeReference<>() {};
 
     private final JsonBytes jsonBytes;
 
@@ -69,6 +74,17 @@ public class PlatformConfigurationProtoMapper {
             .setRequired(componentConnection.required())
             .setWorkflowNodeName(componentConnection.workflowNodeName())
             .build();
+    }
+
+    public RemoteConfigurationProperty toProto(Property property) {
+        return RemoteConfigurationProperty.newBuilder()
+            .setProperty(jsonBytes.write(property))
+            .build();
+    }
+
+    public Property toProperty(RemoteConfigurationProperty remoteConfigurationProperty) {
+        return Objects.requireNonNull(
+            jsonBytes.read(remoteConfigurationProperty.getProperty(), PROPERTY_TYPE_REFERENCE), "property");
     }
 
     public RemoteWorkflow toProto(Workflow workflow) {

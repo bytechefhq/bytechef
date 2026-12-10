@@ -7,12 +7,15 @@
 
 package com.bytechef.ee.platform.workflow.execution.remote.grpc;
 
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.JobResumeFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobResponse;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingResponse;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -44,6 +47,25 @@ public class JobResumeFacadeRemoteServiceGrpcServer
     }
 
     @Override
+    public void cancelSuspendedJob(IdRequest request, StreamObserver<BoolResponse> responseObserver) {
+        reply(jobResumeFacade.cancelSuspendedJob(request.getId()), responseObserver);
+    }
+
+    @Override
+    public void isApprovalResumeId(ResumeJobRequest request, StreamObserver<BoolResponse> responseObserver) {
+        reply(jobResumeFacade.isApprovalResumeId(request.getId()), responseObserver);
+    }
+
+    @Override
+    public void resumeApproval(ResumeJobRequest request, StreamObserver<ResumeJobResponse> responseObserver) {
+        responseObserver.onNext(
+            ResumeJobResponse.newBuilder()
+                .setOutcome(String.valueOf(jobResumeFacade.resumeApproval(request.getId())))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
     public void resumeExpiredJob(ResumeJobRequest request, StreamObserver<ResumeJobResponse> responseObserver) {
         responseObserver.onNext(
             ResumeJobResponse.newBuilder()
@@ -57,9 +79,17 @@ public class JobResumeFacadeRemoteServiceGrpcServer
         Map<String, Object> data = Objects.requireNonNullElse(
             platformWorkflowExecutionProtoMapper.toMap(request.getData()), Map.of());
 
-        JobResumeOutcome jobResumeOutcome = request.hasApprovedBy()
-            ? jobResumeFacade.resumeJob(request.getId(), data, request.getApprovedBy())
-            : jobResumeFacade.resumeJob(request.getId(), data);
+        JobResumeOutcome jobResumeOutcome;
+
+        try {
+            jobResumeOutcome = request.hasApprovedBy()
+                ? jobResumeFacade.resumeJob(request.getId(), data, request.getApprovedBy())
+                : jobResumeFacade.resumeJob(request.getId(), data);
+        } catch (ApprovalInputException approvalInputException) {
+            responseObserver.onError(ApprovalInputErrors.toStatusException(approvalInputException));
+
+            return;
+        }
 
         responseObserver.onNext(
             ResumeJobResponse.newBuilder()
@@ -103,6 +133,14 @@ public class JobResumeFacadeRemoteServiceGrpcServer
         };
     }
 
+    private static void reply(boolean value, StreamObserver<BoolResponse> responseObserver) {
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(value)
+                .build());
+        responseObserver.onCompleted();
+    }
+
     private void resumeJobStreaming(
         ResumeJobRequest resumeJobRequest, CompletableFuture<Void> jobIdAcceptedFuture,
         StreamObserver<ResumeJobStreamingResponse> responseObserver) {
@@ -122,6 +160,10 @@ public class JobResumeFacadeRemoteServiceGrpcServer
 
                     jobIdAcceptedFuture.join();
                 });
+        } catch (ApprovalInputException approvalInputException) {
+            responseObserver.onError(ApprovalInputErrors.toStatusException(approvalInputException));
+
+            return;
         } catch (RuntimeException exception) {
             responseObserver.onError(grpcRemoteExceptionHandler.handleException(exception));
 

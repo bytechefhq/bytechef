@@ -39,6 +39,7 @@ import com.bytechef.commons.data.jdbc.converter.TypedValueToStringConverter;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.platform.file.storage.TempFileStorageImpl;
 import com.bytechef.platform.scheduler.QuartzConnectionRefreshScheduler;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade;
@@ -134,7 +135,8 @@ public class PlatformWorkflowExecutionRemoteClientIntTestConfiguration {
 
         return new JobResumeFacadeImpl(
             applicationEventPublisher, approvalTokensProvider, jobFacade, jobService, meterRegistryObjectProvider,
-            platformTransactionManager, taskExecutionService, taskStateFacade);
+            platformTransactionManager, taskExecutionService, taskStateFacade,
+            new TempFileStorageImpl(new Base64FileStorageService()));
     }
 
     @Bean

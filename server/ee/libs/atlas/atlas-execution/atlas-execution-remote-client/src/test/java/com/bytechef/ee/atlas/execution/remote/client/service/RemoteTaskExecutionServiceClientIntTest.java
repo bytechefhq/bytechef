@@ -114,6 +114,45 @@ class RemoteTaskExecutionServiceClientIntTest {
     }
 
     @Test
+    void testFetchTaskExecution() {
+        TaskExecution taskExecution = createTaskExecution("setValue", null, 1, TaskExecution.Status.STARTED);
+
+        assertThat(remoteTaskExecutionServiceClient.fetchTaskExecution(id(taskExecution)))
+            .get()
+            .extracting(TaskExecution::getId)
+            .isEqualTo(taskExecution.getId());
+        assertThat(remoteTaskExecutionServiceClient.fetchTaskExecution(Long.MAX_VALUE)).isEmpty();
+    }
+
+    @Test
+    void testFailedTaskExecutionsOfAJob() {
+        createTaskExecution("completed", null, 1, TaskExecution.Status.COMPLETED);
+
+        assertThat(remoteTaskExecutionServiceClient.fetchLastFailedJobTaskExecution(jobId)).isEmpty();
+
+        TaskExecution failedTaskExecution = newTaskExecution("failed", null, 2);
+
+        failedTaskExecution.setError(new ExecutionError("Not reachable", List.of("line 1")));
+        failedTaskExecution.setStatus(TaskExecution.Status.FAILED);
+
+        failedTaskExecution = taskExecutionService.create(failedTaskExecution);
+
+        assertThat(remoteTaskExecutionServiceClient.fetchLastFailedJobTaskExecution(jobId))
+            .get()
+            .usingRecursiveComparison()
+            .comparingOnlyFields("id", "error")
+            .isEqualTo(failedTaskExecution);
+        assertThat(
+            remoteTaskExecutionServiceClient.getLatestAttemptFailedLeafJobTaskExecutions(
+                jobId, List.of(Long.MAX_VALUE), 0, 10))
+                    .extracting(TaskExecution::getId)
+                    .containsExactly(failedTaskExecution.getId());
+        assertThat(
+            remoteTaskExecutionServiceClient.getLatestAttemptFailedLeafJobTaskExecutions(
+                jobId, List.of(Long.MAX_VALUE), 1, 10)).isEmpty();
+    }
+
+    @Test
     void testCreateStoresTheTaskExecution() {
         TaskExecution taskExecution = newTaskExecution("setValue", null, 1);
 
@@ -166,7 +205,9 @@ class RemoteTaskExecutionServiceClientIntTest {
         assertThat(remoteTaskExecution.getWorkflowTask()
             .toMap()).isEqualTo(taskExecution.getWorkflowTask()
                 .toMap());
-        assertThat(remoteTaskExecution.getCreatedDate()).isEqualTo(taskExecution.getCreatedDate());
+        assertThat(remoteTaskExecution.getCreatedDate())
+            .isEqualTo(taskExecutionService.getTaskExecution(id(taskExecution))
+                .getCreatedDate());
         assertThat(remoteTaskExecutionServiceClient.getTaskExecutionForUpdate(id(taskExecution))
             .getId()).isEqualTo(taskExecution.getId());
         assertThatThrownBy(() -> remoteTaskExecutionServiceClient.getTaskExecutionForUpdate(Long.MAX_VALUE))

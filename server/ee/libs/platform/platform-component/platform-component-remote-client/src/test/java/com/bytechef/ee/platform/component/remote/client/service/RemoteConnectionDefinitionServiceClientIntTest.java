@@ -92,6 +92,14 @@ class RemoteConnectionDefinitionServiceClientIntTest {
     }
 
     @Test
+    void testGetProtectedResourceUrlRunsTheComponentsFunction() {
+        assertThat(
+            remoteConnectionDefinitionServiceClient.getProtectedResourceUrl(
+                COMPONENT_NAME, 1, AuthorizationType.OAUTH2_AUTHORIZATION_CODE, Map.of("region", "ap")))
+                    .contains("https://ap.grpc-test.example.com/mcp");
+    }
+
+    @Test
     void testGetConnectionDefinitionReturnsWhatTheWorkerServes() {
         ConnectionDefinition connectionDefinition = remoteConnectionDefinitionServiceClient.getConnectionDefinition(
             COMPONENT_NAME, 1);

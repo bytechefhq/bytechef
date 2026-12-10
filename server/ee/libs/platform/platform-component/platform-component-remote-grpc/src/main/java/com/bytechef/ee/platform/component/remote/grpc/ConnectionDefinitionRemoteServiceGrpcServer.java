@@ -153,6 +153,25 @@ public class ConnectionDefinitionRemoteServiceGrpcServer
         responseObserver.onCompleted();
     }
 
+    @Override
+    public void getProtectedResourceUrl(
+        GetOAuth2AuthorizationParametersRequest request, StreamObserver<StringResponse> responseObserver) {
+
+        Map<String, Object> connectionParameters = componentProtoMapper.toMap(request.getConnectionParameters());
+
+        Optional<String> protectedResourceUrl = connectionDefinitionService.getProtectedResourceUrl(
+            request.getComponentName(), request.getConnectionVersion(),
+            request.hasAuthorizationType() ? AuthorizationType.valueOf(request.getAuthorizationType()) : null,
+            connectionParameters == null ? Map.of() : connectionParameters);
+
+        StringResponse.Builder builder = StringResponse.newBuilder();
+
+        protectedResourceUrl.ifPresent(builder::setValue);
+
+        responseObserver.onNext(builder.build());
+        responseObserver.onCompleted();
+    }
+
     private RemoteConnectionDefinitions toRemoteConnectionDefinitions(
         List<ConnectionDefinition> connectionDefinitions) {
 

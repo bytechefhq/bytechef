@@ -17,6 +17,7 @@ import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
+import com.bytechef.platform.component.service.ComponentDefinitionService;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -35,18 +36,20 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class RemoteComponentDefinitionFacadeClient implements ComponentDefinitionFacade {
 
+    private final ComponentDefinitionService componentDefinitionService;
     private final ComponentProtoMapper componentProtoMapper;
     private final Duration executionDeadline;
     private final GrpcChannels grpcChannels;
     private final WorkerInstances workerInstances;
 
     public RemoteComponentDefinitionFacadeClient(
-        ApplicationProperties applicationProperties, GrpcChannels grpcChannels, DiscoveryClient discoveryClient,
-        ObjectMapper objectMapper) {
+        ApplicationProperties applicationProperties, ComponentDefinitionService componentDefinitionService,
+        GrpcChannels grpcChannels, DiscoveryClient discoveryClient, ObjectMapper objectMapper) {
 
         ApplicationProperties.Remote remote = applicationProperties.getRemote();
         ApplicationProperties.Remote.Grpc grpc = remote.getGrpc();
 
+        this.componentDefinitionService = componentDefinitionService;
         this.componentProtoMapper = new ComponentProtoMapper(objectMapper);
         this.executionDeadline = grpc.getExecutionDeadline();
         this.grpcChannels = grpcChannels;
@@ -80,17 +83,17 @@ public class RemoteComponentDefinitionFacadeClient implements ComponentDefinitio
 
     @Override
     public Optional<ComponentDefinition> fetchComponentDefinition(String name, @Nullable Integer version) {
-        throw new UnsupportedOperationException();
+        return componentDefinitionService.fetchComponentDefinition(name, version);
     }
 
     @Override
     public ComponentDefinition getComponentDefinition(String name, @Nullable Integer version) {
-        throw new UnsupportedOperationException();
+        return componentDefinitionService.getComponentDefinition(name, version);
     }
 
     @Override
     public List<ComponentDefinition> getComponentDefinitions() {
-        throw new UnsupportedOperationException();
+        return componentDefinitionService.getComponentDefinitions();
     }
 
     private ComponentDefinitionFacadeRemoteServiceBlockingStub getStub(String componentName) {
