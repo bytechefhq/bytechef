@@ -9,13 +9,33 @@ Templates are pre-built projects and workflows that you import into your workspa
 
 1. Go to **Projects**.
 2. Click the arrow next to **New Project** and select **From Template**.
-3. Find a template. Use the search box (**Search projects...**) or the category filter to narrow the list. Each card shows the components the template uses.
+3. Find a template. Pick a category, or type in the search box (**Search by name, category or app**). Search matches the start of words in a template's name, description, categories and apps, so `slack` finds every template that uses Slack.
 4. Open a template. The template page lists its workflows and the components they use.
 5. Click **Import now**.
 
 The import creates a regular project that you can edit, publish and deploy.
 
 {/* TODO screenshot: project templates gallery - card grid with template titles, descriptions, and component icons */}
+
+### What a template card shows
+
+- The number of workflows and up to two categories.
+- The apps the template uses. Every icon that fits shows on one row; the rest fold into a **+N** badge. Hover an icon or the badge to see the app names.
+- **No connections needed**, or the connections the template needs (for example **Needs: Slack, Jira**) and how many of them you have not set up yet in the current environment. Switch environment to see the count for another one.
+- A warning when projects in your workspace already have the template's name. Importing it again creates another project.
+
+Featured templates appear in a wide card above the grid, with the list of workflows they contain. The featured section shows only while no category or search is applied.
+
+The category and search are part of the page URL, so you can share or bookmark a filtered view. When you go back from a template, the gallery returns with the same filter.
+
+### Keyboard shortcuts
+
+| Key | Action |
+|-----|--------|
+| `/` | Move focus to the search box |
+| `Enter` (in the search box) | Open the template when the search leaves exactly one |
+| `↓` (in the search box) | Move focus to the first template |
+| `Esc` (in the search box) | Clear the search |
 
 ## Create a workflow from a template
 
@@ -43,7 +63,17 @@ If the instance has a template submission form configured, the actions menu also
 
 ## Template catalog source
 
-ByteChef fetches the template catalog through the ByteChef GitHub proxy.
+ByteChef fetches the template catalog through the ByteChef GitHub proxy. The templates live in [bytechef-workflows](https://github.com/bytechefhq/bytechef-workflows).
+
+To feature a project template in the gallery, set `featured` in its `template.json`:
+
+```json
+{
+  "featured": true
+}
+```
+
+Templates without the field, or with `"featured": false`, appear only in the grid.
 
 ## Related
 
