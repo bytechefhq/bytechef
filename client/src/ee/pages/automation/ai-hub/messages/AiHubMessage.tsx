@@ -181,7 +181,7 @@ const AiHubAssistantMessage: FC = () => (
                 <AiHubMessageContent />
             </div>
 
-            <div className="mx-2 -mb-6 min-h-6">
+            <div className="mx-2 mt-2 -mb-6 min-h-6">
                 <AiHubAssistantActionBar />
             </div>
         </div>
