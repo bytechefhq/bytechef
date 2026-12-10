@@ -1,5 +1,5 @@
-import {useTemplatesStore} from '@/pages/automation/templates/stores/useTemplatesStore';
 import {render, screen} from '@/shared/util/test-utils';
+import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import WorkflowTemplates from '../WorkflowTemplates';
@@ -51,19 +51,24 @@ const makeTemplate = (overrides: Partial<WorkflowTemplateType> = {}): WorkflowTe
     ...overrides,
 });
 
+const renderWorkflowTemplates = (initialEntry = '/') =>
+    render(
+        <MemoryRouter initialEntries={[initialEntry]}>
+            <WorkflowTemplates />
+        </MemoryRouter>
+    );
+
 describe('WorkflowTemplates', () => {
     beforeEach(() => {
         hoisted.hasData = true;
         hoisted.isLoading = false;
         hoisted.templates = [];
-
-        useTemplatesStore.setState({category: undefined, query: undefined});
     });
 
     it('renders skeletons instead of an empty state while loading', () => {
         hoisted.isLoading = true;
 
-        const {container} = render(<WorkflowTemplates />);
+        const {container} = renderWorkflowTemplates();
 
         expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3);
         expect(screen.queryByText('No workflow templates')).not.toBeInTheDocument();
@@ -75,7 +80,7 @@ describe('WorkflowTemplates', () => {
             makeTemplate({id: 'template-2', workflow: {description: null, label: 'Beta Workflow'}}),
         ];
 
-        render(<WorkflowTemplates />);
+        renderWorkflowTemplates();
 
         expect(screen.getAllByTestId('template-card')).toHaveLength(2);
         expect(screen.getByText('Alpha Workflow')).toBeInTheDocument();
@@ -90,13 +95,13 @@ describe('WorkflowTemplates', () => {
             }),
         ];
 
-        render(<WorkflowTemplates />);
+        renderWorkflowTemplates();
 
         expect(screen.getByTestId('template-card')).toHaveAttribute('data-icons', 'alpha.svg|beta.svg');
     });
 
     it('says there is nothing to import when no template is returned', () => {
-        render(<WorkflowTemplates />);
+        renderWorkflowTemplates();
 
         expect(screen.getByText('No workflow templates')).toBeInTheDocument();
         expect(screen.getByText('There are no workflow templates available to import yet.')).toBeInTheDocument();
@@ -105,24 +110,20 @@ describe('WorkflowTemplates', () => {
     it('shows the empty state when the query resolves without data', () => {
         hoisted.hasData = false;
 
-        render(<WorkflowTemplates />);
+        renderWorkflowTemplates();
 
         expect(screen.getByText('No workflow templates')).toBeInTheDocument();
     });
 
     it('says nothing matched when a search query is active', () => {
-        useTemplatesStore.setState({query: 'nothing matches this'});
-
-        render(<WorkflowTemplates />);
+        renderWorkflowTemplates('/?q=nothing+matches+this');
 
         expect(screen.getByText('No matching workflow templates')).toBeInTheDocument();
         expect(screen.getByText('Try a different search term or category.')).toBeInTheDocument();
     });
 
     it('says nothing matched when a category is selected', () => {
-        useTemplatesStore.setState({category: 'marketing'});
-
-        render(<WorkflowTemplates />);
+        renderWorkflowTemplates('/?category=marketing');
 
         expect(screen.getByText('No matching workflow templates')).toBeInTheDocument();
     });
