@@ -22,13 +22,17 @@ import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocatio
 import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.domain.Property;
+import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.security.domain.ApiKey;
 import com.bytechef.platform.security.service.ApiKeyService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -48,6 +52,9 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class EmbeddedGettingStartedFacadeImpl implements EmbeddedGettingStartedFacade {
 
+    private static final String COMPLETED_PROPERTY_KEY = "embedded.getting-started.completed";
+    private static final String DATE = "date";
+
     private final ApiKeyService apiKeyService;
     private final ConnectedUserService connectedUserService;
     private final ExternalInvocationLogService externalInvocationLogService;
@@ -55,6 +62,7 @@ public class EmbeddedGettingStartedFacadeImpl implements EmbeddedGettingStartedF
     private final IntegrationInstanceService integrationInstanceService;
     private final IntegrationService integrationService;
     private final IntegrationWorkflowService integrationWorkflowService;
+    private final PropertyService propertyService;
 
     @SuppressFBWarnings("EI")
     @SuppressWarnings("PMD.ExcessiveParameterList")
@@ -63,7 +71,7 @@ public class EmbeddedGettingStartedFacadeImpl implements EmbeddedGettingStartedF
         ExternalInvocationLogService externalInvocationLogService,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceService integrationInstanceService, IntegrationService integrationService,
-        IntegrationWorkflowService integrationWorkflowService) {
+        IntegrationWorkflowService integrationWorkflowService, PropertyService propertyService) {
 
         this.apiKeyService = apiKeyService;
         this.connectedUserService = connectedUserService;
@@ -72,18 +80,31 @@ public class EmbeddedGettingStartedFacadeImpl implements EmbeddedGettingStartedF
         this.integrationInstanceService = integrationInstanceService;
         this.integrationService = integrationService;
         this.integrationWorkflowService = integrationWorkflowService;
+        this.propertyService = propertyService;
     }
 
     @Override
     @PreAuthorize("isTenantAdmin()")
+    @Transactional
     public EmbeddedGettingStartedDTO getEmbeddedGettingStarted() {
         return evaluate(Environment.DEVELOPMENT, getPublishedIntegrationIds());
     }
 
     @Override
     @PreAuthorize("isTenantAdmin()")
+    @Transactional
     public boolean isEmbeddedGettingStartedCompleted() {
-        return isSetupComplete(Environment.DEVELOPMENT, getPublishedIntegrationIds());
+        if (isCompletionSaved()) {
+            return true;
+        }
+
+        boolean setupComplete = isSetupComplete(Environment.DEVELOPMENT, getPublishedIntegrationIds());
+
+        if (setupComplete) {
+            saveCompletion();
+        }
+
+        return setupComplete;
     }
 
     private Set<Long> getPublishedIntegrationIds() {
@@ -120,6 +141,19 @@ public class EmbeddedGettingStartedFacadeImpl implements EmbeddedGettingStartedF
         return integrationInstanceConfigurations.stream()
             .map(IntegrationInstanceConfiguration::getIntegrationId)
             .anyMatch(publishedIntegrationIds::contains);
+    }
+
+    private boolean isCompletionSaved() {
+        List<Property> properties = propertyService.getProperties(
+            List.of(COMPLETED_PROPERTY_KEY), Property.Scope.EMBEDDED, null);
+
+        return !properties.isEmpty();
+    }
+
+    private void saveCompletion() {
+        Instant now = Instant.now();
+
+        propertyService.save(COMPLETED_PROPERTY_KEY, Map.of(DATE, now.toString()), Property.Scope.EMBEDDED, null);
     }
 
     private boolean isFirstCallMade(Environment environment) {
@@ -196,13 +230,20 @@ public class EmbeddedGettingStartedFacadeImpl implements EmbeddedGettingStartedF
         boolean configurationEnabled = isConfigurationEnabled(environment, publishedIntegrationIds);
         boolean testUserConnected = testUserExternalId != null;
 
+        boolean completionSaved = isCompletionSaved();
+        boolean setupComplete = apiKeyCreated && configurationEnabled && testUserConnected && firstCallMade;
+
+        if (setupComplete && !completionSaved) {
+            saveCompletion();
+        }
+
         return new EmbeddedGettingStartedDTO(
             apiKeyCreated, !integrations.isEmpty(), hasIntegrationWorkflows(integrations, targetIntegrationId),
             !publishedIntegrationIds.isEmpty(),
             !publishedIntegrationInstanceConfigurations.isEmpty(),
             configurationEnabled, testUserId != null,
             testUserConnected, testUserExternalId, firstCallMade, lastFailedCall,
-            apiKeyCreated && configurationEnabled && testUserConnected && firstCallMade, targetIntegrationId,
+            setupComplete || completionSaved, targetIntegrationId,
             integrationInstanceConfigurationId, testUserId,
             componentIntegrationOptional.map(Integration::getComponentName)
                 .orElse(null),
