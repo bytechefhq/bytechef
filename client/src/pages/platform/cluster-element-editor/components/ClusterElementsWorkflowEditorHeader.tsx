@@ -1,8 +1,8 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
+import CopilotIconButton from '@/shared/components/copilot/CopilotIconButton';
 import {AI_SKILLS_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
-import {ExternalLinkIcon, FlaskConicalIcon, PlayIcon, SparklesIcon, TextInitialIcon, ZapIcon} from 'lucide-react';
+import {ExternalLinkIcon, FlaskConicalIcon, PlayIcon, TextInitialIcon, ZapIcon} from 'lucide-react';
 
 interface ClusterElementsWorkflowEditorHeaderProps {
     copilotEnabled: boolean;
@@ -99,27 +99,7 @@ const ClusterElementsWorkflowEditorHeader = ({
                     </Tooltip>
                 )}
 
-                {copilotEnabled && (
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button
-                                className="relative [&_svg]:size-5"
-                                icon={
-                                    <>
-                                        <SparklesIcon />
-
-                                        <CopilotBetaTag />
-                                    </>
-                                }
-                                onClick={onCopilotClick}
-                                size="icon"
-                                variant="ghost"
-                            />
-                        </TooltipTrigger>
-
-                        <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
-                    </Tooltip>
-                )}
+                {copilotEnabled && <CopilotIconButton onClick={onCopilotClick} />}
             </div>
         </div>
     );

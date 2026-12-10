@@ -1,7 +1,7 @@
 import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import CopilotBetaTag from '@/shared/components/copilot/CopilotBetaTag';
-import {LayoutGridIcon, SparklesIcon, XIcon} from 'lucide-react';
+import CopilotIconButton from '@/shared/components/copilot/CopilotIconButton';
+import {LayoutGridIcon, XIcon} from 'lucide-react';
 
 interface DataStreamHeaderProps {
     copilotEnabled?: boolean;
@@ -34,27 +34,7 @@ const DataStreamHeader = ({copilotEnabled, onClose, onCopilotClick, onToggleEdit
                 </div>
             )}
 
-            {copilotEnabled && onCopilotClick && (
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button
-                            className="relative [&_svg]:size-5"
-                            icon={
-                                <>
-                                    <SparklesIcon />
-
-                                    <CopilotBetaTag />
-                                </>
-                            }
-                            onClick={onCopilotClick}
-                            size="icon"
-                            variant="ghost"
-                        />
-                    </TooltipTrigger>
-
-                    <TooltipContent>Open Copilot panel (Beta)</TooltipContent>
-                </Tooltip>
-            )}
+            {copilotEnabled && onCopilotClick && <CopilotIconButton onClick={onCopilotClick} />}
 
             {onClose && (
                 <Button icon={<XIcon />} onClick={onClose} size="icon" title="Close the canvas" variant="ghost" />
