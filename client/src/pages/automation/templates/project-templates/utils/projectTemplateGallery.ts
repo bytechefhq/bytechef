@@ -9,17 +9,25 @@ export interface GalleryTemplateAppI {
     title: string;
 }
 
+export interface GalleryRequiredConnectionI {
+    componentName: string;
+    title: string;
+}
+
 export interface GalleryProjectTemplateI {
     /** Every app the template's workflows use, each once. */
     apps: GalleryTemplateAppI[];
     categoryIds: string[];
     categoryLabels: string[];
     description?: string | null;
+    /** Marked in the template's template.json; the gallery highlights it while nothing is filtered. */
+    featured: boolean;
     id: string;
     name: string;
     /** Apps that cannot run without a connection; an app with optional authentication is not listed. */
-    requiredConnections: string[];
+    requiredConnections: GalleryRequiredConnectionI[];
     workflowCount: number;
+    workflowLabels: string[];
 }
 
 export interface GalleryCategoryI {
@@ -33,7 +41,7 @@ const GETTING_STARTED_CATEGORY_ID = 'getting-started';
 
 export const toGalleryProjectTemplate = (template: PreBuiltProjectTemplateType): GalleryProjectTemplateI => {
     const appsByName = new Map<string, GalleryTemplateAppI>();
-    const requiredConnections = new Map<string, string>();
+    const requiredConnections = new Map<string, GalleryRequiredConnectionI>();
 
     template.components
         .flatMap((workflowComponents) => workflowComponents.value)
@@ -49,7 +57,7 @@ export const toGalleryProjectTemplate = (template: PreBuiltProjectTemplateType):
             }
 
             if (component.connection?.authorizationRequired) {
-                requiredConnections.set(component.name, title);
+                requiredConnections.set(component.name, {componentName: component.name, title});
             }
         });
 
@@ -58,10 +66,12 @@ export const toGalleryProjectTemplate = (template: PreBuiltProjectTemplateType):
         categoryIds: template.categories,
         categoryLabels: template.categories.map(getTemplateCategoryLabel),
         description: template.description || template.project?.description,
+        featured: template.featured,
         id: template.id!,
         name: template.project?.name ?? '',
         requiredConnections: [...requiredConnections.values()],
         workflowCount: template.workflows.length,
+        workflowLabels: template.workflows.map((workflow) => workflow.label),
     };
 };
 

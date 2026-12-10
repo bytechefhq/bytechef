@@ -1,3 +1,4 @@
+import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, Routes, useLocation} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -9,6 +10,7 @@ import type {PreBuiltProjectTemplatesQuery} from '@/shared/middleware/graphql';
 type PreBuiltProjectTemplateType = PreBuiltProjectTemplatesQuery['preBuiltProjectTemplates'][number];
 
 const hoisted = vi.hoisted(() => ({
+    connections: [] as Array<{componentName: string}>,
     error: null as Error | null,
     isFetching: false,
     isLoading: false,
@@ -26,6 +28,18 @@ vi.mock('@/shared/middleware/graphql', () => ({
         isLoading: hoisted.isLoading,
         refetch: hoisted.refetch,
     }),
+}));
+
+vi.mock('@/shared/queries/automation/connections.queries', () => ({
+    useGetWorkspaceConnectionsQuery: (request: unknown, enabled?: boolean) => ({
+        data: enabled ? hoisted.connections : undefined,
+    }),
+}));
+
+vi.mock('@/shared/stores/useEnvironmentStore', () => ({
+    useEnvironmentStore: (
+        selector: (state: {currentEnvironmentId: number; environments: Array<{id: number; name: string}>}) => unknown
+    ) => selector({currentEnvironmentId: 1, environments: [{id: 1, name: 'Development'}]}),
 }));
 
 vi.mock('@/shared/queries/automation/projects.queries', () => ({
@@ -53,12 +67,14 @@ const makeTemplate = (
     id: string,
     name: string,
     categories: string[],
-    components: ReturnType<typeof component>[]
+    components: ReturnType<typeof component>[],
+    featured = false
 ): PreBuiltProjectTemplateType => ({
     authorName: null,
     categories,
     components: [{key: 'workflow-1', value: components}],
     description: `${name} description`,
+    featured,
     id,
     project: {description: null, name},
     projectVersion: 1,
@@ -85,18 +101,20 @@ const CurrentSearch = () => <span data-testid="current-search">{useLocation().se
 const renderProjectTemplates = (initialEntry = '/automation/projects/templates') =>
     render(
         <MemoryRouter initialEntries={[initialEntry]}>
-            <Routes>
-                <Route
-                    element={
-                        <>
-                            <ProjectTemplates />
+            <TooltipProvider>
+                <Routes>
+                    <Route
+                        element={
+                            <>
+                                <ProjectTemplates />
 
-                            <CurrentSearch />
-                        </>
-                    }
-                    path="/automation/projects/templates"
-                />
-            </Routes>
+                                <CurrentSearch />
+                            </>
+                        }
+                        path="/automation/projects/templates"
+                    />
+                </Routes>
+            </TooltipProvider>
         </MemoryRouter>
     );
 
@@ -104,6 +122,7 @@ describe('ProjectTemplates', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        hoisted.connections = [];
         hoisted.error = null;
         hoisted.isFetching = false;
         hoisted.isLoading = false;
@@ -244,5 +263,88 @@ describe('ProjectTemplates', () => {
 
         expect(screen.getByRole('link', {name: 'Support triage'})).toBeInTheDocument();
         expect(screen.getByTestId('current-search')).toHaveTextContent('?q=slack');
+    });
+
+    it('leads with a featured template while browsing, above the other templates', () => {
+        hoisted.templates = [
+            makeTemplate('getting-started', 'Getting started', ['getting-started'], [], true),
+            supportTriage,
+        ];
+
+        renderProjectTemplates();
+
+        const featured = screen.getByRole('region', {name: 'Featured'});
+
+        expect(within(featured).getByRole('link', {name: 'Getting started'})).toBeInTheDocument();
+        expect(within(featured).getByText("What's inside")).toBeInTheDocument();
+        expect(
+            within(screen.getByRole('region', {name: 'All templates'})).getByRole('link', {name: 'Support triage'})
+        ).toBeInTheDocument();
+    });
+
+    it('shows a featured template as an ordinary result once filtering', () => {
+        hoisted.templates = [
+            makeTemplate('getting-started', 'Getting started', ['getting-started'], [], true),
+            supportTriage,
+        ];
+
+        renderProjectTemplates('/automation/projects/templates?q=getting');
+
+        expect(screen.queryByRole('region', {name: 'Featured'})).not.toBeInTheDocument();
+        expect(screen.getByRole('link', {name: 'Getting started'})).toBeInTheDocument();
+    });
+
+    it('says which required connections are not set up in the current environment', () => {
+        hoisted.templates = [supportTriage];
+
+        renderProjectTemplates();
+
+        expect(screen.getByText('Needs: Slack · 1 not set up in Development')).toBeInTheDocument();
+    });
+
+    it('says when the required connections are already set up', () => {
+        hoisted.connections = [{componentName: 'slack'}];
+        hoisted.templates = [supportTriage];
+
+        renderProjectTemplates();
+
+        expect(screen.getByText('Needs: Slack · all set up in Development')).toBeInTheDocument();
+    });
+
+    it('focuses search with the slash key', async () => {
+        renderProjectTemplates();
+
+        await userEvent.keyboard('/');
+
+        expect(screen.getByLabelText('Search project templates')).toHaveFocus();
+        expect(screen.getByLabelText('Search project templates')).toHaveValue('');
+    });
+
+    it('moves from search to the first result with the down arrow', async () => {
+        renderProjectTemplates();
+
+        await userEvent.click(screen.getByLabelText('Search project templates'));
+        await userEvent.keyboard('{ArrowDown}');
+
+        expect(screen.getByRole('link', {name: 'Getting started'})).toHaveFocus();
+    });
+
+    it('opens the only remaining result with Enter', async () => {
+        render(
+            <MemoryRouter initialEntries={['/automation/projects/templates?q=getting']}>
+                <TooltipProvider>
+                    <Routes>
+                        <Route element={<ProjectTemplates />} path="/automation/projects/templates" />
+
+                        <Route element={<span>Template page</span>} path="/automation/projects/templates/:id" />
+                    </Routes>
+                </TooltipProvider>
+            </MemoryRouter>
+        );
+
+        await userEvent.click(screen.getByLabelText('Search project templates'));
+        await userEvent.keyboard('{Enter}');
+
+        expect(screen.getByText('Template page')).toBeInTheDocument();
     });
 });
